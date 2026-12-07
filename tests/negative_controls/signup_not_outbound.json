@@ -1,0 +1,423 @@
+{
+ "pr": "signup-not-outbound",
+ "sha256": [
+  "tests/test_signup_not_outbound.py",
+  "tests/fixtures/restaurant_signup_brief_prj_ew8oU7NcHpnytw.txt"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "no role is applied: the false positive of the production brief is back",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            for role in _NOT_DELIVERY_ROLES:\n                parts[n] = role.sub(\".\", parts[n])\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_bare_address_and_link",
+    "test_contact_label_with_an_address",
+    "test_gaps_of_the_labels",
+    "test_lines_reach_the_check_through_compile",
+    "test_mailto_link",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_definite_field",
+    "test_the_real_brief_needs_no_outbound",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a contact label with its address is not removed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    re.compile(r\"\\*{0,2}\" + _MAIL_WORD + _LABEL_WORDS + r\"\\*{0,2}\\s*[:\\-\\u2013\\u2014]\\*{0,2}\\s*[^\\s@]{0,200}@\" + _TAIL),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_contact_label_with_an_address",
+    "test_gaps_of_the_labels",
+    "test_lines_reach_the_check_through_compile",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_real_brief_needs_no_outbound"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a bare address is not removed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    _ADDRESS_OR_URL[1],\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_bare_address_and_link"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a URL is not removed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    _ADDRESS_OR_URL[0],\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_bare_address_and_link"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a mailto link is not removed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    re.compile(r\"(?:\" + _MAIL_WORD + r\"\\s+)?(?:כקישור|כלינק|as a link|link)\\s+mailto|mailto:\\S*\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_mailto_link",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_real_brief_needs_no_outbound"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a visitor e-mail field is not removed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    re.compile(r\"(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_CORE + r\"|\" + _MAIL_WORD + r\"\\s+(?:field|input)s?\\b\"),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_the_build_contract_has_no_outbound",
+    "test_the_definite_field",
+    "test_the_real_brief_needs_no_outbound",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "step 3: every sentence is stripped, also one that asks to send or sits next to one",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if not (sends[k] or (k > 0 and sends[k - 1]) or (k + 1 < len(sends) and sends[k + 1])):\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_glued_to_an_address_or_link_stays_a_word",
+    "test_a_word_inside_an_address_or_link_still_counts",
+    "test_abbreviations_do_not_end_a_sentence",
+    "test_every_request_that_was_outbound_on_main_still_is",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile",
+    "test_the_neighbouring_sentence_decides_too"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "removed text is replaced by a space, so the windows of the later checks lose their boundary",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "role.sub(\".\", parts[n])",
+     "new": "role.sub(\" \", parts[n])"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_link_or_address_never_makes_a_text_outbound_that_main_read_as_not"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the label's address part is unbounded: quadratic on a long token",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[^\\s@]{0,200}@\" + _TAIL),\n    re.compile(_MAIL_WORD + r\"\\s+(?:us",
+     "new": "[^\\s@]*@\" + _TAIL),\n    re.compile(_MAIL_WORD + r\"\\s+(?:us"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_long_token_is_read_in_linear_time"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the address eats the word glued before it (notification:owner@x.com)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    re.compile(r\"(?<![^\\s:\\u2192>])[^\\s@:\\u2192>]*@\" + _TAIL),\n",
+     "new": "    re.compile(r\"\\S*@\" + _TAIL),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_long_token_is_read_in_linear_time",
+    "test_every_request_that_was_outbound_on_main_still_is"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "step 1: the text is not split into sentences (one sentence per brief)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    parts = _sentences(low)\n",
+     "new": "    parts = [low]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_bare_address_and_link",
+    "test_contact_label_with_an_address",
+    "test_gaps_of_the_labels",
+    "test_lines_reach_the_check_through_compile",
+    "test_mailto_link",
+    "test_the_build_contract_has_no_outbound",
+    "test_the_definite_field",
+    "test_the_real_brief_needs_no_outbound",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "step 2: addresses are not removed before asking whether a sentence sends (send@x.com is a name)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    for pattern in _ADDRESS_OR_URL:\n        sentence = pattern.sub(\" \", sentence)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_contact_label_with_an_address"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a word glued before the label counts as the e-mail word",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(?<![\\w\\u0590-\\u05FF])\" + _MAIL_CORE",
+     "new": "\" + _MAIL_CORE"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_glued_before_the_label_is_not_a_sending_word"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "S1: compile does not pass the lines of the brief to the check",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        lined = _negated_by_line(detection_text(prompt), strip_negated) or intent\n",
+     "new": "        lined = intent\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_line_about_not_having_a_login_does_not_take_the_next_line_with_it",
+    "test_a_negation_alone_on_a_line_negates_the_next_line",
+    "test_bare_address_and_link",
+    "test_contact_label_with_an_address",
+    "test_gaps_of_the_labels",
+    "test_lines_reach_the_check_through_compile",
+    "test_mailto_link",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "B1: a full stop after an abbreviation ends the sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    return (\"/\" in token",
+     "new": "    return False and (\"/\" in token"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "B2: any three words may stand between the e-mail word and the colon",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "_LABEL_WORDS = r\"(?:\\s+(?:address|us|contact|inquiries|enquiries|ליצירת\\s+קשר|לפניות|לבירורים|כתובת)){0,3}\"\n",
+     "new": "_LABEL_WORDS = r\"(?:\\s+[^\\s:@]+){0,3}\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_label_with_other_words_is_a_request_even_far_from_any_send_word"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "S2: a token swallows the word glued to it after a comma, semicolon or dash",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "_TAIL = r\"(?:[^\\s,;\\u2013\\u2014\\u3002\\uff01\\uff1f]|[,;](?![A-Za-z\\u0590-\\u05FF]))+\"\n",
+     "new": "_TAIL = r\"\\S+\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_glued_to_an_address_or_link_stays_a_word",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "N1: the definite article of the field is not allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(?:שדה|שדות)\\s+(?:ה)?\" + _MAIL_CORE",
+     "new": "(?:שדה|שדות)\\s+\" + _MAIL_CORE"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_the_definite_field"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "N2: a newsletter, sms or webhook word is not counted inside an address or a link",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if any(term in sentence for term in _SENDING_ANYWHERE):\n        return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_an_address_or_link_still_counts",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "B-1: the sentence break is tried from every full stop of a run (quadratic)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "((?<![.!?])[.!?]+)(\\s+)",
+     "new": "([.!?]+)(\\s+)"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_long_token_is_read_in_linear_time"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "NIT-1: a line that is only a negation word does not negate the next line",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if _NEGATION_ALONE.match(line) and n + 1 < len(lines):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_negation_alone_on_a_line_negates_the_next_line"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "an ideographic full stop does not end an address token (a request glued to it is swallowed)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[^\\s,;\\u2013\\u2014\\u3002\\uff01\\uff1f]",
+     "new": "[^\\s,;\\u2013\\u2014]"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_glued_to_an_address_or_link_stays_a_word"
+   ]
+  }
+ ]
+}

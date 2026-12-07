@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "8246bda12f8b1151647f03d76299f3687acbe09d7cfccc9a36d0682c371d9164",
+ "reason": "9 lines of omni_prod/product_architect.py changed, all of one kind: 3 signatures (_requires_outbound_delivery, _infer_infrastructure, _infer_integrations) gain an optional `lined=None` parameter, 4 call sites in compile() pass it on, and 2 calls (inside _infer_infrastructure and inside _infer_integrations) pass it to _requires_outbound_delivery. `lined` is the brief with its line breaks, which compile() collapses before it detects anything. Why it upgrades the system: the build of the owner's restaurant prj_ew8oU7NcHpnytw stopped as outbound because the brief's e-mail words, the contact label `אימייל: hello@...` (line 11), the mailto link (line 49) and the footer signup field (line 110), were read together with the sending word on the WhatsApp line (line 101, `לשליחת האישור`); no single line causes it. The check needs the lines of the brief to tell such a label, link or field from a request to send, and an explicit parameter avoids hidden state. Check: tests/test_signup_not_outbound.py and tests/negative_controls/signup_not_outbound.json (run with scripts/run_negative_controls.py signup_not_outbound).",
+ "pr": "693",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's restaurant build (prj_ew8oU7NcHpnytw) stopped as outbound although the brief asks for no e-mail sending; this change lets such builds proceed, with the remaining limits listed in PR #693."
+}
