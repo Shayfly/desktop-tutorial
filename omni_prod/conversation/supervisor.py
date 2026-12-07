@@ -2434,9 +2434,12 @@ class ConversationSupervisor:
         from ..intake import conversation_agent as agent
         order = self._awaiting_ordered(project_id)
         segs = agent.numbered_segments(message, len(order))
-        numbered = qid in order and bool(segs.get(order.index(qid) + 1))
+        part = segs.get(order.index(qid) + 1) if qid in order else ''
+        if qid in order and not part:
+            part = agent.numbered_part(message, order.index(qid) + 1)     # a skipped line: "1 ..., 2 ..., 4 ..."
+        numbered = bool(part)
         if numbered:
-            message = segs[order.index(qid) + 1]
+            message = part
             edited = ()        # what the interpreter set came from the OTHER parts of the reply, not from this line
         elif len(order) > 1 and qid in order and not (
                 read_picture_answer(message, qid)[0] == 'answer'
@@ -2591,7 +2594,12 @@ class ConversationSupervisor:
         if message and (not texts or message not in texts[-1]):
             texts.append(message)
         text = '\n'.join(texts + [brief.prompt or ''])
-        return [(qid, value) for qid, (value, _quote) in agent.volunteered(open_q, text).items()]
+        if agent.doubts('\n'.join(texts)):           # a doubt in ANY message the reader reads: nothing is proposed from them
+            return []
+        found = {qid: value for qid, (value, _quote) in agent.volunteered(open_q, text).items()}
+        if found.get('content_only') == 'yes' and found.get('personal_data') == 'yes':
+            return []                                  # "content only" and "keeps visitors' details" contradict: asked, not guessed
+        return list(found.items())
 
     @staticmethod
     def _propose_sensitive(got: dict, awaited, message: str, lines: int | None = None):

@@ -133,7 +133,8 @@
    ],
    "expect_failed": [
     "test_they_are_said_in_arabic",
-    "test_two_names_are_asked_as_a_choice_quoting_both"
+    "test_two_names_are_asked_as_a_choice_quoting_both",
+    "test_two_names_are_asked_once_as_a_choice_and_the_answer_settles_it"
    ]
   },
   {

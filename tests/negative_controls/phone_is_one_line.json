@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "omni_prod/fact_canon.py",
-     "old": "() \\t\\u00a0\\u2009\\u202f\\-.",
-     "new": "()\\s\\-."
+     "old": "|[^\\S\\r\\n\\x0b\\x0c\\x85\\u2028\\u2029]){5,16}",
+     "new": "|\\s){5,16}"
     }
    ],
    "targets": [
@@ -21,6 +21,23 @@
    "expect_failed": [
     "test_a_number_on_the_next_line_is_not_part_of_the_phone",
     "test_the_stated_phone_is_read_so_it_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "122 review N1: the phone's space is an explicit list (a hair space is not in it)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "|[^\\S\\r\\n\\x0b\\x0c\\x85\\u2028\\u2029]){5,16}",
+     "new": "|[ \\t\\u00a0\\u2009\\u202f]){5,16}"
+    }
+   ],
+   "targets": [
+    "tests/test_phone_is_one_line.py"
+   ],
+   "expect_failed": [
+    "test_any_unicode_space_inside_a_phone_is_a_space_but_a_line_break_is_not"
    ]
   }
  ]

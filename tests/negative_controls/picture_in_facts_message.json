@@ -19,8 +19,9 @@
     "tests/test_picture_in_facts_message.py"
    ],
    "expect_failed": [
-    "test_the_picture_line_is_in_the_one_numbered_message",
-    "test_the_answer_by_number_is_read_as_the_items"
+    "test_a_skipped_line_does_not_lose_the_picture_line",
+    "test_the_answer_by_number_is_read_as_the_items",
+    "test_the_picture_line_is_in_the_one_numbered_message"
    ]
   },
   {
@@ -37,8 +38,9 @@
     "tests/test_picture_in_facts_message.py"
    ],
    "expect_failed": [
-    "test_the_picture_line_is_in_the_one_numbered_message",
-    "test_the_answer_by_number_is_read_as_the_items"
+    "test_a_skipped_line_does_not_lose_the_picture_line",
+    "test_the_answer_by_number_is_read_as_the_items",
+    "test_the_picture_line_is_in_the_one_numbered_message"
    ]
   },
   {
@@ -56,7 +58,25 @@
    ],
    "expect_failed": [
     "test_the_picture_line_is_in_the_one_numbered_message",
-    "test_the_answer_by_number_is_read_as_the_items"
+    "test_the_answer_by_number_is_read_as_the_items",
+    "test_a_skipped_line_does_not_lose_the_picture_line"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "122 review S2: a skipped line of the reply loses the picture line",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            part = agent.numbered_part(message, order.index(qid) + 1)     # a skipped line: \"1 ..., 2 ..., 4 ...\"",
+     "new": "            part = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_a_skipped_line_does_not_lose_the_picture_line"
    ]
   }
  ]

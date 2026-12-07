@@ -25,5 +25,14 @@ class APhoneIsOneLine(unittest.TestCase):
                 self.assertTrue(PR._fact_has(text, 'phone'), text)
 
 
+    def test_any_unicode_space_inside_a_phone_is_a_space_but_a_line_break_is_not(self):
+        for gap in ('\u2009', '\u200a', '\u202f', '\u3000', '\u2003'):
+            with self.subTest(gap=gap.encode('unicode_escape')):
+                self.assertTrue(PR._fact_has(f'טלפון 03{gap}555{gap}0000', 'phone'))
+        for brk in ('\u2028', '\r', '\x0b'):
+            with self.subTest(brk=brk.encode('unicode_escape')):
+                self.assertEqual([m.group(0) for m in F._PHONE.finditer(f'טלפון 03-5550000{brk}1 רק')], ['03-5550000'])
+
+
 if __name__ == '__main__':
     unittest.main()

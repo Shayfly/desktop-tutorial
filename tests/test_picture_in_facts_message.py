@@ -55,6 +55,18 @@ class ThePicturesQuestionIsALineOfTheFactsMessage(unittest.TestCase):
         self.assertEqual(pictures.get('image_items', {}).get('answer'), 'שקשוקה, חומוס ופלאפל', (pictures, t2.reply))
         self.assertNotIn(ITEMS_QUESTION, t2.reply)
 
+    def test_a_skipped_line_does_not_lose_the_picture_line(self):
+        for reply in ('1 רחוב הרצל 5 חיפה, 2 א-ה 9:00-17:00, {n} שקשוקה, חומוס ופלאפל',
+                      '2 א-ה 9:00-17:00\n{n} שקשוקה, חומוס ופלאפל'):
+            with self.subTest(reply):
+                self.setUp()
+                t = self.facts_message()
+                n = len(re.findall(r'(?m)^\d+\. ', t.reply))
+                t2 = self.say(reply.format(n=n))
+                pictures = self.briefs.latest('p').brief.assets.get('pictures') or {}
+                self.assertEqual(pictures.get('image_items', {}).get('answer'), 'שקשוקה, חומוס ופלאפל', (pictures, t2.reply))
+                self.assertNotIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', t2.reply)
+
     def test_an_unanswered_pictures_line_is_asked_once_more_alone(self):
         self.facts_message()
         t2 = self.say('1 רחוב הרצל 5 חיפה, 2 א-ה 9:00-17:00, 3 03-5551234')

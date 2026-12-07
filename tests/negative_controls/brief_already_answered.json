@@ -58,8 +58,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "            if under_negator(text, m.start(), m.end()):\n                continue\n            clause =",
-     "new": "            clause ="
+     "old": "            if under_negator(text, m.start(), m.end()) or _asks(text, m.end()):\n                continue\n            clause =",
+     "new": "            if _asks(text, m.end()):\n                continue\n            clause ="
     }
    ],
    "targets": [
@@ -341,6 +341,11 @@
      "file": "omni_prod/conversation/supervisor.py",
      "old": "and not res.conflicts and not agent.doubts(message)\n",
      "new": "and not res.conflicts\n"
+    },
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if agent.doubts('\\n'.join(texts)):",
+     "new": "if False:"
     }
    ],
    "targets": [
@@ -348,6 +353,143 @@
    ],
    "expect_failed": [
     "test_a_doubt_in_the_message_proposes_nothing"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "122 review B1: the awaited-answer reader (typed_choice) matches a deciding phrase under a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "not under_negator(t, m.start(), m.end()) and not _asks(t, m.end()) and not _KOSHER.match(t, m.start())",
+     "new": "True"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_negated_deciding_phrase_is_not_the_phrase",
+    "test_a_question_is_no_statement"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "122 review B1: a question ending in a question mark is read as a statement by typed_choice",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "and not _asks(t, m.end()) and not _KOSHER.match(t, m.start())",
+     "new": "and not _KOSHER.match(t, m.start())"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_question_is_no_statement"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "122 review S5: a phrase with its own negation after another negator is read as a plain statement",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if re.search(_NEGATORS, text[start:end], re.I):\n        return bool(re.search(_NEGATORS + r'\\s*$', clause, re.I)",
+     "new": "    if re.search(_NEGATORS, text[start:end], re.I):\n        return bool(False and re.search(_NEGATORS + r'\\s*$', clause, re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_double_negation_is_neither_a_yes_nor_a_no"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "122 review S1: a doubt in an earlier message does not stop the proposals",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if agent.doubts('\\n'.join(texts)):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_in_an_earlier_message_proposes_nothing_later"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "122 review S1: 'maybe' / 'אולי' is not a doubt",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|(?<![\\w\\u0590-\\u05ff])אולי|\\b(?:maybe|perhaps)\\b",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_maybe_is_a_doubt"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "122 review S5: content only and stored visitor details are both proposed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if found.get('content_only') == 'yes' and found.get('personal_data') == 'yes':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_content_only_and_stored_visitor_details_contradict_so_neither_is_proposed"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "122 review B1: the English 'do not keep the customers' details' is not read as no personal data",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "(?:any\\s+|the\\s+)?(?:(?:customers?|visitors?|users?)'?s?'?\\s+)?(?:personal\\s+)?(?:details|data|information)\"",
+     "new": "(?:any\\s+)?(?:personal\\s+)?(?:details|data|information)\""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_english_customers_details_phrase_says_no_personal_data"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "122 review S5: the content-only confirmation does not say what visitors do",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "והמבקרים רק קוראים אותו, וכל מה שהם עושים בו נשאר אצלם",
+     "new": "והמבקרים קוראים אותו"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_content_only_confirmation_says_what_visitors_do"
    ]
   }
  ]

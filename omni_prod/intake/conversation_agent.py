@@ -187,7 +187,7 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
                              r'|שלא (?:נשמר|נשמרים|ישמרו|יישמרו|נשמור)'
                              # warehouse 122: the same fact, said in English and in Arabic
                              r'|(?:stores?|saves?|keeps?|collects?)\s+no\s+(?:personal\s+)?(?:details|data|information)'
-                             r"|(?:does\s*n[o']?t|do\s*n[o']?t|will\s+not|won'?t|never)\s+(?:store|save|keep|collect)\s+(?:any\s+)?(?:personal\s+)?(?:details|data|information)"
+                             r"|(?:does\s*n[o']?t|do\s*n[o']?t|will\s+not|won'?t|never)\s+(?:store|save|keep|collect)\s+(?:any\s+|the\s+)?(?:(?:customers?|visitors?|users?)'?s?'?\s+)?(?:personal\s+)?(?:details|data|information)"
                              r'|(?:لا|لن)\s+(?:يحفظ|تحفظ|يخزن|تخزن|يجمع|تجمع|نحفظ|نخزن|يسجل)\s+(?:أي|اي|أية|اية)?\s*(?:بيانات|معلومات)'
                              r'|(?:بدون|بلا)\s+(?:حفظ\s+)?(?:بيانات|معلومات)'),
                     ('yes', r'(?:שומר|שומרים|נשמרים|אוספים|אוסף)\s+(?:את\s+)?(?:פרטי|פרטים\s+של)\s+(?:הלקוחות|לקוחות|מבקרים|המבקרים)'
@@ -359,8 +359,8 @@ CONFIRM = {
                'Just to check: the site is fully anonymous. Visitors use it and every detail of theirs (name, phone, email) stays with them. Right? (yes / no)')},
     # warehouse 122: read from a pasted brief; said back as a statement of what the site IS, so "yes" means that statement
     'content_only': {
-        'yes': ('רק לוודא: זה אתר תוכן: הוא מציג מידע, מחירים וקישורים, והמבקרים קוראים אותו. נכון? (כן / לא)',
-                'Just to check: this is a content site: it shows information, prices and links, and visitors read it. Right? (yes / no)'),
+        'yes': ('רק לוודא: זה אתר תוכן: הוא מציג מידע, מחירים וקישורים, והמבקרים רק קוראים אותו, וכל מה שהם עושים בו נשאר אצלם. נכון? (כן / לא)',
+                'Just to check: this is a content site: it shows information, prices and links, and visitors only read it, and whatever they do there stays with them. Right? (yes / no)'),
         'no': ('רק לוודא: האתר שומר מידע: יש בו טופס, הזמנות או רשימה שמתעדכנת. נכון? (כן / לא)',
                'Just to check: the site keeps information: it has a form, orders or a list that changes. Right? (yes / no)')},
     'login': {
@@ -417,7 +417,9 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
         return None
     if question.id == 'access_scope':
         return access_scope_choice(t)
-    deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]
+    deciding = [value for value, rx in DECIDING.get(question.id, ())
+                if any(not under_negator(t, m.start(), m.end()) and not _asks(t, m.end()) and not _KOSHER.match(t, m.start())
+                       for m in re.finditer(rx, t, re.I))]
     if len(set(deciding)) == 1:
         return deciding[0]
     if not bare:
@@ -448,17 +450,27 @@ _KOSHER = re.compile(r'שומר(?:ת|ים|ות)\s+(?:כשרות|שבת|מצוו�
 QUOTE_MAX = 160
 
 
+def _asks(text: str, end: int) -> bool:
+    """The clause that holds the phrase ends in a question mark: "שומרים פרטי לקוחות? לא" asks, it does not state."""
+    m = _CLAUSE_BREAK.search(text, end)
+    return bool(m and m.group(0) in ('?', '\u061f'))
+
+
 def under_negator(text: str, start: int, end: int) -> bool:
     """A negator stands in front of text[start:end] in the same clause (a comma, a full stop, a colon, a line end or "אבל" /
     "but" / "لكن" begins a new clause), and the words matched carry none of their own: "בלי טופס" is a cue with its own
-    negation (its meaning is the negation), "טופס" after "בלי" is the thing that is not there."""
-    if re.search(_NEGATORS, text[start:end], re.I):
-        return False
+    negation (its meaning is the negation), "טופס" after "בלי" is the thing that is not there. A cue that carries its own
+    negation after ANOTHER negator is a double negation, neither a yes nor a no: "לא בלי טופס", "I'm not saying we store no
+    personal data" (a negator right before it, or "not saying / not that we ...")."""
     before = text[:start]
     last = None
     for m in _CLAUSE_BREAK.finditer(before):
         last = m
-    return bool(re.search(_NEGATORS, before[last.end():] if last else before, re.I))
+    clause = before[last.end():] if last else before
+    if re.search(_NEGATORS, text[start:end], re.I):
+        return bool(re.search(_NEGATORS + r'\s*$', clause, re.I)
+                    or re.search(r"(?:\bnot|n't)\s+(?:saying|claiming|that)\b[^.]*$", clause, re.I))
+    return bool(re.search(_NEGATORS, clause, re.I))
 
 
 def _clause_values(qid: str, text: str) -> dict[str, str]:
@@ -475,14 +487,14 @@ def _clause_values(qid: str, text: str) -> dict[str, str]:
         for m in re.finditer(rx, text, re.I):
             if _KOSHER.match(text, m.start()):
                 continue                                    # "שומרת כשרות" keeps the dietary law, it does not keep records
-            if under_negator(text, m.start(), m.end()):
+            if under_negator(text, m.start(), m.end()) or _asks(text, m.end()):
                 continue
             clause = next((text[a:b] for a, b in bounds if a <= m.start() < b + 1), m.group(0))
             found.setdefault(value, ' '.join(clause.split())[:QUOTE_MAX] or m.group(0))
     return found
 
 
-_DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|not\s+sure|don'?t\s+know|لست\s+متأكد|لا\s+(?:أعرف|اعرف|أدري)", re.I)
+_DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|(?<![\w\u0590-\u05ff])אולי|\b(?:maybe|perhaps)\b|not\s+sure|don'?t\s+know|لست\s+متأكد|لا\s+(?:أعرف|اعرف|أدري)", re.I)
 
 
 def doubts(text: str) -> bool:
@@ -514,6 +526,20 @@ def volunteered(questions, text: str) -> dict[str, tuple[str, str]]:
 # but never a punctuation mark followed by a digit ("1.5", "10:30" are numbers, not answers). It may follow a comma too
 # ("1.לא,2.כן"). Owner 2026-12-06: "1.לא 2.כן" was "not understood".
 _MARK = re.compile(r'(?:(?<=[\s,;])|^)(\d{1,2})(?:\s*[).:\-–](?:\s+(?=\S)|(?=[^\d\s]))|\s+(?=\S))')
+
+
+def numbered_part(text: str, number: int) -> str:
+    """The customer's part for line `number` of a numbered message when the reply skipped lines ("1 ..., 2 ..., 4 ...", or
+    "2 ...\n4 ..."): `numbered_segments` needs a run that starts at 1, this reads the marker of that number alone, up to the next
+    marker that follows it. Needs at least two markers (one is a count, "6 השירותים"). '' when there is none."""
+    marks = [(m.start(), m.end(), int(m.group(1))) for m in _MARK.finditer(text or '')]
+    if len(marks) < 2:
+        return ''
+    for i, (_start, end, n) in enumerate(marks):
+        if n == number:
+            nxt = next((st for st, _e, k in marks[i + 1:] if k > number), len(text))
+            return text[end:nxt].strip(' ,;\n')
+    return ''
 
 
 def numbered_segments(text: str, lines: int = 0) -> dict[int, str]:
@@ -626,7 +652,7 @@ CONFIRM_AR = {
         'yes': 'فقط للتأكد: سيحفظ الموقع بيانات أشخاص (الاسم والهاتف والبريد). صحيح؟ (نعم / لا)',
         'no': _ANON_AR},
     'content_only': {
-        'yes': 'فقط للتأكد: هذا موقع محتوى: يعرض معلومات وأسعارًا وروابط، والزوار يقرؤونه. صحيح؟ (نعم / لا)',
+        'yes': 'فقط للتأكد: هذا موقع محتوى: يعرض معلومات وأسعارًا وروابط، والزوار يقرؤونه فقط، وكل ما يفعلونه فيه يبقى عندهم. صحيح؟ (نعم / لا)',
         'no': 'فقط للتأكد: الموقع يحفظ معلومات: فيه نموذج أو طلبات أو قائمة تتغير. صحيح؟ (نعم / لا)'},
     'login': {
         'none': 'فقط للتأكد: يفتح أي شخص الموقع ويستخدمه مباشرة؛ الدخول مفتوح للجميع. صحيح؟ (نعم / لا)',

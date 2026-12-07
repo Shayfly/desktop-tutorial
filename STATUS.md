@@ -1,3 +1,11 @@
+# 2026-12-07 - negative-controls matrix: nineteen shards for PR #699 (Claude Code; branch `claude/intake-p2a-already-answered`)
+
+- Order: the coordinator's brief; task: none (CI shard headroom for the negative controls of warehouse 122).
+- Root cause: the controls of #699 (and the stacked branches under it) grow the slowest shard of eighteen to 283.77 s, 0.23 s under the 284 s cap, so the NC10 mutant of nc_shards (about +1.6 s) and `test_the_slowest_shard_fits_the_step_with_room` fail. The same change #698 made on main 189bf3dd.
+- Change: the same files as #698 (`v24-ci.yml` matrix 18 -> 19, `NC_SHARD` /19; nc_shards.json NC6, NC7, NC8, NC17, NC20, NC28; `test_negative_controls_parallel.py` `range(1, 20)`; AGENTS.md law 5). Cap and timeout untouched. If #698 merges first this hunk is identical and drops out.
+- Measured (`nc.plan`, default units, this branch at the head of this push): 18 shards = 283.77 s (before), 19 = 268.82 s (after), 20 = 255.69 s. Base `claude/required-unmark` alone: 18 = 281.46 s, 19 = 266.6 s.
+- Not done: the real CI timing of the nineteen shards.
+
 # 2026-12-05 - The conversation model decides what a new request is; a question is answered; the model is told what the platform builds (Claude Code; branch `claude/model-decides-family`)
 
 - Order: the owner in chat, 2026-12-05 ~17:00 UTC: "תתקן את כל הבאגים ואת הבקשה ... זה לא אמור להיות כללים, זה אמור להיות שיחה חופשית".

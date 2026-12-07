@@ -315,5 +315,53 @@ class AReplyThatAsksSomethingElseHasNotAskedTheField(unittest.TestCase):
                     self.assertTrue(A.reply_asks(key, texts[lang][1]), texts[lang][1])
 
 
+class TheReviewOf699(Conversation):
+    """The independent review of #699: probes that the first version misread."""
+
+    def choice(self, qid, text):
+        return A.typed_choice(d.BY_ID[qid], text)
+
+    def test_a_negated_deciding_phrase_is_not_the_phrase(self):
+        self.assertNotEqual(self.choice('content_only', "It's not content only."), 'yes')
+        self.assertNotEqual(self.choice('content_only', "We don't want online orders."), 'no')
+        self.assertNotEqual(self.choice('personal_data', "We do not keep the customers' details."), 'yes')
+        self.assertNotEqual(self.choice('personal_data', "no, we never collect visitors' details"), 'yes')
+
+    def test_a_question_is_no_statement(self):
+        self.assertNotEqual(self.choice('personal_data', 'שומרים פרטי לקוחות? לא'), 'yes')
+
+    def test_the_english_customers_details_phrase_says_no_personal_data(self):
+        self.assertEqual(self.choice('personal_data', "We do not keep the customers' details."), 'no')
+        self.assertEqual(A.volunteered(qs('personal_data'), "We do not keep the customers' details."),
+                         {'personal_data': ('no', "We do not keep the customers' details")})
+
+    def test_a_double_negation_is_neither_a_yes_nor_a_no(self):
+        for text in ('לא בלי טופס', "I'm not saying we store no personal data", 'not without a form'):
+            with self.subTest(text):
+                self.assertEqual(A.volunteered(qs('content_only', 'personal_data'), text), {})
+
+    def test_a_doubt_in_an_earlier_message_proposes_nothing_later(self):
+        self.say('אתר למאפייה בחיפה')
+        self.say('לא בטוח לגבי זה, אולי טופס הזמנה')
+        t = self.say('טלפון 04-8123456')
+        self.assertIsNone((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'), t.reply)
+        self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
+
+    def test_maybe_is_a_doubt(self):
+        self.assertTrue(A.doubts('maybe a booking form'))
+        self.assertTrue(A.doubts('אולי טופס'))
+
+    def test_content_only_and_stored_visitor_details_contradict_so_neither_is_proposed(self):
+        t = self.say('אתר למאפייה בחיפה. רק להציג מידע. אוספים פרטי לקוחות.')
+        confirm = (self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm') or {}
+        said = {(confirm.get('field'), confirm.get('value'))} | {(x['field'], x['value']) for x in confirm.get('also', [])}
+        self.assertFalse({('content_only', 'yes'), ('personal_data', 'yes')} <= said, (said, t.reply))
+
+    def test_the_content_only_confirmation_says_what_visitors_do(self):
+        for lang, phrase in (('he', 'נשאר אצלם'), ('en', 'stays with them'), ('ar', 'يبقى عندهم')):
+            with self.subTest(lang):
+                self.assertIn(phrase, A.confirm_question('content_only', 'yes', lang))
+
+
 if __name__ == '__main__':
     unittest.main()
