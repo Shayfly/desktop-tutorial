@@ -1140,14 +1140,30 @@ class ConversationSupervisor:
             _PROPOSAL.set(None)
             if proposal:
                 # fail-closed: the words only PROPOSED a sensitive value; this turn says it back as one question
+                # (warehouse 122: every value the brief stated is in that one question, with one "yes")
                 from ..intake import conversation_agent as agent
-                turn.reply = agent.confirm_question(proposal[0], proposal[1], lang)
+                turn.reply = agent.confirm_questions(proposal, lang)
                 turn.questions, turn.asked_in_words, turn.blocked = [], [], []
                 turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'show_plan', 'edit_requirements',
                                                                               'open_requirements')]
                 turn.gate = None
+                asked_field = ((turn.gaps or {}).get('question') or {}).get('field')
+                if asked_field and asked_field not in {f for f, _ in proposal}:
+                    # the question the detector chose is not in this reply: the stored turn must not say it was asked
+                    # (`gap_field`, read by _replayed_spec), or the customer's "yes" to THIS question settles that field
+                    # too; and a required page field it marked asked is un-marked (warehouse 144, the same defect)
+                    gone = self._unmark_listed(turn.brief_row.brief, turn.gaps)
+                    if turn.gaps.get('page_marked'):
+                        gone = d.unnote_page_asked(turn.brief_row.brief, turn.gaps['page_marked']) or gone
+                    turn.gaps = {**turn.gaps, 'question': None, 'page_marked': None, 'page_marked_with': []}
+                    if gone:
+                        turn.brief_row = self.briefs.save(project_id=project_id, account_id=account_id,
+                                                          brief=turn.brief_row.brief, expected_revision=turn.brief_row.revision)
+                confirm = {'field': proposal[0][0], 'value': proposal[0][1]}   # a confirmation asks nothing else
+                if len(proposal) > 1:
+                    confirm['also'] = [{'field': f, 'value': v} for f, v in proposal[1:]]
                 turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
-                                       'confirm': {'field': proposal[0], 'value': proposal[1]}}   # a confirmation asks nothing else
+                                       'confirm': confirm}
         else:
             turn.brief_row = row
             if row is not None:
@@ -1717,7 +1733,7 @@ class ConversationSupervisor:
             shown_lines = len(self._awaiting_ordered(project_id))     # every line the last message showed, any kind
             got = {}
             if confirm and verdict == 'yes':
-                got = {confirm['field']: confirm['value']}              # the customer said yes to the one question
+                got = {f: v for f, v in self._confirm_pairs(confirm)}   # the customer said yes to the one question
                 if interp is not None and (interp.reply or '').strip():
                     # the model wrote its words before this answer was applied: the question it asks may be the very one
                     # just answered, so its words are not used; the next open question is asked from the brief
@@ -1738,7 +1754,7 @@ class ConversationSupervisor:
                 engaged = bool(got)
                 got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
                 if proposal:
-                    _PROPOSAL.set(proposal)
+                    _PROPOSAL.set([proposal])
             if got:
                 answers = got
             # The sentence that answers (or fails to answer) who may see what visitors leave is about THAT, not about who
@@ -1760,6 +1776,15 @@ class ConversationSupervisor:
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
+        if agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id):
+            # warehouse 122 (owner 2026-12-06): what the customer's own words already state is not asked. The whole text is
+            # read on every message, the first one included; a sensitive reading is only PROPOSED, and every proposal is
+            # said back together, once, in one positive question (the single approval of the brief document comes in 101).
+            more = [(f, v) for f, v in self._volunteered(project_id, new_brief, message, lang)
+                    if f not in {x[0] for x in (_PROPOSAL.get() or ())}]
+            if more and not any(f == 'access_scope' for f, _ in (_PROPOSAL.get() or ())):
+                _PROPOSAL.set(list(_PROPOSAL.get() or ()) + more)
+                engaged = True
         if (agent.enabled() and row is not None and message and not answers
                 and agent.SUBJECT_ID in self._awaiting(project_id) and not agent.names_a_subject(new_brief.prompt)):
             # the answer to "what is this about?" is part of the request the build starts from, not a side remark
@@ -2060,6 +2085,11 @@ class ConversationSupervisor:
                 # the question was not put to the customer: the stored turn must not say it was (`gap_field`, read by
                 # _replayed_spec), or the next message is taken as the answer to it and the field is settled by default
                 turn.gaps = {**turn.gaps, 'question': None}
+            if self._unmark_listed(row.brief, gaps):
+                # warehouse 122: the facts listed in the same numbered message were not put to the customer either
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=row.brief,
+                                       expected_revision=row.revision)
+                turn.brief_row = row
             marked_field = (gaps or {}).get('page_marked')
             if marked_field and d.unnote_page_asked(row.brief, marked_field):
                 # warehouse 144 (found 2026-11-28): the detector marked the required field asked, but this turn's reply is
@@ -2500,6 +2530,43 @@ class ConversationSupervisor:
         return c if isinstance(c, dict) and c.get('field') and c.get('value') else None
 
     @staticmethod
+    def _unmark_listed(brief, gaps) -> bool:
+        """Warehouse 122/144: undo the "asked" marks of the facts listed WITH the detector's field in one numbered message, when
+        the reply that carries them never reached the customer. True when any mark was removed."""
+        return sum(d.unnote_page_asked(brief, f) for f in (gaps or {}).get('page_marked_with') or ()) > 0
+
+    @staticmethod
+    def _confirm_pairs(confirm: dict) -> list[tuple[str, str]]:
+        """[(field, value)] a stored confirmation asks about: its own field, then those said back in the same message."""
+        return [(confirm['field'], confirm['value'])] + [(x['field'], x['value']) for x in confirm.get('also') or ()
+                                                         if isinstance(x, dict) and x.get('field') and x.get('value')]
+
+    def _confirm_asked(self, project_id) -> set:
+        """The fields this conversation already said back for confirmation (any turn, any answer): a field read from the
+        customer's words is proposed ONCE; a "no" asks the original question, it does not propose the same reading again."""
+        out = set()
+        for m in self._messages(project_id):
+            c = (m.get('interpretation') or {}).get('confirm') if m.get('role') == 'assistant' else None
+            if isinstance(c, dict) and c.get('field') and c.get('value'):
+                out.update(f for f, _ in self._confirm_pairs(c))
+        return out
+
+    def _volunteered(self, project_id, brief, message: str, lang: str) -> list[tuple[str, str]]:
+        """Warehouse 122: the sensitive fields still open that the customer's WHOLE text already states, read clause by clause
+        (conversation_agent.volunteered), as [(field, value)] to say back once. Not a field already said back."""
+        from ..intake import conversation_agent as agent
+        open_q = [q for q in d.pending(brief) if q.id in agent.VOLUNTEERED]
+        if not open_q:
+            return []
+        said = self._confirm_asked(project_id)
+        open_q = [q for q in open_q if q.id not in said]     # d.pending holds only unset fields: an answer is never overwritten
+        texts = d.customer_messages(self._messages(project_id))
+        if message and (not texts or message not in texts[-1]):
+            texts.append(message)
+        text = '\n'.join(texts + [brief.prompt or ''])
+        return [(qid, value) for qid, (value, _quote) in agent.volunteered(open_q, text).items()]
+
+    @staticmethod
     def _propose_sensitive(got: dict, awaited, message: str, lines: int | None = None):
         """(answers that may be set now, the ONE proposal to say back or None). A sensitive field is set directly only by an
         explicit yes or no to the single question that was asked; any other reading of free text is a proposal, made only
@@ -2676,7 +2743,8 @@ class ConversationSupervisor:
 
         The spec is rebuilt from the durable conversation on EVERY turn (_replayed_spec): the store is the only
         source of truth, so another server, a restart or a new instance asks exactly what this one would."""
-        from ..intake.gaps import Questioner
+        from ..intake.gaps import Question, Questioner
+        from ..intake import conversation_agent as agent_facts
         said, proposals, typed = self._heard(message, answers, getattr(interp, 'proposals', ()), lang)
         if not said:
             return None, None
@@ -2715,6 +2783,11 @@ class ConversationSupervisor:
         closed = self._closed_in_brief(brief)
         allowed = self._askable([n for n in g['missing_material'] if n not in held], closed, previous,
                                 unsure=unsure, contested=contested)
+        # warehouse 122 (a required field is asked at most once): a fact that was listed in an earlier numbered message and
+        # that its reply did not give is left off the page, as that message said -- it is not asked in a message of its own
+        from ..intake.conversation_agent import LISTED_FACTS
+        listed_before = [n for n in d.page_asked(brief) if n in LISTED_FACTS and n != previous]
+        allowed = [n for n in allowed if n not in listed_before]
         if self._turn_limit(project_id, interp, answers) is not None:
             # warehouse 122: the page's required-field questions are the agent's (a model reply); at its limit the
             # conversation asks only what a button or a word can answer for free -- the page fields are still read
@@ -2723,14 +2796,24 @@ class ConversationSupervisor:
         model_turn = str(getattr(interp, 'interpreter', '')).startswith('model')
         gateway = getattr(self.worker_interpreter, 'gateway', None) if model_turn else None   # one call, same budget
         q = Questioner(getattr(gateway, 'complete_json', None)).next(spec, pending, explain=unsure, allowed=allowed)
-        marked = False
+        marked, together = False, []
         if (q is not None and not two_names      # two names are asked which first: the page field then stays unasked
                 and PR.is_page_reason(next((f.reason for f in spec.fields if f.name == q.field), ''))):
+            if q.field in agent_facts.LISTED_FACTS and self._turn_limit(project_id, interp, answers) is None:
+                # warehouse 122 (owner 2026-11-30, Q4): two or more missing facts are ONE numbered message, at most LIST_MAX
+                rest = [n for n in allowed if n in agent_facts.LISTED_FACTS and n != q.field and n not in d.page_asked(brief)]
+                if rest:
+                    keys = ([q.field] + rest)[:LIST_MAX]
+                    q = Question(q.field, agent_facts.numbered_facts(keys, q.language), q.language, 'combined')
+                    together = [k for k in keys[1:] if k not in d.page_asked(brief)]
+                    for k in together:
+                        d.note_page_asked(brief, k)
             marked = q.field not in d.page_asked(brief)
             d.note_page_asked(brief, q.field)               # warehouse 122: a required field is asked at most once
         return {**spec.detect(pending), 'allowed': allowed, 'previous': previous, 'held_open': sorted(held),
                 'assumed_now': assumed_now,
                 'page_marked': q.field if marked else None,         # warehouse 144: marked in THIS turn (undone if not said)
+                'page_marked_with': together,                       # the other facts of the same numbered message
                 'question': None if q is None else q.__dict__, 'metrics': spec.metrics()}, q
 
     @staticmethod
@@ -2744,7 +2827,8 @@ class ConversationSupervisor:
         if not agent.has_question(getattr(interp, 'reply', '') or ''):
             return
         asked = required_question(row.brief, message)
-        if asked:
+        if asked and agent.reply_asks(asked['field'], getattr(interp, 'reply', '') or ''):
+            # only a question ABOUT that field has asked it: a reply that asks for the business name left the phone unasked
             d.note_page_asked(row.brief, asked['field'])
 
     @staticmethod

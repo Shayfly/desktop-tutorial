@@ -1,0 +1,298 @@
+"""Warehouse 122 (P2a): what the customer's brief already answers is not asked (the owner, 2026-12-06, inbox/013).
+
+Production symptom, reproduced on the real supervisor with the agent on and no model: a customer who pastes a COMPLETE brief
+(business, phone, address, hours, "a content-only site, no form, no orders", "no personal details are kept", "no sign-in") was
+asked the same things again, over three turns and two approval gates; and the detector proposed `content_only: no` for a
+brief that said, in words, the opposite.
+
+Roots (design B, section 1):
+  1. the readers of the customer's words were applied only to an AWAITED question, never to the first message;
+  2. the cue matcher of the gap detector had no negation check: "אין צורך בהתחברות" hit the cue "התחברות", "بدون نموذج"
+     hit the cue "نموذج";
+  3. English and Arabic phrases that decide `content_only` / `personal_data` were missing;
+  4. every sensitive proposal was a question of its own;
+  5. the model's reply that asked for something else marked the required field as asked.
+
+The path is the real one: the production ConversationSupervisor (agent on, no model), the real readers, the real stored turns.
+The three briefs are stored here in he / en / ar. Not covered here (P2b): the English and Arabic address and hours readers and
+the page type named by a category, which this PR does not change.
+"""
+import os
+import re
+import unittest
+from unittest import mock
+
+from omni_prod import discovery as d
+from omni_prod import page_requirements as PR
+from omni_prod.conversation.store import MemoryConversationStore
+from omni_prod.conversation.supervisor import ConversationSupervisor
+from omni_prod.intake import conversation_agent as A
+from omni_prod.intake.gaps import Spec
+from tests.test_conversation_os import MemoryBriefs
+
+HE = '''בריף לאתר: מאפיית "התנור של השכונה".
+שם העסק: התנור של השכונה.
+סוג העסק: מאפייה שכונתית בחיפה, מוכרים לחם מחמצת, מאפים ועוגות.
+קהל היעד: תושבי השכונה ולקוחות מזדמנים.
+טלפון: 04-8123456. כתובת: רחוב הנביאים 12, חיפה.
+שעות פתיחה: א׳–ה׳ 07:00–19:00, ו׳ 07:00–14:00, שבת סגור.
+האתר הוא אתר תוכן בלבד: רק מציג מידע, בלי טופס ובלי הזמנות באתר.
+האתר לא שומר שום פרטים אישיים של מבקרים. אין צורך בהתחברות.
+צבעים: חום חם וקרם. סגנון: חם וביתי.
+עמודים: בית, המוצרים שלנו, עלינו, צור קשר.'''
+EN = '''Website brief for my bakery "Corner Oven".
+Business name: Corner Oven. A neighbourhood bakery in Haifa selling sourdough bread, pastries and cakes.
+Audience: local residents. Phone: 04-8123456. Address: 12 HaNeviim Street, Haifa.
+Opening hours: Sun-Thu 07:00-19:00, Fri 07:00-14:00, closed Saturday.
+It is a content-only site: it only shows information, no forms, no online orders.
+The site stores no personal details of visitors. No sign-in is needed.
+Colours: warm brown and cream. Style: warm and homely.'''
+AR = '''موجز لموقع مخبز "فرن الحارة".
+اسم المصلحة: فرن الحارة. مخبز في حيفا يبيع الخبز والمعجنات والكعك.
+الجمهور: سكان الحي. الهاتف: 04-8123456. العنوان: شارع الأنبياء 12، حيفا.
+ساعات العمل: الأحد-الخميس 07:00-19:00، الجمعة 07:00-14:00، السبت مغلق.
+الموقع للعرض فقط: يعرض معلومات فقط، بدون نموذج وبدون طلبات.
+الموقع لا يحفظ أي بيانات شخصية للزوار. لا حاجة لتسجيل الدخول.
+الألوان: بني دافئ وكريمي.'''
+
+HE_NO_PHONE = HE.replace('טלפון: 04-8123456. ', '')
+HE_NO_PHONE_HOURS = HE_NO_PHONE.replace('שעות פתיחה: א׳–ה׳ 07:00–19:00, ו׳ 07:00–14:00, שבת סגור.\n', '')
+
+PAIR = [('personal_data', 'no'), ('content_only', 'yes')]
+_NEGATORS_HE = re.compile(r'(?<![א-ת])(?:לא|אין|בלי|ללא|אל|שלא|אף)(?![א-ת])')
+_NEGATORS_EN = re.compile(r"\b(?:not|no|never|without|nobody|none|nothing|don'?t|doesn'?t|isn'?t|won'?t)\b", re.I)
+
+
+def qs(*ids):
+    return [d.BY_ID[i] for i in ids]
+
+
+class Conversation(unittest.TestCase):
+    """The production supervisor on memory stores, agent on, no model."""
+
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
+        p.start()
+        self.addCleanup(p.stop)
+        self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
+        self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, credits=10, context=lambda p: {})
+
+    def say(self, message=None, **kw):
+        return self.sup.turn(project_id='p', account_id='a', message=message, **kw)
+
+    def brief(self):
+        return self.briefs.latest('p').brief
+
+    def field(self, name):
+        return self.brief().fields.get(name) or {}
+
+
+class TheReaderIsNegationSafe(unittest.TestCase):
+    def test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words(self):
+        for name, text in (('he', HE), ('en', EN), ('ar', AR)):
+            got = A.volunteered(qs('personal_data', 'content_only', 'login'), text)
+            with self.subTest(name):
+                self.assertEqual({k: v[0] for k, v in got.items()}, {'personal_data': 'no', 'content_only': 'yes'}, got)
+                for value, quote in got.values():
+                    self.assertIn(quote, ' '.join(text.split()).replace('\n', ' ') + ' ' + text, quote)
+
+    def test_a_cue_under_a_negator_is_not_that_cue_in_arabic_and_hebrew(self):
+        # the Arabic probe of the design: "بدون نموذج" (no form) was read as the cue "نموذج" = records are kept = no
+        self.assertEqual(A.volunteered(qs('content_only'), 'الموقع بدون نموذج'), {'content_only': ('yes', 'الموقع بدون نموذج')})
+        self.assertEqual(A.volunteered(qs('content_only'), 'האתר בלי טופס'), {'content_only': ('yes', 'האתר בלי טופס')})
+        self.assertEqual(A.volunteered(qs('content_only'), 'לא צריך טופס'), {})      # a negated "need a form" is not "there is a form"
+        self.assertEqual(A.volunteered(qs('personal_data'), "we don't store personal data"),
+                         {'personal_data': ('no', "we don't store personal data")})
+
+    def test_the_detector_cue_stands_under_the_same_rule(self):
+        # the root of `content_only: no` for a brief that says "אין צורך בהתחברות": the cue "התחברות" under "אין צורך"
+        for text in ('אין צורך בהתחברות', 'האתר בלי התחברות ובלי טופס', 'الموقع بدون نموذج'):
+            spec = Spec('website', [text])
+            with self.subTest(text):
+                self.assertIsNone(spec._cue(r'התחברות|טופס|نموذج') if 'התחברות' in text or 'טופס' in text else spec._cue(r'نموذج'))
+        self.assertEqual(Spec('website', ['צריך התחברות']).detect()['proposed'].get('content_only'), 'no')
+        self.assertNotIn('content_only', Spec('website', ['אין צורך בהתחברות']).detect()['proposed'])
+
+    def test_a_cue_with_its_own_negation_still_counts(self):
+        self.assertEqual(Spec('website', ['דף לעסק, בלי הזמנות באתר'])._cue(r'בלי הזמנות באתר'), 'בלי הזמנות באתר')
+
+    def test_two_clauses_that_disagree_read_nothing(self):
+        text = 'האתר בלי טופס. אבל יש גם טופס הזמנה שנשמר'
+        self.assertEqual(A.volunteered(qs('content_only'), text), {})
+
+    def test_a_bare_yes_or_no_states_nothing(self):
+        for text in ('כן', 'לא', 'yes', 'نعم', 'כן, בטח', 'no'):
+            with self.subTest(text):
+                self.assertEqual(A.volunteered(qs('personal_data', 'content_only'), text), {})
+
+    def test_keeping_the_sabbath_is_not_keeping_records(self):
+        self.assertEqual(A.volunteered(qs('content_only'), 'מסעדה שומרת כשרות ושבת'), {})
+
+    def test_a_field_the_reader_does_not_own_is_never_read(self):
+        self.assertEqual(A.volunteered(qs('login', 'audience', 'access_scope'), HE), {})
+
+
+class TheCombinedConfirmationIsOnePositiveQuestion(unittest.TestCase):
+    def test_one_pair_is_exactly_the_existing_confirmation(self):
+        for lang in ('he', 'en', 'ar'):
+            self.assertEqual(A.confirm_questions([PAIR[0]], lang), A.confirm_question('personal_data', 'no', lang))
+
+    def test_several_are_one_message_with_one_opening_and_one_tail_and_no_negator(self):
+        for lang in ('he', 'en', 'ar'):
+            text = A.confirm_questions(PAIR, lang)
+            with self.subTest(lang):
+                self.assertEqual(text.count(A._CONFIRM_OPEN[lang]), 1)
+                self.assertEqual(text.count(A._CONFIRM_TAIL[lang]), 1)
+                self.assertTrue(text.endswith(A._CONFIRM_TAIL[lang]))
+                for field, value in PAIR:                                # EVERY proposal is in it, not the first alone
+                    one = A.confirm_question(field, value, lang)
+                    self.assertIn(one[len(A._CONFIRM_OPEN[lang]):-len(A._CONFIRM_TAIL[lang])].strip().lower(), text.lower())
+                if lang != 'ar':
+                    body = text[len(A._CONFIRM_OPEN[lang]):-len(A._CONFIRM_TAIL[lang])]
+                    self.assertEqual(_NEGATORS_HE.findall(body) + _NEGATORS_EN.findall(body), [], body)
+
+    def test_the_content_only_statement_is_written_in_every_language(self):
+        for value in ('yes', 'no'):
+            for lang in ('he', 'en', 'ar'):
+                self.assertTrue(A.confirm_question('content_only', value, lang).strip())
+
+
+class ThePastedBriefIsNotAskedAgain(Conversation):
+    def test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once(self):
+        t0 = self.say(HE)
+        self.assertEqual(t0.reply, A.confirm_questions(PAIR, 'he'))           # ONE positive message, the readings said back
+        self.assertEqual(t0.asked_in_words, [])
+        for key in ('phone', 'address', 'hours'):
+            self.assertNotIn(PR.TEXT[key]['he'][1], t0.reply)
+        self.assertNotEqual((t0.gaps or {}).get('proposed', {}).get('content_only'), 'no')   # the opposite of what was written
+        # FAIL-CLOSED: nothing sensitive is stored as the customer's until they say yes
+        self.assertNotIn(self.field('personal_data').get('source'), ('message', 'answer'))
+        self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
+
+    def test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief(self):
+        self.say(HE)
+        t1 = self.say('כן')
+        self.assertTrue(t1.gate, t1.reply)
+        self.assertIn('approve_spec', [a['type'] for a in t1.actions])
+        self.assertEqual((self.field('personal_data').get('value'), self.field('personal_data').get('source')), ('no', 'answer'))
+        self.assertEqual((self.field('content_only').get('value'), self.field('content_only').get('source')), ('yes', 'answer'))
+        self.assertEqual(len([m for m in self.store.messages_for('p', limit=50) if m['role'] == 'customer']), 2)
+
+    def test_english_complete_brief_proposes_content_only_and_the_yes_sets_it(self):
+        t0 = self.say(EN)
+        self.assertEqual(t0.reply, A.confirm_question('content_only', 'yes', 'en'))
+        self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
+        self.say('yes')
+        self.assertEqual((self.field('content_only').get('value'), self.field('content_only').get('source')), ('yes', 'answer'))
+
+    def test_arabic_complete_brief_proposes_content_only_as_yes_never_no(self):
+        t0 = self.say(AR)
+        self.assertEqual(t0.reply, A.confirm_questions(PAIR, 'ar'))
+        self.assertNotIn(A.CONFIRM_AR['content_only']['no'], t0.reply)
+        self.assertNotEqual((t0.gaps or {}).get('proposed', {}).get('content_only'), 'no')
+        self.say('نعم')
+        self.assertEqual((self.field('content_only').get('value'), self.field('content_only').get('source')), ('yes', 'answer'))
+        self.assertEqual((self.field('personal_data').get('value'), self.field('personal_data').get('source')), ('no', 'answer'))
+
+    def test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question(self):
+        self.say(HE_NO_PHONE)
+        t1 = self.say('כן')
+        question = PR.TEXT['phone']['he'][1]
+        self.assertIn(question, t1.reply)
+        self.assertNotRegex(t1.reply, r'(?m)^\s*\d+[.)]')                     # one missing field: no numbering
+        for key in ('hours', 'address'):
+            self.assertNotIn(PR.TEXT[key]['he'][1], t1.reply)
+        self.assertEqual((t1.gaps or {}).get('question', {}).get('field'), 'phone')
+
+    def test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two(self):
+        self.say(HE_NO_PHONE_HOURS)
+        t1 = self.say('כן')
+        lines = re.findall(r'(?m)^\s*(\d+)\.\s', t1.reply)
+        self.assertEqual(lines, ['1', '2'], t1.reply)
+        self.assertIn(PR.TEXT['phone']['he'][1], t1.reply)
+        self.assertIn(PR.TEXT['hours']['he'][1], t1.reply)
+        self.assertNotIn(PR.TEXT['address']['he'][1], t1.reply)
+
+    def test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone(self):
+        self.say(HE_NO_PHONE_HOURS)
+        self.say('כן')
+        t2 = self.say('1. 04-8123456')                   # the phone only; the hours stay unanswered
+        self.assertNotIn(PR.TEXT['hours']['he'][1], t2.reply)
+        self.assertTrue(t2.gate, t2.reply)
+
+    def test_both_facts_answered_in_one_numbered_reply_reach_the_gate(self):
+        self.say(HE_NO_PHONE_HOURS)
+        self.say('כן')
+        t2 = self.say('1. 04-8123456\n2. א׳–ה׳ 07:00–19:00')
+        self.assertTrue(t2.gate, t2.reply)
+
+    def test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked(self):
+        t0 = self.say(HE_NO_PHONE)
+        self.assertNotIn('phone', d.page_asked(self.brief()))      # the confirmation replaced the phone question
+        self.assertIsNone((t0.gaps or {}).get('question'))         # the stored turn does not say it was asked
+
+    def test_a_contradicting_brief_is_asked_not_proposed(self):
+        text = HE.replace('האתר הוא אתר תוכן בלבד: רק מציג מידע, בלי טופס ובלי הזמנות באתר.',
+                          'האתר בלי טופס. טופס הזמנה שנשמר אצלנו.')
+        t0 = self.say(text)
+        confirm = (t0.interpretation or {}).get('confirm') or {}
+        self.assertEqual((confirm.get('field'), confirm.get('also')), ('personal_data', None))   # only the clean one is said back
+        self.assertNotIn(A.CONFIRM['content_only']['yes'][0], t0.reply)
+        self.assertNotIn(A.CONFIRM['content_only']['no'][0], t0.reply)
+        self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))   # nothing stored from the contradiction
+
+    def test_a_bare_yes_in_the_first_message_sets_nothing(self):
+        self.say('כן')
+        self.assertEqual(self.brief().fields.get('content_only'), None)
+        self.assertEqual(self.brief().fields.get('personal_data'), None)
+
+    def test_the_customers_answer_wins_over_a_later_reading(self):
+        self.say('אתר למאפייה "התנור של השכונה" בחיפה')
+        self.say(answers={'personal_data': 'yes'})               # the customer decides, by the button
+        t2 = self.say(HE)                                         # a pasted brief that says the opposite
+        self.assertEqual((self.field('personal_data').get('value'), self.field('personal_data').get('source')), ('yes', 'answer'))
+        self.assertNotIn(A.CONFIRM['personal_data']['no'][0], t2.reply)
+        self.assertNotIn('confirm', t2.interpretation or {})
+
+    def test_a_no_to_the_confirmation_is_not_proposed_again(self):
+        self.say(HE)
+        t1 = self.say('לא')
+        self.assertNotIn('confirm', t1.interpretation or {})
+        t2 = self.say('שלום')
+        self.assertNotIn('confirm', t2.interpretation or {})
+        self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
+
+
+class AReplyThatAsksSomethingElseHasNotAskedTheField(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
+        p.start()
+        self.addCleanup(p.stop)
+        self.brief = d.start(HE_NO_PHONE, d.GUIDED)
+        self.row = type('Row', (), {'brief': self.brief})()
+
+    def note(self, reply):
+        from omni_prod.intake.interpreter import required_question
+        asked = required_question(self.brief, '')
+        interp = type('I', (), {'interpreter': 'model:fake', 'reply': reply})()
+        ConversationSupervisor._note_required_asked(self.row, '', interp)
+        return asked['field'], d.page_asked(self.brief)
+
+    def test_a_question_about_another_thing_leaves_the_field_unasked(self):
+        field, marked = self.note('מעולה. איך קוראים לעסק?')
+        self.assertEqual(field, 'phone')
+        self.assertNotIn('phone', marked)
+
+    def test_a_question_about_the_field_marks_it(self):
+        field, marked = self.note('מה מספר הטלפון שלכם?')
+        self.assertIn(field, marked)
+
+    def test_the_stems_cover_every_question_the_page_asks_in_its_own_words(self):
+        for key, texts in PR.TEXT.items():
+            for lang in ('he', 'ar', 'en'):
+                with self.subTest(key=key, lang=lang):
+                    self.assertTrue(A.reply_asks(key, texts[lang][1]), texts[lang][1])
+
+
+if __name__ == '__main__':
+    unittest.main()
