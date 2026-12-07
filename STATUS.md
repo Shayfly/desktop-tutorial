@@ -1,3 +1,10 @@
+# 2026-12-07 - P2a (warehouse 122): the fourth review of #699 (Claude Code; branch `claude/intake-p2a-already-answered`, PR #699)
+
+- Order: the coordinator's fourth review of #699 (BLOCKER, S1 to S4, N1). Task: warehouse 122.
+- Root cause (Claude's, said before the fix): the reader recorded `content_only` = yes straight from free text, so a phrase that carries its own negation ("אי אפשר בלי טופס", "no forms except a contact form", "היום אין הזמנות ורוצים להוסיף") became the opposite of what the customer meant; the third-review rule (`mixed_signal`) only saw a negator touching a deciding phrase.
+- Change: `content_only` = yes is held (`supervisor._hold_content_only_yes`) and recorded only after the customer's clean yes; a clean leading yes that states the value itself stays direct (`clean_leading_yes`); a negator beside a form/booking/order noun (before or after) and an exception word are mixed (S1); the earlier-doubt test runs the volunteered block (S2); NC18 of `intake_stage_a` is main's again with an added assertion (S3, the earlier narrowing rested on a wrong claim); the doubt words are equal in he, ar, en (N1). #697's two new commits merged in.
+- Evidence: see the PR; controls NC46 to NC51 added, NC1 to NC45 re-run (all 49 PASS), `intake_stage_a` NC18 expects both tests and both fail.
+
 # 2026-12-07 - P2a (warehouse 122): one rule for a sensitive field, main merged in (Claude Code; branch `claude/intake-p2a-already-answered`, PR #699)
 
 - Order: the coordinator's decision after the third review of #699. Task: warehouse 122.
