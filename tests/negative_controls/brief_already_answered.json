@@ -24,6 +24,7 @@
     "test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question",
     "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
     "test_a_contradicting_brief_is_asked_not_proposed",
+    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
     "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
     "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
     "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
@@ -128,6 +129,7 @@
     "test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question",
     "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
     "test_a_contradicting_brief_is_asked_not_proposed",
+    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
     "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
     "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
     "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
@@ -156,6 +158,8 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
     "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
     "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
    ]
@@ -363,16 +367,16 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "not under_negator(t, m.start(), m.end()) and not _asks(t, m.end()) and not _KOSHER.match(t, m.start())",
-     "new": "True"
+     "old": "            if not under_negator(t, m.start(), m.end()):\n                out.add(value)",
+     "new": "            out.add(value)"
     }
    ],
    "targets": [
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "test_a_negated_deciding_phrase_is_not_the_phrase",
-    "test_a_question_is_no_statement"
+    "test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped",
+    "test_a_negated_deciding_phrase_is_not_the_phrase"
    ]
   },
   {
@@ -381,14 +385,15 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "and not _asks(t, m.end()) and not _KOSHER.match(t, m.start())",
-     "new": "and not _KOSHER.match(t, m.start())"
+     "old": "            if _asks(t, m.end()):\n                q = _CLAUSE_BREAK.search(t, m.end())",
+     "new": "            if False:\n                q = _CLAUSE_BREAK.search(t, m.end())"
     }
    ],
    "targets": [
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
+    "test_a_question_answered_with_a_no_turns_the_phrase_round",
     "test_a_question_is_no_statement"
    ]
   },
