@@ -679,6 +679,12 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
     return named, later
 
 
+# S2a (review 2026-12-06): when the customer's pick moves the site's default language, the reply says so in one line, in the conversation's language
+_SITE_LANG_NOW = {'he': 'שפת האתר עודכנה ל{language}. אפשר לשנות בכל שלב.',
+                  'en': 'The site language is now {language}. You can change it at any time.'}
+_SITE_LANG_NAME = {'he': 'עברית', 'en': 'English'}      # only Hebrew and English are site languages, and a pick moves the site to the language picked, which is the conversation's
+
+
 class ConversationSupervisor:
     def __init__(self, *, briefs, store, gateway=None, architect: ChiefArchitect | None = None, credits: int | None = None,
                  budget_usd: Decimal = Decimal('0.50'), context=None, worker_interpreter=None,
@@ -1096,8 +1102,11 @@ class ConversationSupervisor:
             return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
+        site_moved = False
         if picked and row is not None:
+            before = row
             row = self._site_follows_pick(project_id, account_id, row, lang)
+            site_moved = row is not before          # S2a: only a pick that really moved the site language says so
         # `lang` was resolved once by `_turn` (language.py): the customer's explicit choice, else the language stored on the conversation
         T = _TXT[_L(lang)]
         shown = message or '; '.join(_label(d.BY_ID[q].field if q in d.BY_ID else q,
@@ -1213,6 +1222,8 @@ class ConversationSupervisor:
         self._offer_sketch(turn, project_id, account_id, ctx)
         self._label_carries_its_question(turn, lang)
         turn.reply = self._not_repeated(project_id, turn, T)
+        if site_moved:
+            turn.reply = (_SITE_LANG_NOW[lang].format(language=_SITE_LANG_NAME[lang]) + '\n\n' + turn.reply).strip()
         paid = turn.reservation_id is not None
         usage = (self._conversation_usage(project_id, account_id)
                  if paid or (turn.interpretation or {}).get('limit') else None)

@@ -22,31 +22,77 @@ MIN_OWN_LETTERS = 8          # letters of its own script from which Hebrew or Ar
 _NOT_PROSE = re.compile(r'https?://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w])@[\w.]+|`[^`]*`|<[^>]*>')
 
 
-# a name is not the language either (review 2026-12-06, S1): text inside quotes, a Latin word that starts with a capital letter and a Latin
-# token that holds a digit are brand and model names ("Barber Shop Kings Cuts", "iPhone 15 Pro Max", "S24"); they are removed before counting
+# a name is not the language either (review 2026-12-06, S1): text inside quotes, a Capitalised Latin word and a Latin token that holds a
+# digit are brand and model names ("Barber Shop Kings Cuts", "iPhone 15 Pro Max", "S24"); they are removed before counting.
+# S1a (review 2026-12-06): a capital letter is not always a name. The first word of a sentence and "I" are never taken for a name, and a text
+# whose Latin words are mostly Capitalised (Title Case or ALL CAPS) is written that way, so none of them is removed.
 _QUOTED = re.compile(r'(?<!\w)"[^"\n]*"(?!\w)|“[^”\n]*”|«[^»\n]*»|(?<!\w)״[^״\n]*״(?!\w)|(?<!\w)\'[^\'\n]{1,80}\'(?!\w)')
-_NAME = re.compile(r'(?<![A-Za-z])[A-Z][A-Za-z]*|[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*')
+_DIGIT_TOKEN = re.compile(r'[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*')
+_LATIN_WORD = re.compile(r'(?<![A-Za-z])[A-Za-z]+')
+_FIRST_WORD = re.compile(r'[^\W\d_]+')
+FRAME_LETTERS = 6            # S1b: letters of its own script that make a Hebrew or Arabic FIRST word the sentence frame of the brief
 
 
 def _count(text: str) -> dict[str, int]:
     return {k: len(rx.findall(text)) for k, rx in _SCRIPT.items()}
 
 
-def _counts(text: str) -> dict[str, int]:
+def _names_removed(text: str) -> tuple[str, bool]:
+    text = _DIGIT_TOKEN.sub(' ', text)
+    words = []                                   # (match, may be a name): not the first word of a sentence, not "I" (one letter)
+    for m in _LATIN_WORD.finditer(text):
+        before = text[:m.start()].rstrip(' \t')
+        opens = not before.strip() or before[-1] in '.!?\n'
+        words.append((m, not opens and len(m.group()) > 1))
+    candidates = [m for m, can in words if can]
+    if sum(1 for m in candidates if m.group()[0].isupper()) * 2 > len(candidates):
+        return text, True                        # Title Case or ALL CAPS: the whole text is written with capitals
+    out, last = [], 0
+    for m in candidates:
+        if m.group()[0].isupper():
+            out.append(text[last:m.start()])
+            last = m.end()
+    out.append(text[last:])
+    return ' '.join(out), False
+
+
+def _counts(text: str) -> tuple[dict[str, int], bool]:
+    """(letters per script, whether the capitals were kept because the text is written with capitals)."""
     text = _NOT_PROSE.sub(' ', text or '')
-    c = _count(_NAME.sub(' ', _QUOTED.sub(' ', text)))
-    # nothing left to count ("Hello", "TechNova"): the plain count of the text, names included
-    return c if sum(c.values()) else _count(text)
+    clean, capitals = _names_removed(_QUOTED.sub(' ', text))
+    c = _count(clean)
+    if not sum(c.values()):
+        return _count(text), False               # nothing left to count ("Hello", "TechNova"): the plain count of the text, names included
+    if max(c['he'], c['ar']) < MIN_OWN_LETTERS and not c['en']:
+        plain = _count(text)                     # S1a (c): the 8-letter minimum holds after the names are removed too
+        return (plain, False) if plain['en'] else (c, capitals)
+    return c, capitals
+
+
+def _frame(text: str) -> str | None:
+    """S1b: the sentence frame decides. A brief whose first word made of letters is Hebrew or Arabic, with at least FRAME_LETTERS letters
+    of that script in the text, is in that language, whatever English course, product or brand names follow."""
+    t = _DIGIT_TOKEN.sub(' ', _QUOTED.sub(' ', _NOT_PROSE.sub(' ', text or '')))
+    first = _FIRST_WORD.search(t)
+    if not first:
+        return None
+    for k in ('he', 'ar'):
+        if _SCRIPT[k].match(first.group()[0]) and len(_SCRIPT[k].findall(t)) >= FRAME_LETTERS:
+            return k
+    return None
 
 
 def of_text(text: str) -> tuple[str | None, int, float]:
     """(language, letters in it, its share of all the letters), or (None, 0, 0.0) when the text has no letters."""
-    c = _counts(text)
+    c, capitals = _counts(text)
     total = sum(c.values())
     if not total:
         return None, 0, 0.0
     own = max(c['he'], c['ar'])
-    if own >= MIN_OWN_LETTERS and own * 2 >= c['en']:      # Hebrew or Arabic wins when it is a real share of the text, not a quoted name
+    framed = _frame(text)
+    if framed:
+        best = framed
+    elif own >= MIN_OWN_LETTERS and own * (1 if capitals else 2) >= c['en']:   # Hebrew or Arabic wins when it is a real share of the text (a name is not); in a text written with capitals the Latin words are the prose, so it needs the larger share
         best = 'he' if c['he'] >= c['ar'] else 'ar'
     else:                                                    # otherwise the script with the most letters (ties: Hebrew, Arabic, Latin)
         best = max(('he', 'ar', 'en'), key=lambda k: (c[k], k == 'he', k == 'ar'))

@@ -303,9 +303,11 @@
     "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
    ],
    "expect_failed": [
+    "test_a_pick_that_equals_the_site_language_says_nothing",
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one",
     "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
-    "test_the_view_route_reports_the_stored_choice",
-    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
+    "test_the_view_route_reports_the_stored_choice"
    ]
   },
   {
@@ -322,8 +324,9 @@
     "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
    ],
    "expect_failed": [
-    "test_the_language_is_stored_on_the_customers_messages",
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
     "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
+    "test_the_language_is_stored_on_the_customers_messages",
     "test_the_view_route_reports_the_stored_choice"
    ]
   },
@@ -404,8 +407,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/language.py",
-     "old": "    if own >= MIN_OWN_LETTERS and own * 2 >= c['en']:",
-     "new": "    if own >= MIN_OWN_LETTERS:"
+     "old": "own >= MIN_OWN_LETTERS and own * (1 if capitals else 2) >= c['en']:",
+     "new": "own >= MIN_OWN_LETTERS:"
     }
    ],
    "targets": [
@@ -456,8 +459,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/language.py",
-     "old": "    c = _count(_NAME.sub(' ', _QUOTED.sub(' ', text)))\n",
-     "new": "    c = _count(text)\n"
+     "old": "    clean, capitals = _names_removed(_QUOTED.sub(' ', text))\n",
+     "new": "    clean, capitals = text, False\n"
     }
    ],
    "targets": [
@@ -474,8 +477,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/language.py",
-     "old": "    c = _count(_NAME.sub(' ', _QUOTED.sub(' ', text)))\n",
-     "new": "    c = _count(_NAME.sub(' ', text))\n"
+     "old": "    clean, capitals = _names_removed(_QUOTED.sub(' ', text))\n",
+     "new": "    clean, capitals = _names_removed(text)\n"
     }
    ],
    "targets": [
@@ -491,14 +494,16 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if picked and row is not None:\n            row = self._site_follows_pick(project_id, account_id, row, lang)\n",
-     "new": ""
+     "old": "        if picked and row is not None:\n            before = row\n",
+     "new": "        if False:\n            before = row\n"
     }
    ],
    "targets": [
     "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
    ],
    "expect_failed": [
+    "test_a_pick_that_equals_the_site_language_says_nothing",
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
     "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
    ]
   },
@@ -516,7 +521,164 @@
     "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
    ],
    "expect_failed": [
+    "test_no_site_language_line_when_the_pick_changed_nothing",
     "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "S1a: the first word of a sentence is taken for a name and removed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "        opens = not before.strip() or before[-1] in '.!?\\n'\n",
+     "new": "        opens = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "S1a: a text written in Title Case or ALL CAPS still has its capitalised words removed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    if sum(1 for m in candidates if m.group()[0].isupper()) * 2 > len(candidates):",
+     "new": "    if sum(1 for m in candidates if m.group()[0].isupper()) * 2 > len(candidates) + 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "S1a: in a text written with capitals Hebrew wins at half the Latin letters like against a name",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "own * (1 if capitals else 2) >= c['en']",
+     "new": "own * 2 >= c['en']"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "S1a(c): the 8-letter minimum is not held once the names are removed (a short Hebrew word beats the English prose)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "        return (plain, False) if plain['en'] else (c, capitals)",
+     "new": "        return c, capitals"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "S1b: the Hebrew sentence frame needs no letters of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "len(_SCRIPT[k].findall(t)) >= FRAME_LETTERS",
+     "new": "len(_SCRIPT[k].findall(t)) >= 1"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_sentence_frame_decides_the_language",
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "S1b: the sentence frame is never read (an English phrase after a Hebrew first word flips the brief)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    framed = _frame(text)\n",
+     "new": "    framed = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_sentence_frame_decides_the_language"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "S1b: the sentence frame is Hebrew only (an Arabic brief with English phrases flips)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    for k in ('he', 'ar'):\n        if _SCRIPT[k].match",
+     "new": "    for k in ('he',):\n        if _SCRIPT[k].match"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_sentence_frame_decides_the_language"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "S2a: a pick says the site language changed even when nothing moved",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            site_moved = row is not before ",
+     "new": "            site_moved = True "
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_equals_the_site_language_says_nothing",
+    "test_no_site_language_line_when_the_pick_changed_nothing",
+    "test_the_view_route_reports_the_stored_choice"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "S2a: the line is never added to the reply",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if site_moved:\n            turn.reply",
+     "new": "        if False and site_moved:\n            turn.reply"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language"
    ]
   }
  ]
