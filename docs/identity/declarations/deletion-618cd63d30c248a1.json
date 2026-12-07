@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "fae510cec5f6b5a39ed9d9b5d4862a25278cfabbfb5deca33bd83d42eda0dc32",
+ "reason": "warehouse 122 (P2a): previous version of the replaced lines; see the signature note",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It fixes warehouse 122 and the fourth review of #699: the 11 deleted lines are the WORDS content_only line (now built from _CO_YES and _CO_NO), in DECIDING the content_only yes and no entries and the last personal_data line (extended with he/en/ar phrases), the _NEGATORS tail (extended with the Arabic dialect negators and the Hebrew 'אף'), and in typed_choice the 'deciding = [...]' line with its two follow-ups, the bare-answer strip and the 'hits = ...' line (now a negation- and question-safe reader that first asks the one rule of a sensitive field, mixed_signal: a doubt, two values, a negator touching a phrase or a form/booking/order noun, an exception, or a bare leading no beside a phrase that says yes records nothing and is asked again), and the 'for q in questions:' line of read_answers (now numbered). Proved by tests/test_brief_already_answered.py and tests/negative_controls/brief_already_answered.json (NC40, NC48, NC49)"
+}
