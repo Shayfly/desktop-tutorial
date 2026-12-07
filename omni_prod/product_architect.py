@@ -74,8 +74,6 @@ _ADDRESS_OR_URL = (
 _NOT_DELIVERY_ROLES = (
     _ADDRESS_OR_URL[0],
     re.compile(r"\*{0,2}" + _MAIL_WORD + _LABEL_WORDS + r"\*{0,2}\s*[:\-\u2013\u2014]\*{0,2}\s*[^\s@]{0,200}@" + _TAIL),
-    # a line that starts with the e-mail word, then at most 3 words, then ":" is a label ("מייל להזמנות:", "Email for bookings:")
-    re.compile(r"^[\s*\u2022-]{0,6}\d{0,2}[.)]?\s*" + _MAIL_WORD + r"(?:\s+[^\s:@]+){0,3}\s*:\*{0,2}\s*[^\s@]{0,200}@" + _TAIL),
     re.compile(_MAIL_WORD + r"\s+(?:us|me)\s+at\s+[^\s@]{0,200}@(?>" + _TAIL + r")(?=\s*(?:$|[.!?,;)]|(?:or|and|for|if)\b))"),
     re.compile(r"(?:" + _MAIL_WORD + r"\s+)?(?:כקישור|כלינק|as a link|link)\s+mailto|mailto:\S*"),
     _ADDRESS_OR_URL[1],
@@ -117,12 +115,7 @@ def _sentences(text: str) -> list[str]:
         elif m.group(1) == "." and _is_abbreviation(text, m.start(), m.end()):
             continue
         else:
-            sep = m.group(2)
-            if sep.count("\n") >= 2:                 # a blank line is a sentence of its own, as after a line end
-                cut = sep.index("\n") + 1
-                parts += [text[pos:m.end(1)], sep[:cut], "", sep[cut:]]
-            else:
-                parts += [text[pos:m.end(1)], sep]
+            parts += [text[pos:m.end(1)], m.group(2)]
         pos = m.end()
     parts.append(text[pos:])
     return parts
@@ -139,62 +132,21 @@ def _asks_to_send(sentence: str) -> bool:
     return _has_any(sentence, _OUTBOUND_ACTION_TERMS) or bool(_SENDING_RULE.search(sentence))
 
 
-# A line is a label when it is a few words and then ":" ("טלפון:", "Email for bookings:"); a link's "https:" is not one.
-_LABEL_LINE = re.compile(r"^[\s*\u2022-]{0,6}\d{0,2}[.)]?\s*(?:[^\s:]+\s+){0,3}[^\s:]+\s*:(?!//)")
-# The address of an inbox, or the word for one, makes a request to send a request to send e-mail.
-_INBOX = re.compile(r"(?<![\w\u0590-\u05FF])(?:inbox|mailbox|[בלמהו]{0,2}תיבת\s+(?:ה)?(?:דואר|מייל|אימייל)|[בלמהו]{0,2}תיבה)(?![\w\u0590-\u05FF])")
-
-
-def _links(sends: list[bool], blank: list[bool], label: list[bool]) -> list[bool]:
-    """For every sentence: is it in the chain of a request to send? A request extends through the sentences or lines
-    that follow it, and (the same chain, read backwards) to those before it, until a blank line or a label line; the
-    sentence or line right next to a request is always in it."""
-    n = len(sends)
-    forward, backward = [False] * n, [False] * n
-    for k in range(n):
-        forward[k] = sends[k] or (k > 0 and forward[k - 1] and not blank[k] and not label[k])
-    for k in range(n - 1, -1, -1):
-        backward[k] = sends[k] or (k + 1 < n and backward[k + 1] and not blank[k] and not label[k])
-    linked = []
-    for k in range(n):
-        before = k > 0 and (sends[k - 1] or (forward[k - 1] and not label[k]))
-        after = k + 1 < n and (sends[k + 1] or (backward[k + 1] and not label[k]))
-        linked.append(sends[k] or (not blank[k] and (before or after)))
-    return linked
-
-
 def _without_non_delivery_email(low: str) -> str:
     """The brief with its e-mail words that are not a request to send removed, sentence by sentence.
 
-    A sentence is left exactly as written when it asks to send or is in the chain of a sentence that does (see
-    `_links`), so "Email: x@y.com - send confirmations" and a request a few lines away are read as before. The
-    separators are kept, so every window of the check below is bounded where it was. Removed text becomes "." (a link
-    may swallow the full stop that ended its sentence)."""
+    Only a sentence that asks for no sending, and whose neighbours (the sentence or line before and after) ask for none either, is touched, so the sentence "Email: x@y.com - send confirmations" and a
+    request in another sentence are read exactly as before. The separators are kept, so every window of the check
+    below is bounded where it was. Removed text becomes "." (a link may swallow the full stop that ended its sentence)."""
     parts = _sentences(low)
-    sentences = parts[::2]
-    linked = _links([_asks_to_send(x) for x in sentences], [not x.strip() for x in sentences],
-                    [_LABEL_LINE.match(x) is not None for x in sentences])
+    sends = [_asks_to_send(part) for part in parts[::2]]
     for n in range(0, len(parts), 2):
-        if not linked[n // 2]:
+        k = n // 2
+        # a role is not a delivery only when neither its own sentence nor the one before or after it asks to send
+        if not (sends[k] or (k > 0 and sends[k - 1]) or (k + 1 < len(sends) and sends[k + 1])):
             for role in _NOT_DELIVERY_ROLES:
                 parts[n] = role.sub(".", parts[n])
     return "".join(parts)
-
-
-# An address has a name before the @ and a dot in the host ("an @mention" is not one).
-_MAIL_ADDRESS = re.compile(r"(?<![^\s:\u2192>(])[^\s@:\u2192>]+@[^\s@.]+\.[^\s@]+")
-# "Send us a message at info@x.co.il" asks the visitor to write to the business; it sends nothing.
-_TO_US = re.compile(r"(?:send|write|message|email|contact)\s+(?:to\s+)?(?:us|me)\b|(?:לשלוח|שלחו|שלח|כתבו|לכתוב)\s+לנו")
-
-
-def _asks_to_send_mail(sentence: str) -> bool:
-    """A request to send that holds an e-mail address or the word inbox is a request to send e-mail, with or without
-    the word e-mail ("Notify the owner of every booking at owner@rest.com")."""
-    if not (_MAIL_ADDRESS.search(sentence) or _INBOX.search(sentence)) or _TO_US.search(sentence):
-        return False
-    for pattern in _ADDRESS_OR_URL:
-        sentence = pattern.sub(" ", sentence)
-    return _has_any(sentence, _OUTBOUND_ACTION_TERMS)
 
 
 _NEGATION_ALONE = re.compile(r"^\W*(?:בלי|ללא|אין|no|without)\W*$", re.I)
@@ -224,7 +176,7 @@ def _with_lines(text: str) -> str:
     """The text the check reads, case-folded, with a line that goes on in lower case ("Send the confirmation" / "to the
     email field") joined to the one before it. compile() collapses the white space of the brief before it detects
     anything, so it passes the brief with its lines here as `lined`."""
-    return re.sub(r"\n(?=[a-z])", " ", (text or "")).casefold()
+    return re.sub(r"\n(?=[a-z])", " ", text or "").casefold()
 
 
 def _requires_outbound_delivery(prompt: str, lined: str | None = None) -> bool:
@@ -238,8 +190,6 @@ def _requires_outbound_delivery(prompt: str, lined: str | None = None) -> bool:
     # A static contact address alone must not trigger outbound provisioning.
     if re.search(r"(?:לקבל|קבלת|יישלח|נשלח|subscribe|receive|weekly|שבועי)"
                  r"[^.!?\n]{0,140}(?:למייל|באימייל|אימייל|מייל|email|e-mail)", low):
-        return True
-    if any(_asks_to_send_mail(x) for x in _sentences(low)[::2]):
         return True
     return _has_any(low, _OUTBOUND_TERMS) and _has_any(low, _OUTBOUND_ACTION_TERMS)
 
