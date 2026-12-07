@@ -1,10 +1,17 @@
-# 2026-12-07 - negative-controls matrix: nineteen shards for PR #699 (Claude Code; branch `claude/intake-p2a-already-answered`)
+# 2026-12-07 - P2a (warehouse 122): one rule for a sensitive field, main merged in (Claude Code; branch `claude/intake-p2a-already-answered`, PR #699)
 
-- Order: the coordinator's brief; task: none (CI shard headroom for the negative controls of warehouse 122).
-- Root cause: the controls of #699 (and the stacked branches under it) grow the slowest shard of eighteen to 283.77 s, 0.23 s under the 284 s cap, so the NC10 mutant of nc_shards (about +1.6 s) and `test_the_slowest_shard_fits_the_step_with_room` fail. The same change #698 made on main 189bf3dd.
-- Change: the same files as #698 (`v24-ci.yml` matrix 18 -> 19, `NC_SHARD` /19; nc_shards.json NC6, NC7, NC8, NC17, NC20, NC28; `test_negative_controls_parallel.py` `range(1, 20)`; AGENTS.md law 5). Cap and timeout untouched. If #698 merges first this hunk is identical and drops out.
-- Measured (`nc.plan`, default units), two different bases, both real: on main 189bf3dd (the text of #698, which `v24-ci.yml`, `AGENTS.md` and `tests/test_negative_controls_parallel.py` repeat) 18 shards = 280.27 s, 19 = 265.45 s, 20 = 252.1 s. On this branch at the head of the push of 2026-12-07 (third review, 39 controls in `brief_already_answered.json`) 18 shards = 284.81 s (0.81 s OVER the 284 s cap), 19 = 269.79 s (14.2 s under), 20 = 256.64 s. Earlier heads of this branch: 283.77 s and 268.82 s (before the third review), and `claude/required-unmark` alone 281.46 s and 266.6 s. The numbers differ because the base differs, not because one of them is wrong.
-- Not done: the real CI timing of the nineteen shards.
+- Order: the coordinator's decision after the third review of #699. Task: warehouse 122.
+- Root cause: five separate checks (a bare no, a doubt, two values, a negator on the phrase, a leftover "בלי" of another field's phrase) were spread over `typed_choice`, `read_answers`, `volunteered` and two gates in the supervisor, and each review found a path that skipped one.
+- Change: `conversation_agent.mixed_signal` is the one rule for `content_only` and `personal_data`: a doubt, two values, a negator touching a deciding phrase or a bare "לא" of its own beside a phrase that says yes records nothing and the field is asked again. `typed_choice` (so `read_answers`) and `volunteered` call it; the two doubt gates of the supervisor are gone (the reader refuses). A numbered message does not read a sensitive line that has no number of its own, and a phrase of the other sensitive field is not this field's bare no (the leftover "בלי" of "2 לא, בלי טופס" no longer answers `personal_data`). The phrase lists are unchanged.
+- Main f02e8d34 merged in; the duplicate nineteenth shard is gone (main has it from #698).
+
+# 2026-12-07 - negative-controls matrix: nineteen shards (Claude Code; branch `claude/nc-shard-19`)
+
+- Order: the coordinator's brief; task: none (CI shard headroom for negative controls).
+- Root cause: main 189bf3dd plans 280.27 s in its slowest shard of eighteen, 3.73 s under the 284 s cap (2.14 s with the NC10 mutant, 281.86 s), so NC10 of nc_shards trips when a PR adds about 2.1 s of planned work to the slowest shard (#695).
+- Change: `v24-ci.yml` matrix 18 -> 19 shards (`NC_SHARD` /19); `test_ci_runs_every_shard` `range(1, 20)`; nc_shards NC6, NC7, NC8, NC17, NC20, NC28 follow the new count; AGENTS.md law 5 lists the nineteenth. Cap (284 s) and timeout untouched; no control weakened.
+- Measured (`nc.plan`, default units, main 189bf3dd): 18 = 280.27 s, 19 = 265.45 s, 20 = 252.1 s.
+- Not done: the real CI timing of the nineteen shards (only the plan was measured).
 
 # 2026-12-05 - The conversation model decides what a new request is; a question is answered; the model is told what the platform builds (Claude Code; branch `claude/model-decides-family`)
 

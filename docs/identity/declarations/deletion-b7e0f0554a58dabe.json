@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": ".github/workflows/v24-ci.yml",
  "deleted_sha256": "b6a0708d4f578baa4454be86ebaf839721277ea18f28a582e5b1b1ad96ccea19",
- "reason": "CI: nineteenth negative-controls shard (same change as #698)",
- "pr": "699",
+ "reason": "Replaced lines of the 19th negative-controls shard (#698): the shard count 18 -> 19 in the matrix, divisor, test, controls and law-5 text. It upgrades the system because it restores shard headroom (slowest plan 280.27 s -> 265.45 s against the unchanged 284 s cap) so that new controls do not trip NC10, without raising the cap.",
+ "pr": "698",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-07",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Matrix and NC_SHARD 18 -> 19 and the comment lines about the shard count. Measured with nc.plan (default units), on two bases: main 189bf3dd plans the slowest shard at 280.27 s with 18 shards and 265.45 s with 19 (the text of #698, repeated in the workflow comment); this branch at the head of the push of 2026-12-07 plans 284.81 s with 18 (over the 284 s cap) and 269.79 s with 19 (STATUS.md 2026-12-07)"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it restores CI headroom (280.27 s -> 265.45 s, cap unchanged), so PRs that add controls no longer trip NC10."
 }

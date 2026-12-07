@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/gaps.py",
+ "deleted_sha256": "045877a974c182c0ef334c23d44c049180f81b912961e666c66c72bab40f3b53",
+ "reason": "the questioner takes the conversation's language from its caller (S1 of the review); one line rewritten in place",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the next question is asked in the conversation's language instead of that of the last two messages (review of #695, S1); the line is rewritten in place"
+}

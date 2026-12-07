@@ -1,0 +1,70 @@
+{
+ "_source": "build_jobs.evidence_json->site_route of two production builds, 2026-12-06, read-only SELECT on Neon 148ai-db-v2; the model document itself is not stored in production",
+ "bld_a51887ebaa584cffa66b13850032619c": {
+  "stripped": [],
+  "not_stripped": "sections.faq.items[0].a is required: removing its only sentence would leave it empty",
+  "warnings": [
+   {
+    "path": "sections.pricelist.groups[3].items[0].desc",
+    "code": "UNSUPPORTED_DETAIL",
+    "why": "details the customer's text does not hold: a day: \"בימי חמישי\"",
+    "severity": "warn"
+   },
+   {
+    "path": "sections.services.items[0].desc",
+    "code": "UNSUPPORTED_DETAIL",
+    "why": "details the customer's text does not hold: a day: \"בימי חמישי\"",
+    "severity": "warn"
+   },
+   {
+    "path": "sections.about.paragraphs[0]",
+    "code": "UNSUPPORTED_DETAIL",
+    "why": "details the customer's text does not hold: a day: \"לשבת\"",
+    "severity": "warn"
+   }
+  ],
+  "corrected_codes": [
+   "SCHEMA_SHAPE",
+   "NOT_HEBREW",
+   "INVENTED_NUMBER",
+   "INVENTED_NUMBER"
+  ]
+ },
+ "bld_e0009a7b91194bfd8d58e17c9946893e": {
+  "stripped": [],
+  "not_stripped": "sections.faq.items[0].a is required: removing its only sentence would leave it empty",
+  "warnings": [
+   {
+    "path": "sections.pricelist.groups[3].items[0].desc",
+    "code": "UNSUPPORTED_DETAIL",
+    "why": "details the customer's text does not hold: a day: \"בימי חמישי\"",
+    "severity": "warn"
+   },
+   {
+    "path": "sections.services.items[0].desc",
+    "code": "UNSUPPORTED_DETAIL",
+    "why": "details the customer's text does not hold: a day: \"בימי חמישי\"",
+    "severity": "warn"
+   },
+   {
+    "path": "sections.about.paragraphs[0]",
+    "code": "UNSUPPORTED_DETAIL",
+    "why": "details the customer's text does not hold: a day: \"לשבת\"",
+    "severity": "warn"
+   },
+   {
+    "path": "sections.about.paragraphs[1]",
+    "code": "UNVERIFIABLE_CLAIM",
+    "why": "\"מוביל\": a claim no fact the customer gave supports",
+    "severity": "warn"
+   }
+  ],
+  "corrected_codes": [
+   "SCHEMA_SHAPE",
+   "NOT_HEBREW",
+   "NOT_HEBREW",
+   "INVENTED_NUMBER",
+   "INVENTED_NUMBER"
+  ]
+ }
+}

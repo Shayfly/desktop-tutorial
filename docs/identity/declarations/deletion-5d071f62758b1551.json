@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "AGENTS.md",
  "deleted_sha256": "32334b01ac13d66700df489b4ba8c7c1c333acaf162bbf1c5988f3a04d2f362f",
- "reason": "law 5 text: nineteen shards (same change as #698)",
- "pr": "699",
+ "reason": "Replaced lines of the 19th negative-controls shard (#698): the shard count 18 -> 19 in the matrix, divisor, test, controls and law-5 text. It upgrades the system because it restores shard headroom (slowest plan 280.27 s -> 265.45 s against the unchanged 284 s cap) so that new controls do not trip NC10, without raising the cap.",
+ "pr": "698",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-07",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Four deleted lines of AGENTS.md law 5 (the text at line 157 and the neighbouring lines of the same bullet): the job line citation (v24-ci.yml:162-187 becomes 211-265), 'eighteen parallel shards' becomes 'nineteen' with the new clause 'nineteen on 2026-12-07 after main 189bf3dd planned 280.27 s in its slowest shard of eighteen, 3.73 s under the 284 s cap (2.14 s under it with NC10's mutant), and 19 plan 265.45 s', the check range (1) to (18) becomes (1) to (19), and the sentence 'the eighteen checks ... (18) should be required' becomes 'nineteen ... (19)'. The numbers are main's; this branch's are in STATUS.md 2026-12-07 (18 = 284.81 s, 19 = 269.79 s)"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it restores CI headroom (280.27 s -> 265.45 s, cap unchanged), so PRs that add controls no longer trip NC10."
 }

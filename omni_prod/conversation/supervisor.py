@@ -679,6 +679,12 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
     return named, later
 
 
+# S2a (review 2026-12-06): when the customer's pick moves the site's default language, the reply says so in one line, in the conversation's language
+_SITE_LANG_NOW = {'he': 'שפת האתר עודכנה ל{language}. אפשר לשנות בכל שלב.',
+                  'en': 'The site language is now {language}. You can change it at any time.'}
+_SITE_LANG_NAME = {'he': 'עברית', 'en': 'English'}      # only Hebrew and English are site languages, and a pick moves the site to the language picked, which is the conversation's
+
+
 class ConversationSupervisor:
     def __init__(self, *, briefs, store, gateway=None, architect: ChiefArchitect | None = None, credits: int | None = None,
                  budget_usd: Decimal = Decimal('0.50'), context=None, worker_interpreter=None,
@@ -872,6 +878,17 @@ class ConversationSupervisor:
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
                                 expected_revision=row.revision, request_key=None)
 
+    def _site_follows_pick(self, project_id, account_id, row, lang):
+        """The customer picked a language inside the project: a site language that is only OUR default follows it (source stays
+        'default'); a value the customer stated or chose is never overridden. Hebrew and English are the site languages there are."""
+        f = row.brief.fields.get('languages')
+        if lang not in ('he', 'en') or not f or f.get('source') != 'default' or f.get('value') == lang:
+            return row
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        brief.fields['languages'] = {**f, 'value': lang}
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief,
+                                expected_revision=row.revision, request_key=None)
+
     def _collected_skeleton(self, project_id, account_id, row):
         """Warehouse 128: the skeleton the customer approved from a competitor screenshot is the brief's, by the same
         rule as their facts (idempotent; a changed brief is a new revision, so an older approval no longer matches)."""
@@ -1059,7 +1076,20 @@ class ConversationSupervisor:
         finally:
             agent.release(token)
 
-    def _turn(self, *, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
+    def _turn(self, **kw) -> Turn:
+        # the conversation's language, once, for the whole turn (review 2026-12-06): the customer's explicit choice, else the one stored
+        # on the conversation, else the first request; the site-language default of the catalog reads it too (d.CONVERSATION_LANG)
+        stored_messages = self.store.messages_for(kw['project_id'], limit=500)
+        # a PICK: an explicit language that differs from the one this conversation already had (a first message has nothing to differ from)
+        kw['picked'] = bool(stored_messages) and kw.get('lang') in LANG.LANGS and kw['lang'] != LANG.of_conversation(stored_messages, '', None)
+        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))
+        token = d.CONVERSATION_LANG.set(kw['lang'])
+        try:
+            return self._turn_in_language(**kw)
+        finally:
+            d.CONVERSATION_LANG.reset(token)
+
+    def _turn_in_language(self, *, picked: bool = False, project_id: str, account_id: str, message: str = '', answers: dict | None = None,
               request_key: str | None = None, lang: str | None = None, attachments: list | None = None,
               reading: dict | None = None) -> Turn:
         message = (message or '').strip()
@@ -1067,15 +1097,15 @@ class ConversationSupervisor:
         # PostgreSQL column takes (store.DB_CONTENT_MAX, migration 053)
         limit = min(MAX_MESSAGE_CHARS, self.store.max_message_chars)
         if len(message) > limit:
-            lang = lang or LANG.resolve(None, message[:2000], None)
             import logging
             logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
             return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
-        # owner 2026-12-06: with no explicit `lang` the whole conversation is in the language the customer WROTE (language.py); the
-        # screen no longer sends its picker as `lang`, only the language the server reported for this conversation
-        lang = lang or LANG.resolve(row.brief.prompt if row else None, message, None)
+        site_before = (row.brief.fields.get('languages') or {}).get('value') if row is not None else None
+        if picked and row is not None:
+            row = self._site_follows_pick(project_id, account_id, row, lang)
+        # `lang` was resolved once by `_turn` (language.py): the customer's explicit choice, else the language stored on the conversation
         T = _TXT[_L(lang)]
         shown = message or '; '.join(_label(d.BY_ID[q].field if q in d.BY_ID else q,
                                             v if v != d.DELEGATE else {'he': 'בחרו עבורי', 'ar': AR_.INLINE['choose_for_me']}.get(lang, 'choose for me'), lang)
@@ -1086,7 +1116,7 @@ class ConversationSupervisor:
         if shown:
             # A quick-reply button is stored with its answers (not only its label), so the conversation can be
             # replayed exactly from the store on any server (_replayed_spec); no schema change (jsonb column).
-            said_meta = {**({'attachments': [{'id': a['id'], 'kind': a['kind']} for a in attachments]} if attachments else {}),
+            said_meta = {'conv_lang': lang, **({'attachments': [{'id': a['id'], 'kind': a['kind']} for a in attachments]} if attachments else {}),
                          **({'answers': dict(answers)} if answers and not message else {}),
                          # warehouse 128: this message is the customer's approval of a reading draft (approve_reading)
                          **({'reading_decision': dict(reading)} if reading else {})}
@@ -1207,6 +1237,12 @@ class ConversationSupervisor:
         self._offer_sketch(turn, project_id, account_id, ctx)
         self._label_carries_its_question(turn, lang)
         turn.reply = self._not_repeated(project_id, turn, T)
+        # S2d: decided here, on the final value against the value before the pick: a pick together with words that set the site language
+        # (the same message) must not announce a language the site does not have
+        final = self.briefs.latest(project_id)
+        site_after = (final.brief.fields.get('languages') or {}).get('value') if final is not None else None
+        if picked and lang in _SITE_LANG_NOW and site_after in _SITE_LANG_NAME and site_after != site_before:
+            turn.reply = (_SITE_LANG_NOW[lang].format(language=_SITE_LANG_NAME[site_after]) + '\n\n' + turn.reply).strip()
         paid = turn.reservation_id is not None
         usage = (self._conversation_usage(project_id, account_id)
                  if paid or (turn.interpretation or {}).get('limit') else None)
@@ -1265,7 +1301,7 @@ class ConversationSupervisor:
         checks it before the customer sees it; then gate 2 shows the exact cost next to the range said earlier."""
         from ..intake import approval_flow as AF
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
-        lang = lang or LANG.resolve(row.brief.prompt if row else None, '', None)
+        lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), '', lang)
         t, T = AF.text(lang), _TXT[_L(lang)]
         turn = Turn('approve_spec', lang, '', row)
         shown = {'he': AF.CONFIRM_BUTTON['he'], 'ar': 'وافقت على المواصفات'}.get(lang, AF.CONFIRM_BUTTON['en'])
@@ -1402,7 +1438,7 @@ class ConversationSupervisor:
         never a build. A reading that fails is one sentence in their language with the next action."""
         MR.check_purpose(purpose)
         row = self.briefs.latest(project_id)
-        lang = MR.check_lang(lang or LANG.resolve(row.brief.prompt if row else None, '', None))
+        lang = MR.check_lang(LANG.of_conversation(self.store.messages_for(project_id, limit=500), '', lang))
         evidence = {'id': str((attachment or {}).get('id') or ''), 'kind': str((attachment or {}).get('kind') or ''),
                     'sha256': str((attachment or {}).get('sha256') or '')}
         self._customer_says(project_id, account_id, row, MR.text(lang)['uploaded'][purpose],
@@ -2828,7 +2864,7 @@ class ConversationSupervisor:
             allowed = [n for n in allowed if n not in PR.TEXT]
         model_turn = str(getattr(interp, 'interpreter', '')).startswith('model')
         gateway = getattr(self.worker_interpreter, 'gateway', None) if model_turn else None   # one call, same budget
-        q = Questioner(getattr(gateway, 'complete_json', None)).next(spec, pending, explain=unsure, allowed=allowed)
+        q = Questioner(getattr(gateway, 'complete_json', None)).next(spec, pending, explain=unsure, allowed=allowed, lang=lang)
         marked, together = False, []
         if (q is not None and not two_names      # two names are asked which first: the page field then stays unasked
                 and PR.is_page_reason(next((f.reason for f in spec.fields if f.name == q.field), ''))):
@@ -2986,7 +3022,7 @@ class ConversationSupervisor:
                     names = {f.name for f in spec.fields} | set(CONDITIONAL)
                     if previous in names:
                         spec.log.append(LogEntry(len(spec.ledger.messages), previous,
-                                                 language_of(' '.join(spec.ledger.messages[-2:])), 'replay',
+                                                 LANG.resolve(spec.ledger.messages[0] if spec.ledger.messages else None, '', None), 'replay',
                                                  spec.fingerprint(), 'explain' if meta.get('explained') else 'ask'))
         return spec, previous, held
 
@@ -3013,7 +3049,7 @@ class ConversationSupervisor:
             confirmed = (brief.fields.get(name) or {}).get('source') in intake_agent.CONFIRMED_SOURCES if brief else False
             if f is None or q is None or confirmed or (cur is not None and cur.status == STATED):
                 continue
-            value = language_of(' '.join(spec.ledger.messages)) if name == 'languages' else f.default
+            value = LANG.resolve(spec.ledger.messages[0] if spec.ledger.messages else None, '', None) if name == 'languages' else f.default
             if q.kind != 'text' and value not in {o.value for o in q.options}:
                 continue
             spec.ledger.add(Requirement(name, value, ASSUMED,
