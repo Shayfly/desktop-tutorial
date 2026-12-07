@@ -1205,6 +1205,7 @@ class ConversationSupervisor:
                     turn.actions.append(action)
         self._offer_sketch(turn, project_id, account_id, ctx)
         self._label_carries_its_question(turn, lang)
+        self._join_picture_to_facts(turn, project_id, lang)
         turn.reply = self._not_repeated(project_id, turn, T)
         paid = turn.reservation_id is not None
         usage = (self._conversation_usage(project_id, account_id)
@@ -2366,6 +2367,27 @@ class ConversationSupervisor:
         except Exception:
             return 0
         return sum(1 for m in prev if m.get('role') == 'assistant' and qid in ((m.get('interpretation') or {}).get('asked') or ()))
+
+    def _join_picture_to_facts(self, turn, project_id, lang) -> None:
+        """Warehouse 122 (owner Q4): the numbered message of missing facts also carries the build's open pictures question as
+        its last numbered line (at most LIST_MAX lines), and its answer is read by that number like any line of a list."""
+        from .. import page_requirements as PR
+        gaps = turn.gaps or {}
+        qd = gaps.get('question') or {}
+        keys = [qd.get('field')] + list(gaps.get('page_marked_with') or ())
+        row = turn.brief_row
+        if (qd.get('source') != 'combined' or row is None or len(keys) < 2 or len(keys) >= LIST_MAX
+                or (turn.interpretation or {}).get('limit') or turn.questions):
+            return
+        picture = [q for q in self._contract_open(row) if q.id in d.PICTURE_QUESTIONS][:1]
+        key = lang if lang in PR.SKIP else 'en'
+        footer = PR.SKIP[key]
+        if not picture or not (turn.reply or '').rstrip().endswith(footer):
+            return
+        line = f'{len(keys) + 1}. {_ContractAsk(picture[0]).text(lang)}'
+        turn.reply = turn.reply.rstrip()[:-len(footer)].rstrip() + '\n' + line + '\n' + footer
+        turn.interpretation = dict(turn.interpretation or {}, contract_asked=picture[0].id)
+        turn.asked_in_words = list(keys) + [picture[0].id]
 
     def _contract_asked(self, project_id) -> str | None:
         """The build contract's question the last assistant turn asked in words (_open_question_instead_of_gate1)."""

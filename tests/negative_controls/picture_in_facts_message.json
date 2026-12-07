@@ -1,0 +1,63 @@
+{
+ "pr": "picture-in-facts-122",
+ "sha256": [
+  "tests/test_picture_in_facts_message.py",
+  "omni_prod/conversation/supervisor.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "122/Q4: the pictures question is not joined to the numbered facts message (asked alone, a turn later)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        self._join_picture_to_facts(turn, project_id, lang)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_the_picture_line_is_in_the_one_numbered_message",
+    "test_the_answer_by_number_is_read_as_the_items"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "122/Q4: the picture line is not recorded as asked, so its number is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        turn.asked_in_words = list(keys) + [picture[0].id]\n",
+     "new": "        turn.asked_in_words = list(keys)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_the_picture_line_is_in_the_one_numbered_message",
+    "test_the_answer_by_number_is_read_as_the_items"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "122/Q4: the pictures question is not recorded as the contract question asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        turn.interpretation = dict(turn.interpretation or {}, contract_asked=picture[0].id)\n        turn.asked_in_words = list(keys) + [picture[0].id]",
+     "new": "        turn.asked_in_words = list(keys) + [picture[0].id]"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_the_picture_line_is_in_the_one_numbered_message",
+    "test_the_answer_by_number_is_read_as_the_items"
+   ]
+  }
+ ]
+}
