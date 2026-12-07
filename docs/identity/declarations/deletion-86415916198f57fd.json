@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/intake/contract.py",
  "deleted_sha256": "b1455913feabb12bfd5f65473ff66d2ee967eb08b8043daec81fd5f8b2bb71f3",
- "reason": "Architect stage on Opus and difficulty routing (owner 2026-12-07): replaced lines are why-text/return lines of the gateway and test assertions that assumed Opus serves no task; they now name the architecture task or the new lead. No check is loosened (tests/test_architect_strong_model.py, tests/test_hard_build_strong_codegen.py, controls 6/6 and 6/6).",
+ "reason": "Owner's order of 2026-12-07 (difficulty routing): in intake/contract.py one line is replaced: the literal tuple ('simple', 'standard', 'complex') in the contract validator now comes from task_policy.BUILD_COMPLEXITIES, the one list the router and the contract share (law 9). The accepted values are the same three; no check is loosened (tests/test_hard_build_strong_codegen.py, control NC5 and the shared-list test).",
  "pr": "701",
  "author": "claude",
  "reviewer": "shai",

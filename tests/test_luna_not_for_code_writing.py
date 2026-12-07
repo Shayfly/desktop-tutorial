@@ -50,7 +50,9 @@ class LunaOutOfCodeWritingTests(unittest.TestCase):
             self.assertIn('gpt-6-luna', models(self.light, task), task)
         # The owner, 2026-12-07: Opus leads the architecture stage; behind it Luna is still the cheapest of the station
         self.assertEqual(first_model(self.light, 'architecture'), 'claude-opus-5-5')
-        self.assertEqual([m for m in models(self.light, 'architecture') if m != 'claude-opus-5-5'][0], 'gpt-6-luna')
+        # and Sonnet, the station's first model, is its fallback in every class (owner 2026-12-07); Luna stays in the list
+        self.assertEqual(models(self.light, 'architecture')[:2], ['claude-opus-5-5', 'claude-sonnet-5-5'])
+        self.assertIn('gpt-6-luna', models(self.light, 'architecture'))
 
     def test_the_policy_records_why(self):
         rows = {r['task']: r for r in task_policy.describe()}

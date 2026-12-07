@@ -867,10 +867,23 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
     """The owner, 2026-12-07: a `complex` build (the plan's complexity, bound at admission in evidence_json.execution_plan) has
     its code written by the strong model. Reads the stored plan binding, validates the value (an unknown one raises before the
-    first paid call) and adds what was bound to the budget binding evidence. A build with no stored plan, or a gateway that
-    cannot take it, routes as an ordinary build and says `unspecified`."""
+    first paid call) and adds what was bound to the budget binding evidence. Three different answers, never mixed up: a build
+    with no pool or no stored plan says `unspecified`; a lookup that FAILED says `lookup_failed` (logged at ERROR, the build goes
+    on the station route, and the evidence says it could not read the plan, not that there is none)."""
     binder = getattr(gateway, 'bind_difficulty', None)
-    plan = execution_plan_binding(pool, build_id) if pool is not None else None
+    plan, failed = None, False
+    if pool is not None:
+        try:
+            plan = _read_execution_plan(pool, build_id)
+        except Exception:
+            failed = True
+            logging.getLogger(__name__).error('build difficulty unknown: the execution plan of %s could not be read; '
+                                              'the build routes on the station', build_id, exc_info=True)
+    if failed:
+        if callable(binder):
+            binder(None)
+        return {**binding, 'difficulty': {'complexity': 'lookup_failed', 'strong_model_leads': [
+            t for t in ('architecture',) if callable(binder) and gateway._strong_lead_model(t) is not None]}}
     if not callable(binder):
         return {**binding, 'difficulty': {'complexity': (plan or {}).get('complexity') or 'unspecified', 'strong_model_leads': []}}
     return {**binding, 'difficulty': binder((plan or {}).get('complexity'))}
@@ -2161,19 +2174,24 @@ def execute_live_build_job(build_id: str) -> None:
                 logging.getLogger(__name__).error('BUILD_INCIDENT_FAILED build=%s', build_id, exc_info=True)
 
 
-def execution_plan_binding(pool, build_id: str) -> dict | None:
-    """The approved plan bound to this build at admission (evidence_json.execution_plan)."""
-    try:
-        with pool.connection() as conn:
-            row = conn.execute("SELECT evidence_json -> 'execution_plan' FROM build_jobs WHERE id = %s", (build_id,)).fetchone()
-    except Exception:
-        logging.getLogger(__name__).warning('execution plan lookup failed for %s', build_id, exc_info=True)
-        return None
+def _read_execution_plan(pool, build_id: str) -> dict | None:
+    """The stored plan binding, or None when the build has none. Raises when the lookup itself fails (the caller says so)."""
+    with pool.connection() as conn:
+        row = conn.execute("SELECT evidence_json -> 'execution_plan' FROM build_jobs WHERE id = %s", (build_id,)).fetchone()
     value = row[0] if row else None
     if isinstance(value, str):
         import json as _json
         value = _json.loads(value)
     return value if isinstance(value, dict) else None
+
+
+def execution_plan_binding(pool, build_id: str) -> dict | None:
+    """The approved plan bound to this build at admission (evidence_json.execution_plan)."""
+    try:
+        return _read_execution_plan(pool, build_id)
+    except Exception:
+        logging.getLogger(__name__).warning('execution plan lookup failed for %s', build_id, exc_info=True)
+        return None
 
 
 def _persist_build_attempts(pool, jobs, build_id: str, gateway, *, required: bool = False) -> None:

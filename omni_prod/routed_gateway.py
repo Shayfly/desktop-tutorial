@@ -275,6 +275,14 @@ class RoutedModelGateway:
             return {'cost_class': self.cost_class.value, 'allowed_models': before, 'excluded_models': [],
                     'task_only_models': {}, 'unrestricted': True}
         task_only = m5_task_only_models(self.cost_class)
+        # The owner, 2026-12-07: customer tiers do not matter for the architect: the strong lead's fallback, the station's Sonnet,
+        # may serve the architecture task in every class but ZERO (which admits no external model). Only that task: Sonnet's other
+        # tasks in a class stay what pricing.m5_task_only_models says.
+        from .intelligence.task_policy import ARCHITECT_LEAD_TASK, ARCHITECT_STATION, architect_mode
+        from .pricing import CostClass
+        if architect_mode() == 'strong' and self.cost_class != CostClass.ZERO:
+            task_only = {**task_only, ARCHITECT_STATION[0]: frozenset(task_only.get(ARCHITECT_STATION[0], frozenset())
+                                                                      | {ARCHITECT_LEAD_TASK})}
         # The owner 2026-11-26: a model whose price is unknown is not left out by the class ceiling (it cannot be
         # compared); its calls are authorized at the stand-in worst case (model_catalog), so the class budget holds.
         self.ranked = tuple(m for m in catalog if m5_model_allowed(self.cost_class, m.option.output_per_million)
@@ -746,26 +754,34 @@ class RoutedModelGateway:
             return architect_mode() == 'strong'
         return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'
 
+    def _strong_lead_model(self, task: str):
+        """The catalog model the strong lead would call for this task, or None. ONE place for every condition, read by the route
+        and by the evidence: a lead is configured and enabled, the task is one it leads (lead_task), the cost class admits an
+        external model (ZERO admits none, by design) and the owner's stage plan does not decide the task (it comes first)."""
+        if not self.strong_lead or not self.lead_task(task) or self._staged(task):
+            return None
+        from .pricing import CostClass
+        if self.cost_class == CostClass.ZERO:
+            return None
+        model = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}.get(self.strong_lead)
+        return model if model is not None and model.option.enabled else None
+
     def bind_difficulty(self, complexity) -> dict:
         """Bind the build's complexity as the plan states it (intake.contract's `complexity`, bound at admission): a `complex`
         build's codegen is led by the strong model. None = the plan carries none (an older build): it routes as an ordinary
-        one. An unknown value raises before the first paid call."""
+        one. An unknown value raises before the first paid call. `strong_model_leads` lists the tasks whose first route really is
+        the strong model in THIS build (same conditions as the route: class, stage plan, key, switches)."""
         from .intelligence.task_policy import build_complexity
         self.build_difficulty = build_complexity(complexity)
         return {'complexity': self.build_difficulty or 'unspecified',
-                'strong_model_leads': [t for t in ('architecture', 'codegen') if self.strong_lead and self.lead_task(t)]}
+                'strong_model_leads': [t for t in ('architecture', 'codegen') if self._strong_lead_model(t) is not None]}
 
     def _strong_lead_route(self, kwargs: dict, task: str):
-        """The strong model's route for a task it leads (lead_task), or None. Authorized at what the call site asked
+        """The strong model's route for a task it leads (_strong_lead_model), or None. Authorized at what the call site asked
         (floored to the model's own floor): budget, call limit and circuit breaker apply as to any route, and a call whose worst
         case does not fit the remaining budget is skipped and the next route serves it (the skip is a route event)."""
-        if not self.strong_lead or not self.lead_task(task):
-            return None
-        from .pricing import CostClass
-        if self.cost_class == CostClass.ZERO:      # the zero class admits no external model for any task, by design
-            return None
-        model = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}.get(self.strong_lead)
-        if model is None or not model.option.enabled:
+        model = self._strong_lead_model(task)
+        if model is None:
             return None
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())

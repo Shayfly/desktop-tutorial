@@ -81,13 +81,45 @@ class TheRoutingFollowsTheDifficulty(unittest.TestCase):
         for stored, expect in (({'complexity': 'complex'}, 'complex'), ({'complexity': 'simple'}, 'simple'), (None, 'unspecified'),
                                ({}, 'unspecified')):
             gw = _gw(_real())
-            with mock.patch.object(W, 'execution_plan_binding', return_value=stored):
+            with mock.patch.object(W, '_read_execution_plan', return_value=stored):
                 out = W.bind_build_difficulty(gw, {'binding': 'bound'}, object(), 'bld_1')
             self.assertEqual(out['difficulty']['complexity'], expect)
             self.assertEqual(out['binding'], 'bound')
             self.assertEqual('codegen' in out['difficulty']['strong_model_leads'], expect == 'complex')
-        with mock.patch.object(W, 'execution_plan_binding', return_value={'complexity': 'hard'}), self.assertRaises(ValueError):
+        with mock.patch.object(W, '_read_execution_plan', return_value={'complexity': 'hard'}), self.assertRaises(ValueError):
             W.bind_build_difficulty(_gw(_real()), {}, object(), 'bld_1')
+
+    def test_the_evidence_names_only_the_tasks_the_strong_model_really_leads(self):
+        from omni_prod import stage_routing as S
+        from omni_prod.pricing import CostClass
+        self.assertEqual(_gateway('complex').bind_difficulty('complex')['strong_model_leads'], ['architecture', 'codegen'])
+        self.assertEqual(_gateway('simple').bind_difficulty('simple')['strong_model_leads'], ['architecture'])
+        zero = _gw(_real()); zero.restrict_to_cost_class(CostClass.ZERO)
+        self.assertEqual(zero.bind_difficulty('complex')['strong_model_leads'], [])           # the zero class admits no external model
+        owner = _gw(_real())
+        with _on():
+            S.bind(owner, OWNER, {})
+        self.assertEqual(owner.bind_difficulty('complex')['strong_model_leads'], [])          # the stage plan decides, Fable served
+        keyless = _gw(_real({'GEMINI_API_KEY': 'g' * 30, 'OPENAI_API_KEY': 'o' * 30}))
+        self.assertEqual(keyless.bind_difficulty('complex')['strong_model_leads'], [])        # no Anthropic key: no Opus
+        with mock.patch.dict(os.environ, {'OMNI_ARCHITECT_MODEL': 'station'}):
+            self.assertEqual(_gw(_real()).bind_difficulty('complex')['strong_model_leads'], ['codegen'])
+
+    def test_a_failed_plan_lookup_is_never_reported_as_no_plan(self):
+        from omni_prod import worker_tasks as W
+        gw = _gw(_real())
+        with mock.patch.object(W, '_read_execution_plan', side_effect=RuntimeError('connection lost')), \
+                self.assertLogs('omni_prod.worker_tasks', level='ERROR') as logs:
+            out = W.bind_build_difficulty(gw, {'binding': 'bound'}, object(), 'bld_1')
+        self.assertEqual(out['difficulty']['complexity'], 'lookup_failed')
+        self.assertEqual(out['difficulty']['strong_model_leads'], ['architecture'])      # it goes on, on the station route
+        self.assertIsNone(gw.build_difficulty)
+        self.assertTrue(any('bld_1' in line for line in logs.output))
+        with mock.patch.object(W, '_read_execution_plan', return_value=None):
+            self.assertEqual(W.bind_build_difficulty(_gw(_real()), {}, object(), 'bld_1')['difficulty']['complexity'], 'unspecified')
+        # the wrapper the recorder uses still answers None on a failure, as before
+        with mock.patch.object(W, '_read_execution_plan', side_effect=RuntimeError('x')):
+            self.assertIsNone(W.execution_plan_binding(object(), 'bld_1'))
 
     def test_a_build_with_a_tiny_budget_does_not_pay_for_opus_code_and_the_cap_holds(self):
         from decimal import Decimal

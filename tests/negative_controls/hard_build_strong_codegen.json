@@ -20,7 +20,8 @@
    "expect_failed": [
     "test_a_complex_build_codegen_goes_to_opus",
     "test_when_opus_fails_the_complex_codegen_is_written_by_sonnet",
-    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound"
+    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound",
+    "test_the_evidence_names_only_the_tasks_the_strong_model_really_leads"
    ]
   },
   {
@@ -38,7 +39,8 @@
    ],
    "expect_failed": [
     "test_a_simple_or_standard_build_codegen_stays_on_sonnet_and_so_does_a_build_with_no_plan",
-    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound"
+    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound",
+    "test_the_evidence_names_only_the_tasks_the_strong_model_really_leads"
    ]
   },
   {
@@ -108,6 +110,57 @@
    ],
    "expect_failed": [
     "test_the_kill_switch_and_a_bad_switch_value"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the evidence ignores the stage plan: it claims Opus where Fable served",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if not self.strong_lead or not self.lead_task(task) or self._staged(task):",
+     "new": "        if not self.strong_lead or not self.lead_task(task):"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_the_evidence_names_only_the_tasks_the_strong_model_really_leads"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a failed plan lookup is reported as no plan",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            failed = True\n",
+     "new": "            failed = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_plan_lookup_is_never_reported_as_no_plan"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a failed plan lookup is not logged",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            logging.getLogger(__name__).error('build difficulty unknown:",
+     "new": "            logging.getLogger(__name__).debug('build difficulty unknown:"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_plan_lookup_is_never_reported_as_no_plan"
    ]
   }
  ]

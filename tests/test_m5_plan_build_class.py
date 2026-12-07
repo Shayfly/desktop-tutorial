@@ -221,20 +221,21 @@ class AllowlistAndOverageTests(unittest.TestCase):
         self.assertTrue(all(m.option.output_per_million <= Decimal('5.00') or m.endpoint.name in pro.task_only
                             for m in pro.ranked))
         self.assertEqual(set(pro.task_only), {'anthropic-claude-sonnet-5-5'})
-        self.assertEqual(pro.task_only['anthropic-claude-sonnet-5-5'], frozenset({'codegen', 'repair', 'review'}))
+        # the owner, 2026-12-07: Sonnet is also the architect's fallback in every class (the architecture task only)
+        self.assertEqual(pro.task_only['anthropic-claude-sonnet-5-5'], frozenset({'codegen', 'repair', 'review', 'architecture'}))
         self.assertTrue(any(m.option.output_per_million > Decimal('5.00') for m in studio.ranked))
 
     def test_task_only_model_serves_only_its_tasks_and_founder_gets_everything(self):
         light = _gateway(); light.restrict_to_cost_class(CostClass.LIGHT)
         def names(gw, task):
             return {r.endpoint.name for r, _, _ in gw.ranked_routes({'system': 's', 'user': 'u', 'max_tokens': 1000}, task)}
-        # CEO 2026-11-09: Sonnet writes LIGHT codegen too; architecture stays on the class lane.
-        self.assertNotIn('anthropic-claude-sonnet-5-5', names(light, 'architecture'))
+        # CEO 2026-11-09: Sonnet writes LIGHT codegen too. The owner, 2026-12-07: and it is the architect's fallback in every class.
+        self.assertIn('anthropic-claude-sonnet-5-5', names(light, 'architecture'))
         self.assertIn('anthropic-claude-sonnet-5-5', names(light, 'codegen'))
         self.assertIn('anthropic-claude-sonnet-5-5', names(light, 'review'))
         with mock.patch.dict(os.environ, {'OMNI_TASK_ONLY_MODELS_LIGHT': 'none'}):
             off = _gateway(); off.restrict_to_cost_class(CostClass.LIGHT)
-            self.assertNotIn('anthropic-claude-sonnet-5-5', {m.endpoint.name for m in off.ranked})
+            self.assertEqual(off.task_only, {'anthropic-claude-sonnet-5-5': frozenset({'architecture'})})   # nothing else
         founder = _gateway(); info = founder.restrict_to_cost_class(CostClass.LIGHT, unrestricted=True)
         self.assertEqual(info['excluded_models'], [])
         self.assertIn('anthropic-claude-sonnet-5-5', names(founder, 'codegen'))

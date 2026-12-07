@@ -55,8 +55,9 @@ VISION_FIX_DENY = ('claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5')
 ARCHITECT_STATION = ('anthropic-claude-sonnet-5-5', 'openai-gpt-6-1-sol')
 # The owner, 2026-12-07: the stage that plans the whole build and directs the others runs on a strong model for EVERY customer:
 # Claude Opus 5.5 first, then the station above (Sonnet) when Opus is not available or fails. Opus is a `stage_only` catalog entry
-# (unmeasured, disabled for every ordinary route); this lead is the one ordinary path that may call it, and `eligible` keeps it
-# out of every other task, also on the day the owner enables the entry. Fable 5.2 (2x the price of Opus, no quality evidence
+# (unmeasured, disabled for every ordinary route); the gateway's strong lead is the one ordinary path that may call it: for the
+# architecture of every build, and for the codegen of a build whose plan says `complex` (below). `eligible` keeps it out of
+# every other task, also on the day the owner enables the entry (the lead bypasses `eligible` for that one codegen case). Fable 5.2 (2x the price of Opus, no quality evidence
 # in the repository that it is the stronger one) is not in this chain; the owner's own stage plan still names it.
 ARCHITECT_LEAD_TASK = 'architecture'
 ARCHITECT_LEAD_MODEL = 'anthropic-claude-opus-5-5'            # the catalog endpoint name

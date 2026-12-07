@@ -91,6 +91,32 @@ class TheArchitectIsStrong(unittest.TestCase):
             pass
         self.assertNotIn(OPUS, [n for n, _ in _Provider.calls])
 
+    def test_every_class_but_zero_orders_the_architecture_opus_then_sonnet_and_the_other_tasks_keep_their_class_rules(self):
+        from omni_prod.pricing import CostClass
+        ask = {'system': 's', 'user': 'u', 'max_tokens': 6000}
+        for cc in CostClass:
+            gw = _gw(_real())
+            gw.restrict_to_cost_class(cc)
+            names = [r[0].endpoint.name for r in gw.ranked_routes(ask, 'architecture')]
+            if cc == CostClass.ZERO:
+                self.assertNotIn(OPUS, names, cc)
+                self.assertNotIn(SONNET, names, cc)
+                continue
+            self.assertEqual(names[:2], [OPUS, SONNET], cc)
+        for cc in (CostClass.ADVANCED,):          # Sonnet is above this class's price ceiling: not for code, repair or review
+            gw = _gw(_real())
+            gw.restrict_to_cost_class(cc)
+            for task in ('codegen', 'repair', 'review', 'modification'):
+                self.assertNotIn(SONNET, [r[0].endpoint.name for r in gw.ranked_routes(ask, task)], (cc, task))
+
+    def test_without_the_strong_lead_switch_the_classes_are_as_before(self):
+        from omni_prod.pricing import CostClass
+        with mock.patch.dict(os.environ, {'OMNI_ARCHITECT_MODEL': 'station'}):
+            gw = _gw(_real())
+            gw.restrict_to_cost_class(CostClass.ADVANCED)
+            self.assertNotIn(SONNET, [r[0].endpoint.name for r in gw.ranked_routes(
+                {'system': 's', 'user': 'u', 'max_tokens': 6000}, 'architecture')])
+
     def test_the_zero_class_admits_no_external_model_so_no_strong_lead_either(self):
         from omni_prod.pricing import CostClass
         gw = _gw(_real())
