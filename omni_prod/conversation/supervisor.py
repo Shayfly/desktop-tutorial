@@ -1102,11 +1102,9 @@ class ConversationSupervisor:
             return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
-        site_moved = False
+        site_before = (row.brief.fields.get('languages') or {}).get('value') if row is not None else None
         if picked and row is not None:
-            before = row
             row = self._site_follows_pick(project_id, account_id, row, lang)
-            site_moved = row is not before          # S2a: only a pick that really moved the site language says so
         # `lang` was resolved once by `_turn` (language.py): the customer's explicit choice, else the language stored on the conversation
         T = _TXT[_L(lang)]
         shown = message or '; '.join(_label(d.BY_ID[q].field if q in d.BY_ID else q,
@@ -1222,8 +1220,12 @@ class ConversationSupervisor:
         self._offer_sketch(turn, project_id, account_id, ctx)
         self._label_carries_its_question(turn, lang)
         turn.reply = self._not_repeated(project_id, turn, T)
-        if site_moved:
-            turn.reply = (_SITE_LANG_NOW[lang].format(language=_SITE_LANG_NAME[lang]) + '\n\n' + turn.reply).strip()
+        # S2d: decided here, on the final value against the value before the pick: a pick together with words that set the site language
+        # (the same message) must not announce a language the site does not have
+        final = self.briefs.latest(project_id)
+        site_after = (final.brief.fields.get('languages') or {}).get('value') if final is not None else None
+        if picked and lang in _SITE_LANG_NOW and site_after in _SITE_LANG_NAME and site_after != site_before:
+            turn.reply = (_SITE_LANG_NOW[lang].format(language=_SITE_LANG_NAME[site_after]) + '\n\n' + turn.reply).strip()
         paid = turn.reservation_id is not None
         usage = (self._conversation_usage(project_id, account_id)
                  if paid or (turn.interpretation or {}).get('limit') else None)

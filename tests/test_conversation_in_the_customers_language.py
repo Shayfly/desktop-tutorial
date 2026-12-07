@@ -362,6 +362,15 @@ class TheLanguageIsKeptWithTheConversation(unittest.TestCase):
         stated = self.say('no', lang='en')
         self.assertNotIn('The site language is now', stated.reply)
 
+    def test_a_pick_together_with_words_that_keep_the_site_language_says_nothing(self):
+        """S2d: the line follows the final value against the value before the pick."""
+        self.say(BRIEFS['en'])
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        turn = self.say('האתר צריך להיות באנגלית', lang='he')
+        self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')
+        self.assertNotIn('שפת האתר עודכנה', turn.reply)
+        self.assertNotIn('The site language is now', turn.reply)
+
     def test_a_pick_that_equals_the_site_language_says_nothing(self):
         self.say(BRIEFS['en'])                                               # the site default is 'en'
         self.assertEqual(self.briefs.latest('p').brief.fields['languages']['value'], 'en')

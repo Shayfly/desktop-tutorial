@@ -494,8 +494,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if picked and row is not None:\n            before = row\n",
-     "new": "        if False:\n            before = row\n"
+     "old": "        if picked and row is not None:\n            row = self._site_follows_pick(",
+     "new": "        if False:\n            row = self._site_follows_pick("
     }
    ],
    "targets": [
@@ -651,8 +651,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            site_moved = row is not before ",
-     "new": "            site_moved = True "
+     "old": "and site_after != site_before:",
+     "new": ":"
     }
    ],
    "targets": [
@@ -660,8 +660,7 @@
    ],
    "expect_failed": [
     "test_a_pick_that_equals_the_site_language_says_nothing",
-    "test_no_site_language_line_when_the_pick_changed_nothing",
-    "test_the_view_route_reports_the_stored_choice"
+    "test_a_pick_together_with_words_that_keep_the_site_language_says_nothing"
    ]
   },
   {
@@ -670,8 +669,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if site_moved:\n            turn.reply",
-     "new": "        if False and site_moved:\n            turn.reply"
+     "old": "        if picked and lang in _SITE_LANG_NOW",
+     "new": "        if False and lang in _SITE_LANG_NOW"
     }
    ],
    "targets": [
@@ -679,6 +678,24 @@
    ],
    "expect_failed": [
     "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "S2d: the line compares the site language with the picked language, not with its value before the pick",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and site_after != site_before:",
+     "new": "and site_after != lang:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
+    "test_a_pick_together_with_words_that_keep_the_site_language_says_nothing"
    ]
   }
  ]
