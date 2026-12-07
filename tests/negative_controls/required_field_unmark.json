@@ -1,0 +1,62 @@
+{
+ "pr": "required-unmark-144",
+ "sha256": [
+  "tests/test_required_field_not_asked_when_model_failed.py",
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/discovery.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "144: the field marked asked in a turn whose reply is the model-failure message is not un-marked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if marked_field and d.unnote_page_asked(row.brief, marked_field):",
+     "new": "if False and marked_field and d.unnote_page_asked(row.brief, marked_field):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_required_field_not_asked_when_model_failed.py"
+   ],
+   "expect_failed": [
+    "test_a_field_whose_question_was_replaced_by_the_failure_message_is_not_marked_asked"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "144: page_marked names the field even when it was marked in an earlier turn (the failure then un-marks a question the customer saw)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "marked = q.field not in d.page_asked(brief)",
+     "new": "marked = True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_required_field_not_asked_when_model_failed.py"
+   ],
+   "expect_failed": [
+    "test_a_field_the_customer_already_saw_stays_asked_when_a_later_turn_fails"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "144: the stored turn of a failed model call still says the detector's question was asked (gap_field)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if turn.gaps and turn.gaps.get('question'):",
+     "new": "if False and turn.gaps and turn.gaps.get('question'):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_required_field_not_asked_when_model_failed.py"
+   ],
+   "expect_failed": [
+    "test_a_field_whose_question_was_replaced_by_the_failure_message_is_not_marked_asked",
+    "test_the_field_is_put_to_the_customer_on_the_next_turn_once_the_model_answers"
+   ]
+  }
+ ]
+}

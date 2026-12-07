@@ -1301,6 +1301,17 @@ def note_page_asked(brief: Brief, key: str) -> bool:
     return True
 
 
+def unnote_page_asked(brief: Brief, key: str) -> bool:
+    """Warehouse 144: the question was never put to the customer (the model call failed, the reply is the failure message),
+    so the field is not asked: it is offered again on the next turn. False when it was not marked."""
+    facts = _facts(brief)
+    if key not in facts['page_asked']:
+        return False
+    facts['page_asked'].remove(key)
+    _store_facts(brief, facts)
+    return True
+
+
 PICTURE_QUESTIONS = ('image_items', 'image_subject')     # the contract's picture questions (product_architect)
 
 
