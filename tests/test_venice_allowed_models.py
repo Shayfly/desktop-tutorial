@@ -16,6 +16,7 @@ from decimal import Decimal
 from unittest import mock
 
 from omni_prod.intake import budget as B
+from omni_prod.intake import provider_chain as PC
 from omni_prod.intake import reservation_worker as W
 from omni_prod.providers import venice as V
 from omni_prod.providers import venice_gateway as VG
@@ -145,8 +146,11 @@ class TheReservationPath(unittest.TestCase):
     def test_an_old_quote_and_no_worker_list_is_released_not_run(self):
         quote = {'provider': 'venice', 'venice_ceiling_usd_per_m': ['1', '5'], 'max_tokens': 100}
         with mock.patch.dict(os.environ, KEY, clear=True):
-            with self.assertRaises(V.NoAllowedModel):
+            # 2026-12-07: a Venice-shaped quote builds the chain; with no other provider configured nothing can run, and the
+            # reservation is released all the same ("no model route"), now naming Venice's own reason
+            with self.assertRaises(PC.IntakeProvidersExhausted) as ctx:
                 W.build_gateway(Decimal('0.05'), (), quote=quote)
+            self.assertIn('venice=NoAllowedModel', str(ctx.exception))
 
 
 if __name__ == '__main__':

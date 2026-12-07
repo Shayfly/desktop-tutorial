@@ -17,6 +17,7 @@ from unittest import mock
 from omni_prod.conversation.store import MemoryConversationStore
 from omni_prod.conversation.supervisor import ConversationSupervisor
 from omni_prod.intake import budget as B
+from omni_prod.intake import provider_chain as PC
 from omni_prod.intake import reservation_worker as W
 from omni_prod.intake.interpreter import ModelInterpreter
 from omni_prod.providers import venice_gateway as V
@@ -77,8 +78,11 @@ def gateway(fake, quoted='0.05', env=KEY):
 class GatewayTests(unittest.TestCase):
     def test_selected_only_by_env(self):
         self.assertTrue(V.selected({'OMNI_INTAKE_PROVIDER': 'venice'}))
-        for env in ({}, {'OMNI_INTAKE_PROVIDER': ''}, {'OMNI_INTAKE_PROVIDER': 'openrouter'}):
+        for env in ({}, {'OMNI_INTAKE_PROVIDER': ''}, {'OMNI_INTAKE_PROVIDER': 'routed'}):
             self.assertFalse(V.selected(env))
+        # 2026-12-07: an unknown value is an error, never read as "not Venice" (CLAUDE.md section 3)
+        with self.assertRaises(ValueError):
+            V.selected({'OMNI_INTAKE_PROVIDER': 'openrouter'})
 
     def test_worker_uses_the_provider_the_reservation_was_quoted_for(self):
         with mock.patch.dict(os.environ, KEY):
@@ -92,8 +96,10 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(VeniceKeyMissing):
             gateway(FakeVenice(), env={})
         with mock.patch.dict(os.environ, OPEN, clear=True):
-            with self.assertRaises(VeniceKeyMissing):
+            # 2026-12-07: the Venice leg of the chain is left out and, with no other provider configured, no leg is left
+            with self.assertRaises(PC.IntakeProvidersExhausted) as ctx:
                 W.build_gateway(Decimal('0.05'), (), quote=VQUOTE)
+            self.assertIn('venice=VeniceKeyMissing', str(ctx.exception))
 
     def test_the_kill_switch_also_stops_a_venice_reservation(self):
         # #93: a Venice-quoted intake call is paid external spend too -- closed switches refuse it before any contact

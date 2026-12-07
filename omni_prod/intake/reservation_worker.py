@@ -48,18 +48,12 @@ def build_gateway(quoted_usd: Decimal, models: tuple[str, ...], quote: dict | No
     from ..model_policy import SPEND_DISABLED, ModelPolicyViolation, external_spend_enabled
     if not external_spend_enabled():
         raise ModelPolicyViolation(SPEND_DISABLED)
-    # C3: the provider is the one the reservation was QUOTED for, never chosen by the worker afterwards.
+    # C3: the provider is the one the reservation was QUOTED for, never chosen by the worker afterwards. A Venice-shaped quote
+    # (OMNI_INTAKE_PROVIDER=venice on the API) no longer means Venice ALONE: since 2026-12-07 (the owner) it runs the ordered
+    # chain direct Claude -> Venice -> OpenAI (provider_chain), because Venice's 402 of that day ended every customer turn.
     if (quote or {}).get('provider') == 'venice':
-        from ..providers import venice_gateway   # a missing key raises here -> "no model route", no charge
-        cin, cout = quote['venice_ceiling_usd_per_m']
-        # the list the reservation was QUOTED with; a quote without one (older) falls back to the worker's
-        # OMNI_VENICE_ALLOWED_MODELS, and with neither the gateway refuses to build (released, no charge)
-        select = quote.get('venice_select', 'cheapest')
-        if select not in ('cheapest', 'order'):          # a quote the worker does not understand is never guessed
-            raise ValueError(f'unknown venice_select {select!r} in the quote')
-        return venice_gateway.VeniceIntakeGateway(quoted_usd, ceiling=(Decimal(cin), Decimal(cout)),
-                                                  allowed=tuple(quote.get('venice_allowed_models') or ()) or None,
-                                                  prefer_order=select == 'order')
+        from . import provider_chain   # a leg with no key is left out; no leg at all raises here -> "no model route", no charge
+        return provider_chain.build_chain(quoted_usd, quote)
     from ..model_policy import ModelUsePolicy
     from ..model_router import RoutingPolicy
     from ..model_runtime_config import ModelRuntimeConfig
