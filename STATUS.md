@@ -1,3 +1,11 @@
+# 2026-12-07 - negative-controls matrix: nineteen shards (Claude Code; branch `claude/nc-shard-19`)
+
+- Order: the coordinator's brief; task: none (CI shard headroom for negative controls).
+- Root cause: main 189bf3dd plans 280.27 s in its slowest shard of eighteen, 0.7 s under the 284 s cap, so NC10 of nc_shards fails as soon as a PR adds controls (#695).
+- Change: `v24-ci.yml` matrix 18 -> 19 shards (`NC_SHARD` /19); `test_ci_runs_every_shard` `range(1, 20)`; nc_shards NC6, NC7, NC8, NC17, NC20, NC28 follow the new count; AGENTS.md law 5 lists the nineteenth. Cap (284 s) and timeout untouched; no control weakened.
+- Measured (`nc.plan`, default units, main 189bf3dd): 18 = 280.27 s, 19 = 265.45 s, 20 = 252.1 s.
+- Not done: the real CI timing of the nineteen shards (only the plan was measured).
+
 # 2026-12-05 - The conversation model decides what a new request is; a question is answered; the model is told what the platform builds (Claude Code; branch `claude/model-decides-family`)
 
 - Order: the owner in chat, 2026-12-05 ~17:00 UTC: "תתקן את כל הבאגים ואת הבקשה ... זה לא אמור להיות כללים, זה אמור להיות שיחה חופשית".
