@@ -193,7 +193,9 @@ class TheOwnersAnswerAboutPersonalDetails(unittest.TestCase):
         self.assertIn('האתר אנונימי לגמרי', t.reply)           # positive since 2026-11-30: yes means the stated fact
         self.assertEqual(t.reply.count('?'), 1, t.reply)
         confirm = (self.sup.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm')
-        self.assertEqual(confirm, {'field': 'personal_data', 'value': 'no'})
+        # warehouse 122 (fourth review): the same sentence also reads as content_only = yes ("לא שומרים פרטים"); that is never recorded
+        # straight from free text, so it is said back in the same one question, with the one yes
+        self.assertEqual(confirm, {'field': 'personal_data', 'value': 'no', 'also': [{'field': 'content_only', 'value': 'yes'}]})
 
     def test_only_a_whole_yes_sets_it(self):
         self.sup.turn(project_id='p', account_id='a', message=OWNER_ANSWER, lang='he')

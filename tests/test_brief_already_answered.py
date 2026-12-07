@@ -340,12 +340,27 @@ class TheReviewOf699(Conversation):
             with self.subTest(text):
                 self.assertEqual(A.volunteered(qs('content_only', 'personal_data'), text), {})
 
+    def _said(self):
+        confirm = (self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm') or {}
+        if not confirm:
+            return set()
+        return {(confirm.get('field'), confirm.get('value'))} | {(x['field'], x['value']) for x in confirm.get('also', [])}
+
+    LATER = 'זה למאפייה בחיפה. האתר רק מציג מידע, בלי טופס ובלי הזמנות, ולא שומרים שום פרטים אישיים של מבקרים'
+
     def test_a_doubt_in_an_earlier_message_proposes_nothing_later(self):
-        self.say('אתר למאפייה בחיפה')
-        self.say('לא בטוח לגבי זה, אולי טופס הזמנה')
-        t = self.say('טלפון 04-8123456')
-        self.assertIsNone((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'), t.reply)
-        self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
+        """Fourth review S2: the doubt is in message 1, the clean statements in message 2, and the volunteered block RUNS on it
+        (the control below, without the doubt, proposes both from the same message): with the doubt it proposes nothing."""
+        self.say('אני רוצה אתר, לא בטוח לגבי טופס')
+        self.say(self.LATER)
+        self.assertEqual(self._said(), set())
+        self.assertNotEqual(self.field('personal_data').get('source'), 'message')
+        self.assertNotEqual(self.field('content_only').get('source'), 'message')
+
+    def test_the_same_message_without_the_doubt_does_propose_both(self):
+        self.say('אני רוצה אתר')
+        self.say(self.LATER)
+        self.assertEqual(self._said(), {('personal_data', 'no'), ('content_only', 'yes')})
 
     def test_maybe_is_a_doubt(self):
         self.assertTrue(A.doubts('maybe a booking form'))
@@ -393,6 +408,7 @@ class TheSecondReviewOf699(Conversation):
     def test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped(self):
         self.assertNotEqual(self.choice('content_only', 'זה לא אתר תוכן בלבד', bare=False), 'yes')
         self.assertIsNone(self.choice('content_only', 'האתר לא מקבל הזמנות', bare=False))
+        self.assertIsNone(self.choice('content_only', 'الموقع لا يحفظ', bare=False))      # a cue verb under a negator: no cue noun to catch it first
 
     def test_there_is_no_form_means_content_only(self):
         self.assertEqual(self.choice('content_only', 'אין טופס'), 'yes')
@@ -488,7 +504,8 @@ class TheOneRuleOfASensitiveField(Conversation):
         mixed = [('content_only', 'לא, בלי טופס'), ('content_only', 'no, no booking form'), ('content_only', 'לא בלי טופס'),
                  ('content_only', 'לא צריך טופס'), ('content_only', 'בלי טופס, אולי שומרים הזמנות'),
                  ('personal_data', 'לא שומרים פרטים, לא בטוח'), ('content_only', 'בלי טופס. יש טופס הזמנה'),
-                 ('personal_data', 'לא שומרים פרטים. שומרים פרטי לקוחות'), ('content_only', 'לא בלי טופס')]
+                 ('personal_data', 'לא שומרים פרטים. שומרים פרטי לקוחות'), ('content_only', 'לא בלי טופס'),
+                 ('personal_data', 'לא בלי לשמור פרטים'), ('personal_data', 'we dont not store data'), ('personal_data', 'לא לא לשמור')]
         clean = [('content_only', 'לא שומרים כלום'), ('content_only', 'no forms'), ('content_only', 'בלי טופס'),
                  ('personal_data', 'לא שומרים פרטים'), ('personal_data', 'לא, לא שומרים'), ('content_only', 'כן, בלי טופס'),
                  ('content_only', 'שעות פתיחה, לא יודע'), ('login', 'לא, בלי טופס')]
@@ -521,6 +538,99 @@ class TheOneRuleOfASensitiveField(Conversation):
     def test_a_clean_numbered_reply_still_answers_both(self):
         self.assertEqual(A.read_answers(qs('personal_data', 'content_only'), '1 לא 2 לא שומרים כלום', lines=2),
                          {'personal_data': 'no', 'content_only': 'yes'})
+
+
+class TheFourthReviewOf699(Conversation):
+    """The fourth review of #699. BLOCKER: a phrase that carries its own negation was recorded as content_only = yes against
+    the customer's meaning ("אי אפשר בלי טופס", "no forms except a contact form", "none today, we want to add them"). The
+    design: content_only = yes is NEVER recorded straight from free text, whichever reader found it; it is said back and
+    recorded only after the customer's clean yes. S1: a negator AFTER the noun is mixed. N1: the doubt words are the same in
+    every language."""
+
+    OPPOSITE = ['אי אפשר בלי טופס', "we can't do without forms", 'لا يمكن بدون نموذج', 'no forms except a contact form',
+                'בלי הזמנות, רק טופס פניות', 'היום אין הזמנות ורוצים להוסיף', 'Currently no forms - we want to add them']
+
+    def _recorded(self, name='content_only'):
+        return self.field(name).get('value')
+
+    def test_content_only_yes_is_said_back_and_never_recorded_from_free_text_on_the_awaited_path(self):
+        for text in self.OPPOSITE:
+            with self.subTest(text):
+                self.setUp()
+                self.say('אתר למאפייה בחיפה')
+                self.say('שעות פתיחה 7 עד 7')                 # the two questions are now shown, and awaited
+                self.say(text)
+                self.assertIsNone(self._recorded(), (text, self.field('content_only')))
+                self.assertNotIn(self.field('content_only').get('source'), ('message', 'answer'))
+
+    def test_content_only_yes_is_said_back_and_never_recorded_from_free_text_on_the_volunteered_path(self):
+        for text in self.OPPOSITE:
+            with self.subTest(text):
+                self.setUp()
+                self.say('אני רוצה אתר')                      # nothing about the two questions asked yet
+                self.say('זה למאפייה בחיפה. ' + text)
+                self.assertIsNone(self._recorded(), (text, self.field('content_only')))
+
+    def test_a_yes_that_was_held_is_recorded_after_the_customers_clean_yes(self):
+        self.say('אתר למאפייה בחיפה')
+        self.say('שעות פתיחה 7 עד 7')
+        self.say('היום אין הזמנות באתר')
+        self.assertEqual(self._said(), {('content_only', 'yes')})
+        self.assertIsNone(self._recorded())
+        self.say('כן')
+        self.assertEqual(self._recorded(), 'yes')
+
+    def test_a_held_yes_the_customer_denies_is_not_recorded(self):
+        self.say('אתר למאפייה בחיפה')
+        self.say('שעות פתיחה 7 עד 7')
+        self.say('היום אין הזמנות ורוצים להוסיף')
+        self.say('לא')
+        self.assertNotEqual(self._recorded(), 'yes')
+
+    def test_the_customers_own_clean_yes_is_still_direct(self):
+        self.say('אתר למאפייה בחיפה')
+        self.say('שעות פתיחה 7 עד 7')                           # the two questions are shown
+        self.say('1.לא 2.כן')
+        self.assertEqual(self._recorded(), 'yes')
+
+    def test_a_yes_that_names_a_booking_form_is_not_a_clean_yes(self):
+        self.assertFalse(A.clean_leading_yes('content_only', 'yes, there is a booking form'))
+        self.assertFalse(A.clean_leading_yes('content_only', 'כן, יש טופס הזמנה'))
+        self.assertFalse(A.clean_leading_yes('content_only', 'כן, אתר תוכן בלבד, ויש גם טופס'))      # a stated yes, and a form besides
+        self.assertTrue(A.clean_leading_yes('content_only', 'כן, אתר תוכן בלבד, לא שומרים כלום'))
+
+    def test_the_numbered_reader_holds_the_yes_too(self):
+        self.say('אתר למאפייה בחיפה')
+        self.say('שעות פתיחה 7 עד 7')
+        self.say('1 לא, 2 היום אין הזמנות ורוצים להוסיף')
+        self.assertIsNone(self._recorded())
+
+    def _said(self):
+        confirm = (self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm') or {}
+        if not confirm:
+            return set()
+        return {(confirm.get('field'), confirm.get('value'))} | {(x['field'], x['value']) for x in confirm.get('also', [])}
+
+    def test_a_negator_after_the_noun_proposes_nothing(self):
+        for qid, text in (('content_only', 'טופס לא צריך'), ('content_only', 'הזמנות לא יהיו'), ('content_only', 'אף טופס'),
+                          ('content_only', 'ما في نموذج'), ('content_only', 'مش محتاجين نموذج'),
+                          ('personal_data', 'כן, ושלא נשמור כלום מעבר לזה'), ('content_only', 'no forms except a contact form')):
+            with self.subTest(text):
+                self.assertTrue(A.mixed_signal(qid, text))
+                self.assertEqual(A.volunteered(qs(qid), text), {})
+                self.assertIsNone(A.typed_choice(d.BY_ID[qid], text))
+
+    def test_a_clean_noun_or_phrase_is_not_made_mixed_by_the_new_checks(self):
+        for qid, text in (('content_only', 'האתר מקבל הזמנות'), ('content_only', 'בלי טופס ובלי הזמנות'),
+                          ('personal_data', 'לא שומרים פרטים אישיים'), ('content_only', 'כן, אתר תוכן בלבד, לא שומרים כלום')):
+            with self.subTest(text):
+                self.assertFalse(A.mixed_signal(qid, text))
+
+    def test_the_doubt_words_are_the_same_in_every_language(self):
+        for text in ('אולי טופס', 'כנראה טופס', 'maybe a form', 'probably a form', 'perhaps a form', 'ربما نموذج', 'قد يكون نموذج',
+                     'לא בטוח', 'not sure', 'لست متأكدا'):
+            with self.subTest(text):
+                self.assertTrue(A.doubts(text))
 
 
 if __name__ == '__main__':

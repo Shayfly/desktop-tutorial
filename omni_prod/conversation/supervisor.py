@@ -1790,8 +1790,9 @@ class ConversationSupervisor:
                             got[q.id] = value
                 engaged = bool(got)
                 got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
-                if proposal:
-                    _PROPOSAL.set([proposal])
+                held = self._hold_content_only_yes(got, awaited, message, shown_lines)
+                if proposal or held:
+                    _PROPOSAL.set(([proposal] if proposal else []) + held)
             if got:
                 answers = got
             # The sentence that answers (or fails to answer) who may see what visitors leave is about THAT, not about who
@@ -2634,6 +2635,24 @@ class ConversationSupervisor:
         if found.get('content_only') == 'yes' and found.get('personal_data') == 'yes':
             return []                                  # "content only" and "keeps visitors' details" contradict: asked, not guessed
         return list(found.items())
+
+    @staticmethod
+    def _hold_content_only_yes(got: dict, awaited, message: str, lines: int | None = None) -> list:
+        """Warehouse 122, fourth review (the owner's Q1: a sensitive fact is confirmed, not guessed): `content_only` = yes is never
+        recorded straight from free text, whatever reader found it. It leaves `got` and becomes a proposal to say back, and only
+        the customer's clean yes to that sentence sets it. The one direct case is the customer's clean "כן" as the whole
+        of that line's own part (a numbered line, or the one question asked). `content_only` = no (the site keeps records) stays direct: it keeps the record tests on, the safe direction."""
+        from ..intake import conversation_agent as agent
+        if got.get('content_only') != 'yes':
+            return []
+        text = agent.source_text(awaited, 'content_only', message)
+        if agent.explicit_yesno(text) == 'yes':
+            return []               # the customer's own clean yes, to this line (its numbered part) or to the one question asked
+        first = [q.id for q in awaited][:1] == ['content_only'] or text != message
+        if first and agent.clean_leading_yes('content_only', text):
+            return []               # "כן, אתר תוכן בלבד, ..." answers THIS question with a yes of its own and nothing mixed behind it
+        got.pop('content_only')
+        return [('content_only', 'yes')]
 
     @staticmethod
     def _propose_sensitive(got: dict, awaited, message: str, lines: int | None = None):

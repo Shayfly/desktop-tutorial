@@ -141,6 +141,7 @@ _YES = r'(?:^|\W)(?:כן|נכון|בטח|ודאי|כמובן|yes|yep|sure|correc
 _NO = r'(?:^|\W)(?:לא|אין|בלי|no|nope|not|لا|كلا|ليس|بدون|من دون)(?:\W|$)'
 # the words that name content_only without a bare yes or no (warehouse 122: a pasted brief is read by these, never by a bare "כן")
 _CO_YES = r'תוכן בלבד|רק מידע|רק להציג|לא שומר'
+_CO_NOUNS = r'טופס|הרשמה|הזמנות|نموذج|طلبات|حجوزات|\bforms?\b|\bbookings?\b|\borders?\b|\bsign-?ups?\b|\bregistration\b'     # what a visitor fills in or books: a negator beside one of these is its own negation
 _CO_NO = r'שומר|טופס|הרשמה|הזמנות|نموذج|يحفظ|طلبات|حجوزات'
 WORDS: dict[str, dict[str, str]] = {
     'personal_data': {'yes': _YES, 'no': _NO},
@@ -298,7 +299,7 @@ _YES_WORDS = frozenset('כן נכון בדיוק בטח ודאי כמובן בה
 _NO_WORDS = frozenset('לא no nope nah لا كلا'.split())
 _POLITE = frozenset('תודה בבקשה רב thanks thank you please'.split())
 _NEGATORS = (r"(?<![\w֐-׿])(?:ו?לא|ו?בלי|ו?ללא|ו?אל|אינו|אינה|אינם|אינן|אינני|איני|איננו|איננה|אין|ואין|שלא|מה פתאום"
-             r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without|لا|ولا|بدون|من دون|بلا|ليس|ليست|لن|كلا)(?![\w֐-׿])")
+             r"|אף|ما\s+في|مش|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without|لا|ولا|بدون|من دون|بلا|ليس|ليست|لن|كلا)(?![\w֐-׿])")
 # negations that ARE an answer, taken out before the scan ("no sign-in for the visitors", "do not keep personal details")
 # the owner, 2026-11-30 (a bakery): "לא צריך התחברות" is the answer to the SIGN-IN question; it stood in the way of the answer
 # "לא שומרים פרטים אישיים" in the same message, because any negator stopped every proposal
@@ -436,6 +437,55 @@ def _deciding_values(qid: str, t: str) -> set[str]:
     return out
 
 
+# the customer's own "כן" at the head of an answer, before a clause break: the yes to the question that was asked
+_LEADING_YES = re.compile(r'^\s*(?:כן|yes|yeah|yep|نعم|أجل)\s*[,.;:!\u060c-]', re.I)
+
+
+def clean_leading_yes(qid: str, text: str) -> bool:
+    """The customer's "כן" at the head of an answer that itself STATES the value with a phrase of its own and names nothing else
+    a visitor fills in or books: "כן, אתר תוכן בלבד, לא שומרים כלום" is a yes; "yes, there is a booking form" is not (the fourth
+    review of #699: a yes recorded from words that say the opposite)."""
+    t = (text or '').strip().lower()
+    if qid not in VOLUNTEERED or not re.match(_LEADING_YES, t) or mixed_signal(qid, t) or 'yes' not in _deciding_values(qid, t):
+        return False
+    spans = [m.span() for value, rx in DECIDING.get(qid, ()) if value == 'yes' for m in re.finditer(rx, t, re.I)]
+    return not any(not any(a <= m.start() and m.end() <= b for a, b in spans) for m in re.finditer(_CO_NOUNS, t, re.I))
+
+
+_EXCEPT = (r"(?<![\w\u0590-\u05ff])(?:except|apart\s+from|other\s+than|beyond|חוץ|מלבד|למעט|מעבר|إلا|عدا|بخلاف|باستثناء)"
+           r"(?![\w\u0590-\u05ff])")
+
+
+def _noun_beside_negator(qid: str, t: str, clean: list) -> bool:
+    """A cue noun ("טופס", "הזמנות", "نموذج") with a negator ANYWHERE in its clause, before or after it, that is not part of a
+    clean deciding phrase: "טופס לא צריך", "הזמנות לא יהיו", "مش محتاجين نموذج" carry their own negation, and the noun alone
+    would record the opposite of what the customer means (the fourth review of #699)."""
+    bounds, at = [], 0
+    for m in _CLAUSE_BREAK.finditer(t):
+        bounds.append((at, m.start()))
+        at = m.end()
+    bounds.append((at, len(t)))
+    for rx in ((_CO_NOUNS,) if qid == 'content_only' else ()):
+        for m in re.finditer(rx, t, re.I):
+            if _KOSHER.match(t, m.start()) or any(a <= m.start() and m.end() <= b for a, b in clean):
+                continue
+            a0, b0 = next(((a, b) for a, b in bounds if a <= m.start() < b + 1), (0, len(t)))
+            masked = ''.join(' ' if any(x <= i < y for x, y in clean) else ch for i, ch in enumerate(t[a0:b0], a0))
+            if re.search(_NEGATORS, masked, re.I):
+                return True
+    return False
+
+
+def _stated_values(qid: str, t: str) -> set[str]:
+    """Every value the clean phrases AND the cue nouns of `qid` state in `t` (the set `volunteered` reads)."""
+    out: set[str] = set()
+    for value, rx in list(DECIDING.get(qid, ())) + list(_CUES.get(qid, {}).items()):
+        for m in re.finditer(rx, t, re.I):
+            if not _KOSHER.match(t, m.start()) and not under_negator(t, m.start(), m.end()) and not _asks(t, m.end()):
+                out.add(value)
+    return out
+
+
 def mixed_signal(qid: str, text: str) -> bool:
     """THE rule of a sensitive or volunteered field (`VOLUNTEERED`), for every reader of it: a reply with a mixed signal
     records nothing and the field is asked again. Mixed is: a doubt about the topic ("אולי", "לא בטוח"); two values (a phrase
@@ -457,9 +507,13 @@ def mixed_signal(qid: str, text: str) -> bool:
     # a phrase inside another phrase that stands clean is part of it: "לא שומרים נתונים" holds "שומרים נתונים"
     if any(not any(a <= x and y <= b for a, b in clean) for x, y in negated):
         return True
-    values = _deciding_values(qid, t)
-    if len(values) > 1:
+    if _noun_beside_negator(qid, t, clean):
         return True
+    if re.search(_EXCEPT, t, re.I) and (_stated_values(qid, t) or _deciding_values(qid, t)):
+        return True                       # "no forms except a contact form", "כן, ושלא נשמור כלום מעבר לזה": a limit is not a clean value
+    values = _deciding_values(qid, t)
+    if len(values) > 1 or (not values and len(_stated_values(qid, t)) > 1):
+        return True            # two values, and no deciding phrase to settle it (cue words on both sides)
     return bool(values) and bool(re.match(_BARE_LEADING_NO, t)) and 'no' not in values
 
 
@@ -561,7 +615,7 @@ def _clause_values(qid: str, text: str) -> dict[str, str]:
     return found
 
 
-_DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|(?<![\w\u0590-\u05ff])אולי|\b(?:maybe|perhaps)\b|not\s+sure|don'?t\s+know|لست\s+متأكد|لا\s+(?:أعرف|اعرف|أدري)", re.I)
+_DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|(?<![\w\u0590-\u05ff])אולי|כנראה|\b(?:maybe|perhaps|probably)\b|not\s+sure|don'?t\s+know|لست\s+متأكد|لا\s+(?:أعرف|اعرف|أدري)|ربما|قد\s+يكون", re.I)
 
 
 def doubts(text: str) -> bool:
