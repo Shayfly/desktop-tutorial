@@ -251,7 +251,10 @@ class AllowlistAndOverageTests(unittest.TestCase):
             return gw.ranked_routes({'system': 's', 'user': 'u', 'max_tokens': 1000}, task)[0][0].endpoint.name
         self.assertEqual(first('codegen'), 'anthropic-claude-sonnet-5-5')
         self.assertEqual(first('repair'), 'anthropic-claude-sonnet-5-5')
-        self.assertEqual(first('architecture'), 'anthropic-claude-sonnet-5-5')
+        # the owner, 2026-12-07: Opus leads the architecture; the station (Sonnet) is the first fallback behind it
+        self.assertEqual(first('architecture'), 'anthropic-claude-opus-5-5')
+        self.assertEqual(gw.ranked_routes({'system': 's', 'user': 'u', 'max_tokens': 1000}, 'architecture')[1][0].endpoint.name,
+                         'anthropic-claude-sonnet-5-5')
         self.assertEqual(first('review'), 'openai-gpt-6-1-sol')
         gw.models_by_task = {'codegen': {'openai-gpt-6-1-sol'}}          # Sol wrote it: it does not review it
         self.assertNotEqual(first('review'), 'openai-gpt-6-1-sol')

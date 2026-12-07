@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:\n            return None",
-     "new": "        return None\n        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:\n            return None"
+     "old": "        if not self.strong_lead or not self.lead_task(task):\n            return None",
+     "new": "        return None"
     }
    ],
    "targets": [
@@ -29,8 +29,8 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:",
-     "new": "        if not self.architect_lead:"
+     "old": "        if task == ARCHITECT_LEAD_TASK:\n            return architect_mode() == 'strong'",
+     "new": "        if True:\n            return architect_mode() == 'strong'"
     }
    ],
    "targets": [
@@ -90,6 +90,23 @@
    ],
    "expect_failed": [
     "test_the_owners_stage_plan_still_decides_the_architecture_for_the_owner"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the zero class gets the strong lead: an external call in a class that admits none",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if self.cost_class == CostClass.ZERO:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_the_zero_class_admits_no_external_model_so_no_strong_lead_either"
    ]
   }
  ]

@@ -62,6 +62,37 @@ ARCHITECT_LEAD_TASK = 'architecture'
 ARCHITECT_LEAD_MODEL = 'anthropic-claude-opus-5-5'            # the catalog endpoint name
 ARCHITECT_ONLY_MODELS = (ARCHITECT_LEAD_MODEL, 'claude-opus-5-5')   # endpoint name and provider model id, as VISION_FIX_DENY
 ARCHITECT_MODES = ('strong', 'station')
+# The owner, 2026-12-07 (second order): route by difficulty. The difficulty signal is the one the intake contract already
+# computes for every build (intake.contract.from_brief: weight of the requirements, integrations, sign-in and personal data;
+# a family that is not a web app or website, a game for one, is `complex` outright) and the plan stores (planning.architect
+# `plan['complexity']`, bound to the build at admission). There is no second classifier here, only the three values it can say.
+BUILD_COMPLEXITIES = ('simple', 'standard', 'complex')
+HARD_COMPLEXITY = 'complex'
+HARD_CODEGEN_TASK = 'codegen'
+
+
+def build_complexity(value) -> str | None:
+    """The complexity the plan bound to a build says, validated: None when the build has none (a build admitted before the plan
+    carried it: it routes as an ordinary build), one of BUILD_COMPLEXITIES otherwise. Any other value raises: it is never read as
+    simple or as complex."""
+    if value is None:
+        return None
+    if value not in BUILD_COMPLEXITIES:
+        raise ValueError(f'build complexity must be one of {list(BUILD_COMPLEXITIES)} or absent, not {value!r}')
+    return value
+
+
+HARD_CODEGEN_MODES = ('strong', 'station')
+
+
+def hard_codegen_mode() -> str:
+    """OMNI_HARD_CODEGEN_MODEL: `strong` (default, the owner's order of 2026-12-07: a `complex` build's code is written by the
+    strong model) or `station` (the kill switch: codegen routes as before). Any other value raises."""
+    import os
+    mode = (os.getenv('OMNI_HARD_CODEGEN_MODEL') or 'strong').strip().lower()
+    if mode not in HARD_CODEGEN_MODES:
+        raise ValueError(f'OMNI_HARD_CODEGEN_MODEL must be one of {list(HARD_CODEGEN_MODES)}, not {mode!r}')
+    return mode
 
 
 def architect_mode() -> str:

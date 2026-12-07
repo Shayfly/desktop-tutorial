@@ -3276,7 +3276,10 @@ def _bind_execution_plan(project_id: str, brief_fingerprint: str, founder: bool 
             'feasibility': plan['feasibility']['outcome'], 'status': 'APPROVED',
             # G3: the approved criteria travel with the plan; plan-governed builds test against them.
             'acceptance_criteria': plan.get('acceptance_criteria') or [],
-            'requirements_fingerprint': plan.get('requirements_fingerprint')}
+            'requirements_fingerprint': plan.get('requirements_fingerprint'),
+            # the owner 2026-12-07: the intake contract's difficulty (simple | standard | complex) travels with the plan to the
+            # worker, which routes a complex build's code to the strong model (task_policy.build_complexity)
+            'complexity': plan.get('complexity')}
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}/plan')

@@ -194,12 +194,14 @@ class RoutedModelGateway:
         # The owner, 2026-12-07: the architecture stage is led by a strong model for every customer (task_policy.ARCHITECT_LEAD_*).
         # Only the lead is resolved here (a bad OMNI_ARCHITECT_MODEL raises before the first paid call); a worker without the
         # model (no key, not in the catalog, not routable, OMNI_MODEL_ONLY naming others) has no lead and routes as before.
-        from .intelligence.task_policy import ARCHITECT_LEAD_MODEL, architect_mode
-        self.architect_lead = None
-        if architect_mode() == 'strong' and (not only or ARCHITECT_LEAD_MODEL in only):
+        from .intelligence.task_policy import ARCHITECT_LEAD_MODEL, architect_mode, hard_codegen_mode
+        self.strong_lead = None
+        self.build_difficulty = None      # bind_difficulty: the plan's complexity of this build (a `complex` one: Opus writes the code)
+        modes = (architect_mode(), hard_codegen_mode())       # both validated here: a bad value raises before any paid call
+        if 'strong' in modes and (not only or ARCHITECT_LEAD_MODEL in only):
             known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
             if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
-                self.architect_lead = ARCHITECT_LEAD_MODEL
+                self.strong_lead = ARCHITECT_LEAD_MODEL
         self.routing_policy = routing_policy or RoutingPolicy()
         if primary is None and not self.ranked and not fallback:
             raise ValueError('no model route is configured')
@@ -730,19 +732,39 @@ class RoutedModelGateway:
         candidates.sort(key=lambda c: (c[3].quality < floor, c[1].endpoint.name in authors,
                                        rank.get(c[1].endpoint.name, len(rank)), c[0]))
         routes = [(route, kw, option) for _, route, kw, option in candidates]
-        lead = self._architect_lead_route(kwargs, task)
+        lead = self._strong_lead_route(kwargs, task)
         if lead is not None:      # the strong model first; the station (Sonnet, ...) follows as the fallback, in its own order
             routes = [lead] + [r for r in routes if r[0].endpoint.name != lead[0].endpoint.name]
         return routes
 
-    def _architect_lead_route(self, kwargs: dict, task: str):
-        """The strong model's route for the architecture stage (owner 2026-12-07), or None. Authorized at what the call site asked
+    def lead_task(self, task: str) -> bool:
+        """Whether the strong model leads this task in this build: the architecture of every build (owner 2026-12-07), and the
+        code of a `complex` build (the same day, second order). Everything else: never."""
+        from .intelligence.task_policy import (ARCHITECT_LEAD_TASK, HARD_CODEGEN_TASK, HARD_COMPLEXITY, architect_mode,
+                                               hard_codegen_mode)
+        if task == ARCHITECT_LEAD_TASK:
+            return architect_mode() == 'strong'
+        return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'
+
+    def bind_difficulty(self, complexity) -> dict:
+        """Bind the build's complexity as the plan states it (intake.contract's `complexity`, bound at admission): a `complex`
+        build's codegen is led by the strong model. None = the plan carries none (an older build): it routes as an ordinary
+        one. An unknown value raises before the first paid call."""
+        from .intelligence.task_policy import build_complexity
+        self.build_difficulty = build_complexity(complexity)
+        return {'complexity': self.build_difficulty or 'unspecified',
+                'strong_model_leads': [t for t in ('architecture', 'codegen') if self.strong_lead and self.lead_task(t)]}
+
+    def _strong_lead_route(self, kwargs: dict, task: str):
+        """The strong model's route for a task it leads (lead_task), or None. Authorized at what the call site asked
         (floored to the model's own floor): budget, call limit and circuit breaker apply as to any route, and a call whose worst
-        case does not fit the remaining budget is skipped and the next route serves it."""
-        from .intelligence.task_policy import ARCHITECT_LEAD_TASK
-        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:
+        case does not fit the remaining budget is skipped and the next route serves it (the skip is a route event)."""
+        if not self.strong_lead or not self.lead_task(task):
             return None
-        model = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}.get(self.architect_lead)
+        from .pricing import CostClass
+        if self.cost_class == CostClass.ZERO:      # the zero class admits no external model for any task, by design
+            return None
+        model = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}.get(self.strong_lead)
         if model is None or not model.option.enabled:
             return None
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
@@ -842,8 +864,10 @@ class RoutedModelGateway:
         for rank, (route, call_kwargs, option) in enumerate(self.ranked_routes(kwargs, task)):
             why = (f'{basis} eligible catalog model for {task} (quality>={floor})' if rank == 0
                    else f'catalog escalation #{rank} after earlier route failed')
-            if rank == 0 and task == 'architecture' and route.endpoint.name == self.architect_lead:
-                why = 'strong model leads the architecture stage (owner 2026-12-07); the station follows if it fails'
+            if rank == 0 and route.endpoint.name == self.strong_lead and self.lead_task(task):
+                why = (f'strong model leads {task} (owner 2026-12-07'
+                       + ('; the plan says this build is complex' if task != 'architecture' else '')
+                       + '); the station follows if it fails')
             routes.append((route, call_kwargs, why, option))
         for route in self.fallback:
             why_not = self._configured_refusal(route, task)

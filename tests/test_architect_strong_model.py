@@ -61,7 +61,7 @@ class TheArchitectIsStrong(unittest.TestCase):
 
     def test_without_the_anthropic_key_there_is_no_opus_and_the_station_routes_as_before(self):
         gw = _gw(_real({'GEMINI_API_KEY': 'g' * 30, 'OPENAI_API_KEY': 'o' * 30}))
-        self.assertIsNone(gw.architect_lead)
+        self.assertIsNone(gw.strong_lead)
         _run('architecture', gw)
         self.assertNotIn(OPUS, [n for n, _ in _Provider.calls])
 
@@ -90,6 +90,18 @@ class TheArchitectIsStrong(unittest.TestCase):
         except Exception:
             pass
         self.assertNotIn(OPUS, [n for n, _ in _Provider.calls])
+
+    def test_the_zero_class_admits_no_external_model_so_no_strong_lead_either(self):
+        from omni_prod.pricing import CostClass
+        gw = _gw(_real())
+        gw.bind_difficulty('complex')
+        gw.restrict_to_cost_class(CostClass.ZERO)
+        for task in ('architecture', 'codegen'):
+            try:
+                gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
+            except Exception:
+                pass
+        self.assertEqual(_Provider.calls, [])
 
     def test_the_owners_stage_plan_still_decides_the_architecture_for_the_owner(self):
         from omni_prod import stage_routing as S

@@ -1,0 +1,114 @@
+{
+ "pr": "hard-build-strong-codegen",
+ "sha256": [
+  "tests/test_hard_build_strong_codegen.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the difficulty is not consulted: codegen never has a strong lead",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'",
+     "new": "        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_a_complex_build_codegen_goes_to_opus",
+    "test_when_opus_fails_the_complex_codegen_is_written_by_sonnet",
+    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "every build's codegen is led by the strong model, whatever the plan says",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'",
+     "new": "        return task == HARD_CODEGEN_TASK and hard_codegen_mode() == 'strong'"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_a_simple_or_standard_build_codegen_stays_on_sonnet_and_so_does_a_build_with_no_plan",
+    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown complexity is read as no signal",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "    if value not in BUILD_COMPLEXITIES:\n        raise",
+     "new": "    if False:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_difficulty_raises_and_is_never_read_as_simple_or_complex",
+    "test_the_worker_binding_reads_the_stored_plan_and_says_what_it_bound"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the strong lead also serves repair for a complex build",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        return task == HARD_CODEGEN_TASK and self.build_difficulty",
+     "new": "        return task in (HARD_CODEGEN_TASK, 'repair', 'review') and self.build_difficulty"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_even_a_complex_build_keeps_repair_review_and_the_conversation_off_opus"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "admission drops the complexity from the plan binding",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            'complexity': plan.get('complexity')}",
+     "new": "            'complexity': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_admission_binds_the_plans_complexity_to_the_build"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the kill switch of hard codegen is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'",
+     "new": "        return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY"
+    }
+   ],
+   "targets": [
+    "tests/test_hard_build_strong_codegen.py"
+   ],
+   "expect_failed": [
+    "test_the_kill_switch_and_a_bad_switch_value"
+   ]
+  }
+ ]
+}

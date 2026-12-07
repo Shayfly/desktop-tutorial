@@ -864,6 +864,18 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         raise PermissionError('invalid model budget authorization') from exc
 
 
+def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
+    """The owner, 2026-12-07: a `complex` build (the plan's complexity, bound at admission in evidence_json.execution_plan) has
+    its code written by the strong model. Reads the stored plan binding, validates the value (an unknown one raises before the
+    first paid call) and adds what was bound to the budget binding evidence. A build with no stored plan, or a gateway that
+    cannot take it, routes as an ordinary build and says `unspecified`."""
+    binder = getattr(gateway, 'bind_difficulty', None)
+    plan = execution_plan_binding(pool, build_id) if pool is not None else None
+    if not callable(binder):
+        return {**binding, 'difficulty': {'complexity': (plan or {}).get('complexity') or 'unspecified', 'strong_model_leads': []}}
+    return {**binding, 'difficulty': binder((plan or {}).get('complexity'))}
+
+
 def llm_cap_overage(request: dict, spent) -> dict | None:
     """Soft class cap (CEO 2026-10-19): record how actual model spend compares
     with the class cap; above 2x the cap it is logged as an alert. Never refuses."""
@@ -1483,6 +1495,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         install_page_outline(engine, prompt)
         _install_quarantine_history(jobs, build_id)
         model_budget_binding = bind_model_budget_to_reservation(gateway, request)
+        model_budget_binding = bind_build_difficulty(gateway, model_budget_binding, attempt_pool, build_id)
         agentic_repair = _install_agentic_repair(engine, request)
         # Directive 2026-10-09 §10/§12: stop between steps; live log.
         control = BuildControl(jobs, build_id)
