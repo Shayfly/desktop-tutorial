@@ -1,0 +1,25 @@
+{
+ "pr": "mobile-needs-explicit-word",
+ "sha256": [
+  "tests/test_m5_planner_target_detection.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The bare word app (or Hebrew אפליקציה) adds an Android target again.",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "\"אנדרואיד\", \"מובייל\", \"חנות אפליקציות\")",
+     "new": "\"אנדרואיד\", \"מובייל\", \"חנות אפליקציות\", \"אפליקציה\", \"app\")"
+    }
+   ],
+   "targets": [
+    "tests/test_m5_planner_target_detection.py"
+   ],
+   "expect_failed": [
+    "test_negative_prompts_stay_web_only"
+   ]
+  }
+ ]
+}

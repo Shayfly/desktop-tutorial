@@ -24,10 +24,12 @@ def capability_keys(prompt):
 
 class MobileDetectionTests(unittest.TestCase):
     POSITIVE = ("build me a mobile app", "android app", "iOS application", "Build an iOS and Android booking app",
-                "a booking app for barbers", "תבנה לי אפליקציה בסגנון Uber")
+                "אפליקציה לאנדרואיד בסגנון Uber", "publish it to the app store")
     NEGATIVE = ("appointment booking system", "appointments CRM", "mapping dashboard", "happening events website",
                 "Build a web app for invoices", "a web application for clinics", "an internal application for HR",
-                "community forum with delivery tracking", "approval workflow for purchase orders")
+                "community forum with delivery tracking", "approval workflow for purchase orders",
+                "a booking app for barbers", "תבנה לי אפליקציה בסגנון Uber",
+                "An interactive app for first graders that works on a phone and a tablet")
 
     def test_positive_prompts_add_mobile_target(self):
         for prompt in self.POSITIVE:
