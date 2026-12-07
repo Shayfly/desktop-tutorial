@@ -19,12 +19,15 @@
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
+    "test_a_line_that_starts_with_the_mail_word_and_three_words_is_a_label",
+    "test_a_request_does_not_reach_forward_over_a_blank_line_or_a_label_line",
     "test_bare_address_and_link",
     "test_contact_label_with_an_address",
     "test_gaps_of_the_labels",
     "test_lines_reach_the_check_through_compile",
     "test_mailto_link",
     "test_the_build_contract_has_no_outbound",
+    "test_the_chain_stops_at_a_blank_line_and_at_a_label_line",
     "test_the_definite_field",
     "test_the_real_brief_needs_no_outbound",
     "test_visitor_signup_field"
@@ -44,11 +47,7 @@
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
-    "test_contact_label_with_an_address",
-    "test_gaps_of_the_labels",
-    "test_lines_reach_the_check_through_compile",
-    "test_the_build_contract_has_no_outbound",
-    "test_the_real_brief_needs_no_outbound"
+    "test_contact_label_with_an_address"
    ]
   },
   {
@@ -118,32 +117,12 @@
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
+    "test_a_request_does_not_reach_forward_over_a_blank_line_or_a_label_line",
     "test_the_build_contract_has_no_outbound",
+    "test_the_chain_stops_at_a_blank_line_and_at_a_label_line",
     "test_the_definite_field",
     "test_the_real_brief_needs_no_outbound",
     "test_visitor_signup_field"
-   ]
-  },
-  {
-   "id": "NC7",
-   "what": "step 3: every sentence is stripped, also one that asks to send or sits next to one",
-   "mutations": [
-    {
-     "file": "omni_prod/product_architect.py",
-     "old": "        if not (sends[k] or (k > 0 and sends[k - 1]) or (k + 1 < len(sends) and sends[k + 1])):\n",
-     "new": "        if True:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_signup_not_outbound.py"
-   ],
-   "expect_failed": [
-    "test_a_word_glued_to_an_address_or_link_stays_a_word",
-    "test_a_word_inside_an_address_or_link_still_counts",
-    "test_abbreviations_do_not_end_a_sentence",
-    "test_every_request_that_was_outbound_on_main_still_is",
-    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile",
-    "test_the_neighbouring_sentence_decides_too"
    ]
   },
   {
@@ -169,8 +148,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "[^\\s@]{0,200}@\" + _TAIL),\n    re.compile(_MAIL_WORD + r\"\\s+(?:us",
-     "new": "[^\\s@]*@\" + _TAIL),\n    re.compile(_MAIL_WORD + r\"\\s+(?:us"
+     "old": "[:\\-\\u2013\\u2014]\\*{0,2}\\s*[^\\s@]{0,200}@\" + _TAIL),",
+     "new": "[:\\-\\u2013\\u2014]\\*{0,2}\\s*[^\\s@]*@\" + _TAIL),"
     }
    ],
    "targets": [
@@ -212,12 +191,15 @@
     "tests/test_signup_not_outbound.py"
    ],
    "expect_failed": [
+    "test_a_line_that_starts_with_the_mail_word_and_three_words_is_a_label",
+    "test_a_request_does_not_reach_forward_over_a_blank_line_or_a_label_line",
     "test_bare_address_and_link",
     "test_contact_label_with_an_address",
     "test_gaps_of_the_labels",
     "test_lines_reach_the_check_through_compile",
     "test_mailto_link",
     "test_the_build_contract_has_no_outbound",
+    "test_the_chain_stops_at_a_blank_line_and_at_a_label_line",
     "test_the_definite_field",
     "test_the_real_brief_needs_no_outbound",
     "test_visitor_signup_field"
@@ -229,8 +211,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "    for pattern in _ADDRESS_OR_URL:\n        sentence = pattern.sub(\" \", sentence)\n",
-     "new": ""
+     "old": "        return True\n    for pattern in _ADDRESS_OR_URL:\n        sentence = pattern.sub(\" \", sentence)\n    return _has_any(sentence, _OUTBOUND_ACTION_TERMS) or",
+     "new": "        return True\n    return _has_any(sentence, _OUTBOUND_ACTION_TERMS) or"
     }
    ],
    "targets": [
@@ -263,7 +245,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "        lined = \"\\n\".join(strip_negated(line) for line in detection_text(prompt).split(\"\\n\")) or intent\n",
+     "old": "        lined = _negated_by_line(detection_text(prompt), strip_negated) or intent\n",
      "new": "        lined = intent\n"
     }
    ],
@@ -272,11 +254,15 @@
    ],
    "expect_failed": [
     "test_a_line_about_not_having_a_login_does_not_take_the_next_line_with_it",
+    "test_a_line_that_starts_with_the_mail_word_and_three_words_is_a_label",
+    "test_a_negation_alone_on_a_line_negates_the_next_line",
+    "test_a_request_does_not_reach_forward_over_a_blank_line_or_a_label_line",
     "test_bare_address_and_link",
     "test_contact_label_with_an_address",
     "test_gaps_of_the_labels",
     "test_lines_reach_the_check_through_compile",
     "test_mailto_link",
+    "test_the_chain_stops_at_a_blank_line_and_at_a_label_line",
     "test_visitor_signup_field"
    ]
   },
@@ -320,7 +306,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "_TAIL = r\"(?:[^\\s,;\\u2013\\u2014]|[,;](?![A-Za-z\\u0590-\\u05FF]))+\"\n",
+     "old": "_TAIL = r\"(?:[^\\s,;\\u2013\\u2014\\u3002\\uff01\\uff1f]|[,;](?![A-Za-z\\u0590-\\u05FF]))+\"\n",
      "new": "_TAIL = r\"\\S+\"\n"
     }
    ],
@@ -382,6 +368,242 @@
    ],
    "expect_failed": [
     "test_a_long_token_is_read_in_linear_time"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "step 3: every sentence is stripped, also one that asks to send or is in its chain",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if not linked[n // 2]:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_label_is_only_a_label_with_a_closed_list_of_words",
+    "test_a_request_reaches_back_to_the_field_or_label_two_lines_above_it",
+    "test_a_request_reaches_through_the_lines_that_follow_it",
+    "test_a_request_with_an_address_or_an_inbox_is_a_request_to_send_mail",
+    "test_a_word_glued_to_an_address_or_link_stays_a_word",
+    "test_a_word_inside_an_address_or_link_still_counts",
+    "test_abbreviations_do_not_end_a_sentence",
+    "test_every_request_that_was_outbound_on_main_still_is",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile",
+    "test_the_neighbouring_sentence_decides_too"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "SHOULD-1: a request to send with an address or an inbox is not a request to send mail",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if any(_asks_to_send_mail(x) for x in _sentences(low)[::2]):\n        return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_request_with_an_address_or_an_inbox_is_a_request_to_send_mail",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "SHOULD-1: the word inbox does not count",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if not (_MAIL_ADDRESS.search(sentence) or _INBOX.search(sentence)) or _TO_US.search(sentence):",
+     "new": "    if not (_MAIL_ADDRESS.search(sentence)) or _TO_US.search(sentence):"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_request_with_an_address_or_an_inbox_is_a_request_to_send_mail",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "SHOULD-1: an @mention counts as an address",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[^\\s@:\\u2192>]+@[^\\s@.]+\\.[^\\s@]+\")",
+     "new": "[^\\s@:\\u2192>]*@\\S+\")"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_an_address_that_is_no_address_or_is_ours_asks_for_nothing"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "SHOULD-1: a request to write to us counts as a request to send",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    if not (_MAIL_ADDRESS.search(sentence) or _INBOX.search(sentence)) or _TO_US.search(sentence):",
+     "new": "    if not (_MAIL_ADDRESS.search(sentence) or _INBOX.search(sentence)):"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_an_address_that_is_no_address_or_is_ours_asks_for_nothing"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "SHOULD-3: a request does not reach the lines that follow it",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        forward[k] = sends[k] or (k > 0 and forward[k - 1] and not blank[k] and not label[k])\n",
+     "new": "        forward[k] = sends[k]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_request_reaches_through_the_lines_that_follow_it",
+    "test_requests_that_main_read_as_outbound_stay_outbound_through_compile"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "SHOULD-3: a request does not reach the lines before it",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        backward[k] = sends[k] or (k + 1 < n and backward[k + 1] and not blank[k] and not label[k])\n",
+     "new": "        backward[k] = sends[k]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_request_reaches_back_to_the_field_or_label_two_lines_above_it"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "SHOULD-3: the chain goes through a blank line",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        forward[k] = sends[k] or (k > 0 and forward[k - 1] and not blank[k] and not label[k])\n",
+     "new": "        forward[k] = sends[k] or (k > 0 and forward[k - 1] and not label[k])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_request_does_not_reach_forward_over_a_blank_line_or_a_label_line"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "SHOULD-3: the chain goes through a label line",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        forward[k] = sends[k] or (k > 0 and forward[k - 1] and not blank[k] and not label[k])\n",
+     "new": "        forward[k] = sends[k] or (k > 0 and forward[k - 1] and not blank[k])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_request_does_not_reach_forward_over_a_blank_line_or_a_label_line"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "SHOULD-3: a blank line after a full stop is not a sentence of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            if sep.count(\"\\n\") >= 2:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_mailto_link",
+    "test_the_chain_stops_at_a_blank_line_and_at_a_label_line",
+    "test_the_definite_field",
+    "test_visitor_signup_field"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "SHOULD-2: a line that starts with the mail word and three words is not a label",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    re.compile(r\"^[\\s*\\u2022-]{0,6}\\d{0,2}[.)]?\\s*\" + _MAIL_WORD + r\"(?:\\s+[^\\s:@]+){0,3}\\s*:\\*{0,2}\\s*[^\\s@]{0,200}@\" + _TAIL),\n",
+     "new": "    re.compile(r\"(?!x)x\"),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_line_that_starts_with_the_mail_word_and_three_words_is_a_label"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "NIT-1: a line that is only a negation word does not negate the next line",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if _NEGATION_ALONE.match(line) and n + 1 < len(lines):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_negation_alone_on_a_line_negates_the_next_line"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "an ideographic full stop does not end an address token (a request glued to it is swallowed)",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "[^\\s,;\\u2013\\u2014\\u3002\\uff01\\uff1f]",
+     "new": "[^\\s,;\\u2013\\u2014]"
+    }
+   ],
+   "targets": [
+    "tests/test_signup_not_outbound.py"
+   ],
+   "expect_failed": [
+    "test_a_word_glued_to_an_address_or_link_stays_a_word"
    ]
   }
  ]

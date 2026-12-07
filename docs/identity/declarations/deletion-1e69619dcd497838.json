@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/product_architect.py",
  "deleted_sha256": "8246bda12f8b1151647f03d76299f3687acbe09d7cfccc9a36d0682c371d9164",
- "reason": "9 lines changed: _requires_outbound_delivery, _infer_infrastructure and _infer_integrations gain an optional lined= argument and compile passes the newline-preserving brief down, so outbound is judged on lines and not on the collapsed prompt (owner-approved design of the main session, round 7). Behaviour without lined= is unchanged.",
+ "reason": "9 lines of omni_prod/product_architect.py changed, all of one kind: the signatures of _requires_outbound_delivery, _infer_infrastructure and _infer_integrations gain an optional `lined=None` parameter, and the 4 call sites in compile() plus the call inside _infer_integrations/_infer_infrastructure pass it on. `lined` is the brief with its line breaks, which compile() collapses before it detects anything. Without `lined` every function behaves as on main. Why it upgrades the system: the owner's restaurant build prj_ew8oU7NcHpnytw stopped with outbound=NOT_CONFIGURED, and the cause was found in the outbound check reading the brief as one line; the fix needs the lines, and passing them as a parameter avoids hidden state. Check: tests/test_signup_not_outbound.py (32 tests, most of them through compile()) and tests/negative_controls/signup_not_outbound.json.",
  "pr": "693",
  "author": "claude",
  "reviewer": "pending",
- "reviewed_at": "2026-12-06",
+ "reviewed_at": "2026-12-07",
  "signature_note": "prepared by Claude Code; the main session signs reviewer shai (CLAUDE.md section 8)"
 }
