@@ -476,5 +476,51 @@ class TheThirdReviewOf699(Conversation):
         self.assertIsNone((self.store.messages_for('p')[-1].get('interpretation') or {}).get('confirm'))
 
 
+class TheOneRuleOfASensitiveField(Conversation):
+    """Owner decision on the third review: on a sensitive or volunteered field (content_only, personal_data) any mixed signal
+    records nothing and asks again. One function, `mixed_signal`, for typed_choice (so read_answers) and volunteered."""
+
+    def choice(self, qid, text, **kw):
+        return A.typed_choice(d.BY_ID[qid], text, **kw)
+
+    def test_the_function_says_what_is_mixed_and_what_is_not(self):
+        mixed = [('content_only', 'לא, בלי טופס'), ('content_only', 'no, no booking form'), ('content_only', 'לא בלי טופס'),
+                 ('content_only', 'לא צריך טופס'), ('content_only', 'בלי טופס, אולי שומרים הזמנות'),
+                 ('personal_data', 'לא שומרים פרטים, לא בטוח'), ('content_only', 'בלי טופס ויש טופס'),
+                 ('personal_data', 'לא שומרים פרטים ושומרים פרטי לקוחות')]
+        clean = [('content_only', 'לא שומרים כלום'), ('content_only', 'no forms'), ('content_only', 'בלי טופס'),
+                 ('personal_data', 'לא שומרים פרטים'), ('personal_data', 'לא, לא שומרים'), ('content_only', 'כן, בלי טופס'),
+                 ('content_only', 'שעות פתיחה, לא יודע'), ('login', 'לא, בלי טופס')]
+        for qid, text in mixed:
+            with self.subTest(mixed=text):
+                self.assertTrue(A.mixed_signal(qid, text))
+        for qid, text in clean:
+            with self.subTest(clean=text):
+                self.assertFalse(A.mixed_signal(qid, text))
+
+    def test_every_reader_records_nothing_on_a_mixed_signal(self):
+        for qid, text in (('content_only', 'לא, בלי טופס'), ('content_only', 'לא בלי טופס'), ('personal_data', 'לא שומרים פרטים, אולי')):
+            with self.subTest(text):
+                self.assertIsNone(self.choice(qid, text))
+                self.assertIsNone(self.choice(qid, text, bare=False))
+                self.assertNotIn(qid, A.read_answers(qs(qid), text, lines=1))
+        self.assertEqual(A.volunteered(qs('personal_data', 'content_only'), 'טלפון 04-8123456, אולי שומרים פרטי לקוחות. בלי טופס'), {})
+
+    def test_a_phrase_of_the_other_field_is_not_this_fields_bare_no(self):
+        # the leftover "בלי" of "בלי טופס" answered personal_data
+        for text in ('2 לא, בלי טופס', 'לא, בלי טופס'):
+            with self.subTest(text):
+                self.assertEqual(A.read_answers(qs('personal_data', 'content_only'), text, lines=2), {})
+        self.assertIsNone(self.choice('personal_data', 'לא. אין טופס'))
+
+    def test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number(self):
+        got = A.read_answers(qs('personal_data', 'content_only'), '2 לא שומרים כלום', lines=2)
+        self.assertEqual(got, {'content_only': 'yes'})
+
+    def test_a_clean_numbered_reply_still_answers_both(self):
+        self.assertEqual(A.read_answers(qs('personal_data', 'content_only'), '1 לא 2 לא שומרים כלום', lines=2),
+                         {'personal_data': 'no', 'content_only': 'yes'})
+
+
 if __name__ == '__main__':
     unittest.main()

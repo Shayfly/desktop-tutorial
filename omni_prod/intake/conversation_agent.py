@@ -436,6 +436,33 @@ def _deciding_values(qid: str, t: str) -> set[str]:
     return out
 
 
+def mixed_signal(qid: str, text: str) -> bool:
+    """THE rule of a sensitive or volunteered field (`VOLUNTEERED`), for every reader of it: a reply with a mixed signal
+    records nothing and the field is asked again. Mixed is: a doubt about the topic ("אולי", "לא בטוח"); two values (a phrase
+    for each); a negator that touches a deciding phrase ("לא בלי טופס", "לא צריך טופס"); a bare "לא" of its own, before a
+    clause break, beside a phrase that says yes ("לא, בלי טופס", "no, no booking form"). One clean value, or nothing, is not
+    mixed. Used by `typed_choice` (so by `read_answers`) and by `volunteered`; the phrase lists are not part of it."""
+    if qid not in VOLUNTEERED:
+        return False
+    t = (text or '').strip().lower()
+    if not t:
+        return False
+    if doubts(t):
+        return True
+    clean, negated = [], []
+    for _value, rx in DECIDING.get(qid, ()):
+        for m in re.finditer(rx, t, re.I):
+            if not _KOSHER.match(t, m.start()):
+                (negated if under_negator(t, m.start(), m.end()) else clean).append(m.span())
+    # a phrase inside another phrase that stands clean is part of it: "לא שומרים נתונים" holds "שומרים נתונים"
+    if any(not any(a <= x and y <= b for a, b in clean) for x, y in negated):
+        return True
+    values = _deciding_values(qid, t)
+    if len(values) > 1:
+        return True
+    return bool(values) and bool(re.match(_BARE_LEADING_NO, t)) and 'no' not in values
+
+
 def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     """The option a typed message names for this question, or None (none named, or two different ones).
     `bare` False: a plain "כן" / "לא" is not an answer to this question (it belongs to the first question asked, or to
@@ -446,16 +473,13 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
         return None
     if question.id == 'access_scope':
         return access_scope_choice(t)
+    if mixed_signal(question.id, t):
+        return None
     deciding = _deciding_values(question.id, t)
     if len(deciding) == 1:
-        value = next(iter(deciding))
-        lead = 'no' if re.match(_BARE_LEADING_NO, t) else None
-        # a bare no that stands before a clause break, and a phrase that says the opposite: asked again. Also on a list
-        # (bare=False): "לא, בלי טופס" could be a no to line 1 and the phrase for line 2, or one mixed answer; a mixed signal on a
-        # sensitive field is never recorded, it is asked again
-        if lead and question.id in VOLUNTEERED and lead != value:
-            return None
-        return value
+        return next(iter(deciding))
+    if question.id in VOLUNTEERED and any(_deciding_values(o, t) for o in VOLUNTEERED if o != question.id):
+        return None     # a phrase of the OTHER sensitive field stands here: its "בלי" / "no" is not this field's bare answer
     original = t
     if not bare:
         t = _BARE.sub(lambda m: ' ' * len(m.group(0)), t)       # same length: the matches below keep their place in `original`
@@ -517,6 +541,8 @@ def under_negator(text: str, start: int, end: int) -> bool:
 def _clause_values(qid: str, text: str) -> dict[str, str]:
     """{value: the clause that states it} for one field, over the whole text; negated cues and bare words excluded."""
     text = text or ''
+    if mixed_signal(qid, text):
+        return {}
     found: dict[str, str] = {}
     bounds, at = [], 0
     for m in _CLAUSE_BREAK.finditer(text):
@@ -653,7 +679,7 @@ def read_answers(questions, text: str, lines: int | None = None) -> dict[str, st
     for i, q in enumerate(questions, 1):
         if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
             continue
-        if segs.get(i):
+        if segs and (segs.get(i) or q.id in VOLUNTEERED):
             continue                    # its own numbered part was read and named nothing: the rest of the message is other lines' words
         v = typed_choice(q, text, bare=(max(lines or 0, len(questions)) == 1))
         if v is not None:
