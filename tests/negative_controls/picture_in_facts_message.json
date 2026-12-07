@@ -54,12 +54,16 @@
     }
    ],
    "targets": [
-    "tests/test_picture_in_facts_message.py"
+    "tests/test_picture_in_facts_message.py",
+    "tests/test_picture_questions_answered.py::OnTheRealPath::test_no_answer_is_asked_twice_then_the_stated_default",
+    "tests/test_picture_questions_answered.py::AnUnrelatedReplyIsNotTheAnswer::test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again"
    ],
    "expect_failed": [
-    "test_the_picture_line_is_in_the_one_numbered_message",
+    "test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
+    "test_a_skipped_line_does_not_lose_the_picture_line",
+    "test_no_answer_is_asked_twice_then_the_stated_default",
     "test_the_answer_by_number_is_read_as_the_items",
-    "test_a_skipped_line_does_not_lose_the_picture_line"
+    "test_the_picture_line_is_in_the_one_numbered_message"
    ]
   },
   {
