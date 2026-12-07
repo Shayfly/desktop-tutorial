@@ -53,6 +53,26 @@ VISION_FIX_STATION = ('openai-gpt-6-1-sol', 'gemini-3-8-flash')
 # a screenshot fix. `eligible` compares the provider model id; the endpoint name is listed too, so a catalog that names it either way holds.
 VISION_FIX_DENY = ('claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5')
 ARCHITECT_STATION = ('anthropic-claude-sonnet-5-5', 'openai-gpt-6-1-sol')
+# The owner, 2026-12-07: the stage that plans the whole build and directs the others runs on a strong model for EVERY customer:
+# Claude Opus 5.5 first, then the station above (Sonnet) when Opus is not available or fails. Opus is a `stage_only` catalog entry
+# (unmeasured, disabled for every ordinary route); this lead is the one ordinary path that may call it, and `eligible` keeps it
+# out of every other task, also on the day the owner enables the entry. Fable 5.2 (2x the price of Opus, no quality evidence
+# in the repository that it is the stronger one) is not in this chain; the owner's own stage plan still names it.
+ARCHITECT_LEAD_TASK = 'architecture'
+ARCHITECT_LEAD_MODEL = 'anthropic-claude-opus-5-5'            # the catalog endpoint name
+ARCHITECT_ONLY_MODELS = (ARCHITECT_LEAD_MODEL, 'claude-opus-5-5')   # endpoint name and provider model id, as VISION_FIX_DENY
+ARCHITECT_MODES = ('strong', 'station')
+
+
+def architect_mode() -> str:
+    """OMNI_ARCHITECT_MODEL: `strong` (default, the owner's decision of 2026-12-07: Opus leads the architecture) or `station`
+    (the kill switch: the architecture stage routes as before, by ARCHITECT_STATION). Any other value raises; it is never read
+    as one of the two."""
+    import os
+    mode = (os.getenv('OMNI_ARCHITECT_MODEL') or 'strong').strip().lower()
+    if mode not in ARCHITECT_MODES:
+        raise ValueError(f'OMNI_ARCHITECT_MODEL must be one of {list(ARCHITECT_MODES)}, not {mode!r}')
+    return mode
 
 TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     TaskClass('general', 'unclassified call (strict default)', 70, 70),
@@ -109,6 +129,8 @@ def task_class(task: str | None, *, cost_class=None) -> TaskClass:
 def eligible(task: str, *, model_id: str, quality: int, cost_class=None) -> bool:
     tc = task_class(task, cost_class=cost_class)
     if quality < tc.mandatory_floor or model_id in tc.deny_models:
+        return False
+    if model_id in ARCHITECT_ONLY_MODELS and tc.key != ARCHITECT_LEAD_TASK:   # Opus serves the architecture alone (2026-12-07)
         return False
     return not tc.allow_models or model_id in tc.allow_models
 

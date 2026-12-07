@@ -191,6 +191,15 @@ class RoutedModelGateway:
         from .agent_os.providers import filter_routable
         self.ranked = filter_routable(self.ranked)
         self.stage_models = {n: m for n, m in self.stage_models.items() if filter_routable((m,))}
+        # The owner, 2026-12-07: the architecture stage is led by a strong model for every customer (task_policy.ARCHITECT_LEAD_*).
+        # Only the lead is resolved here (a bad OMNI_ARCHITECT_MODEL raises before the first paid call); a worker without the
+        # model (no key, not in the catalog, not routable, OMNI_MODEL_ONLY naming others) has no lead and routes as before.
+        from .intelligence.task_policy import ARCHITECT_LEAD_MODEL, architect_mode
+        self.architect_lead = None
+        if architect_mode() == 'strong' and (not only or ARCHITECT_LEAD_MODEL in only):
+            known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
+            if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
+                self.architect_lead = ARCHITECT_LEAD_MODEL
         self.routing_policy = routing_policy or RoutingPolicy()
         if primary is None and not self.ranked and not fallback:
             raise ValueError('no model route is configured')
@@ -720,7 +729,28 @@ class RoutedModelGateway:
         rank = {name: i for i, name in enumerate(prefer)}
         candidates.sort(key=lambda c: (c[3].quality < floor, c[1].endpoint.name in authors,
                                        rank.get(c[1].endpoint.name, len(rank)), c[0]))
-        return [(route, kw, option) for _, route, kw, option in candidates]
+        routes = [(route, kw, option) for _, route, kw, option in candidates]
+        lead = self._architect_lead_route(kwargs, task)
+        if lead is not None:      # the strong model first; the station (Sonnet, ...) follows as the fallback, in its own order
+            routes = [lead] + [r for r in routes if r[0].endpoint.name != lead[0].endpoint.name]
+        return routes
+
+    def _architect_lead_route(self, kwargs: dict, task: str):
+        """The strong model's route for the architecture stage (owner 2026-12-07), or None. Authorized at what the call site asked
+        (floored to the model's own floor): budget, call limit and circuit breaker apply as to any route, and a call whose worst
+        case does not fit the remaining budget is skipped and the next route serves it."""
+        from .intelligence.task_policy import ARCHITECT_LEAD_TASK
+        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:
+            return None
+        model = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}.get(self.architect_lead)
+        if model is None or not model.option.enabled:
+            return None
+        text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
+        input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
+        out_tokens = floored_output_tokens(int(kwargs.get('max_tokens', 4096)), getattr(model, 'min_output_tokens', 0),
+                                           model.max_output_tokens)
+        cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
+        return ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option
 
     def _model_floor(self, route: ProviderRoute) -> int:
         """The catalog `min_output_tokens` of the model behind this route (0 = none)."""
@@ -812,6 +842,8 @@ class RoutedModelGateway:
         for rank, (route, call_kwargs, option) in enumerate(self.ranked_routes(kwargs, task)):
             why = (f'{basis} eligible catalog model for {task} (quality>={floor})' if rank == 0
                    else f'catalog escalation #{rank} after earlier route failed')
+            if rank == 0 and task == 'architecture' and route.endpoint.name == self.architect_lead:
+                why = 'strong model leads the architecture stage (owner 2026-12-07); the station follows if it fails'
             routes.append((route, call_kwargs, why, option))
         for route in self.fallback:
             why_not = self._configured_refusal(route, task)

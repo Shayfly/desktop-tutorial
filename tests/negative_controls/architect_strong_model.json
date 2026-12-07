@@ -1,0 +1,96 @@
+{
+ "pr": "architect-strong-model",
+ "sha256": [
+  "tests/test_architect_strong_model.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the architecture stage has no strong lead: it routes by the station again",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:\n            return None",
+     "new": "        return None\n        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:\n            return None"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_build_architecture_goes_to_opus_on_the_real_catalog",
+    "test_when_opus_fails_the_station_answers_with_sonnet",
+    "test_a_light_class_build_gets_opus_for_the_architecture_and_still_not_for_code"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the lead task check is dropped: Opus would lead every task",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if task != ARCHITECT_LEAD_TASK or not self.architect_lead:",
+     "new": "        if not self.architect_lead:"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_opus_is_not_chosen_for_any_other_task",
+    "test_a_light_class_build_gets_opus_for_the_architecture_and_still_not_for_code"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "eligible no longer keeps Opus out of other tasks",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "    if model_id in ARCHITECT_ONLY_MODELS and tc.key != ARCHITECT_LEAD_TASK:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_eligible_refuses_opus_outside_the_architecture_even_when_enabled_with_a_high_quality"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown OMNI_ARCHITECT_MODEL value is read as strong",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "    if mode not in ARCHITECT_MODES:\n        raise",
+     "new": "    if False:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_the_kill_switch_and_an_unknown_value"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the lead ignores the stage plan order: the owner's plan loses to the lead",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if self._staged(task):      # the owner's stage plan decides the models of this task (omni_prod.stage_routing)\n            return self._staged_routes(kwargs, task)",
+     "new": "        if False:\n            return self._staged_routes(kwargs, task)"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_stage_plan_still_decides_the_architecture_for_the_owner"
+   ]
+  }
+ ]
+}

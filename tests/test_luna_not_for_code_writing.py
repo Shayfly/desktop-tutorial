@@ -48,7 +48,9 @@ class LunaOutOfCodeWritingTests(unittest.TestCase):
     def test_small_tasks_keep_luna_where_it_answered_correctly(self):
         for task in ('architecture', 'review', 'conversation'):
             self.assertIn('gpt-6-luna', models(self.light, task), task)
-        self.assertEqual(first_model(self.light, 'architecture'), 'gpt-6-luna')   # still the cheapest there
+        # The owner, 2026-12-07: Opus leads the architecture stage; behind it Luna is still the cheapest of the station
+        self.assertEqual(first_model(self.light, 'architecture'), 'claude-opus-5-5')
+        self.assertEqual([m for m in models(self.light, 'architecture') if m != 'claude-opus-5-5'][0], 'gpt-6-luna')
 
     def test_the_policy_records_why(self):
         rows = {r['task']: r for r in task_policy.describe()}
