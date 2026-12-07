@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-07",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Matrix and NC_SHARD 18 -> 19 and the comment lines about the shard count; the slowest planned shard goes from 283.77 s to 268.82 s against the 284 s cap (STATUS.md 2026-12-07)"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Matrix and NC_SHARD 18 -> 19 and the comment lines about the shard count. Measured with nc.plan (default units), on two bases: main 189bf3dd plans the slowest shard at 280.27 s with 18 shards and 265.45 s with 19 (the text of #698, repeated in the workflow comment); this branch at the head of the push of 2026-12-07 plans 284.81 s with 18 (over the 284 s cap) and 269.79 s with 19 (STATUS.md 2026-12-07)"
 }

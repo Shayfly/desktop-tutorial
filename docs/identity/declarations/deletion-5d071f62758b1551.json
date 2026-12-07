@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-07",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Only the shard count in the law 5 text changes"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Four deleted lines of AGENTS.md law 5 (the text at line 157 and the neighbouring lines of the same bullet): the job line citation (v24-ci.yml:162-187 becomes 211-265), 'eighteen parallel shards' becomes 'nineteen' with the new clause 'nineteen on 2026-12-07 after main 189bf3dd planned 280.27 s in its slowest shard of eighteen, 3.73 s under the 284 s cap (2.14 s under it with NC10's mutant), and 19 plan 265.45 s', the check range (1) to (18) becomes (1) to (19), and the sentence 'the eighteen checks ... (18) should be required' becomes 'nineteen ... (19)'. The numbers are main's; this branch's are in STATUS.md 2026-12-07 (18 = 284.81 s, 19 = 269.79 s)"
 }
