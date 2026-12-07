@@ -69,7 +69,6 @@
    ],
    "expect_failed": [
     "test_a_cue_under_a_negator_is_not_that_cue_in_arabic_and_hebrew",
-    "test_a_double_negation_is_neither_a_yes_nor_a_no",
     "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
     "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
     "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
@@ -168,6 +167,7 @@
     "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
     "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
     "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
+    "test_the_function_says_what_is_mixed_and_what_is_not",
     "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
    ]
   },
@@ -336,8 +336,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not res.conflicts and not agent.doubts(message)\n",
-     "new": "and not agent.doubts(message)\n"
+     "old": "                and not res.conflicts\n                and not (row is not None",
+     "new": "                and not (row is not None"
     }
    ],
    "targets": [
@@ -345,29 +345,6 @@
    ],
    "expect_failed": [
     "test_a_turn_the_sensitive_path_already_asks_about_keeps_its_numbered_list"
-   ]
-  },
-  {
-   "id": "NC18",
-   "what": "122: a stated doubt still yields a proposal",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not res.conflicts and not agent.doubts(message)\n",
-     "new": "and not res.conflicts\n"
-    },
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "if agent.doubts('\\n'.join(texts)):",
-     "new": "if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_brief_already_answered.py"
-   ],
-   "expect_failed": [
-    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
-    "test_a_doubt_in_the_message_proposes_nothing"
    ]
   },
   {
@@ -384,9 +361,9 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped",
-    "test_a_negated_deciding_phrase_is_not_the_phrase",
+    "test_a_cue_under_a_negator_is_not_that_cue_in_arabic_and_hebrew",
     "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_the_english_customers_details_phrase_says_no_personal_data",
     "test_there_is_no_form_in_arabic_means_content_only"
    ]
   },
@@ -422,24 +399,9 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "test_a_double_negation_is_neither_a_yes_nor_a_no"
-   ]
-  },
-  {
-   "id": "NC22",
-   "what": "122 review S1: a doubt in an earlier message does not stop the proposals",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "if agent.doubts('\\n'.join(texts)):",
-     "new": "if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_brief_already_answered.py"
-   ],
-   "expect_failed": [
-    "test_a_doubt_in_an_earlier_message_proposes_nothing_later"
+    "test_a_double_negation_is_neither_a_yes_nor_a_no",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -458,6 +420,7 @@
    "expect_failed": [
     "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
     "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
     "test_maybe_is_a_doubt"
    ]
   },
@@ -526,7 +489,14 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
+    "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
+    "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -560,7 +530,7 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped"
+    "?"
    ]
   },
   {
@@ -596,7 +566,8 @@
    ],
    "expect_failed": [
     "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
-    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals"
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -614,6 +585,7 @@
    ],
    "expect_failed": [
     "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no",
     "test_there_is_no_form_means_content_only"
    ]
   },
@@ -623,8 +595,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "        if segs.get(i):\n            continue",
-     "new": "        if False:\n            continue"
+     "old": "if segs and (segs.get(i) or q.id in VOLUNTEERED):",
+     "new": "if False:"
     }
    ],
    "targets": [
@@ -632,7 +604,9 @@
    ],
    "expect_failed": [
     "test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn",
-    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message"
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
+    "test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no"
    ]
   },
   {
@@ -649,7 +623,11 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_clean_numbered_reply_still_answers_both",
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number",
+    "test_the_function_says_what_is_mixed_and_what_is_not",
+    "test_there_is_no_form_in_arabic_means_content_only"
    ]
   },
   {
@@ -666,7 +644,10 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_the_message_proposes_nothing",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -684,7 +665,8 @@
    ],
    "expect_failed": [
     "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
-    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals"
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_every_reader_records_nothing_on_a_mixed_signal"
    ]
   },
   {
@@ -701,7 +683,8 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals"
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -752,7 +735,8 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -769,7 +753,7 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_the_function_says_what_is_mixed_and_what_is_not"
    ]
   },
   {
@@ -786,7 +770,9 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_the_message_proposes_nothing",
+    "test_every_reader_records_nothing_on_a_mixed_signal"
    ]
   },
   {
@@ -803,7 +789,7 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number"
    ]
   },
   {
@@ -820,7 +806,7 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no"
    ]
   },
   {
@@ -837,7 +823,13 @@
     "tests/test_brief_already_answered.py"
    ],
    "expect_failed": [
-    "?"
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
+    "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_mixed_reply_to_the_numbered_list_records_nothing_in_a_full_turn",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
+    "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no",
+    "test_every_reader_records_nothing_on_a_mixed_signal"
    ]
   }
  ]

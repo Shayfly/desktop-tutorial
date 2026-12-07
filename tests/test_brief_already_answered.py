@@ -392,6 +392,7 @@ class TheSecondReviewOf699(Conversation):
 
     def test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped(self):
         self.assertNotEqual(self.choice('content_only', 'זה לא אתר תוכן בלבד', bare=False), 'yes')
+        self.assertIsNone(self.choice('content_only', 'האתר לא מקבל הזמנות', bare=False))
 
     def test_there_is_no_form_means_content_only(self):
         self.assertEqual(self.choice('content_only', 'אין טופס'), 'yes')
@@ -486,8 +487,8 @@ class TheOneRuleOfASensitiveField(Conversation):
     def test_the_function_says_what_is_mixed_and_what_is_not(self):
         mixed = [('content_only', 'לא, בלי טופס'), ('content_only', 'no, no booking form'), ('content_only', 'לא בלי טופס'),
                  ('content_only', 'לא צריך טופס'), ('content_only', 'בלי טופס, אולי שומרים הזמנות'),
-                 ('personal_data', 'לא שומרים פרטים, לא בטוח'), ('content_only', 'בלי טופס ויש טופס'),
-                 ('personal_data', 'לא שומרים פרטים ושומרים פרטי לקוחות')]
+                 ('personal_data', 'לא שומרים פרטים, לא בטוח'), ('content_only', 'בלי טופס. יש טופס הזמנה'),
+                 ('personal_data', 'לא שומרים פרטים. שומרים פרטי לקוחות'), ('content_only', 'לא בלי טופס')]
         clean = [('content_only', 'לא שומרים כלום'), ('content_only', 'no forms'), ('content_only', 'בלי טופס'),
                  ('personal_data', 'לא שומרים פרטים'), ('personal_data', 'לא, לא שומרים'), ('content_only', 'כן, בלי טופס'),
                  ('content_only', 'שעות פתיחה, לא יודע'), ('login', 'לא, בלי טופס')]

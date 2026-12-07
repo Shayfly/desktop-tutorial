@@ -1777,10 +1777,10 @@ class ConversationSupervisor:
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
-        # not on a turn the sensitive path already asks about (res.conflicts), nor when the customer says they are not sure; a
+        # not on a turn the sensitive path already asks about (res.conflicts); a doubt or any other mixed signal is refused by the reader itself (conversation_agent.mixed_signal); a
         # reply to a question about a sensitive field obeys may_propose, the rule of every other reading of free text
         if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)
-                and not res.conflicts and not agent.doubts(message)
+                and not res.conflicts
                 and not (row is not None and set(agent.VOLUNTEERED) & set(self._awaiting(project_id)) and not agent.may_propose(message))
                 and self._turn_limit(project_id, interp, answers) is None):      # at a limit the reply says the limit, never a question
             # warehouse 122 (owner 2026-12-06): what the customer's own words already state is not asked. The whole text is
@@ -2594,8 +2594,6 @@ class ConversationSupervisor:
         if message and (not texts or message not in texts[-1]):
             texts.append(message)
         text = '\n'.join(texts + [brief.prompt or ''])
-        if agent.doubts('\n'.join(texts)):           # a doubt in ANY message the reader reads: nothing is proposed from them
-            return []
         found = {qid: value for qid, (value, _quote) in agent.volunteered(open_q, text).items()}
         if found.get('content_only') == 'yes' and found.get('personal_data') == 'yes':
             return []                                  # "content only" and "keeps visitors' details" contradict: asked, not guessed
