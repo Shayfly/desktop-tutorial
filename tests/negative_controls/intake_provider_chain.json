@@ -30,6 +30,7 @@
         "test_a_rejected_key_falls_over",
         "test_a_request_the_provider_rejects_as_malformed_is_not_a_provider_outage",
         "test_a_slow_refusal_shortens_the_next_legs_timeout",
+        "test_a_stream_that_never_ends_is_cut_at_the_deadline",
         "test_a_venice_quote_builds_the_chain_with_venice_as_the_second_leg_not_the_only_one",
         "test_all_failing_is_the_ordinary_failed_turn",
         "test_an_answer_that_is_not_json_is_ours_to_reject_and_no_second_provider_is_paid",
@@ -233,6 +234,58 @@
       "expect_failed": [
         "test_a_malformed_quote_raises_as_on_main_not_a_degraded_chain",
         "test_an_invalid_catalog_raises_instead_of_leaving_the_routed_legs_out"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "responses are not bounded by the wall clock: a trickling body or a never-ending stream runs past the deadline (N1, N2)",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "        return _BoundedResponse(resp, self)\n",
+          "new": "        return resp  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_body_that_trickles_in_is_cut_at_the_deadline_not_when_it_ends",
+        "test_a_stream_that_never_ends_is_cut_at_the_deadline"
+      ]
+    },
+    {
+      "id": "NC13",
+      "what": "the Venice transport is not bounded by the wall clock: a slow answer runs past the deadline",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "            worker.join(max(self.deadline.left(), 0.0))\n",
+          "new": "            worker.join()  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_a_venice_answer_that_trickles_in_is_cut_at_the_deadline_too"
+      ]
+    },
+    {
+      "id": "NC14",
+      "what": "the body text of a 400 is read for 'credit balance' again (N3)",
+      "mutations": [
+        {
+          "file": "omni_prod/intake/provider_chain.py",
+          "old": "        if status == 400 and isinstance(exc, ProviderQuotaUnavailable):\n",
+          "new": "        if status == 400 and ('credit balance' in str(exc).lower() or isinstance(exc, ProviderQuotaUnavailable)):  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_intake_provider_chain.py"
+      ],
+      "expect_failed": [
+        "test_the_decision_reads_the_transports_status_never_the_body_text"
       ]
     }
   ]

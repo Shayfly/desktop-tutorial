@@ -15,10 +15,13 @@ import io
 import json
 import logging
 import os
+import socket
 import sys
+import threading
 import time
 import unittest
 import urllib.error
+import urllib.request
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -247,7 +250,7 @@ class OurOwnErrorsDoNotFallOver(unittest.TestCase):
         self.assertIn('direct=over_quote', str(ctx.exception))
 
     def test_the_decision_reads_the_transports_status_never_the_body_text(self):
-        from omni_prod.model_gateway import ModelGatewayError, ModelHTTPError, ModelJSONRejected
+        from omni_prod.model_gateway import ModelGatewayError, ModelHTTPError, ModelJSONRejected, ProviderQuotaUnavailable
         from omni_prod.model_policy import ModelPolicyViolation, SPEND_DISABLED
         from omni_prod.providers import venice as V
 
@@ -260,7 +263,9 @@ class OurOwnErrorsDoNotFallOver(unittest.TestCase):
             # (exception, statuses the transport saw, failures) -> (reason, may be billed)
             (wrapped('x'), [402], (), ('credit', False)), (wrapped('x'), [401], (), ('auth', False)),
             (wrapped('x'), [403], (), ('auth', False)), (wrapped('x'), [429], (), ('unavailable', False)),
-            (wrapped('credit balance is too low'), [400], (), ('credit', False)),
+            # Anthropic's empty-balance 400 is the routed gateway's own signal; a body that merely says so is not read
+            (ModelGatewayError('credit balance is too low'), [400], (), (None, True)),
+            (ProviderQuotaUnavailable({'anthropic-claude-sonnet-5-5'}), [400], (), ('credit', False)),
             (wrapped('x'), [500], (), ('unavailable', True)), (wrapped('x'), [529], (), ('unavailable', True)),
             (wrapped('x'), [], ['timeout'], ('timeout', True)),
             # a 400 whose body talks about another status is still a 400: ours
@@ -385,6 +390,76 @@ class TheChainEndsInsideTheLease(unittest.TestCase):
         self.assertEqual(net.posts, ['api.anthropic.com', 'api.venice.ai'])
         venice_timeout = dict(net.timeouts)['api.venice.ai']
         self.assertLessEqual(venice_timeout, 3.0 - 1.0 - 0.4 + 0.2)   # what was left, minus the margin (Venice's own is 60 s)
+
+    # N1 / N2: the socket timeout is an IDLE timeout; the wall clock must end the request too ----------------------------
+    @staticmethod
+    def slow_server(chunks, pause):
+        """A local provider that sends a valid header, then its body one chunk at a time with `pause` seconds between them."""
+        srv = socket.socket()
+        srv.bind(('127.0.0.1', 0))
+        srv.listen(1)
+
+        def serve():
+            c, _ = srv.accept()
+            c.recv(65536)
+            try:
+                c.sendall(chunks[0])
+                for part in chunks[1:]:
+                    time.sleep(pause)
+                    c.sendall(part)
+            except OSError:
+                pass
+            finally:
+                c.close()
+                srv.close()
+        threading.Thread(target=serve, daemon=True).start()
+        return srv.getsockname()[1]
+
+    def test_a_body_that_trickles_in_is_cut_at_the_deadline_not_when_it_ends(self):
+        self.fast()
+        body = b'{"content":[{"type":"text","text":"x"}]}'                 # 38 bytes, one per 0.25 s: about 9.5 s
+        port = self.slow_server([b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(body)] + [bytes([b]) for b in body], 0.25)
+        obs = PC.Observation(PC.Deadline(PC.CHAIN_DEADLINE_SECONDS))
+        t0 = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            with obs.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/v1/messages', data=b'{}'), timeout=300) as r:
+                r.read()
+        elapsed = time.monotonic() - t0
+        self.assertGreater(elapsed, 2.0)
+        self.assertLess(elapsed, 3.0 + 0.3)                                # the deadline, not the 9.5 s the body needs
+
+    def test_a_venice_answer_that_trickles_in_is_cut_at_the_deadline_too(self):
+        self.fast()
+        obs = PC.Observation(PC.Deadline(PC.CHAIN_DEADLINE_SECONDS))
+        transport = obs.wrap_transport(lambda *a: (time.sleep(6), (200, {}))[1])     # an answer that takes 6 s to arrive
+        t0 = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            transport('POST', 'https://api.venice.ai/api/v1/chat/completions', {}, {}, 60)
+        self.assertLess(time.monotonic() - t0, 3.0 + 0.3)
+        self.assertEqual(obs.failures, ['timeout'])
+
+    def test_a_stream_that_never_ends_is_cut_at_the_deadline(self):
+        """N2: a catalog entry with stream true. The stream reader sets its own socket timeout (the entry's 300 s idle bound) before
+        each line; the chain's wall clock still ends the request."""
+        self.fast()
+        event = b'event: ping\ndata: {"type": "ping"}\n\n'
+        port = self.slow_server([b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n'] + [event] * 16, 0.5)   # 8 s, no message_stop
+        real = urllib.request.urlopen
+        items = json.loads(CATALOG)
+        for item in items:
+            if item['model'] == 'claude-sonnet-5-5':
+                item['stream'] = True
+
+        def local(req, timeout=None):
+            return real(urllib.request.Request(f'http://127.0.0.1:{port}/v1/messages', data=req.data), timeout=timeout)
+        q = quote()
+        t0 = time.monotonic()
+        with mock.patch.dict(os.environ, {**ENV, 'OMNI_MODEL_CATALOG_JSON': json.dumps(items)}), \
+                mock.patch('urllib.request.urlopen', local):
+            g = W.build_gateway(q.amount_usd, (), quote=q.envelope)
+            with self.assertRaises(Exception):
+                g.complete_json(system='S', user='U', max_tokens=2400, task='conversation', call_id='c1')
+        self.assertLess(time.monotonic() - t0, 3.0 + 0.5)
 
     def test_production_constants_sit_inside_the_lease(self):
         import inspect

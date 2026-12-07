@@ -9,7 +9,7 @@ Venice the ONLY provider (`reservation_worker.build_gateway` returned one Venice
 Venice's 402 "insufficient credit" ended the turn. Nothing else was tried although the catalog already holds Claude and OpenAI.
 
 The chain falls over to the next provider ONLY when the provider could not serve the call, read from the status the TRANSPORT
-saw (never from the body text): a refusal (401, 402, 403, 429, Anthropic's 400 "credit balance"), a 5xx, a timeout or network
+saw (never from the body text): a refusal (401, 402, 403, 429, and Anthropic's empty-balance 400 as the routed gateway signals it), a 5xx, a timeout or network
 failure, or a leg that was never contacted (not configured, dearer than the quote, no time left). It never falls over once a
 2xx answer arrived: an empty answer, a wrong shape, a stream error after 200, a content-filter or policy refusal, or an answer
 that is not usable JSON are ours to reject, the provider was paid, and a second provider would pay again. A request the provider
@@ -34,6 +34,7 @@ raised.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 import urllib.error
 import urllib.request as request
@@ -113,24 +114,87 @@ class Observation:
             self.failures.append('timeout')
             raise
         self.statuses.append(int(getattr(resp, 'status', None) or 200))
-        return resp
+        return _BoundedResponse(resp, self)
 
     def wrap_transport(self, inner: Callable) -> Callable:
-        """The transport of a Venice leg: (method, url, headers, body, timeout) -> (status, body)."""
+        """The transport of a Venice leg: (method, url, headers, body, timeout) -> (status, body). The call runs in a helper thread
+        that is waited for until the chain's deadline: a socket timeout alone is an idle timeout, which a body that trickles in
+        never trips."""
         def transport(method, url, headers, body, timeout):
             t = self.clamp(timeout)
             post = method == 'POST'
             self.sent = self.sent or post
-            try:
-                status, payload = inner(method, url, headers, body, t)
-            except Exception:
+            box: dict = {}
+
+            def run():
+                try:
+                    box['ok'] = inner(method, url, headers, body, t)
+                except BaseException as exc:                      # carried to the caller's thread
+                    box['err'] = exc
+            worker = threading.Thread(target=run, daemon=True)
+            worker.start()
+            worker.join(max(self.deadline.left(), 0.0))
+            if worker.is_alive():
                 if post:
                     self.failures.append('timeout')
-                raise
+                raise TimeoutError('the intake provider chain deadline passed while the provider was answering')
+            if 'err' in box:
+                if post:
+                    self.failures.append('timeout')
+                raise box['err']
+            status, payload = box['ok']
             if post:
                 self.statuses.append(int(status))
             return status, payload
         return transport
+
+
+class _BoundedResponse:
+    """A provider response whose reads end at the chain's deadline (N1, N2). The socket timeout the clamp sets is an IDLE timeout:
+    a body that trickles in a byte at a time (or a stream of events that never ends) passes it for ever. Every read and every line
+    first checks the deadline and cuts the socket's timeout to what is left, so the request ends by the wall clock."""
+
+    def __init__(self, resp, obs: 'Observation'):
+        self._r, self._obs = resp, obs
+
+    def __getattr__(self, name):               # status, headers, fp (the stream reader finds the socket through it) ...
+        return getattr(self._r, name)
+
+    def __enter__(self):
+        self._r.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._r.__exit__(*exc)
+
+    def _bound(self) -> None:
+        left = self._obs.deadline.left()
+        if left <= 0:
+            self._obs.failures.append('timeout')
+            raise TimeoutError('the intake provider chain deadline passed while the provider was answering')
+        sock = getattr(getattr(getattr(self._r, 'fp', None), 'raw', None), '_sock', None)
+        if sock is not None:
+            current = sock.gettimeout()
+            sock.settimeout(left if current is None else min(current, left))
+
+    def read(self, amt=None):
+        if amt is not None:
+            self._bound()
+            return self._r.read(amt)
+        if not hasattr(self._r, 'read1'):        # a test's in-memory body: nothing can trickle
+            self._bound()
+            return self._r.read()
+        chunks = []
+        while True:
+            self._bound()
+            chunk = self._r.read1(65536)
+            if not chunk:
+                return b''.join(chunks)
+            chunks.append(chunk)
+
+    def readline(self, *args):
+        self._bound()
+        return self._r.readline(*args)
 
 
 def decide(exc: BaseException, obs: Observation) -> tuple[str | None, bool]:
@@ -147,7 +211,9 @@ def decide(exc: BaseException, obs: Observation) -> tuple[str | None, bool]:
         status = obs.statuses[-1]
         if status in _REFUSED:
             return _REFUSED[status], False
-        if status == 400 and ('credit balance' in str(exc).lower() or isinstance(exc, ProviderQuotaUnavailable)):   # Anthropic: an empty prepaid balance is a 400
+        # Anthropic answers an empty prepaid balance with a 400: the routed gateway itself recognises it (provider_quota_depleted)
+        # and raises ProviderQuotaUnavailable; the chain reads that signal, never the body text
+        if status == 400 and isinstance(exc, ProviderQuotaUnavailable):
             return 'credit', False
         if status in _SERVER:
             return _SERVER[status], True
