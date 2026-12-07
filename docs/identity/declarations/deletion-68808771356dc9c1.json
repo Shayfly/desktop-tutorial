@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/gaps.py",
+ "deleted_sha256": "147366639a616a0472f5eba00aa094b934d56fc82ab0f68beec1c53c67a3bc56",
+ "reason": "warehouse 122 (P2a): previous version of the replaced lines; see the signature note",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It fixes warehouse 122 (the brief already answers what the conversation asked again, production symptom of the owner's 2026-12-06 complaint): the deleted lines are the previous version of the lines this commit replaces (cue matcher without negation check, single-proposal confirmation, reply-marks-field-asked, one-per-turn facts, a phone regex that spanned lines), proved by tests/test_brief_already_answered.py and tests/test_phone_is_one_line.py and tests/negative_controls/brief_already_answered.json and tests/negative_controls/phone_is_one_line.json"
+}

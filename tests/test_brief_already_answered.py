@@ -22,12 +22,14 @@ import re
 import unittest
 from unittest import mock
 
+from omni_prod import conversation_rehearsal as R
 from omni_prod import discovery as d
 from omni_prod import page_requirements as PR
 from omni_prod.conversation.store import MemoryConversationStore
 from omni_prod.conversation.supervisor import ConversationSupervisor
 from omni_prod.intake import conversation_agent as A
 from omni_prod.intake.gaps import Spec
+from tests.test_conversation_limit import LimitFrom
 from tests.test_conversation_os import MemoryBriefs
 
 HE = '''בריף לאתר: מאפיית "התנור של השכונה".
@@ -253,6 +255,12 @@ class ThePastedBriefIsNotAskedAgain(Conversation):
         self.assertEqual((self.field('personal_data').get('value'), self.field('personal_data').get('source')), ('yes', 'answer'))
         self.assertNotIn(A.CONFIRM['personal_data']['no'][0], t2.reply)
         self.assertNotIn('confirm', t2.interpretation or {})
+
+    def test_at_a_limit_the_reply_says_the_limit_never_a_confirmation(self):
+        sup = R._Supervisor(LimitFrom(start=1, kind='daily'))
+        t = sup.turn(project_id='lim', account_id='a', message=HE, lang='he')
+        self.assertTrue(t.reply.startswith('הסוכן הגיע לתקרת השימוש היומית'), t.reply)
+        self.assertNotIn('confirm', t.interpretation or {})
 
     def test_a_no_to_the_confirmation_is_not_proposed_again(self):
         self.say(HE)

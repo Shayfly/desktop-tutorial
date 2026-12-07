@@ -13,8 +13,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id):",
-     "new": "if False and agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id):  # NEGATIVE CONTROL"
+     "old": "if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)",
+     "new": "if (False and agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)"
     }
    ],
    "targets": [
@@ -297,6 +297,23 @@
    "expect_failed": [
     "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
     "test_the_customers_answer_wins_over_a_later_reading"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "122: at a conversation limit the volunteered confirmation replaces the limit message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "\n                and self._turn_limit(project_id, interp, answers) is None):      # at a limit the reply says the limit, never a question",
+     "new": "):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_at_a_limit_the_reply_says_the_limit_never_a_confirmation"
    ]
   }
  ]
