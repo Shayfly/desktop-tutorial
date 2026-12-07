@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "23a07975a1500d3c133fc322d845d5b68102e4887d1e83bc13fe361f52d129e3",
+ "reason": "Replaced lines of the 19th negative-controls shard (#698): the shard count 18 -> 19 in the matrix, divisor, test, controls and law-5 text. It upgrades the system because it restores shard headroom (slowest plan 280.27 s -> 265.45 s against the unchanged 284 s cap) so that new controls do not trip NC10, without raising the cap.",
+ "pr": "698",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+}
