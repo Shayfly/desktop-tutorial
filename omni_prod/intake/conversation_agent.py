@@ -201,7 +201,7 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
 # names no option of its own ("לא, צריך הרשאות למנהל ועובד" names roles). The owner, 2026-11-17: "לא אני משנה את האתר
 # דרך כאן בעתיד" was not read, the model's guess (roles) stayed and became a blocker. "לא יודע", "לא בטוח" and "לא משנה"
 # are not a no.
-LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה|בעיה))|no(?!\s+(?:idea|problem|worries))|nope|لا(?!\s+(?:أعرف|اعرف|أدري|ادري|فهمت|مشكلة))|كلا)(?:\W|$)'
+LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\s+idea)|nope|لا(?!\s+(?:أعرف|اعرف|أدري|ادري|فهمت))|كلا)(?:\W|$)'
 YES_NO_QUESTIONS = {'login': 'none'}
 # A leading no that is a word of its own: the message starts with it and a clause break (comma, full stop, colon, dash) follows
 # it at once ("לא, בלי טופס", "no, no booking form"). "לא שומרים כלום" and "no forms" begin with the negator of the phrase
