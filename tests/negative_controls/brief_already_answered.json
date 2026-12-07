@@ -67,11 +67,13 @@
    ],
    "expect_failed": [
     "test_a_cue_under_a_negator_is_not_that_cue_in_arabic_and_hebrew",
+    "test_a_double_negation_is_neither_a_yes_nor_a_no",
     "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
     "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
     "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
     "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
     "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
+    "test_the_english_customers_details_phrase_says_no_personal_data",
     "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
    ]
   },

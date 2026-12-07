@@ -20,6 +20,7 @@
    ],
    "expect_failed": [
     "test_a_number_on_the_next_line_is_not_part_of_the_phone",
+    "test_any_unicode_space_inside_a_phone_is_a_space_but_a_line_break_is_not",
     "test_the_stated_phone_is_read_so_it_is_not_asked_again"
    ]
   },
