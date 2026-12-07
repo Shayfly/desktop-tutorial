@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "fde46f223b0dbaef20c86f5cd222b2b3fcca2fd74a7363652dad0ab9f014398e",
+ "reason": "warehouse 122 (P2a): previous version of the replaced lines; see the signature note",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It fixes warehouse 122 (the brief already answers what the conversation asked again). The 11 deleted lines are: the WORDS content_only line (now built from _CO_YES and _CO_NO); in DECIDING the content_only yes line, the content_only no entry (one line in the base) and the last personal_data line (each extended with he/en/ar phrases and the 'אין' form); the LEADING_NO line (now also excludes the idioms 'לא בעיה', 'no problem', 'no worries', 'لا مشكلة'); in typed_choice the 'deciding = [...]' line with the 'if len(set(deciding)) == 1' and 'return deciding[0]' lines (now a negation- and question-safe reader with a check of a bare leading no that is a word of its own), the bare-answer strip, the 'hits = ...' line (now matched with a negation and question check); and the 'for q in questions:' line of read_answers (now numbered, so that a line whose own numbered part was read is not read again from the whole message). Proved by tests/test_brief_already_answered.py and tests/negative_controls/brief_already_answered.json"
+}
