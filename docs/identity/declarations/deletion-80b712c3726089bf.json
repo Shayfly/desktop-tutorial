@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-07",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it restores CI headroom (280.27 s -> 265.45 s, cap unchanged), so PRs that add controls no longer trip NC10."
 }

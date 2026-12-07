@@ -209,10 +209,10 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
-    # 2026-12-07: NINETEEN shards. On main 189bf3dd (nc.plan, default units) 18 shards plan 280.27 s, 0.7 s under the 284 s cap, so a PR that adds controls fails NC10 of nc_shards
-    # (PR #695); 19 plan 265.45 s (18.6 s of headroom) and 20 plan 252.1 s. The cap and the step's timeout are unchanged.
+    # 2026-12-07: NINETEEN shards. On main 189bf3dd (nc.plan, default units) 18 shards plan 280.27 s, 3.73 s under the 284 s cap (2.14 s under it with the NC10 mutant, 281.86 s), so NC10 of nc_shards trips when a PR adds about 2.1 s of planned work
+    # to the slowest shard (PR #695); 19 plan 265.45 s (18.6 s of headroom) and 20 plan 252.1 s. The cap and the step's timeout are unchanged.
     # 2026-12-05 (#647): EIGHTEEN shards. #647 adds about 90 controls (review4_handles) and the table is scaled to each spec's controls, so 17 shards
-    # plan 270.7 s (13 s under the 284 s cap) at 2cba059e; on main 1c5ced34 (#665) merged into the round-14 branch (nc.plan, default units) 18 plan 260.6 s (8.2 percent under the cap), 17 plan 275.9 s and 16 plan 293.2 s, over it. The shard controls NC6, NC10, NC28 and nc-parallel NC6 do not depend on that headroom (round 14 of #647).
+    # plan 270.7 s (13 s under the 284 s cap) at 2cba059e; on main 1c5ced34 (#665) merged into the round-14 branch (nc.plan, default units) 18 plan 260.6 s (8.2 percent under the cap), 17 plan 275.9 s and 16 plan 293.2 s, over it. The shard controls NC6, NC28 and nc-parallel NC6 do not depend on that headroom (round 14 of #647); NC10 does: its mutant adds about 1.6 s to the slowest shard (281.86 s against 280.27 s at 18 shards on main 189bf3dd), so it trips the cap test as an extra once a PR adds about 2.1 s.
     # 2026-12-05 (later): SEVENTEEN shards, the cap of the slowest-shard test is 284 s (the old 550 s in the new table's units): 17 plan 259.0 s,
     # 15 plan 293.7 s and fail (table scaled to each spec's controls now, S1 of the review of #669; 283.8 s before). The next lines are from the FIFTEEN-shard refresh; scripts/nc_spec_costs.json is wall seconds per spec at NC_JOBS=4 from main run 47434563518 (a push
     # with 15 shards; the runner's core count was not printed: not recorded, a later refresh should print it). The comments below are history:

@@ -165,7 +165,7 @@
   },
   {
    "id": "NC10",
-   "what": "review 2026-11-26, finding 6: a shard's work counts every control, the pg job's own too (two bases again); the mutant counts them as one unit for a spec that has any, so the plan barely moves and the control bites whatever the headroom",
+   "what": "review 2026-11-26, finding 6: a shard's work counts every control, the pg job's own too (two bases again); the mutant counts them as one unit for a spec that has any, so the plan moves by about 1.6 s at 18 shards on main 189bf3dd (281.86 s against 280.27 s) and the control depends on the headroom: it also trips the cap test once the slowest shard has less than about 1.6 s left",
    "mutations": [
     {
      "file": "scripts/run_negative_controls.py",
@@ -349,7 +349,7 @@
   },
   {
    "id": "NC20",
-   "what": "CI runs thirteen shards: the slowest plans about 361 s against the 284 s cap (about 27 percent over, so a table refresh a few percent lower still fails it); fourteen plan 335 s, fifteen 313 s, eighteen 261 s and nineteen 265 s at main 189bf3dd (18 plan 280 s there) (planned with the default units, as the cap test always does)",
+   "what": "CI runs thirteen shards: the slowest plans about 361 s against the 284 s cap (about 27 percent over, so a table refresh a few percent lower still fails it); fourteen plan 335 s, fifteen 313 s and eighteen 261 s at main 1c5ced34; nineteen 265 s and eighteen 280 s at main 189bf3dd (planned with the default units, as the cap test always does)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
