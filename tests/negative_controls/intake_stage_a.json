@@ -362,8 +362,7 @@
     "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
    ],
    "expect_failed": [
-    "test_a_question_is_asked_in_the_conversations_language_not_in_that_of_the_last_replies",
-    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+    "test_a_question_is_asked_in_the_conversations_language_not_in_that_of_the_last_replies"
    ]
   },
   {
