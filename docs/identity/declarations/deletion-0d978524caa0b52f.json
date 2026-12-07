@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "94279e92c909b42f57d01fa8b8018f2bd789d4f63433b20e57af422b3b2355a1",
+ "reason": "four table rows rewritten to append the 2026-12-06 release marker",
+ "pr": "claude/intake-stage-a",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the four warehouse rows 122, 143, 144, 146 were released by the owner's words of 2026-12-06 (inbox/013); each row gets the release marker appended, nothing else changes."
+}

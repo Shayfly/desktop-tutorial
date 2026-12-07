@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "fe85fbb337809ae8fee5960891e968ebeba8ae38c76101e9841e0932b7376b7c",
+ "reason": "one regex line replaced: the numbered-answer marker also accepts a number glued to its answer (1.לא), keeping decimals and clock times out",
+ "pr": "claude/intake-stage-a",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the old marker regex made the conversation reject a customer's valid numbered answer (\"1.לא 2.כן\", owner 2026-12-06); the replacement is a strict superset that keeps counts such as \"1.5\" and \"10:30\" out, proved by NC1 and NC2."
+}
