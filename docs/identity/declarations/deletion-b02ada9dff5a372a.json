@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "201e79439f5e8f876a1312cf5cf48b73d46aeaa57a013e44cefca45327722652",
+ "reason": "the conversation view resolves the customer's language from the first request and reports it; no default of Hebrew from the picker",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the intake conversation now answers in the customer's own language (owner order 2026-12-06, inbox/013); the deleted lines are rewritten in place, none is dropped"
+}

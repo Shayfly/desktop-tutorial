@@ -75,6 +75,628 @@
     "test_a_number_inside_a_sentence_is_still_not_a_marker",
     "test_the_digit_after_a_decimal_comma_does_not_start_answer_two"
    ]
+  },
+  {
+   "id": "NC3",
+   "what": "the turn no longer reads the customer's own words for the language (Arabic and English requests answer in Hebrew)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))\n",
+     "new": "        kw['lang'] = kw.get('lang') or 'he'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_an_arabic_question_is_asked_once_not_again_at_the_end_of_the_reply",
+    "test_arabic_brief_has_no_hebrew_anywhere",
+    "test_english_brief_has_no_hebrew_or_arabic_anywhere",
+    "test_the_arabic_writer_is_told_honestly_that_the_site_will_be_hebrew_for_now",
+    "test_the_english_writer_is_not_given_a_hebrew_site"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an Arabic conversation gets English texts (the table key falls back to English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    return lang if lang in ('he', 'ar', 'en') else 'en'",
+     "new": "    return lang if lang in ('he', 'en') else 'en'"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_the_arabic_writer_is_told_honestly_that_the_site_will_be_hebrew_for_now"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a catalog question in Arabic answers with its Hebrew sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "return _ar_entry(self.id)[0] if lang == 'ar' else",
+     "new": "return _ar_entry(self.id)[0] if False else"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage",
+    "tests/test_conversation_in_the_customers_language.py::NothingIsMissingInArabic"
+   ],
+   "expect_failed": [
+    "test_a_missing_arabic_entry_is_an_error_never_a_hebrew_sentence",
+    "test_arabic_brief_has_no_hebrew_anywhere"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the conversation's language follows each message instead of the first request (a mixed-language turn flips the chat)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    base, _, _ = of_text(first_request or '')",
+     "new": "    base, _, _ = of_text(message or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsTheCustomers"
+   ],
+   "expect_failed": [
+    "test_a_short_reply_in_another_script_is_still_the_same_conversation",
+    "test_a_later_message_in_another_script_never_flips_it"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the conversation view no longer says which language the conversation is in",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        'language': lang,\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheScreenFollowsTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_view_names_the_language_and_computes_it_from_the_brief"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the screen ignores the conversation's language",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "S.convLang !== S.lang && !S.langPicked)",
+     "new": "S.convLang !== S.lang && false)"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheScreenFollowsTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_screen_adopts_it_unless_the_customer_picked_a_language"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the Arabic question mark is not a question, so the first question is appended twice",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": " or '؟' in (reply or '')      # the Arabic question mark too (an Arabic question was asked twice)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_an_arabic_question_is_asked_once_not_again_at_the_end_of_the_reply"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an English writer is decided for again: the site will be in Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "return 'en' if (CONVERSATION_LANG.get() or of_text(brief.prompt)[0]) == 'en' else q.recommended",
+     "new": "return q.recommended"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_the_english_writer_is_not_given_a_hebrew_site"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "Arabic \"لا\" is not a no",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|not|لا|كلا|ليس|بدون|من دون)(?:\\W|$)'",
+     "new": "|not|ليس|بدون|من دون)(?:\\W|$)'"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::EveryTurnIsInOneLanguage"
+   ],
+   "expect_failed": [
+    "test_arabic_yes_and_no_are_read_like_the_hebrew_ones"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "an Arabic text is dropped from the table",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/arabic.py",
+     "old": "    'nothing': 'لم ألحظ تفاصيل جديدة. أخبروني بالمزيد، أو اسألوا \"ماذا ينقص؟\".',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::NothingIsMissingInArabic"
+   ],
+   "expect_failed": [
+    "test_every_hebrew_text_has_its_arabic_twin_with_the_same_placeholders"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the screen sends its picker as the conversation's language again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const convLangQuery = () => { const l = S.langPicked ? S.lang : S.convLang; return l ? `lang=${encodeURIComponent(l)}` : ''; };",
+     "new": "const convLangQuery = () => `lang=${S.lang}`;"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheScreenFollowsTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_screen_never_sends_its_picker_as_the_conversations_language"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an e-mail, a URL or an @handle is counted as the customer's letters again (a Hebrew brief with an English brand becomes English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    text = _NOT_PROSE.sub(' ', text or '')\n",
+     "new": "    text = text or ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_the_language_of_a_brief_that_mixes_scripts_is_the_one_it_is_written_in",
+    "test_a_real_turn_answers_a_mixed_brief_in_its_language",
+    "test_only_latin_letters_is_english_and_a_short_hebrew_word_is_hebrew"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the customer's explicit choice no longer wins over what was detected",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    if explicit in LANGS:\n        return explicit\n    for m in reversed",
+     "new": "    for m in reversed"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_equals_the_site_language_says_nothing",
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
+    "test_the_view_route_reports_the_stored_choice"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the turn no longer stores the conversation language on the customer's message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "said_meta = {'conv_lang': lang, **({'attachments'",
+     "new": "said_meta = {**({'attachments'"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays",
+    "test_the_language_is_stored_on_the_customers_messages",
+    "test_the_view_route_reports_the_stored_choice"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the language is read again from the brief's prompt, which grows with Hebrew platform lines",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))\n",
+     "new": "        _row = self.briefs.latest(kw['project_id'])\n        kw['lang'] = kw.get('lang') or LANG.resolve(_row.brief.prompt if _row else None, kw.get('message'), None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_hebrew_lines_added_to_the_prompt_do_not_turn_an_english_conversation_hebrew",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the next question is asked in the language of the last two messages again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/gaps.py",
+     "old": "lang = lang if lang in ('he', 'ar', 'en') else _conversation_language.resolve(spec.ledger.messages[0] if spec.ledger.messages else None, '', None)",
+     "new": "lang = language_of(' '.join(spec.ledger.messages[-2:]))"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_question_is_asked_in_the_conversations_language_not_in_that_of_the_last_replies",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the screen ignores the language the customer picked and repeats the detected one",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const l = S.langPicked ? S.lang : S.convLang;",
+     "new": "const l = S.convLang;"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::ThePickerIsTheCustomersWord"
+   ],
+   "expect_failed": [
+    "test_picking_hebrew_after_english_was_detected_sends_hebrew",
+    "test_a_choice_saved_by_an_earlier_visit_sets_the_screen_only_never_a_conversation"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a language saved by an earlier visit decides a new conversation again (an Arabic brief is answered in Hebrew for anyone who once used the picker)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  langPicked: false,",
+     "new": "  langPicked: localStorage.getItem('148ai_lang') !== null,  /*"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::ThePickerIsTheCustomersWord"
+   ],
+   "expect_failed": [
+    "test_a_choice_saved_by_an_earlier_visit_sets_the_screen_only_never_a_conversation"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a quoted Hebrew name of 8 letters makes an English brief Hebrew again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "own >= MIN_OWN_LETTERS and own * (1 if capitals else 2) >= c['en']:",
+     "new": "own >= MIN_OWN_LETTERS:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_an_english_brief_quoting_a_hebrew_name_stays_english_and_the_boundary_is_half"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the site-language default reads the growing prompt again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "(CONVERSATION_LANG.get() or of_text(brief.prompt)[0])",
+     "new": "of_text(brief.prompt)[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_the_site_language_default_follows_the_conversation_not_the_growing_prompt"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the turn forgets the stored language of the conversation (an over-long message is answered in the language of its own words)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        kw['lang'] = LANG.of_conversation(stored_messages, (kw.get('message') or '').strip()[:2000], kw.get('lang'))\n",
+     "new": "        kw['lang'] = kw.get('lang') or LANG.resolve(None, (kw.get('message') or '').strip()[:2000], None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_an_over_long_message_is_answered_in_the_stored_language_of_the_conversation",
+    "test_picking_hebrew_after_english_was_detected_makes_the_next_turn_hebrew_and_stays"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "brand names, quotes and model numbers are counted as the customer's letters again (a Hebrew brief full of English brands is English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    clean, capitals = _names_removed(_QUOTED.sub(' ', text))\n",
+     "new": "    clean, capitals = text, False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_brief_full_of_english_brand_names_is_not_english",
+    "test_an_english_brief_quoting_a_hebrew_name_stays_english_in_every_kind_of_quote"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "quoted text is not removed before counting (a Hebrew name in quotes inside an English brief makes it Hebrew)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    clean, capitals = _names_removed(_QUOTED.sub(' ', text))\n",
+     "new": "    clean, capitals = _names_removed(text)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::AnAddressOrABrandNameIsNotTheLanguage"
+   ],
+   "expect_failed": [
+    "test_an_english_brief_quoting_a_hebrew_name_stays_english_in_every_kind_of_quote"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a language picked in the project no longer moves the default site language",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if picked and row is not None:\n            row = self._site_follows_pick(",
+     "new": "        if False:\n            row = self._site_follows_pick("
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_equals_the_site_language_says_nothing",
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a pick overrides a site language the customer stated",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "or not f or f.get('source') != 'default' or f.get('value') == lang:",
+     "new": "or not f or f.get('value') == lang:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_no_site_language_line_when_the_pick_changed_nothing",
+    "test_picking_a_language_in_the_project_moves_a_default_site_language_never_a_stated_one"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "S1a: the first word of a sentence is taken for a name and removed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "        opens = not before.strip() or before[-1] in '.!?\\n'\n",
+     "new": "        opens = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "S1a: a text written in Title Case or ALL CAPS still has its capitalised words removed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    if sum(1 for m in candidates if m.group()[0].isupper()) * 2 > len(candidates):",
+     "new": "    if sum(1 for m in candidates if m.group()[0].isupper()) * 2 > len(candidates) + 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "S1a: in a text written with capitals Hebrew wins at half the Latin letters like against a name",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "own * (1 if capitals else 2) >= c['en']",
+     "new": "own * 2 >= c['en']"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "S1a(c): the 8-letter minimum is not held once the names are removed (a short Hebrew word beats the English prose)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "        return (plain, False) if plain['en'] else (c, capitals)",
+     "new": "        return c, capitals"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "S1b: the Hebrew sentence frame needs no letters of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "len(_SCRIPT[k].findall(t)) >= FRAME_LETTERS",
+     "new": "len(_SCRIPT[k].findall(t)) >= 1"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_sentence_frame_decides_the_language",
+    "test_english_briefs_written_with_capitals_stay_english"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "S1b: the sentence frame is never read (an English phrase after a Hebrew first word flips the brief)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    framed = _frame(text)\n",
+     "new": "    framed = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_sentence_frame_decides_the_language"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "S1b: the sentence frame is Hebrew only (an Arabic brief with English phrases flips)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/language.py",
+     "old": "    for k in ('he', 'ar'):\n        if _SCRIPT[k].match",
+     "new": "    for k in ('he',):\n        if _SCRIPT[k].match"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_hebrew_or_arabic_sentence_frame_decides_the_language"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "S2a: a pick says the site language changed even when nothing moved",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and site_after != site_before:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_equals_the_site_language_says_nothing",
+    "test_a_pick_together_with_words_that_keep_the_site_language_says_nothing"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "S2a: the line is never added to the reply",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if picked and lang in _SITE_LANG_NOW",
+     "new": "        if False and lang in _SITE_LANG_NOW"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "S2d: the line compares the site language with the picked language, not with its value before the pick",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and site_after != site_before:",
+     "new": "and site_after != lang:"
+    }
+   ],
+   "targets": [
+    "tests/test_conversation_in_the_customers_language.py::TheLanguageIsKeptWithTheConversation"
+   ],
+   "expect_failed": [
+    "test_a_pick_that_moves_the_site_language_says_so_in_one_line_in_the_conversations_language",
+    "test_a_pick_together_with_words_that_keep_the_site_language_says_nothing"
+   ]
   }
  ]
 }

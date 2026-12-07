@@ -42,8 +42,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/conversation_agent.py",
-     "old": "LEADING_NO = r'^\\s*(?:לא(?!\\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\\s+idea)|nope)(?:\\W|$)'",
-     "new": "LEADING_NO = r'^\\s*(?:לא|no|nope)(?:\\W|$)'"
+     "old": "LEADING_NO = r'^\\s*(?:לא(?!\\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\\s+idea)|nope|لا(?!\\s+(?:أعرف|اعرف|أدري|ادري|فهمت))|كلا)(?:\\W|$)'",
+     "new": "LEADING_NO = r'^\\s*(?:לא|no|nope|لا|كلا)(?:\\W|$)'"
     }
    ],
    "targets": [

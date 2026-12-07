@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/question_in_words.json",
+ "deleted_sha256": "c79c29dfef97d1b0cd0ce8249653b1c157415ff40d78df814984e00f6e5c96a7",
+ "reason": "retarget to the rewritten conversation-language code (control text or harness seam); same mutation meaning and expected failures",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- keeps existing negative controls and harnesses running against the rewritten conversation-language code; each mutation keeps its meaning and its expected failing tests"
+}

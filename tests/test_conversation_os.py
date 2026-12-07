@@ -362,7 +362,8 @@ class SupervisorTests(unittest.TestCase):
         self.assertIn('The connection to payments is not available yet', r.reply)
         self.assertIn('Write to me here if you want us to build the site without it for now', r.reply)
         self.assertNotIn('integration_agent', r.reply)
-        he = self.sup.turn(project_id='p1', account_id='a1', message='אפשר להוסיף תשלומים בהמשך?')   # plural, final letters
+        self.sup.turn(project_id='p_he', account_id='a1', message='כלי פנימי לצוות שלי, בלי התחברות')
+        he = self.sup.turn(project_id='p_he', account_id='a1', message='אפשר להוסיף תשלומים בהמשך?')   # plural, final letters
         self.assertEqual(he.intent, 'feasibility')
         self.assertIn('החיבור לתשלומים וסליקה עדיין לא זמין', he.reply)
         self.assertIn('כתבו לי כאן אם תרצו שנבנה את האתר בלי זה בינתיים', he.reply)

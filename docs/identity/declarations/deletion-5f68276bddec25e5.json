@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "11e6f37623df452cdd7ea76245cdcfba6cb5ffc113f39c8315affbc0f214e3db",
+ "reason": "catalog Question text, why and option labels read through the Arabic table as well as Hebrew and English; lines rewritten in place",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the intake conversation now answers in the customer's own language (owner order 2026-12-06, inbox/013); the deleted lines are rewritten in place, none is dropped"
+}

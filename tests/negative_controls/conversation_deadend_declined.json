@@ -134,7 +134,7 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "    goal = shown.get('goal') or (NOTHING_LEFT['he' if he else 'en'] if v.get('goal') else brief.prompt[:200])",
+     "old": "    goal = shown.get('goal') or (NOTHING_LEFT[lang if lang in NOTHING_LEFT else 'en'] if v.get('goal') else brief.prompt[:200])",
      "new": "    goal = shown.get('goal') or brief.prompt[:200]"
     }
    ],

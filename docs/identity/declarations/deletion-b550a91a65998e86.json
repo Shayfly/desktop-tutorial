@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/conversation_agent.py",
+ "deleted_sha256": "779ec559b123d9337b46450a190474825a756b714904b0d8898cbf9d8f4e9d19",
+ "reason": "agent texts keyed by the three languages instead of two",
+ "pr": "intake-stage-a2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system -- the intake conversation now answers in the customer's own language (owner order 2026-12-06, inbox/013); the deleted lines are rewritten in place, none is dropped"
+}

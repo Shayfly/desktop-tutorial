@@ -16,6 +16,7 @@ old approval stale.
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import re
@@ -23,6 +24,10 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
+
+# the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
+# it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
+CONVERSATION_LANG: contextvars.ContextVar = contextvars.ContextVar('conversation_lang', default=None)
 
 DELEGATE = '__delegate__'
 GUIDED, RECOMMEND = 'guided', 'recommend'
@@ -34,6 +39,11 @@ class Option:
     value: str
     he: str
     en: str
+
+
+def _ar_entry(qid: str) -> tuple:
+    from .discovery_ar import AR
+    return AR[qid]
 
 
 @dataclass(frozen=True)
@@ -51,13 +61,25 @@ class Question:
     delegable: bool = True
     ask_if: Callable[[Mapping[str, str]], bool] = lambda v: True
 
+    # The question in the customer's language: he | ar | en. Arabic is read from `discovery_ar.AR`, and a missing entry raises
+    # (a Hebrew sentence inside an Arabic conversation is the bug of 2026-12-06, so there is no silent fallback).
+    def text(self, lang: str = 'he') -> str:
+        return _ar_entry(self.id)[0] if lang == 'ar' else (self.en if lang == 'en' else self.he)
+
+    def why(self, lang: str = 'he') -> str:
+        return _ar_entry(self.id)[1] if lang == 'ar' else (self.why_en if lang == 'en' else self.why_he)
+
+    def label(self, option, lang: str = 'he') -> str:
+        """The label of one option (an Option or its value)."""
+        o = option if isinstance(option, Option) else next(x for x in self.options if x.value == option)
+        return _ar_entry(self.id)[2][o.value] if lang == 'ar' else (o.en if lang == 'en' else o.he)
+
     def to_dict(self, lang: str = 'he') -> dict:
-        he = lang != 'en'
         return {'id': self.id, 'field': self.field, 'group': self.group,
-                'text': self.he if he else self.en, 'why': self.why_he if he else self.why_en,
+                'text': self.text(lang), 'why': self.why(lang),
                 'kind': self.kind, 'delegable': self.delegable,
                 'recommended': None if self.recommended == '__from_request__' else self.recommended,
-                'options': [{'value': o.value, 'label': o.he if he else o.en} for o in self.options]}
+                'options': [{'value': o.value, 'label': self.label(o, lang)} for o in self.options]}
 
 
 def _o(value, he, en):
@@ -74,6 +96,9 @@ GROUP_TITLES = {
     'design': ('עיצוב ומיתוג', 'Design and brand'),
 }
 
+GROUP_TITLES_AR = {'purpose': 'الهدف والجمهور', 'access': 'الوصول والمعلومات', 'content': 'الشاشات والمحتوى',
+                   'rules': 'قواعد العمل', 'design': 'التصميم والعلامة التجارية'}
+
 IMAGE_KINDS = ('person', 'product', 'place', 'logo', 'other')
 IMAGE_PLACES = ('hero', 'story', 'products', 'gallery')
 IMAGE_PLACES_HE = {'hero': 'התמונה הראשית בראש הדף', 'story': 'ליד הסיפור שלנו', 'products': 'באזור המוצרים',
@@ -87,6 +112,13 @@ _IMAGE_WHO = {   # the identity question, by kind (Michael 2026-11-15)
               'למשל: "הדלפק בחנות, כאן חותכים מול הלקוח". זה ייכתב בתיאור התמונה בדף.'),
     'other': ('מה יש בתמונה, ואיפה היא צריכה להופיע?', 'What is in the image, and where should it appear?',
               'כך נדע מה לעשות איתה.'),
+}
+# the English reason of each identity question (it was the Hebrew one: an English-writing customer read Hebrew under the question)
+_IMAGE_WHO_WHY_EN = {
+    'person': 'For example: "Grandpa Shimon, the owner". This is written in the image description on the page.',
+    'product': 'For example: "Chicken skewers, seasoned by us". This is written in the image description on the page.',
+    'place': 'For example: "The shop counter, where we cut in front of the customer". This is written in the image description on the page.',
+    'other': 'So we know what to do with it.',
 }
 _IMAGE_USE_OPTIONS = (_o('as_is', 'להשתמש בה כמו שהיא', 'Use it as is'),
                       _o('change', 'לשנות אותה (עוד לא זמין)', 'Change it (not available yet)'),
@@ -102,7 +134,7 @@ IMAGE_QUESTIONS = (
              options=(_o('person', 'אדם', 'A person'), _o('product', 'מוצר', 'A product'), _o('place', 'מקום', 'A place'),
                       _o('logo', 'הלוגו שלי', 'My logo'), _o('other', 'משהו אחר', 'Something else')),
              delegable=False, ask_if=lambda v: bool(v.get('_image'))),
-    *(Question(f'image_who_{kind}', 'image_identity', 'design', he, en, why, why, kind='text', delegable=False,
+    *(Question(f'image_who_{kind}', 'image_identity', 'design', he, en, why, _IMAGE_WHO_WHY_EN[kind], kind='text', delegable=False,
                ask_if=lambda v, k=kind: bool(v.get('_image')) and v.get('image_kind') == k)
       for kind, (he, en, why) in _IMAGE_WHO.items()),
     # then, always, what to do with it -- with a suggested choice by kind (an "other" image: inspiration)
@@ -402,6 +434,7 @@ _DECLINED_ALONE = {
     'media.video.generate': r'סרטון|סרטונים|וידאו|videos?',
 }
 NOTHING_LEFT = {'he': 'מה שתיארתם בבקשה', 'en': 'What you described in your request'}   # shown to the customer only
+NOTHING_LEFT['ar'] = 'ما وصفتموه في الطلب'
 _CLAUSE = re.compile(r'(\s*(?:[,;،\n]|\s[+/]\s|\sוגם\s|\sand\s)\s*)', re.I)
 _CONNECTOR = re.compile(r'(?:^|\s)(?:עם|ועם|וגם|וכן|and|with|\+|/)\s*$', re.I)
 _PAGE = r'(?:(?:דף|עמוד|אזור|מסך|page|section)\s+)?'
@@ -713,6 +746,9 @@ def main_image(brief: 'Brief') -> dict | None:
 
 
 _KIND_HE = {'person': 'אדם', 'product': 'מוצר', 'place': 'מקום', 'other': 'אחר'}
+_KIND_AR = {'person': 'شخص', 'product': 'منتج', 'place': 'مكان', 'logo': 'شعار', 'other': 'شيء آخر'}
+_IMAGE_PLACES_AR = {'hero': 'الصورة الرئيسية في أعلى الصفحة', 'story': 'بجانب قصتنا', 'products': 'في منطقة المنتجات',
+                    'gallery': 'في المعرض'}
 
 
 def image_role(brief: 'Brief') -> dict | None:
@@ -728,6 +764,11 @@ def image_canon_lines(brief: 'Brief', lang: str = 'he') -> list[str]:
     """One line per decided image: what it is, the customer's words, and what happens to it (where it appears)."""
     out = []
     for img in brief.assets.get('images') or ():
+        if lang == 'ar':
+            use = (f'ستظهر في الصفحة كما هي: {_IMAGE_PLACES_AR[img["place"]]}' if img.get('use') == 'as_is'
+                   else 'مصدر إلهام فقط، لا تظهر في الصفحة')
+            out.append(f'صورة رفعتموها ({_KIND_AR[img["kind"]]}): {img["alt"]} — {use}.')
+            continue
         if img.get('use') == 'as_is':
             use = (f'תופיע בדף כמו שהיא, {IMAGE_PLACES_HE[img["place"]]}' if lang == 'he'
                    else f'shown on the page as is, {img["place"]}')
@@ -766,6 +807,11 @@ def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
             from .intake.text_noise import first_sentence
             return (first_sentence(brief.prompt) or brief.prompt)[:300]
         return _website_screens(brief.prompt) if q.field == 'screens' and is_website(brief) else brief.prompt[:300]
+    if q.field == 'languages' and q.field not in hints:
+        # owner 2026-12-06: an English writer is not decided for ("the site will be in Hebrew"); the site follows the language the
+        # customer wrote. An Arabic site is not built yet (warehouse 129 is parked), so it stays Hebrew and the chat says so.
+        from .conversation.language import of_text
+        return 'en' if (CONVERSATION_LANG.get() or of_text(brief.prompt)[0]) == 'en' else q.recommended
     if q.field in _WEBSITE_DEFAULTS and q.field not in hints and is_website(brief):
         value = _WEBSITE_DEFAULTS[q.field]
         return _website_screens(brief.prompt) if value == '__from_request__' else value
@@ -1022,7 +1068,7 @@ _FONT = {'heebo': "'Heebo', system-ui, sans-serif", 'assistant': "'Assistant', s
 def _label(q: Question, value: str, lang: str = 'he') -> str:
     for o in q.options:
         if o.value == value:
-            return o.he if lang != 'en' else o.en
+            return q.label(o, lang)
     return value
 
 
@@ -1604,6 +1650,10 @@ def request_cut_message(cut: dict | None, lang: str = 'he') -> str | None:
     """The cut in the customer's words (the plan view; the conversation says it when the brief starts)."""
     if not cut:
         return None
+    if lang == 'ar':
+        return (f'طلبكم أطول من أن يدخل كاملًا في البناء: أول {cut["dropped_chars"]:,} حرفًا منه (أقدم الكلمات) لن تدخل، '
+                f'وآخر {cut["kept_chars"]:,} حرفًا ستدخل. كل القرارات التي وافقتم عليها تدخل كاملة. '
+                'إن كان شيء مهم في بداية الطلب، فاكتبوه مرة أخرى باختصار.')
     if lang == 'he':
         return (f'הבקשה שלכם ארוכה מכדי להיכנס כולה לבנייה: {cut["dropped_chars"]:,} התווים הראשונים שלה (המילים '
                 f'המוקדמות ביותר) לא ייכנסו, ו-{cut["kept_chars"]:,} התווים האחרונים כן. כל ההחלטות שאישרתם נכנסות '
@@ -1618,6 +1668,10 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
     v = brief.values()
     shown = brief.shown_values()           # without what the customer declined (goal, screens)
     he = lang != 'en'
+    ar = lang == 'ar'
+
+    def L(he_text, en_text, ar_text):
+        return ar_text if ar else (he_text if he else en_text)
 
     def item(fld):
         if fld == 'font' and fonts_by_platform(v):     # the owner 2026-11-25: the customer made no font choice here
@@ -1629,48 +1683,52 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         value = shown.get(fld, f['value'])
         if not value and fld in ('goal', 'screens'):
             return None                                 # everything the customer wrote there was declined
-        return {'field': fld, 'question': (q.he if he else q.en) if q else fld,
+        return {'field': fld, 'question': q.text(lang) if q else fld,
                 'value': _label(q, value, lang) if q else value, 'source': f['source']}
 
     sections = {g: [x for x in (item(q.field) for q in QUESTIONS if q.group == g) if x] for g in GROUPS}
     included, excluded = [], []
     login = v.get('login')
     if login == 'none' and v.get('access_scope') != 'add_login':
-        excluded.append('התחברות והרשאות' if he else 'Sign-in and roles')
+        excluded.append(L('התחברות והרשאות', 'Sign-in and roles', 'تسجيل الدخول والصلاحيات'))
     else:
-        included.append('התחברות' if he else 'Sign-in')
+        included.append(L('התחברות', 'Sign-in', 'تسجيل الدخول'))
     if v.get('personal_data') == 'no' or v.get('access_scope') == 'no_personal':
-        excluded.append('שמירת פרטים אישיים' if he else 'Personal details')
+        excluded.append(L('שמירת פרטים אישיים', 'Personal details', 'حفظ البيانات الشخصية'))
     if _content_only(v, 'none' if login == 'none' else 'x'):
-        excluded.append('שמירת נתונים מהמבקרים (אתר תוכן בלבד)' if he else 'Visitor data storage (content-only site)')
+        excluded.append(L('שמירת נתונים מהמבקרים (אתר תוכן בלבד)', 'Visitor data storage (content-only site)',
+                          'حفظ بيانات الزوار (موقع محتوى فقط)'))
     if is_game(brief):
-        excluded.append('שמירת נתונים ופרטים של אנשים — המשחק הוא דף אחד שנפתח ומשחקים בו, והוא לא שומר כלום' if he
-                        else 'Stored data and details of people: the game is one page that opens and plays, and it stores nothing')
-    excluded += (['פרסום לכתובת קבועה (בשלב זה: תצוגה מקדימה וקוד להורדה)'] if he
-                 else ['Publishing to a permanent address (for now: preview and downloadable code)'])
-    excluded += (['שמירת נתונים לאורך זמן — הנתונים בתצוגה המקדימה זמניים'] if he
-                 else ['Long-term data storage — preview data is temporary'])
+        excluded.append(L('שמירת נתונים ופרטים של אנשים — המשחק הוא דף אחד שנפתח ומשחקים בו, והוא לא שומר כלום',
+                          'Stored data and details of people: the game is one page that opens and plays, and it stores nothing',
+                          'حفظ بيانات الأشخاص وتفاصيلهم — اللعبة صفحة واحدة تُفتح ويُلعب فيها، ولا تحفظ شيئًا'))
+    excluded += [L('פרסום לכתובת קבועה (בשלב זה: תצוגה מקדימה וקוד להורדה)',
+                   'Publishing to a permanent address (for now: preview and downloadable code)',
+                   'النشر على عنوان دائم (في هذه المرحلة: معاينة وكود للتنزيل)')]
+    excluded += [L('שמירת נתונים לאורך זמן — הנתונים בתצוגה המקדימה זמניים',
+                   'Long-term data storage — preview data is temporary',
+                   'حفظ البيانات على المدى الطويل — بيانات المعاينة مؤقتة')]
     assumptions = [x for g in sections.values() for x in g if x['source'] in ('delegated', 'default')]
     # Plain-language semantic review before approval. Do not expose internal
     # capability keys, model diagnostics or provider pricing to the customer.
     names = {
-        'target.agent': ('סוכן AI', 'AI agent'),
-        'ai.agent.tools': ('כלי פעולה של סוכן AI', 'AI agent tools'),
-        'ai.agent.memory': ('זיכרון סוכן AI', 'AI agent memory'),
-        'ai.agent.eval': ('בדיקות סוכן AI', 'AI agent evaluation'),
-        'integration.maps': ('מפות אינטראקטיביות', 'Interactive maps'),
-        'integration.email': ('שליחת דואר אלקטרוני', 'Email sending'),
-        'integration.webhook': ('התממשקות Webhook', 'Webhook integration'),
-        'integration.messaging': ('מערכת הודעות', 'Messaging service'),
-        'media.audio.tts': ('יצירת קול וקריינות', 'Speech and narration'),
-        'media.audio.stt': ('תמלול דיבור', 'Speech recognition'),
-        'media.audio.realtime_voice': ('שיחה קולית בזמן אמת', 'Real-time voice'),
-        'media.image.generate': ('יצירת תמונות', 'Image generation'),
-        'media.video.generate': ('יצירת וידאו', 'Video generation'),
-        'target.automation': ('אוטומציה', 'Automation'),
+        'target.agent': ('סוכן AI', 'AI agent', 'وكيل ذكاء اصطناعي'),
+        'ai.agent.tools': ('כלי פעולה של סוכן AI', 'AI agent tools', 'أدوات عمل للوكيل الذكي'),
+        'ai.agent.memory': ('זיכרון סוכן AI', 'AI agent memory', 'ذاكرة الوكيل الذكي'),
+        'ai.agent.eval': ('בדיקות סוכן AI', 'AI agent evaluation', 'اختبارات الوكيل الذكي'),
+        'integration.maps': ('מפות אינטראקטיביות', 'Interactive maps', 'خرائط تفاعلية'),
+        'integration.email': ('שליחת דואר אלקטרוני', 'Email sending', 'إرسال البريد الإلكتروني'),
+        'integration.webhook': ('התממשקות Webhook', 'Webhook integration', 'الربط عبر Webhook'),
+        'integration.messaging': ('מערכת הודעות', 'Messaging service', 'نظام رسائل'),
+        'media.audio.tts': ('יצירת קול וקריינות', 'Speech and narration', 'توليد الصوت والتعليق الصوتي'),
+        'media.audio.stt': ('תמלול דיבור', 'Speech recognition', 'تحويل الكلام إلى نص'),
+        'media.audio.realtime_voice': ('שיחה קולית בזמן אמת', 'Real-time voice', 'محادثة صوتية فورية'),
+        'media.image.generate': ('יצירת תמונות', 'Image generation', 'توليد الصور'),
+        'media.video.generate': ('יצירת וידאו', 'Video generation', 'توليد الفيديو'),
+        'target.automation': ('אוטומציה', 'Automation', 'أتمتة'),
     }
     semantic_review = [
-        {'label': names[d['key']][0 if he else 1],
+        {'label': names[d['key']][2 if ar else (0 if he else 1)],
          'included': d['decision'] == 'required',
          'uncertain': d['decision'] == 'uncertain',
          'evidence': str(d['evidence'])[:160],
@@ -1678,9 +1736,9 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         for d in brief.semantic_decisions if isinstance(d, dict) and d.get('key') in names
         and d.get('decision') in ('required','not_required','uncertain')
     ]
-    goal = shown.get('goal') or (NOTHING_LEFT['he' if he else 'en'] if v.get('goal') else brief.prompt[:200])
+    goal = shown.get('goal') or (NOTHING_LEFT[lang if lang in NOTHING_LEFT else 'en'] if v.get('goal') else brief.prompt[:200])
     return {'goal': goal, 'sections': sections,
-            'group_titles': {g: GROUP_TITLES[g][0 if he else 1] for g in GROUPS},
+            'group_titles': {g: (GROUP_TITLES_AR[g] if ar else GROUP_TITLES[g][0 if he else 1]) for g in GROUPS},
             'included': included, 'excluded': excluded, 'assumptions': assumptions,
             'semantic_review': semantic_review,
             'contradictions': contradictions(brief), 'complete': complete(brief)}

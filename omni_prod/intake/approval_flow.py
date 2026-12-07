@@ -168,9 +168,9 @@ def verified_plan(make_plan, brief, approved_fingerprint: str) -> tuple[dict | N
 # live here once; assets/app.js carries the same words (tests/test_plain_words_failure_and_approval.py compares them).
 # The verifier's own findings ({what}) and the plan's raw complexity ({cx}) stay in the stored record
 # (interpretation.verification, the plan's spec_gate) and are not said to the customer.
-CONFIRM_BUTTON = {'he': 'כן, זה נכון', 'en': 'Yes, that is right'}
-APPROVE_BUTTON = {'he': 'לאשר ולהתחיל לבנות', 'en': 'Approve and start building'}
-EDIT_BUTTON = {'he': 'עריכת הבקשה', 'en': 'Edit requirements'}
+CONFIRM_BUTTON = {'he': 'כן, זה נכון', 'en': 'Yes, that is right', 'ar': 'نعم، هذا صحيح'}
+APPROVE_BUTTON = {'he': 'לאשר ולהתחיל לבנות', 'en': 'Approve and start building', 'ar': 'الموافقة وبدء البناء'}
+EDIT_BUTTON = {'he': 'עריכת הבקשה', 'en': 'Edit requirements', 'ar': 'تعديل الطلب'}
 
 TEXT = {
     'he': {'stage1': 'שלב 1 מתוך 2', 'stage2': 'שלב 2 מתוך 2',

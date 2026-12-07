@@ -2241,7 +2241,7 @@ def _discovery_view(row, lang: str) -> dict:
                              'source': f['source']})
     return {
         'brief': row.to_dict(), 'prompt': brief.prompt, 'mode': brief.mode,
-        'group': group, 'group_title': d.GROUP_TITLES[group][0 if lang != 'en' else 1] if group else None,
+        'group': group, 'group_title': (d.GROUP_TITLES_AR[group] if lang == 'ar' else d.GROUP_TITLES[group][0 if lang != 'en' else 1]) if group else None,
         'questions': [{**q.to_dict(lang), 'suggested': brief.hints.get(q.field)} for q in questions],
         'answered': answered, 'complete': row.complete,
         'progress': {'answered': len(answered), 'remaining': len(d.pending(brief))},
@@ -2746,16 +2746,21 @@ def _conversation_message(m: dict) -> dict:
             'ai_status': _conversation_message_status(m)}
 
 
-def _conversation_view(project_id: str, lang: str, turn=None, founder: bool = False) -> dict:
+def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bool = False) -> dict:
     from .conversation.store import history_page
     store, repo = _conversation_store(), _brief_repo()
     row = repo.latest(project_id)
+    # owner 2026-12-06: the whole conversation (text, cards, chips, step titles) is in the language the customer WROTE; the
+    # screen follows `language`. An explicit `lang` still wins (an API caller); the screen sends none of its own picker
+    from .conversation import language as conversation_language
+    lang = conversation_language.of_conversation(store.messages_for(project_id, limit=500), '', lang)
     plan = store.plan_for(project_id, row.fingerprint) if row else None
     from .conversation.supervisor import _plan_view
     # the owner, 2026-11-26: the latest page of the history, with the cursor to the page before it (has_older,
     # before -> GET .../conversation/messages?before=<id>); the flow mark is not a message
     page = history_page(store, project_id, shape=_conversation_message)
     return {
+        'language': lang,
         'turn': turn.to_dict(lang, founder) if turn is not None else None,
         'messages': page['messages'],
         'history': {'has_older': page['has_older'], 'before': page['before']},
@@ -2822,7 +2827,7 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))   # a retried send: no second turn
+        return _conversation_view(project_id, lang, founder=_founder(account.id))   # a retried send: no second turn
     if req.brief_revision is not None:
         latest = _brief_repo().latest(project_id)
         if latest is None or latest.revision != req.brief_revision:
@@ -3040,7 +3045,7 @@ def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))   # a retried click: no second approval
+        return _conversation_view(project_id, lang, founder=_founder(account.id))   # a retried click: no second approval
     from .window_catalog import CATALOG as _WINDOWS
     unknown = sorted(set(req.windows or {}) - set(_WINDOWS))
     if unknown:   # a window id the catalogue does not know is refused out loud, never dropped
@@ -3110,7 +3115,7 @@ def v28_proposal_undo(project_id: str, req: V28ProposalUndo, request: Request) -
 @app.get('/api/v28/projects/{project_id}/conversation')
 def v28_conversation_get(project_id: str, request: Request) -> dict:
     account = _discovery_account(request, project_id)
-    return _conversation_view(project_id, _lang(request), founder=_founder(account.id))
+    return _conversation_view(project_id, request.query_params.get('lang') and _lang(request), founder=_founder(account.id))
 
 
 @app.get('/api/v28/projects/{project_id}/conversation/messages')
@@ -4430,7 +4435,7 @@ def v28_attachment_reading(project_id: str, attachment_id: str, req: V28ReadingR
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))     # a retried click: no second reading
+        return _conversation_view(project_id, lang, founder=_founder(account.id))     # a retried click: no second reading
     # the API host builds no model gateway (paid calls run on the worker): 'off' here, and 'gateway' fails loudly
     reader = MR.reader_from_env(gateway=None)
     turn = _supervisor(key, account.id).read_attachment(project_id=project_id, account_id=account.id,
@@ -4447,7 +4452,7 @@ def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Req
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))
+        return _conversation_view(project_id, lang, founder=_founder(account.id))
     sup = _supervisor(key, account.id)
     try:
         if approve:
@@ -4488,7 +4493,7 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
     store = _conversation_store()
     lang = _lang(request) if request.query_params.get('lang') else None
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))              # a retried upload: no second round
+        return _conversation_view(project_id, lang, founder=_founder(account.id))              # a retried upload: no second round
     try:
         details = PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)   # isolation: this project's
     except KeyError:
@@ -4515,7 +4520,7 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
                     lang=lang or 'he', repo=repo, reader=reader, store=store, request_key=req.request_key)
     except (AttachmentError, SF.ShotError) as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': SF.upload_words(exc.code, lang or 'he')}) from exc
-    return _conversation_view(project_id, lang or 'he', founder=_founder(account.id))
+    return _conversation_view(project_id, lang, founder=_founder(account.id))
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}/shots')

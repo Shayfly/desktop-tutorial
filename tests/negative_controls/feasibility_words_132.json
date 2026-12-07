@@ -432,8 +432,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    return _conversation_view(project_id, _lang(request), founder=_founder(account.id))",
-     "new": "    return _conversation_view(project_id, _lang(request), founder=True)  # NEGATIVE CONTROL"
+     "old": "    return _conversation_view(project_id, request.query_params.get('lang') and _lang(request), founder=_founder(account.id))",
+     "new": "    return _conversation_view(project_id, request.query_params.get('lang') and _lang(request), founder=True)  # NEGATIVE CONTROL"
     }
    ],
    "targets": [

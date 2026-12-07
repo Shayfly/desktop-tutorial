@@ -38,7 +38,7 @@ const renderChat = () => { rendered++; };
 const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
 let PAGES = [];
 const api = async url => { calls.push(url); const p = PAGES.shift(); if (p instanceof Error) throw p; return p; };
-let olderBusy = false;
+let olderBusy = false; const convLangQuery = () => 'lang=he';
 '''
     warn = re.search(r'^const CHAT_COUNT_WARN_FROM = .*;$', APP_JS, re.M).group(0)      # the app's own number
     src = prelude + warn + '\n' + '\n'.join(_fn(n) for n in extract) + '\n(async () => {\n' + body + '\n})().catch(e => { console.error(e); process.exit(1); });'

@@ -33,7 +33,7 @@ class RestoringTheConversation(unittest.TestCase):
         harness = f"""
 const S = {{ lang: 'en' }}; const calls = []; const failures = {json.dumps(failures)};
 const explain = e => 'EXPLAINED:' + (e.status || e.message); const t = k => k;
-const convPath = () => '/conv'; const discPath = () => '/disc';
+const convPath = () => '/conv'; const discPath = () => '/disc'; const convLangQuery = () => '';
 async function api(path) {{
   calls.push(path);
   if (path.startsWith('/disc')) return {{ questions: [] }};
