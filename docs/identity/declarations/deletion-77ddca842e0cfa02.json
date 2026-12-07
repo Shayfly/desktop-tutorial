@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_route_invented_facts.py",
+ "deleted_sha256": "64ab88280cb841e8a6837738b8bd6831e59e3d09638deea88745b0b63951ac05",
+ "reason": "Warehouse 143 (inbox/013, which lives on the intake-stage-a branch): the old strip_invented test bound the all-or-nothing return shape; it is retargeted to per leaf",
+ "pr": "143-invented-facts-strip",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-06",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: one unstrippable required leaf no longer stops every other blocking invented fact from being stripped (bld_a51887eb, bld_e0009a7b). The SITE_CLAIMS gate is calibrating: warn-level findings are not stripped, only in block mode. The deleted lines are the old strip test, retargeted to the new return shape."
+}
