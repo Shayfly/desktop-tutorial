@@ -1203,9 +1203,9 @@ class ConversationSupervisor:
                            {'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision}):
                 if not any(a['type'] == action['type'] for a in turn.actions):
                     turn.actions.append(action)
+        self._join_picture_to_facts(turn, project_id, lang)
         self._offer_sketch(turn, project_id, account_id, ctx)
         self._label_carries_its_question(turn, lang)
-        self._join_picture_to_facts(turn, project_id, lang)
         turn.reply = self._not_repeated(project_id, turn, T)
         paid = turn.reservation_id is not None
         usage = (self._conversation_usage(project_id, account_id)
