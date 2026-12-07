@@ -1,0 +1,27 @@
+{
+ "pr": "phone-is-one-line-122",
+ "sha256": [
+  "tests/test_phone_is_one_line.py",
+  "omni_prod/fact_canon.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "122: a phone may span a line break, so a number on the next line is part of it",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "() \\t\\u00a0\\u2009\\u202f\\-.",
+     "new": "()\\s\\-."
+    }
+   ],
+   "targets": [
+    "tests/test_phone_is_one_line.py"
+   ],
+   "expect_failed": [
+    "test_a_number_on_the_next_line_is_not_part_of_the_phone",
+    "test_the_stated_phone_is_read_so_it_is_not_asked_again"
+   ]
+  }
+ ]
+}
