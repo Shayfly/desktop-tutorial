@@ -322,8 +322,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not res.conflicts and not agent.doubts(message)",
-     "new": "and not agent.doubts(message)"
+     "old": "and not res.conflicts and not agent.doubts(message)\n",
+     "new": "and not agent.doubts(message)\n"
     }
    ],
    "targets": [
@@ -339,8 +339,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not res.conflicts and not agent.doubts(message)",
-     "new": "and not res.conflicts"
+     "old": "and not res.conflicts and not agent.doubts(message)\n",
+     "new": "and not res.conflicts\n"
     }
    ],
    "targets": [

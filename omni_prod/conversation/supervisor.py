@@ -1776,9 +1776,11 @@ class ConversationSupervisor:
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
-        # not on a turn the sensitive path already asks about (res.conflicts), nor when the customer says they are not sure
+        # not on a turn the sensitive path already asks about (res.conflicts), nor when the customer says they are not sure; a
+        # reply to a question about a sensitive field obeys may_propose, the rule of every other reading of free text
         if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)
                 and not res.conflicts and not agent.doubts(message)
+                and not (row is not None and set(agent.VOLUNTEERED) & set(self._awaiting(project_id)) and not agent.may_propose(message))
                 and self._turn_limit(project_id, interp, answers) is None):      # at a limit the reply says the limit, never a question
             # warehouse 122 (owner 2026-12-06): what the customer's own words already state is not asked. The whole text is
             # read on every message, the first one included; a sensitive reading is only PROPOSED, and every proposal is
