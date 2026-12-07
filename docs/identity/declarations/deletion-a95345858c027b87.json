@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m5_plan_build_class.py",
+ "deleted_sha256": "747231c4167c72ec4cedc0011ad5fcbac9d1daca7d8cc25cf913db9fd377f079",
+ "reason": "Architect stage on Opus and the owner's tier-free architect (2026-12-07): assertions that said architecture stays on the class lane now say Sonnet is the architect fallback in every class but zero, and the Opus lead leads the architecture; no check is loosened (tests/test_architect_strong_model.py, tests/test_hard_build_strong_codegen.py).",
+ "pr": "701",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction in chat, 2026-12-07 (answer 'חתימה'): tests retargeted to the architecture task, not weakened"
+}
