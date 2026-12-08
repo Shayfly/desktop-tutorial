@@ -597,7 +597,7 @@ class TheLongAnswerStreams(unittest.TestCase):
         wire = _StreamWire(_stream(['<html><body><h1>Half a page'], stop='refusal', out_tokens=400))
         gw = self.routed(wire)
         with self.assertRaisesRegex(ModelGatewayError, 'stop_reason=refusal'):
-            gw.complete(system='s', user='u', max_tokens=32000)
+            gw.complete(system='s', user='u', max_tokens=32000, task='architecture')
         self.assertEqual(len(wire.bodies), 1)
         (record,) = gw.recorder.records
         self.assertEqual(record.outcome, 'error')
@@ -615,7 +615,7 @@ class TheLongAnswerStreams(unittest.TestCase):
         for answer in (_stream(['x' * 3000], extra=(overloaded,)), _stream(['x' * 3000], stop_event=False)):
             gw = self.routed(_StreamWire(answer))
             with self.assertRaisesRegex(ModelGatewayError, 'overloaded_error|before message_stop'):
-                gw.complete(system='s', user='u', max_tokens=32000)
+                gw.complete(system='s', user='u', max_tokens=32000, task='architecture')
             (record,) = gw.recorder.records
             self.assertIsNone(record.metered_cost_usd)
             self.assertGreater(record.authorized_cost_usd, 0)
