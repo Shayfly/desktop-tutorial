@@ -1,3 +1,9 @@
+# 2026-12-08 — Approved integration of #699 and #701
+
+- Owner's approval to merge when ready is recorded verbatim in inbox/015. #699 exact head 4a79e227 merged as cdcc9068efe35c6f039744c59aa719a781415dad. #701 exact head 0edb460e merged as f3816c7b2555d86a5bac7912ade775842580b3c9. All applicable checks were successful on those heads, and recorded reviews were inspected. Claude Code authored those features; Codex performed these merges. Production activation and a real build remain unverified.
+- #700 is held for the failed Vercel preview. Retried preview dpl_CtCTp6LY3kWSYWFtE3ryaaSrpUKA pins the same 0c26ce73 code. No production promotion requested.
+- Pending acknowledgment branch merged current main without conflicts. Full local Python comparison showed zero candidate-only failures against its exact #699 base: 19 candidate failures, 24 base failures (missing rsync, temporary disk exhaustion, xdist result serialization and acceptance deadline). Browser 450 passed / 22 failed / 9 skipped initially. The initial browser shell omitted the Node and Python tool paths for generated subprocesses. Corrected tool paths reproduced the real-chain readiness test as passing. The failed browser cases are being rechecked serially on candidate and base with the corrected environment. Existing plan approval browser test passed. These are local results and do not establish live activation.
+
 # 2026-12-08 — Owner authorizes execution of the pending conversation fix
 
 - The owner's latest chat order to execute all tasks followed the request for a narrow protected-path exception. The exact quote and Codex's stated interpretation are in inbox/014. Merge still requires the owner's exact-SHA approval and green CI. Neon remains read-only, and money/provider/deletion decisions remain with the owner.
