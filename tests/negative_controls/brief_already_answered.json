@@ -1,0 +1,947 @@
+{
+ "pr": "brief-already-answered-122",
+ "sha256": [
+  "tests/test_brief_already_answered.py",
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/intake/conversation_agent.py",
+  "omni_prod/intake/gaps.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "122: the volunteered read is skipped when nothing is awaited (today's condition): the pasted brief is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)",
+     "new": "if (False and agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question",
+    "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
+    "test_a_contradicting_brief_is_asked_not_proposed",
+    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
+    "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
+    "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
+    "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
+    "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
+    "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
+    "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end",
+    "test_the_same_message_without_the_doubt_does_propose_both"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "122: the detector's cue matcher has no negation check (\"אין צורך בהתחברות\" hits the cue \"התחברות\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/gaps.py",
+     "old": "if not under_negator(text, m.start(), m.end()):",
+     "new": "if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_in_an_earlier_message_proposes_nothing_later",
+    "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked",
+    "test_the_detector_cue_stands_under_the_same_rule"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "122: volunteered accepts a cue under a negator (\"بدون نموذج\" read as the cue \"نموذج\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "            if under_negator(text, m.start(), m.end()) or _asks(text, m.end()):\n                continue\n            clause =",
+     "new": "            if _asks(text, m.end()):\n                continue\n            clause ="
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_cue_under_a_negator_is_not_that_cue_in_arabic_and_hebrew",
+    "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
+    "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
+    "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
+    "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
+    "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
+    "test_the_english_customers_details_phrase_says_no_personal_data",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end",
+    "test_the_same_message_without_the_doubt_does_propose_both",
+    "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "122: volunteered returns the first value when two clauses disagree",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        if len(values) == 1:\n            value, quote = next(iter(values.items()))",
+     "new": "        if values:\n            value, quote = next(iter(values.items()))"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_two_clauses_that_disagree_read_nothing"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "122: volunteered reads a bare yes as an answer",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "_CUES = {'content_only': {'yes': _CO_YES, 'no': _CO_NO}}",
+     "new": "_CUES = {'content_only': {'yes': _YES + '|' + _CO_YES, 'no': _CO_NO}}"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_states_nothing"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "122: a sensitive volunteered value is stored directly, as the customer's answer, with no confirmation",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "_PROPOSAL.set(list(_PROPOSAL.get() or ()) + more)",
+     "new": "answers = dict(more)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question",
+    "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
+    "test_a_contradicting_brief_is_asked_not_proposed",
+    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
+    "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
+    "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
+    "test_both_facts_answered_in_one_numbered_reply_reach_the_gate",
+    "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
+    "test_hebrew_complete_brief_asks_nothing_it_states_and_is_confirmed_once",
+    "test_hebrew_complete_brief_reaches_the_gate_one_customer_turn_after_the_brief",
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked",
+    "test_the_rehearsal_phrase_of_2026_11_17_answers_content_only_end_to_end",
+    "test_the_same_message_without_the_doubt_does_propose_both"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "122: the English phrases that decide content_only are removed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'|content[- ]only|(?:only|just)\\s+(?:shows?|displays?|presents?)\\s+(?:information|info|content)'",
+     "new": "r'|content-only-removed'"
+    },
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'|(?:no|without)\\s+(?:(?:online|any)\\s+)?(?:forms?|orders?|bookings?|registration|sign-?ups?)'",
+     "new": "r'|no-forms-removed'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
+    "test_the_function_says_what_is_mixed_and_what_is_not",
+    "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "122: the Arabic phrase that decides personal_data is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'|(?:لا|لن)\\s+(?:يحفظ|",
+     "new": "r'|(?:لا|لن)\\s+(?:يحفظX|"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_arabic_complete_brief_proposes_content_only_as_yes_never_no",
+    "test_the_three_briefs_state_their_sensitive_fields_and_the_quote_is_the_customers_own_words"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "122: a model reply that asks about something else marks the required field asked (today's behaviour)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if asked and agent.reply_asks(asked['field'], getattr(interp, 'reply', '') or ''):",
+     "new": "if asked:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_question_about_another_thing_leaves_the_field_unasked"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "122/144: the confirmation that replaces the detector's question leaves that required field marked asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if asked_field and asked_field not in {f for f, _ in proposal}:",
+     "new": "if False and asked_field and asked_field not in {f for f, _ in proposal}:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_without_a_phone_asks_exactly_the_phone_as_one_plain_question",
+    "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
+    "test_the_confirmation_does_not_mark_a_page_field_asked_that_it_never_asked"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "122: two or more missing facts are asked one per turn, not in one numbered message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if rest:\n                    keys = ([q.field] + rest)[:LIST_MAX]",
+     "new": "                if False and rest:  # NEGATIVE CONTROL\n                    keys = ([q.field] + rest)[:LIST_MAX]"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_without_two_facts_asks_one_numbered_message_with_exactly_those_two",
+    "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
+    "test_the_customers_own_clean_yes_is_still_direct"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "122: a fact listed in a numbered message and not given is asked again alone",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "allowed = [n for n in allowed if n not in listed_before]",
+     "new": "allowed = list(allowed)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_fact_listed_and_not_given_is_left_off_the_page_not_asked_alone",
+    "test_the_customers_own_clean_yes_is_still_direct"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "122: several proposals are said back as the first one only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if len(pairs) == 1:\n        return confirm_question(pairs[0][0], pairs[0][1], lang)",
+     "new": "    if pairs:\n        return confirm_question(pairs[0][0], pairs[0][1], lang)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_several_are_one_message_with_one_opening_and_one_tail_and_no_negator"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "122: a field that was said back and refused is proposed again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                out.update(f for f, _ in self._confirm_pairs(c))",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_no_to_the_confirmation_is_not_proposed_again"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "122: a later reading overwrites an answer (the open-question filter is dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "open_q = [q for q in d.pending(brief) if q.id in agent.VOLUNTEERED]",
+     "new": "open_q = [d.BY_ID[i] for i in agent.VOLUNTEERED]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_english_complete_brief_proposes_content_only_and_the_yes_sets_it",
+    "test_the_customers_answer_wins_over_a_later_reading"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "122: at a conversation limit the volunteered confirmation replaces the limit message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "\n                and self._turn_limit(project_id, interp, answers) is None):      # at a limit the reply says the limit, never a question",
+     "new": "):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_at_a_limit_the_reply_says_the_limit_never_a_confirmation"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "122: volunteered confirmation replaces the numbered list on a turn the sensitive path already asks about",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                and not res.conflicts\n                and not (row is not None",
+     "new": "                and not (row is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_turn_the_sensitive_path_already_asks_about_keeps_its_numbered_list"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "122 review B1: the awaited-answer reader (typed_choice) matches a deciding phrase under a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "            if not under_negator(t, m.start(), m.end()):\n                out.add(value)",
+     "new": "            out.add(value)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_cue_under_a_negator_is_not_that_cue_in_arabic_and_hebrew",
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_the_english_customers_details_phrase_says_no_personal_data",
+    "test_there_is_no_form_in_arabic_means_content_only"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "122 review B1: a question ending in a question mark is read as a statement by typed_choice",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "            if _asks(t, m.end()):\n                q = _CLAUSE_BREAK.search(t, m.end())",
+     "new": "            if False:\n                q = _CLAUSE_BREAK.search(t, m.end())"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_question_answered_with_a_no_turns_the_phrase_round",
+    "test_a_question_is_no_statement"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "122 review S5: a phrase with its own negation after another negator is read as a plain statement",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if re.search(_NEGATORS, text[start:end], re.I):\n        return bool(re.search(_NEGATORS + r'\\s*$', clause, re.I)",
+     "new": "    if re.search(_NEGATORS, text[start:end], re.I):\n        return bool(False and re.search(_NEGATORS + r'\\s*$', clause, re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_double_negation_is_neither_a_yes_nor_a_no",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "122 review S1: 'maybe' / 'אולי' is not a doubt",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|(?<![\\w\\u0590-\\u05ff])אולי|כנראה|\\b(?:maybe|perhaps|probably)\\b",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_maybe_is_a_doubt",
+    "test_the_doubt_words_are_the_same_in_every_language"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "122 review S5: content only and stored visitor details are both proposed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if found.get('content_only') == 'yes' and found.get('personal_data') == 'yes':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_content_only_and_stored_visitor_details_contradict_so_neither_is_proposed"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "122 review B1: the English 'do not keep the customers' details' is not read as no personal data",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "(?:any\\s+|the\\s+)?(?:(?:customers?|visitors?|users?)'?s?'?\\s+)?(?:personal\\s+)?(?:details|data|information)\"",
+     "new": "(?:any\\s+)?(?:personal\\s+)?(?:details|data|information)\""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_english_customers_details_phrase_says_no_personal_data"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "122 review S5: the content-only confirmation does not say what visitors do",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "והמבקרים רק קוראים אותו, וכל מה שהם עושים בו נשאר אצלם",
+     "new": "והמבקרים קוראים אותו"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_content_only_confirmation_says_what_visitors_do"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "122 re-review: a leading no beside a phrase that says the opposite is recorded as the phrase",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    return bool(values) and bool(re.match(_BARE_LEADING_NO, t)) and 'no' not in values",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
+    "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
+    "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "122 re-review: a number that is not a line of the message ends the picture answer",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if lines:\n        marks = [mk for mk in marks if mk[2] <= lines]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_number_that_is_not_a_line_is_text"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "122 re-review: the answer reader matches a cue under a negator once a bare no is stripped",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "                if any(not under_negator(original, m.start(), m.end()) and not _asks(original, m.end())",
+     "new": "                if any(True"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_cue_under_a_negator_is_not_the_cue_when_a_bare_no_is_stripped"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "122 re-review: a phrase asked as a question and answered with a no is not turned round",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "                    out.add(_OPPOSITE.get(value, value))",
+     "new": "                    out.add(value)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_question_answered_with_a_no_turns_the_phrase_round",
+    "test_a_question_is_no_statement"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "122 re-review: a doubt about a page fact stops the sensitive proposals",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        if not any(re.search(ASKS_ABOUT[k], about, re.I) for k in ('phone', 'hours', 'address')):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_about_a_fact_does_not_stop_the_sensitive_proposals",
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "122 re-review: 'אין טופס' is not a phrase that decides content only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "(?:בלי|ללא|אין)\\s+(?:טופס|טפסים|הרשמה|הזמנות)",
+     "new": "(?:בלי|ללא)\\s+(?:טופס|טפסים|הרשמה|הזמנות)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no",
+    "test_a_yes_that_was_held_is_recorded_after_the_customers_clean_yes",
+    "test_there_is_no_form_means_content_only"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "122 third review: a numbered line that named nothing is read again from the whole message",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "if segs and (segs.get(i) or q.id in VOLUNTEERED):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
+    "test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "122 third review: the negator of the phrase itself counts as a bare leading no",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "bool(re.match(_BARE_LEADING_NO, t))",
+     "new": "bool(re.match(LEADING_NO, t, re.I))"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_clean_numbered_reply_still_answers_both",
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no",
+    "test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number",
+    "test_the_function_says_what_is_mixed_and_what_is_not",
+    "test_there_is_no_form_in_arabic_means_content_only"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "122 one rule: a doubt about the topic is not a mixed signal",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if doubts(t):\n        return True\n    clean, negated",
+     "new": "    clean, negated"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_an_earlier_message_proposes_nothing_later",
+    "test_a_doubt_in_the_message_proposes_nothing",
+    "test_every_reader_records_nothing_on_a_mixed_signal",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "122 third review: a doubt is judged per sentence, not per clause (a comma does not split)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'[\\n.!?\\u061f,;\\u060c\\u061b]+'",
+     "new": "r'[\\n.!?\\u061f]+'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_every_reader_records_nothing_on_a_mixed_signal"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "122 third review: a clause that is only the doubt is not about the fact before it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "        about = clause if not alone or not i else clauses[i - 1] + ' ' + clause",
+     "new": "        about = clause"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_in_another_clause_than_a_fact_stops_the_proposals",
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "122 third review: the Arabic \"there is no form\" does not decide content only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "r'|لا\\s+(?:يوجد|توجد)\\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'",
+     "new": "r'|(?!)'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_there_is_no_form_in_arabic_means_content_only"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "122 third review: a dash does not end a clause",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|\\u2014|(?<=\\s)[-\\u2013](?=\\s)', re.I)",
+     "new": "', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_no_that_belongs_to_the_phrase_is_not_a_bare_no"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "122 one rule: a negator that touches a deciding phrase is not a mixed signal",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if any(not any(a <= x and y <= b for a, b in clean) for x, y in negated):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "122 one rule: two values are not a mixed signal",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if len(values) > 1 or (not values and len(_stated_values(qid, t)) > 1):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_function_says_what_is_mixed_and_what_is_not"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "122 one rule: volunteered ignores a mixed signal",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if mixed_signal(qid, text):\n        return {}",
+     "new": "    if False:\n        return {}"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_a_doubt_after_a_phone_proposes_nothing_in_a_full_turn",
+    "test_a_doubt_in_an_earlier_message_proposes_nothing_later",
+    "test_a_doubt_in_the_message_proposes_nothing",
+    "test_a_negator_after_the_noun_proposes_nothing",
+    "test_every_reader_records_nothing_on_a_mixed_signal"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "122 one rule: a numbered message reads a sensitive line that has no number from the whole message",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "if segs and (segs.get(i) or q.id in VOLUNTEERED):",
+     "new": "if segs and (segs.get(i)):"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_numbered_message_does_not_read_a_sensitive_line_that_has_no_number"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "122 one rule: a phrase of the other sensitive field leaves its bare no to this field",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if question.id in VOLUNTEERED and any(_deciding_values(o, t) for o in VOLUNTEERED if o != question.id):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "122 one rule: typed_choice does not ask the mixed-signal rule",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if mixed_signal(question.id, t):\n        return None\n    deciding",
+     "new": "    deciding"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_no_before_a_clause_break_beside_a_phrase_that_says_yes_is_asked_again_also_on_a_list",
+    "test_a_leading_no_beside_a_phrase_that_says_the_opposite_is_asked_again",
+    "test_a_negator_after_the_noun_proposes_nothing",
+    "test_a_numbered_line_with_a_leading_no_is_not_read_from_the_whole_message",
+    "test_a_numbered_line_with_a_leading_no_is_not_recorded_as_a_yes",
+    "test_a_phrase_of_the_other_field_is_not_this_fields_bare_no",
+    "test_every_reader_records_nothing_on_a_mixed_signal"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "122 fourth review S2: the volunteered read takes only the current message, so a doubt in an earlier message is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        text = '\\n'.join(texts + [brief.prompt or ''])",
+     "new": "        text = '\\n'.join([message or ''])"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_in_an_earlier_message_proposes_nothing_later"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "122 fourth review BLOCKER: content_only = yes is recorded straight from free text (the hold is skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        got.pop('content_only')\n        return [('content_only', 'yes')]",
+     "new": "        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_held_yes_the_customer_denies_is_not_recorded",
+    "test_a_yes_that_was_held_is_recorded_after_the_customers_clean_yes",
+    "test_content_only_yes_is_said_back_and_never_recorded_from_free_text_on_the_awaited_path",
+    "test_the_numbered_reader_holds_the_yes_too"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "122 fourth review S1: a negator beside a cue noun is not mixed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if _noun_beside_negator(qid, t, clean):\n        return True",
+     "new": "    if False:\n        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_negator_after_the_noun_proposes_nothing"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "122 fourth review: an exception or a limit (except, beyond, מלבד, מעבר) is not mixed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if re.search(_EXCEPT, t, re.I) and",
+     "new": "    if False and"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_negator_after_the_noun_proposes_nothing"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "122 fourth review: a leading yes that names a form is taken as the customer's own clean yes",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    return not any(not any(a <= m.start() and m.end() <= b for a, b in spans) for m in re.finditer(_CO_NOUNS, t, re.I))",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_that_names_a_booking_form_is_not_a_clean_yes"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "122 fourth review N1: the Arabic and Hebrew doubt words (ربما, قد يكون, כנראה) are dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|כנראה|\\b(?:maybe|perhaps|probably)\\b",
+     "new": "|\\b(?:maybe|perhaps)\\b"
+    },
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "|ربما|قد\\s+يكون\"",
+     "new": "\""
+    }
+   ],
+   "targets": [
+    "tests/test_brief_already_answered.py"
+   ],
+   "expect_failed": [
+    "test_the_doubt_words_are_the_same_in_every_language"
+   ]
+  }
+ ]
+}

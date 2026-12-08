@@ -1,3 +1,17 @@
+# 2026-12-07 - P2a (warehouse 122): the fourth review of #699 (Claude Code; branch `claude/intake-p2a-already-answered`, PR #699)
+
+- Order: the coordinator's fourth review of #699 (BLOCKER, S1 to S4, N1). Task: warehouse 122.
+- Root cause (Claude's, said before the fix): the reader recorded `content_only` = yes straight from free text, so a phrase that carries its own negation ("אי אפשר בלי טופס", "no forms except a contact form", "היום אין הזמנות ורוצים להוסיף") became the opposite of what the customer meant; the third-review rule (`mixed_signal`) only saw a negator touching a deciding phrase.
+- Change: `content_only` = yes is held (`supervisor._hold_content_only_yes`) and recorded only after the customer's clean yes; a clean leading yes that states the value itself stays direct (`clean_leading_yes`); a negator beside a form/booking/order noun (before or after) and an exception word are mixed (S1); the earlier-doubt test runs the volunteered block (S2); NC18 of `intake_stage_a` is main's again with an added assertion (S3, the earlier narrowing rested on a wrong claim); the doubt words are equal in he, ar, en (N1). #697's two new commits merged in.
+- Evidence: see the PR; controls NC46 to NC51 added, NC1 to NC45 re-run (all 49 PASS), `intake_stage_a` NC18 expects both tests and both fail.
+
+# 2026-12-07 - P2a (warehouse 122): one rule for a sensitive field, main merged in (Claude Code; branch `claude/intake-p2a-already-answered`, PR #699)
+
+- Order: the coordinator's decision after the third review of #699. Task: warehouse 122.
+- Root cause: five separate checks (a bare no, a doubt, two values, a negator on the phrase, a leftover "בלי" of another field's phrase) were spread over `typed_choice`, `read_answers`, `volunteered` and two gates in the supervisor, and each review found a path that skipped one.
+- Change: `conversation_agent.mixed_signal` is the one rule for `content_only` and `personal_data`: a doubt, two values, a negator touching a deciding phrase or a bare "לא" of its own beside a phrase that says yes records nothing and the field is asked again. `typed_choice` (so `read_answers`) and `volunteered` call it; the two doubt gates of the supervisor are gone (the reader refuses). A numbered message does not read a sensitive line that has no number of its own, and a phrase of the other sensitive field is not this field's bare no (the leftover "בלי" of "2 לא, בלי טופס" no longer answers `personal_data`). The phrase lists are unchanged.
+- Main f02e8d34 merged in; the duplicate nineteenth shard is gone (main has it from #698).
+
 # 2026-12-07 - negative-controls matrix: nineteen shards (Claude Code; branch `claude/nc-shard-19`)
 
 - Order: the coordinator's brief; task: none (CI shard headroom for negative controls).

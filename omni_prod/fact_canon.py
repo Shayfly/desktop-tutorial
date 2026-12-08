@@ -19,8 +19,10 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-# Candidate spans: anything that looks like a phone, in any digit script; parse_phone decides what it is.
-_PHONE = re.compile(r'(?<![\d\u0660-\u0669\u06F0-\u06F9])(?:\+|00)?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9()\s\-.\u2010-\u2015]{5,16}[\d\u0660-\u0669\u06F0-\u06F9](?![\d\u0660-\u0669\u06F0-\u06F9])')
+# Candidate spans: anything that looks like a phone, in any digit script; parse_phone decides what it is. A phone is written on
+# one line: a line break is not a space inside it (warehouse 122: "טלפון 03-5550000" then a line "1 רק ..." read as one 12-digit span
+# that parse_phone refused, so a stated phone was asked again).
+_PHONE = re.compile(r'(?<![\d\u0660-\u0669\u06F0-\u06F9])(?:\+|00)?[\d\u0660-\u0669\u06F0-\u06F9](?:[\d\u0660-\u0669\u06F0-\u06F9()\-.\u2010-\u2015]|[^\S\r\n\x0b\x0c\x85\u2028\u2029]){5,16}[\d\u0660-\u0669\u06F0-\u06F9](?![\d\u0660-\u0669\u06F0-\u06F9])')
 _EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', re.I)
 # City: one word after a comma, or a known two-word city ("תל אביב"); never the next unrelated word ("חיפה טלפון").
 _CITY2 = r"(?:תל|באר|ראש|כפר|בית|קריית|קרית|נווה|רמת|גבעת|מעלה|אור|בני|נס|מגדל|נצרת|יבנה|זכרון)\s[\u0590-\u05FF]{2,}"

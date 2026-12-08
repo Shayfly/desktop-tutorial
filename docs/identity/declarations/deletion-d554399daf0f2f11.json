@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/friend_questions.json",
+ "deleted_sha256": "f31a85e5166e8e4eff7d326930e459118775dd07473a087fee70e16ab9ef66e4",
+ "reason": "friend_questions NC21: the mutation text is unchanged. Its two old targets (test_picture_questions_answered) no longer reach the generic list path, because the pictures question now joins the numbered facts message (owner decision Q4, warehouse 122); expect_failed moves to the new test_picture_line_in_the_list, which keeps the same guard on the list path, and the two old tests stay in place unchanged",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It keeps friend_questions NC21 effective: the control's mutation is unchanged and still fails the new test tests/test_picture_line_in_the_list.py (scripts/run_negative_controls.py friend_questions: NC21 PASS, failed=[test_the_list_line_is_the_first_ask_and_the_unread_answer_is_asked_once_more_then_defaulted]). The 4 deleted lines are: the second target line without its trailing comma (the same target, re-added with a comma because a third target follows it), the two names of the old expect_failed list, and the line the old last sha256 entry occupied without its comma; there is no end-of-file change"
+}

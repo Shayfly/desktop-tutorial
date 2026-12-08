@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/name_asked_once.json",
+ "deleted_sha256": "44491cb284528ff508af5dcbb6b2382c19a6a80a16395acab3cd027806892f8a",
+ "reason": "warehouse 122: name-asked-twice NC7 expects one more test",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. NC7's mutation is unchanged; with P2a the test test_two_names_are_asked_once_as_a_choice_and_the_answer_settles_it also fails under it (it now reaches the choice path), so it joins expect_failed: a stricter control. The deleted line is the previous last list item without its comma"
+}

@@ -416,6 +416,11 @@ class TheLanguageIsKeptWithTheConversation(unittest.TestCase):
         later = self.say('no')                                                 # nothing sent: the stored choice, not a new detection
         self.assertEqual(later.language, 'he')
         self.assertTrue(HEBREW.search(later.reply), later.reply)
+        # warehouse 122, fourth review S3: the turn of the pick itself reaches Questioner.next with the agent on, and asks in Hebrew
+        # (the language of the first message was English: the next question must not come back in it)
+        said = [m for m in self.store.messages_for('p', limit=500) if m['role'] in ('customer', 'assistant')]
+        reply_to_pick = next(x['content'] for prev, x in zip(said, said[1:]) if prev['role'] == 'customer' and prev['content'] == 'yes' and x['role'] == 'assistant')
+        self.assertIsNone(re.search('[A-Za-z]{3,}', reply_to_pick), reply_to_pick)
 
     def test_the_view_route_reports_the_stored_choice(self):
         self.say(BRIEFS['en'])

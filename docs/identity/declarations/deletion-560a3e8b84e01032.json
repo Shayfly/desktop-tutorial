@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_friend_message_plain.py",
+ "deleted_sha256": "cf27f4b2aebe98bbaf329479e9401f001a4aead763108c6817f3238fee15c258",
+ "reason": "warehouse 122: the owner's answer about personal details also reads as content_only = yes, which is now said back in the same one question",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. The one changed assertion is safer, not weaker: content_only = yes, read from the same sentence, was recorded silently; it is now said back as the 'also' pair of the one plain question and recorded only after the customer's yes. The test still asserts the question is one plain sentence and that personal_data = no is the first pair"
+}

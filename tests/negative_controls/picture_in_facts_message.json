@@ -1,0 +1,87 @@
+{
+ "pr": "picture-in-facts-122",
+ "sha256": [
+  "tests/test_picture_in_facts_message.py",
+  "omni_prod/conversation/supervisor.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "122/Q4: the pictures question is not joined to the numbered facts message (asked alone, a turn later)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        self._join_picture_to_facts(turn, project_id, lang)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_a_skipped_line_does_not_lose_the_picture_line",
+    "test_the_answer_by_number_is_read_as_the_items",
+    "test_the_picture_line_is_in_the_one_numbered_message"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "122/Q4: the picture line is not recorded as asked, so its number is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        turn.asked_in_words = list(keys) + [picture[0].id]\n",
+     "new": "        turn.asked_in_words = list(keys)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_a_skipped_line_does_not_lose_the_picture_line",
+    "test_the_answer_by_number_is_read_as_the_items",
+    "test_the_picture_line_is_in_the_one_numbered_message"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "122/Q4: the pictures question is not recorded as the contract question asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        turn.interpretation = dict(turn.interpretation or {}, contract_asked=picture[0].id)\n        turn.asked_in_words = list(keys) + [picture[0].id]",
+     "new": "        turn.asked_in_words = list(keys) + [picture[0].id]"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py",
+    "tests/test_picture_questions_answered.py::OnTheRealPath::test_no_answer_is_asked_twice_then_the_stated_default",
+    "tests/test_picture_questions_answered.py::AnUnrelatedReplyIsNotTheAnswer::test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again"
+   ],
+   "expect_failed": [
+    "test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
+    "test_a_skipped_line_does_not_lose_the_picture_line",
+    "test_no_answer_is_asked_twice_then_the_stated_default",
+    "test_the_answer_by_number_is_read_as_the_items",
+    "test_the_picture_line_is_in_the_one_numbered_message"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "122 review S2: a skipped line of the reply loses the picture line",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            part = agent.numbered_part(message, order.index(qid) + 1, len(order))     # a skipped line: \"1 ..., 2 ..., 4 ...\"",
+     "new": "            part = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_in_facts_message.py"
+   ],
+   "expect_failed": [
+    "test_a_skipped_line_does_not_lose_the_picture_line"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "adaca3b30c6db69a2cc3b64b47e09ae5c3efdfcedb2ea572db04bbc670f1861a",
+ "reason": "warehouse 122 (P2a): previous version of the replaced lines; see the signature note",
+ "pr": "699",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It fixes warehouse 122 (the brief already answers what the conversation asked again) and the fourth review of #699 (content_only = yes is never recorded from free text; it is said back and recorded after the customer's clean yes): the 10 deleted lines are the previous single-proposal confirmation, the reply-marks-field-asked rule, the one-per-turn facts question and the picture-answer reader that needed a run starting at 1, replaced by the several-pairs confirmation and the held yes, proved by tests/test_brief_already_answered.py, tests/test_picture_in_facts_message.py, tests/test_picture_line_in_the_list.py and their negative controls (NC47 removes the hold)"
+}

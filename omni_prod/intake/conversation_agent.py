@@ -139,9 +139,13 @@ def enabled(account_id=None) -> bool:
 # per question id: option -> the words that name it. A message naming two different options names none.
 _YES = r'(?:^|\W)(?:כן|נכון|בטח|ודאי|כמובן|yes|yep|sure|correct|نعم|أجل|اجل|ايوه|أيوه|صحيح|أكيد|اكيد|طبعا|طبعًا|بالتأكيد)(?:\W|$)'
 _NO = r'(?:^|\W)(?:לא|אין|בלי|no|nope|not|لا|كلا|ليس|بدون|من دون)(?:\W|$)'
+# the words that name content_only without a bare yes or no (warehouse 122: a pasted brief is read by these, never by a bare "כן")
+_CO_YES = r'תוכן בלבד|רק מידע|רק להציג|לא שומר'
+_CO_NOUNS = r'טופס|הרשמה|הזמנות|نموذج|طلبات|حجوزات|\bforms?\b|\bbookings?\b|\borders?\b|\bsign-?ups?\b|\bregistration\b'     # what a visitor fills in or books: a negator beside one of these is its own negation
+_CO_NO = r'שומר|טופס|הרשמה|הזמנות|نموذج|يحفظ|طلبات|حجوزات'
 WORDS: dict[str, dict[str, str]] = {
     'personal_data': {'yes': _YES, 'no': _NO},
-    'content_only': {'yes': _YES + r'|תוכן בלבד|רק מידע|רק להציג|לא שומר', 'no': r'(?:^|\W)(?:לא|no|لا|كلا)(?:\W|$)|שומר|טופס|הרשמה|הזמנות|نموذج|يحفظ|طلبات|حجوزات'},
+    'content_only': {'yes': _YES + '|' + _CO_YES, 'no': r'(?:^|\W)(?:לא|no|لا|كلا)(?:\W|$)|' + _CO_NO},
     'login': {'none': r'בלי (?:התחברות|כניסה|סיסמה)|אין צורך ב(?:התחברות|כניסה)|לא צריך (?:התחברות|כניסה)|no (?:login|sign-?in)',
               'simple': r'כניסה (?:פשוטה|עם סיסמה)|התחברות פשוטה|משתמש אחד|simple (?:login|sign-?in)',
               'roles': r'הרשאות|מנהל ועובד|תפקידים|roles'},
@@ -165,13 +169,32 @@ WORDS: dict[str, dict[str, str]] = {
 # (conversation rehearsal 2026-11-17: "כן, רק להציג מידע ומחירים, לא שומרים כלום" named yes AND no, so nothing was
 # set and the doors conversation dead-ended).
 DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
-    'content_only': (('yes', r'תוכן בלבד|רק (?:להציג|מידע)|(?:לא|בלי) (?:ל)?(?:שמור|שומר|שומרים|נשמר|נשמרים) כלום|לא שומר(?:ים)? (?:נתונים|פרטים)'),
-                     ('no', r'(?:יש|צריך|עם) (?:טופס|הרשמה|הזמנות)|שומר(?:ים)? (?:פרטים|נתונים|הזמנות)')),
+    'content_only': (('yes', r'תוכן בלבד|רק (?:להציג|מידע)|(?:לא|בלי) (?:ל)?(?:שמור|שומר|שומרים|נשמר|נשמרים) כלום|לא שומר(?:ים)? (?:נתונים|פרטים)'
+                             # warehouse 122: a brief that says what the site does NOT have, in the three languages
+                             r'|(?:בלי|ללא|אין)\s+(?:טופס|טפסים|הרשמה|הזמנות)'
+                             r'|content[- ]only|(?:only|just)\s+(?:shows?|displays?|presents?)\s+(?:information|info|content)'
+                             r'|(?:no|without)\s+(?:(?:online|any)\s+)?(?:forms?|orders?|bookings?|registration|sign-?ups?)'
+                             r'|للعرض فقط|يعرض\s+(?:المعلومات|معلومات)\s+فقط|موقع\s+(?:محتوى|عرض)'
+                             r'|(?:بدون|بلا)\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'
+                             r'|لا\s+(?:يوجد|توجد)\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)'),
+                     ('no', r'(?:יש|צריך|עם) (?:טופס|הרשמה|הזמנות)|שומר(?:ים)? (?:פרטים|נתונים|הזמנות)'
+                            r'|(?:with|has|have|needs?|includes?|including|add|want)\s+(?:an?\s+|the\s+)?'
+                            r'(?:(?:online|order|booking|contact|registration|sign-?up)\s+)*(?:forms?|registrations?|orders?|bookings?|reservations?)'
+                            r'|(?:stores?|saves?|keeps?)\s+(?:the\s+)?(?:orders|bookings|reservations|submissions)'
+                            r'|(?:يوجد|فيه|مع|به|يحتوي على|يتضمن)\s+(?:نموذج|نماذج|طلبات|حجوزات|تسجيل)|يحفظ\s+(?:الطلبات|الحجوزات|الطلب)')),
     # Production 2026-11-19 (the owner's law-firm site): "כן, 03-5551234 נכון. לא לשמור פרטים" and "כן, אתר תוכן
     # בלבד ... בלי לשמור כלום" were not read -- "כן" confirmed the phone, "לא/בלי לשמור" answered this question --
     # and the agent asked the same question a third time. A negated "store" decides on its own.
     'personal_data': (('no', r'רק (?:הטלפון|הכתובת|פרטי העסק)|(?:לא|בלי|אל)\s+(?:ל|ת|י)?(?:שמור|שומר|שומרים|נשמר|נשמרים|שמרו|ישמרו|תשמרו)'
-                             r'|שלא (?:נשמר|נשמרים|ישמרו|יישמרו|נשמור)'),),
+                             r'|שלא (?:נשמר|נשמרים|ישמרו|יישמרו|נשמור)'
+                             # warehouse 122: the same fact, said in English and in Arabic
+                             r'|(?:stores?|saves?|keeps?|collects?)\s+no\s+(?:personal\s+)?(?:details|data|information)'
+                             r"|(?:does\s*n[o']?t|do\s*n[o']?t|will\s+not|won'?t|never)\s+(?:store|save|keep|collect)\s+(?:any\s+|the\s+)?(?:(?:customers?|visitors?|users?)'?s?'?\s+)?(?:personal\s+)?(?:details|data|information)"
+                             r'|(?:لا|لن)\s+(?:يحفظ|تحفظ|يخزن|تخزن|يجمع|تجمع|نحفظ|نخزن|يسجل)\s+(?:أي|اي|أية|اية)?\s*(?:بيانات|معلومات)'
+                             r'|(?:بدون|بلا)\s+(?:حفظ\s+)?(?:بيانات|معلومات)'),
+                    ('yes', r'(?:שומר|שומרים|נשמרים|אוספים|אוסף)\s+(?:את\s+)?(?:פרטי|פרטים\s+של)\s+(?:הלקוחות|לקוחות|מבקרים|המבקרים)'
+                            r"|(?:stores?|saves?|keeps?|collects?)\s+(?:the\s+)?(?:(?:customers?|visitors?|users?)'?s?\s+)?(?:personal\s+)?(?:details|data|information)"
+                            r'|(?:يحفظ|تحفظ|يخزن|تخزن|يجمع|تجمع)\s+(?:بيانات|معلومات|أسماء)')),
 }
 
 
@@ -181,6 +204,10 @@ DECIDING: dict[str, tuple[tuple[str, str], ...]] = {
 # are not a no.
 LEADING_NO = r'^\s*(?:לא(?!\s+(?:יודע|יודעת|בטוח|בטוחה|הבנתי|ברור|משנה))|no(?!\s+idea)|nope|لا(?!\s+(?:أعرف|اعرف|أدري|ادري|فهمت))|كلا)(?:\W|$)'
 YES_NO_QUESTIONS = {'login': 'none'}
+# A leading no that is a word of its own: the message starts with it and a clause break (comma, full stop, colon, dash) follows
+# it at once ("לא, בלי טופס", "no, no booking form"). "לא שומרים כלום" and "no forms" begin with the negator of the phrase
+# itself, and "לא בעיה" / "no problem" are idioms: none of them is a bare no.
+_BARE_LEADING_NO = re.compile(r'^\s*(?:לא|no|nope|لا|كلا)\s*[,.;:!\u060c\u061b\u2013\u2014-]', re.I)
 
 
 # What a sentence is ABOUT. A bare "לא" in "לא צריך התחברות" answers the sign-in question, not the one about personal
@@ -272,7 +299,7 @@ _YES_WORDS = frozenset('כן נכון בדיוק בטח ודאי כמובן בה
 _NO_WORDS = frozenset('לא no nope nah لا كلا'.split())
 _POLITE = frozenset('תודה בבקשה רב thanks thank you please'.split())
 _NEGATORS = (r"(?<![\w֐-׿])(?:ו?לא|ו?בלי|ו?ללא|ו?אל|אינו|אינה|אינם|אינן|אינני|איני|איננו|איננה|אין|ואין|שלא|מה פתאום"
-             r"|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without|لا|ولا|بدون|من دون|بلا|ليس|ليست|لن|كلا)(?![\w֐-׿])")
+             r"|אף|ما\s+في|مش|not|no|nor|none|don'?t|doesn'?t|didn'?t|won'?t|never|without|لا|ولا|بدون|من دون|بلا|ليس|ليست|لن|كلا)(?![\w֐-׿])")
 # negations that ARE an answer, taken out before the scan ("no sign-in for the visitors", "do not keep personal details")
 # the owner, 2026-11-30 (a bakery): "לא צריך התחברות" is the answer to the SIGN-IN question; it stood in the way of the answer
 # "לא שומרים פרטים אישיים" in the same message, because any negator stopped every proposal
@@ -336,6 +363,12 @@ CONFIRM = {
                 'Just to check: the site will keep details of people (name, phone, email). Right? (yes / no)'),
         'no': ('רק לוודא: האתר אנונימי לגמרי. המבקרים משתמשים בו, וכל פרט שלהם (שם, טלפון, מייל) נשאר אצלם. נכון? (כן / לא)',
                'Just to check: the site is fully anonymous. Visitors use it and every detail of theirs (name, phone, email) stays with them. Right? (yes / no)')},
+    # warehouse 122: read from a pasted brief; said back as a statement of what the site IS, so "yes" means that statement
+    'content_only': {
+        'yes': ('רק לוודא: זה אתר תוכן: הוא מציג מידע, מחירים וקישורים, והמבקרים רק קוראים אותו, וכל מה שהם עושים בו נשאר אצלם. נכון? (כן / לא)',
+                'Just to check: this is a content site: it shows information, prices and links, and visitors only read it, and whatever they do there stays with them. Right? (yes / no)'),
+        'no': ('רק לוודא: האתר שומר מידע: יש בו טופס, הזמנות או רשימה שמתעדכנת. נכון? (כן / לא)',
+               'Just to check: the site keeps information: it has a form, orders or a list that changes. Right? (yes / no)')},
     'login': {
         'none': ('רק לוודא: כל אחד פותח את האתר ומשתמש בו ישר, הכניסה פתוחה לכולם. נכון? (כן / לא)',
                  'Just to check: anyone opens the site and uses it right away; entry is open to everyone. Right? (yes / no)'),
@@ -356,6 +389,134 @@ def confirm_question(field_: str, value: str, lang: str = 'he') -> str:
     return pair[0 if lang == 'he' else 1]
 
 
+_CONFIRM_OPEN = {'he': 'רק לוודא:', 'en': 'Just to check:', 'ar': 'فقط للتأكد:'}
+_CONFIRM_TAIL = {'he': 'נכון? (כן / לא)', 'en': 'Right? (yes / no)', 'ar': 'صحيح؟ (نعم / لا)'}
+
+
+def confirm_questions(pairs, lang: str = 'he') -> str:
+    """ONE short question that says every proposed sensitive value back (warehouse 122: a brief that states several is
+    confirmed with one "yes", not one question each). One pair is exactly `confirm_question`; several are their statements
+    in one message, each stated positively, under one opening and one "right? (yes / no)"."""
+    pairs = list(pairs)
+    if not pairs:
+        raise ValueError('nothing to confirm')
+    if len(pairs) == 1:
+        return confirm_question(pairs[0][0], pairs[0][1], lang)
+    key = lang if lang in _CONFIRM_OPEN else 'en'
+    statements = []
+    for field_, value in pairs:
+        text = confirm_question(field_, value, lang).strip()
+        if not (text.startswith(_CONFIRM_OPEN[key]) and text.endswith(_CONFIRM_TAIL[key])):
+            raise ValueError(f'the confirmation of {field_}={value!r} is not in the shape that can be combined')
+        body = text[len(_CONFIRM_OPEN[key]):-len(_CONFIRM_TAIL[key])].strip()
+        statements.append(body[:1].upper() + body[1:] if key == 'en' else body)
+    return f'{_CONFIRM_OPEN[key]} ' + ' '.join(statements) + f' {_CONFIRM_TAIL[key]}'
+
+
+_OPPOSITE = {'yes': 'no', 'no': 'yes'}
+
+
+def _deciding_values(qid: str, t: str) -> set[str]:
+    """The values the DECIDING phrases of `qid` state in `t`, negation- and question-safe: a phrase under a negator is not
+    stated; a phrase asked as a question ("יש טופס? לא") is answered by what follows its question mark: a no turns it round."""
+    out: set[str] = set()
+    for value, rx in DECIDING.get(qid, ()):
+        for m in re.finditer(rx, t, re.I):
+            if _KOSHER.match(t, m.start()):
+                continue
+            if _asks(t, m.end()):
+                q = _CLAUSE_BREAK.search(t, m.end())
+                tail = t[q.end():] if q else ''
+                if re.match(LEADING_NO, tail, re.I):
+                    out.add(_OPPOSITE.get(value, value))
+                elif re.match(_YES, tail, re.I):
+                    out.add(value)
+                continue
+            if not under_negator(t, m.start(), m.end()):
+                out.add(value)
+    return out
+
+
+# the customer's own "כן" at the head of an answer, before a clause break: the yes to the question that was asked
+_LEADING_YES = re.compile(r'^\s*(?:כן|yes|yeah|yep|نعم|أجل)\s*[,.;:!\u060c-]', re.I)
+
+
+def clean_leading_yes(qid: str, text: str) -> bool:
+    """The customer's "כן" at the head of an answer that itself STATES the value with a phrase of its own and names nothing else
+    a visitor fills in or books: "כן, אתר תוכן בלבד, לא שומרים כלום" is a yes; "yes, there is a booking form" is not (the fourth
+    review of #699: a yes recorded from words that say the opposite)."""
+    t = (text or '').strip().lower()
+    if qid not in VOLUNTEERED or not re.match(_LEADING_YES, t) or mixed_signal(qid, t) or 'yes' not in _deciding_values(qid, t):
+        return False
+    spans = [m.span() for value, rx in DECIDING.get(qid, ()) if value == 'yes' for m in re.finditer(rx, t, re.I)]
+    return not any(not any(a <= m.start() and m.end() <= b for a, b in spans) for m in re.finditer(_CO_NOUNS, t, re.I))
+
+
+_EXCEPT = (r"(?<![\w\u0590-\u05ff])(?:except|apart\s+from|other\s+than|beyond|חוץ|מלבד|למעט|מעבר|إلا|عدا|بخلاف|باستثناء)"
+           r"(?![\w\u0590-\u05ff])")
+
+
+def _noun_beside_negator(qid: str, t: str, clean: list) -> bool:
+    """A cue noun ("טופס", "הזמנות", "نموذج") with a negator ANYWHERE in its clause, before or after it, that is not part of a
+    clean deciding phrase: "טופס לא צריך", "הזמנות לא יהיו", "مش محتاجين نموذج" carry their own negation, and the noun alone
+    would record the opposite of what the customer means (the fourth review of #699)."""
+    bounds, at = [], 0
+    for m in _CLAUSE_BREAK.finditer(t):
+        bounds.append((at, m.start()))
+        at = m.end()
+    bounds.append((at, len(t)))
+    for rx in ((_CO_NOUNS,) if qid == 'content_only' else ()):
+        for m in re.finditer(rx, t, re.I):
+            if _KOSHER.match(t, m.start()) or any(a <= m.start() and m.end() <= b for a, b in clean):
+                continue
+            a0, b0 = next(((a, b) for a, b in bounds if a <= m.start() < b + 1), (0, len(t)))
+            masked = ''.join(' ' if any(x <= i < y for x, y in clean) else ch for i, ch in enumerate(t[a0:b0], a0))
+            if re.search(_NEGATORS, masked, re.I):
+                return True
+    return False
+
+
+def _stated_values(qid: str, t: str) -> set[str]:
+    """Every value the clean phrases AND the cue nouns of `qid` state in `t` (the set `volunteered` reads)."""
+    out: set[str] = set()
+    for value, rx in list(DECIDING.get(qid, ())) + list(_CUES.get(qid, {}).items()):
+        for m in re.finditer(rx, t, re.I):
+            if not _KOSHER.match(t, m.start()) and not under_negator(t, m.start(), m.end()) and not _asks(t, m.end()):
+                out.add(value)
+    return out
+
+
+def mixed_signal(qid: str, text: str) -> bool:
+    """THE rule of a sensitive or volunteered field (`VOLUNTEERED`), for every reader of it: a reply with a mixed signal
+    records nothing and the field is asked again. Mixed is: a doubt about the topic ("אולי", "לא בטוח"); two values (a phrase
+    for each); a negator that touches a deciding phrase ("לא בלי טופס", "לא צריך טופס"); a bare "לא" of its own, before a
+    clause break, beside a phrase that says yes ("לא, בלי טופס", "no, no booking form"). One clean value, or nothing, is not
+    mixed. Used by `typed_choice` (so by `read_answers`) and by `volunteered`; the phrase lists are not part of it."""
+    if qid not in VOLUNTEERED:
+        return False
+    t = (text or '').strip().lower()
+    if not t:
+        return False
+    if doubts(t):
+        return True
+    clean, negated = [], []
+    for _value, rx in DECIDING.get(qid, ()):
+        for m in re.finditer(rx, t, re.I):
+            if not _KOSHER.match(t, m.start()):
+                (negated if under_negator(t, m.start(), m.end()) else clean).append(m.span())
+    # a phrase inside another phrase that stands clean is part of it: "לא שומרים נתונים" holds "שומרים נתונים"
+    if any(not any(a <= x and y <= b for a, b in clean) for x, y in negated):
+        return True
+    if _noun_beside_negator(qid, t, clean):
+        return True
+    if re.search(_EXCEPT, t, re.I) and (_stated_values(qid, t) or _deciding_values(qid, t)):
+        return True                       # "no forms except a contact form", "כן, ושלא נשמור כלום מעבר לזה": a limit is not a clean value
+    values = _deciding_values(qid, t)
+    if len(values) > 1 or (not values and len(_stated_values(qid, t)) > 1):
+        return True            # two values, and no deciding phrase to settle it (cue words on both sides)
+    return bool(values) and bool(re.match(_BARE_LEADING_NO, t)) and 'no' not in values
+
+
 def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     """The option a typed message names for this question, or None (none named, or two different ones).
     `bare` False: a plain "כן" / "לא" is not an answer to this question (it belongs to the first question asked, or to
@@ -366,12 +527,23 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
         return None
     if question.id == 'access_scope':
         return access_scope_choice(t)
-    deciding = [value for value, rx in DECIDING.get(question.id, ()) if re.search(rx, t, re.I)]
-    if len(set(deciding)) == 1:
-        return deciding[0]
+    if mixed_signal(question.id, t):
+        return None
+    deciding = _deciding_values(question.id, t)
+    if len(deciding) == 1:
+        return next(iter(deciding))
+    if question.id in VOLUNTEERED and any(_deciding_values(o, t) for o in VOLUNTEERED if o != question.id):
+        return None     # a phrase of the OTHER sensitive field stands here: its "בלי" / "no" is not this field's bare answer
+    original = t
     if not bare:
-        t = _BARE.sub(' ', t)
-    hits = {value for value, rx in words.items() if re.search(rx, t, re.I)}
+        t = _BARE.sub(lambda m: ' ' * len(m.group(0)), t)       # same length: the matches below keep their place in `original`
+    if question.id in VOLUNTEERED:
+        # warehouse 122: a cue under a negator is not that cue ("זה לא אתר תוכן בלבד" is not "תוכן בלבד")
+        hits = {value for value, rx in words.items()
+                if any(not under_negator(original, m.start(), m.end()) and not _asks(original, m.end())
+                       for m in re.finditer(rx, t, re.I))}
+    else:
+        hits = {value for value, rx in words.items() if re.search(rx, t, re.I)}
     only_bare = hits <= {'yes', 'no'} and bool(hits) or (not hits and question.id in YES_NO_QUESTIONS)
     if only_bare and _about_another_topic(question.id, t if bare else (text or '').lower()):
         return None                                    # "לא צריך התחברות" is the sign-in answer, not this one's
@@ -380,6 +552,102 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     if bare and not hits and question.id in YES_NO_QUESTIONS and re.search(LEADING_NO, t, re.I):
         return YES_NO_QUESTIONS[question.id]
     return hits.pop() if len(hits) == 1 else None
+
+
+# ---- what a pasted brief already states (warehouse 122, owner 2026-12-06: what the brief already answers is not asked)
+# The three readers above answer an AWAITED question. A customer who pastes the whole brief answers questions nobody asked
+# yet; `volunteered` reads the customer's own words for them, clause by clause. A reading is clean only when
+#   * a phrase that decides, or a cue of the field, stands in the clause and no negator stands in front of it ("בלי טופס" is
+#     not the cue "טופס"; "بدون نموذج" is not the cue "نموذج"; "does not store personal data" is not "stores personal data");
+#   * every clause that names the field names the same value (two values = the customer said both: asked, not guessed);
+#   * it is not a bare yes or no (that answers only an awaited question).
+# What it reads for a sensitive field is only a PROPOSAL: the caller says it back once, in one positive message.
+VOLUNTEERED = ('personal_data', 'content_only')     # login is read from the message by the interpreter; access_scope is asked
+_CUES = {'content_only': {'yes': _CO_YES, 'no': _CO_NO}}
+_CLAUSE_BREAK = re.compile(r'[,.;:!?\n\u060c\u061f]|(?<![\w\u0590-\u05ff])(?:אבל|אך|אלא|but|however|لكن|ولكن)(?![\w\u0590-\u05ff])|\u2014|(?<=\s)[-\u2013](?=\s)', re.I)
+_KOSHER = re.compile(r'שומר(?:ת|ים|ות)\s+(?:כשרות|שבת|מצוות)')
+QUOTE_MAX = 160
+
+
+def _asks(text: str, end: int) -> bool:
+    """The clause that holds the phrase ends in a question mark: "שומרים פרטי לקוחות? לא" asks, it does not state."""
+    m = _CLAUSE_BREAK.search(text, end)
+    return bool(m and m.group(0) in ('?', '\u061f'))
+
+
+def under_negator(text: str, start: int, end: int) -> bool:
+    """A negator stands in front of text[start:end] in the same clause (a comma, a full stop, a colon, a line end or "אבל" /
+    "but" / "لكن" begins a new clause), and the words matched carry none of their own: "בלי טופס" is a cue with its own
+    negation (its meaning is the negation), "טופס" after "בלי" is the thing that is not there. A cue that carries its own
+    negation after ANOTHER negator is a double negation, neither a yes nor a no: "לא בלי טופס", "I'm not saying we store no
+    personal data" (a negator right before it, or "not saying / not that we ...")."""
+    before = text[:start]
+    last = None
+    for m in _CLAUSE_BREAK.finditer(before):
+        last = m
+    clause = before[last.end():] if last else before
+    if re.search(_NEGATORS, text[start:end], re.I):
+        return bool(re.search(_NEGATORS + r'\s*$', clause, re.I)
+                    or re.search(r"(?:\bnot|n't)\s+(?:saying|claiming|that)\b[^.]*$", clause, re.I))
+    return bool(re.search(_NEGATORS, clause, re.I))
+
+
+def _clause_values(qid: str, text: str) -> dict[str, str]:
+    """{value: the clause that states it} for one field, over the whole text; negated cues and bare words excluded."""
+    text = text or ''
+    if mixed_signal(qid, text):
+        return {}
+    found: dict[str, str] = {}
+    bounds, at = [], 0
+    for m in _CLAUSE_BREAK.finditer(text):
+        bounds.append((at, m.start()))
+        at = m.end()
+    bounds.append((at, len(text)))
+    patterns = [(value, rx) for value, rx in DECIDING.get(qid, ())] + [(value, rx) for value, rx in _CUES.get(qid, {}).items()]
+    for value, rx in patterns:
+        for m in re.finditer(rx, text, re.I):
+            if _KOSHER.match(text, m.start()):
+                continue                                    # "שומרת כשרות" keeps the dietary law, it does not keep records
+            if under_negator(text, m.start(), m.end()) or _asks(text, m.end()):
+                continue
+            clause = next((text[a:b] for a, b in bounds if a <= m.start() < b + 1), m.group(0))
+            found.setdefault(value, ' '.join(clause.split())[:QUOTE_MAX] or m.group(0))
+    return found
+
+
+_DOUBT = re.compile(r"לא\s+(?:בטוח|בטוחה|יודע|יודעת)|(?<![\w\u0590-\u05ff])אולי|כנראה|\b(?:maybe|perhaps|probably)\b|not\s+sure|don'?t\s+know|لست\s+متأكد|لا\s+(?:أعرف|اعرف|أدري)|ربما|قد\s+يكون", re.I)
+
+
+def doubts(text: str) -> bool:
+    """The customer says they are not sure: nothing is proposed from that message (the rule of may_propose, for a doubt that
+    stands in another clause than the cue). A doubt that is about a page fact ("שעות פתיחה: לא יודע") is not about the
+    sensitive topics and does not stop their proposals: it is the answer "left off the page" of that fact."""
+    clauses = [c for c in re.split(r'[\n.!?\u061f,;\u060c\u061b]+', text or '') if c.strip()]
+    for i, clause in enumerate(clauses):
+        m = _DOUBT.search(clause)
+        if not m:
+            continue
+        # "שעות פתיחה, לא יודע": a clause that is only the doubt is about what the clause before it names
+        alone = not re.sub(r'\W+', '', clause[:m.start()] + clause[m.end():])
+        about = clause if not alone or not i else clauses[i - 1] + ' ' + clause
+        if not any(re.search(ASKS_ABOUT[k], about, re.I) for k in ('phone', 'hours', 'address')):
+            return True
+    return False
+
+
+def volunteered(questions, text: str) -> dict[str, tuple[str, str]]:
+    """{question id: (value, the customer's clause)} for each open question the WHOLE text already answers cleanly. A field
+    whose clauses disagree, or that the words do not name, is absent: it stays a question. Never a bare "כן" / "לא"."""
+    out: dict[str, tuple[str, str]] = {}
+    for q in questions or ():
+        qid = getattr(q, 'id', '')
+        if qid not in VOLUNTEERED:
+            continue
+        values = _clause_values(qid, text)
+        if len(values) == 1:
+            value, quote = next(iter(values.items()))
+            out[qid] = (value, quote)
+    return out
 
 
 # ---- free answers to several questions at once (the owner, 2026-11-30)
@@ -391,6 +659,23 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
 # only before a non-Latin letter ("1-לא"; "1-on-1 coaching" and "1-stop shop" are phrases). It may follow a comma too
 # ("1.לא,2.כן") but not the comma of a decimal ("1,2 מטר"). Owner 2026-12-06: "1.לא 2.כן" was "not understood".
 _MARK = re.compile(r'(?:(?<=\s)|(?<=[,;])(?<!\d,)(?<!\d;)|^)(\d{1,2})(?:\s*(?:[).:](?:\s+(?=\S)|(?=[^\d\s]))|[\-–](?:\s+(?=\S)|(?=[^\W\d_A-Za-z])))|\s+(?=\S))')
+
+
+def numbered_part(text: str, number: int, lines: int = 0) -> str:
+    """The customer's part for line `number` of a numbered message when the reply skipped lines ("1 ..., 2 ..., 4 ...", or
+    "2 ...\n4 ..."): `numbered_segments` needs a run that starts at 1, this reads the marker of that number alone, up to the next
+    marker that follows it. A marker counts only when it names a line the message had (`lines`): "12 סוגי סלטים" is text, not
+    line 12. Needs at least two markers (one is a count, "6 השירותים"). '' when there is none."""
+    marks = [(m.start(), m.end(), int(m.group(1))) for m in _MARK.finditer(text or '')]
+    if lines:
+        marks = [mk for mk in marks if mk[2] <= lines]
+    if len(marks) < 2:
+        return ''
+    for i, (_start, end, n) in enumerate(marks):
+        if n == number:
+            nxt = next((st for st, _e, k in marks[i + 1:] if k > number), len(text))
+            return text[end:nxt].strip(' ,;\n')
+    return ''
 
 
 def numbered_segments(text: str, lines: int = 0) -> dict[int, str]:
@@ -446,9 +731,11 @@ def read_answers(questions, text: str, lines: int | None = None) -> dict[str, st
     # With two or more open lines a generic "כן", "לא, תודה", "בטח", "ודאי" names none of them: only numbering or words that
     # name an option of a line answer it (review of #615: guessing a sensitive line is worse than asking again). A lone
     # question takes the generic yes or no.
-    for q in questions:
+    for i, q in enumerate(questions, 1):
         if q.id in out or getattr(q, 'kind', 'choice') != 'choice':
             continue
+        if segs and (segs.get(i) or q.id in VOLUNTEERED):
+            continue                    # its own numbered part was read and named nothing: the rest of the message is other lines' words
         v = typed_choice(q, text, bare=(max(lines or 0, len(questions)) == 1))
         if v is not None:
             out[q.id] = v
@@ -502,6 +789,9 @@ CONFIRM_AR = {
     'personal_data': {
         'yes': 'فقط للتأكد: سيحفظ الموقع بيانات أشخاص (الاسم والهاتف والبريد). صحيح؟ (نعم / لا)',
         'no': _ANON_AR},
+    'content_only': {
+        'yes': 'فقط للتأكد: هذا موقع محتوى: يعرض معلومات وأسعارًا وروابط، والزوار يقرؤونه فقط، وكل ما يفعلونه فيه يبقى عندهم. صحيح؟ (نعم / لا)',
+        'no': 'فقط للتأكد: الموقع يحفظ معلومات: فيه نموذج أو طلبات أو قائمة تتغير. صحيح؟ (نعم / لا)'},
     'login': {
         'none': 'فقط للتأكد: يفتح أي شخص الموقع ويستخدمه مباشرة؛ الدخول مفتوح للجميع. صحيح؟ (نعم / لا)',
         'simple': 'فقط للتأكد: تسجيل دخول بسيط بكلمة مرور، والصلاحيات نفسها للجميع. صحيح؟ (نعم / لا)',
@@ -544,6 +834,51 @@ def asked_in_words(question, lang: str) -> str:
 
 def has_question(reply: str) -> bool:
     return '?' in (reply or '') or '؟' in (reply or '')      # the Arabic question mark too (an Arabic question was asked twice)
+
+
+# Warehouse 122 (rule 2: a required field is asked at most once). The model's reply may ask something else (the business
+# name, a colour); only a question that is ABOUT the field counts as having asked it. The stems are the words a question
+# about each field uses, in the three languages; a field with no entry here is never marked from a model's reply.
+ASKS_ABOUT = {
+    'phone': r'טלפון|התקשר|נייד|וואטסאפ|phone|call|number|whatsapp|هاتف|اتصال|رقم|واتساب',
+    'hours': r'שעות|פתוח|פתיחה|סגור|ימים|hours|open|closed|days|ساعات|مفتوح|دوام|أيام',
+    'address': r'כתובת|רחוב|ממוקם|address|street|located|location|where|عنوان|العنوان|شارع|أين',
+    'kashrut': r'כשר|השגחה|חלאל|kosher|halal|supervis|كوشر|حلال|إشراف',
+    'delivery': r'משלוח|שליח|הובל|deliver|shipping|توصيل|شحن',
+    'projects': r'פרויקט|עבודות|portfolio|project|مشروع|مشاريع|أعمال',
+    'date': r'תאריך|מתי|date|when|تاريخ|متى|موعد',
+    'venue': r'מקום|אולם|היכן|איפה|venue|where|location|مكان|أين|قاعة',
+    'registration': r'הרשמ|נרשמ|רישום|כרטיס|register|registration|sign-?up|ticket|تسجيل|التسجيل|يسجّل|يسجل|تذكرة',
+    'channels': r'ערוצ|רשתות|אינסטגרם|פייסבוק|instagram|facebook|social|channel|قنوات|إنستغرام|فيسبوك',
+    'page_type': r'סוג|עמוד|דף|type|kind|page|نوع|صفحة',
+}
+# the facts a customer states anywhere in a message (a reader finds them in any text): when two or more are missing they are
+# asked in ONE numbered message (the owner, 2026-11-30: never one question per turn); a field whose answer is the customer's reply
+# to ITS OWN question (kashrut, delivery) is asked alone, since a numbered reply could not be mapped to it.
+LISTED_FACTS = ('phone', 'hours', 'address')
+_FACTS_INTRO = {'he': 'כדי שהעמוד לא יהיה כללי, חסרים לי כמה פרטים:',
+                'ar': 'حتى لا تكون الصفحة عامة، أحتاج إلى بعض التفاصيل:',
+                'en': 'So the page is not generic, I still need a few details:'}
+
+
+def numbered_facts(keys, lang: str) -> str:
+    """The missing required facts as one numbered message, in the customer's language (page_requirements.TEXT)."""
+    from .. import page_requirements as PR
+    key = lang if lang in _FACTS_INTRO else 'en'
+    lines = []
+    for i, k in enumerate(keys, 1):
+        _label, question, why = PR.TEXT[k][key]
+        lines.append(f'{i}. {question} ({why})')
+    return '\n'.join([_FACTS_INTRO[key]] + lines + [PR.SKIP[key]])
+
+
+_QUESTION_SENTENCE = re.compile(r'[^.!?\u061f\n]*[?\u061f]')
+
+
+def reply_asks(field_: str, reply: str) -> bool:
+    """Does one of the reply's QUESTIONS ask about this required page field?"""
+    rx = ASKS_ABOUT.get(field_)
+    return bool(rx) and any(re.search(rx, q, re.I) for q in _QUESTION_SENTENCE.findall(reply or ''))
 
 
 # Rehearsal 44126201300 (2026-11-17, the live model): a customer who wrote only "אתר" reached the approval in three

@@ -2,7 +2,8 @@
  "pr": "friend-questions",
  "sha256": [
   "tests/test_friend_questions.py",
-  "tests/test_customer_words.py"
+  "tests/test_customer_words.py",
+  "tests/test_picture_line_in_the_list.py"
  ],
  "controls": [
   {
@@ -429,11 +430,11 @@
    ],
    "targets": [
     "tests/test_picture_questions_answered.py::OnTheRealPath::test_no_answer_is_asked_twice_then_the_stated_default",
-    "tests/test_picture_questions_answered.py::AnUnrelatedReplyIsNotTheAnswer::test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again"
+    "tests/test_picture_questions_answered.py::AnUnrelatedReplyIsNotTheAnswer::test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
+    "tests/test_picture_line_in_the_list.py"
    ],
    "expect_failed": [
-    "test_a_change_a_phone_or_an_address_is_never_recorded_and_the_question_is_asked_again",
-    "test_no_answer_is_asked_twice_then_the_stated_default"
+    "test_the_list_line_is_the_first_ask_and_the_unread_answer_is_asked_once_more_then_defaulted"
    ]
   },
   {

@@ -173,10 +173,13 @@ class Spec:
             return None
         if callable(pattern):                        # warehouse 122: a reader of the customer's words (a fact, a clause)
             return pattern('\n'.join(self.ledger.messages)) or None
+        from .conversation_agent import under_negator
         for text in self.ledger.messages:
-            m = re.search(pattern, text, re.I)
-            if m:
-                return m.group(0)
+            for m in re.finditer(pattern, text, re.I):
+                # warehouse 122: a cue under a negator is not that cue ("אין צורך בהתחברות" is not a sign-in, "بدون نموذج" is
+                # not a form); a cue that carries its own negation ("בלי הזמנות באתר") still counts
+                if not under_negator(text, m.start(), m.end()):
+                    return m.group(0)
         return None
 
     def assess(self, f) -> tuple[object, str | None, int]:
