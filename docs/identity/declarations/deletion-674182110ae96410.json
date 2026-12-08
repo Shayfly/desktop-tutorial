@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_venice_in_conversation.py",
+ "deleted_sha256": "6b4b39c18a3ab1f8b5dfdc935982148b6a729a8a7e8ba6061793d5c52d66f770",
+ "reason": "the old assertions are replaced by the new contract of 2026-12-07 and kept stronger or equal: a missing key / no allowed model / unknown provider value still fails loudly (now IntakeProvidersExhausted naming the Venice reason, and a ValueError for an unknown OMNI_INTAKE_PROVIDER); nothing removed that checked something",
+ "pr": "intake-direct-primary",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the customer conversation no longer depends on one provider (Venice 402 of 2026-12-07 ended every turn); owner decision of 2026-12-07"
+}

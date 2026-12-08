@@ -5,7 +5,8 @@ them -- `complete_json(system=, user=, max_tokens=, task=, call_id=)` plus a `re
 each record carrying its call's id, that `reservation_worker.meter()` reads -- so the paid conversation path can run on Venice without touching the
 reservation, budget or validation code:
 
-  * selected only by `OMNI_INTAKE_PROVIDER=venice` on the worker; anything else keeps the routed gateway;
+  * a Venice-shaped quote (`OMNI_INTAKE_PROVIDER=venice` on the API; any other value but unset/routed raises) runs the chain
+    direct -> Venice -> OpenAI (intake.provider_chain): Venice is one leg of it, not the only provider (owner 2026-12-07);
   * only the models in `OMNI_VENICE_ALLOWED_MODELS` (exact ids; private or anonymized) -- filtered here, at pricing,
     and again in venice.select_model; no list or no listed model offered -> an explicit error, never another model;
   * the key is `VENICE_API_KEY1`; a missing key fails when the gateway is BUILT, so the worker releases the
@@ -227,5 +228,20 @@ class VeniceIntakeGateway:
             raise
 
 
+PROVIDER_MODES = ('routed', 'venice')
+
+
+def provider_mode(env=None) -> str:
+    """The value of OMNI_INTAKE_PROVIDER: 'routed' (unset, empty or 'routed': the catalog) or 'venice'. Any other value raises
+    (owner 2026-12-07, CLAUDE.md section 3): a typo is never read as 'routed'. 'venice' no longer makes Venice the only provider:
+    the quote is a Venice-shaped one and the worker runs the ordered chain direct -> Venice -> OpenAI (intake.provider_chain)."""
+    raw = ((env if env is not None else os.environ).get(PROVIDER_ENV) or '').strip().lower()
+    if raw in ('', 'routed'):
+        return 'routed'
+    if raw == 'venice':
+        return 'venice'
+    raise ValueError(f'{PROVIDER_ENV} must be one of {PROVIDER_MODES} (or unset), not {raw!r}')
+
+
 def selected(env=None) -> bool:
-    return ((env if env is not None else os.environ).get(PROVIDER_ENV) or '').strip().lower() == 'venice'
+    return provider_mode(env) == 'venice'

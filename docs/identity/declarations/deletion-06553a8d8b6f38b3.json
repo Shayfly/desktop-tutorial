@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/conversation_agent_sonnet.json",
+ "deleted_sha256": "767dec0cdc1c9972786c7bd43074dee071ead97803931ae11d5a28fa91e800fc",
+ "reason": "two mutations (NC2 prefer_order, NC6 unknown venice_select) are retargeted from reservation_worker.py to provider_chain.py, where the same lines moved; each still mutates the same check and expects the same failing tests (spec re-run 15/15 PASS)",
+ "pr": "intake-direct-primary",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the customer conversation no longer depends on one provider (Venice 402 of 2026-12-07 ended every turn); owner decision of 2026-12-07"
+}

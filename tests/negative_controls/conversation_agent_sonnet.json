@@ -28,9 +28,9 @@
    "what": "the agent quote does not tell the worker to choose by order",
    "mutations": [
     {
-     "file": "omni_prod/intake/reservation_worker.py",
-     "old": "                                                  prefer_order=select == 'order')",
-     "new": "                                                  prefer_order=False)  # NEGATIVE CONTROL"
+     "file": "omni_prod/intake/provider_chain.py",
+     "old": "prefer_order=quote.get('venice_select', 'cheapest') == 'order')",
+     "new": "prefer_order=False)  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -101,9 +101,9 @@
    "what": "an unknown selection rule in a quote is guessed as cheapest",
    "mutations": [
     {
-     "file": "omni_prod/intake/reservation_worker.py",
-     "old": "        if select not in ('cheapest', 'order'):          # a quote the worker does not understand is never guessed\n",
-     "new": "        if False:  # NEGATIVE CONTROL\n"
+     "file": "omni_prod/intake/provider_chain.py",
+     "old": "    if select not in ('cheapest', 'order'):              # a quote the worker does not understand is never guessed\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
