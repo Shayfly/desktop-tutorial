@@ -1,3 +1,9 @@
+# 2026-12-08 — Intake handoff PRs integrated; pending acknowledgment ready for CI
+
+- #700 exact head 0c26ce7357cfbd78b66586308ff15ca8c0b4908e merged as 60ef22840ec6deeeb3817fe3e5b310d4cb844bab. Its preview retry reached READY, and the new verify check passed before merge. Together with #699 (cdcc9068) and #701 (f3816c7b), all three handoff PRs are integrated. Live production routing and a real build remain unverified.
+- Full local comparison for the pending acknowledgment fix found zero candidate-only Python failures. With corrected Python/Node tool paths, 17 of the original 22 browser failures passed; the remaining five failures were identical on the exact base (four external Google Fonts loads and the forked-process cleanup probe). The initial run's missing tool paths are a local harness error, corrected in the recheck. Evidence /workspace/148AI-intake-ack-full-comparison.txt, both full Python XML reports and candidate/base browser recheck XML reports. Existing approval-button Chromium check passed. These comparisons permit submitting the branch to CI; they do not replace CI or live verification.
+- Current main was merged into the pending acknowledgment branch without conflicts. Only main integration and documentation changed after the full local run. Fast suite and declarations must be checked before push under CLAUDE.md rule 2.8. Owner-specific branch/path/blob enforcement remains intact. No production build or database write was made.
+
 # 2026-12-08 — Approved integration of #699 and #701
 
 - Owner's approval to merge when ready is recorded verbatim in inbox/015. #699 exact head 4a79e227 merged as cdcc9068efe35c6f039744c59aa719a781415dad. #701 exact head 0edb460e merged as f3816c7b2555d86a5bac7912ade775842580b3c9. All applicable checks were successful on those heads, and recorded reviews were inspected. Claude Code authored those features; Codex performed these merges. Production activation and a real build remain unverified.
