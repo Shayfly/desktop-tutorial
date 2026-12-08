@@ -40,7 +40,7 @@ class AStreamThatFailsAfterHttp200IsPossiblySpent(unittest.TestCase):
     def failed(self, answer):
         gw = _routed(T._StreamWire(answer))
         with self.assertRaises(MG.ModelGatewayError):
-            gw.complete(system='s', user='u', max_tokens=32000)
+            gw.complete(system='s', user='u', max_tokens=32000, task='architecture')
         (record,) = gw.recorder.records
         return record
 
@@ -73,7 +73,7 @@ class AStreamThatFailsAfterHttp200IsPossiblySpent(unittest.TestCase):
                 raise error.HTTPError(req.full_url, 429, 'quota', {}, io.BytesIO(b'{"error": "slow down"}'))
         gw = _routed(Wire())
         with self.assertRaises(MG.ModelGatewayError):
-            gw.complete(system='s', user='u', max_tokens=32000)
+            gw.complete(system='s', user='u', max_tokens=32000, task='architecture')
         self.assertTrue(gw.recorder.records)                          # the 429 is retried: several attempts
         for record in gw.recorder.records:
             self.assertEqual((record.outcome, record.metered_cost_usd), ('error', Decimal('0')))
@@ -96,7 +96,7 @@ class TheStreamNeverOutlivesTheBuild(unittest.TestCase):
         gw = _routed(T._StreamWire(T._stream(['{"ok": true}'])))
         gw.time_left = lambda: 123.0
         with mock.patch.object(MG, '_read_anthropic_stream', spy):
-            gw.complete(system='s', user='u', max_tokens=32000)
+            gw.complete(system='s', user='u', max_tokens=32000, task='architecture')
         self.assertEqual(seen, [123.0])
 
     def test_a_real_build_control_installs_its_time_left_on_the_gateway(self):
@@ -116,7 +116,7 @@ class AContinuationThatFailsAfterHttp200IsPossiblySpent(unittest.TestCase):
         """Review of #645 (S-d): the continuation's own attempt row was written 'error' with metered NULL, which `classify`
         released at $0. A cut answer, continued by a second request whose stream fails after HTTP 200."""
         gw = _routed(T._StreamWire(T._stream(['x' * 3000], stop='max_tokens'), T._stream(['y' * 100], extra=(_OVERLOADED,))))
-        gw.complete(system='s', user='u', max_tokens=32000)            # the first part is returned, the cut says so
+        gw.complete(system='s', user='u', max_tokens=32000, task='architecture')            # the first part is returned, the cut says so
         first, cont = gw.recorder.records
         self.assertEqual(first.outcome, 'ok')
         self.assertEqual((cont.outcome, cont.metered_cost_usd), ('unknown', None))

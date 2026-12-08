@@ -106,13 +106,17 @@ class TheModelCatalog(unittest.TestCase):
         gw = _gw(self.catalog)
         self.assertEqual({m.endpoint.name for m in gw.ranked}, {SONNET})
         self.assertEqual(set(gw.stage_models), {OPUS, FABLE})
-        for task in ('architecture', 'codegen', 'review', 'repair', 'general', 'qa'):
+        for task in ('codegen', 'review', 'repair', 'general', 'qa'):
             try:
                 gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
             except Exception:
                 pass          # a task the one catalog model cannot serve is not what this asks
         self.assertTrue(_Provider.calls)
         self.assertFalse({n for n, _ in _Provider.calls} & {OPUS, FABLE}, _Provider.calls)
+        # the owner, 2026-12-07: the architecture alone is led by Opus for every account, with no plan (and never Fable)
+        _Provider.calls.clear()
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='architecture')
+        self.assertEqual([n for n, _ in _Provider.calls], [OPUS])
 
     def test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog(self):
         from omni_prod import stage_routing as S

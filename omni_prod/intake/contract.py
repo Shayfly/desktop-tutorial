@@ -114,7 +114,8 @@ def validate(c: RequirementsContract) -> list[str]:
             p.append(f'{a.get("id")}: covers unknown requirement {a["covers"]}')
     if set(c.confidence_by_requirement) != set(ids):
         p.append('confidence_by_requirement must cover exactly the requirement ids')
-    if c.complexity not in ('simple', 'standard', 'complex'):
+    from ..intelligence.task_policy import BUILD_COMPLEXITIES
+    if c.complexity not in BUILD_COMPLEXITIES:
         p.append('complexity invalid')
     if not re.fullmatch(r'[0-9a-f]{64}', c.brief_fingerprint):
         p.append('brief_fingerprint invalid')

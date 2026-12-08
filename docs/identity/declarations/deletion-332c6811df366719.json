@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "038b1326be6a7fca7150748c8a1fc3c0453a4dcbe0a1840208a087c22e765019",
+ "reason": "Architect stage on Opus and the owner's tier-free architect (2026-12-07): the plan lookup is split into _read_execution_plan (raises) and the old execution_plan_binding wrapper (same answers, None on failure) so the difficulty binding can tell a failed lookup from no plan (tests/test_architect_strong_model.py, tests/test_hard_build_strong_codegen.py).",
+ "pr": "701",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-07",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction in chat, 2026-12-07 (answer 'חתימה'): tests retargeted to the architecture task, not weakened"
+}

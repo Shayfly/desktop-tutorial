@@ -1,0 +1,155 @@
+{
+ "pr": "architect-strong-model",
+ "sha256": [
+  "tests/test_architect_strong_model.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the architecture stage has no strong lead: it routes by the station again",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        model = self._strong_lead_model(task)\n        if model is None:\n            return None",
+     "new": "        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_build_architecture_goes_to_opus_on_the_real_catalog",
+    "test_a_light_class_build_gets_opus_for_the_architecture_and_still_not_for_code",
+    "test_when_opus_fails_the_station_answers_with_sonnet",
+    "test_every_class_but_zero_orders_the_architecture_opus_then_sonnet_and_the_other_tasks_keep_their_class_rules"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the lead task check is dropped: Opus would lead every task",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if task == ARCHITECT_LEAD_TASK:\n            return architect_mode() == 'strong'",
+     "new": "        if True:\n            return architect_mode() == 'strong'"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_opus_is_not_chosen_for_any_other_task",
+    "test_a_light_class_build_gets_opus_for_the_architecture_and_still_not_for_code"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "eligible no longer keeps Opus out of other tasks",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "    if model_id in ARCHITECT_ONLY_MODELS and tc.key != ARCHITECT_LEAD_TASK:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_eligible_refuses_opus_outside_the_architecture_even_when_enabled_with_a_high_quality"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown OMNI_ARCHITECT_MODEL value is read as strong",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "    if mode not in ARCHITECT_MODES:\n        raise",
+     "new": "    if False:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_the_kill_switch_and_an_unknown_value"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the lead ignores the stage plan order: the owner's plan loses to the lead",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if self._staged(task):      # the owner's stage plan decides the models of this task (omni_prod.stage_routing)\n            return self._staged_routes(kwargs, task)",
+     "new": "        if False:\n            return self._staged_routes(kwargs, task)"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_stage_plan_still_decides_the_architecture_for_the_owner"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the zero class gets the strong lead: an external call in a class that admits none",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if self.cost_class == CostClass.ZERO:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py"
+   ],
+   "expect_failed": [
+    "test_the_zero_class_admits_no_external_model_so_no_strong_lead_either",
+    "test_every_class_but_zero_orders_the_architecture_opus_then_sonnet_and_the_other_tasks_keep_their_class_rules"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the class allowlist is not widened: Sonnet is not the architect's fallback in the higher classes",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if architect_mode() == 'strong' and self.cost_class != CostClass.ZERO:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py",
+    "tests/test_m5_plan_build_class.py"
+   ],
+   "expect_failed": [
+    "test_every_class_but_zero_orders_the_architecture_opus_then_sonnet_and_the_other_tasks_keep_their_class_rules",
+    "test_pro_and_studio_get_different_allowlists",
+    "test_task_only_model_serves_only_its_tasks_and_founder_gets_everything"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the class widening ignores the zero class: an external model in a class that admits none",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if architect_mode() == 'strong' and self.cost_class != CostClass.ZERO:",
+     "new": "        if architect_mode() == 'strong':"
+    }
+   ],
+   "targets": [
+    "tests/test_architect_strong_model.py",
+    "tests/test_t5_codegen_route_every_class.py"
+   ],
+   "expect_failed": [
+    "test_every_class_but_zero_orders_the_architecture_opus_then_sonnet_and_the_other_tasks_keep_their_class_rules",
+    "test_the_zero_class_has_no_external_route_for_any_task_by_design",
+    "test_the_zero_class_admits_no_external_model_so_no_strong_lead_either"
+   ]
+  }
+ ]
+}
