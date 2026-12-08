@@ -1,3 +1,11 @@
+# 2026-12-08 — Pending content-site acknowledgment (Codex and separate implementation agent)
+
+- Latest owner instruction in chat requires exact-SHA approval and green CI before merging. Neon is read-only. Current main verified by fetch is 44928ebb0a3c48c64b6336fb1b94e510130ecc56. inbox/013 orders the numbered-answer and already-answered-brief work first.
+- Reproduced on PR #699 head 4a79e2270016c4052cccea14a555d697017ef7d9. A complete brief followed by yes reaches spec approval, while the Hebrew replies מעולה and מעולה, קדימה repeat the content-only question. Evidence /workspace/148AI-699-free-text-reproduction.json.
+- Separate implementation agent authored 436b526bdf544870fac74c838f624eb335afb672 on that exact parent. It accepts those phrases only for the immediately preceding same-revision proposal containing content_only=yes and optionally personal_data=no. It opens the existing spec review. Refusal, uncertainty, attachments, stale proposals, privacy-only and recordkeeping cases remain guarded.
+- Verified locally with 189 tests and 360 subtests, plus five exact mutation controls. Tests cross the authenticated conversation route with local repositories and model calls disabled. No production build was performed. Logs /tmp/148ai-699-pending-content-green.log and /tmp/148ai-699-pending-content-mutations.log. Deletion and weakening guards report zero against the parent.
+- Blocked for release by the unchanged path ownership rule for omni_prod/conversation/supervisor.py on a Codex branch. Needs an authorized maintainer transfer or explicit narrowly recorded owner exception. Full local suite, exact-head CI, exact-SHA owner merge approval, deployment and live build verification remain pending. No push, merge, provider change, spend or production data change was made.
+
 # 2026-12-07 - P2a (warehouse 122): the fourth review of #699 (Claude Code; branch `claude/intake-p2a-already-answered`, PR #699)
 
 - Order: the coordinator's fourth review of #699 (BLOCKER, S1 to S4, N1). Task: warehouse 122.
