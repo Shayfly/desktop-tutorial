@@ -1,3 +1,10 @@
+# 2026-12-08 — Owner authorizes execution of the pending conversation fix
+
+- The owner's latest chat order to execute all tasks followed the request for a narrow protected-path exception. The exact quote and Codex's stated interpretation are in inbox/014. Merge still requires the owner's exact-SHA approval and green CI. Neon remains read-only, and money/provider/deletion decisions remain with the owner.
+- Governance commit f60a8a747c1f4c5ef61d9c7ff61cef4af7a09428 enforces an exception only for branch codex/699-pending-proposal-ack and the exact committed supervisor blob SHA-256 87c67cbe0ba41b63d1fc35477b88007fe2e5a8a1b29f02f98a7dea1ee4186f27. It logs the exception, denies changed/missing content and checks all other protected paths. Separate automated read-only review found no runtime/governance-scope defect. Eleven path/anchor tests and thirteen subtests passed, and two new mutation controls passed. No deletion or weakening was introduced against PR #699.
+- Full local non-browser and browser suites started on f60a8a74. Logs /workspace/148ai-intake-ack-full.log and /workspace/148ai-intake-ack-browser.log. These checks are running, so this entry makes no passing claim for them. No push, merge, live build or deployment yet.
+- Next independent implementation task is removing implicit Android intent for generic app wording, preserving explicit mobile intent. The old Claude local branch is absent from the available GitHub refs. Implementation uses a new isolated branch and is attributed separately.
+
 # 2026-12-08 — Pending content-site acknowledgment (Codex and separate implementation agent)
 
 - Latest owner instruction in chat requires exact-SHA approval and green CI before merging. Neon is read-only. Current main verified by fetch is 44928ebb0a3c48c64b6336fb1b94e510130ecc56. inbox/013 orders the numbered-answer and already-answered-brief work first.
