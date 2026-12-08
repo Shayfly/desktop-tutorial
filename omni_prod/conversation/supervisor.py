@@ -1767,6 +1767,11 @@ class ConversationSupervisor:
                        and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
             confirm = self._pending_confirm(project_id)
             verdict = agent.explicit_yesno(message) if confirm else None
+            if (confirm and verdict is None and not attachments
+                    and re.fullmatch(r'מעולה(?:,? +קדימה)?[.!]?', message)
+                    and d.is_website(row.brief)
+                    and self._current_content_confirmation(project_id, row.revision, message, confirm)):
+                verdict = 'yes'
             shown_lines = len(self._awaiting_ordered(project_id))     # every line the last message showed, any kind
             got = {}
             if confirm and verdict == 'yes':
@@ -2595,6 +2600,21 @@ class ConversationSupervisor:
         last = next((m for m in reversed(prev) if m.get('role') == 'assistant'), None)
         c = ((last or {}).get('interpretation') or {}).get('confirm')
         return c if isinstance(c, dict) and c.get('field') and c.get('value') else None
+
+    def _current_content_confirmation(self, project_id, revision, message, confirm) -> bool:
+        """A short acknowledgment applies only to the immediately preceding content-site proposal at this revision."""
+        pairs = self._confirm_pairs(confirm)
+        if (('content_only', 'yes') not in pairs
+                or any(pair not in (('personal_data', 'no'), ('content_only', 'yes')) for pair in pairs)):
+            return False
+        try:
+            proposal, reply = self.store.messages_for(project_id, limit=2)
+        except Exception:
+            return False
+        return (proposal.get('role') == 'assistant' and reply.get('role') == 'customer'
+                and proposal.get('brief_revision') == reply.get('brief_revision') == revision
+                and (proposal.get('interpretation') or {}).get('confirm') == confirm
+                and reply.get('content') == message)
 
     @staticmethod
     def _unmark_listed(brief, gaps) -> bool:

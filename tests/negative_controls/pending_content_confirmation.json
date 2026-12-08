@@ -1,0 +1,94 @@
+{
+ "pr": "pending-content-confirmation",
+ "sha256": [
+  "omni_prod/conversation/supervisor.py",
+  "tests/test_pending_content_confirmation.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a clear acknowledgment of the current content proposal asks the customer the same question again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    and re.fullmatch(r'מעולה(?:,? +קדימה)?[.!]?', message)",
+     "new": "                    and False"
+    }
+   ],
+   "targets": [
+    "tests/test_pending_content_confirmation.py::PendingContentConfirmation::test_acknowledgment_of_the_live_proposal_reaches_spec_review_without_approving_it"
+   ],
+   "expect_failed": [
+    "test_acknowledgment_of_the_live_proposal_reaches_spec_review_without_approving_it"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a positive word with a later refusal, doubt or question is taken as confirmation",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    and re.fullmatch(r'מעולה(?:,? +קדימה)?[.!]?', message)",
+     "new": "                    and message.startswith('מעולה')"
+    }
+   ],
+   "targets": [
+    "tests/test_pending_content_confirmation.py::PendingContentConfirmation::test_refusal_uncertainty_questions_and_mixed_text_do_not_accept_the_proposal"
+   ],
+   "expect_failed": [
+    "test_refusal_uncertainty_questions_and_mixed_text_do_not_accept_the_proposal"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the acknowledgment applies after the brief is edited in another tab",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                and proposal.get('brief_revision') == reply.get('brief_revision') == revision\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_pending_content_confirmation.py::PendingContentConfirmation::test_acknowledgment_does_not_confirm_an_older_revision"
+   ],
+   "expect_failed": [
+    "test_acknowledgment_does_not_confirm_an_older_revision"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a conversational acknowledgment authorizes a proposal to keep records",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (('content_only', 'yes') not in pairs\n                or any(pair not in (('personal_data', 'no'), ('content_only', 'yes')) for pair in pairs)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_pending_content_confirmation.py::PendingContentConfirmation::test_acknowledgment_does_not_confirm_a_proposal_to_keep_records"
+   ],
+   "expect_failed": [
+    "test_acknowledgment_does_not_confirm_a_proposal_to_keep_records"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a privacy-only proposal is confirmed even though the site was not established as content-only",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (('content_only', 'yes') not in pairs\n                or any(pair not in (('personal_data', 'no'), ('content_only', 'yes')) for pair in pairs)):",
+     "new": "        if any(pair not in (('personal_data', 'no'), ('content_only', 'yes')) for pair in pairs):"
+    }
+   ],
+   "targets": [
+    "tests/test_pending_content_confirmation.py::PendingContentConfirmation::test_acknowledgment_does_not_confirm_a_privacy_only_proposal"
+   ],
+   "expect_failed": [
+    "test_acknowledgment_does_not_confirm_a_privacy_only_proposal"
+   ]
+  }
+ ]
+}
