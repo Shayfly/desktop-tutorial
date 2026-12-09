@@ -267,8 +267,35 @@ class BuildRepositoryEconomicsTests(unittest.TestCase):
         self.assertEqual(len(request_fp), 64)
         self.assertNotEqual(request_fp, changed_request_fp)
         self.assertNotEqual(quote_fp, changed_quote_fp)
+        changed_resume_fp = investor_app._m5_build_idempotency_fingerprints(
+            **args, resume_from_build_id='bld_source',
+        )[0]
+        self.assertNotEqual(request_fp, changed_resume_fp)
         self.assertNotEqual(quote_fp, changed_version_fp)
         self.assertNotEqual(quote_fp, changed_category_fp)
+
+    def test_resume_checkpoint_requires_the_same_scope_contract_a_failed_status_and_a_usable_checkpoint(self):
+        from omni_prod.build_checkpoint import CHECKPOINT_VERSION
+        checkpoint = {
+            'version': CHECKPOINT_VERSION, 'stage': 'spec', 'round': None, 'resumable': True,
+            'spec': {'key': 'build-checkpoints/source/spec.json', 'sha256': 'a' * 64, 'fingerprint': 'b' * 64},
+        }
+        kwargs = dict(build_id='bld_source', user_id='u1', internal_project_id='tenant-p1',
+                      public_project_id='p1', build_contract_id='bc1', contract_fingerprint='contract-sha')
+        repository = PostgresBuildRepository(None)
+        cur = ScriptedCursor([('bc1', 'contract-sha', 'failed', checkpoint)])
+        self.assertEqual(repository.resume_checkpoint(cur, **kwargs), checkpoint)
+        self.assertEqual(cur.calls[0][1], ('bld_source', 'u1', 'tenant-p1', 'p1'))
+        self.assertIn('FOR UPDATE OF bj', cur.calls[0][0])
+
+        for row, message in (
+            (('bc-other', 'contract-sha', 'failed', checkpoint), 'approved contract'),
+            (('bc1', 'other-fingerprint', 'failed', checkpoint), 'approved contract'),
+            (('bc1', 'contract-sha', 'running', checkpoint), 'failed build'),
+            (('bc1', 'contract-sha', 'failed', {**checkpoint, 'resumable': False}), 'cannot continue'),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                repository.resume_checkpoint(ScriptedCursor([row]), **kwargs)
 
     def test_get_request_loads_durable_authorization_and_quote_evidence(self):
         quote={'total_authorized_variable_usd':'0.40','provider_maximum_usd':'0.30'}
@@ -392,7 +419,8 @@ class DurableBuildRouteReservationTests(unittest.TestCase):
     total (LLM + capabilities + generated-app infra + retry) once, before enqueue."""
 
     def _run(self, *, reserve_allowed=True, cost_inputs_exc=None, existing_build=None, require_approval='0',
-             idempotency_result=(True, None), idempotency_key='caller-retry-key-1', approval_present=True):
+             idempotency_result=(True, None), idempotency_key='caller-retry-key-1', approval_present=True,
+             resume_from_build_id=None, resume_checkpoint_exc=None):
         from omni_prod.build_cost_plan import BuildCostInputs, CostQuoteUnknown
         from omni_prod.build_contract import BuildContractStatus
 
@@ -409,6 +437,12 @@ class DurableBuildRouteReservationTests(unittest.TestCase):
         v28.subscriptions.reserve = reserve
         v28._project_brand_visible = {}; v28._project_white_label = {}; v28._rights_evidence = {}
         jobs = MagicMock()
+        jobs.resume_checkpoint.return_value = {
+            'version': 1, 'stage': 'spec', 'round': None, 'resumable': True,
+            'spec': {'key': 'build-checkpoints/source/spec.json', 'sha256': 'a' * 64, 'fingerprint': 'b' * 64},
+        }
+        if resume_checkpoint_exc:
+            jobs.resume_checkpoint.side_effect = resume_checkpoint_exc
         if isinstance(idempotency_result, BaseException):
             jobs.claim_build_request_idempotency.side_effect = idempotency_result
         else:
@@ -439,7 +473,8 @@ class DurableBuildRouteReservationTests(unittest.TestCase):
              patch.object(investor_app, '_bind_execution_plan', return_value={'verified': True}):
             approval_repo.return_value.consume.return_value = {'brief_fingerprint': 'approved-fixture-fingerprint'}
             req = investor_app.V27BuildRequest(prompt='Build a CRM', build_contract_id='bc_1',
-                                               idempotency_key=idempotency_key, approval_id='approved-fixture-id' if approval_present else None)
+                                               idempotency_key=idempotency_key, approval_id='approved-fixture-id' if approval_present else None,
+                                               resume_from_build_id=resume_from_build_id)
             try:
                 return investor_app.v28_build_async('prj_1', req, MagicMock()), reserve, enqueue, jobs, None
             except investor_app.HTTPException as exc:
@@ -478,6 +513,28 @@ class DurableBuildRouteReservationTests(unittest.TestCase):
         self.assertEqual(exc.detail['error'], 'approval_required')
         reserve.assert_not_called()
         enqueue.assert_not_called()
+
+    def test_explicit_resume_reserves_a_new_build_and_binds_the_source_checkpoint(self):
+        _, reserve, enqueue, jobs, exc = self._run(resume_from_build_id='bld_source')
+        self.assertIsNone(exc)
+        jobs.resume_checkpoint.assert_called_once()
+        self.assertEqual(jobs.resume_checkpoint.call_args.kwargs['build_id'], 'bld_source')
+        self.assertEqual(jobs.resume_checkpoint.call_args.kwargs['user_id'], 'usr_1')
+        self.assertEqual(jobs.resume_checkpoint.call_args.kwargs['build_contract_id'], 'bc_1')
+        evidence = jobs.create_with_cursor.call_args.kwargs['evidence_json']['resume_from']
+        self.assertEqual(evidence['build_id'], 'bld_source')
+        self.assertEqual(evidence['checkpoint'], jobs.resume_checkpoint.return_value)
+        reserve.assert_called_once()
+        enqueue.assert_called_once()
+
+    def test_unavailable_resume_checkpoint_is_refused_without_reserving_or_falling_back(self):
+        _, reserve, enqueue, jobs, exc = self._run(
+            resume_from_build_id='bld_source', resume_checkpoint_exc=ValueError('not resumable'))
+        self.assertEqual(exc.status_code, 409)
+        self.assertEqual(exc.detail['error'], 'resume_checkpoint_unavailable')
+        reserve.assert_not_called()
+        enqueue.assert_not_called()
+        jobs.create_with_cursor.assert_not_called()
 
     def test_second_approval_of_the_same_plan_returns_the_existing_build(self):
         # Directive 2026-10-09 §5: a double click does not create two builds.

@@ -208,9 +208,9 @@ class TheStagePlanAppliesTheModelFloor(unittest.TestCase):           # N1
 
         def build(opus_floor):
             cat = (_model(sonnet, 'claude-sonnet-5-5', 92, '10', 64000, style='anthropic'),
-                   _model(opus, 'claude-opus-5-5', 1, '20', 64000, min_out=opus_floor, style='anthropic'),
+                   _model(opus, 'claude-opus-5-5', 1, '20', 128000, min_out=opus_floor, style='anthropic'),
                    _model(fable, 'claude-fable-5-2', 1, '40', 64000, style='anthropic'))
-            gw = _gw(cat)
+            gw = _gw(cat, budget='5')
             with mock.patch.dict(os.environ, {'OMNI_STAGE_ROUTING': 'owner'}):
                 S.bind(gw, 'usr_GCWlMxENgr9vpwph', {})
             return gw

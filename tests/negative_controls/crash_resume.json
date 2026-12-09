@@ -445,6 +445,23 @@
     "test_each_checkpoint_continues_to_the_same_result_without_calling_a_covered_stage_again",
     "test_without_the_best_version_the_resume_point_refuses"
    ]
+  },
+  {
+   "id": "MANUAL-RESUME-SPEC",
+   "what": "a content-route spec checkpoint remains marked non-resumable, forcing generation to restart from the beginning",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        resumable = stage == 'spec' or not self.why_not",
+     "new": "        resumable = not self.why_not"
+    }
+   ],
+   "targets": [
+    "tests/test_crash_resume.py::CheckpointIsTrustedOnlyByItsBytes::test_content_route_can_resume_from_its_saved_spec_but_not_its_in_memory_round_state"
+   ],
+   "expect_failed": [
+    "test_content_route_can_resume_from_its_saved_spec_but_not_its_in_memory_round_state"
+   ]
   }
  ]
 }

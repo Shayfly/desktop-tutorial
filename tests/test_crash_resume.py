@@ -14,6 +14,7 @@ import re
 import subprocess
 import unittest
 import zipfile
+from contextlib import nullcontext
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -262,14 +263,17 @@ def zip_repo(repo: dict) -> bytes:
 class Writer(C.CheckpointWriter):
     """The real writer without the database: the record is kept, the ledger query answers nothing."""
 
-    def __init__(self, store, engine_):
+    def __init__(self, store, engine_, why_not=''):
         super().__init__(pool=None, build_id='bld_unit', epoch=0, store=store, zip_repo=zip_repo,
-                         contract_fingerprint='cfp', prompt='a reading list', engine=engine_, round_snapshots=[])
+                         contract_fingerprint='cfp', prompt='a reading list', engine=engine_, round_snapshots=[],
+                         why_not=why_not)
         self.records = []
+        self.payloads = []
 
     def __call__(self, stage, payload):
         rec = self.record(stage, payload)
         self.records.append(rec)
+        self.payloads.append((stage, payload))
         self.last = rec
 
 
@@ -301,6 +305,15 @@ class CheckpointIsTrustedOnlyByItsBytes(unittest.TestCase):
         self.assertEqual(loaded.resumed_from()['checkpoint'], 'round 2')
         self.assertEqual(C.label(self.writer.records[0]), 'spec')
         self.assertEqual(C.label(self.writer.records[-1]), 'finished after round 6')
+
+    def test_content_route_can_resume_from_its_saved_spec_but_not_its_in_memory_round_state(self):
+        spec_payload = next(payload for stage, payload in self.writer.payloads if stage == 'spec')
+        round_payload = next(payload for stage, payload in self.writer.payloads if stage == 'round')
+        content_writer = Writer(self.store, self.writer.engine, why_not='the content route keeps its document in memory')
+        spec_record = content_writer.record('spec', spec_payload)
+        round_record = content_writer.record('round', round_payload)
+        self.assertEqual(C.usable(spec_record), (True, ''))
+        self.assertFalse(C.usable(round_record)[0])
 
     def test_a_changed_byte_in_any_stored_object_is_refused(self):
         for part in ('spec', 'snapshot', 'state'):
@@ -366,6 +379,22 @@ class CheckpointIsTrustedOnlyByItsBytes(unittest.TestCase):
                       {'epoch': 1, 'checkpoint': None, 'recovery': resume}):
             with self.assertRaises(C.CheckpointUnusable):
                 C.resume_record(claim)
+
+    def test_an_explicitly_approved_new_build_reads_its_source_checkpoint_at_its_fresh_epoch(self):
+        manual = {'build_id': 'bld_unit', 'checkpoint': self.round2}
+        row = (0, None, None, manual)
+
+        class Result:
+            def fetchone(self):
+                return row
+
+        connection = SimpleNamespace(execute=lambda *_: Result())
+        claim = C.read_claim(SimpleNamespace(connection=lambda: nullcontext(connection)), 'bld_new')
+        self.assertEqual(claim['checkpoint_build_id'], 'bld_unit')
+        self.assertTrue(claim['recovery']['manual'])
+        record = C.resume_record(claim)
+        self.assertIs(record, self.round2)
+        self.assertEqual(self.load(record, build_id=claim['checkpoint_build_id']).resume.round, 2)
 
 
 class TheVerificationHistoryIsCarried(unittest.TestCase):

@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/investor_app.py",
+  "deleted_sha256": "72e9f865e909671a8071e662f38004ffa4a013b00a43c2e7f00ceef9dc40e583",
+  "reason": "PR #709 adds the explicit resume-source request field and validates source build ownership, project, approved contract, and checkpoint usability before reserving a fresh retry.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/build_checkpoint.py",
+  "deleted_sha256": "71864bfc302cf79dd6ca07cf0f75f47a506037168fb043f63d53297faafdba6e",
+  "reason": "PR #709 makes usable spec checkpoints explicitly resumable and separates a manually approved source-build claim from automatic crash recovery while retaining source-prefix and content validation.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

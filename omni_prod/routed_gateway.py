@@ -321,7 +321,7 @@ class RoutedModelGateway:
             if model is None or not model.option.enabled:
                 raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
             out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), model.max_output_tokens)
-            if task == 'architecture':
+            if task in ('architecture', 'codegen'):
                 maximum_cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=model.max_output_tokens)
                 remaining = self.policy.external_budget_usd - self.state.external_spend_usd
                 if maximum_cost * 2 <= remaining:

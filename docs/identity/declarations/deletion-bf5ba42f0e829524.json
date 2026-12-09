@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/build_announcement.py",
+  "deleted_sha256": "4aaf92f78b9ac88c50f39fb549fe8af2396dc0d63687cfe425c9e14fa1087ca1",
+  "reason": "PR #709 changes failure announcements to expose only usable checkpoint continuations and preserve the source checkpoint ID in the retry action.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

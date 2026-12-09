@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/routed_gateway.py",
+  "deleted_sha256": "f4fc18509b2cddbdbfa3c10d351a0e2decbb2d888c6a92e9be5d56aa9f3f7901",
+  "reason": "PR #709 applies budget-aware maximum-output selection to code generation so a large model allowance is requested only when its estimated worst-case cost fits the remaining build budget.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}
