@@ -1,3 +1,9 @@
+# 2026-12-09 — Owner-approved production release preparation (Codex)
+
+- Owner explicitly requested deployment and merge of item 1, the merged intake/architecture upgrades. Source main eea409044f9b13d386c2e958fbc97acf31d11861 includes #699/#700/#701/#704 and has green CI. Evidence and exact quote are in docs/releases/2026-12-09-intake.md.
+- Worker deployment 48338015406 succeeded on eea40904. A fresh read-only database check matched 49 migration hashes with no pending migration, and the worker migration step reported none. API redeploy was canceled by the release gate, so API production activation remains pending.
+- This documentation-only release PR enables the existing [release] gate after green CI and authorized merge. Product source, dependencies, workflows and SQL are byte-identical to reviewed main. No real build or paid model call was executed for this release.
+
 # 2026-12-08 — Intake handoff PRs integrated; pending acknowledgment ready for CI
 
 - #700 exact head 0c26ce7357cfbd78b66586308ff15ca8c0b4908e merged as 60ef22840ec6deeeb3817fe3e5b310d4cb844bab. Its preview retry reached READY, and the new verify check passed before merge. Together with #699 (cdcc9068) and #701 (f3816c7b), all three handoff PRs are integrated. Live production routing and a real build remain unverified.
