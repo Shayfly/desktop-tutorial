@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_stage_routing.py",
+ "deleted_sha256": "448d70f6e7ac8ff656c20dcba673ac25c06db4a95479d7aa230ab0d8182ad41c",
+ "reason": "Update architecture route assertions and streaming test helper for owner fallback",
+ "pr": "owner-architecture-token-fallback",
+ "author": "copilot",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-09",
+ "signature_note": "Signed by Copilot under the owner explicit approval on 2026-12-09 for both deletion declarations of commit 581928ed50c53fe215aef4be7f68eb223e9a7d6f."
+}

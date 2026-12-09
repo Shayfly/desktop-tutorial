@@ -9,7 +9,7 @@ same request built the normal way. This module is that choice and nothing else. 
 
 The plan is code, not configuration: a reviewed constant, read the same way by every branch (CLAUDE.md section 4).
 
-  architecture  claude-fable-5-2   art direction: the structure, palette and section order of the spec (one call)
+  architecture  claude-fable-5-2   art direction; Opus is the fallback if it fails
   codegen       claude-opus-5-5    the site code
   review        claude-opus-5-5    text QA review
                 claude-sonnet-5-5  review with images (vision probe evidence in vision_models)
@@ -63,7 +63,7 @@ class Stage:
 
 
 MEASUREMENT_PLAN: dict[str, Stage] = {
-    'architecture': Stage(first=(FABLE,), max_tokens_floor=16000),
+    'architecture': Stage(first=(FABLE, OPUS), max_tokens_floor=16000),
     'codegen': Stage(first=(OPUS,), max_tokens_floor=32000),
     'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET,)),
     'repair': Stage(first=(SONNET, OPUS), after=(OPUS, SONNET), escalate_after=1, max_tokens_floor=8000),
