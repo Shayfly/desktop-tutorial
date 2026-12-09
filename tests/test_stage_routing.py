@@ -163,9 +163,10 @@ class TheRouting(unittest.TestCase):
         self.assertEqual(self.names(), [FABLE, OPUS, OPUS])
 
     def test_the_output_floor_lifts_a_small_request_but_not_past_the_models_maximum(self):
+        self.gw.bind_budget(Decimal('2'))
         self.call('architecture', max_tokens=6000)
         self.call('codegen', max_tokens=16384)
-        self.assertEqual(_Provider.calls, [(FABLE, 64000), (OPUS, 32000)])
+        self.assertEqual(_Provider.calls, [(FABLE, 16000), (OPUS, 32000)])
         gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000), _model(OPUS, 'claude-opus-5-5', 1, '4', '20', 16384),
                   _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000)))
         from omni_prod import stage_routing as S
@@ -178,6 +179,24 @@ class TheRouting(unittest.TestCase):
         self.gw.bind_budget(Decimal('2'))
         self.call('architecture')
         self.assertEqual(_Provider.calls, [(FABLE, 16000)])
+
+    def test_owner_codegen_uses_maximum_output_only_when_it_fits_the_existing_budget_rule(self):
+        self.call('codegen')
+        self.assertEqual(_Provider.calls, [(OPUS, 64000)])
+        self.gw.bind_budget(Decimal('2'))
+        _Provider.calls = []
+        self.call('codegen')
+        self.assertEqual(_Provider.calls, [(OPUS, 32000)])
+
+    def test_owner_codegen_uses_fable_when_opus_fails_and_reports_all_routes_failed(self):
+        _Provider.fail = {OPUS}
+        self.call('codegen')
+        self.assertEqual(self.names(), [OPUS, FABLE])
+        _Provider.calls = []
+        _Provider.fail = {OPUS, FABLE}
+        with self.assertRaises(ModelGatewayError):
+            self.call('codegen')
+        self.assertEqual(self.names(), [OPUS, FABLE])
 
     def test_owner_architecture_uses_planned_fallback_when_fable_fails(self):
         _Provider.fail = {FABLE}
@@ -204,10 +223,10 @@ class TheRouting(unittest.TestCase):
         self.assertEqual(self.gw.stage_calls['repair'], 2)
 
     def test_a_staged_task_whose_planned_models_all_fail_raises_and_never_falls_to_another_model(self):
-        _Provider.fail = {OPUS}
+        _Provider.fail = {OPUS, FABLE}
         with self.assertRaises(ModelGatewayError):
             self.call('codegen')
-        self.assertEqual(self.names(), [OPUS])            # Sonnet (quality 92, a normal codegen model) was not tried
+        self.assertEqual(self.names(), [OPUS, FABLE])
 
     def test_a_task_outside_the_plan_routes_as_before_and_never_reaches_the_unmeasured_models(self):
         self.call('classification')
@@ -224,10 +243,10 @@ class TheRouting(unittest.TestCase):
             Decimal('0.01'), declared_quality=95),))
         with _on():
             S.bind(gw, OWNER, {})
-        _Provider.fail = {OPUS}
+        _Provider.fail = {OPUS, FABLE}
         with self.assertRaises(ModelGatewayError):
             gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
-        self.assertEqual([n for n, _ in _Provider.calls], [OPUS])
+        self.assertEqual([n for n, _ in _Provider.calls], [OPUS, FABLE])
 
     def test_the_attempt_says_it_was_the_plan_that_chose(self):
         self.call('architecture')
@@ -547,6 +566,35 @@ class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
         self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-opus-5-5'])
         self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000])
         self.assertTrue(all(body['stream'] for body in wire.bodies))
+        first, second = gw.recorder.records
+        self.assertIn('empty model response (stop_reason=max_tokens)', first.failure_reason)
+        self.assertGreater(first.metered_cost_usd, 0)
+        self.assertEqual(second.outcome, 'ok')
+        self.assertEqual(gw.state.external_calls, 2)
+
+    def test_empty_max_tokens_codegen_response_is_metered_then_fable_writes_the_code(self):
+        from omni_prod import stage_routing as S
+        from omni_prod.model_catalog import parse_model_catalog
+        from omni_prod.model_gateway import OpenAICompatibleGateway
+
+        wire = _StreamWire(
+            _stream([], stop='max_tokens', model='claude-opus-5-5'),
+            _stream(['{"ok": true}'], model='claude-fable-5-2'),
+        )
+        raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
+        catalog = parse_model_catalog(raw, {m['api_key_env']: 'k' for m in json.loads(raw)})
+        gw = RoutedModelGateway(
+            ranked=catalog, routing_policy=RoutingPolicy(minimum_quality=70, prefer_cost=True),
+            policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True,
+                                  external_budget_usd=Decimal('25'), max_external_calls_per_build=400),
+            gateway_factory=lambda endpoint: OpenAICompatibleGateway(endpoint, urlopen=wire.urlopen),
+            primary=None, fallback=(), transient_retries=0)
+        with _on():
+            S.bind(gw, OWNER, {})
+
+        self.assertEqual(gw.complete_json(system='s', user='u', task='codegen'), {'ok': True})
+        self.assertEqual([body['model'] for body in wire.bodies], ['claude-opus-5-5', 'claude-fable-5-2'])
+        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000])
         first, second = gw.recorder.records
         self.assertIn('empty model response (stop_reason=max_tokens)', first.failure_reason)
         self.assertGreater(first.metered_cost_usd, 0)

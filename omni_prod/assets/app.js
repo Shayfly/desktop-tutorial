@@ -731,7 +731,7 @@ const S = {
   signedIn: false,
   me: null, projects: [], projectId: '',
   durable: false, plan: null, build: null, versions: [], previewId: null, preview: null,
-  mod: null, timers: {},
+  mod: null, timers: {}, resumeFromBuildId: null, resumeForProjectId: null,
 };
 /* photos and logo chosen in the chat (the owner, 2026-11-30): the words of the two cards */
 Object.assign(T.he, {
@@ -2079,8 +2079,12 @@ async function startBuild() {
     }
     const d = await api(`/api/v28/projects/${buildProjectId}/builds`, { method: 'POST',
       body: { prompt, build_contract_id: plan.build_contract_id,
-              approval_id: approvalId, idempotency_key: idempotencyKey } });
+              approval_id: approvalId, idempotency_key: idempotencyKey,
+              ...(S.resumeFromBuildId && S.resumeForProjectId === buildProjectId
+                ? { resume_from_build_id: S.resumeFromBuildId } : {}) } });
     localStorage.removeItem(idempotencyStorageKey);
+    S.resumeFromBuildId = null;
+    S.resumeForProjectId = null;
     if (pid() !== buildProjectId) return;
     S.build = { id: d.build_id, status: d.status || 'queued', phase: d.duplicate ? '' : 'QUEUED', evidence: {} };
     renderPlan(); renderTrack(); renderBuilt(); openTab('build'); pollBuild();
@@ -2088,6 +2092,10 @@ async function startBuild() {
   } catch (e) {
     if (e.status >= 400 && e.status < 500) {
       localStorage.removeItem(idempotencyStorageKey);
+    }
+    if (e.detail && e.detail.error === 'resume_checkpoint_unavailable') {
+      S.resumeFromBuildId = null;
+      S.resumeForProjectId = null;
     }
     if (pid() !== buildProjectId) return;
     if(!S.build){
@@ -2990,8 +2998,13 @@ function actionButtons(actions) {
       i.value = t('describeWebStart'); i.dispatchEvent(new Event('input', { bubbles: true }));
       i.scrollIntoView({ block: 'center' }); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
     } }, t('actDescribeInstead')));
-    // warehouse 77c: a failed build's one action in the conversation -- back to the approval screen to try again
-    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actRetryBuild')));
+    // warehouse 77c: the failed build's action returns to approval and carries a trusted saved checkpoint when available
+    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => {
+      S.resumeFromBuildId = a.resume_from_build_id || null;
+      S.resumeForProjectId = S.resumeFromBuildId ? pid() : null;
+      if (!S.plan) await requestBriefPlan();
+      openTab('plan'); const b = $('confirmBtn'); if (b) b.focus();
+    } }, t('actRetryBuild')));
     if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
     // warehouse 124: the fix a screenshot round found; the edits are the server's own record, applied only after this click,
     // through the same change pipeline and its checks

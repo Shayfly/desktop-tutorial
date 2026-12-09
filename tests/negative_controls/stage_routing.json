@@ -455,6 +455,42 @@
    "expect_failed": [
     "test_an_error_event_after_http_200_keeps_the_reservation_and_is_never_recorded_as_free"
    ]
+  },
+  {
+   "id": "OWNER-CODEGEN-1",
+   "what": "the owner's code-generation stage never asks Opus for its maximum output when the existing budget rule allows it",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if task in ('architecture', 'codegen'):",
+     "new": "            if task == 'architecture':"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_owner_codegen_uses_maximum_output_only_when_it_fits_the_existing_budget_rule"
+   ],
+   "expect_failed": [
+    "test_owner_codegen_uses_maximum_output_only_when_it_fits_the_existing_budget_rule"
+   ]
+  },
+  {
+   "id": "OWNER-CODEGEN-2",
+   "what": "the owner's code-generation stage has no Fable fallback when Opus returns an empty max_tokens response",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000)",
+     "new": "'codegen': Stage(first=(OPUS,), max_tokens_floor=32000)"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheOwnerEmptyArchitectureResponse::test_empty_max_tokens_codegen_response_is_metered_then_fable_writes_the_code",
+    "tests/test_stage_routing.py::TheRouting::test_owner_codegen_uses_fable_when_opus_fails_and_reports_all_routes_failed"
+   ],
+   "expect_failed": [
+    "test_empty_max_tokens_codegen_response_is_metered_then_fable_writes_the_code",
+    "test_owner_codegen_uses_fable_when_opus_fails_and_reports_all_routes_failed"
+   ]
   }
  ]
 }

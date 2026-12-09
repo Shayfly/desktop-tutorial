@@ -1432,14 +1432,16 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     capability_evidence = None
     infrastructure_evidence = None
     model_budget_binding = None
-    # S4.2: the janitor's recovery record, the checkpoint this run continues from and this run's checkpoint writer. The
-    # terminal evidence carries the record and the build's last checkpoint whichever path ends the build.
+    # S4.2: the janitor's recovery record or an explicitly approved source checkpoint, and this run's checkpoint writer.
+    # Terminal evidence carries the source ID with the checkpoint so a later retry can still validate its object prefix.
     from . import build_checkpoint
     claim = recorded = recovery_evidence = checkpoints = None
 
     def carried_evidence() -> dict:
         last = checkpoints.last if checkpoints is not None and checkpoints.last is not None else recorded
-        return {'recovery': recovery_evidence, 'checkpoint': last,
+        checkpoint_build_id = (build_id if checkpoints is not None and checkpoints.last is not None
+                               else (claim or {}).get('checkpoint_build_id') or build_id)
+        return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
 
@@ -1527,13 +1529,15 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             recorded = build_checkpoint.resume_record(claim)
             if recorded is not None:
                 loaded = build_checkpoint.load(recorded, store=getattr(workspace, 'storage', None),
-                                               unzip=getattr(workspace, '_unzip_repo', None), build_id=build_id,
+                                               unzip=getattr(workspace, '_unzip_repo', None),
+                                               build_id=claim.get('checkpoint_build_id') or build_id,
                                                contract_fingerprint=request.get('build_contract_fingerprint'))
                 # the same budgets: what the earlier workers recorded (their metered cost and the authorized amount of
                 # their unanswered call, which the settlement adds) comes off the build's reserved budget and call limit,
                 # read in ONE snapshot that also becomes the settlement's prior_metered (re-review of 73ed4b7, S1)
-                carried_budget = build_checkpoint.resume_budget(
-                    gateway, attempt_pool, build_id, worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None))
+                if not (claim.get('recovery') or {}).get('manual'):
+                    carried_budget = build_checkpoint.resume_budget(
+                        gateway, attempt_pool, build_id, worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None))
         if capability_stage is not None:
             _report_phase(jobs, build_id, 'ASSETS', 'generating and verifying required assets')
             # #324 (Michael 2026-11-13): an image is generated from an ENGLISH prompt translated once from the brief

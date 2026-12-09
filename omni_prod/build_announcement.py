@@ -32,13 +32,16 @@ EDIT_BUTTON = {'he': 'עריכת הבקשה', 'en': 'Edit requirements', 'ar': '
 TEXT = {
     'he': {'failed': 'לא הצלחנו לבנות את האתר הפעם.', 'refunded': 'לא חויבתם.',
            'retry': 'אפשר לנסות שוב: לחצו על "' + RETRY_BUTTON['he'] + '".',
+           'retry_saved': 'נשמר שלב קודם, ואפשר להמשיך ממנו.',
            'needs_input': 'חסר פרט שרק אתם יכולים לתת. כתבו אותו בבקשה: לחצו על "' + EDIT_BUTTON['he'] + '".'},
     'en': {'failed': 'We could not build the site this time.', 'refunded': 'You were not charged.',
            'retry': 'You can try again: press "' + RETRY_BUTTON['en'] + '".',
+           'retry_saved': 'A completed step was saved, so the build can continue from there.',
            'needs_input': 'A detail only you can give is missing. Add it to the request: press "' + EDIT_BUTTON['en'] + '".'},
     # Arabic (warehouse 132): the buttons are named as the Arabic screen names them (app.js T.ar, since #505).
     'ar': {'failed': 'لم نتمكن من بناء الموقع هذه المرة.', 'refunded': 'لم يُخصم منكم أي مبلغ.',
            'retry': 'يمكنكم المحاولة مرة أخرى: اضغطوا على "' + RETRY_BUTTON['ar'] + '".',
+           'retry_saved': 'حُفظت خطوة سابقة ويمكن متابعة البناء منها.',
            'needs_input': 'ينقص تفصيل لا يستطيع أحد غيركم أن يعطيه. أضيفوه إلى الطلب: اضغطوا على "' + EDIT_BUTTON['ar'] + '".'},
 }
 # More findings than MAX_SHOWN: the rest are counted, not listed.
@@ -66,7 +69,7 @@ class FailureWitness:
 
 
 def message_for(*, build_id: str, error_code: str | None, billing: str | None, lang: str = 'he',
-                findings=()) -> dict:
+                findings=(), resume_available: bool = False, resume_from_build_id: str | None = None) -> dict:
     """The assistant message for a failed build: text + the one action. `findings`: gate_words keys (gate_words.
     findings), said one sentence each before the action; empty = the general sentence alone, as before."""
     lang = lang if lang in TEXT else 'en'   # #505: an Arabic customer reads English, not Hebrew, until Arabic is written
@@ -96,9 +99,13 @@ def message_for(*, build_id: str, error_code: str | None, billing: str | None, l
             parts.append(MORE[lang].format(n=len(said) - MAX_SHOWN))
     if billing == 'released':
         parts.append(T['refunded'])
+    if not customer and resume_available:
+        parts.append(T['retry_saved'])
     parts.append(final or (T['needs_input'] if customer else T['retry']))
     action = ({'type': 'edit_requirements', 'build_id': build_id} if customer
               else {'type': 'retry_build', 'build_id': build_id})
+    if not customer and resume_available:
+        action['resume_from_build_id'] = resume_from_build_id or build_id
     return {'content': ' '.join(parts),
             'interpretation': {'intent': 'build_failed', 'build_failed': build_id, 'error_code': error_code,
                                **({'findings': keys} if keys else {}),
@@ -116,14 +123,18 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
         _LOG.error('BUILD_FAILED_NOT_ANNOUNCED build=%s: the job request has no project or account', build_id)
         return False
     evidence = witness.failed.get('evidence_json') or {}
+    from .build_checkpoint import usable
+    resume_available = usable(evidence.get('checkpoint'))[0]
     from . import gate_words
     keys, unworded = gate_words.collect(gate_words.verification_failures(evidence),
                                         error_code=witness.failed.get('error_code'),
                                         error_message=witness.failed.get('error_message'))
     for reason in unworded:                   # D1: each one loud; the worded findings are still said
         _LOG.error('BUILD_FINDING_UNWORDED build=%s: %s -- not said', build_id, reason)
+    checkpoint_build_id = evidence.get('checkpoint_build_id') or build_id
     msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'),
-                      billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys)
+                      billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys,
+                      resume_available=resume_available, resume_from_build_id=checkpoint_build_id)
     try:
         conversation.add_message(project_id=project_id, account_id=str(account_id), role='assistant',
                                  content=msg['content'], interpretation=msg['interpretation'],

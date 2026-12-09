@@ -55,6 +55,29 @@ class AFailedBuildIsSaid(unittest.TestCase):
         self.assertEqual([a['type'] for a in msg['interpretation']['actions']], ['edit_requirements'])
         self.assertIn('חסר פרט', msg['content'])
 
+    def test_a_saved_checkpoint_is_exposed_as_the_resume_source_without_relabelling_the_failed_build(self):
+        msg = message_for(build_id='failed-build', error_code='worker_exception', billing='released',
+                          resume_available=True, resume_from_build_id='checkpoint-owner')
+        self.assertEqual(msg['interpretation']['build_failed'], 'failed-build')
+        self.assertEqual(msg['interpretation']['actions'][0]['resume_from_build_id'], 'checkpoint-owner')
+        self.assertIn('נשמר שלב קודם', msg['content'])
+
+    def test_the_conversation_action_uses_the_checkpoint_owner_from_evidence(self):
+        from omni_prod.build_checkpoint import CHECKPOINT_VERSION
+        checkpoint = {
+            'version': CHECKPOINT_VERSION, 'stage': 'spec', 'round': None, 'resumable': True,
+            'spec': {'key': 'build-checkpoints/source/spec.json', 'sha256': 'a' * 64, 'fingerprint': 'b' * 64},
+        }
+        witness = FailureWitness(BuildHarness().jobs)
+        witness.failed = {'error_code': 'worker_exception', 'evidence_json': {
+            'checkpoint': checkpoint, 'checkpoint_build_id': 'checkpoint-owner', 'billing': 'released',
+        }}
+        store = MemoryConversationStore()
+        self.assertTrue(announce_if_failed(witness, conversation=store, request=REQUEST, build_id='failed-build'))
+        [message] = store.messages_for('prj_shop')
+        self.assertEqual(message['interpretation']['build_failed'], 'failed-build')
+        self.assertEqual(message['interpretation']['actions'][0]['resume_from_build_id'], 'checkpoint-owner')
+
     def test_a_ready_build_writes_nothing(self):
         outcome, written, msgs = run(BuildHarness())
         self.assertEqual(outcome, 'ready')

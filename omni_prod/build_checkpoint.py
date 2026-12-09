@@ -25,8 +25,8 @@ The record (version 1):
   snapshot, state  {key, sha256, ...} for 'round' and 'finished'
   contract_fingerprint, prompt_sha256   what the build was approved with and built from; a resume checks both
   paid_calls       the provider calls of the build that completed so far, as the attempt ledger records them
-  resumable        False with `why_not` when the build cannot continue from it (the content route keeps its document in
-                   memory): the janitor then does what it did before S4.2, by name
+  resumable        False with `why_not` when the build cannot continue from it (later content-route rounds keep the
+                   document in memory); a spec checkpoint is resumable because generation can be rerun from it
   epoch, worker, written_at (the database's clock)
 """
 from __future__ import annotations
@@ -111,9 +111,8 @@ def usable(record) -> tuple[bool, str]:
 
 
 def not_resumable_reason(engine) -> str:
-    """'' when a build on this engine can continue from its checkpoints. The content route (omni_prod/site_content)
-    keeps its fact sheet and content document on the engine in memory, set by its generator: a resumed loop would
-    repair without them, so its checkpoints say so and a lost content-route build keeps the behaviour of before."""
+    """'' when a build on this engine can continue from its checkpoints. Later content-route rounds cannot resume
+    because their document lives in worker memory; the spec checkpoint remains safe because generation reruns from it."""
     from .site_content import on_route
     if on_route(engine):
         return 'the content route (site_content) keeps its content document in the worker\'s memory'
@@ -186,20 +185,24 @@ def vision_for(engine, gateway, recorded: dict | None):
 
 # ---------------------------------------------------------------------------------------------------------- database
 def read_claim(pool, build_id: str) -> dict:
-    """What the worker reads right after it claimed the build: the recovery epoch, the last checkpoint and the
-    janitor's recovery record (maintenance.recover_lost_running writes it when it requeues)."""
+    """Read the claim epoch and either this build's crash-recovery data or its explicitly approved source checkpoint."""
     with pool.connection() as conn:
-        row = conn.execute("SELECT recovery_attempts, evidence_json->'checkpoint', evidence_json->'recovery' "
+        row = conn.execute("SELECT recovery_attempts, evidence_json->'checkpoint', evidence_json->'recovery', "
+                           "evidence_json->'resume_from' "
                            "FROM build_jobs WHERE id = %s", (build_id,)).fetchone()
     if row is None:
         raise KeyError(f'build {build_id} has no job row')
+    manual = row[3] if isinstance(row[3], dict) else None
+    if manual:
+        return {'epoch': int(row[0] or 0), 'checkpoint': manual.get('checkpoint'),
+                'checkpoint_build_id': manual.get('build_id'), 'recovery': {
+                    'decision': 'resume', 'recovery_attempt': int(row[0] or 0), 'manual': True}}
     return {'epoch': int(row[0] or 0), 'checkpoint': row[1], 'recovery': row[2]}
 
 
 def resume_record(claim: dict | None) -> dict | None:
-    """The checkpoint to continue from, or None for a build that starts from the beginning. Only the janitor's
-    'resume' decision for THIS recovery attempt continues; a usable-looking checkpoint without it (e.g. a requeue that
-    restarted) is not read. A 'resume' decision whose checkpoint is not usable raises CheckpointUnusable."""
+    """Return a checkpoint only for this epoch's recovery or explicit-resume decision; otherwise start fresh.
+    A resume decision whose checkpoint is not usable raises CheckpointUnusable."""
     recovery = (claim or {}).get('recovery')
     if not isinstance(recovery, dict) or recovery.get('decision') != 'resume':
         return None
@@ -208,7 +211,7 @@ def resume_record(claim: dict | None) -> dict | None:
                                  f"the build is at attempt {claim.get('epoch')!r}")
     ok, why = usable(claim.get('checkpoint'))
     if not ok:
-        raise CheckpointUnusable(f'the janitor requeued the build to continue, but {why}')
+        raise CheckpointUnusable(f'the build was authorized to continue, but {why}')
     return claim['checkpoint']
 
 
@@ -423,10 +426,11 @@ class CheckpointWriter:
 
     def record(self, stage: str, payload: dict) -> dict:
         loop = payload.get('loop')
+        resumable = stage == 'spec' or not self.why_not
         record = {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None if loop is None else int(loop['rounds']),
                   'spec': self._spec_ref(payload['spec']), 'contract_fingerprint': self.contract_fingerprint,
                   'prompt_sha256': self.prompt_sha256, 'epoch': self.epoch, 'worker': self.worker,
-                  'resumable': not self.why_not, 'why_not': self.why_not or None}
+                  'resumable': resumable, 'why_not': None if resumable else self.why_not}
         verdicts = getattr(getattr(self.engine, 'core', self.engine), 'image_match', None)
         if isinstance(verdicts, list):      # the image check ran before the architect; a resume replays it (ReplayVision)
             record['image_match'] = json.loads(dumps_evidence(verdicts))

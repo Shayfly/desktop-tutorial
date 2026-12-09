@@ -384,7 +384,7 @@ def _m5_build_idempotency_fingerprints(*, account_id, internal_project_id, publi
                                        prompt, target_markets, contract_id, contract_fingerprint,
                                        economics_quote, cost_class, credits, plan_code, funding_source,
                                        funding_policy, rights_evidence, branding_visible, white_label_name,
-                                       quote_fingerprint_version=2, quote_category='build'):
+                                       resume_from_build_id=None, quote_fingerprint_version=2, quote_category='build'):
     quote_fingerprint = request_fingerprint({
         'fingerprint_version': f'quote-fingerprint/{quote_fingerprint_version}',
         'category': quote_category,
@@ -408,6 +408,7 @@ def _m5_build_idempotency_fingerprints(*, account_id, internal_project_id, publi
         'rights_evidence': rights_evidence,
         'branding_visible': branding_visible,
         'white_label_name': white_label_name,
+        'resume_from_build_id': resume_from_build_id,
     })
     return build_request_fingerprint, quote_fingerprint, quote_fingerprint_version
 
@@ -630,6 +631,7 @@ class V27BuildRequest(BaseModel):
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=160)
     # Directive 2026-10-09 §5: the server-bound approval this build consumes.
     approval_id: str | None = Field(default=None, min_length=1, max_length=80)
+    resume_from_build_id: str | None = Field(default=None, min_length=1, max_length=160)
 
 class V27RightsEvidenceRequest(BaseModel):
     right_kind: str
@@ -3620,6 +3622,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 economics_quote=economics_evidence, cost_class=cost_class.value, credits=credits,
                 plan_code=plan.code.value, funding_source=funding_source, funding_policy=funding_policy,
                 rights_evidence=rights_evidence, branding_visible=brand_visible, white_label_name=white_label,
+                resume_from_build_id=req.resume_from_build_id,
             )
         jobs = PostgresBuildRepository(_v28_pool)
 
@@ -3651,6 +3654,19 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                             # Same approved plan already building or built: no
                             # second build, no second reservation.
                             raise _DuplicateApproval()
+                        resume_checkpoint = None
+                        if req.resume_from_build_id:
+                            try:
+                                resume_checkpoint = jobs.resume_checkpoint(
+                                    cur, build_id=req.resume_from_build_id, user_id=account.id,
+                                    internal_project_id=key, public_project_id=project_id,
+                                    build_contract_id=build_contract.id,
+                                    contract_fingerprint=build_contract.contract_fingerprint)
+                            except ValueError as exc:
+                                raise HTTPException(409, detail={
+                                    'error': 'resume_checkpoint_unavailable',
+                                    'message': 'The saved step cannot be continued. Review the current plan before starting a new build.',
+                                }) from exc
                         if req.approval_id:
                             from .brief_repository import ApprovalError, PostgresBriefRepository
                             try:
@@ -3716,6 +3732,11 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                         )
                         job_evidence = {'economics_quote': economics_evidence, 'build_contract': {'id': build_contract.id, 'fingerprint': build_contract.contract_fingerprint, 'binding': 'BOUND'},
                                         'environment': _build_environment()}   # 72 cond. 2: a report tells environment from product
+                        if resume_checkpoint is not None:
+                            job_evidence['resume_from'] = {
+                                'build_id': req.resume_from_build_id,
+                                'checkpoint': resume_checkpoint,
+                            }
                         if plan_binding is not None:
                             job_evidence['execution_plan'] = plan_binding
                         jobs.create_with_cursor(

@@ -64,7 +64,7 @@ class Stage:
 
 MEASUREMENT_PLAN: dict[str, Stage] = {
     'architecture': Stage(first=(FABLE, OPUS), max_tokens_floor=16000),
-    'codegen': Stage(first=(OPUS,), max_tokens_floor=32000),
+    'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000),
     'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET,)),
     'repair': Stage(first=(SONNET, OPUS), after=(OPUS, SONNET), escalate_after=1, max_tokens_floor=8000),
 }
