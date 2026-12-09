@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/worker_tasks.py",
+  "deleted_sha256": "337d14ebf5b7dc5bee23994fbe8fb7e53e05a33d4f4a53fef33600a9a2da5a14",
+  "reason": "PR #709 loads and verifies the explicit source checkpoint for manual retries, gives each retry fresh attempt accounting, and retains existing crash-recovery accounting.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

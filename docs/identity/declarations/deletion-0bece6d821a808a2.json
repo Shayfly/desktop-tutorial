@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/stage_routing.py",
+  "deleted_sha256": "e7c0eee4bd03100685afa13639f15fd9595207d59e96502b36838ee838409a73",
+  "reason": "PR #709 adds Fable as the code-generation fallback after Opus while keeping Opus first in the owner stage plan.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}
