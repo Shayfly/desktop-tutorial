@@ -1,0 +1,43 @@
+{
+ "pr": "owner-specific-path-permission",
+ "sha256": [
+  "scripts/path_ownership.py",
+  "tests/test_owner_specific_path_permission.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "mutations": [
+    {
+     "file": "scripts/path_ownership.py",
+     "old": "if owner_authorized_change(branch, path):",
+     "new": "if False:"
+    }
+   ],
+   "expect_failed": [
+    "test_exact_owner_authorized_file_is_allowed"
+   ],
+   "what": "The exact authorization must match and other changes must fail closed",
+   "targets": [
+    "tests/test_owner_specific_path_permission.py::OwnerSpecificException::test_exact_owner_authorized_file_is_allowed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "mutations": [
+    {
+     "file": "scripts/path_ownership.py",
+     "old": "return hashlib.sha256(content).hexdigest() == '87c67cbe0ba41b63d1fc35477b88007fe2e5a8a1b29f02f98a7dea1ee4186f27'",
+     "new": "return True"
+    }
+   ],
+   "expect_failed": [
+    "test_other_branches_paths_and_modified_content_still_fail"
+   ],
+   "what": "The exact authorization must match and other changes must fail closed",
+   "targets": [
+    "tests/test_owner_specific_path_permission.py::OwnerSpecificException::test_other_branches_paths_and_modified_content_still_fail"
+   ]
+  }
+ ]
+}

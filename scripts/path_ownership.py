@@ -13,6 +13,8 @@ usage: python scripts/path_ownership.py BRANCH BASE_REF        (prints ::error /
 from __future__ import annotations
 
 import subprocess
+import hashlib
+from pathlib import Path
 import sys
 
 UI_SHELL = ('omni_prod/assets/index.html', 'omni_prod/assets/app.js', 'omni_prod/assets/app.css',
@@ -32,16 +34,34 @@ def owned(path: str, prefixes) -> bool:
     return any(path == p or (p.endswith('/') and path.startswith(p)) for p in prefixes)
 
 
+def owner_authorized_change(branch: str, path: str) -> bool:
+    """Exact conversation fix authorized by the owner in inbox/014, 2026-12-08."""
+    if branch != 'codex/699-pending-proposal-ack' or path != 'omni_prod/conversation/supervisor.py':
+        return False
+    try:
+        content = subprocess.check_output(['git', 'show', 'HEAD:' + path],
+                                          cwd=Path(__file__).resolve().parents[1], stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    return hashlib.sha256(content).hexdigest() == '87c67cbe0ba41b63d1fc35477b88007fe2e5a8a1b29f02f98a7dea1ee4186f27'
+
+
 def judge(branch: str, paths) -> tuple[list[str], list[str]]:
     """(errors, notices) for one branch's changed paths."""
     errors = []
+    notices = []
     prefix = next((p for p in RESTRICTED if branch.startswith(p)), None)
     if prefix is None:
         return [], []
     for path in sorted(set(paths)):
+        if owner_authorized_change(branch, path):
+            notices.append("owner-authorized exact conversation fix (inbox/014)")
+            continue
         for whose, guarded in GUARDED:
             if owned(path, guarded):
                 errors.append(f'{path} is {whose}; a {prefix} branch does not change it')
+    if notices:
+        return errors, notices
     return errors, []
 
 
@@ -60,6 +80,8 @@ def main(argv=None) -> int:
         print(f'::notice title=path ownership::{n}')
     for e in errors:
         print(f'::error title=path ownership::{e}')
+    if notices and not errors:
+        return 0
     if not errors:
         print(f'::notice title=path ownership::{branch}: no path of the other agent changed')
     return 1 if errors else 0
