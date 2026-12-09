@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/stage_routing.py",
+ "deleted_sha256": "e09a277c639dbc990540563023dca6a19714e8618c6fcba2839d729485c81a71",
+ "reason": "Replace owner architecture route with Fable followed by Opus fallback",
+ "pr": "owner-architecture-token-fallback",
+ "author": "copilot",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-09",
+ "signature_note": "Signed by Copilot under the owner explicit approval on 2026-12-09 for both deletion declarations of commit 581928ed50c53fe215aef4be7f68eb223e9a7d6f."
+}
