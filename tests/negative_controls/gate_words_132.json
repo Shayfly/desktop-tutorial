@@ -157,8 +157,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_announcement.py",
-     "old": "lang=str(request.get('lang') or 'he'), findings=keys)",
-     "new": "lang=str(request.get('lang') or 'he'), findings=())  # NEGATIVE CONTROL"
+     "old": "lang=str(request.get('lang') or 'he'), findings=keys,\n                      resume_available=resume_available, resume_from_build_id=checkpoint_build_id)",
+     "new": "lang=str(request.get('lang') or 'he'), findings=(),  # NEGATIVE CONTROL\n                      resume_available=resume_available, resume_from_build_id=checkpoint_build_id)"
     }
    ],
    "targets": [

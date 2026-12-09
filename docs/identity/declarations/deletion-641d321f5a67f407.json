@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "tests/test_reasoning_floor_followup.py",
+  "deleted_sha256": "9d8e53d774af911c5b465b6cd63b710d9a411ad915331bd98cec6b9c53de6df4",
+  "reason": "PR #709 keeps the staged-floor test within the provider's 128,000-token maximum and constrains its test budget so the initial call does not request that maximum before checking a higher model-specific floor.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

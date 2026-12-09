@@ -1,3 +1,9 @@
+# 2026-12-09 — Failed-build resume fix (GitHub Copilot)
+
+- PR #709 adds explicit, freshly approved checkpoint continuation and code-generation fallback. The initial CI on head `9f393f00023c99cc6bb6d3754e7b0c82e3443f6e` failed on the route registry, a reasoning-floor test fixture, a stale mutation anchor, and missing deletion declarations. Those findings are corrected in the branch; exact-head CI must rerun before merge.
+- Local verification after the corrections: 1,153 passed and 40 subtests passed across the affected route, retry, announcement, reasoning-floor, and mutation-application suites; 37 affected negative controls passed. JavaScript syntax, JSON parsing, and `git diff --check` passed.
+- No production deployment or paid live build was performed. The $25 and 400-model-call per-build safety bounds remain.
+
 # 2026-12-09 — Owner-approved production release preparation (Codex)
 
 - Owner explicitly requested deployment and merge of item 1, the merged intake/architecture upgrades. Source main eea409044f9b13d386c2e958fbc97acf31d11861 includes #699/#700/#701/#704 and has green CI. Evidence and exact quote are in docs/releases/2026-12-09-intake.md.

@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "tests/test_crash_resume.py",
+  "deleted_sha256": "d7281743999b5e10a93991a356ff7a7fafb742cc55a0bb0fec3ba321bc163016",
+  "reason": "PR #709 expands the checkpoint test writer to retain payloads and its resumability reason, replacing the old constructor so the tests can distinguish persisted spec checkpoints from in-memory content-route state.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

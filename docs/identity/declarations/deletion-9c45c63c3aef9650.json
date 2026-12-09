@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "tests/negative_controls/gate_words_132.json",
+  "deleted_sha256": "dfb9df292e018b9a72ab743c0751c82853496c8c6e8264fb5863b568da9fd0e8",
+  "reason": "PR #709 updates the gate-words negative-control anchor to match the expanded failure announcement call, preserving the mutation that proves omitted findings are caught.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}

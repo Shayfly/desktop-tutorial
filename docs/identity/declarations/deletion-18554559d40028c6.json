@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "tests/tenant_isolation_routes.json",
+  "deleted_sha256": "d6a9494f5022a29c9089baf06684ebfaea35fa16e95052c2c0931bd27950be45",
+  "reason": "PR #709 declares the shared V27BuildRequest resume_from_build_id field on the async build route where it is validated and consumed, and marks it unused on legacy/account routes that do not read it.",
+  "pr": "709",
+  "author": "GitHub Copilot",
+  "reviewer": "Shayfly",
+  "reviewed_at": "2026-12-09",
+  "signature_note": "Owner standing authorization for deletion declarations recorded in OWNERS.md rule 9 and inbox/002, 2026-11-25 21:54:06: \"אז אני מאשר לך אמרתי לך כבר גם לגבי הצהרות אני מאשר גם sql\"."
+}
