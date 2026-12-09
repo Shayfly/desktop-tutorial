@@ -234,6 +234,57 @@
    ]
   },
   {
+   "id": "OWNER-ARCH-1",
+   "what": "The owner's architecture call cannot use the model's maximum output even when it fits the budget.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                if maximum_cost * 2 <= remaining:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheOwnerEmptyArchitectureResponse::test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture"
+   ],
+   "expect_failed": [
+    "test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture"
+   ]
+  },
+  {
+   "id": "OWNER-ARCH-2",
+   "what": "The architecture maximum is used even when it consumes over half the remaining budget.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                if maximum_cost * 2 <= remaining:",
+     "new": "                if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_owner_architecture_keeps_the_stage_floor_when_the_maximum_would_exceed_half_the_budget"
+   ],
+   "expect_failed": [
+    "test_owner_architecture_keeps_the_stage_floor_when_the_maximum_would_exceed_half_the_budget"
+   ]
+  },
+  {
+   "id": "OWNER-ARCH-3",
+   "what": "The owner architecture plan has no fallback after Fable returns an empty response.",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "'architecture': Stage(first=(FABLE, OPUS), max_tokens_floor=16000)",
+     "new": "'architecture': Stage(first=(FABLE,), max_tokens_floor=16000)"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheOwnerEmptyArchitectureResponse::test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture"
+   ],
+   "expect_failed": [
+    "test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture"
+   ]
+  },
+  {
    "id": "S3-1",
    "what": "the gateway does not ask for a stream: a 32000-token Opus answer is one silent request bounded by the 300 s socket timeout",
    "mutations": [
