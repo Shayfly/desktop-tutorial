@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| COMPOSER-MAIN-MERGE | GitHub Copilot | Merged main into branch; deletion guard red, exact-head CI pending | Merge `d8dbabf`; `STATUS.md` 2026-12-10 |
 | LONG-WRITING-COMPOSER | GitHub Copilot | Implemented locally; full browser suite passed, focused 53 Python tests + 19 subtests passed, and full non-browser comparison has no candidate-only failure after serial reruns; live deployment and CI exact-head pending | `STATUS.md` 2026-12-10 entry; `tests/phone_chat_browser.cjs` expandedWriting |
 | BUILD-RETRY-RESUME | GitHub Copilot | PR #709; CI remediation committed locally, exact-head CI rerun pending; no paid live build | [PR #709](https://github.com/Shayfly/desktop-tutorial/pull/709); focused tests 1,153 + 40 subtests; 37 mutation controls |
 | BUILD-RETRY-RESUME | GitHub Copilot | PR #709 merged as `134fff87`; exact-head CI passed. Approved Vercel Production release in progress; live behavior not yet verified; no paid build | [PR #709](https://github.com/Shayfly/desktop-tutorial/pull/709); exact head `91bc5845`; focused tests 1,153 + 40 subtests; 37 mutation controls; Vercel Production currently `9a0836ba` |

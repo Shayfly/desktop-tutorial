@@ -1,5 +1,11 @@
 # 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
 
+- Merge of `main` (`a0167e0`) into the composer branch: `d8dbabf`. GitHub Copilot verified the two parents,
+  `git diff --check`, JavaScript syntax and `python scripts/weakening_declared.py origin/main`; all passed. The
+  deletion guard `python scripts/deletions_declared.py origin/main` is red on four existing composer changes without
+  matching declarations. `python -m unittest -q tests.test_welcome_menu_v2 tests.test_ui_notices_542` ran 53 tests
+  with 8 errors because `fastapi` is unavailable; `pytest` is also unavailable. Exact-head CI and deployment remain
+  unverified.
 - The owner's phone evidence showed a large request inside the compact conversation composer. Implemented an explicit
   expand control: the draft remains unchanged while the writing area fills the visible viewport, follows the mobile
   keyboard's visual height, scrolls internally, and returns to the compact state with the same button, Escape or a
