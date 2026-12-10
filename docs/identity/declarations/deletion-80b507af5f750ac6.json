@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_reasoning_floor_followup.py",
+ "deleted_sha256": "914d4105dc06f3706449bdeacb0ddd351e0193a100357c89deb3c8b55ab83d38",
+ "reason": "Add the planned image route to the staged model fixture required by the routing plan",
+ "pr": "712",
+ "author": "GitHub Copilot",
+ "reviewer": "Shayfly",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "Signed by Copilot under the owner's explicit approval on 2026-12-10 to diagnose and fix the reported image-verification failure; user instruction: 'תבדוק מה הבעיה כדי שנבנה שוב'."
+}

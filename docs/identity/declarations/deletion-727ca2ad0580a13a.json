@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/stage_routing.py",
+ "deleted_sha256": "e3fd1a65eb483902e055c39786ce40b347e9c76dfbc35471ea4ef5125eb1fd18",
+ "reason": "Add the evidence-backed Gemini vision route as the planned image-review fallback after Sonnet",
+ "pr": "712",
+ "author": "GitHub Copilot",
+ "reviewer": "Shayfly",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "Signed by Copilot under the owner's explicit approval on 2026-12-10 to diagnose and fix the reported image-verification failure; user instruction: 'תבדוק מה הבעיה כדי שנבנה שוב'."
+}
