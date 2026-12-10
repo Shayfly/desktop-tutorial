@@ -1,8 +1,9 @@
 # 2026-12-09 — Failed-build resume fix (GitHub Copilot)
 
-- PR #709 adds explicit, freshly approved checkpoint continuation and code-generation fallback. The initial CI on head `9f393f00023c99cc6bb6d3754e7b0c82e3443f6e` failed on the route registry, a reasoning-floor test fixture, a stale mutation anchor, and missing deletion declarations. Those findings are corrected in the branch; exact-head CI must rerun before merge.
-- Local verification after the corrections: 1,153 passed and 40 subtests passed across the affected route, retry, announcement, reasoning-floor, and mutation-application suites; 37 affected negative controls passed. JavaScript syntax, JSON parsing, and `git diff --check` passed.
-- No production deployment or paid live build was performed. The $25 and 400-model-call per-build safety bounds remain.
+- PR #709 is merged as `134fff87503b65f27a71ede440a89b3434cd0a37`; exact-head CI passed on `91bc5845f37aa51a1e2f474f74ec54a6792dd8a5`. It adds freshly approved checkpoint continuation and Opus-to-Fable code-generation fallback.
+- Focused verification on the PR head: 1,153 tests and 40 subtests passed; 37 affected negative controls passed. The post-merge `browser-python` run initially failed while installing Chromium on GitHub's runner; rerun attempt 2 passed.
+- The merge did not release to production: its title lacked `[release]`. Vercel Production still points to deployment `8418863819`, SHA `9a0836ba9be4d79830f4bce030b7ce01a51a708e`; the approved release PR is in progress. Do not treat the screenshot's retry or saved-checkpoint behavior as fixed in Production yet.
+- No paid live build was performed. The $25 and 400-model-call per-build safety bounds remain.
 
 # 2026-12-09 — Owner-approved production release preparation (Codex)
 
