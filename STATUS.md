@@ -1,3 +1,18 @@
+# 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
+
+- The owner's phone evidence showed a large request inside the compact conversation composer. Implemented an explicit
+  expand control: the draft remains unchanged while the writing area fills the visible viewport, follows the mobile
+  keyboard's visual height, scrolls internally, and returns to the compact state with the same button, Escape or a
+  successful send. The server and UI limit stays 20,000 characters; no paid route or schema changed.
+- Verified on branch from `134fff8`: focused Python `53 passed, 19 subtests passed`; real Chromium phone/desktop checks
+  `5 checks hold` and `12/12 faults caught`; the full 18-script browser job passed, plus the real development-API sidebar
+  and profile run with 9 sidebar and 19 profile mutations caught. The full non-browser comparison reproduced the base's
+  known environment failures with no candidate-only failure: branch 9,630 passed, 212 failed and 20 errors; base
+  9,629 passed, 213 failed and 20 errors. Node syntax, `git diff --check`, and the 20,000-character UI/server alignment
+  check passed. The controls cover the old 192 px cap, fallback, short keyboard viewport, visual-viewport panning,
+  backdrop, language labels, retained errors and focus escape.
+- Implemented but not deployed or independently verified on the live 148AI environment.
+
 # 2026-12-09 — Failed-build resume fix (GitHub Copilot)
 
 - PR #709 adds explicit, freshly approved checkpoint continuation and code-generation fallback. The initial CI on head `9f393f00023c99cc6bb6d3754e7b0c82e3443f6e` failed on the route registry, a reasoning-floor test fixture, a stale mutation anchor, and missing deletion declarations. Those findings are corrected in the branch; exact-head CI must rerun before merge.

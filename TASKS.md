@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| LONG-WRITING-COMPOSER | GitHub Copilot | Implemented locally; full browser suite passed, focused 53 Python tests + 19 subtests passed, and full non-browser comparison has no candidate-only failure after serial reruns; live deployment and CI exact-head pending | `STATUS.md` 2026-12-10 entry; `tests/phone_chat_browser.cjs` expandedWriting |
 | BUILD-RETRY-RESUME | GitHub Copilot | PR #709; CI remediation committed locally, exact-head CI rerun pending; no paid live build | [PR #709](https://github.com/Shayfly/desktop-tutorial/pull/709); focused tests 1,153 + 40 subtests; 37 mutation controls |
 | INTAKE-PRODUCTION-RELEASE | Codex | Worker deployed on eea40904; API release pending through normal release gate and exact-head CI | docs/releases/2026-12-09-intake.md; worker run 48338015406 |
 | INTAKE-PENDING-CONTENT-ACK | Codex and separate implementation agent | Local fix and full-suite comparison verified. Owner-specific path exception recorded. Submitting for exact-head CI; live build pending | Runtime 436b526bdf544870fac74c838f624eb335afb672 on #699 4a79e227; 189 tests, 360 subtests, 5 mutations; STATUS.md 2026-12-08 |
