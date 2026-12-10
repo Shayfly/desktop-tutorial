@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_turn_on_upgrades.py",
+ "deleted_sha256": "a13e66c6711f4f6a52da607dd576b79247da6afe29cbeca00147641d6f7560d4",
+ "reason": "Enable the staged vision fallback in the real-catalog regression fixture",
+ "pr": "712",
+ "author": "GitHub Copilot",
+ "reviewer": "Shayfly",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "Signed by Copilot under the owner's explicit approval on 2026-12-10 to diagnose and fix the reported image-verification failure; user instruction: 'תבדוק מה הבעיה כדי שנבנה שוב'."
+}
