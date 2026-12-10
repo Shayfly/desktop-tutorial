@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "7f782b2cabbc0e193a46bae02d9f97e77804144ee0629ce4355c978b225d141d",
+ "reason": "Replace compact-only autoGrow and send behavior with accessible expanded long-writing behavior; deleted lines are the prior implementation.",
+ "pr": "714",
+ "author": "GitHub Copilot",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system by preserving long drafts, exposing errors in the active dialog, and handling keyboard-resized viewports; the old fixed-height implementation is replaced and covered by browser controls."
+}
