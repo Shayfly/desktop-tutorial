@@ -13,7 +13,8 @@
                      "test_an_unverified_model_behind_the_image_route_is_refused_before_contact",
                      "test_a_small_reservation_refuses_the_visual_review_before_contact",
                      "test_external_calls_disabled_by_policy_refuse_the_visual_review_before_contact",
-                     "test_a_provider_error_does_not_send_owner_screenshots_to_a_normal_route"]
+                     "test_a_provider_error_uses_the_planned_vision_fallback_not_normal_ranking",
+                     "test_invalid_json_from_sonnet_escalates_to_the_planned_vision_fallback"]
   },
   {
    "id": "M2",
@@ -37,12 +38,12 @@
   },
   {
    "id": "M4",
-   "what": "Screenshots are sent to a model from the normal review ranking after the owner plan's model fails.",
+   "what": "The staged image route includes a normal text-review model after its vision-capable fallback.",
    "mutations": [{"file": "omni_prod/stage_routing.py",
-                  "old": "image_models=(SONNET,)",
-                  "new": "image_models=(SONNET, 'gemini-3-8-flash')"}],
-   "targets": ["tests/test_stage_routing.py::TheVisualReview::test_a_provider_error_does_not_send_owner_screenshots_to_a_normal_route"],
-   "expect_failed": ["test_a_provider_error_does_not_send_owner_screenshots_to_a_normal_route"]
+                  "old": "image_models=(SONNET, GEMINI_FLASH)",
+                  "new": "image_models=(SONNET, GEMINI_FLASH, OPUS)"}],
+   "targets": ["tests/test_stage_routing.py::TheVisualReview::test_full_page_owner_review_reaches_sonnet_and_records_the_pages_and_cost"],
+   "expect_failed": ["test_full_page_owner_review_reaches_sonnet_and_records_the_pages_and_cost"]
   },
   {
    "id": "M5",

@@ -408,6 +408,14 @@ class TheVisualReview(unittest.TestCase):
         self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
         self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
 
+    def test_a_provider_error_uses_the_planned_vision_fallback_not_normal_ranking(self):
+        gateway, _ = self.gateway()
+        self.reject_sonnet = True
+        result = self.review(gateway)
+        self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
+
     def assert_review_not_run(self, result, reason):
         self.assertEqual(result['status'], 'NOT_RUN', result)
         self.assertIn(reason, result['reason'])
