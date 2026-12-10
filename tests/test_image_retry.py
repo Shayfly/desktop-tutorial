@@ -263,6 +263,21 @@ class TheSecondTry(unittest.TestCase):
             w.install(Scripted(EGGS), retrier=None)
         self.assertEqual(len(w.provider.sent), 1)
 
+    def test_a_failed_vision_check_is_not_repeated_by_the_final_verification(self):
+        w = World(image_plan())
+        class FailedVision:
+            def __init__(self):
+                self.calls = []
+
+            def complete_json(self, **kwargs):
+                self.calls.append(kwargs)
+                raise RuntimeError('all vision routes returned invalid JSON')
+
+        vision = FailedVision()
+        with self.assertRaises(M.ImageDoesNotMatch):
+            w.install(vision)
+        self.assertEqual(len(vision.calls), 1)
+
 
 class TheRetryIsAPlanRowNotAMigration(unittest.TestCase):
     def requirement(self, base=MAIN, rid=None, key=G.IMAGE_CAPABILITY, **extra):
