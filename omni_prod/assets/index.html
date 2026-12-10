@@ -186,15 +186,18 @@
       </div>
       <div class="thread" id="thread" role="log" aria-live="polite"></div>
       <div class="attachTray" id="attachTray" hidden aria-live="polite"></div>
+      <div class="composerBackdrop" id="composerBackdrop" hidden></div>
       <form class="composer" id="chatForm" novalidate>
         <button type="button" class="ghost icon attachBtn" id="attachBtn" data-i18n-label="attachImage" aria-controls="attachInput"><span aria-hidden="true">📎</span></button>
         <input type="file" id="attachInput" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <label class="sr" for="chatInput" data-i18n="request">מה תרצו לבנות?</label>
         <textarea id="chatInput" rows="1" maxlength="20000"></textarea>
+        <button type="button" class="ghost icon expandComposerBtn" id="chatExpand" data-i18n-label="expandWriting" aria-controls="chatInput" aria-pressed="false"><span aria-hidden="true">↗</span></button>
         <button type="submit" id="chatSend" data-i18n-label="send"><span aria-hidden="true">↑</span></button>
       </form>
       <p class="hint composerHint" data-i18n="planHint">שום בנייה ושום חיוב לא מתחילים לפני שתאשרו סיכום ועלות.</p>
       <p class="hint chatCount" id="chatCount" role="status" hidden></p>
+      <span id="composerMsgAnchor"></span>
       <p class="msg" id="composerMsg" role="alert"></p>
     </section>
 

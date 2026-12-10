@@ -2,6 +2,8 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| COMPOSER-MAIN-MERGE | GitHub Copilot | Merged main into branch; declaration guards passed, exact-head CI pending | Merge `67abd2c`; `STATUS.md` 2026-12-10 |
+| LONG-WRITING-COMPOSER | GitHub Copilot | Implemented locally; full browser suite passed, focused 53 Python tests + 19 subtests passed, and full non-browser comparison has no candidate-only failure after serial reruns; live deployment and CI exact-head pending | `STATUS.md` 2026-12-10 entry; `tests/phone_chat_browser.cjs` expandedWriting |
 | BUILD-RETRY-RESUME | GitHub Copilot | PR #709 merged as `134fff87`; exact-head CI passed. Approved Vercel Production release in progress; live behavior not yet verified; no paid build | [PR #709](https://github.com/Shayfly/desktop-tutorial/pull/709); exact head `91bc5845`; focused tests 1,153 + 40 subtests; 37 mutation controls; Vercel Production currently `9a0836ba` |
 | INTAKE-PRODUCTION-RELEASE | Codex | Worker deployed on eea40904; API release pending through normal release gate and exact-head CI | docs/releases/2026-12-09-intake.md; worker run 48338015406 |
 | INTAKE-PENDING-CONTENT-ACK | Codex and separate implementation agent | Local fix and full-suite comparison verified. Owner-specific path exception recorded. Submitting for exact-head CI; live build pending | Runtime 436b526bdf544870fac74c838f624eb335afb672 on #699 4a79e227; 189 tests, 360 subtests, 5 mutations; STATUS.md 2026-12-08 |

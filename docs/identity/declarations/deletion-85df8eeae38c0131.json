@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ui_notices_542.py",
+ "deleted_sha256": "fd1a33da6b5f28dbb07e29c8b29a667db09805b93162011f3648cc36d464ce5f",
+ "reason": "Replace a one-line regex assertion with a function-body assertion for multi-line autoGrow; the deleted line checked formatting rather than behavior.",
+ "pr": "714",
+ "author": "GitHub Copilot",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system because the assertion still requires every write to update the counter while allowing viewport-aware multi-line autoGrow; the old formatting-only assertion is replaced."
+}

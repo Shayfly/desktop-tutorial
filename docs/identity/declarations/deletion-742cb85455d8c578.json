@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/phone_chat_browser.cjs",
+ "deleted_sha256": "f0a530c01d56bec051d9b76cf391901b98c204fa065348321e94cfd380536a64",
+ "reason": "Replace the old mutation anchor around the compact-only composer with expanded long-writing coverage; deleted lines are the old anchors.",
+ "pr": "714",
+ "author": "GitHub Copilot",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system's real-browser evidence for long writing, focus, fallback, visual-viewport panning and 160px keyboards; the replaced test anchor is stricter and covered by mutations."
+}

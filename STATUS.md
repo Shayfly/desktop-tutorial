@@ -1,3 +1,24 @@
+# 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
+
+- Merge of `main` (`a0167e0`) into the composer branch: `67abd2c`. GitHub Copilot verified the two parents,
+  `git diff --check`, JavaScript syntax and both declaration guards against `origin/main`; all passed after the four
+  declarations in `94634a3` were added. `python -m unittest -q tests.test_welcome_menu_v2 tests.test_ui_notices_542`
+  ran 53 tests with 8 errors because `fastapi` is unavailable; `pytest` is also unavailable. Exact-head CI and
+  deployment remain unverified. PR report run 48654042269 failed because the PR status did not start with PASS, FAIL
+  or HOLD.
+- The owner's phone evidence showed a large request inside the compact conversation composer. Implemented an explicit
+  expand control: the draft remains unchanged while the writing area fills the visible viewport, follows the mobile
+  keyboard's visual height, scrolls internally, and returns to the compact state with the same button, Escape or a
+  successful send. The server and UI limit stays 20,000 characters; no paid route or schema changed.
+- Verified on branch from `134fff8`: focused Python `53 passed, 19 subtests passed`; real Chromium phone/desktop checks
+  `5 checks hold` and `12/12 faults caught`; the full 18-script browser job passed, plus the real development-API sidebar
+  and profile run with 9 sidebar and 19 profile mutations caught. The full non-browser comparison reproduced the base's
+  known environment failures with no candidate-only failure: branch 9,630 passed, 212 failed and 20 errors; base
+  9,629 passed, 213 failed and 20 errors. Node syntax, `git diff --check`, and the 20,000-character UI/server alignment
+  check passed. The controls cover the old 192 px cap, fallback, short keyboard viewport, visual-viewport panning,
+  backdrop, language labels, retained errors and focus escape.
+- Implemented but not deployed or independently verified on the live 148AI environment.
+
 # 2026-12-09 — Failed-build resume fix (GitHub Copilot)
 
 - PR #709 is merged as `134fff87503b65f27a71ede440a89b3434cd0a37`; exact-head CI passed on `91bc5845f37aa51a1e2f474f74ec54a6792dd8a5`. It adds freshly approved checkpoint continuation and Opus-to-Fable code-generation fallback.

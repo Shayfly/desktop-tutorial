@@ -153,7 +153,7 @@ process.stdout.write(JSON.stringify(out));''' % (json.dumps(str(ROOT / 'omni_pro
         self.assertNotEqual(out['ar']['loadEarlier'], out['en']['loadEarlier'])
 
     def test_the_counter_is_driven_by_every_write_to_the_box(self):
-        self.assertRegex(APP_JS, r'function autoGrow\(\).*updateChatCount\(\); \}')     # every write to the box calls autoGrow
+        self.assertIn('updateChatCount();', _fn('autoGrow'))     # every write to the box calls autoGrow
         self.assertIn('S.chat = keepLoadedOlder(view);\n  updateChatCount();', APP_JS)
         self.assertIn('input.maxLength = max', _fn('updateChatCount'))
         self.assertIn('[...input.value].length', _fn('updateChatCount'))      # characters, as the server counts them
