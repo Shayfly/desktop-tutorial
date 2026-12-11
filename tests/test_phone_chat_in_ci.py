@@ -19,7 +19,9 @@ class ThePhoneCheckRuns(unittest.TestCase):
 
     def test_it_plants_its_faults_and_fails_on_a_miss(self):
         for fault in ('enter_sends_on_phone', 'page_left_pushed_up', 'height_not_measured', 'card_cut_inside_chat',
-                      'conversation_far_from_the_box', 'sheet_covers_the_bottom_tabs'):
+                      'conversation_far_from_the_box', 'sheet_covers_the_bottom_tabs',
+                      # the owner, 2026-12-11: "כן, זה נכון" did nothing (a silent busy return; a busy flag left set)
+                      'busy_click_is_silent', 'pending_drawn_outside_the_try'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
 

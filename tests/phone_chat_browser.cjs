@@ -8,6 +8,10 @@
  *   near      a short conversation rests just above the message box, not at the top of a tall empty area (the owner
  *             could not see what was said)
  *
+ *   approve   the owner, 2026-12-11: "כן, זה נכון" did nothing and sent nothing. A click while the previous message is still
+ *             answered says so (it was a silent return), and a drawing error while the click is shown never leaves the
+ *             conversation busy for the rest of the visit (the pending message was drawn outside the try, so chatBusy
+ *             stayed set and every later button that sends did nothing)
  * Each check runs on the real files and must hold, then on a copy with its fault and must FAIL.
  */
 const { chromium } = require('playwright');
@@ -46,6 +50,13 @@ const FAULTS = [
        + "    document.documentElement.style.setProperty('--vvl', '0px');\n"] },
   { id: 'expanded_background_has_no_backdrop', check: 'expandedWriting',
     js: ['  if (backdrop) backdrop.hidden = !expanded;\n', ''] },
+  { id: 'busy_click_is_silent', check: 'approve',
+    js: ["  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }\n",
+         "  if (chatBusy) return false;\n"] },
+  { id: 'pending_drawn_outside_the_try', check: 'approve',
+    js: ["  try {\n    // inside the try (2026-12-11)",
+         "  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }\n"
+       + "  try {\n    // inside the try (2026-12-11)"] },
   { id: 'language_restores_expand_label', check: 'expandedWriting',
     js: ["  if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));\n",
          ''] },
@@ -78,6 +89,11 @@ async function open(browser, files, phone) {
     if (p === '/api/v28/me') return j({ email: 'noa@example.test' });
     if (p === '/api/v28/m5/status') return j({ blockers: [] });
     if (p === '/api/v28/projects') return j({ projects: [{ id: 'p1', title: 'ShayFly' }] });
+    if (/\/spec-approval$/.test(p)) {
+      page.approvals = (page.approvals || 0) + 1;
+      if (page.approvalDelay) await new Promise(r => setTimeout(r, page.approvalDelay));
+      return j({ messages: [], turn: { actions: [] } });
+    }
     if (/\/conversation$/.test(p) && req.method() === 'POST') { page.sent += 1; return j({ messages: [], turn: { actions: [] } }); }
     if (/\/conversation$/.test(p)) return j({ messages: [{ role: 'customer', content: 'אתר לסוכן נסיעות' }], turn: { actions: [] } });
     if (/\/builds\/latest$/.test(p)) return j({ build: null });
@@ -168,6 +184,44 @@ const CHECKS = {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(100);
     if (await page.locator('#ctx.open').count()) return 'Escape did not close the sheet';
+    return null;
+  },
+  async approve(page) {
+    const fp = 'f'.repeat(64);
+    const show = () => page.evaluate(fp => applyConversation({ messages: [{ role: 'customer', content: 'אתר לסוכן נסיעות' },
+      { role: 'assistant', content: 'זה מה שהבנתי.', actions: [{ type: 'approve_spec', brief_fingerprint: fp, canon: { status: 'OK', facts: [] } }] }],
+      turn: { actions: [] } }), fp);
+    const yes = () => page.locator('#thread .acts button').filter({ hasText: 'כן, זה נכון' }).last();
+    await show();
+    // 1. a click while the previous message is still answered is said, not a silent nothing
+    page.approvals = 0; page.approvalDelay = 1500;
+    await yes().click();
+    await page.waitForTimeout(150);
+    await show();                                   // the button is still on the screen while the answer comes
+    await yes().click();
+    await page.waitForTimeout(150);
+    const said = await page.locator('#composerMsg').textContent();
+    await page.waitForTimeout(1700);
+    page.approvalDelay = 0;
+    if (page.approvals !== 1) return `expected one approval request while busy, got ${page.approvals}`;
+    if (!/עוד עונה/.test(said || '')) return `a click while the previous message is answered said nothing ("${said}")`;
+    // 2. a drawing error while the click is shown must not leave the conversation busy: the next click sends
+    await show();
+    await page.evaluate(() => {
+      window.realRenderChat = renderChat; let once = true;
+      renderChat = function () {
+        if (once && S.chat && (S.chat.messages || []).some(m => m.pending)) { once = false; throw new Error('draw failed once'); }
+        return window.realRenderChat.apply(this, arguments);
+      };
+    });
+    page.approvals = 0;
+    await yes().click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { renderChat = window.realRenderChat; });
+    await show();
+    await yes().click();
+    await page.waitForTimeout(400);
+    if (page.approvals !== 1) return `after one drawing error the next "כן, זה נכון" sent ${page.approvals} requests (the chat stayed busy)`;
     return null;
   },
   async expandedWriting(page) {
