@@ -263,20 +263,45 @@ class TheSecondTry(unittest.TestCase):
             w.install(Scripted(EGGS), retrier=None)
         self.assertEqual(len(w.provider.sent), 1)
 
-    def test_a_failed_vision_check_is_not_repeated_by_the_final_verification(self):
+    def test_a_malformed_vision_answer_is_not_paid_for_twice_by_the_final_verification(self):
+        from omni_prod.model_gateway import ModelGatewayError, ModelJSONRejected
         w = World(image_plan())
-        class FailedVision:
+
+        class ProseVision:
             def __init__(self):
                 self.calls = []
 
             def complete_json(self, **kwargs):
                 self.calls.append(kwargs)
-                raise RuntimeError('all vision routes returned invalid JSON')
+                error = ModelGatewayError('all model routes failed: model did not return valid JSON')
+                error.route_failures = (ModelJSONRejected,)
+                raise error
 
-        vision = FailedVision()
+        vision = ProseVision()
         with self.assertRaises(M.ImageDoesNotMatch):
             w.install(vision)
         self.assertEqual(len(vision.calls), 1)
+
+    def test_a_transient_vision_error_is_asked_again_and_the_build_continues(self):
+        from omni_prod.model_gateway import ModelGatewayError
+        w = World(image_plan())
+
+        class OverloadedOnce:
+            def __init__(self):
+                self.calls = 0
+
+            def complete_json(self, **kwargs):
+                self.calls += 1
+                if self.calls == 1:
+                    error = ModelGatewayError('all model routes failed: HTTP 529 overloaded')
+                    error.route_failures = (RuntimeError,)
+                    raise error
+                return dict(BEEF)
+
+        vision = OverloadedOnce()
+        w.install(vision)
+        self.assertEqual(vision.calls, 2)
+        self.assertEqual(w.engine.core.image_match[0]['status'], 'MATCH')
 
 
 class TheRetryIsAPlanRowNotAMigration(unittest.TestCase):

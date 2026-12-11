@@ -66,6 +66,17 @@ def clarified_prompt(constraints, purpose: str, shows: str = '') -> str:
     return CLARIFIED.format(english=english, not_this=not_this, purpose=purpose, negative=NEGATIVE)
 
 
+def _paid_but_malformed(exc) -> bool:
+    """True only for a failure that was billed and answered with something that is not JSON (every route rejected its
+    answer): asking again would pay again for the same prose. A transport or HTTP error (529, 503, a timeout) is not
+    kept: the final check asks again, as it did before the memo kept failures."""
+    from .model_gateway import ModelJSONRejected
+    if isinstance(exc, ModelJSONRejected):
+        return True
+    kinds = getattr(exc, 'route_failures', None)
+    return bool(kinds) and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in kinds)
+
+
 class _Memo:
     """Keep vision answers and failures by request and image bytes so the first pass and normal check do not bill twice."""
 
@@ -81,7 +92,8 @@ class _Memo:
             try:
                 self._answers[key] = self._inner.complete_json(**kwargs)
             except Exception as exc:
-                self._errors[key] = exc
+                if _paid_but_malformed(exc):
+                    self._errors[key] = exc
                 raise
         answer = self._answers[key]
         return dict(answer) if isinstance(answer, dict) else answer

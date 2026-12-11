@@ -300,7 +300,7 @@ class TheVisualReview(unittest.TestCase):
     def provider_response(self, req, timeout):
         body = json.loads(req.data)
         self.calls.append((req.full_url, body))
-        if self.reject_sonnet is True and body['model'] == 'claude-sonnet-5-5':
+        if self.reject_sonnet == 'both' or (self.reject_sonnet is True and body['model'] == 'claude-sonnet-5-5'):
             raise HTTPError(req.full_url, 400, 'image review rejected', {}, io.BytesIO(b'image review rejected'))
         verdict = json.dumps({'score': 82, 'summary': 'Clear navigation', 'findings': []})
         usage = {'input_tokens': 6500, 'output_tokens': 100}
@@ -415,6 +415,19 @@ class TheVisualReview(unittest.TestCase):
         self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
         self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
         self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
+
+    def test_when_sonnet_and_gemini_both_fail_the_review_is_not_run_and_no_third_model_is_contacted(self):
+        gateway, _ = self.gateway()
+        self.reject_sonnet = 'both'
+        self.assert_review_not_run(self.review(gateway), 'model routes failed')
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'error'])
+        self.assertEqual(gateway.state.external_spend_usd, Decimal('0'))
+
+    def test_when_sonnet_answers_gemini_is_never_contacted(self):
+        gateway, _ = self.gateway()
+        self.assertEqual(self.review(gateway)['status'], 'REVIEWED')
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5'])
 
     def assert_review_not_run(self, result, reason):
         self.assertEqual(result['status'], 'NOT_RUN', result)

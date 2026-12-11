@@ -1,3 +1,16 @@
+# 2026-12-11 — PR #712 review fixes: image-review fallback (Claude Code, fixing GitHub Copilot's branch)
+
+- Reviewer verdict on `c90fa804`: CHANGES-REQUIRED. Fixed here: (1) the failure memo in `omni_prod/image_retry.py` keeps
+  only answers that were billed and came back malformed (`ModelJSONRejected`, or an all-routes failure whose
+  `route_failures` are all JSON rejections), not HTTP or transient errors: with a vision stand-in that raises HTTP 529 once
+  and then answers `match`, the build continues as on main (test `test_a_transient_vision_error_is_asked_again_and_the_build_continues`;
+  on `c90fa804` the reviewer's probe failed it with "HTTP 529 overloaded vision calls = 1"). (2) Negative controls NC12 (replay removed)
+  and NC13 (transient error cached) in `tests/negative_controls/image_retry.json`, 13/13 PASS. (3) New tests: Sonnet and Gemini both
+  fail gives NOT_RUN with exactly those two models contacted, metered 0; Sonnet answers gives Gemini never contacted.
+  (4) The six deletion declarations were re-made with `scripts/declare.py` under the 2026-11-28 standing approval.
+- NOT decided here: whether Gemini 3.8 Flash (Google direct, `GEMINI_API_KEY`) may be a paid fallback of the owner's staged
+  review. That is the owner's decision (reviewer blocker B2); the route is unchanged. Exact-head CI: pending.
+
 # 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
 
 - Merge of `main` (`a0167e0`) into the composer branch: `67abd2c`. GitHub Copilot verified the two parents,
