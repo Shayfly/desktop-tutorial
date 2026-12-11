@@ -18,6 +18,15 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              On, only a request that asks for a catalogue or several pages gets pages
                                              (site_plans.json multi_page_words); a simple site stays one page.
 
+  OMNI_SITE_CREW    = off | owner            (default off; any other value raises) -- the website crew (the owner, 2026-12-11,
+                                             "סוכנים כבני אדם"): on the library route, an art director writes the design brief
+                                             first (site_content/art_director.py, design_brief.py): the idea, the palette, two
+                                             fonts, the section order, the layout switches, the hero drawing and the voice, all
+                                             of it only what the renderer accepts. 'owner' is the owner's account alone
+                                             (pricing.owner_account, never OMNI_FOUNDER_ACCOUNT_IDS); there is no 'all'.
+                                             A brief that stays invalid after its one correction fails the build loudly:
+                                             never a silent fall back to the table of palettes and directions.
+
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
 (tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
@@ -44,6 +53,8 @@ ACCOUNTS = 'OMNI_SITE_LIBRARY_ACCOUNTS'
 MODES = ('off', 'accounts', 'on')
 SITE_PAGES_FLAG = 'OMNI_SITE_PAGES'
 SITE_PAGES_MODES = ('off', 'on')
+CREW_FLAG = 'OMNI_SITE_CREW'
+CREW_MODES = ('off', 'owner')
 ROUTE = 'section_library'
 LEGACY = 'legacy'
 _LOG = logging.getLogger(__name__)
@@ -93,6 +104,24 @@ def site_pages_mode() -> str:
     if value not in SITE_PAGES_MODES:
         raise ValueError(f'{SITE_PAGES_FLAG} must be one of {SITE_PAGES_MODES}, not {value!r}')
     return value
+
+
+def crew_mode() -> str:
+    """OMNI_SITE_CREW: off | owner. Any other value raises; never a silent default (an unknown value is never read as off)."""
+    value = os.environ.get(CREW_FLAG, 'off').strip().lower()
+    if value not in CREW_MODES:
+        raise ValueError(f'{CREW_FLAG} must be one of {CREW_MODES}, not {value!r}')
+    return value
+
+
+def crew_on(account_id) -> bool:
+    """Whether the website crew works on this account's builds: the flag is 'owner' AND the account is the owner's
+    (pricing.owner_account, the hard-coded id: an operator list cannot widen it). The flag is read first, so a bad value
+    raises whatever the account."""
+    if crew_mode() != 'owner':
+        return False
+    from ..pricing import owner_account
+    return owner_account(account_id)
 
 
 def library_on(account_id: str | None) -> bool:
@@ -146,6 +175,8 @@ class Route:
     # None with the flag off -- the route then builds its one page and nothing about pages is recorded
     site_kind: str | None = None
     site_why: str | None = None
+    # the website crew's design brief (OMNI_SITE_CREW=owner): the hero's drawing; None unless the art director set it
+    hero_art: str | None = None
 
     def to_dict(self) -> dict:
         out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -158,6 +189,8 @@ class Route:
                'fonts': (self.contract or {}).get('fonts')}
         if self.site_kind is not None:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
+        if self.hero_art is not None:
+            out['hero_art'] = self.hero_art
         return out
 
 
@@ -359,6 +392,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     core = getattr(engine, 'core', engine)
     if 'game_state' in vars(core):       # a game (canvas_game_v1) has no site content to write; set on the instance by game_engine, never by a double's auto attribute
         return Route(LEGACY, 'game')
+    crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
     if route.route != ROUTE:
         core.site_route = route
@@ -378,7 +412,12 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     writer = A.ContentAgent(TaskTaggedGateway(gateway, 'codegen'))
     rewriter = A.ContentRepairAgent(TaskTaggedGateway(gateway, 'repair'))
     architect = A.ContentSpecArchitect(core, route)
-    generator = A.ContentSiteGenerator(core, writer, rewriter)
+    if crew:
+        from .art_director import ArtDirector
+        generator = A.ContentSiteGenerator(core, writer, rewriter,
+                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')))
+    else:
+        generator = A.ContentSiteGenerator(core, writer, rewriter)
     repairer = A.ContentSiteRepairer(core, rewriter)
     quality = find_in_chain(core.executor, QualityAwareExecutor)
     group = find_in_chain(quality._inner if quality is not None else core.executor, VerificationGroup)
@@ -420,9 +459,11 @@ def _content_usage(core) -> dict | None:
     from .agents import usage_summary
     generator = getattr(core, 'generator', None)
     writer, rewriter = getattr(generator, 'agent', None), getattr(generator, 'repair_agent', None)
+    director = getattr(generator, 'art_director', None)          # the website crew (OMNI_SITE_CREW=owner); None otherwise
     if writer is None and rewriter is None:
         return None
-    return usage_summary(list(getattr(writer, 'usage', None) or []) + list(getattr(rewriter, 'usage', None) or []))
+    return usage_summary(list(getattr(director, 'usage', None) or []) + list(getattr(writer, 'usage', None) or [])
+                         + list(getattr(rewriter, 'usage', None) or []))
 
 
 def report(engine) -> dict | None:

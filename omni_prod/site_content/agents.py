@@ -577,7 +577,7 @@ def _render_site(doc, sheet, route):
     return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
                          direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                          legal=route.domain is not None, placement=route.placement, order=route.order,
-                         windows=route.windows)
+                         windows=route.windows, hero_art=getattr(route, 'hero_art', None))
 
 
 def check_structure(core, files: dict, site) -> None:
@@ -611,11 +611,26 @@ def _record_legal(core, produced) -> None:
         core.site_legal_written = {LG.LEGAL_PAGE: hashlib.sha256(produced[LG.LEGAL_PAGE].encode('utf-8')).hexdigest()}
 
 
-class ContentSiteGenerator:
-    def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent):
-        self.core, self.agent, self.repair_agent = core, agent, repair_agent
+def _stated_colours(route) -> dict:
+    """{palette role: colour} the customer stated, which the website crew's palette must keep: the primary of a brief
+    that states one, and the background of a brief that states the whole palette (route.contract_source 'brief' or
+    'brief-primary+category'; every other source is the category's own catalogue colours -- nothing was stated)."""
+    t = route.contract['tokens']
+    if route.contract_source == 'brief':
+        stated = (route.contract.get('adjusted') or [{}])[0].get('from')
+        return {'primary': stated or t['--color-primary'], 'background': t['--color-bg']}
+    if route.contract_source == 'brief-primary+category':
+        stated = (route.contract.get('adjusted') or [{}])[0].get('from')
+        return {'primary': stated or t['--color-primary']}
+    return {}
 
-    def _payload(self, route, sheet, offered) -> dict:
+
+class ContentSiteGenerator:
+    def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent, art_director=None):
+        self.core, self.agent, self.repair_agent = core, agent, repair_agent
+        self.art_director = art_director          # the website crew's (OMNI_SITE_CREW=owner); None: the table decides, as ever
+
+    def _payload(self, route, sheet, offered, brief=None) -> dict:
         from ..section_library import LAYOUTS
         from ..skill_units import gate as G
         # a generator built without its agent (tests/test_domain_registry builds one with __new__) has no routed
@@ -624,7 +639,7 @@ class ContentSiteGenerator:
         # a palette's name is a trade's ('counsel'): the model is given it only for a business the brief names, so the
         # neutral palette of an unnamed business never reads as "a law firm" (bld_3938e570)
         named = getattr(route, 'category', None) is not None
-        return {'request': sheet.for_model(), 'palette': route.palette if named else None,
+        out = {'request': sheet.for_model(), 'palette': route.palette if named else None,
                 'direction': route.direction, 'voice': route.voice,
                 'trade_words': list(getattr(route, 'domain_words', None) or []),
                 'schema': K.schema_for_model(offered, route.outline_titles, name_given=bool(sheet.name),
@@ -636,6 +651,69 @@ class ContentSiteGenerator:
                     'descriptions first; if a list must still be shorter, keep the customer\'s own items first, never '
                     'leave out a price, and name each list you shortened in "shortened" with how many items it leaves '
                     'out.')}}
+        if brief is not None:
+            # the website crew: the copywriter reads the art director's idea, the job of each section and the voice, and
+            # the list of what this site will not be. The rules above (facts, numbers, no superlatives) are unchanged.
+            out['design_brief'] = {'idea': brief['idea'], 'voice': brief['voice'], 'this_site_will_not_be': brief['not'],
+                                   'signature': brief['signature'],
+                                   'section_goals': {s['key']: s['goal'] for s in brief['sections']}}
+        return out
+
+    def _art_direct(self, route, sheet, offered) -> dict:
+        """The design brief (art_director, design_brief), applied to the route: its contract replaces the table's (and the
+        G-APPLE gate is re-locked to it), and its direction, voice, placement, hero drawing and, when the customer did not
+        list the page's sections, section order are the route's. The brief's own words and what was done with them go to
+        the evidence (site_route.crew), also when the brief is refused: DesignBriefInvalid propagates, never a fallback to
+        the table. Returns the brief."""
+        from ..g_apple import contract as GC
+        from ..g_apple import relock
+        from ..section_library import placement_for
+        from . import art_director as AD
+        from . import design_brief as DB
+        director, report = self.art_director, self.core.site_report
+        locked = _stated_colours(route)
+        fixed = list(route.order) if route.order else None
+
+        def check(candidate):
+            return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked)
+        crew = report['crew'] = {'schema': DB.SCHEMA, 'locked_colours': locked, 'rounds': director.rounds}
+        try:
+            brief = director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
+        except AD.DesignBriefInvalid as exc:
+            crew.update(calls=director.calls, problems=exc.problems)
+            raise
+        try:
+            contract, source = DB.compile_contract(brief, route.prompt)
+        except GC.ContractError as exc:
+            crew.update(calls=director.calls, brief=brief, defect=str(exc)[:500])
+            raise SiteRenderDefect(f'the design brief cannot be locked as a contract: {exc}') from exc
+        before = {'contract': route.contract_fp, 'palette': route.palette, 'direction': route.direction,
+                  'font_pair': route.font_pair, 'order': route.order, 'placement': route.placement}
+        route.contract, route.contract_fp, route.contract_source = contract, contract['fingerprint'], source
+        route.direction, route.voice, route.hero_art = brief['direction'], brief['voice'], brief['hero_art']
+        route.font_pair = f"{source}:{brief['fonts']['display']}+{brief['fonts']['body']}"
+        route.placement = placement_for({'placement': brief['placement']}, Fx.customer_text(route.prompt))
+        if fixed is not None:
+            order_applied = 'customer_outline'              # the customer listed the page: the brief kept that order
+        elif _site_kind(route) is not None:
+            order_applied = 'site_plan'                      # a multi-page site's plan governs its pages' order
+        else:
+            route.order, order_applied = [s['key'] for s in brief['sections']], 'brief'
+        relocked = relock(self.core, contract, source)
+        self.core.site_brief = brief
+        crew.update(calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief), contract=contract['fingerprint'],
+                    order_applied=order_applied, gate_relocked=relocked, replaced=before)
+        _LOG.info('SITE_CREW brief=%s contract=%s order=%s relocked=%s', crew['fingerprint'], contract['fingerprint'],
+                  order_applied, relocked)
+        return brief
+
+    @staticmethod
+    def _brief_layout(doc: dict, brief) -> dict:
+        """The document with the art director's five layout switches (the platform's, whatever the copywriter wrote). Without
+        a brief the document is returned as it is."""
+        if brief is None:
+            return doc
+        return {**doc, 'layout': dict(brief['layout'])}
 
     def generate(self, spec):
         core = self.core
@@ -646,16 +724,22 @@ class ContentSiteGenerator:
             raise SiteRenderDefect(f'the fact sheet cannot be rendered on this route: {sheet.problems}')
         if sheet.canon_hash != route.canon_hash:
             raise SiteRenderDefect(f'canon {sheet.canon_hash} is not the route\'s {route.canon_hash}')
+        offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+        brief = None
+        if self.art_director is not None:
+            # the website crew: the art director writes the design brief FIRST, the contract is locked from it (the G-APPLE
+            # gate is re-locked to the same one), and the section order, the voice and the rest are the route's from here
+            brief = self._art_direct(route, sheet, offered)
+            offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
         held = getattr(core, 'design_contract', None)
         if held is not None and held.get('fingerprint') != route.contract_fp:
             raise SiteRenderDefect(f"the G-APPLE gate holds contract {held.get('fingerprint')}, the route rendered "
                                    f"{route.contract_fp}")
-        offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
-        payload = self._payload(route, sheet, offered)
+        payload = self._payload(route, sheet, offered, brief)
         report = core.site_report
         rounds: list[dict] = []                            # every corrective call of this generation, in order
         report.update(correction_bound=MAX_CORRECTIONS, correction_rounds=rounds)
-        doc = self.agent.write(payload)
+        doc = self._brief_layout(self.agent.write(payload), brief)
         # Bounded: a pass that neither breaks nor raises spends one correction, and at most MAX_CORRECTIONS are spent,
         # so the loop body runs at most MAX_CORRECTIONS + 1 times; the `else` below is unreachable and raises.
         for _ in range(MAX_CORRECTIONS + 1):
@@ -679,7 +763,7 @@ class ContentSiteGenerator:
                                'asked': [{'path': p.path, 'code': p.code} for p in block]})
                 _LOG.info('SITE_CONTENT_CORRECTION round=%s/%s kind=validation problems=%s', len(rounds),
                           MAX_CORRECTIONS, len(block))
-                doc = self.agent.correct(payload, doc, block)
+                doc = self._brief_layout(self.agent.correct(payload, doc, block), brief)
                 continue
             site = self._render_site(doc, sheet, route)
             html, lib_skipped = site.html, site.skipped
@@ -756,7 +840,8 @@ class ContentSiteGenerator:
     def _render(self, doc, sheet, route):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        placement=route.placement, order=route.order, windows=route.windows)
+                        placement=route.placement, order=route.order, windows=route.windows,
+                        hero_art=getattr(route, 'hero_art', None))
 
     def _render_site(self, doc, sheet, route):
         """The site: the one page of _render, or every page of the route's site kind (OMNI_SITE_PAGES=on)."""
@@ -863,7 +948,8 @@ class ContentSiteRepairer:
             site = (_render_site(doc, sheet, route) if _site_kind(route) is not None else R.Rendered(*R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
-                windows=route.windows, legal=route.domain is not None, placement=route.placement)))
+                windows=route.windows, legal=route.domain is not None, placement=route.placement,
+                hero_art=getattr(route, 'hero_art', None))))
             html = site.html
             before = getattr(core, 'site_rendered', None)
             # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the

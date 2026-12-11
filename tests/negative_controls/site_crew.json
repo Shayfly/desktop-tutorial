@@ -1,0 +1,184 @@
+{
+ "pr": "site-crew-art-director",
+ "sha256": [
+  "tests/test_site_crew_brief.py",
+  "tests/test_site_crew_route.py",
+  "tests/fixtures/site_crew_flag_off_main_c188539b.json"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the flag lights for every account: 'owner' is read as 'everyone'",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    from ..pricing import owner_account\n    return owner_account(account_id)\n\n\ndef library_on",
+     "new": "    return True\n\n\ndef library_on"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_brief.py",
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_another_account_gets_no_art_director_and_the_tables_page",
+    "test_owner_is_the_owners_account_alone"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the contrast check is skipped: a palette below the contract's minima is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "            if (round(got, 2) if role == 'ink' else got) < minimum:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_brief.py",
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_a_contract_that_had_to_move_a_colour_is_refused_loudly",
+    "test_a_contrast_failure_is_corrected_not_shipped",
+    "test_a_primary_the_button_text_cannot_sit_on_is_refused",
+    "test_every_pair_is_held_to_the_contracts_minimum"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the brief's palette never reaches the page: the route keeps the table's contract",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        route.contract, route.contract_fp, route.contract_source = contract, contract['fingerprint'], source\n",
+     "new": "        route.contract_source = source\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_a_contrast_failure_is_corrected_not_shipped",
+    "test_one_architecture_call_then_the_copy_and_the_page_carries_the_brief",
+    "test_the_evidence_says_what_the_crew_did",
+    "test_the_gate_holds_the_contract_the_page_was_rendered_with"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown flag value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in CREW_MODES:\n        raise ValueError(f'{CREW_FLAG} must be one of {CREW_MODES}, not {value!r}')",
+     "new": "    if value not in CREW_MODES:\n        return 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_brief.py",
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_raises_whatever_the_account",
+    "test_an_unknown_value_raises_and_is_never_read_as_off",
+    "test_install_reads_the_flag_before_it_touches_the_engine"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a failed art director falls silently back to the table",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            crew.update(calls=director.calls, problems=exc.problems)\n            raise\n",
+     "new": "            crew.update(calls=director.calls, problems=exc.problems)\n            return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_still_invalid_after_its_correction_fails_loudly_and_never_takes_the_table"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "an idea with no quote from the customer is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "        elif wanted not in said:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_brief.py",
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_still_invalid_after_its_correction_fails_loudly_and_never_takes_the_table",
+    "test_a_quote_must_be_verbatim_and_at_least_two_words",
+    "test_an_idea_with_no_quote_is_refused",
+    "test_one_correction_fixes_a_brief_with_no_quote"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the art director asks for the model's maximum instead of its own explicit cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "max_tokens=MAX_TOKENS, guard=brief_shape_guard",
+     "new": "max_tokens=128_000, guard=brief_shape_guard"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_one_architecture_call_then_the_copy_and_the_page_carries_the_brief",
+    "test_one_correction_fixes_a_brief_with_no_quote",
+    "test_the_evidence_says_what_the_crew_did"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the G-APPLE gate is not re-locked to the brief's contract",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        relocked = relock(self.core, contract, source)\n",
+     "new": "        relocked = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_one_architecture_call_then_the_copy_and_the_page_carries_the_brief",
+    "test_the_gate_holds_the_contract_the_page_was_rendered_with"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the art director is built for every build, whatever the flag or the account",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if crew:\n        from .art_director import ArtDirector",
+     "new": "    if True:\n        from .art_director import ArtDirector"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_route.py"
+   ],
+   "expect_failed": [
+    "test_another_account_gets_no_art_director_and_the_tables_page",
+    "test_the_evidence_has_no_crew_key",
+    "test_the_repository_is_origin_mains_with_the_flag_unset_or_off"
+   ]
+  }
+ ]
+}
