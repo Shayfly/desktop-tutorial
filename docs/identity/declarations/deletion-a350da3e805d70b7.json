@@ -3,7 +3,7 @@
  "path": "tests/test_m5_planner_target_detection.py",
  "deleted_sha256": "a123d533d2705214beb63b0d0d3122ffb99615d56467246017aff7c33727d693",
  "reason": "mobile_intent rewritten to explicit words only (the bare word app/אפליקציה no longer adds an Android target); the tests that asserted the old broad rule now assert the new one, with explicit-word positives kept",
- "pr": "716",
+ "pr": "717",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-11",

@@ -3,7 +3,7 @@
  "path": "tests/test_v25_unified_v10_parity.py",
  "deleted_sha256": "cfea18ce844b3b7d0f3269fff2980c392991976866ed975390674ad43c1aac46",
  "reason": "mobile_intent rewritten to explicit words only (the bare word app/אפליקציה no longer adds an Android target); the tests that asserted the old broad rule now assert the new one, with explicit-word positives kept",
- "pr": "716",
+ "pr": "717",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-11",

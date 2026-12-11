@@ -3,7 +3,7 @@
  "path": "omni_prod/intent_terms.py",
  "deleted_sha256": "affeb1afd435c6cea3c387de0e1bd6485aa71f4df14881124db79e920a2ce6fb",
  "reason": "mobile_intent rewritten to explicit words only (the bare word app/אפליקציה no longer adds an Android target); the tests that asserted the old broad rule now assert the new one, with explicit-word positives kept",
- "pr": "716",
+ "pr": "717",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-11",
