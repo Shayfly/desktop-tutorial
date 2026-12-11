@@ -26,12 +26,29 @@ const FAULTS = [
   { id: 'page_left_pushed_up', check: 'viewport',
     js: ['    window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;\n', ''] },
   { id: 'height_not_measured', check: 'viewport',
-    js: ["  if (vv) document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);\n", ''] },
+    js: ["    document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);\n", ''] },
   { id: 'card_cut_inside_chat', check: 'sheet', css: '\n@media (max-width:900px){.ctx.open{position:static!important;max-height:42vh!important}}' },
   { id: 'conversation_far_from_the_box', check: 'near', css: '\n.thread>*:first-child{margin-block-start:0!important}' },
   // caught by CI on 2026-11-23: a sheet at inset:0 covers #mobileTabs, so the customer cannot leave the card
   { id: 'sheet_covers_the_bottom_tabs', check: 'sheet',
     css: '\n@media (max-width:900px){.ctx.open{position:fixed!important;inset:0!important}}' },
+  { id: 'long_writing_stays_at_192px', check: 'expandedWriting',
+    css: '\n.composer.composerExpanded #chatInput{min-height:2.4rem!important;max-height:192px!important}' },
+  { id: 'fallback_keeps_overlay', check: 'expandedWriting',
+    js: ["    setComposerExpanded(false);\n    renderChat(); renderDiscovery(); openTab('req');",
+         "    renderChat(); renderDiscovery(); openTab('req');"] },
+  { id: 'short_keyboard_viewport_overflows', check: 'expandedWriting',
+    css: '\n.composer.composerExpanded.composerHero #chatInput{min-height:88px!important}' },
+  { id: 'visual_viewport_origin_ignored', check: 'expandedWriting',
+    js: ["    document.documentElement.style.setProperty('--vvt', `${Math.round(vv.offsetTop || 0)}px`);\n"
+       + "    document.documentElement.style.setProperty('--vvl', `${Math.round(vv.offsetLeft || 0)}px`);\n",
+         "    document.documentElement.style.setProperty('--vvt', '0px');\n"
+       + "    document.documentElement.style.setProperty('--vvl', '0px');\n"] },
+  { id: 'expanded_background_has_no_backdrop', check: 'expandedWriting',
+    js: ['  if (backdrop) backdrop.hidden = !expanded;\n', ''] },
+  { id: 'language_restores_expand_label', check: 'expandedWriting',
+    js: ["  if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));\n",
+         ''] },
 ];
 
 function served(fault) {
@@ -151,6 +168,120 @@ const CHECKS = {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(100);
     if (await page.locator('#ctx.open').count()) return 'Escape did not close the sheet';
+    return null;
+  },
+  async expandedWriting(page) {
+    const text = ('מפרט ארוך למסעדה עם תיאור מדויק של המנות, השעות, ההזמנות והאווירה. ').repeat(100);
+    const input = page.locator('#chatInput'), expand = page.locator('#chatExpand');
+    await input.fill(text);
+    if (!(await input.inputValue()).endsWith('האווירה. ')) return 'the long draft was not kept in the writing field';
+    await expand.click();
+    const opened = await page.evaluate(() => {
+      const form = document.getElementById('chatForm'), box = document.getElementById('chatInput');
+      const bounds = form.getBoundingClientRect(), inputBounds = box.getBoundingClientRect();
+      return {
+        expanded: form.classList.contains('composerExpanded'),
+        pressed: document.getElementById('chatExpand').getAttribute('aria-pressed'),
+        height: Math.round(inputBounds.height),
+        top: Math.round(bounds.top),
+        bottom: Math.round(bounds.bottom),
+        viewport: Math.round(window.visualViewport.height),
+        value: box.value
+      };
+    });
+    if (!opened.expanded || opened.pressed !== 'true') return 'the expand button did not open the long-writing mode';
+    if (opened.height <= 192) return `the expanded field is still ${opened.height}px tall`;
+    if (opened.top < 0 || opened.bottom > opened.viewport + 2) return `the expanded field leaves the visible screen (${JSON.stringify(opened)})`;
+    if (opened.value !== text) return 'expanding changed the draft';
+    if (await page.locator('#chatForm').getAttribute('aria-modal') !== 'true') return 'the expanded composer is not a modal dialog';
+    if (!await page.locator('#chatForm').getAttribute('aria-label')) return 'the expanded dialog has no accessible name';
+    const background = await page.evaluate(() => {
+      const backdrop = document.getElementById('composerBackdrop');
+      const box = backdrop.getBoundingClientRect();
+      return { hidden: backdrop.hidden, width: box.width, height: box.height,
+               viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
+    });
+    if (background.hidden || background.width < background.viewportWidth || background.height < background.viewportHeight)
+      return `the background is not covered by the expanded dialog (${JSON.stringify(background)})`;
+    await page.locator('#chatSend').focus();
+    await page.keyboard.press('Tab');
+    if (!await page.evaluate(() => document.getElementById('chatForm').contains(document.activeElement)))
+      return 'Tab escapes the expanded composer';
+    await page.evaluate(() => applyLang());
+    const collapseLabel = await expand.getAttribute('aria-label');
+    if (!/חזרה|Return|العودة/.test(collapseLabel || '')) return `a language refresh restored the expand label (${collapseLabel})`;
+    const short = await page.evaluate(() => {
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: {
+        height: 160, width: 390, offsetTop: 37, offsetLeft: 11
+      } });
+      document.getElementById('chatForm').classList.add('composerHero');
+      syncViewport();
+      const form = document.getElementById('chatForm').getBoundingClientRect();
+      const field = document.getElementById('chatInput').getBoundingClientRect();
+      return {
+        formTop: Math.round(form.top), formBottom: Math.round(form.bottom),
+        formLeft: Math.round(form.left), formRight: Math.round(form.right),
+        fieldTop: Math.round(field.top), fieldBottom: Math.round(field.bottom)
+      };
+    });
+    if (short.formTop < 48 || short.formBottom > 198)
+      return `the expanded form does not follow the visual viewport origin (${JSON.stringify(short)})`;
+    if (short.formLeft !== 23 || short.formRight !== 389)
+      return `the expanded form does not follow horizontal visual-viewport panning (${JSON.stringify(short)})`;
+    if (short.fieldTop < short.formTop || short.fieldBottom > short.formBottom)
+      return `the textarea overflows a keyboard-reduced viewport (${JSON.stringify(short)})`;
+    await expand.click();
+    const closed = await page.evaluate(() => ({
+      expanded: document.getElementById('chatForm').classList.contains('composerExpanded'),
+      height: Math.round(document.getElementById('chatInput').getBoundingClientRect().height),
+      value: document.getElementById('chatInput').value
+    }));
+    if (closed.expanded || closed.height > 192) return `collapsing did not restore the compact field (${JSON.stringify(closed)})`;
+    if (closed.value !== text) return 'collapsing changed the draft';
+    await page.evaluate(() => {
+      S.chat.fallback = true;
+      window.savedApiForComposer = api;
+      api = async () => { throw new Error('offline test'); };
+    });
+    await input.fill('טיוטת fallback');
+    await expand.click();
+    await page.locator('#chatSend').click();
+    await page.waitForTimeout(500);
+    if (!await page.evaluate(() => document.getElementById('chatForm').classList.contains('composerExpanded')))
+      return 'a failed fallback unexpectedly closed the composer';
+    const error = await page.evaluate(() => {
+      const form = document.getElementById('chatForm'), message = document.getElementById('composerMsg');
+      return { inside: form.contains(message), text: message.textContent, hidden: message.hidden,
+               display: getComputedStyle(message).display, draft: document.getElementById('chatInput').value };
+    });
+    if (!error.inside || !error.text || error.hidden || error.display === 'none')
+      return `a fallback error is hidden outside the expanded dialog (${JSON.stringify(error)})`;
+    if (error.draft !== 'טיוטת fallback') return 'a failed fallback lost the draft';
+    await page.locator('#chatSend').focus();
+    await page.evaluate(() => document.getElementById('chatSend').disabled = true);
+    await page.keyboard.press('Tab');
+    if (!await page.evaluate(() => document.getElementById('chatForm').contains(document.activeElement)))
+      return 'Tab escapes while the focused send button is disabled';
+    await page.evaluate(() => document.getElementById('chatSend').disabled = false);
+    const shortError = await page.evaluate(() => {
+      const form = document.getElementById('chatForm').getBoundingClientRect();
+      const field = document.getElementById('chatInput').getBoundingClientRect();
+      return { formTop: Math.round(form.top), formBottom: Math.round(form.bottom),
+               fieldTop: Math.round(field.top), fieldBottom: Math.round(field.bottom),
+               fieldHeight: Math.round(field.height) };
+    });
+    if (shortError.fieldHeight < 30 || shortError.fieldTop < shortError.formTop || shortError.fieldBottom > shortError.formBottom)
+      return `the retained error makes the draft unusable in the short viewport (${JSON.stringify(shortError)})`;
+    await page.evaluate(() => { api = window.savedApiForComposer; });
+    await page.locator('#chatSend').click();
+    await page.waitForTimeout(500);
+    if (await page.evaluate(() => document.getElementById('chatForm').classList.contains('composerExpanded')))
+      return 'the successful fallback left the expanded composer open';
+    if (await input.inputValue()) return 'the successful fallback did not keep the sent draft cleared';
+    const role = await page.locator('#chatForm').getAttribute('role');
+    if (role === 'dialog') return 'the successful fallback left modal semantics active';
+    if (!await page.evaluate(() => document.getElementById('composerMsgAnchor').nextElementSibling ===
+        document.getElementById('composerMsg'))) return 'the error region was not restored after collapse';
     return null;
   },
 };

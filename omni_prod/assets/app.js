@@ -14,6 +14,7 @@ const T = {
     login:'כניסה', register:'יצירת חשבון חינם',
     firstProject:'הפרויקט הראשון שלכם', projectName:'שם הפרויקט', createProject:'יצירת פרויקט',
     request:'מה תרצו לבנות?', build:'המשך', planHint:'שום בנייה ושום חיוב לא מתחילים לפני שתאשרו סיכום ועלות.',
+    expandWriting:'הרחבת אזור הכתיבה', collapseWriting:'חזרה לשורת כתיבה רגילה', writingDialog:'כתיבת בקשה ארוכה',
     modeLegend:'איך תרצו להמשיך?', modeGuided:'שיחה מודרכת', modeGuidedHint:'נשאל כמה שאלות קצרות — גם על צבעים, גופן וסגנון. אפשר לענות "אין לי העדפה".',
     modeRecommend:'המערכת תמליץ ותבחר', modeRecommendHint:'נבחר עבורכם לפי מה שכתבתם, ותראו הכול בסיכום לפני אישור.',
     discTitle:'בואו נדייק את הבקשה', discProgress:(a, r) => `${a} החלטות · נשארו ${r}`, why:'למה שואלים: ',
@@ -196,6 +197,7 @@ const T = {
     login:'Sign in', register:'Create free account',
     firstProject:'Your first project', projectName:'Project name', createProject:'Create project',
     request:'What do you want to build?', build:'Continue', planHint:'Nothing is built or charged before you approve a summary and a cost.',
+    expandWriting:'Expand the writing area', collapseWriting:'Return to the compact writing area', writingDialog:'Long request editor',
     modeLegend:'How would you like to continue?', modeGuided:'Guided discovery', modeGuidedHint:'A few short questions — colours, font and style too. "No preference" is always an option.',
     modeRecommend:'Let 148AI recommend and choose', modeRecommendHint:'We choose from what you wrote; you review everything in the summary before approving.',
     discTitle:'Let\'s get the request right', discProgress:(a, r) => `${a} decisions · ${r} left`, why:'Why we ask: ',
@@ -390,6 +392,9 @@ const T = {
     request: "ماذا تريدون أن تبنوا؟",
     build: "متابعة",
     planHint: "لا نبدأ البناء ولا نحصّل أي مبلغ قبل أن توافقوا على الملخّص والتكلفة.",
+    expandWriting: "توسيع مساحة الكتابة",
+    collapseWriting: "العودة إلى مساحة الكتابة الصغيرة",
+    writingDialog: "كتابة طلب طويل",
     modeLegend: "كيف تريدون المتابعة؟",
     modeGuided: "محادثة موجّهة",
     modeGuidedHint: "سنطرح بعض الأسئلة القصيرة — عن الألوان ونوع الخط والأسلوب أيضًا. يمكنكم الإجابة \"لا تفضيل لديّ\".",
@@ -1196,6 +1201,7 @@ function applyLang() {
   document.documentElement.dir = (LANGS[S.lang] || LANGS.he).dir;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); el.title = t(el.dataset.i18nLabel); });
+  if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));
   if ($('passwordToggle')) { const label = t($('password').type === 'password' ? 'showPassword' : 'hidePassword'); $('passwordToggle').setAttribute('aria-label', label); $('passwordToggle').title = label; }
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   for (const pick of [$('langBtn'), $('langBtn2')]) {
@@ -2896,6 +2902,7 @@ async function sendChat(body, shownText, path) {
     applyConversation(view);
     if (body.message) $('chatInput').value = '';
     autoGrow();
+    if (S.projectId === project) setComposerExpanded(false);
     return true;
   } catch (e) {
     if (pending) { S.chat.messages = S.chat.messages.filter(m => m !== pending); renderChat(); }
@@ -2937,6 +2944,7 @@ async function startGuidedFallback(text) {
     S.chat.messages = [...S.chat.messages, { role: 'customer', content: text },
       { role: 'assistant', content: t('fallbackNote') }];
     $('chatInput').value = '';
+    setComposerExpanded(false);
     renderChat(); renderDiscovery(); openTab('req');
     if (S.disc.complete) await requestBriefPlan(true);
   } catch (e) { $('composerMsg').textContent = explain(e); }
@@ -3801,15 +3809,65 @@ function touchTyping() {
    height that is really visible (--vvh) and the page is put back at the top whenever that height changes. */
 function syncViewport() {
   const vv = window.visualViewport;
-  if (vv) document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+  if (vv) {
+    document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    document.documentElement.style.setProperty('--vvw', `${Math.round(vv.width)}px`);
+    document.documentElement.style.setProperty('--vvt', `${Math.round(vv.offsetTop || 0)}px`);
+    document.documentElement.style.setProperty('--vvl', `${Math.round(vv.offsetLeft || 0)}px`);
+  }
   if (document.body.classList.contains('signed-in') && (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) {
     window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
   }
+  if ($('chatForm') && $('chatForm').classList.contains('composerExpanded')) autoGrow();
 }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', syncViewport); window.visualViewport.addEventListener('scroll', syncViewport); }
 window.addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
 syncViewport();
-function autoGrow() { const el = $('chatInput'); el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; updateChatCount(); }
+function updateComposerExpandButton(expanded) {
+  const button = $('chatExpand');
+  if (!button) return;
+  button.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+  button.setAttribute('aria-label', t(expanded ? 'collapseWriting' : 'expandWriting'));
+  button.title = t(expanded ? 'collapseWriting' : 'expandWriting');
+  button.firstElementChild.textContent = expanded ? '↙' : '↗';
+  if (expanded) $('chatForm').setAttribute('aria-label', t('writingDialog'));
+}
+function isolateComposer(expanded) {
+  const form = $('chatForm');
+  if (!form) return;
+  const backdrop = $('composerBackdrop'), message = $('composerMsg'), anchor = $('composerMsgAnchor');
+  if (backdrop) backdrop.hidden = !expanded;
+  if (message && anchor) (expanded ? form : anchor.parentNode).insertBefore(message, expanded ? null : anchor.nextSibling);
+  if (expanded) {
+    form.setAttribute('role', 'dialog');
+    form.setAttribute('aria-modal', 'true');
+    form.setAttribute('aria-label', t('writingDialog'));
+  } else {
+    form.removeAttribute('role');
+    form.removeAttribute('aria-modal');
+    form.removeAttribute('aria-label');
+  }
+}
+function setComposerExpanded(expanded) {
+  const form = $('chatForm'), button = $('chatExpand');
+  if (!form || !button) return;
+  form.classList.toggle('composerExpanded', Boolean(expanded));
+  updateComposerExpandButton(expanded);
+  isolateComposer(expanded);
+  autoGrow();
+  if (expanded) requestAnimationFrame(() => $('chatInput').focus());
+}
+function autoGrow() {
+  const el = $('chatInput');
+  if (!el) return;
+  const expanded = $('chatForm').classList.contains('composerExpanded');
+  if (expanded) el.style.height = '100%';
+  else {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
+  }
+  updateChatCount();
+}
 // The character counter (the owner, 2026-11-27; #542 raised the requests the platform takes and said nothing). The limit
 // is the one the conversation view carries (limits.message_chars = V28ConversationMessage.message max_length); with no
 // number from the view the box's own maxlength is used, and with neither the counter stays hidden (never a guessed
@@ -3876,6 +3934,28 @@ function wireWorkspace() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchTyping()) submitChat(e); });
   $('chatInput').addEventListener('focusout', () => setTimeout(syncViewport, 60));
   $('chatInput').addEventListener('input', autoGrow);
+  $('chatExpand').addEventListener('click', () => {
+    setComposerExpanded(!$('chatForm').classList.contains('composerExpanded'));
+  });
+  document.addEventListener('keydown', e => {
+    const form = $('chatForm');
+    if (!form.classList.contains('composerExpanded')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setComposerExpanded(false);
+      $('chatExpand').focus();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusable = [...form.querySelectorAll('textarea, button:not(:disabled), input:not([hidden])')]
+        .filter(node => node.offsetParent !== null);
+      if (!focusable.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (!focusable.includes(document.activeElement)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
   $('sbSearch').addEventListener('input', renderSidebarProjects);
   $('sbAll').addEventListener('click', () => openWorkspaceDialog('allProjects'));
   $('sbTemplates').addEventListener('click', () => openWorkspaceDialog('workspaceTemplates'));

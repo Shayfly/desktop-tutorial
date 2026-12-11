@@ -179,6 +179,11 @@ class TheWelcomeIsTheChatsFirstMessage(unittest.TestCase):
         self.assertIn("class: 'bubble assistant welcomeBubble'", body('welcomeBubble'))
         self.assertIn("$('chatForm').classList.toggle('composerHero', welcome);", body('renderChat'))
         self.assertRegex(CSS, r'\.composer\.composerHero #chatInput\{min-height:5\.5rem;font-size:1\.1875rem')
+        self.assertIn('id="chatExpand"', HTML)
+        self.assertIn("form.classList.toggle('composerExpanded'", APP)
+        self.assertIn("el.style.height = '100%'", APP)
+        self.assertIn('form.setAttribute(\'aria-modal\', \'true\')', APP)
+        self.assertIn("form.setAttribute('aria-label', t('writingDialog'))", APP)
 
     def test_the_name_goes_in_as_text_never_as_markup(self):
         self.assertNotIn('innerHTML', body('welcomeBubble'))

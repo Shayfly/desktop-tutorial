@@ -298,6 +298,20 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer textarea{border:0;min-height:2.4rem;max-height:12rem;resize:none;padding:.45rem .2rem;background:transparent}
 .composer textarea:focus-visible{outline:none}
 #chatSend{border-radius:50%;width:2.4rem;height:2.4rem;padding:0;font-size:1.1rem;flex-shrink:0}
+.expandComposerBtn{flex-shrink:0;align-self:flex-end}
+.composerBackdrop{position:fixed;z-index:69;inset:0;background:rgba(8,16,28,.58)}
+.composer.composerExpanded{position:fixed;z-index:70;inset-block-start:calc(var(--vvt,0px) + 12px);inset-inline:auto;
+  left:calc(var(--vvl,0px) + 12px);width:calc(var(--vvw,100vw) - 24px);
+  height:calc(var(--vvh,100dvh) - 24px);margin:0;padding:12px;align-items:end;
+  display:grid;grid-template-columns:minmax(0,1fr) repeat(3,44px);grid-template-rows:minmax(2rem,1fr) minmax(0,2rem) 44px;gap:8px;
+  box-shadow:0 14px 45px rgba(8,16,28,.35)}
+.composer.composerExpanded #chatInput{grid-column:1 / -1;grid-row:1;min-height:0;max-height:none;font-size:1rem;line-height:1.6;
+  overflow-y:auto}
+.composer.composerExpanded #composerMsg{grid-column:1 / -1;grid-row:2;max-height:2rem;margin:0;text-align:start;overflow:auto}
+.composer.composerExpanded #composerMsg:empty{display:none}
+.composer.composerExpanded #attachBtn{grid-column:2;grid-row:3}
+.composer.composerExpanded #chatExpand{grid-column:3;grid-row:3}
+.composer.composerExpanded #chatSend{grid-column:4;grid-row:3}
 .composerHint{text-align:center;font-size:.78rem;margin:.1rem 0 .5rem}
 .chatCount{text-align:center;font-size:.8rem;margin:0 0 .25rem}
 .chatCount.limit{color:var(--bad,#b3261e);font-weight:600}
@@ -585,7 +599,7 @@ body.signed-out .topbar :focus-visible{outline-color:var(--signal)}
 .bubble.customer{background:var(--sunk);border:1px solid var(--rule);color:var(--ink)}
 .bubble.assistant{background:var(--surface);color:var(--ink)}
 .composer{background:var(--surface);border-color:var(--rule)}
-.composer #attachBtn,.composer #chatSend{min-width:44px;min-height:44px}
+.composer #attachBtn,.composer #chatSend,.composer #chatExpand{min-width:44px;min-height:44px}
 .composer #attachBtn{background:var(--sunk);border:1px solid var(--rule);color:var(--ink)}
 .composerHint{color:var(--slate);font-size:13px;padding-block-end:6px}
 .stage .browser{border-color:var(--rule);border-radius:12px}
@@ -936,6 +950,9 @@ main:focus{outline:none}
 .composer.composerHero #chatInput{min-height:5.5rem;font-size:1.1875rem;line-height:1.6}
 .composer.composerHero #chatSend{width:3.25rem;height:3.25rem}
 .composer.composerHero:focus-within{border-color:var(--v-yellow-line);box-shadow:0 0 0 3px var(--v-yellow)}
+.composer.composerExpanded #chatInput,.composer.composerExpanded.composerHero #chatInput{
+  min-height:0!important;max-height:none!important;height:100%;font-size:1rem;line-height:1.6}
+.composer.composerExpanded.composerHero #chatSend{width:44px;height:44px}
 
 /* the menu, top to bottom: new project, search, the projects, the links, then the account */
 .sidebar .sbNew{min-height:52px;font-size:1.0625rem;font-weight:700;flex:none}

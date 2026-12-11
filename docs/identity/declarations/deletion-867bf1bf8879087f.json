@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.css",
+ "deleted_sha256": "faf01be65849a32e30e5885485e6cfb124f47dd7beeb030d023308f21044d056",
+ "reason": "Replace the 192px compact-composer styling with an accessible long-writing mode; deleted lines are the old compact-only style.",
+ "pr": "714",
+ "author": "GitHub Copilot",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system by letting an owner enter and review the full 20,000-character brief on a phone without obstruction; the old compact-only style is replaced and covered by browser controls."
+}
