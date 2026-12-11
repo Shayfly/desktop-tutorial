@@ -899,7 +899,12 @@ def page_phones(page_text: str) -> tuple[set[str], list[str]]:
     Only parsed numbers are compared with the canon. A business that prints "1234567" with no prefix is AMBIGUOUS and
     must not block (Michael: blocking on that is exactly the waste we documented); it is reported, not enforced."""
     ok, odd = set(), []
-    for m in _PHONE.finditer(page_text or ''):
+    text, pos = page_text or '', 0
+    while True:
+        m = _PHONE.search(text, pos)
+        if m is None:
+            break
+        pos = m.end()
         parsed = parse_phone(m.group(0))
         if not parsed.ok:
             # #335 (2026-11-13): a time just before a phone ("13:00    04-9999999") was read as one number that does
@@ -917,6 +922,9 @@ def page_phones(page_text: str) -> tuple[set[str], list[str]]:
                 head = parse_phone(m.group(0)[:gap.start()])
                 if head.ok:
                     parsed = head
+                    # review of #719 (S3): what follows the head is a number of its own ("03-5551234 04-5551234"); it is
+                    # scanned again from the gap, so a second phone right after a real one is parsed or reported.
+                    pos = m.start() + gap.end()
                     break
         if parsed.ok:
             ok.add(parsed.e164)
@@ -926,7 +934,7 @@ def page_phones(page_text: str) -> tuple[set[str], list[str]]:
     # number. A span whose digits are the tail of a parsed number is not reported.
     shown_national = [e[4:] for e in ok]
     odd = [o for o in odd
-           if not any(len(d) >= 7 and n.endswith(d) for d in [re.sub(r'\D', '', o.split(' (')[0])] for n in shown_national)]
+           if not any(len(d) >= 7 and n.endswith(d) for d in [re.sub(r'\D', '', fold_digits(o.split(' (')[0]))] for n in shown_national)]
     return ok, odd
 
 

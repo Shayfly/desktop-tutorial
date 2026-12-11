@@ -19,7 +19,7 @@ from tests.test_plain_words_failure_and_approval import offences
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
 CODES = ('approval_not_found', 'approval_used', 'approval_stale', 'approval_expired', 'brief_incomplete',
-         'requirements_invalid', 'not_ready')
+         'requirements_invalid')
 
 
 def run_js(expression: str, lang: str):
@@ -49,6 +49,16 @@ class TheCustomerReadsWordsNotTheServersEnglish(unittest.TestCase):
                     if lang != 'en':
                         self.assertRegex(shown, r'[֐-׿]' if lang == 'he' else r'[؀-ۿ]')
                     self.assertEqual(shown, run_js(f't("conflictSaid")[{json.dumps(code)}]', lang))
+
+    def test_not_ready_is_not_told_as_no_request_yet(self):
+        # review of #719 (S2): only POST /sketches raises 409 not_ready (reasons already_built, not_a_site, flag_off, ...), at
+        # a point where the customer already has a request; "there is no request to confirm yet" would be false there.
+        for lang in ('he', 'ar', 'en'):
+            for reason in ('already_built', 'not_a_site', 'flag_off'):
+                shown = run_js(f'explain(new ApiError(409, {json.dumps({"error": "not_ready", "reason": reason})}))', lang)
+                with self.subTest(lang=lang, reason=reason):
+                    self.assertEqual(shown, run_js('t("err409")', lang))
+        self.assertNotIn('not_ready', run_js('Object.keys(t("conflictSaid"))', 'he'))
 
     def test_every_error_code_the_repository_can_raise_is_in_the_table(self):
         source = (ROOT / 'omni_prod' / 'brief_repository.py').read_text(encoding='utf-8')
