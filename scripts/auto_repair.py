@@ -44,6 +44,7 @@ import re
 import sys
 import tarfile
 import urllib.request
+from datetime import datetime, timezone
 
 TOTAL_CAP_USD = 100.0        # owner 2026-12-06: "2 הסוכנים עד מאה דולר תקציב" (was $70 for repairs, 2026-12-05)
 FREE_RETRIES = 3             # a build whose every attempt cost $0 (stopped before the model) may be taken again, this many attempts in all
@@ -154,6 +155,62 @@ def ledger_builds(comment_bodies) -> set[str]:
 _ENTRY = re.compile(r'(reserve_usd|cost_usd)=(\d+(?:\.\d+)?) build=(bld_[0-9a-f]{32}|task-\d+) run=(\S+)( model=none)?[ \t]*')  # fullmatch of one ledger_lines() line
 _RETRY = re.compile(r'retry build=(bld_[0-9a-f]{32}|task-\d+)[ \t]*')                                               # the owner's grant: fullmatch of one line
 NO_MODEL_MARK = ' model=none'
+
+# A run that stopped before any model call says nothing about the build: it is the account, the key, the model name or
+# the action. `record` writes one line `agent_blocked=<reason> run=<run>` (no `build=`: it is not an attempt) and `pick`
+# starts nothing while the newest such line stands. ACCOUNT_REASONS are the ones only the owner can clear (a credit top-up, a
+# key): they block until the owner's account posts a line `unblock` on the ledger issue. Any other no-model stop blocks for
+# SOFT_BACKOFF_HOURS (2026-12-11: "Credit balance is too low" opened one issue per build attempt, #702-#715).
+_BLOCK_LINE = re.compile(r'agent_blocked=([a-z_]+) run=(\S+)[ \t]*')
+_UNBLOCK_LINE = re.compile(r'unblock[ \t]*')
+ACCOUNT_REASONS = {
+    'credit_balance': re.compile(r'credit balance is too low', re.I),
+    'api_key': re.compile(r'invalid[ _-]?(x-)?api[ _-]?key|authentication_error|invalid authentication credentials|'
+                          r'permission_error|organization (has been )?disabled|oauth token has expired', re.I),
+}
+UNKNOWN_STOP = 'no_model_other'
+SOFT_BACKOFF_HOURS = 6
+
+
+def stop_reason(execution: object) -> str | None:
+    """None when a model ran. Otherwise a key of ACCOUNT_REASONS when the CLI's or the API's text names one, else UNKNOWN_STOP."""
+    if not no_model_ran(execution):
+        return None
+    item = execution if isinstance(execution, dict) else None
+    if isinstance(execution, list):
+        item = next((i for i in reversed(execution) if isinstance(i, dict) and i.get('type') == 'result'), None)
+    text = item.get('error') if isinstance(item, dict) else None
+    if isinstance(text, str):
+        for reason, pattern in ACCOUNT_REASONS.items():
+            if pattern.search(text):
+                return reason
+    return UNKNOWN_STOP
+
+
+def blocked_reason(comments, now) -> str | None:
+    """Why `pick` must not start a run now, or None. `comments` are all of the ledger issue's comments in order, `now` an
+    aware datetime. The newest bot line `agent_blocked=<reason>` stands unless the owner's account wrote a line `unblock`
+    after it. An ACCOUNT_REASONS block stands until then; any other one for SOFT_BACKOFF_HOURS. A block whose time cannot
+    be read stands (fail closed)."""
+    from datetime import datetime, timedelta
+    last = None
+    for c in comments or []:
+        login = (c.get('user') or {}).get('login')
+        for line in ledger_lines(c.get('body')):
+            if login == LEDGER_AUTHOR and _BLOCK_LINE.fullmatch(line):
+                last = (_BLOCK_LINE.fullmatch(line).group(1), c.get('created_at'))
+            elif login == OWNER_LOGIN and _UNBLOCK_LINE.fullmatch(line):
+                last = None
+    if last is None:
+        return None
+    reason, at = last
+    if reason in ACCOUNT_REASONS:
+        return reason
+    try:
+        when = datetime.fromisoformat(str(at).replace('Z', '+00:00'))
+    except ValueError:
+        return reason
+    return reason if now - when < timedelta(hours=SOFT_BACKOFF_HOURS) else None
 
 
 def no_model_ran(execution: object) -> bool:
@@ -470,6 +527,9 @@ def issue_body(note: str, *, run_url: str, artifact: str, state: str, dropped: s
                      'nothing here was pushed.',
             'none': 'The agent changed no code.',
             'failed': 'The agent failed; no patch was produced (see the run log).',
+            'blocked': 'The Anthropic account refused the agent before any model call (the key or the credit balance). '
+                       'Nothing runs again until the owner fixes it and writes a line `unblock` as a comment on the ledger issue '
+                       '(title `auto-repair ledger`). This is the only issue opened for it.',
             'refused': 'The result was refused (a path, a mode or a secret-like line); no patch exists. See the run log.'}[state]
     lines = [l[:200] for l in (dropped or '').splitlines() if l.strip()][:50]
     drop = ''
@@ -610,6 +670,14 @@ def cmd_pick(args) -> int:
             _gh('POST', f'/issues/{number}/comments', {'body': cap_notice(used)})
         _out(build_id='')
         return 0                                                        # not red every hour; the notice above is the signal
+    why = blocked_reason(comments, datetime.now(timezone.utc))
+    if why:
+        hard = why in ACCOUNT_REASONS
+        print(f'::warning title=agent blocked::no run starts: the last run stopped before the model ({why}). '
+              + ('The owner fixes the account or key, then writes a line `unblock` on the ledger issue.' if hard
+                 else f'It is tried again {SOFT_BACKOFF_HOURS} hours after that stop.'))
+        _out(build_id='')
+        return 0                                                        # not red every hour; the one issue is the signal
     picked = _pick_one(args, number, bodies, comments)
     if picked == 'fail':
         _out(build_id='')
@@ -714,7 +782,7 @@ def cmd_record(args) -> int:
         cost = run_cost(execution)
         no_model = no_model_ran(execution)
     except (OSError, ValueError):
-        cost, no_model = RUN_RESERVE_USD, False
+        execution, cost, no_model = None, RUN_RESERVE_USD, False
         print(f'::warning title=repair cost::execution file unreadable or missing; ${RUN_RESERVE_USD:.0f} recorded')
     number = _ledger()
     if already_recorded(_ledger_bodies(number), args.run_id):
@@ -723,6 +791,11 @@ def cmd_record(args) -> int:
     _gh('POST', f'/issues/{number}/comments', {'body': f'cost_usd={cost:.4f} build={args.build_id} run={args.run_id}'
                                                 + (NO_MODEL_MARK if no_model and cost == 0 else '')})
     print(f'::notice title=repair cost::${cost:.4f} recorded for {args.build_id}')
+    why = stop_reason(execution) if cost == 0 else None
+    if why:
+        _gh('POST', f'/issues/{number}/comments', {'body': f'agent_blocked={why} run={args.run_id}'})
+        if why in ACCOUNT_REASONS and os.environ.get('GITHUB_OUTPUT'):
+            _out(blocked=why)                                           # the workflow opens ONE issue for it, not one per build
     _print_failure(args)                                                # after the ledger: display never skips the money
     return 0
 
@@ -752,7 +825,7 @@ def main(argv=None) -> int:
     d.add_argument('patch')
     e = sub.add_parser('issuebody'); e.add_argument('--note', required=True); e.add_argument('--out', required=True)
     e.add_argument('--dropped', default=''); e.add_argument('--run-url', required=True); e.add_argument('--artifact', required=True)
-    e.add_argument('--state', required=True, choices=['patch', 'none', 'refused', 'failed'])
+    e.add_argument('--state', required=True, choices=['patch', 'none', 'refused', 'failed', 'blocked'])
     args = p.parse_args(argv)
     if args.cmd == 'paths':
         return cmd_paths(args)
