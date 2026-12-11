@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/private_repo_fetch.json",
+ "deleted_sha256": "fbb2f79ce7e9e0a9263bc1d74873efaa432eac2483ffa44c81b6e70195ede7b3",
+ "reason": "warehouse #323: the control mutates the authenticated fetch where it now lives, deployment-verify-main.yml; same mutation, same target",
+ "pr": "claude/deployment-verify-secrets-323 (warehouse #323)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; NEON_API_KEY and the Vercel bypass secret no longer run with code from the deployed branch, and a new test fails any workflow that hands a secret to branch-controlled code"
+}
