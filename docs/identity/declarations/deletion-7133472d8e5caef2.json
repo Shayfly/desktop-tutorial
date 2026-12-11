@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intent_terms.py",
+ "deleted_sha256": "affeb1afd435c6cea3c387de0e1bd6485aa71f4df14881124db79e920a2ce6fb",
+ "reason": "mobile_intent rewritten to explicit words only (the bare word app/אפליקציה no longer adds an Android target); the tests that asserted the old broad rule now assert the new one, with explicit-word positives kept",
+ "pr": "716",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a web brief that only says app no longer gets an Android deliverable the customer did not ask for, which removes wasted build cost and wrong plans"
+}
