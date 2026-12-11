@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "38341f3e44c3db03e2f99efde9eb7fc4a2bed2ae388e0ced5ec733c7c5978158",
+ "reason": "The model_gateway import line gains ModelStreamDeadline; the same names are still imported. Nothing else is removed.",
+ "pr": "stream-build-stop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It upgrades the system because the router can now stop at the build's stop time instead of sending the call to the next model."
+}

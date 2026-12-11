@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "eb349e75b5ef940d5c4ed8691b6d0217266f82aa9ea0dac29bc10347eb6ab034",
+ "reason": "The stream reader's read budget, wall check and readline are rewritten, not removed: the same budget min(idle, time left) is set on the socket, and a read that times out now says which bound ended it (ModelStreamDeadline for the build's stop time, the idle timeout by name otherwise). The stream call passes the same wall bound plus build_stop. Root cause: owner builds bld_00440f6f and bld_32051f17 were stopped by the build's 1020 s limit and reported as a provider timeout.",
+ "pr": "stream-build-stop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It upgrades the system because a build cut by its own time limit is no longer blamed on the model and no longer escalated into a paid call that cannot finish (bld_32051f17: Fable with 1 s left, 5.80 USD authorized)."
+}
