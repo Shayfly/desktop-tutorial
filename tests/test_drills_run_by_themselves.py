@@ -147,6 +147,10 @@ FAKE_GH = textwrap.dedent('''\
     if '-X POST' in a and '/check-runs' in a:
         sys.exit(0)
     if '/commits/drillhead/check-runs' in a:
+        if state.get('red_failures', 0) > 0:             # GitHub answered with an empty body: gh exits 1 ("unexpected end of JSON input")
+            state['red_failures'] -= 1
+            json.dump(state, open(os.environ['FAKE_STATE'], 'w'))
+            sys.exit('unexpected end of JSON input')
         out(state['red'])
     if 'pulls/901 --jq .mergeable' in a:
         out(state['mergeable'])
@@ -196,7 +200,7 @@ class C16DecidesOnlyOnARealRefusal(unittest.TestCase):
         env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ['PATH'], FAKE_STATE=st, FAKE_LOG=log,
                    GITHUB_OUTPUT=outp, GITHUB_REPOSITORY='o/r', GITHUB_RUN_ID='77', GH_TOKEN='t', BR='drill/c16-77',
                    RUNNER_TEMP=self.dir)
-        p = subprocess.run(['bash', '-c', self.script], env=env, capture_output=True, text=True, timeout=120)
+        p = subprocess.run(['bash', '-e', '-c', self.script], env=env, capture_output=True, text=True, timeout=120)
         calls = [json.loads(line) for line in Path(log).read_text().splitlines()]
         return p.returncode, p.stdout + p.stderr, calls, Path(outp).read_text()
 
@@ -233,6 +237,18 @@ class C16DecidesOnlyOnARealRefusal(unittest.TestCase):
         self.assertIn('C16 NOT RUN', out)
         self.assertFalse([c for c in calls if c[0] == 'curl'])   # no merge attempt on a head that is not red
 
+    def test_one_empty_answer_while_reading_the_checks_is_retried(self):
+        # 2026-12-01, run 46743630865: the step ended with "unexpected end of JSON input" and no C16 line; issue #635
+        rc, out, calls, _ = self.drill(red_failures=1)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('C16 PASS', out)
+
+    def test_checks_that_cannot_be_read_at_all_are_not_run_said_aloud(self):
+        rc, out, calls, _ = self.drill(red_failures=99)
+        self.assertEqual(rc, 1)
+        self.assertIn('C16 NOT RUN', out)
+        self.assertFalse([c for c in calls if c[0] == 'curl'])
+
     def test_a_pr_github_cannot_merge_for_another_reason_is_not_run(self):
         rc, out, calls, _ = self.drill(mergeable='false')
         self.assertEqual(rc, 1)
@@ -262,7 +278,7 @@ class C18AlertHalfDecidesOnTheAlertsOwnVerdict(unittest.TestCase):
         fake_bin(b, 'python', '#!/usr/bin/env bash\ncat <<\'EOF\'\n' + '\n'.join(lines) + f'\nEOF\nexit {rc}\n')
         env = dict(os.environ, PATH=b + os.pathsep + os.environ['PATH'], RUNNER_TEMP=self.dir,
                    GITHUB_REPOSITORY='o/r')
-        p = subprocess.run(['bash', '-c', self.script], env=env, capture_output=True, text=True, timeout=60)
+        p = subprocess.run(['bash', '-e', '-c', self.script], env=env, capture_output=True, text=True, timeout=60)
         return p.returncode, p.stdout + p.stderr
 
     DEAD = '::notice title=worker alert dead::omni-drill-no-consumer: no worker is registered on the queue'
@@ -276,6 +292,12 @@ class C18AlertHalfDecidesOnTheAlertsOwnVerdict(unittest.TestCase):
         rc, out = self.drill(2, ['::notice title=worker alert unverified::omni-drill-no-consumer: cannot read'])
         self.assertEqual(rc, 1)
         self.assertIn('FAIL', out)
+
+    def test_the_step_is_run_as_actions_runs_it_so_the_expected_exit_1_is_read(self):
+        # Actions runs `run:` as `bash -e {0}`; 2026-12-01 (run 46754664130) the dead verdict (exit 1) ended the step unread.
+        doc = load(AUTOMATED['C18'])
+        self.assertIsNone(step(doc, 'C18 alert half').get('shell'))
+        self.assertIn('|| rc=$?', step(doc, 'C18 alert half')['run'])
 
     def test_dead_without_the_issue_is_fail(self):
         rc, out = self.drill(1, [self.DEAD, '::error title=worker alert::the issue could not be raised'])
