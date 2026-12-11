@@ -1546,15 +1546,30 @@ class ConversationSupervisor:
         history, after a reload, or read aloud, the customer saw a label with no question (production 2026-11-16
         11:05-11:09: five such messages in one conversation). The message now carries the question in words; the card
         adds the buttons and does not repeat the text (app.js quickReplies). A label with no question to carry is a
-        bug said in the log, and the label is not shown."""
+        bug said in the log, and the label is not shown.
+
+        2026-12-11 (production prj_7Z0MdTxNBwh32w, 2026-12-07 20:50-20:53): the "decision" label was never checked, and a
+        question put in words leaves `turn.questions` empty (its id is in `asked_in_words`). Two stored messages ended
+        with "יש החלטה אחת לפני שממשיכים:" and nothing after it, while the turn recorded access_scope as asked; the
+        customer never saw that question, so two turns later the conversation said "no answer on access" and chose a
+        default for it. And a reply that already asked the question (the conflict check quotes it) logged
+        ASK_LABEL_WITHOUT_QUESTION although nothing was missing. Now: the question the turn records as asked follows
+        its label; one already in the reply only loses the label; a label with no question at all is the bug."""
         for key, T in _TXT.items():
-            label = T['ask_one']
             reply = (turn.reply or '').rstrip()
-            if not reply.endswith(label):
+            # the decision label before a card is a lead-in the card answers (test_one_question_per_field); with no card
+            # (the question was put in words, or none) it must carry its question like the other label
+            labels = (T['ask_one'],) if turn.questions else (T['ask_one'], T['decide'])
+            label = next((x for x in labels if reply.endswith(x)), None)
+            if label is None:
                 continue
             q = turn.questions[0] if turn.questions else None
+            if q is None:
+                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)
             text = (q.text(lang or key) or '').strip() if q is not None else ''
-            if text:
+            if text and text in reply:
+                turn.reply = reply[:-len(label)].rstrip() or text       # asked already: the label alone goes
+            elif text:
                 turn.reply = reply + ' ' + text
             else:
                 logging.getLogger(__name__).error('ASK_LABEL_WITHOUT_QUESTION questions=%s',

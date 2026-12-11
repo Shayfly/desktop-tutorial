@@ -1,0 +1,64 @@
+{
+ "pr": "decision-label-carries-its-question",
+ "sha256": [
+  "tests/test_decision_label_carries_its_question.py",
+  "omni_prod/conversation/supervisor.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the 'one decision' label is checked too (rows 3118/3124 ended with it and nothing after)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            labels = (T['ask_one'],) if turn.questions else (T['ask_one'], T['decide'])",
+     "new": "            labels = (T['ask_one'],)"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_label_with_no_question_at_all_is_still_the_loud_bug",
+    "test_no_stored_reply_ends_with_any_label_in_any_language",
+    "test_row_3118_gets_the_access_question_it_recorded_as_asked"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a question put in words (asked_in_words) is the question the label announces",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is None:\n                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_no_stored_reply_ends_with_any_label_in_any_language",
+    "test_row_3118_gets_the_access_question_it_recorded_as_asked",
+    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a question already in the reply is not asked twice (row 3122)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and text in reply:",
+     "new": "            if text and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error"
+   ]
+  }
+ ]
+}
