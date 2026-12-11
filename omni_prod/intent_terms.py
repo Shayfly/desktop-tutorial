@@ -12,7 +12,7 @@ from __future__ import annotations
 from functools import lru_cache
 import re
 
-__all__ = ["has_term", "mobile_intent", "ai_agent_intent"]
+__all__ = ["has_term", "mobile_intent", "ai_agent_intent", "MOBILE_APP_PHRASE"]
 
 
 def _is_latin(term: str) -> bool:
@@ -39,16 +39,28 @@ def has_term(text: str, *terms: str) -> bool:
     return False
 
 
+# The explicit "<kind> app" phrases, the one definition (law 9): intake/families.py builds its mobile_app rule from it.
+MOBILE_APP_PHRASE = (
+    r"(?<![a-z0-9])(?:mobile|native|smartphone|phone|iphone|ipad|ios|android|flutter|react[\s\-]+native)"
+    r"[\s\-]+app(?:lication)?s?(?![a-z0-9])"
+    r"|אפליקציה (?:לנייד|לטלפון|לסמארטפון|לאייפון|לאנדרואיד|סלולרית)|אפליקצי[הת] מובייל"
+)
+_MOBILE_APP_PHRASE = re.compile(MOBILE_APP_PHRASE)
+
+
 def mobile_intent(text: str) -> bool:
     """True only for an explicit native-mobile request.
 
     Owner decision 2026-12-07: the bare word "app" / Hebrew "אפליקציה" no longer adds an
     Android target. It used to, and a Hebrew-letters web app for first graders was blocked
     on "Android source target" the customer never asked for. Explicit words only:
-    android / ios / iphone / ipad / mobile app words, Hebrew "אנדרואיד" / "מובייל" / "אייפון",
-    or an app store.
+    android / ios / iphone / ipad / mobile, Hebrew "אנדרואיד" / "מובייל", an app store, or an
+    explicit "<kind> app" phrase (MOBILE_APP_PHRASE: "אפליקציה לנייד", "smartphone app",
+    "native app", "Flutter app" ...), the same phrases intake already calls a mobile app.
     """
     low = " ".join(str(text).lower().split())
+    if _MOBILE_APP_PHRASE.search(low):
+        return True
     return has_term(low, "android", "ios", "iphone", "ipad", "mobile", "app store", "play store",
                     "אנדרואיד", "מובייל", "חנות אפליקציות")
 
