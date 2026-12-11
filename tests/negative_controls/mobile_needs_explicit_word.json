@@ -54,6 +54,23 @@
    "expect_failed": [
     "test_positive_prompts_add_mobile_target"
    ]
+  },
+  {
+   "id": "NC4",
+   "what": "The planner phrase list is spread into intake: a web request mentioning a phone app becomes mobile_app.",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "r'(אפליקציה (?:לנייד|לטלפון|לאייפון|לאנדרואיד)|",
+     "new": "r'(אפליקציה (?:לנייד|לטלפון|לאייפון|לאנדרואיד)|phone app|"
+    }
+   ],
+   "targets": [
+    "tests/test_m5_planner_target_detection.py"
+   ],
+   "expect_failed": [
+    "test_web_requests_that_mention_a_phone_app_stay_web_app"
+   ]
   }
  ]
 }

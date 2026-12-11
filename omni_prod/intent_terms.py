@@ -39,7 +39,8 @@ def has_term(text: str, *terms: str) -> bool:
     return False
 
 
-# The explicit "<kind> app" phrases, the one definition (law 9): intake/families.py builds its mobile_app rule from it.
+# The explicit "<kind> app" phrases the planner treats as mobile. Intake (intake/families.py) keeps its own,
+# narrower rule on purpose: a web request that mentions a phone app must stay a web request there.
 MOBILE_APP_PHRASE = (
     r"(?<![a-z0-9])(?:mobile|native|smartphone|phone|iphone|ipad|ios|android|flutter|react[\s\-]+native)"
     r"[\s\-]+app(?:lication)?s?(?![a-z0-9])"
@@ -56,7 +57,7 @@ def mobile_intent(text: str) -> bool:
     on "Android source target" the customer never asked for. Explicit words only:
     android / ios / iphone / ipad / mobile, Hebrew "אנדרואיד" / "מובייל", an app store, or an
     explicit "<kind> app" phrase (MOBILE_APP_PHRASE: "אפליקציה לנייד", "smartphone app",
-    "native app", "Flutter app" ...), the same phrases intake already calls a mobile app.
+    "native app", "Flutter app" ...). Intake classification does not use these.
     """
     low = " ".join(str(text).lower().split())
     if _MOBILE_APP_PHRASE.search(low):

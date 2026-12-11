@@ -87,5 +87,17 @@ class OtherFalseTargetTests(unittest.TestCase):
         self.assertIn("target.agent", capability_keys("Build an agent that books meetings"))
 
 
+
+class IntakeFamilyIsNotAffectedTests(unittest.TestCase):
+    """The planner's mobile phrases must not spread into intake: a web request that mentions a phone app stays web_app."""
+
+    def test_web_requests_that_mention_a_phone_app_stay_web_app(self):
+        from omni_prod.intake.families import classify_family
+        for prompt in ("a web version of our phone app", "admin panel for our React Native app",
+                       "booking system, no phone app", "מערכת הזמנות למספרה, בלי אפליקציה סלולרית"):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(classify_family(prompt), "web_app")
+
+
 if __name__ == "__main__":
     unittest.main()

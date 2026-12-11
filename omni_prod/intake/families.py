@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import re
 
-from ..intent_terms import MOBILE_APP_PHRASE
-
 FAMILIES = ('web_app', 'website', 'mobile_app', 'game', 'ai_agent', 'automation', 'api_integration', 'media',
             '3d_experience')
 # 'game' (the owner, 2026-11-27, answer 11): executable only together with its profile (output_profile) and only for an
@@ -120,7 +118,7 @@ def _asks_for_an_app(t: str) -> bool:
 _RULES = (
     ('game', r'(משחק|גיים|game\b|games\b|platformer|multiplayer|מולטיפלייר|שלבים במשחק)'),
     ('3d_experience', r'(תלת[- ]?מימד|\b3d\b|three\.?js|מודל תלת)'),
-    ('mobile_app', r'(' + MOBILE_APP_PHRASE + r'|\bios\b|android|אנדרואיד|app store|play store)'),
+    ('mobile_app', r'(אפליקציה (?:לנייד|לטלפון|לאייפון|לאנדרואיד)|אפליקצי[הת] מובייל|\bios\b|android|אנדרואיד|app store|play store|mobile app)'),
     ('media', r'(סרטו[ןנ]|וידאו|וידיאו|video|פודקאסט|podcast|מוזיקה|' + _SONG + r'|music|קריינות|voice ?over)'),
     ('automation', r'(אוטומצי|automation|workflow|זרימת עבודה|תזמון אוטומטי|zapier|n8n|כל בוקר שלח)'),
     ('ai_agent', r'(סוכן ai|ai agent|צ\'?אטבוט|chatbot|בוט שעונה|assistant bot)'),

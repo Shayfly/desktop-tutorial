@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/intent_terms.py",
  "deleted_sha256": "cb231b44cae08ac38843fc6aacb48fc389429718391e24d72b3928ea60bdb850",
- "reason": "mobile_intent rewritten to explicit words and explicit '<kind> app' phrases only (bare app/אפליקציה no longer adds Android); the intake mobile_app rule now takes the same shared phrase list instead of its own copy",
+ "reason": "mobile_intent rewritten to explicit words and explicit '<kind> app' phrases only (bare app/אפליקציה no longer adds Android); intake (omni_prod/intake) is untouched",
  "pr": "717",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-11",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a web brief that only says app gets no unrequested Android deliverable (less wasted build cost, fewer wrong plans) while explicit mobile phrases still get one, and intake and the planner now share one phrase list"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a web brief that only says app gets no unrequested Android deliverable (less wasted build cost, fewer wrong plans) while explicit mobile phrases still get one; intake classification is unchanged"
 }
