@@ -1,3 +1,22 @@
+# 2026-12-11 — Owner builds stopped by the build's own time limit, reported as a model timeout (Claude Code)
+
+- Root cause, from production rows read with SELECT only (Neon `aged-tree-68103298`): in bld_00440f6f (2026-12-09) and
+  bld_32051f17 (2026-12-10) Fable wrote the spec in 479.7 s and 481.0 s; the code call to Opus started 731.5 s and 720.3 s
+  after the build started (build_events "כותב את הקוד"), with a hard stop at 1020 s (queueing.BUILD_STOP_AT_SECONDS). Every
+  stream read is bounded by min(300 s idle, time left), so the socket timed out at the stop time: the Opus calls lasted
+  289.5 s and 300.8 s, the time that was left. The router reported "model request failed: The read operation timed out"
+  and in bld_32051f17 sent the code to Fable with 1 s left (2.9 s, 5.80 USD authorized and booked as a worst case). It was
+  not a silent provider: Opus streamed 363.7 s (bld_0ba310e2) and Fable 481 s without an idle timeout.
+- Fix on branch claude/stream-idle-timeout-resume (draft PR, not merged, not released): a read cut by the build's stop
+  time raises ModelStreamDeadline and the router ends the build as build_timeout without another model; a silent provider
+  is named as an idle timeout. tests/test_stream_build_stop.py 6 passed on a loopback SSE server with the real urlopen,
+  gateway, staged router and catalog; controls stream_build_stop 6/6. The same test proves that a retry from a failed
+  build's spec checkpoint does not call Fable again.
+- Not changed, needs the owner: the staged build now spends 480 s of its 1020 s on the architecture, which leaves about
+  300 s for the code, the checks and the repairs. Retrying bld_32051f17 from its checkpoint gives the code a fresh 1020 s
+  (not verified live: no paid build was run). The real cost of the cut calls is recorded as the authorized worst case in
+  company_loss_events (11.25 USD for bld_32051f17); the provider's own charge for them is not known to the platform.
+
 # 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
 
 - Merge of `main` (`a0167e0`) into the composer branch: `67abd2c`. GitHub Copilot verified the two parents,
