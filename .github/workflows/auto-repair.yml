@@ -182,8 +182,8 @@ jobs:
           name: agent-result
           path: ${{ runner.temp }}/dl
       - name: Record the cost in the ledger (before anything of the agent's is read)
-        id: record
         if: always()
+        id: record
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}

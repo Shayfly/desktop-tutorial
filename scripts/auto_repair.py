@@ -677,7 +677,7 @@ def cmd_pick(args) -> int:
               + ('The owner fixes the account or key, then writes a line `unblock` on the ledger issue.' if hard
                  else f'It is tried again {SOFT_BACKOFF_HOURS} hours after that stop.'))
         _out(build_id='')
-        return 0                                                        # not red every hour; the one issue is the signal
+        return 0                                                        # a block is not red every hour: the one issue is the signal
     picked = _pick_one(args, number, bodies, comments)
     if picked == 'fail':
         _out(build_id='')
@@ -776,13 +776,14 @@ def cmd_issuebody(args) -> int:
 
 
 def cmd_record(args) -> int:
+    execution = None
     try:
         with open(args.execution_file, encoding='utf-8') as f:
             execution = json.load(f)
         cost = run_cost(execution)
         no_model = no_model_ran(execution)
     except (OSError, ValueError):
-        execution, cost, no_model = None, RUN_RESERVE_USD, False
+        cost, no_model = RUN_RESERVE_USD, False
         print(f'::warning title=repair cost::execution file unreadable or missing; ${RUN_RESERVE_USD:.0f} recorded')
     number = _ledger()
     if already_recorded(_ledger_bodies(number), args.run_id):
