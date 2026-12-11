@@ -909,10 +909,24 @@ def page_phones(page_text: str) -> tuple[set[str], list[str]]:
                 if tail.ok:
                     parsed = tail
                     break
+        if not parsed.ok:
+            # Warehouse 145 (rehearsal 46164574906, 2026-11-28): "03-5551234 03" -- a landline followed by a number that is
+            # not part of it -- was one span of 13 digits (LONG), and the span's own landline was never tried. Try what
+            # comes BEFORE each gap too, longest head first.
+            for gap in reversed(list(re.finditer(r'\s+', m.group(0)))):
+                head = parse_phone(m.group(0)[:gap.start()])
+                if head.ok:
+                    parsed = head
+                    break
         if parsed.ok:
             ok.add(parsed.e164)
         elif parsed.reason in ('AMBIGUOUS', 'LONG', 'BAD_PREFIX'):
             odd.append(f'{m.group(0).strip()} ({parsed.reason})')
+    # Warehouse 145: "5551234" beside "03-5551234" is the subscriber part of a number that parsed, not a second, unknown
+    # number. A span whose digits are the tail of a parsed number is not reported.
+    shown_national = [e[4:] for e in ok]
+    odd = [o for o in odd
+           if not any(len(d) >= 7 and n.endswith(d) for d in [re.sub(r'\D', '', o.split(' (')[0])] for n in shown_national)]
     return ok, odd
 
 
