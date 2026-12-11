@@ -7,7 +7,7 @@ from typing import Callable, Any
 import time
 
 from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
-                            ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
+                            ModelStreamDeadline, ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
@@ -430,6 +430,13 @@ class RoutedModelGateway:
         self.events.append(event)
         if self.on_event:
             self.on_event(event)
+
+    def _past_build_stop(self, exc: BaseException) -> bool:
+        """The failed attempt ended at the build's stop time (a stream bounded by it), or the build has no time left: a
+        model contacted now could not answer before the build stops, so no other attempt is made."""
+        if isinstance(exc, ModelStreamDeadline) and exc.build_stop:
+            return True
+        return self.time_left is not None and self.time_left() <= 0
 
     @staticmethod
     def _served(exc: BaseException) -> bool:
@@ -979,6 +986,13 @@ class RoutedModelGateway:
                         raise
                     if isinstance(exc, AttemptLedgerUnavailable):
                         raise
+                    if self._past_build_stop(exc):
+                        # bld_00440f6f / bld_32051f17 (2026-12-09/10): the build's stop time ended the answer, not the
+                        # model. No retry and no next route (bld_32051f17 sent the code to Fable with 1 s left: 2.9 s,
+                        # 5.80 USD authorized and booked): the build ends as build_timeout, its checkpoint kept.
+                        from .build_control import BuildDeadline
+                        raise BuildDeadline(f'the build reached its stop time while {route.endpoint.model} was answering '
+                                            f'({task}); no other model is contacted: {str(exc)[:300]}') from exc
                     if isinstance(exc, ModelPolicyViolation):
                         # A route whose worst case does not fit the remaining
                         # budget is passed over for a cheaper one that does (still

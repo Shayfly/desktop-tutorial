@@ -1,0 +1,113 @@
+{
+ "pr": "stream-build-stop",
+ "sha256": [
+  "tests/test_stream_build_stop.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the router escalates after a stream the build's stop time ended: the code goes to the next model (bld_32051f17: Fable with 1 s left)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if isinstance(exc, ModelStreamDeadline) and exc.build_stop:\n            return True\n        return self.time_left is not None and self.time_left() <= 0",
+     "new": "        return False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_codegen_at_the_stop_time_ends_the_build_and_contacts_no_other_model",
+    "test_a_failure_that_ends_after_the_stop_time_is_not_escalated"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "only a stream the build's stop time ended is recognised; a failure that returns after the stop time escalates",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        return self.time_left is not None and self.time_left() <= 0",
+     "new": "        return False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_that_ends_after_the_stop_time_is_not_escalated"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a read cut by the call's time bound is reported as the old generic timeout (the provider blamed)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            if bounded_by_wall:\n                raise ModelStreamDeadline(",
+     "new": "            if False:  # NEGATIVE CONTROL\n                raise ModelStreamDeadline("
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_read_cut_by_the_builds_stop_time_says_so_and_is_not_a_provider_failure",
+    "test_pings_keep_a_stream_alive_past_the_idle_timeout",
+    "test_codegen_at_the_stop_time_ends_the_build_and_contacts_no_other_model"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the gateway does not say that the bound was the build's stop time",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS)",
+     "new": "build_stop=False)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_read_cut_by_the_builds_stop_time_says_so_and_is_not_a_provider_failure"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "every read timeout is taken for the call's bound: a silent provider is no longer named as an idle timeout",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            bounded_by_wall = idle_seconds is None or left < idle_seconds",
+     "new": "            bounded_by_wall = True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_silent_provider_still_fails_on_the_idle_timeout_by_that_name"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the retry of a failed build ignores its spec checkpoint: Fable writes the spec again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if resume is None:\n            spec = self.architect.create_spec(prompt)",
+     "new": "        if True:  # NEGATIVE CONTROL\n            spec = self.architect.create_spec(prompt)"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_the_retry_takes_the_spec_from_the_checkpoint_and_fable_is_not_asked_again"
+   ]
+  }
+ ]
+}

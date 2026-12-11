@@ -17,6 +17,22 @@ class ModelGatewayError(RuntimeError):
     pass
 
 
+class ModelStreamDeadline(ModelGatewayError):
+    """A streaming answer ran out of the time bound of its call, not out of the provider's patience.
+
+    bld_00440f6f (2026-12-09) and bld_32051f17 (2026-12-10), the owner's builds: Fable wrote the spec in 480 s, the code
+    call to Opus started 720-731 s into a build whose hard stop is 1020 s (queueing.BUILD_STOP_AT_SECONDS), so each read
+    of the stream was bounded by the 289 s and 300 s left (review of #645, S2), not by the 300 s idle timeout. When the
+    stop time came the socket raised "The read operation timed out", the router read it as a provider failure and sent
+    the code to Fable with 1 s left (2.9 s, 5.80 USD authorized). `build_stop` says the bound was the build's stop time;
+    the router then ends the build as build_timeout and contacts no other model (routed_gateway)."""
+
+    def __init__(self, message: str, *, build_stop: bool):
+        super().__init__(message)
+        self.build_stop = build_stop
+        self.served = True                  # after HTTP 200: output may have been generated and billed
+
+
 class ModelJSONRejected(ModelGatewayError):
     """T3 (founder 2026-10-21): the answer was not exactly one JSON object in a known envelope. The raw answer and the
     diagnosis travel with the error, so nothing the model said is thrown away unexplained."""
@@ -124,24 +140,44 @@ def _socket_of(resp):
 
 
 def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic, idle_seconds: float | None = None,
-                           on_read_budget: Callable[[float], None] | None = None) -> dict:
+                           on_read_budget: Callable[[float], None] | None = None, build_stop: bool = False) -> dict:
     """The response document a non-streaming request would have returned (model, id, content text blocks, stop_reason,
     usage), assembled from the server-sent events of a streaming Messages request. An `error` event raises (HTTP-like
     status where the API names one), a stream that ends before `message_stop` or passes the wall-clock bound raises:
-    a partial answer is never returned as a whole one."""
+    a partial answer is never returned as a whole one.
+
+    A read that times out says which bound ended it: the provider's silence (idle_seconds with no byte) is a
+    ModelGatewayError that names the idle timeout; the call's own bound (`wall_seconds`; `build_stop`: it is the build's
+    stop time) is a ModelStreamDeadline, never reported as the provider's failure (bld_00440f6f, bld_32051f17)."""
     wall = ANTHROPIC_STREAM_WALL_SECONDS if wall_seconds is None else wall_seconds
+    where = "the build's stop time" if build_stop else 'the stream bound'
     started = clock()
     doc: dict = {'content': [], 'usage': {}}
     blocks: dict = {}
     stopped = False
     while True:
         if clock() - started > wall:
-            raise ModelGatewayError(f'model stream passed its {wall:.0f} s bound')
+            raise ModelStreamDeadline(f'model stream passed its {wall:.0f} s bound ({where}) while the model was still '
+                                      'answering', build_stop=build_stop)
+        budget, bounded_by_wall = None, False
         if on_read_budget is not None:
             # Review of #645 (S2): one read may block for the whole socket timeout; it never outlives the stream bound.
             left = max(wall - (clock() - started), 0.001)
-            on_read_budget(left if idle_seconds is None else min(idle_seconds, left))
-        raw = resp.readline()
+            budget = left if idle_seconds is None else min(idle_seconds, left)
+            bounded_by_wall = idle_seconds is None or left < idle_seconds
+            on_read_budget(budget)
+        try:
+            raw = resp.readline()
+        except TimeoutError as exc:          # socket.timeout and ssl's "The read operation timed out" are TimeoutError
+            waited = clock() - started
+            if bounded_by_wall:
+                raise ModelStreamDeadline(
+                    f'model stream reached {where} ({wall:.0f} s) after {waited:.0f} s while the model was still '
+                    f'answering; the last read had {budget:.1f} s, less than the {idle_seconds} s idle timeout, so this '
+                    'is not a provider timeout', build_stop=build_stop) from exc
+            silence = f'{budget:g} s (the idle timeout)' if budget is not None else 'the socket timeout'
+            raise ModelGatewayError(f'model stream sent nothing for {silence} after {waited:.0f} s of streaming: '
+                                    f'{exc}') from exc
         if not raw:
             break
         line = raw.decode('utf-8').rstrip('\r\n')
@@ -428,10 +464,12 @@ class OpenAICompatibleGateway:
                 if body.get('stream') is True:
                     try:
                         sock = _socket_of(resp)
+                        wall = stream_wall_seconds(self.build_time_left)
                         payload = _read_anthropic_stream(
-                            resp, wall_seconds=stream_wall_seconds(self.build_time_left),
-                            idle_seconds=self.endpoint.timeout_seconds,
-                            on_read_budget=None if sock is None else sock.settimeout)
+                            resp, wall_seconds=wall, idle_seconds=self.endpoint.timeout_seconds,
+                            on_read_budget=None if sock is None else sock.settimeout,
+                            # the bound is the build's stop time when that comes before the stream's own bound
+                            build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS)
                     except Exception as stream_exc:
                         # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
                         # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output
