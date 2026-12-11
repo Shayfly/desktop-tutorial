@@ -183,6 +183,7 @@ jobs:
           path: ${{ runner.temp }}/dl
       - name: Record the cost in the ledger (before anything of the agent's is read)
         if: always()
+        id: record
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BID: ${{ needs.pick.outputs.build_id }}
@@ -261,12 +262,19 @@ jobs:
           BID: ${{ needs.pick.outputs.build_id }}
           STATE: ${{ steps.patch.outputs.state }}
           AGENT: ${{ needs.agent.result }}
+          BLOCKED: ${{ steps.record.outputs.blocked }}      # set by `record` only from a fixed list of reasons (the account, the key), never agent text
         run: |
           set -euo pipefail
           [ -n "$STATE" ] || STATE=refused
           if [ "$STATE" != patch ] && [ "$AGENT" != success ]; then STATE=failed; fi     # no patch because the agent failed or left nothing
+          if [ -n "$BLOCKED" ] && [ "$AGENT" != success ]; then                          # the account refused the agent: ONE open issue, not one per build
+            STATE=blocked
+            T="claude-agent: blocked, $BLOCKED"
+            open=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=auto-repair&state=open&per_page=100" --jq "[.[] | select(.title == \"$T\")] | length")
+            if [ "$open" != 0 ]; then echo "::notice title=repair::the issue \"$T\" is already open; no second one"; exit 0; fi
+          fi
           python -I "$RUNNER_TEMP/auto_repair.py" issuebody --note "$RUNNER_TEMP/note.md" --out "$RUNNER_TEMP/body.md" --state "$STATE" --dropped "$RUNNER_TEMP/dl/dropped.txt" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --artifact "auto-repair-patch-$BID"
-          case "$STATE" in patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; failed) T="claude-agent: the agent failed for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
+          case "$STATE" in blocked) ;; patch) T="claude-agent: patch for $BID";; none) T="claude-agent: no code change for $BID";; failed) T="claude-agent: the agent failed for $BID";; *) T="claude-agent: result refused or missing for $BID";; esac
           n=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$T" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=auto-repair" --jq .number)
           echo "::notice title=repair::issue #$n ($STATE) for $BID"

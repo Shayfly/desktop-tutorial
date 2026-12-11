@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/drill-c16.yml",
+ "deleted_sha256": "6f42ede37bd3198ce211b5f750211cfeb2574e75b288a66e5322f834feb82ec0",
+ "reason": "three drill reads gain a guard (retry then NOT RUN, or an aloud FAIL) instead of ending the step silently under bash -e",
+ "pr": "718",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a drill or the agent loop found red on 2026-12-11 and adds tests plus negative controls that fail on the old behaviour."
+}

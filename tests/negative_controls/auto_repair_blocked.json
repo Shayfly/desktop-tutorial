@@ -1,0 +1,130 @@
+{
+ "pr": "auto-repair-blocked",
+ "sha256": [
+  "tests/test_auto_repair_blocked.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an account-level block expires like a soft one",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if reason in ACCOUNT_REASONS:\n        return reason\n    try:",
+     "new": "    try:"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_an_account_block_stands_for_days",
+    "test_pick_starts_nothing_while_blocked"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "pick ignores the block and starts a run",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if why:\n        hard = why in ACCOUNT_REASONS",
+     "new": "    if False:\n        hard = why in ACCOUNT_REASONS"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_pick_starts_nothing_while_blocked"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "anyone can unblock",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "elif login == OWNER_LOGIN and _UNBLOCK_LINE",
+     "new": "elif _UNBLOCK_LINE"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_unblocks"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "record writes no block line",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "    if why:\n        _gh('POST'",
+     "new": "    if False:\n        _gh('POST'"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_record_blocks_softly_without_an_issue_output",
+    "test_record_writes_the_cost_then_the_block_and_names_it_for_the_workflow"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the credit-balance text is not recognised",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "credit balance is too low",
+     "new": "credit balance is high"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_credit_balance_is_an_account_reason",
+    "test_record_writes_the_cost_then_the_block_and_names_it_for_the_workflow"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the workflow does not pass the block reason to the issue step",
+   "mutations": [
+    {
+     "file": ".github/workflows/auto-repair.yml",
+     "old": "BLOCKED: ${{ steps.record.outputs.blocked }}",
+     "new": "BLOCKED: ''"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_one_open_issue_for_a_blocked_account"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a bot-less line blocks (the block line is read from any author)",
+   "mutations": [
+    {
+     "file": "scripts/auto_repair.py",
+     "old": "if login == LEDGER_AUTHOR and _BLOCK_LINE.fullmatch(line):",
+     "new": "if _BLOCK_LINE.fullmatch(line):"
+    }
+   ],
+   "targets": [
+    "tests/test_auto_repair_blocked.py"
+   ],
+   "expect_failed": [
+    "test_a_block_line_by_anyone_but_the_bot_is_ignored"
+   ]
+  }
+ ]
+}

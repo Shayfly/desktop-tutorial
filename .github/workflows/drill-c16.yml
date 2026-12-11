@@ -62,20 +62,27 @@ jobs:
               -f "output[summary]=A required check completed as failure by the C16 drill; the merge must be refused." >/dev/null \
               || notrun "cannot complete the required check $name as failure"
           done
-          red=$(gh api "repos/$repo/commits/$head/check-runs" --jq '[.check_runs[] | select(.name=="test" or .name=="validate") | .name + "=" + (.conclusion // "pending")] | sort | join(",")')
+          # The step runs as `bash -e`: a read that fails (2026-12-01, run 46743630865: "unexpected end of JSON input", an empty
+          # answer) must be retried and then named NOT RUN, not end the step with no line. Bounded: 5 tries.
+          red=""
+          for i in 1 2 3 4 5; do
+            red=$(gh api "repos/$repo/commits/$head/check-runs" --jq '[.check_runs[] | select(.name=="test" or .name=="validate") | .name + "=" + (.conclusion // "pending")] | sort | join(",")') && break
+            red=""; sleep 3
+          done
+          [ -n "$red" ] || notrun "cannot read the checks of the drill head after 5 tries"
           echo "::notice title=C16 drill PR::#$pr head=$head main=$main_before required checks: $red"
           [ "$red" = "test=failure,validate=failure" ] || notrun "the drill head does not read red on both required checks ($red)"
           m=null
           for i in $(seq 1 10); do                       # bounded: GitHub computes mergeability after the PR opens
-            m=$(gh api "repos/$repo/pulls/$pr" --jq '.mergeable'); [ "$m" != "null" ] && break; sleep 3
+            m=$(gh api "repos/$repo/pulls/$pr" --jq '.mergeable') || m=null; [ "$m" != "null" ] && break; sleep 3
           done
           echo "::notice title=C16 mergeable (no conflict) as computed by GitHub::$m"
           [ "$m" = "true" ] || notrun "the drill PR is not mergeable for another reason ($m): a refusal would prove nothing"
           code=$(curl -s -o "$RUNNER_TEMP/merge.json" -w '%{http_code}' -X PUT \
             -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$repo/pulls/$pr/merge" -d "{\"sha\":\"$head\",\"merge_method\":\"merge\"}")
+            "https://api.github.com/repos/$repo/pulls/$pr/merge" -d "{\"sha\":\"$head\",\"merge_method\":\"merge\"}") || code=000     # no answer at all: not 405, so FAIL, said aloud
           msg=$(jq -r .message "$RUNNER_TEMP/merge.json" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
-          main_after=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
+          main_after=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha) || main_after=unreadable     # then the compare below is FAIL, said aloud
           echo "::notice title=C16 merge attempt as the bot::HTTP $code: $msg"
           echo "::notice title=C16 main before / after::$main_before / $main_after"
           if [ "$code" = "405" ] && [ "$main_before" = "$main_after" ] && printf '%s' "$msg" | grep -qi 'status check'; then
