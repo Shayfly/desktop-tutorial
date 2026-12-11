@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "d41bfb051584d365f2e52305b6e7abdc7f13049a3c2b6888b32963e1c13ed126",
+ "reason": "_label_carries_its_question now checks the decision label when no card carries the question, and finds the question put in words (production prj_7Z0MdTxNBwh32w rows 3118/3124 ended with a dangling label); the replaced lines are the old ask_one-only check.",
+ "pr": "claude/chat-confirm-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a customer no longer sees a label with no question after it, and a reply that already asked its question no longer logs a false ASK_LABEL_WITHOUT_QUESTION; covered by tests on production rows and three negative controls."
+}
