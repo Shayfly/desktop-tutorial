@@ -1,0 +1,71 @@
+"""Stage 2 of deployment-verify trusts only a deployment id from stage 1, and only after the API confirms it (#323)."""
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location('deployment_verify_target', ROOT / 'tools' / 'deployment_verify_target.py')
+T = importlib.util.module_from_spec(_spec)
+sys.modules['deployment_verify_target'] = T
+_spec.loader.exec_module(T)
+
+SHA = 'a' * 40
+
+
+def api(dep=None, statuses=None):
+    dep = {'sha': SHA, 'creator': {'login': 'vercel[bot]'}, 'environment': 'Preview', **(dep or {})}
+    statuses = [{'state': 'success', 'environment_url': 'https://x-shayflys-projects.vercel.app'}] \
+        if statuses is None else statuses
+    calls = []
+
+    def gh(path, token):
+        calls.append(path)
+        return statuses if path.endswith('/statuses?per_page=1') else dep
+    gh.calls = calls
+    return gh
+
+
+class Request(unittest.TestCase):
+    def test_only_the_exact_run_name_names_a_deployment(self):
+        self.assertEqual(T.requested_id('deployment-verify request 4242'), 4242)
+        self.assertIsNone(T.requested_id('deployment-verify'))                         # an older stage 1
+        self.assertIsNone(T.requested_id('deployment-verify request 1; curl evil'))
+        self.assertIsNone(T.requested_id('deployment-verify request '))
+
+
+class Resolve(unittest.TestCase):
+    def test_a_ready_vercel_preview_at_the_requested_commit_is_verified(self):
+        gh = api()
+        self.assertEqual(T.resolve('o/r', 7, SHA, 't', gh=gh),
+                         {'url': 'https://x-shayflys-projects.vercel.app', 'sha': SHA})
+        self.assertEqual(gh.calls, ['/repos/o/r/deployments/7', '/repos/o/r/deployments/7/statuses?per_page=1'])
+
+    def test_a_deployment_of_another_commit_is_refused(self):
+        with self.assertRaisesRegex(T.Refused, 'the request ran at'):
+            T.resolve('o/r', 7, SHA, 't', gh=api({'sha': 'b' * 40}))
+
+    def test_a_deployment_not_made_by_vercel_is_refused(self):
+        with self.assertRaisesRegex(T.Refused, 'not vercel'):
+            T.resolve('o/r', 7, SHA, 't', gh=api({'creator': {'login': 'someone'}}))
+
+    def test_production_and_unfinished_deployments_are_skipped(self):
+        self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api({'environment': 'Production'})))
+        self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'pending'}])))
+        self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[])))
+
+    def test_no_https_url_is_refused(self):
+        with self.assertRaisesRegex(T.Refused, 'no https URL'):
+            T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'success', 'target_url': 'http://x'}]))
+
+    def test_a_malformed_head_sha_is_refused_before_any_call(self):
+        gh = api()
+        with self.assertRaises(T.Refused):
+            T.resolve('o/r', 7, 'main', 't', gh=gh)
+        self.assertEqual(gh.calls, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,137 @@
+name: deployment-verify-main
+
+# Continuous Verification P0.4, stage 2 of 2 (warehouse #323, released by the owner 2026-12-11).
+# Stage 1 (deployment-verify.yml) runs at the deployed branch's commit and holds no secret. GitHub runs THIS workflow
+# from main whenever stage 1 completes (`workflow_run`: "Last commit on default branch"), so the code that holds
+# NEON_API_KEY and VERCEL_AUTOMATION_BYPASS_SECRET is main's, never the branch's:
+#   * the checkout is main; the deployed commit is fetched as git objects only and never checked out or run. Its
+#     infra/postgres/*.sql files are read with `git show` and applied to ITS OWN preview database by main's
+#     checksum-verified runner (tools/preview_db_prepare.py) -- SQL data, executed by Postgres, not by this runner;
+#   * the deployment is looked up through the GitHub API from the id in stage 1's run name, and must be at the commit
+#     stage 1 ran at, created by vercel[bot], not Production, latest status success (tools/deployment_verify_target.py);
+#   * tools/deployment_verify.py (main's) then verifies that URL: deployment identity (SHA), database schema
+#     compatibility, register -> project -> conversation -> persistence -> memory, anonymous denial and cross-user
+#     isolation. Synthetic users only, no build, no model call ($0). The host must match the team's preview suffix and
+#     redirects are never followed (the bypass token stays on that host). The token is never printed.
+# The verdict is posted on the deployed commit as the status `deployment-verify / verify` (red unless promotable, so
+# "Vercel READY" alone never counts as verified) and as this run's own check.
+# Residual (written down, not closed here): repository secrets are readable by any workflow a pusher adds on a branch;
+# only a GitHub Environment restricted to main, holding these two secrets, closes that (owner action, issue #323).
+# tests/test_workflow_secrets_trust.py fails a workflow that hands a secret to branch-controlled code.
+on:
+  workflow_run:
+    workflows: [deployment-verify]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      url:
+        description: deployment URL (https://...)
+        required: true
+      sha:
+        description: commit SHA the deployment must be running
+        required: true
+
+permissions:
+  contents: read
+  deployments: read
+  statuses: write
+
+concurrency:
+  group: deployment-verify-main-${{ github.event.workflow_run.id || inputs.url }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'deployment_status' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}   # main's code only; the deployed commit is never checked out
+          persist-credentials: false   # no GITHUB_TOKEN left in .git/config while the verifier runs
+          fetch-depth: 0               # the reset rule reads when the latest migration landed in main
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - name: Which deployment (looked up through the API, never taken from stage 1's output)
+        id: target
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NAME: ${{ github.event.workflow_run.display_title }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python tools/deployment_verify_target.py --repo "$GITHUB_REPOSITORY" --run-name "$RUN_NAME" --head-sha "$HEAD_SHA"
+      - name: Status pending on the deployed commit
+        if: steps.target.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context='deployment-verify / verify' \
+            -f target_url="$RUN_URL" -f description='verifying from main' --silent
+      # Michael 2026-11-11 (319): the preview's own database is reset if it predates the latest migration in main,
+      # then the PR's OWN migrations (read as git objects at SHA) run on it -- before verify, which never ran migrations.
+      - name: Prepare the preview database (reset if stale, then this commit's migrations)
+        if: github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          # The repository is private since 2026-11-30: the fetch authenticates with this job's token, passed for this one
+          # command only, so no credential is left in .git/config while the verifier runs.
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch --no-tags --quiet origin main "$SHA"
+          pip install --quiet 'psycopg[binary]==3.3.6'
+          python tools/preview_db_prepare.py --project aged-tree-68103298 --repo "$GITHUB_REPOSITORY" --sha "$SHA"
+      - name: Verify deployment
+        id: verify
+        if: steps.target.outputs.skip != 'true'
+        env:
+          TARGET_URL: ${{ steps.target.outputs.url || inputs.url }}
+          EXPECT_SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          ALLOWED_SUFFIX: -shayflys-projects.vercel.app
+        run: |
+          python tools/deployment_verify.py "$TARGET_URL" --expect-sha "$EXPECT_SHA" \
+            --allowed-host-suffix="$ALLOWED_SUFFIX" \
+            --bypass-token-env VERCEL_AUTOMATION_BYPASS_SECRET --out deployment-verification.json
+      - name: Publish verdict
+        if: always() && steps.target.outputs.skip != 'true'
+        run: |
+          python - <<'PY'
+          import json, os
+          try:
+              r = json.load(open('deployment-verification.json'))
+          except Exception as exc:
+              print(f'::error title=deployment-verify::no result ({type(exc).__name__})'); raise SystemExit(0)
+          print(f"::notice title=verdict {r['verdict']}::{r['reason']} (commit {r.get('commit_sha')}, env {r.get('environment')})")
+          for c in r['checks']:
+              if c['status'] != 'PASS':
+                  print(f"::error title={c['check']} {c['status']}::{json.dumps(c.get('evidence') or c.get('reason'))[:300]}")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f"## Deployment verification: {r['verdict']}\n\n{r['reason']}\n\n| check | status |\n|---|---|\n")
+              f.writelines(f"| {c['check']} | {c['status']} |\n" for c in r['checks'])
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && steps.target.outputs.skip != 'true'
+        with:
+          name: deployment-verification
+          path: deployment-verification.json
+          if-no-files-found: ignore
+      - name: Status verdict on the deployed commit
+        if: always() && steps.target.outputs.skip != 'true' && (steps.target.outputs.sha || inputs.sha) != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+          OUTCOME: ${{ steps.verify.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OUTCOME" = "success" ]; then state=success; desc='verified from main'; else state=failure; desc="not verified ($OUTCOME)"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context='deployment-verify / verify' \
+            -f target_url="$RUN_URL" -f description="$desc" --silent
