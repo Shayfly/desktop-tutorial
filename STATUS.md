@@ -1,3 +1,22 @@
+# 2026-12-11 — Secrets no longer run with branch code in deployment-verify (warehouse #323, Claude Code)
+
+- Root cause: `deployment-verify.yml` ran on `deployment_status`, which GitHub runs at the deployed commit, so the
+  workflow file and `tools/preview_db_prepare.py` / `tools/deployment_verify.py` came from the deployed branch while
+  the job held `NEON_API_KEY` (main ac649483 line 56) and `VERCEL_AUTOMATION_BYPASS_SECRET` (line 70). Any branch
+  Vercel deployed could run its own code with both.
+- Fix: split in two. `deployment-verify.yml` (stage 1, at the branch) holds no secret, checks out nothing and only
+  names the deployment id in its run name. `deployment-verify-main.yml` (stage 2, `workflow_run`, run by GitHub from
+  main) checks out main, looks the deployment up through the API (`tools/deployment_verify_target.py`: same commit,
+  `vercel[bot]`, not Production, latest status success), prepares the preview database with main's code and verifies
+  with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
+- Guard: `tests/test_workflow_secrets_trust.py` fails any workflow that gives a repository secret to branch-controlled
+  code (pull_request, deployment, deployment_status, push to a non-main branch, or a head checkout under
+  pull_request_target/workflow_run). Controls `workflow_secrets_trust_323` 8/8, `private_repo_fetch` 1/1.
+- Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
+  the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
+  readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
+  closes that (owner action, #323). Two legacy push-branch workflows are named exceptions in the guard.
+
 # 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
 
 - Merge of `main` (`a0167e0`) into the composer branch: `67abd2c`. GitHub Copilot verified the two parents,

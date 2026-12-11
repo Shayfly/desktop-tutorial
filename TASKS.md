@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| SECRETS-BRANCH-CODE-323 (warehouse #323) | Claude Code | Implemented, verified locally (tests and controls 8/8 + 1/1); draft PR, CI on the exact SHA pending; stage 2 runs only after merge (workflow_run) | `claude/deployment-verify-secrets-323`; `tests/test_workflow_secrets_trust.py`, `tests/test_deployment_verify_target.py`; controls `workflow_secrets_trust_323.json`; STATUS.md 2026-12-11 |
 | COMPOSER-MAIN-MERGE | GitHub Copilot | Merged main into branch; declaration guards passed, exact-head CI pending | Merge `67abd2c`; `STATUS.md` 2026-12-10 |
 | LONG-WRITING-COMPOSER | GitHub Copilot | Implemented locally; full browser suite passed, focused 53 Python tests + 19 subtests passed, and full non-browser comparison has no candidate-only failure after serial reruns; live deployment and CI exact-head pending | `STATUS.md` 2026-12-10 entry; `tests/phone_chat_browser.cjs` expandedWriting |
 | BUILD-RETRY-RESUME | GitHub Copilot | PR #709 merged as `134fff87`; exact-head CI passed. Approved Vercel Production release in progress; live behavior not yet verified; no paid build | [PR #709](https://github.com/Shayfly/desktop-tutorial/pull/709); exact head `91bc5845`; focused tests 1,153 + 40 subtests; 37 mutation controls; Vercel Production currently `9a0836ba` |
