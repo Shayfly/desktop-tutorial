@@ -1,3 +1,12 @@
+# 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
+
+- Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
+- Released: #323, 157, 158, 101, 82 (live Preview remainder), 142, 145, 139, 140, 152, 160, 161, 162, 149, 165. Not released and unchanged: 120, 73, 129, 64, 116, 136, 137 (song, model video), 166b, 135, 154, 159, 163, 164, 119, 108, 109.
+- Corrections appended (no history deleted): rows saying "not merged" or "planned" for items that are merged (148 #579, 150 #580, 102 #400, 125 #561, 147 #576, 122, 143, 144, 146, 118, 70, 110, 82, 124, 134); the double use of the number 166 (166a AcceptanceW, 166b outbound mail and SMS); repeated rows of 137, 136 and 122. Evidence: `merged_at` of each PR read from the GitHub REST API on 2026-12-11, and files at main `ac649483`.
+- 11 pull requests, not 10, were closed unmerged on 2026-12-11 10:30-10:31Z (#569, #573, #586, #587, #597, #598, #599, #601, #604, #607, #652); every branch of the eleven still exists on origin (`git ls-remote --heads`, 2026-12-11). Recorded under the items concerned.
+- Thirteen table rows got a one-line release marker (the file's own rule: an item is released only when its row says so); that is the only deleted text, 13 lines, declared.
+- Not verified: the 30 domains of item 127; live behaviour of anything. 129 is not released: the code says "parked" and the warehouse says "released" (owner question).
+
 # 2026-12-10 — Expanded writing for long product briefs (GitHub Copilot)
 
 - Merge of `main` (`a0167e0`) into the composer branch: `67abd2c`. GitHub Copilot verified the two parents,
