@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/auto_repair.py",
+ "deleted_sha256": "fb1861a348257d1f994e1c313e066f6f4ba30623ea0f03e1d35e47b91951310c",
+ "reason": "two lines rewritten to carry the new execution variable and the new state in the argument choices; the cap and ledger code are untouched",
+ "pr": "718",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a drill or the agent loop found red on 2026-12-11 and adds tests plus negative controls that fail on the old behaviour."
+}
