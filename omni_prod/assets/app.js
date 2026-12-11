@@ -94,6 +94,8 @@ const T = {
       empty_message:'ההודעה ריקה. כתבו משהו, בחרו תשובה או צרפו תמונה.',
       idempotency_conflict:'הבקשה הזו כבר נשלחה פעם עם פרטים אחרים. טענו את הדף מחדש ונסו שוב.',
       approval_required:'קודם צריך לאשר שהבנתי נכון את הבקשה: לחצו בשיחה על "כן, זה נכון", ואז נסו שוב.' },
+    // warehouse 142: the 409 codes of the approval and the plan, in words; the server's English sentence (and any id in it) stays in the log
+    conflictSaid:{ approval_not_found:"לא מצאנו אישור לבקשה הזו. אשרו את הבקשה בשיחה ונסו שוב.", approval_used:"האישור הזה כבר שימש להתחלת בנייה. כדי לבנות שוב, אשרו את הבקשה מחדש.", approval_stale:"האישור כבר לא תקף, כי משהו בבקשה או במחיר השתנה מאז. אשרו את הבקשה כמו שהיא עכשיו.", approval_expired:"האישור פג. אשרו את הבקשה שוב כדי להמשיך.", brief_incomplete:"עוד חסרים פרטים בבקשה. ענו על השאלות הפתוחות בשיחה ואז נסו שוב.", requirements_invalid:"משהו בבקשה לא ברור מספיק כדי לבנות ממנו. כתבו בשיחה מה חסר, או שנו את הבקשה." },
     techDetails:'פרטים טכניים', previewStarting:'מפעילים תצוגה מקדימה…', previewRunning:'התצוגה המקדימה פועלת.',
     previewNotPreviewable:'הגרסה הזאת לא ניתנת להצגה מקדימה: ', previewUnavailable:'התצוגה המקדימה לא זמינה כרגע: ',
     previewFailed:'התצוגה המקדימה נכשלה: ', previewExpired:'התצוגה המקדימה פגה. אפשר להפעיל אותה מחדש.',
@@ -274,6 +276,7 @@ const T = {
       empty_message:'The message is empty. Write something, choose an answer or attach an image.',
       idempotency_conflict:'This request was already sent once with different details. Reload the page and try again.',
       approval_required:'First confirm that I understood the request: press "Yes, that is right" in the chat, then try again.' },
+    conflictSaid:{ approval_not_found:"We could not find an approval for this request. Confirm the request in the chat and try again.", approval_used:"This confirmation already started a build. To build again, confirm the request again.", approval_stale:"The confirmation is no longer valid, because something in the request or the price changed since. Confirm the request as it is now.", approval_expired:"The confirmation expired. Confirm the request again to continue.", brief_incomplete:"Some details are still missing from the request. Answer the open questions in the chat, then try again.", requirements_invalid:"Something in the request is not clear enough to build from. Write in the chat what is missing, or change the request." },
     techDetails:'Technical details', previewStarting:'Starting preview…', previewRunning:'Preview is running.',
     previewNotPreviewable:'This version cannot be previewed: ', previewUnavailable:'Preview is not available on this server: ',
     previewFailed:'Preview failed: ', previewExpired:'The preview expired. You can start it again.',
@@ -544,6 +547,7 @@ const T = {
     failMissing: {"phone":"رقم الهاتف","hours":"ساعات العمل"},
     ownerTech: "تفاصيل تقنية (تظهر لحساب المالك فقط)",
     serverSaid: {"build_contract_invalid":"هذه الخطة لم تعد سارية. أعيدوا تحميل الصفحة ووافقوا مرة أخرى.","empty_message":"الرسالة فارغة. اكتبوا شيئًا أو اختاروا إجابة أو أرفقوا صورة.","idempotency_conflict":"سبق أن أُرسل هذا الطلب بتفاصيل مختلفة. أعيدوا تحميل الصفحة وحاولوا مرة أخرى.","approval_required":"يجب أولًا تأكيد أنني فهمت الطلب بشكل صحيح: اضغطوا في المحادثة على \"نعم، هذا صحيح\"، ثم حاولوا مرة أخرى."},
+    conflictSaid: {"approval_not_found": "لم نجد تأكيدًا لهذا الطلب. أكّدوا الطلب في المحادثة وحاولوا مرة أخرى.", "approval_used": "هذا التأكيد بدأ بناءً بالفعل. لبناء مرة أخرى، أكّدوا الطلب من جديد.", "approval_stale": "لم يعد التأكيد صالحًا، لأن شيئًا في الطلب أو في السعر تغيّر منذ ذلك الحين. أكّدوا الطلب كما هو الآن.", "approval_expired": "انتهت صلاحية التأكيد. أكّدوا الطلب مرة أخرى للمتابعة.", "brief_incomplete": "ما زالت هناك تفاصيل ناقصة في الطلب. أجيبوا عن الأسئلة المفتوحة في المحادثة ثم حاولوا مرة أخرى.", "requirements_invalid": "شيء في الطلب غير واضح بما يكفي للبناء عليه. اكتبوا في المحادثة ما الناقص، أو غيّروا الطلب."},
     techDetails: "تفاصيل تقنية",
     previewStarting: "نشغّل المعاينة…",
     previewRunning: "المعاينة تعمل.",
@@ -1139,6 +1143,8 @@ function explain(err) {
   if (err.detail && ['spec_not_approved', 'plan_not_verified', 'approval_state_unavailable', 'brief_stale'].includes(err.detail.error))
     return t(`b_${err.detail.error}`);     // a human sentence, never the server's English (the status stays 409)
   const said = err.detail && typeof err.detail.error === 'string' ? (t('serverSaid') || {})[err.detail.error] : null;
+  const conflict = err.detail && typeof err.detail.error === 'string' ? (t('conflictSaid') || {})[err.detail.error] : null;
+  if (conflict) return conflict;                // warehouse 142: the approval's and the plan's 409 codes, in words
   if (said) return said;                    // plain words in the customer's language, never the server's English sentence
   switch (err.status) {
     case 0: return err.detail === 'timeout' ? t('errTimeout') : t('errNet');

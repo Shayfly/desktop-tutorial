@@ -895,6 +895,12 @@
 
 **מוטציות:** `tests/negative_controls/` של הענף (`wave1-c-intake-words`); ממפים מחדש בבנייה על main. הכותרת של #599 כללה גם 144, שנבנה ומוזג בנפרד (#697).
 
+**נבנה מחדש ב-PR #719 (2026-12-11)**, על main הנוכחי, ולא ממיזוג הענף הישן:
+- 142: טבלת `conflictSaid` (עברית, ערבית, אנגלית) ב-`app.js` לקודים של `ApprovalError` ול-`requirements_invalid`; מזהה הבנייה של `approval_used` נרשם ב-log בלבד. הקוד `not_ready` **לא** בטבלה (ביקורת #719): הוא נזרק רק מ-`POST /sketches` (סיבות `already_built`, `not_a_site`, `flag_off` ועוד), כשללקוח כבר יש בקשה, ולכן "עוד אין בקשה לאשר" היה שקר. הוא נשאר על ההודעה הכללית. קודי 409 אחרים שאינם בטבלה (`output_family_not_carried`, `request_too_long`) עדיין מציגים את משפט השרת: **לא בהיקף, ותנאי 1 לא סגור עבורם**.
+- 145: `page_phones` מנסה את הקווי שלפני כל רווח, וסורק שוב מהרווח, כך שמספר שני מיד אחרי מספר אמיתי (`03-5551234 04-5551234`) נקרא או מדווח ולא נעלם; ספרות 7 שהן סוף של מספר שנקרא (כולל ספרות ערביות) לא מדווחות.
+- בדיקות: `tests/test_conflict_409_in_words.py`, `tests/test_landline_beside_a_number_is_not_ambiguous.py`; מוטציות: `tests/negative_controls/intake_words_wh142_145.json` NC1-NC9.
+- **תנאי 3, חלקי: לא אומת על טקסט העמוד של 46164574906.** ה-artifact של הריצה (`rehearsal-taxonomy-report`) לא ניתן להורדה מהסביבה הזו (host האחסון חסום), ולכן לא נשלף טקסט העמוד. מה שנשלף בקריאה בלבד הוא שורת ה-log של העבודה 141039171250 (`number(s) that look like a phone but do not parse: 03-5551234 03 (LONG), 5551234 (AMBIGUOUS)`), עם fingerprint sha256 נעוץ בבדיקה (`TheProductionRow`). זו הראיה היחידה מהייצור; כל מחרוזת אחרת בבדיקות מוקלדת ביד.
+
 ### 139 + 140 + 161 + 162 — כלי הבקרות השליליות (ענף `wave1-a-nc-tooling`, PR #597 נסגר 2026-12-11)
 
 **תנאי קבלה:**

@@ -1,0 +1,173 @@
+{
+ "pr": "intake-words-wh142-145",
+ "sha256": [
+  "omni_prod/assets/app.js",
+  "omni_prod/brief_repository.py",
+  "omni_prod/fact_canon.py",
+  "tests/test_conflict_409_in_words.py",
+  "tests/test_landline_beside_a_number_is_not_ambiguous.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "145: the landline before a trailing digit group is not tried (only the tail after a gap is): '03-5551234 03' is LONG again",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "                head = parse_phone(m.group(0)[:gap.start()])",
+     "new": "                head = parse_phone('')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_landline_beside_a_number_is_not_ambiguous.py"
+   ],
+   "expect_failed": [
+    "test_a_landline_followed_by_a_digit_group_is_the_landline",
+    "test_a_second_phone_right_after_a_real_one_is_not_lost",
+    "test_an_unreadable_number_after_a_real_one_is_still_reported",
+    "test_the_spans_the_production_run_could_not_parse_are_the_landline"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "145: the subscriber part of a parsed number is reported as a second AMBIGUOUS number again",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "if not any(len(d) >= 7 and n.endswith(d) for d in",
+     "new": "if not any(False and n.endswith(d) for d in"
+    }
+   ],
+   "targets": [
+    "tests/test_landline_beside_a_number_is_not_ambiguous.py"
+   ],
+   "expect_failed": [
+    "test_arabic_indic_digits_of_the_same_subscriber_part_are_not_a_second_number",
+    "test_the_spans_the_production_run_could_not_parse_are_the_landline",
+    "test_the_subscriber_part_of_a_parsed_number_is_not_a_second_ambiguous_number"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "145: no odd span is ever reported, so a number that really is ambiguous goes unseen",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "    odd = [o for o in odd\n",
+     "new": "    odd = [] and [o for o in odd\n"
+    }
+   ],
+   "targets": [
+    "tests/test_landline_beside_a_number_is_not_ambiguous.py"
+   ],
+   "expect_failed": [
+    "test_a_number_that_really_is_ambiguous_is_still_reported",
+    "test_an_unreadable_number_after_a_real_one_is_still_reported"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "142: a 409 code of the approval is not looked up in conflictSaid: the server's English sentence shows again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (conflict) return conflict;",
+     "new": "  if (false) return conflict;"
+    }
+   ],
+   "targets": [
+    "tests/test_conflict_409_in_words.py"
+   ],
+   "expect_failed": [
+    "test_every_409_code_of_the_approval_has_words_in_the_three_languages"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "142: the build id is back in the approval_used message the client receives",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_repository.py",
+     "old": "raise ApprovalError('approval_used', 'this approval already started a build')",
+     "new": "raise ApprovalError('approval_used', f'this approval already started build {r[9]}')"
+    }
+   ],
+   "targets": [
+    "tests/test_conflict_409_in_words.py"
+   ],
+   "expect_failed": [
+    "test_a_used_approval_says_no_build_id_to_the_client_and_logs_it"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "142: the Arabic words of an expired approval are missing",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "\"approval_expired\": \"انتهت صلاحية التأكيد. أكّدوا الطلب مرة أخرى للمتابعة.\", ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_conflict_409_in_words.py"
+   ],
+   "expect_failed": [
+    "test_every_409_code_of_the_approval_has_words_in_the_three_languages",
+    "test_every_error_code_the_repository_can_raise_is_in_the_table"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "145 (review S3): after the landline head the scan does not restart at the gap, so a second phone right after a real one vanishes",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "                    pos = m.start() + gap.end()",
+     "new": "                    pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_landline_beside_a_number_is_not_ambiguous.py"
+   ],
+   "expect_failed": [
+    "test_a_second_phone_right_after_a_real_one_is_not_lost",
+    "test_an_unreadable_number_after_a_real_one_is_still_reported"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "145 (review N2): Arabic-Indic digits of the subscriber part are not folded, so they are reported as a second number",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "fold_digits(o.split(' (')[0])",
+     "new": "o.split(' (')[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_landline_beside_a_number_is_not_ambiguous.py"
+   ],
+   "expect_failed": [
+    "test_arabic_indic_digits_of_the_same_subscriber_part_are_not_a_second_number"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "142 (review S2): the false 'no request yet' words for not_ready are back in the table",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "requirements_invalid:\"משהו בבקשה לא ברור מספיק כדי לבנות ממנו. כתבו בשיחה מה חסר, או שנו את הבקשה.\"",
+     "new": "requirements_invalid:\"משהו בבקשה לא ברור מספיק כדי לבנות ממנו. כתבו בשיחה מה חסר, או שנו את הבקשה.\", not_ready:\"עוד אין בקשה לאשר. כתבו בשיחה מה לבנות ונמשיך.\""
+    }
+   ],
+   "targets": [
+    "tests/test_conflict_409_in_words.py"
+   ],
+   "expect_failed": [
+    "test_not_ready_is_not_told_as_no_request_yet"
+   ]
+  }
+ ]
+}
