@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/auto-repair.yml",
+ "deleted_sha256": "ef744faf5f0ba2acd6d9055e5a6b61aadd68d87badfbeab3a2b588674b645635",
+ "reason": "the issue step gains the blocked branch (one open issue per account failure) and one comment moved with it; no check removed",
+ "pr": "718",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a drill or the agent loop found red on 2026-12-11 and adds tests plus negative controls that fail on the old behaviour."
+}

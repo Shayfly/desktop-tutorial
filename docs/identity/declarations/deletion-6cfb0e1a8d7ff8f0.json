@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/fact_canon.py",
+ "deleted_sha256": "2c1cf03b4b90e74479163af20878c5485e28b4b418652dfaaf55b4e7309bbcbb",
+ "reason": "Warehouse 145 (review of #719, S3 and N2): the loop header of page_phones becomes a position-driven scan and the tail-filter line folds digits; the two replaced lines are re-added in the same change (test_landline_beside_a_number_is_not_ambiguous.py, controls NC7 and NC8)",
+ "pr": "intake-words-wh142-145",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a second phone number right after a real one no longer vanishes from the truth gate, and digit folding makes the subscriber-part filter correct for Arabic-Indic digits; nothing is weakened (tests and controls were added)."
+}

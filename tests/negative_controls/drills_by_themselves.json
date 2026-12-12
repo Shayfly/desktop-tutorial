@@ -144,6 +144,43 @@
    "expect_failed": [
     "test_the_four_drills_are_registered"
    ]
+  },
+  {
+   "id": "NC9",
+   "what": "C18 reads the alert's exit with a bare `rc=$?`, which `bash -e` never reaches on the expected exit 1",
+   "mutations": [
+    {
+     "file": ".github/workflows/drill-c18-alert.yml",
+     "old": "> \"$RUNNER_TEMP/alert.out\" 2>&1 || rc=$?",
+     "new": "> \"$RUNNER_TEMP/alert.out\" 2>&1; rc=$?"
+    }
+   ],
+   "targets": [
+    "tests/test_drills_run_by_themselves.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_registry_is_fail",
+    "test_dead_with_the_drill_issue_raised_and_closed_is_pass",
+    "test_the_step_is_run_as_actions_runs_it_so_the_expected_exit_1_is_read"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "C16 reads the drill head's checks once, with no retry and no NOT RUN line",
+   "mutations": [
+    {
+     "file": ".github/workflows/drill-c16.yml",
+     "old": "'[.check_runs[] | select(.name==\"test\" or .name==\"validate\") | .name + \"=\" + (.conclusion // \"pending\")] | sort | join(\",\")') && break",
+     "new": "'[.check_runs[] | select(.name==\"test\" or .name==\"validate\") | .name + \"=\" + (.conclusion // \"pending\")] | sort | join(\",\")'); break"
+    }
+   ],
+   "targets": [
+    "tests/test_drills_run_by_themselves.py"
+   ],
+   "expect_failed": [
+    "test_one_empty_answer_while_reading_the_checks_is_retried",
+    "test_checks_that_cannot_be_read_at_all_are_not_run_said_aloud"
+   ]
   }
  ]
 }

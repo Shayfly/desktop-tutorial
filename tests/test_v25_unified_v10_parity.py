@@ -23,8 +23,11 @@ class V10PlanningParityTests(unittest.TestCase):
         p=UnifiedPromptPlanner().plan(UBER_PROMPT)
         self.assertTrue({'analytics','auth','export','maps','notifications','payments','realtime','roles','search'}.issubset(set(p.capabilities)))
 
-    def test_mobile_target_is_planned(self):
-        self.assertIn('android',UnifiedPromptPlanner().plan(UBER_PROMPT).targets)
+    def test_mobile_target_is_planned_only_on_an_explicit_word(self):
+        # The bare word "אפליקציה" is no longer a mobile request (owner 2026-12-07); an explicit word is.
+        self.assertNotIn('android',UnifiedPromptPlanner().plan(UBER_PROMPT).targets)
+        explicit=UBER_PROMPT.replace('אפליקציה','אפליקציית אנדרואיד')
+        self.assertIn('android',UnifiedPromptPlanner().plan(explicit).targets)
 
 
 class UnifiedEngineParityTests(unittest.TestCase):

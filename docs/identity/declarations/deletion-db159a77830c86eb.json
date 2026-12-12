@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/auto_repair.py",
+ "deleted_sha256": "0d68a9d6929f285fc98558bd294c6e59b16a35916ba16d5524cda8827b950a3c",
+ "reason": "one argparse line rewritten to add the blocked state to the issuebody choices; the cap and ledger code are untouched",
+ "pr": "718",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it stops the duplicate-issue loop of a dead agent account, with tests and negative controls."
+}
