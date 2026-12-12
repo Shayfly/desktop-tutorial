@@ -33,6 +33,7 @@ PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
 MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
 RUN_STEPS = 150
+PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
 
 _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
   for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
@@ -175,17 +176,22 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
             bs = page.evaluate('() => window.__studio.stats()')
             m['bot'] = {'status': status, 'score': bs['score'], 'seconds': round(bs['time'], 1)}
+            if status in ('won', 'lost'):
+                page.wait_for_timeout(900)
+                es = page.evaluate(_SCREEN)
+                m['bot']['end_screen'] = es['shown']
+                if not es['shown'] or not es['title'].strip():
+                    bad('no_end_screen', f'the game ended ({status}) and its end screen with its words is not shown')
         ph = page.evaluate('() => window.__studio.stats().photos')
         if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
             bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
-        if status in ('won', 'lost'):
-            page.wait_for_timeout(900)
-            es = page.evaluate(_SCREEN)
-            m['bot']['end_screen'] = es['shown']
-            if not es['shown'] or not es['title'].strip():
-                bad('no_end_screen', f'the game ended ({status}) and its end screen with its words is not shown')
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
-        bad('page_error', f'{type(exc).__name__}: {str(exc)[:300]}')
+        text = str(exc)
+        if type(exc).__name__ == 'Error' and 'Page.evaluate:' in text:
+            # the game's own code threw inside a step the probe asked for (update or draw): that IS a fact about the game
+            bad('page_error', 'the game threw: ' + text.split('Page.evaluate:', 1)[1].strip().splitlines()[0][:300])
+        else:
+            bad('page_error', f'{PROBE_FAILED}{type(exc).__name__}: {text[:300]}')
     finally:
         ctx.close()
     for e in errors[:4]:

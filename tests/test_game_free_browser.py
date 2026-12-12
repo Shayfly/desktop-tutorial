@@ -39,6 +39,8 @@ def raw(code):
 
 
 def kinds(result):
+    broken = [f for f in result['findings'] if f['message'].startswith(P.PROBE_FAILED)]
+    assert not broken, f'the probe itself failed, which proves nothing about the game: {broken}'
     return {f['kind'] for f in result['findings']}
 
 
@@ -119,7 +121,10 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         self.assertIn('no_touch_controls', kinds(P.probe_html(small, passes=('phone',))))
 
     def test_a_slow_game_is_slow(self):
-        r = self.probe(game(update='var t = 0; for (var i = 0; i < 60000000; i++) t += i; g.state.x = 50 + (t % 3); input.x;'))
+        # the cost is in draw(), which runs once per frame and not once per replayed step: software rasterising 260 large shadowed rectangles is ~16 fps
+        heavy = ("c.shadowColor = '#ffffff'; c.shadowBlur = 40; for (var i = 0; i < 260; i++) { c.fillStyle = i % 2 ? g.theme.accent : '#ff3366'; "
+                 "c.fillRect(20 + (i % 9) * 40 + g.state.x, 40 + (i % 7) * 50, 520, 360); } c.shadowBlur = 0;")
+        r = self.probe(game(update='g.state.x = 5 + (g.steps % 7); input.x;', draw=heavy))
         self.assertIn('slow', kinds(r))
 
     def test_a_picture_the_game_never_draws_is_photo_unused(self):
