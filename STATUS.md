@@ -1,3 +1,11 @@
+# 2026-12-12 - Prune merged branches workflow (Claude Code; branch `claude/prune-merged-branches`)
+
+- Order: the owner's request to clean up the repository's remote branches (about 720; 517 with a merged pull request). He can only delete one by hand on a phone, and the session's proxy blocks branch deletion, so the deletion runs on GitHub's side.
+- Added: `scripts/prune_merged_branches.py`, `.github/workflows/prune-merged-branches.yml` (manual only, dry run unless `confirm` is exactly `delete`), `docs/ops/prune-merged-branches.md`, `tests/test_prune_merged_branches.py`, `tests/negative_controls/prune_merged_branches.json` (44 mutants).
+- Review round 1 (an independent reviewer found the first version looser than `branch-cleanup.yml`): fixed. A branch is selected only if a PR merged INTO MAIN has it as head AND its tip is that PR's head SHA or is contained in main; a commit pushed after the merge keeps the branch (2 live branches), a PR merged into another branch does not count (10 live branches). The record of a delete run is written as it happens; a dropped connection stops the run loudly.
+- Live probe on the 2026-12-12 lists (read-only, tip dates stubbed): 724 branches, 661 PRs; 505 selected, 2 kept with commits not in main, the 10 non-main-base branches not selected.
+- CI round 2: the 44 controls left 19 negative-controls shards 1.4 s under the 284 s cap, so nc_shards NC10's mutant tripped the cap test (run 49026886988, shard 8); a 20th shard restores headroom (282.61 s -> 268.46 s, cap and timeout unchanged; precedent #698), deletions declared.
+- Not run: the workflow was NOT dispatched and no branch was deleted; the live REST layer is exercised only through fakes. Open for the owner: retire `branch-cleanup.yml` (two deletion workflows), read the dry run before any delete.
 # 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
 
 - Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "76bd90ea57e32b643d38efe2a127975ec17a564867fe2718fcf59305b6d1a364",
+ "reason": "Replaced lines of the 20th negative-controls shard (PR #731): shard count 19 -> 20 in the matrix, divisor, test, controls and law-5 text. It upgrades the system because it restores shard headroom (slowest plan 282.61 s -> 268.46 s against the unchanged 284 s cap) so that the 44 controls of the prune workflow do not trip NC10, without raising the cap.",
+ "pr": "731",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it restores CI headroom (282.61 s -> 268.46 s, cap unchanged), so PRs that add controls no longer trip NC10."
+}
