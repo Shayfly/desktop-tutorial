@@ -491,6 +491,15 @@ SPEND_BASIS = ('authorized external-model spend ledger (RoutedModelGateway.state
                'is released to zero: it was not served and is not billed')
 
 
+def _skills_evidence(reviews: list) -> dict:
+    from .skill_effect import split_applied
+    try:
+        return split_applied(reviews, _skills_applied())
+    except Exception as exc:  # evidence must never fail a build
+        return {'skills_applied': [], 'skills_not_executed': [], 'skills_effect': {},
+                'skills_effect_error': type(exc).__name__}
+
+
 def _skills_applied() -> list:
     try:
         from .skills_runtime import applied_skills
@@ -1902,7 +1911,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'llm_cap_overage': llm_cap_overage(request, spent),
             'asset_capabilities': asset_capability_status(capability_plan),
             # Agent OS §11: which skills shaped the build and what QA review found.
-            'skills_applied': _skills_applied(),
+            # Law 4 (owner 2026-12-12): `skills_applied` lists only skills a review round actually executed; the rest
+            # are in `skills_not_executed` with why (guidance only / not run), and `skills_effect` has each status.
+            **_skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or [])),
             'product_review': list(getattr(getattr(engine, 'executor', None), 'reviews', None) or []),
             # Michael 2026-11-10: gates that judged the wrong artefact, and what they cost -- a separate line, never
             # hidden inside the build's cost.
