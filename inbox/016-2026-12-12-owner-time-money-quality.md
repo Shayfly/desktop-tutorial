@@ -54,3 +54,11 @@ Owner's words (chat), recorded verbatim, with what each one means:
 
 "לא כל כך הבנתי את 7."
 - One build worker is shared by the owner's long builds and customer builds. No change; to be explained again in plain words. Default: leave as is until there are customers.
+
+## Correction (Claude Code, 2026-12-12)
+
+The line above, "Both tips are also reachable from other branches (Shayfly-patch-1, agent-upgrade/*)", is false for one of the two branches. The owner's quotes above stay as he wrote them.
+
+- `codex/148ai-verified-intake-2026-10-12` (tip e7c1a0e6017ec203acf607086bd947063f560fde): true. The branch is already gone and the tip is reachable from other branches.
+- `milestone/pre-staging-2026-10-05` (tip b68bbc64ae0254e428135f6cad79a0682005ad3c): not true. `gh api repos/Shayfly/desktop-tutorial/compare/b68bbc64...Shayfly-patch-1` reports the branches diverged (Shayfly-patch-1 is behind by 8), and the agent-upgrade branches give the same result. The branch holds 8 commits that main lacks: one-time diagnostic workflows for issue #22 (`148ai-ssh-recover.yml`, `148ai-public-ingress-probe.yml`, `148ai-founder-qa-grant-2026-10-13.yml`, and two diagnostic commits). All are one-off and historical, and nothing the product uses; the main session read them. Deleting the branch would make those 8 commits unreachable from any branch.
+- The owner's decision to delete `milestone/pre-staging-2026-10-05` rested on the wrong claim. Nothing is deleted until the main session asks him to re-confirm; it has not been deleted by this PR.

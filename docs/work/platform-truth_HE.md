@@ -1,6 +1,6 @@
 # רשימת אמת: מה הפלטפורמה בונה באמת (origin/main ac649483, 2026-12-11)
 
-כל הפניה היא `path:line` ב-origin/main (נקרא עם `git show`, בלי checkout). "UNKNOWN" = לא נבדק או לא ניתן לאימות מהקוד. הקוד מראה מה *מתוכנן ומוגדר*; מה שרץ בפועל בייצור תלוי במשתני סביבה שלא נקראו משם (נאמר במפורש בכל מקום רלוונטי).
+כל הפניה היא `path:line` ב-origin/main (נקרא עם `git show`, בלי checkout). "UNKNOWN" = לא נבדק או לא ניתן לאימות מהקוד. הקוד מראה מה *מתוכנן ומוגדר*; מה שרץ בפועל בייצור תלוי במשתני סביבה שלא נקראו משם (נאמר במפורש בכל מקום רלוונטי). כל מספר שורה של `STATUS.md` במסמך זה נכון ל-`ac649483` בלבד; ה-PR הזה מוסיף 7 שורות בראש `STATUS.md`, ולכן בענף הזה כל מספר כזה גדול ב-7.
 
 ## 1. סוגי פלט
 
@@ -15,7 +15,7 @@
 | game3d | אין. משפחת `3d_experience` נדחית. אין בכלל `game2d`/`game3d` כשמות משפחה: יש `game` אחד, שמיוצר רק כ-2D (KINDS = platformer, shooter, match, runner: `game_kit/schema.py:12`) | `output_profile/__init__.py:129-131` |
 | mobile_app / אנדרואיד / iOS | נדחה. אין בנייה נייטיבית, חתימה או חנות | `output_profile/__init__.py:117-119` |
 | PWA | אין סוג כזה. ההפניה היחידה בטקסט הדחייה: "אפליקציה שנפתחת בטלפון בלי להתקין, אפשר להוסיף למסך הבית". לא נבדק שנבנה manifest/service worker: UNKNOWN | `output_profile/__init__.py:119` |
-| SaaS | אין משפחה כזו. `target.saas` קיים כמפתח ב-`capability_registry.py:22` בלבד. בפועל SaaS = web_app, והתחברות חסומה (סעיף 2) | `capability_registry.py:22` |
+| SaaS | אין משפחה כזו. `target.saas` קיים כמפתח ב-`capability_registry.py:23` בלבד. בפועל SaaS = web_app, והתחברות חסומה (סעיף 2) | `capability_registry.py:23` |
 | ai_agent / automation / api_integration / media (שיר, וידאו, מוזיקה) | נדחים | `output_profile/__init__.py:114-128` |
 
 **איפה טקסט הדחייה.** שני מקומות, שניהם בעברית/ערבית/אנגלית:
@@ -23,7 +23,7 @@
 - `omni_prod/planning/feasibility_words.py:117-123` ("product family"), `:124-130` ("sign-in"), `:131-136` (אינטגרציות), `:137-` (code-writing model). הטבלה היא "מה חסר / למה / מה הלאה" לכל ממצא של `planning/feasibility.py`.
 - שער היתכנות: `planning/feasibility.py:69-73` מחזיר UNSUPPORTED למשפחה שאינה ב-`executable_for(account)`.
 
-חשוב: מילות הדחייה נבחרות לפי regex ב-`families.py:120-146` (למשל 'android', 'תלת מימד'). בהיסטוריה היו שגיאות סיווג (שיר מול "ישיר": `families.py:66-70`), ובסטטוס `STATUS.md:52` מוזכר שהוסר "implicit Android intent" למילה גנרית "אפליקציה". תיקון זה ב-PR נפרד, לא נבדק שמוזג: UNKNOWN.
+חשוב: מילות הדחייה נבחרות לפי regex ב-`families.py:120-146` (למשל 'android', 'תלת מימד'). בהיסטוריה היו שגיאות סיווג (שיר מול "ישיר": `families.py:66-70`), ובסטטוס `STATUS.md:52` מוזכר שהוסר "implicit Android intent" למילה גנרית "אפליקציה". התיקון מוזג כ-#717 (c21a439f), אחרי העוגן `ac649483` (נבדק 2026-12-12 מול origin/main).
 
 ## 2. יכולות מול "אין ספק" (provider)
 
@@ -40,7 +40,7 @@
 | מפות | שער אינטגרציה "maps" חסום; אבל ספריית הסקשנים כוללת מפה (Leaflet מקומי, נטען עצלות) | `feasibility_words.py:134`, `section_library/open_resources.py:30-31` |
 | יומן | אין | `feasibility_words.py:135` |
 | AI בתוך האתר | אין | `feasibility_words.py:136` |
-| טפסים / DB באתר שנבנה | UNKNOWN. אתר תוכן בנתיב הספרייה מקבל `app.py` קבוע GET-בלבד (`site_content/__init__.py:5-8`); טופס שמירת נתונים לא אומת. `target.database` קיים כמפתח בלבד (`capability_registry.py:24`) |
+| טפסים / DB באתר שנבנה | UNKNOWN. אתר תוכן בנתיב הספרייה מקבל `app.py` קבוע GET-בלבד (`site_content/__init__.py:5-8`); טופס שמירת נתונים לא אומת. `target.database` קיים כמפתח בלבד (`capability_registry.py:25`) |
 | תמונות | יש ספק: `providers/image_provider.py`, `providers/google_image.py`, `providers/unsplash.py`; הפעלה מותנית בתקציב ובמתג עלות חיצונית (`game_kit/art.py:21-24`) |
 | וידאו / מוזיקה | אין ספק. `PRODUCTION_PROVIDERS = ()` ריק בכוונה; כל פנייה זורקת `MediaProviderNotConfigured` | `intelligence/media_providers.py:25-27,59` |
 | 3D (mesh/texture) | מפתחות קיימים (`capability_planner.py:26-27`, `providers/http_media_provider.py:24-25`), אין ספק מוגדר ואין סביבת הרצה 3D (`output_profile/__init__.py:129`) |
@@ -112,8 +112,8 @@
    - "כן, זה נכון": `app.js:2987-2990` (כרטיס שיחה) ו-`:2037-2042` (בלוק החסימות). שניהם עוברים דרך `sendChat` (`:2873`) ש**חוזרת בשקט** ב-`if (chatBusy || !S.projectId) return;` (`:2874`): אם `chatBusy` תקוע על true, או `projectId` ריק, הלחיצה נבלעת בלי הודעה. `chatBusy` מתאפס רק ב-`finally` (`:2911`), כך שבקשה שלא חוזרת אף פעם מנעילת הכפתור. אין timeout גלוי בקוד שנקרא ב-`sendChat` מעבר ללולאת retry (`:2889-2896`). הקשר לדיווח של הבעלים: UNKNOWN (לא שוחזר).
    - כפתור "כן, זה נכון" גם מושבת (`disabled: incomplete`) כשפסקת עובדות לא שלמה ואין סימון `canonAck` (`:2984,2987`): כפתור אפור נראה "לא מגיב". זו התנהגות מתוכננת.
 2. **`ASK_LABEL_WITHOUT_QUESTION`**: `conversation/supervisor.py:1543-1563` (`_label_carries_its_question`). כשהתשובה מסתיימת בתווית "שאלה אחת לפני שנמשיך:" ואין שאלה ב-`turn.questions`, נרשם error ללוג והתווית נחתכת (או מוחלפת ב-`T['nothing']`). זה *המגן* מפני הבאג של 2026-11-16 ("השאלה הריקה", `:1545-1547`), לא הבאג עצמו. הופעת השורה בלוג = השורש (תור בלי שאלה) עדיין קורה. מספר ההופעות בייצור: UNKNOWN (לא נשלף לוג).
-3. **תשובה חופשית "מעולה" / "מעולה, קדימה" לא מזוהה**: `STATUS.md:57` (נכתב 2026-12-08): על PR #699 head 4a79e227, אחרי בריף שלם, "yes" עובר לאישור המפרט, אבל "מעולה" ו"מעולה, קדימה" חוזרים על שאלת ה-content-only. `STATUS.md:58-60`: תיקון 436b526b נכתב (מקבל רק לאחר הצעה קודמת באותה גרסה עם content_only=yes), נבדק מקומית (189 טסטים), אך **חסום לשחרור** בגלל כלל בעלות נתיב `supervisor.py` וממתין ל-CI/אישור/פריסה. האם זה מוזג ל-main כרגע: UNKNOWN (לא נבדק ב-`git log`).
-4. הערה: `STATUS.md:52` מזכיר משימה "הסרת כוונת Android משתמעת ממילה גנרית 'אפליקציה'". סטטוס מיזוג: UNKNOWN.
+3. **תשובה חופשית "מעולה" / "מעולה, קדימה" לא מזוהה**: `STATUS.md:57` (נכתב 2026-12-08): על PR #699 head 4a79e227, אחרי בריף שלם, "yes" עובר לאישור המפרט, אבל "מעולה" ו"מעולה, קדימה" חוזרים על שאלת ה-content-only. `STATUS.md:58-60`: תיקון 436b526b נכתב (מקבל רק לאחר הצעה קודמת באותה גרסה עם content_only=yes), נבדק מקומית (189 טסטים), אך **חסום לשחרור** בגלל כלל בעלות נתיב `supervisor.py` וממתין ל-CI/אישור/פריסה. עדכון 2026-12-12: התיקון 436b526b מוזג לפני העוגן (`git merge-base --is-ancestor 436b526b ac649483` אמת), כך שהסעיף "חסום לשחרור" כבר לא נכון בעוגן.
+4. הערה: `STATUS.md:52` מזכיר משימה "הסרת כוונת Android משתמעת ממילה גנרית 'אפליקציה'". סטטוס מיזוג: מוזג כ-#717 (c21a439f) אחרי העוגן `ac649483`.
 
 ## הערות/מה לא נבדק
 - לא נבדקו משתני סביבה חיים בייצור (Vercel/worker). הערכים לעיל הם ברירות מחדל בקוד/compose ותיעוד ב-STATUS.md.

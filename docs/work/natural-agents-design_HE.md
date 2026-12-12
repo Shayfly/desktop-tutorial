@@ -1,5 +1,9 @@
 # סוכנים טבעיים במקום שבלונות: תכנון
 
+> **Superseded by inbox/016 (2026-12-12 evening), in these two points. Where this document disagrees, the owner's decision wins.**
+> 1. The output-length cap of section 3.2 is **not** to be applied for the owner. The owner: no cut to the 128000-token cap, raise what is needed, quality and speed matter. The 25 USD and 400-call runaway bound and the 90-minute ceiling stay. The design's 16,000-token cap for Fable and the plan to stop `routed_gateway` widening an explicit cap are **open items for the owner**, not instructions.
+> 2. The 10 acceptance briefs are written by the **owner** ("אתה לא עושה בריפים"). The briefs fixture of section 5.1 / PR 1 is for the distinctness calibration only, not the acceptance briefs.
+
 **מאת:** האדריכל הראשי (סוכן Claude, עבודת קריאה בלבד). **תאריך:** 2026-12-11. **נבדק מול:** `origin/main` בקומיט `ac649483`.
 **ההוראה שמבוצעת:** דרישת הבעלים מ-2026-12-11 ("לא רוצה אתרים גנריים... סוכנים כבני אדם"), כפי שנמסרה לי מהסוכן המפעיל. היא עוד לא כתובה ב-`inbox/` (הקובץ האחרון הוא 015 מ-2026-12-08), ולכן סעיף 7 מבקש מהבעלים לאשר אותה בכתב.
 **מה לא נעשה כאן:** לא שונה קוד, לא נדחף דבר, לא נקרא מודל בתשלום. שלוש שאילתות SELECT בלבד רצו מול מסד הייצור.
@@ -97,7 +101,7 @@
 
 ### 2.2 מדידה: כמה שני אתרים דומים היום
 
-הרצתי את הספרייה מ-main על שני עסקים שונים, משרד עורכי דין ומאפייה, והשוויתי את השלד, המחלקות והכללים של ה-CSS. הסקריפט: `/tmp/claude-0/s/927359695221/scratchpad/genericness_probe.py`.
+הרצתי את הספרייה מ-main על שני עסקים שונים, משרד עורכי דין ומאפייה, והשוויתי את השלד, המחלקות והכללים של ה-CSS. הסקריפט לא נמצא במאגר, ולכן המדידה אינה ניתנת לשחזור מהמאגר (נרשם 2026-12-12).
 
 | ההשוואה | דמיון שלד ה-HTML | דמיון כללי ה-CSS |
 |---|---|---|
