@@ -65,11 +65,20 @@ jobs:
           RUN_NAME: ${{ github.event.workflow_run.display_title }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: python tools/deployment_verify_target.py --repo "$GITHUB_REPOSITORY" --run-name "$RUN_NAME" --head-sha "$HEAD_SHA"
+      # review of #722, F7: the dispatch input is typed by a person; only a 40-hex commit ever reaches the statuses URL
+      - name: The commit to verify and report on (40-hex only)
+        id: commit
+        if: steps.target.outputs.skip != 'true'
+        env:
+          SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+        run: |
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error title=deployment-verify::the commit is not a 40-hex SHA"; exit 1; fi
+          echo "value=$SHA" >> "$GITHUB_OUTPUT"
       - name: Status pending on the deployed commit
         if: steps.target.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+          SHA: ${{ steps.commit.outputs.value }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context='deployment-verify / verify' \
@@ -94,7 +103,7 @@ jobs:
         if: steps.target.outputs.skip != 'true'
         env:
           TARGET_URL: ${{ steps.target.outputs.url || inputs.url }}
-          EXPECT_SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+          EXPECT_SHA: ${{ steps.commit.outputs.value }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           ALLOWED_SUFFIX: -shayflys-projects.vercel.app
         run: |
@@ -125,10 +134,10 @@ jobs:
           path: deployment-verification.json
           if-no-files-found: ignore
       - name: Status verdict on the deployed commit
-        if: always() && steps.target.outputs.skip != 'true' && (steps.target.outputs.sha || inputs.sha) != ''
+        if: always() && steps.target.outputs.skip != 'true' && steps.commit.outputs.value != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.target.outputs.sha || inputs.sha }}
+          SHA: ${{ steps.commit.outputs.value }}
           OUTCOME: ${{ steps.verify.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
