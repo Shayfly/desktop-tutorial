@@ -206,6 +206,14 @@ class QueueAndJanitor(unittest.TestCase):
         self.assertEqual(params, (OWNER, Q.OWNER_STALE_BUILD_MINUTES, 45, OWNER, Q.OWNER_STALE_BUILD_MINUTES, 45))
         self.assertGreater(Q.OWNER_STALE_BUILD_MINUTES * 60, Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS)
 
+    def test_an_operators_founder_list_does_not_widen_the_owners_queue_limit(self):
+        """Review of #720 (B, S3): the limit follows pricing.owner_account, never OMNI_FOUNDER_ACCOUNT_IDS, which an operator
+        may widen (pricing.m5_founder_account)."""
+        from unittest import mock
+        with mock.patch.dict('os.environ', {'OMNI_FOUNDER_ACCOUNT_IDS': f'{OWNER},usr_other'}):
+            self.assertEqual(Q.build_job_timeout('usr_other'), Q.BUILD_JOB_TIMEOUT_SECONDS)
+            self.assertEqual(Q.build_job_timeout(OWNER), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS)
+
 
 class EveryEnqueueSiteSendsTheAccountsQueueLimit(unittest.TestCase):
     """Review of #720 (reviewer A, S2): the three places that put a build on the queue -- the API's admission, the outbox
@@ -239,6 +247,69 @@ class EveryEnqueueSiteSendsTheAccountsQueueLimit(unittest.TestCase):
         with mock.patch.object(PostgresBuildRepository, 'dispatch_pending_outbox', dispatch):
             build_outbox_relay.relay_once(self.pool, 'redis://x')
         self.assertEqual([(a, kw['timeout']) for _, a, kw in self.sent],
+                         [(('bld_o',), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS), (('bld_c',), Q.BUILD_JOB_TIMEOUT_SECONDS)])
+
+    def test_the_api_admission_endpoint(self):
+        """Review of #720 (A, S1): the endpoint itself (v28_build_async), on the admission harness of
+        tests/test_m5_build_economics.py, sends build_job_timeout of the build's account."""
+        import importlib.util
+        from pathlib import Path
+        from unittest import mock
+        import omni_prod.investor_app as ia
+        spec = importlib.util.spec_from_file_location('_m5_admission', Path(__file__).with_name('test_m5_build_economics.py'))
+        m5 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m5)
+        asked = []
+        with mock.patch.object(ia, 'build_job_timeout', lambda account: asked.append(account) or 4321):
+            _, _, enqueue, _, exc = m5.DurableBuildRouteReservationTests('run')._run()
+        self.assertIsNone(exc)
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.kwargs.get('timeout'), 4321)
+        self.assertEqual(asked, ['usr_1'])
+
+    def test_the_janitors_redispatch_and_recovery_loop(self):
+        """Review of #720 (A, S1): maintenance.main()'s own enqueue, as main() hands it to run_once."""
+        from types import SimpleNamespace
+        from unittest import mock
+        import omni_prod.investor_app as ia
+
+        class Stop(BaseException):
+            pass
+        seen = {}
+
+        def run_once(**deps):
+            seen.update(deps)
+            raise Stop
+        with mock.patch.object(ia, '_v28_pool', self.pool), \
+                mock.patch.object(ia, '_v28', SimpleNamespace(subscriptions=None)), \
+                mock.patch('omni_prod.worker_tasks.preview_runtime_host', lambda: 'host'), \
+                mock.patch('omni_prod.job_repository.PostgresBuildRepository'), \
+                mock.patch('omni_prod.preview_repository.PostgresPreviewRepository'), \
+                mock.patch.object(maintenance, 'run_once', run_once), \
+                mock.patch.dict('os.environ', {'OMNI_REDIS_URL': 'redis://x'}):
+            with self.assertRaises(Stop):
+                maintenance.main()
+            seen['enqueue'](maintenance.BUILD_JOB, 'bld_o')
+            seen['enqueue'](maintenance.BUILD_JOB, 'bld_c')
+        self.assertEqual([(a, kw.get('timeout')) for _, a, kw in self.sent],
+                         [(('bld_o',), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS), (('bld_c',), Q.BUILD_JOB_TIMEOUT_SECONDS)])
+
+    def test_the_janitors_one_off_recovery_pass(self):
+        """Review of #720 (A, S1): maintenance.recover_now()'s own enqueue."""
+        from types import SimpleNamespace
+        from unittest import mock
+        import omni_prod.investor_app as ia
+
+        def recover(pool, *, enqueue, **kw):
+            enqueue(maintenance.BUILD_JOB, 'bld_o')
+            enqueue(maintenance.BUILD_JOB, 'bld_c')
+            return {}
+        with mock.patch.object(ia, '_v28_pool', self.pool), \
+                mock.patch.object(ia, '_v28', SimpleNamespace(subscriptions=None)), \
+                mock.patch.object(maintenance, 'recover_lost_running', recover), \
+                mock.patch.dict('os.environ', {'OMNI_REDIS_URL': 'redis://x'}):
+            maintenance.recover_now(15)
+        self.assertEqual([(a, kw.get('timeout')) for _, a, kw in self.sent],
                          [(('bld_o',), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS), (('bld_c',), Q.BUILD_JOB_TIMEOUT_SECONDS)])
 
     def test_the_janitor(self):

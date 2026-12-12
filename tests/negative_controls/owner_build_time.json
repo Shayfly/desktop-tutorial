@@ -113,7 +113,10 @@
     "test_a_stored_build_is_looked_up_and_a_missing_request_raises",
     "test_the_api_admission",
     "test_the_outbox_relay",
-    "test_the_janitor"
+    "test_the_janitor",
+    "test_an_operators_founder_list_does_not_widen_the_owners_queue_limit",
+    "test_the_janitors_one_off_recovery_pass",
+    "test_the_janitors_redispatch_and_recovery_loop"
    ]
   },
   {
@@ -184,7 +187,8 @@
     "tests/test_owner_build_time.py"
    ],
    "expect_failed": [
-    "test_the_api_admission"
+    "test_the_api_admission",
+    "test_the_api_admission_endpoint"
    ]
   },
   {
@@ -218,7 +222,9 @@
     "tests/test_owner_build_time.py"
    ],
    "expect_failed": [
-    "test_the_janitor"
+    "test_the_janitor",
+    "test_the_janitors_one_off_recovery_pass",
+    "test_the_janitors_redispatch_and_recovery_loop"
    ]
   },
   {
@@ -236,6 +242,74 @@
    ],
    "expect_failed": [
     "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the API's enqueue call site goes back to the queue's default limit (review of #720, A S1: the owner's 1200 s complaint returns)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            _enqueue_build(redis_url, build_id, account.id)",
+     "new": "            enqueue_build(redis_url, \"omni_prod.worker_tasks.execute_live_build_job\", build_id, job_id=build_id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_api_admission_endpoint"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the janitor loop's own enqueue (maintenance.main) goes back to the queue's default limit (review of #720, A S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        enqueue_job(_v28_pool, redis_url, func, item)",
+     "new": "        enqueue_build(redis_url, func, item, job_id=item)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitors_redispatch_and_recovery_loop"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the one-off recovery pass (maintenance.recover_now) goes back to the queue's default limit (review of #720, A S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "enqueue=lambda f, i: enqueue_job(_v28_pool, redis_url, f, i),",
+     "new": "enqueue=lambda f, i: enqueue_build(redis_url, f, i, job_id=i),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitors_one_off_recovery_pass"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the queue limit follows the operator-widened founder list instead of the owner's account (review of #720, B S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    return OWNER_BUILD_JOB_TIMEOUT_SECONDS if owner_account(account_id) else BUILD_JOB_TIMEOUT_SECONDS",
+     "new": "    return OWNER_BUILD_JOB_TIMEOUT_SECONDS if __import__('omni_prod.pricing', fromlist=['m5_founder_account']).m5_founder_account(account_id) else BUILD_JOB_TIMEOUT_SECONDS  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_an_operators_founder_list_does_not_widen_the_owners_queue_limit"
    ]
   }
  ]
