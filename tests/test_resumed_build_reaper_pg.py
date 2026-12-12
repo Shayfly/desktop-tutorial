@@ -118,6 +118,28 @@ class AResumedBuildIsNotReapedWhileItWorks(unittest.TestCase):
         with self.pool.connection() as c:
             self.assertIsNotNone(c.execute("SELECT heartbeat_at FROM build_jobs WHERE id=%s", (bid,)).fetchone()[0])
 
+    def test_a_long_stream_keeps_the_owners_working_build_off_the_lost_list(self):
+        """Review of #720 (A, N2; reviewer B's probe): during one long model step there is no step boundary, so no
+        checkpoint heartbeat. An owner build whose heartbeat is 20 minutes old was requeued by recover_lost_running
+        (15 minutes) while it worked. Its stream's progress now refreshes the heartbeat once a minute."""
+        from omni_prod import maintenance
+        from omni_prod.build_control import BuildControl
+        from omni_prod.queueing import OWNER_BUILD_HEARTBEAT_SECONDS
+        bid = self._build(OWNER, started='25 minutes', heartbeat='20 minutes')
+        now = [0.0]
+        control = BuildControl.owner_staged(self.jobs, bid, clock=lambda: now[0])
+        for _ in range(3):                    # pings of one model step, a minute apart
+            now[0] += OWNER_BUILD_HEARTBEAT_SECONDS
+            control.progress()
+        with self.pool.connection() as c:
+            fresh = c.execute("SELECT heartbeat_at > now() - interval '1 minute' FROM build_jobs WHERE id=%s",
+                              (bid,)).fetchone()[0]
+        self.assertTrue(fresh)
+        # recover_lost_running's own selection (maintenance._LOST), for this row only: it touches no other test's rows
+        lost = maintenance._LOST['build'].replace(' LIMIT 20', '') + ' AND id = %s'
+        with self.pool.connection() as c:
+            self.assertIsNone(c.execute(lost, (maintenance.LOST_RUNNING_MINUTES, bid)).fetchone())
+
 
 if __name__ == '__main__':
     unittest.main()

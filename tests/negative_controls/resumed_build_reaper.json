@@ -106,6 +106,26 @@
    "expect_failed": [
     "test_an_operator_limit_above_the_owners_never_shortens_his"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "a long stream's progress no longer refreshes the heartbeat: recover_lost_running requeues the owner's working build (review of #720, A N2)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "                self._heartbeat()",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_resumed_build_reaper_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_long_stream_keeps_the_owners_working_build_off_the_lost_list"
+   ]
   }
  ]
 }

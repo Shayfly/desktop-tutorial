@@ -36,7 +36,8 @@
     "tests/test_owner_build_time.py"
    ],
    "expect_failed": [
-    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped"
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
+    "test_an_hour_of_pings_keeps_the_heartbeat_fresh"
    ]
   },
   {
@@ -58,7 +59,11 @@
     "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes",
     "test_a_streams_bound_is_the_ceiling_not_the_progress_window",
     "test_the_worker_gives_the_owner_control_only_to_a_staged_build",
-    "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress",
+    "test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not",
+    "test_an_hour_of_pings_keeps_the_heartbeat_fresh",
+    "test_the_owners_progress_beats_at_most_once_a_minute",
+    "test_the_start_of_a_model_call_is_progress"
    ]
   },
   {
@@ -151,7 +156,8 @@
    ],
    "expect_failed": [
     "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
-    "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes"
+    "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes",
+    "test_the_start_of_a_model_call_is_progress"
    ]
   },
   {
@@ -160,8 +166,8 @@
    "mutations": [
     {
      "file": "omni_prod/build_control.py",
-     "old": "        if self.progress_window_seconds is not None:\n            self._last_progress = self._clock()",
-     "new": "        self._last_progress = self._clock()  # NEGATIVE CONTROL"
+     "old": "        if self.progress_window_seconds is not None:\n            now = self._clock()",
+     "new": "        if True:  # NEGATIVE CONTROL\n            now = self._clock()"
     }
    ],
    "targets": [
@@ -170,7 +176,8 @@
    ],
    "expect_failed": [
     "test_a_build_that_is_not_staged_reads_no_clock_for_progress",
-    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline"
+    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline",
+    "test_every_other_build_takes_no_heartbeat_from_progress"
    ]
   },
   {
@@ -310,6 +317,76 @@
    ],
    "expect_failed": [
     "test_an_operators_founder_list_does_not_widen_the_owners_queue_limit"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a long stream's progress no longer refreshes the heartbeat (review of #720, A N2: recover_lost_running requeues a working build)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "                self._heartbeat()",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_progress_beats_at_most_once_a_minute",
+    "test_an_hour_of_pings_keeps_the_heartbeat_fresh",
+    "test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "every streamed line writes a heartbeat (no once-a-minute bound: a database round trip per ping)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "            if now - self._last_heartbeat >= self._heartbeat_every:",
+     "new": "            if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_progress_beats_at_most_once_a_minute"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a refused heartbeat from progress is swallowed: the worker of a build that is no longer running streams on",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        except Exception:\n            _log.warning('heartbeat from progress",
+     "new": "        except BaseException:  # NEGATIVE CONTROL\n            _log.warning('heartbeat from progress"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the model call's own log line is not progress (review of #720, B N4/B10)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))",
+     "new": "        self._jobs.add_event(self.build_id, 'model', TASK_LABELS.get(task, 'שולח בקשה למודל'))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_start_of_a_model_call_is_progress"
    ]
   }
  ]

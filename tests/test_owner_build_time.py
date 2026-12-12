@@ -321,6 +321,75 @@ class EveryEnqueueSiteSendsTheAccountsQueueLimit(unittest.TestCase):
                           (('mod_1',), None)])
 
 
+class TheHeartbeatFollowsALongStream(unittest.TestCase):
+    """Review of #720 (A, N2): one model step of the owner's may stream for up to an hour with no step boundary. Its
+    progress refreshes the heartbeat at most once a minute, so recover_lost_running (15 minutes) does not requeue it."""
+
+    class Beats(Jobs):
+        def __init__(self, error=None):
+            super().__init__()
+            self.beats, self.error = [], error
+
+        def checkpoint(self, build_id):
+            self.beats.append(build_id)
+            if self.error is not None:
+                raise self.error
+            return False
+
+    def test_the_owners_progress_beats_at_most_once_a_minute(self):
+        clock, jobs = Clock(), self.Beats()
+        control = BuildControl.owner_staged(jobs, 'bld_o', clock=clock)
+        for step in (10, 20, 29.5):
+            clock.advance(step)
+            control.progress()
+        self.assertEqual(jobs.beats, [])                       # 59.5 s
+        clock.advance(0.5)
+        control.progress()
+        self.assertEqual(jobs.beats, ['bld_o'])                # 60 s
+        clock.advance(59)
+        control.progress()
+        self.assertEqual(len(jobs.beats), 1)
+        clock.advance(1)
+        control.progress()
+        self.assertEqual(len(jobs.beats), 2)
+
+    def test_an_hour_of_pings_keeps_the_heartbeat_fresh(self):
+        clock, jobs = Clock(), self.Beats()
+        control = BuildControl.owner_staged(jobs, 'bld_o', clock=clock)
+        _stream(control, clock, seconds=3000)
+        self.assertGreaterEqual(len(jobs.beats), 3000 // Q.OWNER_BUILD_HEARTBEAT_SECONDS - 1)
+        self.assertLess(Q.OWNER_BUILD_HEARTBEAT_SECONDS, maintenance.LOST_RUNNING_MINUTES * 60)
+
+    def test_every_other_build_takes_no_heartbeat_from_progress(self):
+        clock, jobs = Clock(), self.Beats()
+        control = BuildControl(jobs, 'bld_c', clock=clock)
+        for _ in range(5):
+            clock.advance(120)
+            control.progress()
+        self.assertEqual(jobs.beats, [])
+
+    def test_the_start_of_a_model_call_is_progress(self):
+        """Review of #720 (B, N4/B10): the model call's own log line counts as progress, so the window measures the time
+        to the model's first byte from the call, not from the step before it."""
+        clock, jobs = Clock(), self.Beats()
+        control = BuildControl.owner_staged(jobs, 'bld_o', clock=clock)
+        clock.advance(800)
+        control.before_model_call('codegen')
+        self.assertEqual(control.since_progress(), 0)
+        self.assertEqual(jobs.events[-1][0], 'model')
+
+    def test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not(self):
+        from omni_prod.job_repository import StaleWorker
+        clock = Clock()
+        control = BuildControl.owner_staged(self.Beats(StaleWorker('refused')), 'bld_o', clock=clock)
+        clock.advance(60)
+        with self.assertRaises(StaleWorker):
+            control.progress()
+        control = BuildControl.owner_staged(self.Beats(RuntimeError('db down')), 'bld_o', clock=clock)
+        clock.advance(60)
+        control.progress()                                    # logged, the stream goes on
+
+
 class _Pool:
     def __init__(self, rows, result=None):
         self.rows, self.result, self.executed = rows, result, []

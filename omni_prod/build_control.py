@@ -65,6 +65,8 @@ class BuildControl:
         self.progress_window_seconds = progress_window_seconds
         self._clock, self._started = clock, clock()
         self._last_progress = self._started
+        from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
+        self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
         self.checks = 0
         self.model_calls = 0
         self.recorder = None  # agent_os BuildAgentRecorder (durable agent task graph), optional
@@ -85,9 +87,27 @@ class BuildControl:
 
     def progress(self) -> None:
         """Something moved: a streamed byte (a ping included), a build event, a check round. Only the owner's staged
-        build keeps the time; every other build reads no clock here (its behaviour is the one before)."""
+        build keeps the time; every other build reads no clock here (its behaviour is the one before).
+
+        Review of #720 (A, N2): the owner's model step may stream for an hour with no step boundary, so no heartbeat, and
+        maintenance.recover_lost_running requeues a running build whose heartbeat is 15 minutes old. His build's progress
+        refreshes the heartbeat at most once in OWNER_BUILD_HEARTBEAT_SECONDS. A refused heartbeat (the build is no longer
+        running) raises StaleWorker, a BaseException, out of the stream: the worker stops. Any other error is logged."""
         if self.progress_window_seconds is not None:
-            self._last_progress = self._clock()
+            now = self._clock()
+            self._last_progress = now
+            if now - self._last_heartbeat >= self._heartbeat_every:
+                self._last_heartbeat = now
+                self._heartbeat()
+
+    def _heartbeat(self) -> None:
+        beat = getattr(self._jobs, 'checkpoint', None)
+        if beat is None:
+            return
+        try:
+            beat(self.build_id)        # heartbeat_at = now(); its stop flag is read at the next step boundary
+        except Exception:
+            _log.warning('heartbeat from progress failed for %s', self.build_id, exc_info=True)
 
     def since_progress(self) -> float:
         return self._clock() - self._last_progress
