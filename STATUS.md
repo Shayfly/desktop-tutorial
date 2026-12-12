@@ -1,3 +1,22 @@
+# 2026-12-12 — The owner's staged builds: no time limit to finish (90-minute ceiling), money bound $25 only (Claude Code)
+
+The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני מעדיף שיהיה ללא הגבלת זמן, העיקר שהוא יבנה לי בסוף את מה שצריך";
+"סבבה, נמשיך עם ללא הגבלת זמן, עד תקרה של 90 דקות... בשביל הבטיחות. גם שלא יהיה הגבלה של בנייה בכסף."
+
+- **Implemented, verified locally (branch claude/stream-idle-timeout-resume, PR #720; awaiting CI and a live owner build):**
+  - his staged builds (stage plan bound) are not stopped at 1020 s: BuildControl.owner_staged ends a build only after
+    900 s with no progress (a streamed line, ping included; a build event; a check round) or at the 5400 s ceiling;
+    new repair rounds stop at 4500 s (queueing.OWNER_BUILD_*);
+  - the queue job timeout of his account's builds is 5700 s at all three enqueue sites; the janitor's age limit for his
+    RUNNING builds is 105 min; every other account keeps 1020 s / 1200 s / 45 min;
+  - money: production binds his builds at founder_safety_bound $25 / 400 calls (SELECT-only, five latest builds); no
+    limit changed. tests/test_owner_build_money.py: an $8 and a $10 build complete, $25 stops.
+  - evidence: tests/test_owner_build_time.py 11 passed, tests/test_owner_build_money.py 3 passed; controls
+    owner_build_time 8/8, owner_build_money 3/3, stream_build_stop 6/6.
+- **Not changed (reported):** the worker's docker stop_grace_period (25m, a deploy during an owner build cuts it and
+  the janitor resumes it from its checkpoint), the Preview table-queue lease (1800 s, Previews only), modifications (keep
+  1020 s), the nightly self-test wait (25 min, not an owner staged build).
+
 # 2026-12-11 — Owner builds stopped by the build's own time limit, reported as a model timeout (Claude Code)
 
 - Root cause, from production rows read with SELECT only (Neon `aged-tree-68103298`): in bld_00440f6f (2026-12-09) and
