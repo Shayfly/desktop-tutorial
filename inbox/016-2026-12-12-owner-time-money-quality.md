@@ -62,3 +62,21 @@ The line above, "Both tips are also reachable from other branches (Shayfly-patch
 - `codex/148ai-verified-intake-2026-10-12` (tip e7c1a0e6017ec203acf607086bd947063f560fde): true. The branch is already gone and the tip is reachable from other branches.
 - `milestone/pre-staging-2026-10-05` (tip b68bbc64ae0254e428135f6cad79a0682005ad3c): not true. `gh api repos/Shayfly/desktop-tutorial/compare/b68bbc64...Shayfly-patch-1` reports the branches diverged (Shayfly-patch-1 is behind by 8), and the agent-upgrade branches give the same result. The branch holds 8 commits that main lacks: one-time diagnostic workflows for issue #22 (`148ai-ssh-recover.yml`, `148ai-public-ingress-probe.yml`, `148ai-founder-qa-grant-2026-10-13.yml`, and two diagnostic commits). All are one-off and historical, and nothing the product uses; the main session read them. Deleting the branch would make those 8 commits unreachable from any branch.
 - The owner's decision to delete `milestone/pre-staging-2026-10-05` rested on the wrong claim. Nothing is deleted until the main session asks him to re-confirm; it has not been deleted by this PR.
+
+## Further decisions, evening of 2026-12-12
+
+Owner's words (chat), verbatim, with the item each one answers. Recorded by Claude Code; the earlier quotes in this file are unchanged.
+
+"כן ולא אחרי"
+- Answers: game graphics via Google (a cartoon hero made from the customer's photo, and generated stage backgrounds). The recorder's reading: yes, and do not wait until #734 is merged. The wording is ambiguous ("not after" could also be read as "not afterwards"), so this reading is to be confirmed with the owner before anything is built on it.
+
+"לכל בניה"
+- Answers: the 90-minute ceiling. Reading: per build in total, not per run. This matches the ceiling recorded above ("עד תקרה של 90 דקות").
+
+"לאשר"
+- Answers: the three named ref exceptions in PR #722. Approved.
+
+The owner confirmed that the failed-build screenshot he sent was "מלפני כמה ימים" (an old build, a few days ago, not a new failure).
+
+"כן, נעשה השוואה צד לצד"
+- Answers: whether to compare the restaurant brief "קמח וחמאה" side by side against ChatGPT's result. Yes. Not started.
