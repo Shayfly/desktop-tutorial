@@ -95,6 +95,19 @@ Not repaired, no spend: `rights_gate_not_clear`, `model_unavailable`, `model_bud
 `provider_liability_unknown`, `infrastructure_not_configured` (warehouse 166), `cancelled_by_user`, `gate_escalation`
 (a gate handed the decision to a person), `needs_customer_input`. An unknown code is reported as an error and skipped.
 
+## A run that stops before the model (2026-12-11)
+
+When the agent stops before any model call (`is_error`, `modelUsage` `{}`, cost 0), the cause is the account, the key, the
+model name or the action, never the build. 2026-12-11: the CLI said `Credit balance is too low` and every failed build, up to
+three attempts each, opened its own issue (#702-#715). Now `record` writes one more ledger line, `agent_blocked=<reason> run=<run>`
+(no `build=`: it is not an attempt, it costs nothing and it is not read as spend), and `pick` starts nothing while the newest one stands:
+
+- `credit_balance`, `api_key` (the text of the error names them): blocked until the owner writes a comment `unblock` on the ledger issue
+  (after topping up the credit or replacing the key). The workflow opens ONE issue `claude-agent: blocked, <reason>` and no second
+  one while it is open; no per-build "the agent failed" issue is opened for such a run.
+- any other stop before the model: blocked for 6 hours (`SOFT_BACKOFF_HOURS`), then one run is tried again.
+The cap and the reservation logic are unchanged: a blocked `pick` reserves nothing, and the cap notice still comes first.
+
 ## Giving the builder a task
 
 Open an issue with the label `agent-task` from the account `Shayfly`. The issue text is the task. An issue from any

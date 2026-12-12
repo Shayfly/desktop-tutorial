@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/brief_repository.py",
+ "deleted_sha256": "91f9e95f04073a086faf4a3b8dfb8f6bb5a1b7736167165846a85f5cbbd0c70b",
+ "reason": "Warehouse 142: the line that put the build id into the approval_used message sent to the client is replaced by a message without the id; the id goes to the log (test_conflict_409_in_words.py, control NC5)",
+ "pr": "intake-words-wh142-145",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: two customer-facing defects (an English sentence with a technical build id in a refusal, and a landline reported as an unreadable number) are removed, each with a real-path test and mutations that fail without the fix; nothing is weakened."
+}
