@@ -1,9 +1,10 @@
 # 2026-12-12 - Prune merged branches workflow (Claude Code; branch `claude/prune-merged-branches`)
 
-- Order: the owner's request to clean up the repository's 721 remote branches (517 with a merged pull request). He can only delete one by hand on a phone, and the session's proxy blocks branch deletion, so the deletion runs on GitHub's side.
-- Added: `scripts/prune_merged_branches.py`, `.github/workflows/prune-merged-branches.yml` (manual only, dry run unless `confirm` is exactly `delete`), `docs/ops/prune-merged-branches.md`, `tests/test_prune_merged_branches.py` (34 tests on fixtures shaped like the REST answers), `tests/negative_controls/prune_merged_branches.json` (28 mutants, one per safety rule).
-- Not run: the workflow was NOT dispatched and no branch was deleted; the live REST layer (`_api_factory`, `all_pages`, `tip_date`) is exercised only through fakes. Verified live: nothing. First real step is the owner's dry run.
-- Known limit: a merged branch that got new commits after its merge, older than 7 days, is selected (the rule is the one the owner's brief fixed); its SHA is in the artifact.
+- Order: the owner's request to clean up the repository's remote branches (about 720; 517 with a merged pull request). He can only delete one by hand on a phone, and the session's proxy blocks branch deletion, so the deletion runs on GitHub's side.
+- Added: `scripts/prune_merged_branches.py`, `.github/workflows/prune-merged-branches.yml` (manual only, dry run unless `confirm` is exactly `delete`), `docs/ops/prune-merged-branches.md`, `tests/test_prune_merged_branches.py`, `tests/negative_controls/prune_merged_branches.json` (44 mutants).
+- Review round 1 (an independent reviewer found the first version looser than `branch-cleanup.yml`): fixed. A branch is selected only if a PR merged INTO MAIN has it as head AND its tip is that PR's head SHA or is contained in main; a commit pushed after the merge keeps the branch (2 live branches), a PR merged into another branch does not count (10 live branches). The record of a delete run is written as it happens; a dropped connection stops the run loudly.
+- Live probe on the 2026-12-12 lists (read-only, tip dates stubbed): 724 branches, 661 PRs; 505 selected, 2 kept with commits not in main, the 10 non-main-base branches not selected.
+- Not run: the workflow was NOT dispatched and no branch was deleted; the live REST layer is exercised only through fakes. Open for the owner: retire `branch-cleanup.yml` (two deletion workflows), read the dry run before any delete.
 
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
