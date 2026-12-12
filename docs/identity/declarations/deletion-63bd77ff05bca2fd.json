@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_control.py",
+ "deleted_sha256": "8bcdd8cb261d383312e40e6441339ee76dc4dfd24c912ccf60cfa9db69792081",
+ "reason": "BuildControl.__init__ gains progress_window_seconds; its signature line and the line that sets the clock are rewritten with the same values for every existing caller (default None keeps the earlier behaviour). Owner order 2026-12-12: no time limit to finish for his staged builds, 90-minute ceiling.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it carries out the owner's order of 2026-12-12 for his staged builds and leaves every other build's 1020 s stop as it was."
+}

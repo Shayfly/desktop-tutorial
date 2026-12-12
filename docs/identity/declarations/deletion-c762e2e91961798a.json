@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/maintenance.py",
+ "deleted_sha256": "9fa8f8d6ddb932f6ff508e431028d26c1f56267d5245a6f62e949b55cf36b720",
+ "reason": "stale_builds keeps its signature and answer for every other build; its query moves into stale_builds_with_limits, which gives the owner's account OWNER_STALE_BUILD_MINUTES; the two recovery enqueue lambdas call enqueue_job, which passes the build's queue timeout.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the janitor would otherwise fail the owner's working build at 45 minutes as worker_lost."
+}
