@@ -20,6 +20,8 @@ from ..model_policy import ModelPolicyViolation, SPEND_DISABLED, external_spend_
 
 MODELS = frozenset(DIRECT_IMAGE_MODELS)
 MAX_BODY_BYTES = 32 * 1024 * 1024
+MAX_INPUT_IMAGES, MAX_INPUT_IMAGE_BYTES = 3, 4 * 1024 * 1024      # pictures sent TO the model (an image edit): a person's photo is one
+INPUT_MIMES = ('image/png', 'image/jpeg', 'image/webp')
 
 
 def price(env) -> Decimal | None:
@@ -98,6 +100,31 @@ class GoogleImageProvider:
             raise ValueError('Image prompt must be nonempty and at most 16000 UTF-8 bytes')
         return prompt
 
+    def _inputs(self, requirement) -> list[dict]:
+        """The pictures this request sends to Google with its prompt (`constraints['input_images']`: [{'mime', 'data': base64}]), checked.
+        A person's photo leaves the platform only with a recorded consent (`constraints['input_images_consent']`, a nonempty text the
+        caller wrote: who agreed, and for what); without it nothing is sent and the request is refused, never sent without the picture."""
+        raw = requirement.constraints.get('input_images')
+        if not raw:
+            return []
+        consent = str(requirement.constraints.get('input_images_consent') or '').strip()
+        if not consent:
+            raise PermissionError('input images are sent to Google only with a recorded consent (constraints.input_images_consent)')
+        if not isinstance(raw, (list, tuple)) or len(raw) > MAX_INPUT_IMAGES:
+            raise ValueError(f'at most {MAX_INPUT_IMAGES} input images')
+        from .image_provider import sniff_image
+        out = []
+        for item in raw:
+            if not isinstance(item, dict) or item.get('mime') not in INPUT_MIMES:
+                raise ValueError(f'an input image is {{"mime": one of {list(INPUT_MIMES)}, "data": base64}}')
+            data = base64.b64decode(item.get('data') or '', validate=True)
+            if not data or len(data) > MAX_INPUT_IMAGE_BYTES:
+                raise ValueError(f'an input image is 1 to {MAX_INPUT_IMAGE_BYTES} bytes')
+            if sniff_image(data)[0] != item['mime']:
+                raise ValueError('an input image is not the type it says')
+            out.append({'mime': item['mime'], 'data': item['data'], 'sha256': hashlib.sha256(data).hexdigest()})
+        return out
+
     def _get(self, key):
         try:
             return json.loads(self.store.get_bytes(key))
@@ -109,12 +136,13 @@ class GoogleImageProvider:
                 return None
             raise
 
-    def _generate(self, prompt, ratio):
+    def _generate(self, prompt, ratio, inputs=()):
         if not external_spend_enabled(self.env):
             raise ModelPolicyViolation(SPEND_DISABLED)
         config = {'responseModalities': ['IMAGE'], 'candidateCount': 1,
                   'maxOutputTokens': 8192, 'imageConfig': {'imageSize': '1K', 'aspectRatio': ratio}}
-        body = {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}], 'generationConfig': config}
+        parts = [{'text': prompt}] + [{'inlineData': {'mimeType': i['mime'], 'data': i['data']}} for i in inputs]
+        body = {'contents': [{'role': 'user', 'parts': parts}], 'generationConfig': config}
         req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + self.model + ':generateContent',
                               data=json.dumps(body).encode(), method='POST',
                               headers={'Content-Type': 'application/json', 'x-goog-api-key': self.env['GEMINI_API_KEY'],
@@ -150,10 +178,12 @@ class GoogleImageProvider:
             raise ValueError('A nonempty image idempotency key is required')
         if self.store is None or not getattr(self.journal, 'durable', False):
             raise RuntimeError('Direct Google images require durable storage and submission journal')
+        inputs = self._inputs(requirement)
         ratio = str(requirement.constraints.get('aspect_ratio') or '1:1')
         if ratio not in {'1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'}:
             raise ValueError('Unsupported image aspect ratio')
-        digest = hashlib.sha256(json.dumps([self.model, requirement.id, prompt, ratio, int(requirement.quantity)]).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([self.model, requirement.id, prompt, ratio, int(requirement.quantity)]
+                                           + ([[i['sha256'] for i in inputs]] if inputs else [])).encode()).hexdigest()
         task = hashlib.sha256((self.name + '\0' + idempotency_key).encode()).hexdigest()
         manifest_key = 'provider-results/google-image/' + task + '/manifest.json'
         existing = self._get(manifest_key)
@@ -175,10 +205,14 @@ class GoogleImageProvider:
             if record.preexisting:
                 from .image_provider import AmbiguousSubmission
                 raise AmbiguousSubmission('Previous Google image request needs reconciliation')
-            image = {**self._generate(prompt, ratio), 'request_hash': digest}
+            image = {**self._generate(prompt, ratio, inputs), 'request_hash': digest}
             self.store.put_bytes(result_key, json.dumps(image).encode())
             self.journal.record_task(child_key, task)
-        self.store.put_bytes(manifest_key, json.dumps({'request_hash': digest, 'quantity': int(requirement.quantity)}).encode())
+        manifest = {'request_hash': digest, 'quantity': int(requirement.quantity)}
+        if inputs:      # what left the platform, for the record: the pictures' digests and the consent text, never their bytes
+            manifest['input_images_sha256'] = [i['sha256'] for i in inputs]
+            manifest['input_images_consent'] = str(requirement.constraints.get('input_images_consent'))[:300]
+        self.store.put_bytes(manifest_key, json.dumps(manifest).encode())
         return ProviderTaskHandle(self.name, task, requirement.id, idempotency_key)
 
     def _check_handle(self, handle):
