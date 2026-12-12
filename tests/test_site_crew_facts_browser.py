@@ -41,7 +41,7 @@ CARRIERS = """(spans) => {
       if (!norm(el.textContent).includes(want)) continue;
       if ([...el.children].some(c => norm(c.textContent).includes(want))) continue;     // not the innermost
       n += 1;
-      el.scrollIntoView({block: 'center', inline: 'nearest'});
+      el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});      // not the page's smooth scrolling: the box is read at once
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
       let why = '';
       let opacity = 1;
@@ -66,8 +66,9 @@ CARRIERS = """(spans) => {
       }
       if (!why && (r.right <= 0 || r.left >= document.documentElement.clientWidth)) why = 'off the page';
       if (!why) {
-        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (!top || !(el.contains(top) || top.contains(el))) why = 'covered by ' + (top ? (top.className || top.tagName) : 'nothing');
+        const px = r.left + r.width / 2, py = r.top + r.height / 2;
+        const top = px < 0 || py < 0 || px >= innerWidth || py >= innerHeight ? null : document.elementFromPoint(px, py);
+        if (!top || !(el.contains(top) || top.contains(el))) why = top ? 'covered by ' + (top.className || top.tagName) : 'outside the window at ' + Math.round(px) + ',' + Math.round(py) + ' after scrolling';
       }
       out.push({span, n, visible: !why, why});
     }
