@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "290ad4ccd18eb0ebcc213c64dd62570913114b253049131256db25875ef9b37c",
+ "reason": "The BuildControl construction moves into build_control_for, which returns the same BuildControl(jobs, build_id) for every build that is not the owner's staged build.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it carries out the owner's order of 2026-12-12 and keeps every other build's control unchanged."
+}

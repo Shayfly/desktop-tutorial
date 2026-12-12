@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/review645_money.json",
+ "deleted_sha256": "94e9ad3b61675febb08395a63d443b018055bf03d76ab4f999466d8fc6430c71",
+ "reason": "Control NC7 of review645_money mutates the same expression (the read budget, min(idle, time left)) at its new place: the line moved from the on_read_budget call into the budget assignment. Same mutation, same expected failures, 7/7 PASS.",
+ "pr": "stream-build-stop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It upgrades the system because the control keeps proving the read budget after the reader was rewritten; without the update it would not apply at all."
+}
