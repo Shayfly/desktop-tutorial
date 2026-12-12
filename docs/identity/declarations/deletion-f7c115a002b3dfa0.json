@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/render.py",
+ "deleted_sha256": "d80373583dd8d820b5c6b52f623d1a8f07112262c0c2c1f9d90867ebe580f5ad",
+ "reason": "Signature lines and one report line rewritten to add optional crew parameters (OMNI_SITE_CREW, off by default); replacement lines are in the same commit",
+ "pr": "0",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it adds optional parameters (hero_art, art_director, crew flag wiring) to existing signatures so the owner's website crew can run, with the flag off byte-identical to main (tests/test_site_crew_route.py)."
+}
