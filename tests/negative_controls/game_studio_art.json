@@ -1,0 +1,162 @@
+{
+ "pr": "game-art-module",
+ "sha256": [
+  "tests/test_game_studio_art.py"
+ ],
+ "controls": [
+  {
+   "id": "A1",
+   "what": "the connector sends a person's photo with no recorded consent",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        if not consent:\n            raise PermissionError",
+     "new": "        if False:\n            raise PermissionError"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_the_google_connector_itself_refuses_input_images_without_a_consent"
+   ]
+  },
+  {
+   "id": "A2",
+   "what": "the connector accepts an input image that is not the type it says",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            if sniff_image(data)[0] != item['mime']:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_the_connector_refuses_an_input_image_that_is_not_the_type_it_says"
+   ]
+  },
+  {
+   "id": "A3",
+   "what": "the photo is not attached to the request body",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "[{'inlineData': {'mimeType': i['mime'], 'data': i['data']}} for i in inputs]",
+     "new": "[]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_request_carries_the_photo_and_the_backgrounds_carry_none"
+   ]
+  },
+  {
+   "id": "A4",
+   "what": "the studio asks for a hero from a photo that has no consent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if photo is not None and (consent or '').strip():\n        jobs.append",
+     "new": "    if photo is not None:\n        jobs.append"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_a_photo_without_a_consent_is_not_sent_and_no_hero_is_made"
+   ]
+  },
+  {
+   "id": "A5",
+   "what": "an unknown OMNI_GAME_FREE_ART value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if raw not in ART_MODES:\n        raise ValueError",
+     "new": "    if raw not in ART_MODES:\n        return 'off'\n        raise ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_the_flag_has_two_values_and_an_unknown_one_raises"
+   ]
+  },
+  {
+   "id": "A6",
+   "what": "any account may get generated art once the flag is on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_account_with_the_flag_on_may"
+   ]
+  },
+  {
+   "id": "A7",
+   "what": "an unpriced quote is recorded as a number",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "note['quote'] = 'unknown' if is_unpriced(quote.pricing_version) else str(quote.maximum_cost_usd)",
+     "new": "note['quote'] = str(quote.maximum_cost_usd)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_the_price_is_recorded_as_unknown_not_a_number"
+   ]
+  },
+  {
+   "id": "A8",
+   "what": "a hero request that failed after it left is reported as not sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "rep['photo']['sent'] = 'unknown'",
+     "new": "rep['photo']['sent'] = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_failure_after_the_request_left_says_sent_unknown"
+   ]
+  },
+  {
+   "id": "A9",
+   "what": "a failed background is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            rep['failed'].append({'role': role,",
+     "new": "            _ = ({'role': role,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_studio_art.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_background_is_recorded_and_absent_never_replaced",
+    "test_a_hero_failure_after_the_request_left_says_sent_unknown"
+   ]
+  }
+ ]
+}

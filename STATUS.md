@@ -1,3 +1,10 @@
+# 2026-12-12 - Games: the art module and image input for the Google connector (Claude Code; branch `claude/game-art-module`, base `claude/image-provider-google`)
+
+- Order: the owner's, 2026-12-12 (via the coordinating session): a cartoon hero from the customer's photo and illustrated stage backgrounds, with Google image models, owner only, behind `OMNI_GAME_FREE_ART=off|owner`. This is PR A of two; PR B (wiring into the free-form studio) waits for #732. Docs: `docs/work/game-studio-art.md`.
+- Implemented and verified locally: `tests/test_game_studio_art.py` 10 passed; negative controls `game_studio_art` 9/9; the Google connector tests (`test_google_image_direct`, `test_image_provider_google_only`) and the apply test pass. The provider is the real `GoogleImageProvider` with a fake `urlopen` that checks the request body.
+- Privacy: a photo leaves the platform only with a recorded consent; the connector refuses an input image without one; the report says `sent` true/false/unknown with digests, never bytes.
+- NOT verified: a real Google call (no key, no paid call); the full local suite was not run (CLAUDE.md section 2 rule 8 update of 2026-12-12 lives in the unmerged #726); CI on the exact head SHA pending.
+
 # 2026-12-12 - Image provider: Google (Nano Banana) instead of Replicate (Claude Code; branch `claude/image-provider-google`)
 
 - Order: the owner, 2026-12-12 (verbatim, Hebrew): "אז תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה. זה עושה לי בעיות. לא, אני מעדיף שגוגל ו-GPT יהיו מחוברים לתמונות." This is the provider replacement AGENTS.md reserves to the owner. The Replicate adapter code is NOT deleted; production stops using it.

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/google_image.py",
+ "deleted_sha256": "432b2b437ba61faf0ec2f177898ec997676d7e52bfd68014a471a6418ec11036",
+ "reason": "Owner order 2026-12-12 (game art with Google image models): 5 lines of GoogleImageProvider replaced in place so a request can carry input images (inline image part) with a consent check; nothing removed, no file deleted.",
+ "pr": "game-google-art",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it lets the owner's own game get a cartoon hero from a photo and illustrated stages through the existing Google image seam, with consent and spend gates kept."
+}
