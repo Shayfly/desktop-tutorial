@@ -1,3 +1,10 @@
+# 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
+
+- Order: `inbox/016` (the owner's words verbatim). Docs only; no code, no test, no migration.
+- CLAUDE.md section 2 rule 8 gets a dated update (new customer-result tasks: no full local suite, CI runs it, one session per task), section 6 replaces the $2 cap for the owner's account (only the 25 USD / 400-call runaway bound stays) and records the 90-minute time ceiling. The time ceiling is implemented in #720, which is not merged yet; until it merges the old value is in force in the code.
+- Two design documents copied into the repository so separate sessions can read them: `docs/work/natural-agents-design_HE.md` and `docs/work/platform-truth_HE.md`. They are plans and a read of the code, not proof; nothing in them was run against production.
+- Not verified: the quality bar ("better than a professional person") has no measurement yet; the first measurement is the distinctness metric (#723, open).
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
