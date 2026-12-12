@@ -83,6 +83,7 @@ def roles(clause: str, palette: dict, variants: dict | None = None) -> dict:
                 background = colour
                 rest.remove(colour)
                 break
+    page_stated = background is not None          # a stated colour is the page; otherwise the page is the palette's or a word's
     basis = []
     base = palette                  # the colours a role nobody stated comes from: the palette, or its declared variant
     if background:
@@ -106,11 +107,10 @@ def roles(clause: str, palette: dict, variants: dict | None = None) -> dict:
     # the roles the customer's own words decided (a stated colour, or the dark/light word's variant page): the website
     # crew's art director keeps exactly these; a role completed from the category's palette is the table's guess
     decided = {}
-    if background and (stated or word):
+    if background and (page_stated or word):
         decided['background'] = background
     if rest:
         decided['primary'] = rest[0]
-    if len(rest) > 1:
-        decided['accent'] = rest[1]
+    # never the accent: the contract drops it (g_apple.contract 'dropped'), so the table's page never carries it either
     return {'primary': primary, 'accent': accent, 'background': background, 'ink': ink,
             'basis': '; '.join(basis), 'source': source, 'stated': decided}

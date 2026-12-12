@@ -60,8 +60,10 @@
         "tests/test_site_crew_route.py"
       ],
       "expect_failed": [
+        "test_a_build_resumed_from_its_spec_asks_no_second_director",
         "test_a_contrast_failure_is_corrected_not_shipped",
         "test_one_architecture_call_then_the_copy_and_the_page_carries_the_brief",
+        "test_the_build_prompts_old_contract_block_is_not_in_the_spec",
         "test_the_evidence_says_what_the_crew_did",
         "test_the_gate_holds_the_contract_the_page_was_rendered_with",
         "test_the_spec_names_the_contract_the_page_was_rendered_with"
@@ -159,7 +161,9 @@
         "tests/test_site_crew_route.py"
       ],
       "expect_failed": [
+        "test_a_build_resumed_from_its_spec_asks_no_second_director",
         "test_one_architecture_call_then_the_copy_and_the_page_carries_the_brief",
+        "test_the_build_prompts_old_contract_block_is_not_in_the_spec",
         "test_the_gate_holds_the_contract_the_page_was_rendered_with",
         "test_the_spec_names_the_contract_the_page_was_rendered_with"
       ]
@@ -244,8 +248,8 @@
       "mutations": [
         {
           "file": "omni_prod/site_content/agents.py",
-          "old": "            self.generator.crew_step(self.route)\n",
-          "new": "            pass\n"
+          "old": "            brief = self.generator.crew_step(self.route)\n",
+          "new": "            brief = None\n"
         }
       ],
       "targets": [
@@ -253,9 +257,11 @@
       ],
       "expect_failed": [
         "test_a_brief_that_keeps_the_cream_page_is_refused_loudly",
+        "test_a_build_resumed_from_its_spec_asks_no_second_director",
         "test_a_gateway_error_still_records_the_calls_made",
         "test_a_landing_page_takes_the_briefs_order_and_the_evidence_says_so",
         "test_a_stated_palette_whose_primary_the_contract_moves_can_be_built",
+        "test_the_build_prompts_old_contract_block_is_not_in_the_spec",
         "test_the_spec_names_the_contract_the_page_was_rendered_with"
       ]
     },
@@ -291,6 +297,76 @@
       ],
       "expect_failed": [
         "test_a_gateway_error_still_records_the_calls_made"
+      ]
+    },
+    {
+      "id": "NC16",
+      "what": "a stated accent is locked again: the contract drops it, so a brief for 'navy, white, gold' can never pass",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/colour_roles.py",
+          "old": "    # never the accent: the contract drops it",
+          "new": "    if len(rest) > 1:\n        decided['accent'] = rest[1]\n    # never the accent: the contract drops it"
+        }
+      ],
+      "targets": [
+        "tests/test_site_crew_route.py"
+      ],
+      "expect_failed": [
+        "test_a_stated_accent_never_makes_a_brief_impossible",
+        "test_each_source_locks_what_main_keeps"
+      ]
+    },
+    {
+      "id": "NC17",
+      "what": "the category's own page colour is locked as if the customer stated it",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/colour_roles.py",
+          "old": "if background and (page_stated or word):",
+          "new": "if background and (stated or word):"
+        }
+      ],
+      "targets": [
+        "tests/test_site_crew_route.py"
+      ],
+      "expect_failed": [
+        "test_a_stated_accent_never_makes_a_brief_impossible",
+        "test_each_source_locks_what_main_keeps"
+      ]
+    },
+    {
+      "id": "NC18",
+      "what": "the spec is written from the build prompt's table contract block, not the page's",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/agents.py",
+          "old": "                prompt = prompt.replace(GC.rules(before), GC.rules(now))\n",
+          "new": "                pass\n"
+        }
+      ],
+      "targets": [
+        "tests/test_site_crew_route.py"
+      ],
+      "expect_failed": [
+        "test_the_build_prompts_old_contract_block_is_not_in_the_spec"
+      ]
+    },
+    {
+      "id": "NC19",
+      "what": "a build resumed from its spec checkpoint ignores the brief the spec carries and asks the art director again",
+      "mutations": [
+        {
+          "file": "omni_prod/site_content/agents.py",
+          "old": "                    stored = json.loads(r.text.split('\\n', 1)[1])\n",
+          "new": "                    stored = None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_site_crew_route.py"
+      ],
+      "expect_failed": [
+        "test_a_build_resumed_from_its_spec_asks_no_second_director"
       ]
     }
   ]

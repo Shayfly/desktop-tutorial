@@ -310,6 +310,8 @@ FULL = PROMPT.replace(STATED, "primary colour #f2b705; palette #f2b705, #1e3a5f,
                                 "(primary, accent, background, text: brief)")
 DARK_WORD = PROMPT.replace(STATED, "requested colour description 'כהה'")
 THREE = PROMPT.replace("palette #1e3a5f, #ffffff;", "palette #1e3a5f, #ffffff, #c9a227;")
+PAIR = PROMPT.replace(STATED, "primary colour #1e3a5f; palette #1e3a5f, #d4af37; requested colour description 'כחול וזהב'")
+SINGLE = PROMPT.replace(STATED, "primary colour #1e3a5f; palette #1e3a5f; requested colour description 'כחול'")
 
 
 class TheCustomersColoursAreKept(unittest.TestCase):
@@ -322,14 +324,29 @@ class TheCustomersColoursAreKept(unittest.TestCase):
     def test_each_source_locks_what_main_keeps(self):
         route, got = self.locked(PROMPT)                 # the owner's law firm: "כחול כהה, לבן" = navy on white
         self.assertEqual((route.contract_source, got), ('brief-primary+category', {'primary': '#1e3a5f', 'background': '#ffffff'}))
-        route, got = self.locked(THREE)                  # a third stated colour is the accent
-        self.assertEqual(got, {'primary': '#1e3a5f', 'background': '#ffffff', 'accent': '#c9a227'})
+        route, got = self.locked(THREE)                  # a third stated colour is the accent: the contract drops it, so no lock
+        self.assertEqual(got, {'primary': '#1e3a5f', 'background': '#ffffff'})
+        route, got = self.locked(PAIR)                   # navy and gold: no stated page; the page is the category's, not locked
+        self.assertEqual(got, {'primary': '#1e3a5f'})
+        route, got = self.locked(SINGLE)                 # one colour: only the primary; the category's page is the table's guess
+        self.assertEqual(got, {'primary': '#1e3a5f'})
         route, got = self.locked(DARK_WORD)              # a "dark" word is the palette's dark page; nothing else is stated
         self.assertEqual((route.contract_source, got), ('category+dark', {'background': route.contract['tokens']['--color-bg']}))
         route, got = self.locked(FULL)                   # a whole palette: the contract's own primary, page and text
         t = route.contract['tokens']
         self.assertEqual((route.contract_source, got),
                          ('brief', {'primary': t['--color-primary'], 'background': '#ffffff', 'ink': '#111111'}))
+
+    def test_a_stated_accent_never_makes_a_brief_impossible(self):
+        """S1 again: main's contract drops the accent, so 'navy, white, gold' and 'כחול וזהב' build on main; they build here
+        too, end to end, with no correction spent."""
+        for name, prompt in (('three', THREE), ('pair', PAIR), ('single', SINGLE)):
+            with self.subTest(name):
+                Provider.reset(art_director=[brief_for(prompt)], content=[content_for(prompt)])
+                engine, _ = crew_engine(prompt)
+                files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(prompt))}
+                self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'content'])
+                self.assertIn('--color-primary: #1e3a5f', files[R.PAGE])
 
     def test_a_brief_that_drops_the_stated_white_is_corrected_and_the_page_is_white(self):
         Provider.reset(art_director=[brief_for(PROMPT, palette=CREAM), brief_for(PROMPT)], content=[content_for(PROMPT)])
@@ -361,6 +378,43 @@ class TheCustomersColoursAreKept(unittest.TestCase):
         engine, _ = crew_engine(FULL)
         engine.architect.create_spec(FULL)
         self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'art_director_correction'])
+
+
+class TheSpecAndTheResumeNameOneContract(unittest.TestCase):
+    def test_the_build_prompts_old_contract_block_is_not_in_the_spec(self):
+        """S4: g_apple.install puts the table's contract block in the build prompt; the spec carries the page's."""
+        from omni_prod import g_apple
+        Provider.reset(art_director=[brief_for(PROMPT)], content=[content_for(PROMPT)])
+        engine, gw = crew_engine()
+        with mock.patch.dict(os.environ, {'OMNI_APPLE_COMPLETION': 'on'}):
+            build_prompt = g_apple.install(engine, prompt=PROMPT, gateway=gw)
+        core = getattr(engine, 'core', engine)
+        old = core.design_contract['fingerprint']
+        self.assertIn(old, build_prompt)
+        spec = core.architect.create_spec(build_prompt)
+        new = core.design_contract['fingerprint']
+        self.assertNotEqual(old, new)
+        text = json.dumps(spec.to_dict(), ensure_ascii=False)
+        self.assertEqual((text.count(old), text.count(new) > 0), (0, True))
+
+    def test_a_build_resumed_from_its_spec_asks_no_second_director(self):
+        """S5: the spec checkpoint resumes with generate(spec) on a fresh worker: the brief in the spec is applied again."""
+        other = brief_for(PROMPT, fonts={'display': 'Frank Ruhl Libre', 'body': 'Heebo'})
+        Provider.reset(art_director=[brief_for(PROMPT)], content=[content_for(PROMPT)])
+        first, _ = crew_engine(gate=True)
+        spec = first.architect.create_spec(PROMPT)
+        fp = first.site_route.contract_fp
+        Provider.reset(art_director=[other], content=[content_for(PROMPT)])         # a second ask would answer differently
+        second, _ = crew_engine(gate=True)
+        core = getattr(second, 'core', second)
+        files = {f.path: f.content for f in second.generator.generate(spec)}
+        self.assertEqual([c['role'] for c in Provider.log], ['content'])
+        self.assertEqual((second.site_route.contract_fp, core.design_contract['fingerprint']), (fp, fp))
+        self.assertIn(fp, json.dumps(spec.to_dict(), ensure_ascii=False))
+        self.assertIn("'Assistant'", files[R.PAGE])
+        crew = core.site_report['crew']
+        self.assertTrue(crew['restored_from_spec'])
+        self.assertEqual((crew['calls'], crew['contract']), (0, fp))
 
 
 class TheBriefsOrderIsTheOnePageSitesOrder(unittest.TestCase):

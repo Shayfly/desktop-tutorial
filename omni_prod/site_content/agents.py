@@ -459,8 +459,13 @@ def attribute(failures: list[dict], doc: dict, sheet) -> tuple[dict[str, list[st
 
 
 # ---- the architect ------------------------------------------------------------------------------------------------------
+BRIEF_REQUIREMENT = 'DESIGN-BRIEF'      # the spec carries the art director's brief (a non-mandatory requirement): a resume reads it
+
+
 class ContentSpecArchitect:
-    """No model call: the content-only floor (ProductArchitect._content_only_spec). Records the build prompt."""
+    """The content-only floor (ProductArchitect._content_only_spec); no model call of its own. Records the build prompt. With
+    the website crew on, the art director's one call runs here first (ContentSiteGenerator.crew_step) and the spec carries
+    its brief and its contract."""
 
     def __init__(self, core, route):
         self.core, self.route = core, route
@@ -470,9 +475,26 @@ class ContentSpecArchitect:
     def create_spec(self, prompt, *args, **kwargs):
         from ..product_architect import ProductArchitect
         self.core.site_prompt = prompt
+        brief = None
         if getattr(self.generator, 'art_director', None) is not None:
-            self.generator.crew_step(self.route)
-        return ProductArchitect._content_only_spec(prompt, self.route.title)
+            from ..g_apple import contract as GC
+            before = getattr(self.core, 'design_contract', None)
+            brief = self.generator.crew_step(self.route)
+            now = self.route.contract
+            if before is not None and before['fingerprint'] != now['fingerprint']:
+                # the build prompt carries the table's contract block (g_apple.install); the spec is written from the
+                # contract the page is rendered with, never from the one the brief replaced
+                prompt = prompt.replace(GC.rules(before), GC.rules(now))
+                self.core.site_prompt = prompt
+        spec = ProductArchitect._content_only_spec(prompt, self.route.title)
+        if brief is not None:
+            from ..product_spec import ProductSpec
+            data = spec.to_dict()
+            data['requirements'].append({'id': BRIEF_REQUIREMENT, 'kind': 'quality', 'mandatory': False,
+                                         'text': 'The art director\'s design brief this page is built from (JSON):\n'
+                                                 + json.dumps(brief, ensure_ascii=False, sort_keys=True)})
+            spec = ProductSpec.from_dict(data)
+        return spec
 
 
 # ---- the generator ------------------------------------------------------------------------------------------------------
@@ -681,7 +703,7 @@ class ContentSiteGenerator:
                                    'section_goals': {s['key']: s['goal'] for s in brief['sections']}}
         return out
 
-    def _art_direct(self, route, sheet, offered) -> dict:
+    def _art_direct(self, route, sheet, offered, restored: dict | None = None) -> dict:
         """The design brief (art_director, design_brief), applied to the route: its contract replaces the table's (and the
         G-APPLE gate is re-locked to it), and its direction, voice, placement, hero drawing and, when the customer did not
         list the page's sections, section order are the route's. The brief's own words and what was done with them go to
@@ -699,17 +721,39 @@ class ContentSiteGenerator:
         def check(candidate):
             return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked)
         crew = report['crew'] = {'schema': DB.SCHEMA, 'locked_colours': locked, 'rounds': director.rounds}
-        try:
-            brief = director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
-        except Exception as exc:                  # a refused brief, or the gateway's own error: the calls made are recorded
-            crew.update(calls=director.calls, **({'problems': exc.problems} if isinstance(exc, AD.DesignBriefInvalid)
-                                                 else {'error': type(exc).__name__}))
-            raise
+        if restored is not None:
+            # a build resumed from its spec checkpoint: the brief the spec carries is the one, never a second call (a second
+            # brief would make the spec name one contract and the page another)
+            problems = check(restored)
+            crew.update(restored_from_spec=True, calls=director.calls)
+            if problems:
+                crew['problems'] = problems
+                raise SiteRenderDefect(f'the design brief stored in the spec no longer validates: {problems[:3]}')
+            brief = restored
+        else:
+            brief = self._ask_director(director, route, sheet, offered, locked, check, crew)
         try:
             contract, source = DB.compile_contract(brief, route.prompt)
         except GC.ContractError as exc:
             crew.update(calls=director.calls, brief=brief, defect=str(exc)[:500])
             raise SiteRenderDefect(f'the design brief cannot be locked as a contract: {exc}') from exc
+        return self._apply_brief(route, brief, contract, source, fixed, crew, director)
+
+    @staticmethod
+    def _ask_director(director, route, sheet, offered, locked, check, crew) -> dict:
+        from . import art_director as AD
+        try:
+            return director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
+        except Exception as exc:                  # a refused brief, or the gateway's own error: the calls made are recorded
+            crew.update(calls=director.calls, **({'problems': exc.problems} if isinstance(exc, AD.DesignBriefInvalid)
+                                                 else {'error': type(exc).__name__}))
+            raise
+
+    def _apply_brief(self, route, brief, contract, source, fixed, crew, director) -> dict:
+        """The brief, applied to the route and the gate (relock); the evidence says what was replaced."""
+        from ..section_library import placement_for
+        from ..g_apple import relock
+        from . import design_brief as DB
         before = {'contract': route.contract_fp, 'palette': route.palette, 'direction': route.direction,
                   'font_pair': route.font_pair, 'order': route.order, 'placement': route.placement}
         route.contract, route.contract_fp, route.contract_source = contract, contract['fingerprint'], source
@@ -730,6 +774,7 @@ class ContentSiteGenerator:
                   order_applied, relocked)
         return brief
 
+
     @staticmethod
     def _brief_layout(doc: dict, brief) -> dict:
         """The document with the art director's five layout switches (the platform's, whatever the copywriter wrote). Without
@@ -748,23 +793,28 @@ class ContentSiteGenerator:
             raise SiteRenderDefect(f'canon {sheet.canon_hash} is not the route\'s {route.canon_hash}')
         return sheet
 
-    def crew_step(self, route, sheet=None):
+    def crew_step(self, route, sheet=None, spec=None):
         """The website crew's step, once per build: the art director's brief, applied to the route and the gate. The spec
         architect runs it BEFORE the spec is written (ContentSpecArchitect.create_spec), so the spec's DESIGN-CONTRACT text names
         the contract the page is rendered with; generate() runs it only when nothing did (a generator called on its own).
-        Returns the brief."""
+        A build resumed from its spec checkpoint calls generate(spec) on a fresh worker: the spec carries the brief
+        (BRIEF_REQUIREMENT), which is applied again instead of asking the art director a second time. Returns the brief."""
         core = self.core
         if getattr(core, 'site_brief', None) is None:
             sheet = sheet or self._sheet(route)
             offered, _ = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
-            self._art_direct(route, sheet, offered)
+            stored = None
+            for r in (getattr(spec, 'requirements', None) or ()):
+                if r.id == BRIEF_REQUIREMENT:
+                    stored = json.loads(r.text.split('\n', 1)[1])
+            self._art_direct(route, sheet, offered, restored=stored)
         return core.site_brief
 
     def generate(self, spec):
         core = self.core
         route = core.site_route
         sheet = self._sheet(route)
-        brief = self.crew_step(route, sheet) if self.art_director is not None else None
+        brief = self.crew_step(route, sheet, spec) if self.art_director is not None else None
         offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
         held = getattr(core, 'design_contract', None)
         if held is not None and held.get('fingerprint') != route.contract_fp:
