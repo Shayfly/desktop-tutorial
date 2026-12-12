@@ -1,0 +1,151 @@
+{
+ "pr": "distinctness-metric-pr1",
+ "sha256": [
+  "tests/test_distinctness.py",
+  "tests/fixtures/distinctness/briefs_he.json"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "every threshold loosened until the section-library set is accepted (the plan's control 5)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "'skeleton_max': 0.55,",
+     "new": "'skeleton_max': 1.01,  # NEGATIVE CONTROL"
+    },
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "'css_max': 0.35,",
+     "new": "'css_max': 1.01,  # NEGATIVE CONTROL"
+    },
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "'copy_max': 0.01,",
+     "new": "'copy_max': 1.01,  # NEGATIVE CONTROL"
+    },
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "'palette_close_share': 2 / 45,",
+     "new": "'palette_close_share': 1.01,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_pair_that_differs_only_in_colour_fails_on_the_palette_alone",
+    "test_each_threshold_sits_in_the_gap_between_the_two_anchors",
+    "test_it_prints_one_table_and_the_exit_code_is_the_verdict",
+    "test_the_library_set_fails",
+    "test_the_same_page_twice_is_the_same_page"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "compare ignores the CSS: every pair has the same design code as far as the metric knows",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "'css': round(_jaccard(a['css_rules'], b['css_rules']), 4),",
+     "new": "'css': 0.0,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_compare_reads_the_css_not_only_the_markup",
+    "test_each_threshold_sits_in_the_gap_between_the_two_anchors",
+    "test_the_library_set_fails",
+    "test_the_same_page_twice_is_the_same_page"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a page that cannot be parsed is counted as a pass instead of failing the set",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if unparseable:\n        reasons.append(",
+     "new": "    if False:  # NEGATIVE CONTROL\n        reasons.append("
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_page_in_a_set_fails_the_set_and_is_named"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "score returns passed on zero pairs (an empty set, or one page)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if len(sigs) < 2 or not pairs:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_no_pair_is_not_a_pass"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the palette is not judged: two pages that differ only in colour are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if close > allowed:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_pair_that_differs_only_in_colour_fails_on_the_palette_alone"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a page with no colour of its own counts as maximally distinct in colour (a pass by absence)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if not a or not b:\n        return 0.0",
+     "new": "    if not a or not b:\n        return 999.0  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_with_no_colour_of_its_own_is_not_distinct_in_colour"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a page with no visible words is measured instead of refused",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if len(words) < _MIN_WORDS:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_cannot_be_read_is_an_error",
+    "test_an_unreadable_page_in_a_set_fails_the_set_and_is_named"
+   ]
+  }
+ ]
+}
