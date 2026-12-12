@@ -182,7 +182,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/page_developer.py",
-     "old": "        if self.calls >= MAX_CALLS:",
+     "old": "        if self.calls >= calls_ceiling:",
      "new": "        if False:"
     }
    ],
@@ -199,7 +199,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/page_developer.py",
-     "old": "        if spent > MAX_COST_USD:",
+     "old": "        if spent > cost_ceiling:",
      "new": "        if False:"
     }
    ],

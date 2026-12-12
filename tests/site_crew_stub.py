@@ -57,3 +57,24 @@ def style_answer(group: str) -> dict:
 
 def all_styles() -> dict:
     return copy.deepcopy(STYLE)
+
+
+def review_pass() -> dict:
+    """The recorded answer of a reviewer that finds the page good: every score at least the pass line, no fix."""
+    return {'schema': '148ai.design_review/1', 'verdict': 'pass',
+            'scores': {'identity': 8, 'hierarchy': 8, 'not_a_template': 7}, 'fixes': []}
+
+
+def review_fix(*, group: str = 'opening', scores=(5, 6, 4), problem: str = 'The hero looks like every other law firm page.',
+               change: str = 'Set the hero heading much larger and let it sit against the start edge, with the panel below it.') -> dict:
+    """The recorded answer of a reviewer that returns the work: one fix for one group."""
+    identity, hierarchy, template = scores
+    return {'schema': '148ai.design_review/1', 'verdict': 'fix',
+            'scores': {'identity': identity, 'hierarchy': hierarchy, 'not_a_template': template},
+            'fixes': [{'group': group, 'problem': problem, 'change': change}]}
+
+
+def return_edit(group: str = 'opening') -> dict:
+    """The recorded answer of the developer to a review return: one edit that applies to stub STYLE[group] and passes the guard."""
+    old = STYLE[group].split('}')[0] + '}'
+    return {'edits': [{'group': group, 'old': old, 'new': old + '.hero h1{letter-spacing:.01em}'}]}

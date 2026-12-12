@@ -33,6 +33,7 @@ from omni_prod.site_content import agents as A
 from omni_prod.site_content import art_director as AD
 from omni_prod.site_content import design_brief as DB
 from omni_prod.site_content import page_developer as PD
+from omni_prod.site_content import page_reviewer as PR
 from omni_prod.site_content import render as R
 from tests import site_crew_stub as stub
 from tests.test_site_content_agents import NO_OUTLINE, Passing, routed
@@ -51,6 +52,7 @@ class Provider:
     tests/site_crew_stub.py unless a test scripts them."""
     log: list = []
     design_log: list = []
+    review_log: list = []                  # the page reviewer's calls (PR 4): answered `pass` unless a test scripts `reviewer`
     script: dict = {}
 
     def __init__(self, endpoint):
@@ -61,12 +63,13 @@ class Provider:
 
     @classmethod
     def reset(cls, **script):
-        cls.log, cls.design_log, cls.script = [], [], {k: list(v) for k, v in script.items()}
+        cls.log, cls.design_log, cls.review_log, cls.script = [], [], [], {k: list(v) for k, v in script.items()}
 
     def _developer(self, **kw):
         user = json.loads(kw['user'])
-        revision = kw['system'] == PD.REVISE_SYSTEM
-        role = 'developer_revision' if revision else f"developer_{user['group']}"
+        review_return = kw['system'] == PD.REVIEW_REVISE_SYSTEM
+        revision = review_return or kw['system'] == PD.REVISE_SYSTEM
+        role = ('developer_review_return' if review_return else 'developer_revision') if revision else f"developer_{user['group']}"
         if 'instruction' in kw['user']:
             role += '_correction'
         self.design_log.append({'role': role, 'endpoint': self.endpoint.name, 'max_tokens': kw.get('max_tokens'), 'user': user})
@@ -78,8 +81,17 @@ class Provider:
         return copy.deepcopy(stub.style_answer(user['group']))
 
     def complete_json(self, **kw):
-        if kw['system'] in (PD.SYSTEM, PD.REVISE_SYSTEM):
+        if kw['system'] in (PD.SYSTEM, PD.REVISE_SYSTEM, PD.REVIEW_REVISE_SYSTEM):
             return self._developer(**kw)
+        if kw['system'] == PR.SYSTEM:
+            self.review_log.append({'endpoint': self.endpoint.name, 'max_tokens': kw.get('max_tokens'), 'user': json.loads(kw['user'])})
+            queue = self.script.get('reviewer') or []
+            if not queue:
+                return stub.review_pass()
+            answer = copy.deepcopy(queue.pop(0) if len(queue) > 1 else queue[0])
+            if isinstance(answer, Exception):          # the provider failed (a timeout, an HTTP error)
+                raise answer
+            return answer
         if kw['system'] == AD.SYSTEM:
             role = 'art_director_correction' if 'instruction' in kw['user'] else 'art_director'
         elif kw['system'] == A._CONTENT_SYSTEM:
@@ -279,7 +291,7 @@ class TheArtDirectorsBriefBuildsThePage(unittest.TestCase):
         self.assertEqual(crew['replaced']['contract'], '5670faf85092bf33')
         self.assertEqual(report['hero_art'], 'columns')
         usage = report['content_usage']
-        self.assertEqual([c['role'] for c in usage['per_call'] if not c['role'].startswith('developer_')],
+        self.assertEqual([c['role'] for c in usage['per_call'] if not c['role'].startswith(('developer_', 'reviewer_'))],
                          ['art_director', 'content'])
         self.assertEqual(usage['per_call'][0]['max_tokens'], AD.MAX_TOKENS)
 
