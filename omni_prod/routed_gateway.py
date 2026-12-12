@@ -821,6 +821,13 @@ class RoutedModelGateway:
             if bigger <= cap:
                 break
             cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=bigger)
+            # The same money rule as the first call (see the model-maximum rule in _rank): a larger allowance is asked for
+            # only when its worst case is at most HALF of what is left of the build budget. The retry never books more than
+            # the first call was allowed to. (Money policy: the owner decides whether this may be loosened.)
+            if cost * 2 > self.policy.external_budget_usd - self.state.external_spend_usd:
+                last = ModelOutputExhausted(f'{first_exc}; a larger allowance ({bigger} tokens) is above half of the '
+                                            f'remaining budget')
+                break
             logging.getLogger(__name__).warning(
                 'MODEL_EMPTY_AT_MAX_TOKENS %s task=%s cap=%s: retrying with %s (retry %s of %s)',
                 route.endpoint.model, task, cap, bigger, n, self.EMPTY_AT_LIMIT_RETRIES)
@@ -843,9 +850,31 @@ class RoutedModelGateway:
                     break
                 last = exc
                 if not isinstance(exc, ModelOutputExhausted):
+                    # any other failure of the retry (429 insufficient credit, a key refused, ...) is handled as the failure
+                    # of an ordinary attempt: the provider's health, the credit alert, the depleted-route mark
+                    self._note_route_failure(route, exc, call_id, final=True)
                     break
                 cap = bigger
         return False, last
+
+    def _note_route_failure(self, route, exc, call_id, *, final: bool) -> bool:
+        """The same provider health, credit alert and quota marks the route loop gives a failed attempt, for a failed retry
+        (the loop's own copy of this is the block after `if isinstance(exc, ModelOutputExhausted)` in `_route`)."""
+        name = route.endpoint.name
+        if isinstance(exc, ModelHTTPError) and route.endpoint.external:
+            from .intelligence import states as HS
+            hs = self.health.classify(exc) if hasattr(self.health, 'classify') else None
+            if hs in (HS.CREDIT_EXHAUSTED, HS.AUTH_INVALID, HS.UNAVAILABLE) or quota_exhausted(exc) \
+                    or (hs == HS.RATE_LIMITED and final):
+                self.health.record_failure(name, exc)
+            if hs == HS.CREDIT_EXHAUSTED:
+                self._credit_alert(name, exc, call_id)
+        if quota_exhausted(exc):
+            self.unavailable[name] = f'HTTP {getattr(exc, "status", "?")}: quota or key'
+            if provider_quota_depleted(exc):
+                self.depleted_routes.add(name)
+            return True
+        return False
 
     def _model_floor(self, route: ProviderRoute) -> int:
         """The catalog `min_output_tokens` of the model behind this route (0 = none)."""

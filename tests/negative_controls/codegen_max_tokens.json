@@ -16,11 +16,11 @@
    ],
    "targets": [
     "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_the_models_maximum_and_by_two_retries"
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries"
    ],
    "expect_failed": [
     "test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
-    "test_the_retry_is_bounded_by_the_models_maximum_and_by_two_retries"
+    "test_the_retry_is_bounded_by_two_retries"
    ]
   },
   {
@@ -36,13 +36,13 @@
    "targets": [
     "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_real_gateway_names_an_empty_answer_at_the_cap",
     "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_the_models_maximum_and_by_two_retries",
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries",
     "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
    ],
    "expect_failed": [
     "test_the_real_gateway_names_an_empty_answer_at_the_cap",
     "test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
-    "test_the_retry_is_bounded_by_the_models_maximum_and_by_two_retries",
+    "test_the_retry_is_bounded_by_two_retries",
     "test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
    ]
   },
@@ -57,11 +57,11 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_the_models_maximum_and_by_two_retries",
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries",
     "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
    ],
    "expect_failed": [
-    "test_the_retry_is_bounded_by_the_models_maximum_and_by_two_retries",
+    "test_the_retry_is_bounded_by_two_retries",
     "test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
    ]
   },
@@ -76,10 +76,10 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_model_is_never_asked_for_more_than_its_own_maximum"
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_cap_is_never_asked_above_the_models_maximum"
    ],
    "expect_failed": [
-    "test_a_model_is_never_asked_for_more_than_its_own_maximum"
+    "test_the_retry_cap_is_never_asked_above_the_models_maximum"
    ]
   },
   {
@@ -114,6 +114,144 @@
    ],
    "expect_failed": [
     "test_the_message_names_the_size_of_the_request_not_load_in_every_language"
+   ]
+  },
+  {
+   "id": "C7",
+   "what": "The customer message claims the room was enlarged also when nothing was.",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "we ran out of room to write the site to the end. This was not",
+     "new": "we ran out of room to write the site to the end, even after we made more room. This was not"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::TheCustomerIsToldWhatHappened::test_the_message_does_not_claim_that_more_room_was_made"
+   ],
+   "expect_failed": [
+    "test_the_message_does_not_claim_that_more_room_was_made"
+   ]
+  },
+  {
+   "id": "C8",
+   "what": "A failure of the retry (429 insufficient credit) skips the quota, health and credit-alert handling.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "self._note_route_failure(route, exc, call_id, final=True)\n                    break",
+     "new": "pass\n                    break"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::AFailureOfTheRetryIsHandledAsAFailureOfAnAttempt::test_an_insufficient_credit_answer_on_the_retry_closes_the_route_and_raises_the_alert"
+   ],
+   "expect_failed": [
+    "test_an_insufficient_credit_answer_on_the_retry_closes_the_route_and_raises_the_alert"
+   ]
+  },
+  {
+   "id": "C9",
+   "what": "The retry is authorized at the cost of the first allowance, not of the enlarged one.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=bigger)\n            # The same money rule",
+     "new": "            cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=cap)\n            # The same money rule"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_authorized_at_the_cost_of_the_enlarged_allowance",
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
+   ],
+   "expect_failed": [
+    "test_the_retry_is_authorized_at_the_cost_of_the_enlarged_allowance",
+    "test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
+   ]
+  },
+  {
+   "id": "C10",
+   "what": "The number of retries is no longer two.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "    EMPTY_AT_LIMIT_RETRIES = 2\n",
+     "new": "    EMPTY_AT_LIMIT_RETRIES = 9\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries"
+   ],
+   "expect_failed": [
+    "test_the_retry_is_bounded_by_two_retries"
+   ]
+  },
+  {
+   "id": "C11",
+   "what": "A retry that failed for another reason than the output allowance is retried again.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                if not isinstance(exc, ModelOutputExhausted):\n                    # any other",
+     "new": "                if False:\n                    # any other"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::AFailureOfTheRetryIsHandledAsAFailureOfAnAttempt::test_another_failure_of_the_retry_ends_the_retries"
+   ],
+   "expect_failed": [
+    "test_another_failure_of_the_retry_ends_the_retries"
+   ]
+  },
+  {
+   "id": "C12",
+   "what": "One route out of output and another unavailable is told as the size of the request.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "if tried and all(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in tried)",
+     "new": "if tried and any(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in tried)"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_one_route_out_of_output_and_one_unavailable_is_not_told_as_the_size_of_the_request"
+   ],
+   "expect_failed": [
+    "test_one_route_out_of_output_and_one_unavailable_is_not_told_as_the_size_of_the_request"
+   ]
+  },
+  {
+   "id": "C13",
+   "what": "An OpenAI-style empty answer at finish_reason=length is no longer told apart.",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            raise (ModelOutputExhausted if is_output_cut_reason(reason) else ModelGatewayError)(\n                f\"empty model response (finish_reason",
+     "new": "            raise (ModelGatewayError)(\n                f\"empty model response (finish_reason"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::AnOpenAIStyleEmptyAnswerAtTheCapIsNamed::test_finish_reason_length_with_no_text_raises_output_exhausted"
+   ],
+   "expect_failed": [
+    "test_finish_reason_length_with_no_text_raises_output_exhausted"
+   ]
+  },
+  {
+   "id": "C14",
+   "what": "The retry ignores the half-of-the-remaining-budget rule and books whatever is left.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if cost * 2 > self.policy.external_budget_usd - self.state.external_spend_usd:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
+   ],
+   "expect_failed": [
+    "test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
    ]
   }
  ]
