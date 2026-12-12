@@ -11,7 +11,7 @@
   with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
 - Guard: `tests/test_workflow_secrets_trust.py` fails any workflow that gives a repository secret to branch-controlled
   code, fail closed on events and on checkouts (see the review bullets below). Controls `workflow_secrets_trust_323`
-  23/23, `private_repo_fetch` 1/1.
+  29/29, `private_repo_fetch` 1/1.
 - Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
   the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
   readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
@@ -25,6 +25,13 @@
   on schedule/dispatch/push-main) are named exceptions with reasons. Stage 2 also requires the deployment's latest
   status to be written by `vercel[bot]` (a forged status could point the bypass header at a look-alike host).
   Controls 23/23 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
+- Review round 3 (S1, S2, N3): the guard also reads git merge/pull/rebase/cherry-pick/am/apply, a fetch of a pull/
+  refspec, tarball/zipball/codeload, pip install git+, npm install github:, docker build of a GitHub URL, an action
+  whose ref is chosen at run time, artifacts by run_id or token, and shell line continuations; `git pull --rebase
+  origin main` (venice-snapshot) stays allowed. These are patterns, not every possible way: python/github-script
+  calls, `| xargs git`, `git show | bash`, `| patch` and docker:// actions are not read. The legacy exemption now
+  applies only to a hit whose single reason is the legacy push. Stage 2 refuses a latest status by another app in
+  any state. Controls 29/29.
 - Residual (review 2, F3; not verified): the bypass secret is sent as `x-vercel-protection-bypass` to the preview
   (`tools/deployment_verify.py`), and the preview serves the branch's code; whether Vercel strips that header before
   the function, and whether this project exposes the secret to deployments as an env var, was not checked (the secret
