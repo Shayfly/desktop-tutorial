@@ -32,3 +32,25 @@ Summary: no generic output, for everything the platform builds. Agents need skil
 ## Reporting (2026-12-11)
 
 Every pull request number mentioned to the owner comes with a plain-language line on what it does. Saving time: no noisy replies to background or preview notifications; no actions that have no point.
+
+## Decisions on the open items (2026-12-12, evening)
+
+Owner's words (chat), recorded verbatim, with what each one means:
+
+"אם לא צריך את הענפים האלה שחושפים סודות, ואין בהם משהו שהוא יהיה, תמחוק אותם אם צריך."
+- Delete `codex/148ai-verified-intake-2026-10-12` (tip e7c1a0e6017ec203acf607086bd947063f560fde) and `milestone/pre-staging-2026-10-05` (tip b68bbc64ae0254e428135f6cad79a0682005ad3c) if nothing in them is needed. Checked: the first has no file that is missing from main; the second has three one-time diagnostic workflows (founder QA grant, public ingress probe, ssh recover) that already ran. Both tips are also reachable from other branches (Shayfly-patch-1, agent-upgrade/*). A deleted branch can be recreated from the tip SHA above.
+
+"לגבי הגודל המקסימלי אז אני רוצה שתגדיל את מה שצריך. אמרתי לך, מה שחשוב לי זה איכות ומהירות."
+- No cut to the architecture call's 128000-token output cap. Quality and speed are the priority.
+
+"האם כרגע אני כבר יכול לבצע את 10 הבריפים של הבדיקה."
+- Answered: not yet. Production still runs the old stop (1020 s) until #720 and #712 are merged and deployed.
+
+"כרגע 2 נראה לי שזה לא ממש חשוב, אבל תשמור את זה כי אנחנו עדיין בלי לקוחות."
+- Moving NEON_API_KEY and VERCEL_AUTOMATION_BYPASS_SECRET into a GitHub Environment restricted to main is deferred, not dropped. Revisit before the first customer.
+
+"לגבי 6, אם זה לא משהו שהוא חשוב, פשוט תמחוק אותו."
+- The drill alerts (#635, #637) are closed as superseded by #718. The Golden E2E alert (#544) stays: AGENTS.md working rule 4 says a critical path that has not run for 7 days is broken, and the daily check reopens it.
+
+"לא כל כך הבנתי את 7."
+- One build worker is shared by the owner's long builds and customer builds. No change; to be explained again in plain words. Default: leave as is until there are customers.
