@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "98652374d9203512bbda27794163a92df862315d7e0803c5717b7c9ac0b0cac3",
+ "reason": "CSS assignment, page() signature and the style line rewritten to split the library css into base and design layers and take an optional design_css; replacement lines are in the same commit",
+ "pr": "0",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it lets the owner's website crew's page developer write the design layer of the page, with the flag off byte-identical to main (tests/test_site_crew_design.py)."
+}
