@@ -557,8 +557,12 @@ def failure_code(exc: BaseException) -> str:
     if isinstance(exc, ModelGatewayError) and 'all model routes failed' in text:
         # warehouse 70 (bld_* 2026-11-17, gemini-3.8-flash: "model did not return valid JSON"): every model that was
         # tried answered, but none in the required format. That is not "load or quota", and the customer is told so.
-        from .model_gateway import ModelJSONRejected
+        from .model_gateway import ModelJSONRejected, ModelOutputExhausted
         tried = [k for k in getattr(exc, 'route_failures', ()) if k not in ('skipped', 'budget')]
+        # 2026-12-12 (bld_0ba310e2, bld_67fda598): the model spent its whole output allowance before writing any text, also
+        # after the larger retry. That is the size of the request, not "load".
+        if tried and all(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in tried):
+            return 'model_output_exhausted'
         if tried and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in tried):
             return 'model_bad_output'
         return 'model_unavailable'

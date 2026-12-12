@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Callable, Any
 import time
 
-from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
+from .model_gateway import (ModelOutputExhausted, ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
                             ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
@@ -795,6 +795,58 @@ class RoutedModelGateway:
         cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
         return ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option
 
+    # An answer that is empty because it stopped at max_tokens is retried on the same route with the allowance doubled, at
+    # most this many times and never above the model's own maximum. Each retry is its own authorized, recorded attempt:
+    # the build budget, the call limit and the customer's cap apply to it as to any call (no widening for non-owners).
+    EMPTY_AT_LIMIT_RETRIES = 2
+
+    def _model_maximum(self, route: ProviderRoute) -> int:
+        for m in [*self.ranked, *self.stage_models.values()]:
+            if m.endpoint.name == route.endpoint.name:
+                return int(m.max_output_tokens)
+        return 0
+
+    def _retry_with_larger_output(self, route, method, call_kwargs, why, first_exc, *, task, option, rank, candidate_set,
+                                  call_id, validate):
+        """(True, result) when a retry with a larger allowance answered, else (False, the exception that ends the route)."""
+        import logging
+        from .model_policy import ModelPolicyViolation
+        maximum = self._model_maximum(route)
+        cap = int(call_kwargs.get('max_tokens', 0))
+        text = f"{call_kwargs.get('system', '')}{call_kwargs.get('user', '')}"
+        input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(call_kwargs.get('images') or ())
+        last = first_exc
+        for n in range(1, self.EMPTY_AT_LIMIT_RETRIES + 1):
+            bigger = min(maximum, cap * 2)
+            if bigger <= cap:
+                break
+            cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=bigger)
+            logging.getLogger(__name__).warning(
+                'MODEL_EMPTY_AT_MAX_TOKENS %s task=%s cap=%s: retrying with %s (retry %s of %s)',
+                route.endpoint.model, task, cap, bigger, n, self.EMPTY_AT_LIMIT_RETRIES)
+            try:
+                result = self._attempt(ProviderRoute(route.endpoint, cost), method, {**call_kwargs, 'max_tokens': bigger},
+                                       f'{why}; answer empty at max_tokens={cap}, retry {n} with {bigger} tokens',
+                                       task=task, option=option, rank=rank, candidate_set=candidate_set, call_id=call_id)
+                if validate is not None:
+                    validate(result)
+                return True, result
+            except Exception as exc:
+                if exc is self._stop_signal or isinstance(exc, AttemptLedgerUnavailable):
+                    raise
+                if isinstance(exc, ModelPolicyViolation):
+                    if 'budget exceeded' not in str(exc):
+                        raise
+                    # the larger allowance does not fit the budget: the route ends as what it was, output exhausted
+                    last = ModelOutputExhausted(f'{first_exc}; a larger allowance ({bigger} tokens) does not fit the '
+                                                f'remaining budget')
+                    break
+                last = exc
+                if not isinstance(exc, ModelOutputExhausted):
+                    break
+                cap = bigger
+        return False, last
+
     def _model_floor(self, route: ProviderRoute) -> int:
         """The catalog `min_output_tokens` of the model behind this route (0 = none)."""
         for m in (*self.ranked, *getattr(self, 'stage_models', {}).values()):
@@ -1018,6 +1070,18 @@ class RoutedModelGateway:
                             failure_kinds.append('budget')
                             break
                         raise
+                    if isinstance(exc, ModelOutputExhausted):
+                        # Founder builds 2026-12-09: the model spent the whole allowance on reasoning and answered empty.
+                        # The same model again with a larger allowance (bounded), not a verdict of "unavailable".
+                        recovered, again = self._retry_with_larger_output(
+                            route, method, call_kwargs, why, exc, task=task, option=option, rank=rank,
+                            candidate_set=candidate_set, call_id=call_id, validate=validate)
+                        if recovered:
+                            return again
+                        failures.append(f'{route.endpoint.model}: {again}')
+                        failure_kinds.append(type(again))
+                        last_error = again
+                        break
                     if isinstance(exc, ModelHTTPError) and route.endpoint.external:
                         from .intelligence import states as HS
                         hs = self.health.classify(exc) if hasattr(self.health, 'classify') else None

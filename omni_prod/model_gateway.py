@@ -17,6 +17,17 @@ class ModelGatewayError(RuntimeError):
     pass
 
 
+class ModelOutputExhausted(ModelGatewayError):
+    """The model answered with NO visible text because it stopped at the output cap (stop_reason max_tokens / finish_reason
+    length): a thinking model spent the whole allowance before the first character of the answer (founder builds
+    bld_0ba310e2, bld_67fda598, bld_5527e684, 2026-12-09). It is not "load": the router retries the same model with a larger
+    allowance (routed_gateway.EMPTY_AT_LIMIT_RETRIES) and, if that fails too, the customer is told the real cause."""
+
+
+def is_output_cut_reason(reason) -> bool:
+    return reason in ('max_tokens', 'length')
+
+
 class ModelJSONRejected(ModelGatewayError):
     """T3 (founder 2026-10-21): the answer was not exactly one JSON object in a known envelope. The raw answer and the
     diagnosis travel with the error, so nothing the model said is thrown away unexplained."""
@@ -465,7 +476,9 @@ class OpenAICompatibleGateway:
                 raise ModelGatewayError(f"model refused (stop_reason=refusal) after {len(content)} characters; "
                                         "the partial answer is not used")
             if not content.strip():
-                raise ModelGatewayError(f"empty model response (stop_reason={payload.get('stop_reason')})")
+                reason = payload.get('stop_reason')
+                raise (ModelOutputExhausted if is_output_cut_reason(reason) else ModelGatewayError)(
+                    f"empty model response (stop_reason={reason})")
             self.last_finish_reason = payload.get('stop_reason')
             return content
         # bld_78e26994 (2026-10-08): gemini-3.8-flash answered after 71 s with
@@ -480,7 +493,9 @@ class OpenAICompatibleGateway:
             keys = sorted(payload)[:8] if isinstance(payload, dict) else type(payload).__name__
             raise ModelGatewayError(f'invalid model response shape (finish_reason={finish}, keys={keys})') from exc
         if not isinstance(content, str) or not content.strip():
-            raise ModelGatewayError(f"empty model response (finish_reason={choice.get('finish_reason')})")
+            reason = choice.get('finish_reason')
+            raise (ModelOutputExhausted if is_output_cut_reason(reason) else ModelGatewayError)(
+                f"empty model response (finish_reason={reason})")
         self.last_finish_reason = choice.get('finish_reason')
         return content
 
