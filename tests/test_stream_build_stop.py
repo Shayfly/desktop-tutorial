@@ -93,6 +93,13 @@ class Provider:
                 self.end_headers()
                 how = provider.behaviour[body['model']]
                 try:
+                    if how == 'think':        # 15 pings 0.1 s apart (a thinking model), then the answer
+                        self.wfile.write(_start(body['model']))
+                        for _ in range(15):
+                            time.sleep(0.1)
+                            self.wfile.write(_event({'type': 'ping'}))
+                            self.wfile.flush()
+                        how = 'answer'
                     if how == 'answer':
                         text = json.dumps(SPEC if role == 'architect' else
                                           {'files': [{'path': 'app.py', 'content': 'VERSION = 4\n'}]})
@@ -227,6 +234,28 @@ class NoModelIsContactedAfterTheStopTime(unittest.TestCase):
         with self.assertRaises(BuildDeadline):
             gw.complete_json(system='s', user='u', task='codegen')
         self.assertEqual(asked, ['claude-opus-5-5'])
+
+
+class TheOwnersProgressComesThroughTheRealChain(unittest.TestCase):
+    """Review of #720 (reviewer A, S1): the worker's real install, the router with the owner's stage plan, the provider
+    gateway and the stream reader, against a loopback provider that thinks with pings for 1.5 s. The owner's build clock
+    runs 1000 times faster, so 1.5 s are 1500 s of build time, past the 900 s progress window: only the pings that come
+    through the chain (router -> gateway -> reader -> BuildControl.progress) keep the build going."""
+
+    def test_pings_of_a_long_thinking_stream_keep_the_owners_build_going(self):
+        from omni_prod.build_control import install
+        from omni_prod.queueing import OWNER_BUILD_PROGRESS_WINDOW_SECONDS
+        provider = Provider({'claude-opus-5-5': 'think', 'claude-fable-5-2': 'answer'})
+        self.addCleanup(provider.close)
+        t0 = time.monotonic()
+        control = BuildControl.owner_staged(None, 'bld_chain', clock=lambda: (time.monotonic() - t0) * 1000.0)
+        gw = _staged_gateway(provider.url)
+        install(SimpleNamespace(executor=None), gw, control)        # as the worker does
+        gw.complete_json(system=_GENERATOR_SYSTEM, user='u', task='codegen')
+        self.assertEqual(provider.requests, [('claude-opus-5-5', 'generator')])
+        self.assertGreater(control.elapsed(), OWNER_BUILD_PROGRESS_WINDOW_SECONDS)
+        self.assertLess(control.since_progress(), OWNER_BUILD_PROGRESS_WINDOW_SECONDS)
+        control.checkpoint()                                         # the build goes on
 
 
 class InMemoryStore:

@@ -108,6 +108,40 @@
    "expect_failed": [
     "test_the_retry_takes_the_spec_from_the_checkpoint_and_fable_is_not_asked_again"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "the router does not pass the build's progress to the provider gateway (review of #720, A M7): a long thinking stream ends the owner's build",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                gateway.on_stream_progress = self.on_progress\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_pings_of_a_long_thinking_stream_keep_the_owners_build_going"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the provider gateway does not pass its progress hook to the stream reader (review of #720, A M8)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "                            on_progress=self.on_stream_progress)",
+     "new": "                            on_progress=None)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_stream_build_stop.py"
+   ],
+   "expect_failed": [
+    "test_pings_of_a_long_thinking_stream_keep_the_owners_build_going"
+   ]
   }
  ]
 }
