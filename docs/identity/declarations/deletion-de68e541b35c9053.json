@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-12",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the website crew keeps the colours a customer stated by reading the same function the table's page uses, never a second copy of its rules; with the flag off the generated repository is byte-identical to main's except content/site.json binds.renderer (the hash of render.py: f33a65b984acbac6 becomes 6eec80b925bebbac), proved by tests/test_site_crew_route.py against hashes made from main c188539b."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the website crew keeps the colours a customer stated by reading the same function the table's page uses, never a second copy of its rules; with the flag off the generated repository is byte-identical to main's except content/site.json binds.renderer (the hash of render.py: f33a65b984acbac6 becomes 68cd19a613555a9b), proved by tests/test_site_crew_route.py against hashes made from main c188539b."
 }
