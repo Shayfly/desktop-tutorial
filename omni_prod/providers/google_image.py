@@ -37,7 +37,9 @@ def readiness(env):
     model = str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip()
     missing = [name for name in ('GEMINI_API_KEY',) if not str(env.get(name, '')).strip()]
     if not model or missing:
-        return {'status': 'NOT_CONFIGURED', 'reason': 'Direct Google image configuration is incomplete'}
+        names = (['OMNI_GOOGLE_IMAGE_MODEL'] if not model else []) + missing
+        return {'status': 'NOT_CONFIGURED',
+                'reason': 'Direct Google image configuration is incomplete: ' + ', '.join(names) + ' not set'}
     if model not in MODELS:
         return {'status': 'BLOCKED', 'reason': 'Unsupported direct Google image model'}
     if price(env) is None:
@@ -51,6 +53,7 @@ class GoogleImageProvider:
     paid_external = True
     durable_idempotency = True
     durable_result_retrieval = True
+    raster_only = True      # a raster image (PNG/JPEG/WebP), never a vector: a vector fallback cannot be asked of it
 
     def __init__(self, env, *, journal, artifact_store=None, urlopen=None):
         if readiness(env)['status'] != 'PARTIAL':

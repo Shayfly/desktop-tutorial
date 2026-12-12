@@ -1,0 +1,237 @@
+{
+ "pr": "image-provider-google",
+ "sha256": [
+  "tests/test_image_provider_google_only.py",
+  "omni_prod/providers/image_provider.py",
+  "omni_prod/providers/google_image.py",
+  "omni_prod/brand_logo/sketcher.py",
+  "omni_prod/brand_logo/prices.py",
+  "omni_prod/logo_picker.py",
+  "omni_prod/worker_tasks.py",
+  "infra/worker-host/write-env.sh",
+  ".github/workflows/deploy-worker.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Replicate is chosen first: the Google branch of build_image_provider never runs while a Replicate token is present",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL'):\n        # The owner 2026-12-12: Google is the image provider",
+     "new": "    if False and _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL'):\n        # The owner 2026-12-12: Google is the image provider"
+    }
+   ],
+   "expect_failed": [
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[False]",
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[True]",
+    "test_a_builds_image_requests_go_to_google_and_never_to_replicate",
+    "test_game_art_images_come_from_google_when_the_provider_has_its_store",
+    "test_google_named_but_key_missing_is_loud_and_never_falls_back_to_replicate",
+    "test_the_pricing_resolver_does_not_crash_on_a_missing_key",
+    "test_with_a_google_model_named_the_selected_provider_is_google_even_when_a_replicate_token_is_present"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "Google is named but its key is missing: the build falls back to Replicate",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL'):\n        # The owner 2026-12-12: Google is the image provider",
+     "new": "    if _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL') and _clean(env, 'GEMINI_API_KEY'):\n        # The owner 2026-12-12: Google is the image provider"
+    }
+   ],
+   "expect_failed": [
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[False]",
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[True]",
+    "test_google_named_but_key_missing_is_loud_and_never_falls_back_to_replicate",
+    "test_the_pricing_resolver_does_not_crash_on_a_missing_key"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "Google is named but its key is missing: no provider and no word (None), so a build goes on without images",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "            raise ImageProviderNotConfigured('Google image provider ' + state['status'] + ': ' + state['reason']\n                                             + ' (OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')\n",
+     "new": "            return None\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[False]",
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[True]",
+    "test_google_named_but_key_missing_is_loud_and_never_falls_back_to_replicate"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a build that asks for an image with the Google key missing is not blocked: the resolver answers nothing instead of the reason",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        if wanted:\n            raise CapabilityStageBlocked(",
+     "new": "        if False:\n            raise CapabilityStageBlocked("
+    }
+   ],
+   "expect_failed": [
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[False]",
+    "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[True]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the logo sketches ignore OMNI_GOOGLE_IMAGE_MODEL and are made on Replicate",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    if str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip():\n        return _build_google_provider",
+     "new": "    if False:\n        return _build_google_provider"
+    }
+   ],
+   "expect_failed": [
+    "test_logo_sketches_go_to_google_and_never_to_replicate",
+    "test_logo_provider_with_the_key_missing_is_a_named_config_error_not_replicate",
+    "test_logo_provider_without_durable_storage_is_refused_not_silently_built",
+    "test_there_is_no_google_vector_model_so_the_vector_fallback_refuses_instead_of_asking_replicate",
+    "test_choose_wires_no_vector_fallback_for_a_raster_provider"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the logo's Google key is missing and the logo goes on silently (readiness not checked)",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    if state['status'] != 'PARTIAL':\n        raise LogoConfigError(f\"the image provider for logo sketches is Google",
+     "new": "    if False:\n        raise LogoConfigError(f\"the image provider for logo sketches is Google"
+    }
+   ],
+   "expect_failed": [
+    "test_logo_provider_with_the_key_missing_is_a_named_config_error_not_replicate"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the Replicate vector model is asked for the logo fallback although Google is the provider",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    if model == prices.VECTOR_FALLBACK_MODEL:\n        raise LogoConfigError('Google makes",
+     "new": "    if False:\n        raise LogoConfigError('Google makes"
+    }
+   ],
+   "expect_failed": [
+    "test_there_is_no_google_vector_model_so_the_vector_fallback_refuses_instead_of_asking_replicate"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "choose wires the paid vector fallback onto a raster provider",
+   "mutations": [
+    {
+     "file": "omni_prod/logo_picker.py",
+     "old": "if provider is not None and not getattr(provider, 'raster_only', False) else None)",
+     "new": "if provider is not None else None)"
+    }
+   ],
+   "expect_failed": [
+    "test_choose_wires_no_vector_fallback_for_a_raster_provider"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the game-art provider is built without the artifact store: every Google image is refused and the game plays procedurally",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "journal=PostgresSubmissionJournal(_v28_pool),\n                                        artifact_store=getattr(_v28.engine.workspace, 'storage', None))",
+     "new": "journal=PostgresSubmissionJournal(_v28_pool))"
+    }
+   ],
+   "expect_failed": [
+    "test_the_worker_hands_the_game_art_provider_its_artifact_store"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the worker host no longer selects Nano Banana by default",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env || echo \"OMNI_GOOGLE_IMAGE_MODEL=gemini-nano-banana-2.1\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_write_env_is_loud_when_the_key_is_missing",
+    "test_write_env_selects_nano_banana_and_declares_no_price"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the worker host stays silent when the Google image model is set and the key is not",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "  echo \"::warning title=image-provider::",
+     "new": "  echo \"title=image-provider::"
+    }
+   ],
+   "expect_failed": [
+    "test_write_env_is_loud_when_the_key_is_missing"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the deploy no longer passes the GEMINI_API_KEY secret to write-env.sh",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_the_deploy_passes_the_gemini_secret_and_the_worker_container_reads_the_env_file"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  }
+ ]
+}

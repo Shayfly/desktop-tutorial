@@ -2451,7 +2451,12 @@ def _logo_ledger():
 
 
 def _logo_ready() -> bool:
-    return _logo_ledger() is not None and bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
+    if _logo_ledger() is None:
+        return False
+    if os.getenv('OMNI_GOOGLE_IMAGE_MODEL', '').strip():       # the owner 2026-12-12: Google, never Replicate, once it is named
+        from .providers.google_image import readiness as google_readiness
+        return google_readiness(os.environ)['status'] == 'PARTIAL'
+    return bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
 
 
 def _logo_view(brief, lang: str):
@@ -2495,7 +2500,7 @@ def _logo_parts(project_id: str, account, *, paid: bool):
     from .providers.image_provider import PostgresSubmissionJournal
     if _v28_pool is None:
         raise HTTPException(503, detail={'error': 'durable_backend_required'})
-    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool)), ledger
+    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=storage), ledger
 
 
 def _logo_translate():

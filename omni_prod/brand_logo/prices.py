@@ -42,14 +42,35 @@ ROWS: dict[str, dict] = {
                           'Recraft-v3 models, then you can use the images commercially."',
         'role': 'paid vector fallback after a failed local trace'},
 }
+# Google (Nano Banana), the provider since the owner's decision of 2026-12-12. The figure is the one omni_prod/intelligence/prices.py
+# records from Google's pricing page (per 1K image); its VERIFIED date is 2026-10-11 and this change did not re-read the page, so `verified` is False. The images are
+# RASTER (PNG), as the flux sketches were; there is no Google vector model, so a trace that misses its criterion is refused
+# loudly (kit.VectorFallbackRefused) instead of asking a vector model. recraft-v3-svg (Replicate) made vector sketches and is no
+# longer asked.
+_GOOGLE_ROW = {
+    'unit_usd': Decimal('0.0336'), 'unit': 'output image (1K, raster)', 'verified': False, 'read_on': '2026-10-11',
+    'source': 'https://ai.google.dev/gemini-api/docs/pricing -- per 1K image, as recorded in omni_prod/intelligence/prices.py',
+    'licence': 'operator-declared (OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true); the Gemini API terms were not re-read by this change',
+    'commercial_use': True,
+    'licence_source': 'https://ai.google.dev/gemini-api/terms',
+    'role': 'symbol sketches (Google, raster)'}
+GOOGLE_ROWS: dict[str, dict] = {m: dict(_GOOGLE_ROW) for m in ('gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image')}
+
 TRACER = {'name': 'vtracer', 'version': '1.0.0', 'licence': 'MIT OR Apache-2.0 (PyPI metadata of vtracer 1.0.0)',
           'source': 'https://pypi.org/project/vtracer/ ; https://github.com/visioncortex/vtracer', 'read_on': '2026-11-30',
           'rejected': 'potrace: GPL-2.0-or-later. Calling its binary from the worker is a separate process, but linking '
                       'it or shipping its code would make the product subject to the GPL; vtracer has no such term.'}
 
 
+def row(model: str) -> dict:
+    found = ROWS.get(model) or GOOGLE_ROWS.get(model)
+    if found is None:
+        raise KeyError(f'no price row for {model!r}: a model without a sourced price does not run in the logo flow')
+    return found
+
+
 def unit_usd(model: str) -> Decimal:
-    row = ROWS.get(model)
+    row = ROWS.get(model) or GOOGLE_ROWS.get(model)
     if row is None:
         raise KeyError(f'no price row for {model!r}: a model without a sourced price does not run in the logo flow')
     return row['unit_usd']
@@ -58,3 +79,4 @@ def unit_usd(model: str) -> Decimal:
 def logo_cost_usd(*, sketches: int, revisions: int = 0, model: str = SKETCH_MODEL, vector_fallback: bool = False) -> Decimal:
     total = unit_usd(model) * (sketches + revisions)
     return total + (unit_usd(VECTOR_FALLBACK_MODEL) if vector_fallback else Decimal('0'))
+

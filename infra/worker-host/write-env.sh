@@ -121,6 +121,23 @@ grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> 
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART is deliberately
 # not written: unset = deterministic art, no model, no spend (provider art is a separate decision).
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
+# The owner 2026-12-12 ("תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה"): Google (Nano Banana) is the image
+# provider of the worker. The model is gemini-nano-banana-2.1 (first of DIRECT_IMAGE_MODELS in omni_prod/model_discovery.py and the
+# successor named for imagen-4.0 in omni_prod/intelligence/lifecycle.py). With OMNI_GOOGLE_IMAGE_MODEL set the code never calls
+# Replicate (build_image_provider selects Google first and refuses loudly when the key is missing; nothing falls back). A value
+# from WORKER_ENV or a secret wins. The per-image price stays unknown on purpose (no OMNI_GOOGLE_IMAGE_MAXIMUM_USD): its cost is
+# recorded as unknown, not zero. OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is the operator's declaration that the output may be sold.
+grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_MODEL=gemini-nano-banana-2.1" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=.' .env || echo "OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true" >> .env
+# GEMINI_API_KEY may also be its own GitHub secret; when set it replaces the WORKER_ENV value, when empty the WORKER_ENV value stays.
+if [ -n "${GEMINI_API_KEY:-}" ]; then
+  sed -i '/^GEMINI_API_KEY=/d' .env
+  printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" >> .env
+  echo "::notice title=dedicated secrets::GEMINI_API_KEY from its GitHub secret"
+fi
+if grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env && ! grep -q '^GEMINI_API_KEY=.' .env; then
+  echo "::warning title=image-provider::OMNI_GOOGLE_IMAGE_MODEL is set but GEMINI_API_KEY is not: a build that needs an image FAILS with NOT_CONFIGURED (no image is made and Replicate is not used). Add the GitHub secret GEMINI_API_KEY (or GEMINI_API_KEY in WORKER_ENV) and redeploy."
+fi
 # The owner 2026-12-01 turned the upgrades on. A value from WORKER_ENV or a secret wins, and any of them goes back to its old
 # behaviour with `off` in WORKER_ENV_OVERRIDES and a redeploy; the code default of each is off (an unknown value raises).
 #   OMNI_SITE_PAGES        a site of pages, but only for a request that asks for a catalogue or several pages (site_plans.json)
