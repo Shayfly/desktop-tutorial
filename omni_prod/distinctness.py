@@ -5,8 +5,8 @@ composes every page from the same fixed parts, so two different businesses can c
 almost the same stylesheet. This module measures that, so a later change (the art director, the crew) is judged by a
 number and not by a feeling.
 
-    signature(html) -> dict        skeleton, classes, css_rules, colours, fonts, words      (one page)
-    compare(a, b)   -> dict        skeleton, css, palette_delta_e, copy, fonts              (two signatures)
+    signature(html) -> dict        skeleton, tags, classes, css_rules, css_blocks, colours, fonts, words   (one page)
+    compare(a, b)   -> dict        skeleton, tags, css, css_blocks, palette_delta_e, copy, fonts           (two signatures)
     score(pages)    -> dict        passed, pairs, failed, unparseable, reasons              (a set of pages)
 
 Fail closed (CLAUDE.md section 3): a page that cannot be measured -- not a string, empty, no <body>, no element, no
@@ -16,7 +16,13 @@ unknown, missing or not a number raises; nothing is defaulted silently.
 
 What it does not see: an external stylesheet or image (only the page's own <style> blocks and text are read; a page
 with no rule of its own is refused, not scored as different), the rendered layout (that needs a browser; the plan
-measures it in a later PR), and facts versus platform sentences. The dominant colours are counted by how often the
+measures it in a later PR), and facts versus platform sentences. A page that links a stylesheet other than Google Fonts
+and the platform's own phone-menu sheet (PLATFORM_STYLESHEETS), or @imports one, is refused: its design code cannot be
+read, and a page does not become different by hiding its CSS in a file. Only Hebrew and ASCII letters are words: a page
+in Arabic, Russian or another script is refused for having too few words, loudly (the library writes Hebrew only).
+Colours are read as hex and rgb()/rgba(); hsl(), oklch() and named colours are not read, so such a page has fewer
+dominant colours and counts as close in palette (fail closed). A page of more than MAX_ELEMENTS elements is refused (the
+sequence comparison is worse than quadratic: 8000 elements took 48 s). The dominant colours are counted by how often the
 stylesheet uses them, not by the area they cover in a screenshot (plan 5.2 measures area, a later PR). Copy and fonts are
 REPORTED but not part of the verdict: copy because a shared platform sentence (a footer, a label) cannot be told from a
 shared template until facts and platform sentences are stripped (plan 5.2); fonts because PR 1 has no font row.
@@ -38,19 +44,25 @@ class DistinctnessError(ValueError):
 
 
 # The thresholds are CALIBRATED, not guessed (plan section 5.2 calls the plan's numbers opening hypotheses, to be fixed in
-# PR 1 against two anchors). Anchor 1 (must fail): the section library's own pages for the ten fixed briefs
+# PR 1 against anchors). Anchor 1 (must fail): the section library's own pages for the ten fixed briefs
 # (tests/fixtures/distinctness/briefs_he.json, 45 pairs). Anchor 2 (must pass): three pages written by hand, each from
-# scratch for a different business (tests/fixtures/distinctness/good/, 3 pairs). Measured on main c188539b:
+# scratch (tests/fixtures/distinctness/good/, 3 pairs). Anchor 3 (must fail): anchor 1 disguised four ways that change no
+# design: every class renamed per page, declarations reordered, one recolour per page, an empty span before each heading
+# (tests/test_distinctness.py builds it). Measured on main c188539b:
 #
-#   dimension          hand-written (3 pairs)   section library (45 pairs)        threshold
-#   skeleton ratio     0.045 .. 0.063           0.798 .. 0.977 (median 0.900)     <= 0.55
-#   css rule jaccard   0.000 .. 0.000           0.518 .. 0.847 (median 0.700)     <= 0.35
-#   palette delta E    24.4 .. 42.2             0.0 .. 30.3 (median 16.9)         close below 20
-#   copy trigram jac.  0.000 .. 0.000           0.013 .. 0.043 (median 0.025)     reported, no threshold
+#   dimension              hand-written (3)   section library (45)            disguised library (45)   threshold
+#   skeleton (tag.class)   0.084 .. 0.213     0.798 .. 0.977 (median 0.900)   0.501 .. 0.587           <= 0.55
+#   tags (tag only)        0.116 .. 0.252     0.817 .. 0.997 (median 0.920)   0.817 .. 0.997           <= 0.55
+#   css (rules)            0.000 .. 0.000     0.518 .. 0.847 (median 0.700)   0.038 .. 0.050           <= 0.35
+#   css_blocks (no sel.)   0.000 .. 0.000     0.614 .. 0.861 (median 0.744)   0.614 .. 0.861           <= 0.35
+#   palette delta E        24.4 .. 42.2       0.0 .. 30.3 (median 16.9)       recoloured: all apart    close below 20
+#   copy (trigrams)        0.000 .. 0.000     0.013 .. 0.043 (median 0.025)   -                        reported, no threshold
 #
-# Skeleton and css carry the verdict: each threshold sits between the worst hand-written pair and the best library pair
-# (the plan's opening numbers, inside a wide gap), and tests/test_distinctness.py re-derives that on every run; an anchor
-# that moves (the library changes, a hand-written page is edited) fails there and the calibration is redone on purpose.
+# Skeleton, tags, css and css_blocks carry the verdict, so a page that only renames its classes, reorders its
+# declarations or pads its markup is still the same page: the disguise lowers the dimensions that read names and order
+# and leaves the ones that do not. Each threshold sits between the worst hand-written pair and the best library pair (the
+# plan's opening numbers, inside a wide gap), and tests/test_distinctness.py re-derives that on every run; an anchor that
+# moves (the library changes, a hand-written page is edited) fails there and the calibration is redone on purpose.
 # Copy is NOT in the verdict: the separation above comes from how the pass anchor was built (pages sharing no sentence),
 # and one shared 8-word platform footer puts honest pages at 0.029-0.038, inside the library's own range; it is judged
 # when facts and platform sentences are stripped first (plan 5.2). `python scripts/distinctness_report.py --library`
@@ -60,8 +72,8 @@ class DistinctnessError(ValueError):
 # imports this module in PR 1, so that is acceptable here; the PR that first applies the verdict to crew output moves the
 # thresholds to main (a file on main, read by the test) and names itself in its description.
 THRESHOLDS = {
-    'skeleton_max': 0.55,            # tag.class sequence ratio (difflib); a pair above this has one skeleton
-    'css_max': 0.35,                 # Jaccard of the normalised CSS rules; a pair above this has one design code
+    'skeleton_max': 0.55,            # tag.class and tag-only sequence ratio (difflib, larger direction); above this: one skeleton
+    'css_max': 0.35,                 # Jaccard of the normalised CSS rules, and of their selector-free blocks; above this: one design code
     'palette_close_delta_e': 20.0,   # CIE76 distance between the dominant colours of two pages; below it the palettes are one
     'palette_close_share': 2 / 45,   # share of the pairs that may have close palettes (the plan: at most 2 of 45)
 }
@@ -80,21 +92,44 @@ _MIN_WORDS = 3
 
 
 # ---- one page ---------------------------------------------------------------------------------------------------
+_KEEP_VOID = frozenset({'img', 'input'})       # a void element that is content by itself; br, hr and the rest are decoration
+_FONT_LINK = re.compile(r'^(https?:)?//fonts\.googleapis\.com/', re.I)
+PLATFORM_STYLESHEETS = frozenset({'assets/menu.css'})   # the library's own phone-menu sheet: the same few rules on every page, no design
+MAX_ELEMENTS = 2000                           # the skeleton comparison costs more than the square of this; a bigger page is refused
+
+
 class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.body_seen = False
         self.in_body = 0
-        self.skeleton: list[str] = []
+        self.items: list[dict] = []          # one per body element: token, tag, parent, own content, in document order
         self.classes: set[str] = set()
         self.styles: list[str] = []
         self.text: list[str] = []
+        self.external: list[str] = []        # stylesheets the page links and this module cannot read
         self._skip = 0          # inside <script>, <style>, <svg>, <noscript>
         self._svg = 0
         self._in_style = False
-        self._stack: list[str] = []
+        self._stack: list[tuple[str, int | None]] = []     # (tag, index of its item, or None)
+
+    def _parent(self) -> int | None:
+        for _, idx in reversed(self._stack):
+            if idx is not None:
+                return idx
+        return None
+
+    def _add(self, token: str, tag: str, content: bool) -> int:
+        self.items.append({'token': token, 'tag': tag, 'parent': self._parent(), 'content': content})
+        if len(self.items) > MAX_ELEMENTS:
+            raise DistinctnessError(f'the page has more than {MAX_ELEMENTS} elements: refused, not sampled')
+        return len(self.items) - 1
 
     def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'link' and 'stylesheet' in (a.get('rel') or '').lower().split() and not _FONT_LINK.match(a.get('href') or '') \
+                and (a.get('href') or '') not in PLATFORM_STYLESHEETS:
+            self.external.append(a.get('href') or '')
         if tag == 'body':
             self.body_seen = True
             self.in_body += 1
@@ -105,20 +140,20 @@ class _Page(HTMLParser):
             if tag == 'svg' and self.in_body:
                 self._svg += 1
             if tag not in _VOID:
-                self._stack.append(tag)
+                self._stack.append((tag, None))
             return
-        cls = dict(attrs).get('class') or ''
-        names = sorted(set(cls.split()))
+        names = sorted(set((a.get('class') or '').split()))
+        idx = None
         if tag == 'svg':
-            self.skeleton.append('svg')
+            idx = self._add('svg', 'svg', True)
             self._svg += 1
         elif tag not in ('script', 'style', 'noscript') and tag != 'body':
-            self.skeleton.append(tag + ('.' + '.'.join(names) if names else ''))
+            idx = self._add(tag + ('.' + '.'.join(names) if names else ''), tag, tag in _KEEP_VOID)
             self.classes.update(names)
         if tag in ('script', 'style', 'noscript'):
             self._skip += 1
         if tag not in _VOID:
-            self._stack.append(tag)
+            self._stack.append((tag, idx))
 
     def handle_endtag(self, tag):
         if tag == 'style':
@@ -129,8 +164,8 @@ class _Page(HTMLParser):
             self._svg -= 1
         if tag == 'body' and self.in_body:
             self.in_body -= 1
-        if tag in self._stack:
-            while self._stack and self._stack.pop() != tag:
+        if any(t == tag for t, _ in self._stack):
+            while self._stack and self._stack.pop()[0] != tag:
                 pass
 
     def handle_data(self, data):
@@ -138,6 +173,20 @@ class _Page(HTMLParser):
             self.styles[-1] += data
         elif self.in_body and not self._skip and not self._svg:
             self.text.append(data)
+            if data.strip():
+                idx = self._parent()
+                if idx is not None:
+                    self.items[idx]['content'] = True
+
+    def tags(self) -> list[str]:
+        """The tags of the elements that carry something: text, an image, an input, an svg, or an element that does.
+        An empty span, or a div around nothing, is decoration and is not in the sequence."""
+        live = [it['content'] for it in self.items]
+        for i in range(len(self.items) - 1, -1, -1):
+            parent = self.items[i]['parent']
+            if live[i] and parent is not None:
+                live[parent] = True
+        return [it['tag'] for it, ok in zip(self.items, live) if ok]
 
 
 def _strip_comments(css: str) -> str:
@@ -151,11 +200,14 @@ def _normalise(css: str) -> str:
     return css.replace(';}', '}').strip()
 
 
-def _rules(css: str) -> set[str]:
-    """The normalised CSS rules of a stylesheet. A rule inside an at-rule (@media ...) is kept with its prelude, so
-    the same rule at two breakpoints is two rules; @font-face and @keyframes are one rule each."""
+def _rules(css: str) -> tuple[set[str], set[str]]:
+    """(rules, blocks) of a stylesheet. A rule is its selector list (sorted) and its declarations (sorted, lower case):
+    the order in which a stylesheet is written changes nothing. A block is the declarations alone, without the selector:
+    a page that renames every class keeps its blocks. A rule inside an at-rule (`@media` ...) is kept with its prelude,
+    so the same rule at two breakpoints is two rules; `@font-face` and `@keyframes` are one rule each."""
     css = _normalise(css)
-    out: set[str] = set()
+    rules: set[str] = set()
+    blocks: set[str] = set()
 
     def walk(text: str, prefix: str) -> None:
         i, n = 0, len(text)
@@ -171,11 +223,15 @@ def _rules(css: str) -> set[str]:
             if prelude.startswith('@') and '{' in body and not prelude.startswith(('@font-face', '@keyframes')):
                 walk(body, prefix + prelude + '|')
             elif prelude:
-                out.add(prefix + prelude + '{' + body + '}')
+                decls = ';'.join(sorted(d.strip() for d in body.lower().split(';') if d.strip()))
+                selector = prelude if prelude.startswith('@') else ','.join(sorted(prelude.split(',')))
+                rules.add(prefix + selector + '{' + decls + '}')
+                if decls:
+                    blocks.add(prefix + '{' + decls + '}')
             i = k
 
     walk(css, '')
-    return out
+    return rules, blocks
 
 
 def _hex6(h: str) -> str | None:
@@ -204,7 +260,8 @@ def _resolve(value: str, props: dict[str, str], depth: int = 0) -> str:
     """A CSS value with each var(--x) replaced by the custom property's value (bounded depth; unknown: empty)."""
     if depth > 5 or 'var(' not in value:
         return value
-    return re.sub(r'var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)', lambda m: _resolve(props.get(m.group(1), ''), props, depth + 1), value)
+    out = re.sub(r'var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)', lambda m: _resolve(props.get(m.group(1), ''), props, depth + 1), value)
+    return out[:2000]                      # a custom property that names itself many times does not grow without bound
 
 
 def _paper(h: str) -> bool:
@@ -245,7 +302,9 @@ def _fonts(css: str, props: dict[str, str]) -> set[str]:
 
 def signature(html: str) -> dict:
     """The measurable parts of one page: skeleton (the tag.class sequence of the body, scripts removed, each svg one
-    token), classes, css_rules (normalised, at-rules kept with their prelude), colours (the three dominant colours, paper
+    token), tags (the same sequence by tag alone, decorative empty elements left out: a page that renames every class or
+    adds empty wrappers keeps it), classes, css_rules (selector and sorted declarations; at-rules kept with their
+    prelude), css_blocks (the declarations alone, without selectors), colours (the three dominant colours, paper
     left out, most used first), fonts (first named family of each font stack), words (visible words, in order).
     A page that cannot be measured raises DistinctnessError."""
     if not isinstance(html, str) or not html.strip():
@@ -254,23 +313,31 @@ def signature(html: str) -> dict:
     try:
         parser.feed(html)
         parser.close()
+    except DistinctnessError:
+        raise
     except Exception as exc:                     # html.parser rarely raises; any failure is an unmeasurable page
         raise DistinctnessError(f'the page cannot be parsed: {exc}') from exc
     if not parser.body_seen:
         raise DistinctnessError('the page has no <body>')
-    if not parser.skeleton:
+    if not parser.items:
         raise DistinctnessError('the page has no element in its <body>')
+    if parser.external:
+        raise DistinctnessError(f'the page links a stylesheet this module cannot read ({parser.external[0][:60]}): '
+                                'its design code cannot be measured, and absence is not difference')
     words = _WORD.findall(' '.join(parser.text))
     if len(words) < _MIN_WORDS:
         raise DistinctnessError(f'the page shows {len(words)} words: nothing to compare')
     css = '\n'.join(parser.styles)
-    rules = _rules(css)
+    if '@import' in css.lower():
+        raise DistinctnessError('the stylesheet imports another one this module cannot read')
+    rules, blocks = _rules(css)
     if not rules:
         raise DistinctnessError('the page has no CSS rule of its own (an external stylesheet is not read): '
                                 'its design code cannot be measured, and absence is not difference')
     props = _custom_props(css)
-    return {'skeleton': parser.skeleton, 'classes': sorted(parser.classes), 'css_rules': sorted(rules),
-            'colours': _dominant(css, props), 'fonts': sorted(_fonts(css, props)), 'words': words}
+    return {'skeleton': [it['token'] for it in parser.items], 'tags': parser.tags(), 'classes': sorted(parser.classes),
+            'css_rules': sorted(rules), 'css_blocks': sorted(blocks), 'colours': _dominant(css, props),
+            'fonts': sorted(_fonts(css, props)), 'words': words}
 
 
 # ---- two pages ---------------------------------------------------------------------------------------------------
@@ -313,15 +380,25 @@ def _trigrams(words: list[str]) -> set[tuple[str, str, str]]:
     return {tuple(words[i:i + 3]) for i in range(len(words) - 2)}      # _WORD matches letters only: no number is a word
 
 
+def _sequence(x: list, y: list) -> float:
+    """Sequence similarity, the larger of both directions: difflib's ratio depends on which side is first, and a
+    verdict must not depend on the order of two page names."""
+    return max(difflib.SequenceMatcher(None, x, y, autojunk=False).ratio(),
+               difflib.SequenceMatcher(None, y, x, autojunk=False).ratio())
+
+
 def compare(a: dict, b: dict) -> dict:
-    """{skeleton, css, fonts, palette_delta_e, copy} of two signatures: the first three and `copy` are similarities
-    (0 different, 1 identical); palette_delta_e is a distance (0 the same colours, larger more different)."""
+    """{skeleton, tags, css, css_blocks, fonts, palette_delta_e, copy} of two signatures. All are similarities
+    (0 different, 1 identical) except palette_delta_e, a distance (0 the same colours, larger more different). Symmetric:
+    compare(a, b) == compare(b, a). skeleton is the tag.class sequence, tags the tag sequence without decoration,
+    css the sorted-declaration rules, css_blocks the declaration blocks without their selectors."""
     for sig in (a, b):
-        missing = {'skeleton', 'css_rules', 'colours', 'fonts', 'words'} - set(sig if isinstance(sig, dict) else ())
+        missing = {'skeleton', 'tags', 'css_rules', 'css_blocks', 'colours', 'fonts', 'words'} - set(sig if isinstance(sig, dict) else ())
         if missing:
             raise DistinctnessError(f'not a signature: missing {sorted(missing)}')
-    skeleton = difflib.SequenceMatcher(None, a['skeleton'], b['skeleton'], autojunk=False).ratio()
-    return {'skeleton': round(skeleton, 4), 'css': round(_jaccard(a['css_rules'], b['css_rules']), 4),
+    return {'skeleton': round(_sequence(a['skeleton'], b['skeleton']), 4), 'tags': round(_sequence(a['tags'], b['tags']), 4),
+            'css': round(_jaccard(a['css_rules'], b['css_rules']), 4),
+            'css_blocks': round(_jaccard(a['css_blocks'], b['css_blocks']), 4),
             'fonts': round(_jaccard(a['fonts'], b['fonts']), 4),
             'palette_delta_e': round(_palette_distance(a['colours'], b['colours']), 2),
             'copy': round(_jaccard(_trigrams(a['words']), _trigrams(b['words'])), 4)}
@@ -363,7 +440,8 @@ def score(pages: dict, thresholds: dict | None = None) -> dict:
     for i, x in enumerate(names):
         for y in names[i + 1:]:
             m = compare(sigs[x], sigs[y])
-            bad = [k for k, over in (('skeleton', m['skeleton'] > t['skeleton_max']), ('css', m['css'] > t['css_max'])) if over]
+            bad = [k for k, over in (('skeleton', m['skeleton'] > t['skeleton_max']), ('tags', m['tags'] > t['skeleton_max']),
+                                     ('css', m['css'] > t['css_max']), ('css_blocks', m['css_blocks'] > t['css_max'])) if over]
             pairs.append({'a': x, 'b': y, **m, 'close_palette': m['palette_delta_e'] < t['palette_close_delta_e'],
                           'failed': bad})
     close = sum(p['close_palette'] for p in pairs)

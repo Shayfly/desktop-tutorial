@@ -30,10 +30,12 @@
    ],
    "expect_failed": [
     "test_a_pair_that_differs_only_in_colour_fails_on_the_palette_alone",
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
     "test_each_threshold_sits_in_the_gap_between_the_two_anchors",
     "test_it_prints_one_table_and_the_exit_code_is_the_verdict",
     "test_the_library_set_fails",
-    "test_the_same_page_twice_is_the_same_page"
+    "test_the_same_page_twice_is_the_same_page",
+    "test_the_third_anchor_the_library_disguised_four_ways_still_fails"
    ]
   },
   {
@@ -51,6 +53,7 @@
    ],
    "expect_failed": [
     "test_compare_reads_the_css_not_only_the_markup",
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
     "test_each_threshold_sits_in_the_gap_between_the_two_anchors",
     "test_the_library_set_fails",
     "test_the_same_page_twice_is_the_same_page"
@@ -138,6 +141,7 @@
     "tests/test_distinctness.py"
    ],
    "expect_failed": [
+    "test_a_page_of_one_or_two_words_is_refused_and_three_are_enough",
     "test_a_page_that_cannot_be_read_is_an_error",
     "test_an_unreadable_page_in_a_set_fails_the_set_and_is_named"
    ]
@@ -200,8 +204,8 @@
    "mutations": [
     {
      "file": "omni_prod/distinctness.py",
-     "old": "('css', m['css'] > t['css_max'])) if over]",
-     "new": "('css', m['css'] > t['css_max']), ('copy', m['copy'] > 0.01)) if over]"
+     "old": "('css_blocks', m['css_blocks'] > t['css_max'])) if over]",
+     "new": "('css_blocks', m['css_blocks'] > t['css_max']), ('copy', m['copy'] > 0.01)) if over]"
     }
    ],
    "targets": [
@@ -217,14 +221,15 @@
    "mutations": [
     {
      "file": "omni_prod/distinctness.py",
-     "old": "('css', m['css'] > t['css_max'])) if over]",
-     "new": "('css', False)) if over]"
+     "old": "('css', m['css'] > t['css_max']),",
+     "new": "('css', False),"
     }
    ],
    "targets": [
     "tests/test_distinctness.py"
    ],
    "expect_failed": [
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
     "test_the_library_set_fails"
    ]
   },
@@ -242,6 +247,7 @@
     "tests/test_distinctness.py"
    ],
    "expect_failed": [
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
     "test_the_library_set_fails"
    ]
   },
@@ -293,7 +299,8 @@
     "tests/test_distinctness.py"
    ],
    "expect_failed": [
-    "test_paper_is_not_a_dominant_colour"
+    "test_paper_is_not_a_dominant_colour",
+    "test_the_third_anchor_the_library_disguised_four_ways_still_fails"
    ]
   },
   {
@@ -311,6 +318,255 @@
    ],
    "expect_failed": [
     "test_page_names_must_be_strings"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "declarations are compared in the order written: reordering them hides a copied stylesheet",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "decls = ';'.join(sorted(d.strip() for d in body.lower().split(';') if d.strip()))",
+     "new": "decls = ';'.join(d.strip() for d in body.lower().split(';') if d.strip())"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_declaration_order_and_selector_order_change_nothing",
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the selector-free declaration blocks are not judged: renaming every class hides the design code",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "('css_blocks', m['css_blocks'] > t['css_max'])",
+     "new": "('css_blocks', False)"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
+    "test_the_library_set_fails"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the tag-only skeleton is not judged: renaming classes and padding markup hides the structure",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "('tags', m['tags'] > t['skeleton_max'])",
+     "new": "('tags', False)"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
+    "test_the_library_set_fails"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the sequence similarity depends on which page is named first",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    return max(difflib.SequenceMatcher(None, x, y, autojunk=False).ratio(),\n               difflib.SequenceMatcher(None, y, x, autojunk=False).ratio())",
+     "new": "    return difflib.SequenceMatcher(None, x, y, autojunk=False).ratio()"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_the_order_of_two_pages_never_changes_a_verdict"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a page that links an external stylesheet is measured as if it had no design (a pass by absence)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if parser.external:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_whose_design_is_in_a_file_this_module_cannot_read_is_refused"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a page of any number of elements is measured (a cost the metric cannot bear)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "        if len(self.items) > MAX_ELEMENTS:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_with_too_many_elements_is_refused_not_sampled"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "empty decorative elements count as structure in the tag sequence",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "        live = [it['content'] for it in self.items]",
+     "new": "        live = [True for it in self.items]"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_wrapper_is_decoration_and_text_is_not"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "selector lists are compared in the order written",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "','.join(sorted(prelude.split(',')))",
+     "new": "prelude"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_declaration_order_and_selector_order_change_nothing"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a page of one or two words is measured",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "_MIN_WORDS = 3",
+     "new": "_MIN_WORDS = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_of_one_or_two_words_is_refused_and_three_are_enough",
+    "test_a_page_that_cannot_be_read_is_an_error",
+    "test_an_unreadable_page_in_a_set_fails_the_set_and_is_named"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "comments in a stylesheet count as design",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    return re.sub(r'/\\*.*?\\*/', '', css, flags=re.S)",
+     "new": "    return css"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_comments_and_selector_spacing_are_not_design"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "rgb() colours are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    found += ['#%02x%02x%02x' % tuple(min(255, int(x)) for x in m.groups()) for m in _RGB.finditer(value)]",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_rgb_colours_are_read"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "text inside noscript counts as page copy",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "        if tag in ('script', 'style', 'noscript'):\n            self._skip += 1",
+     "new": "        if tag in ('script', 'style'):\n            self._skip += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_noscript_is_not_page_copy"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a platform asset of any name is trusted (a renamed menu sheet hides the design)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "and (a.get('href') or '') not in PLATFORM_STYLESHEETS:",
+     "new": "and True:"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_whose_design_is_in_a_file_this_module_cannot_read_is_refused",
+    "test_each_cosmetic_change_alone_is_still_seen_by_the_dimension_made_for_it",
+    "test_each_threshold_sits_in_the_gap_between_the_two_anchors",
+    "test_it_prints_one_table_and_the_exit_code_is_the_verdict",
+    "test_the_library_set_fails",
+    "test_the_order_of_two_pages_never_changes_a_verdict",
+    "test_the_third_anchor_the_library_disguised_four_ways_still_fails"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "an @import in a stylesheet is read as nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if '@import' in css.lower():",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_whose_design_is_in_a_file_this_module_cannot_read_is_refused"
    ]
   }
  ]

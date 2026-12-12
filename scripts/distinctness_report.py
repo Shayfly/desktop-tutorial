@@ -40,19 +40,23 @@ def library() -> dict:
     return D.library_pages(briefs)
 
 
+COLUMNS = (('skeleton', 'skeleton', 9, '.3f'), ('tags', 'tags', 7, '.3f'), ('css', 'css', 7, '.3f'), ('css_blocks', 'blocks', 8, '.3f'),
+           ('copy', 'copy*', 7, '.3f'), ('fonts', 'font*', 7, '.2f'), ('palette_delta_e', 'colour dE', 10, '.1f'))
+
+
 def table(result: dict) -> str:
-    rows = [f"{'page a':<20}{'page b':<20}{'skeleton':>9}{'css':>7}{'copy*':>7}{'colour dE':>10}  verdict"]
+    rows = [f"{'page a':<20}{'page b':<20}" + ''.join(f'{head:>{w}}' for _, head, w, _ in COLUMNS) + '  verdict']
     for p in result['pairs']:
         verdict = ','.join(p['failed'] + (['palette'] if p['close_palette'] else [])) or 'distinct'
-        rows.append(f"{p['a']:<20}{p['b']:<20}{p['skeleton']:>9.3f}{p['css']:>7.3f}{p['copy']:>7.3f}{p['fonts']:>7.2f}{p['palette_delta_e']:>10.1f}  {verdict}")
+        rows.append(f"{p['a']:<20}{p['b']:<20}" + ''.join(f'{p[key]:>{w}{fmt}}' for key, _, w, fmt in COLUMNS) + f'  {verdict}')
     pairs = result['pairs']
     if pairs:
         rows.append('')
-        for dim, label in (('skeleton', 'skeleton'), ('css', 'css'), ('copy', 'copy*'), ('fonts', 'font*'), ('palette_delta_e', 'colour dE')):
-            v = [p[dim] for p in pairs]
-            rows.append(f'{label:<10} min {min(v):7.3f}  median {statistics.median(v):7.3f}  max {max(v):7.3f}')
+        for key, head, _, _ in COLUMNS:
+            v = [p[key] for p in pairs]
+            rows.append(f'{head:<10} min {min(v):7.3f}  median {statistics.median(v):7.3f}  max {max(v):7.3f}')
     t = result['thresholds']
-    rows.append(f"thresholds: skeleton <= {t['skeleton_max']}, css <= {t['css_max']}, "
+    rows.append(f"thresholds: skeleton and tags <= {t['skeleton_max']}, css and blocks <= {t['css_max']}, "
                 f"palette close below dE {t['palette_close_delta_e']} (at most {result['close_palette_allowed']} close pairs); "
                 "* copy and font are reported, not judged")
     rows.append(f"pairs {len(pairs)}, too alike {len(result['failed'])}, close palette {result['close_palette_pairs']}, "
