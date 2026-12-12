@@ -14,7 +14,9 @@
                      "test_a_small_reservation_refuses_the_visual_review_before_contact",
                      "test_external_calls_disabled_by_policy_refuse_the_visual_review_before_contact",
                      "test_a_provider_error_uses_the_planned_vision_fallback_not_normal_ranking",
-                     "test_invalid_json_from_sonnet_escalates_to_the_planned_vision_fallback"]
+                     "test_invalid_json_from_sonnet_escalates_to_the_planned_vision_fallback",
+                     "test_when_sonnet_and_gemini_both_fail_the_review_is_not_run_and_no_third_model_is_contacted",
+                     "test_when_sonnet_answers_gemini_is_never_contacted"]
   },
   {
    "id": "M2",
