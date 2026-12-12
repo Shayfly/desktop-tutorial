@@ -840,8 +840,8 @@ class ContentSiteGenerator:
     def _render(self, doc, sheet, route):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        placement=route.placement, order=route.order, windows=route.windows,
-                        hero_art=getattr(route, 'hero_art', None))
+                        placement=route.placement, hero_art=getattr(route, 'hero_art', None),
+                        order=route.order, windows=route.windows)
 
     def _render_site(self, doc, sheet, route):
         """The site: the one page of _render, or every page of the route's site kind (OMNI_SITE_PAGES=on)."""
