@@ -84,8 +84,10 @@ class BuildControl:
                    progress_window_seconds=OWNER_BUILD_PROGRESS_WINDOW_SECONDS, clock=clock)
 
     def progress(self) -> None:
-        """Something moved: a streamed byte (a ping included), a build event, a check round."""
-        self._last_progress = self._clock()
+        """Something moved: a streamed byte (a ping included), a build event, a check round. Only the owner's staged
+        build keeps the time; every other build reads no clock here (its behaviour is the one before)."""
+        if self.progress_window_seconds is not None:
+            self._last_progress = self._clock()
 
     def since_progress(self) -> float:
         return self._clock() - self._last_progress

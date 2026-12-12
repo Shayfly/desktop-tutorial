@@ -155,6 +155,14 @@ class EveryOtherBuild(unittest.TestCase):
                          (Q.BUILD_STOP_AT_SECONDS, None, Q.BUILD_REPAIR_UNTIL_SECONDS))
         self.assertEqual(build_control_for(Jobs(), 'b3', None).stop_at_seconds, Q.BUILD_STOP_AT_SECONDS)
 
+    def test_a_build_that_is_not_staged_reads_no_clock_for_progress(self):
+        reads = []
+        control = BuildControl(Jobs(), 'b', clock=lambda: reads.append(1) or 0.0)
+        before = len(reads)
+        control.progress()
+        control.log('model', 'x')
+        self.assertEqual(len(reads), before)
+
     def test_install_passes_progress_to_the_gateway(self):
         class Gateway:
             before_call = time_left = on_progress = None

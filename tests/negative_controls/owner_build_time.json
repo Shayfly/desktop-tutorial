@@ -145,6 +145,25 @@
     "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
     "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes"
    ]
+  },
+  {
+   "id": "NC9",
+   "what": "a build that is not staged reads the clock on every event (its stop-time reads shift)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        if self.progress_window_seconds is not None:\n            self._last_progress = self._clock()",
+     "new": "        self._last_progress = self._clock()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py",
+    "tests/test_continuation_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_is_not_staged_reads_no_clock_for_progress",
+    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline"
+   ]
   }
  ]
 }
