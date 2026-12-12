@@ -851,6 +851,9 @@ ASKS_ABOUT = {
     'registration': r'הרשמ|נרשמ|רישום|כרטיס|register|registration|sign-?up|ticket|تسجيل|التسجيل|يسجّل|يسجل|تذكرة',
     'channels': r'ערוצ|רשתות|אינסטגרם|פייסבוק|instagram|facebook|social|channel|قنوات|إنستغرام|فيسبوك',
     'page_type': r'סוג|עמוד|דף|type|kind|page|نوع|صفحة',
+    # a decision, not a page field (2026-12-12, production row 3124): who may see the details the site keeps is asked
+    # around the password, in the catalogue question and in the model's own words alike
+    'access_scope': r'סיסמ|password|كلمة (?:ال)?مرور',
 }
 # the facts a customer states anywhere in a message (a reader finds them in any text): when two or more are missing they are
 # asked in ONE numbered message (the owner, 2026-11-30: never one question per turn); a field whose answer is the customer's reply
@@ -873,6 +876,17 @@ def numbered_facts(keys, lang: str) -> str:
 
 
 _QUESTION_SENTENCE = re.compile(r'[^.!?\u061f\n]*[?\u061f]')
+
+
+_QUESTION_PASSAGE = re.compile(r'[^?\u061f]*[?\u061f]')
+
+
+def reply_raises(field_: str, reply: str) -> bool:
+    """Does a question of the reply raise this field, counting the sentences that lead up to its question mark?
+    (2026-12-12, production row 3124: the model said why the details need a password in one sentence and asked
+    "מה מתאים לכם?" in the next, so the question sentence alone names nothing.) A field with no stems is never raised."""
+    rx = ASKS_ABOUT.get(field_)
+    return bool(rx) and any(re.search(rx, q, re.I) for q in _QUESTION_PASSAGE.findall(reply or ''))
 
 
 def reply_asks(field_: str, reply: str) -> bool:

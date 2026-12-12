@@ -2,7 +2,8 @@
  "pr": "decision-label-carries-its-question",
  "sha256": [
   "tests/test_decision_label_carries_its_question.py",
-  "omni_prod/conversation/supervisor.py"
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/intake/conversation_agent.py"
  ],
  "controls": [
   {
@@ -20,8 +21,12 @@
    ],
    "expect_failed": [
     "test_a_label_with_no_question_at_all_is_still_the_loud_bug",
+    "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
     "test_no_stored_reply_ends_with_any_label_in_any_language",
-    "test_row_3118_gets_the_access_question_it_recorded_as_asked"
+    "test_row_3118_gets_the_access_question_it_recorded_as_asked",
+    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
+    "test_the_first_question_asked_is_the_one_the_label_announces",
+    "test_the_question_follows_in_the_language_of_the_reply"
    ]
   },
   {
@@ -38,9 +43,13 @@
     "tests/test_decision_label_carries_its_question.py"
    ],
    "expect_failed": [
+    "test_a_question_only_begun_in_the_reply_is_still_asked_whole",
     "test_no_stored_reply_ends_with_any_label_in_any_language",
     "test_row_3118_gets_the_access_question_it_recorded_as_asked",
-    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error"
+    "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error",
+    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes",
+    "test_the_first_question_asked_is_the_one_the_label_announces",
+    "test_the_question_follows_in_the_language_of_the_reply"
    ]
   },
   {
@@ -49,8 +58,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if text and text in reply:",
-     "new": "            if text and False:"
+     "old": "            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):",
+     "new": "            if text and agent.reply_raises(q.id, reply[:-len(label)]):"
     }
    ],
    "targets": [
@@ -58,6 +67,92 @@
    ],
    "expect_failed": [
     "test_row_3122_already_asked_its_question_so_the_label_goes_without_an_error"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a question asked in the model's own words is not asked again (row 3124, review of #724)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):",
+     "new": "            if text and text in reply:"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the access decision has its stems (the password), so a question about it is recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    'access_scope': r'סיסמ|password|كلمة (?:ال)?مرور',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_row_3118_asked_only_the_phone_so_its_question_is_not_taken_as_access",
+    "test_row_3124_asked_it_in_the_models_words_so_only_the_label_goes"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the question is in the language of the label's table, not the raw conversation language (ru gets English)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            text = (q.text(key) or '').strip() if q is not None else ''",
+     "new": "            text = (q.text(lang or key) or '').strip() if q is not None else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_the_question_follows_in_the_language_of_the_reply"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the first question asked is the one the label announces",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)",
+     "new": "                q = next((d.BY_ID[x] for x in reversed(list(getattr(turn, 'asked_in_words', None) or ())) if x in d.BY_ID), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_the_first_question_asked_is_the_one_the_label_announces"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "only the whole question counts as asked, not its beginning",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):",
+     "new": "            if text and (text[:30] in reply or agent.reply_raises(q.id, reply[:-len(label)])):"
+    }
+   ],
+   "targets": [
+    "tests/test_decision_label_carries_its_question.py"
+   ],
+   "expect_failed": [
+    "test_a_question_only_begun_in_the_reply_is_still_asked_whole"
    ]
   }
  ]
