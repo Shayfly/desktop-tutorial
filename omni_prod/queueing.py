@@ -60,14 +60,23 @@ if not 0 < BUILD_REPAIR_UNTIL_SECONDS < BUILD_STOP_AT_SECONDS < BUILD_JOB_TIMEOU
 # bld_00440f6f and bld_32051f17 (2026-12-10/11) were ended by BUILD_STOP_AT_SECONDS while Opus was still writing the code
 # (the architecture call alone took 480 s). For those builds the 1020 s stop does not apply. What remains is not a time to
 # finish, only two safeguards that end a build which is no longer working:
-#   OWNER_BUILD_PROGRESS_WINDOW_SECONDS  no progress at all (no streamed byte, no build event, no check round) for this long
-#                                        ends the build at its next step boundary; one silent stream is already cut by
-#                                        the provider idle timeout (the catalog's timeout_seconds, 300 s) inside it
+#   OWNER_BUILD_PROGRESS_WINDOW_SECONDS  no progress at all (no streamed line, no build event, no check round) for this long
+#                                        ends the build at its next step boundary (BuildControl.checkpoint). What it does
+#                                        NOT do (review of #720): a stream's ping is progress, so a stream that keeps
+#                                        pinging without an answer is ended only by its own wall (3600 s) or by the
+#                                        ceiling; a fully silent stream is cut by the provider idle timeout (the
+#                                        catalog's timeout_seconds, 300 s), not by this window. The owner's Stop, too, is
+#                                        honoured only at a step boundary: up to one model step (an hour at most)
 #   OWNER_BUILD_CEILING_SECONDS          an absolute ceiling, only so a dead or looping worker's job and reservation are
 #                                        released and the owner is told honestly; it is not expected to end a working build
 #   OWNER_BUILD_REPAIR_UNTIL_SECONDS     no new repair round after this, so the best version is judged before the ceiling
 #   OWNER_BUILD_JOB_TIMEOUT_SECONDS      the queue's own last resort for the owner's build jobs (build_job_timeout)
 #   OWNER_STALE_BUILD_MINUTES            the janitor's age limit for the owner's RUNNING builds (maintenance.stale_builds)
+# Not extended (review of #720, B should-fix 2; recorded, not changed): a deploy waits up to 20 minutes for running work
+# (deploy-worker.yml, active_jobs --wait-minutes 20) and then FAILS with exit 3 without stopping anything, so a deploy
+# during an owner build is refused, not one that cuts it; it is run again later. drain.sh's 1500 s deadline reaches only
+# a build that started in the moment between that gate and the drain; the janitor then resumes such a build from its
+# checkpoint, or ends it honestly when it has none (S4.2). Waiting 95+ minutes would hold the deploy job past its 60-minute timeout and every other release.
 OWNER_BUILD_PROGRESS_WINDOW_SECONDS = 900
 OWNER_BUILD_CEILING_SECONDS = 5400
 OWNER_BUILD_REPAIR_UNTIL_SECONDS = OWNER_BUILD_CEILING_SECONDS - 900
