@@ -1,0 +1,235 @@
+"""free_probe: a free-form game is played in a real Chromium before anyone calls it ready.
+
+The model wrote the rules, so there is no contract to search and no promise of "winnable" to prove. What can be proven for ANY game
+written against the Studio kit is proven here, on a computer's width with a keyboard and on a phone's width held both ways with a
+touch screen:
+
+  page_error         an uncaught exception or a console error (the game, or the kit refusing its definition)
+  no_studio          the page has no Studio game: the code never called Studio.game
+  blank_canvas       the canvas shows one flat colour once the game is running
+  slow               fewer than 30 frames in a second
+  play_area_small    the game fills less than 85% of the screen (it letterboxes itself into a strip)
+  hud_unreadable     the HUD's words are smaller than 14 physical pixels
+  no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
+  nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
+  input_ignored      no input at all (keys, a drag, taps) changes the picture, against a play that does nothing
+  no_end_screen      the game ended and its end screen is not shown
+
+It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
+Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
+
+This file imports nothing of omni_prod: sandbox_script() stages its source into the browser sandbox and runs it there.
+"""
+from __future__ import annotations
+
+import os
+import tempfile
+from pathlib import Path
+
+DESKTOP = {'width': 1280, 'height': 800}
+PHONE = {'width': 390, 'height': 844}
+PHONE_SIDEWAYS = {'width': 844, 'height': 390}
+MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
+RUN_STEPS = 150
+
+_NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
+  for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
+    seen.add((d[0] >> 2) + ',' + (d[1] >> 2) + ',' + (d[2] >> 2)); } return seen.size; }"""
+_SCREEN = """() => { const s = document.getElementById('screen'), r = s.getBoundingClientRect();
+  return { shown: !s.hidden && getComputedStyle(s).display !== 'none' && r.width > 0, title: document.getElementById('screen-title').textContent, text: s.innerText }; }"""
+_BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
+  return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+           visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
+
+
+def _chromium():
+    from playwright.sync_api import sync_playwright
+    return sync_playwright
+
+
+def _launch(p):
+    exe = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH')
+    kw = {'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}
+    if exe:
+        kw['executable_path'] = exe
+    return p.chromium.launch(**kw)
+
+
+def _scripts(W: float, H: float, kind: str) -> list[tuple[str, list]]:
+    """The inputs tried against a quiet play: held keys, a tap, drags. Coordinates are world units."""
+    return [
+        ('left', [[5, 'left', True], [100, 'left', False]]),
+        ('right', [[5, 'right', True], [100, 'right', False]]),
+        ('up', [[5, 'up', True], [90, 'up', False]]),
+        ('down', [[5, 'down', True], [90, 'down', False]]),
+        ('action', [[5, 'action', True], [30, 'action', False], [60, 'action', True], [80, 'action', False]]),
+        ('action2', [[5, 'action2', True], [40, 'action2', False]]),
+        ('drag', [[3, 'pointer', W * .5, H * .75, True], [20, 'pointer', W * .35, H * .55, True], [45, 'pointer', W * .25, H * .35, True], [60, 'pointer', W * .25, H * .35, False]]),
+        ('drag2', [[3, 'pointer', W * .3, H * .6, True], [25, 'pointer', W * .7, H * .5, True], [50, 'pointer', W * .8, H * .3, True], [70, 'pointer', W * .8, H * .3, False]]),
+        ('tap', [[10, 'pointer', W * .5, H * .5, True], [14, 'pointer', W * .5, H * .5, False], [50, 'pointer', W * .3, H * .4, True], [54, 'pointer', W * .3, H * .4, False]]),
+    ]
+
+
+def _bot(W: float, H: float, seconds: int = 90) -> list:
+    """A deliberately simple player, the same every time: keys and drags in a repeating pattern. It does not know the game."""
+    out, t, i = [], 5, 0
+    names = ['left', 'right', 'up', 'down']
+    while t < seconds * 60:
+        k = names[i % 4]
+        out += [[t, k, True], [t + 25, k, False]]
+        if i % 3 == 0:
+            out += [[t + 8, 'action', True], [t + 14, 'action', False]]
+        if i % 5 == 0:
+            out += [[t + 4, 'pointer', W * (.2 + .15 * (i % 5)), H * (.3 + .1 * (i % 4)), True], [t + 20, 'pointer', W * (.8 - .1 * (i % 4)), H * .5, True], [t + 26, 'pointer', W * .5, H * .5, False]]
+        t += 32
+        i += 1
+    return sorted(out, key=lambda e: e[0])
+
+
+def _run(browser, url: str, *, phone: bool, sideways: bool, where: str) -> tuple[list[dict], dict]:
+    findings, m = [], {}
+
+    def bad(kind, msg):
+        findings.append({'kind': kind, 'where': where, 'message': msg})
+    vp = (PHONE_SIDEWAYS if sideways else PHONE) if phone else DESKTOP
+    ctx = browser.new_context(viewport=vp, has_touch=phone, is_mobile=phone, device_scale_factor=1)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)[:300]))
+    page.on('console', lambda msg: errors.append(msg.text[:300]) if msg.type == 'error' else None)
+    try:
+        page.goto(url, wait_until='load')
+        page.wait_for_timeout(350)
+        if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+            bad('no_studio', 'the page has no running Studio game' + (f': {errors[0]}' if errors else ''))
+            return findings + [{'kind': 'page_error', 'where': where, 'message': e} for e in errors[:3]], m
+        scr = page.evaluate(_SCREEN)
+        if not scr['shown'] or not scr['text'].strip():
+            bad('page_error', 'the start screen is not shown with its words')
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(1100)
+        st = page.evaluate('() => window.__studio.stats()')
+        w = page.evaluate('() => window.__studio.world()')
+        m['stats'] = {k: st[k] for k in ('status', 'frames', 'W', 'H', 'hudPx', 'touch')}
+        if st['status'] != 'playing':
+            bad('page_error', f"the game is {st['status']!r} one second after it started, with no input")
+        if page.evaluate(_NOT_BLANK) < 4:
+            bad('blank_canvas', 'the canvas shows (almost) one colour while the game runs')
+        f0 = page.evaluate('() => window.__studio.stats().frames')
+        page.wait_for_timeout(1000)
+        fps = page.evaluate('() => window.__studio.stats().frames') - f0
+        m['fps'] = fps
+        if fps < MIN_FPS:
+            bad('slow', f'{fps} frames in one second; at least {MIN_FPS}')
+        cw, ch = vp['width'], vp['height']
+        frac = (w['W'] * w['s']) * (w['H'] * w['s']) / (cw * ch)
+        m['area'] = round(frac, 3)
+        if frac < MIN_AREA:
+            bad('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
+        if st['hudPx'] < MIN_HUD_PX - 0.01:
+            bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
+        if phone:
+            ctl = st['controls']
+            btns = [b for b in page.evaluate(_BUTTONS) if b['visible']]
+            m['buttons'] = len(btns)
+            if not btns and not ctl['pointer'] and ctl['move'] != 'stick':
+                bad('no_touch_controls', 'on a phone there is no on-screen button, no stick and no pointer control: the game cannot be played')
+            for b in btns:
+                if min(b['w'], b['h']) < MIN_TARGET_PX or not b['inside']:
+                    bad('no_touch_controls', f"a control is {min(b['w'], b['h']):.0f} px or outside the screen; at least {MIN_TARGET_PX} px and inside")
+                    break
+        # determinism and input effect: the same seed, scripted input, the picture compared
+        W, H = w['W'], w['H']
+
+        page.evaluate('() => window.__studio.freeze(true)')
+
+        def play(script, steps=RUN_STEPS):
+            page.evaluate('() => window.__studio.start()')
+            status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [steps, script])
+            return page.evaluate('() => window.__studio.hash()'), status
+        idle1, _ = play([])
+        idle2, _ = play([])
+        if idle1 != idle2:
+            bad('nondeterministic', 'the same seed and no input gave two different pictures: a clock or Math.random is in the game')
+        changed = []
+        for name, script in _scripts(W, H, ''):
+            h, _ = play(script)
+            h2, _ = play(script)
+            if h != h2:
+                bad('nondeterministic', f'the same seed and the same input ({name}) gave two different pictures')
+                break
+            if h != idle1:
+                changed.append(name)
+        m['inputs_that_change_the_picture'] = changed
+        if not changed:
+            bad('input_ignored', 'no key, drag or tap changed the picture compared with a play that does nothing')
+        # a simple bot, for measures: does the game end, does the score move
+        page.evaluate('() => window.__studio.start()')
+        status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
+        bs = page.evaluate('() => window.__studio.stats()')
+        m['bot'] = {'status': status, 'score': bs['score'], 'seconds': round(bs['time'], 1)}
+        if status in ('won', 'lost'):
+            page.wait_for_timeout(900)
+            es = page.evaluate(_SCREEN)
+            m['bot']['end_screen'] = es['shown']
+            if not es['shown'] or not es['title'].strip():
+                bad('no_end_screen', f'the game ended ({status}) and its end screen with its words is not shown')
+    except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
+        bad('page_error', f'{type(exc).__name__}: {str(exc)[:300]}')
+    finally:
+        ctx.close()
+    for e in errors[:4]:
+        findings.append({'kind': 'page_error', 'where': where, 'message': e})
+    return findings, m
+
+
+def probe_dir(directory: str, *, launch=None) -> dict:
+    url = (Path(directory) / 'index.html').resolve().as_uri()
+    with _chromium()() as p:
+        browser = (launch or _launch)(p)
+        try:
+            findings, measures = [], {}
+            for where, phone, sideways in (('computer', False, False), ('phone', True, False), ('phone_sideways', True, True)):
+                f, m = _run(browser, url, phone=phone, sideways=sideways, where=where)
+                findings += f
+                measures[where] = m
+        finally:
+            browser.close()
+    return {'ok': not findings, 'findings': findings, 'measures': measures}
+
+
+def probe_html(html: str, *, launch=None) -> dict:
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        return probe_dir(d, launch=launch)
+
+
+RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '
+_FUTURE = 'from __future__ import annotations\n'
+_MAIN = '''
+
+if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
+    import json as _json
+    print(%r + _json.dumps(probe_dir('.'), ensure_ascii=False))
+''' % RESULT_PREFIX
+
+
+def sandbox_script() -> str:
+    """This file's own source plus a main, for omni_prod.sandbox_script.staged_script (the sandbox runs the code the tests run)."""
+    src = Path(__file__).read_text(encoding='utf-8')
+    if _FUTURE not in src:
+        raise RuntimeError('free_probe: the source no longer starts with its __future__ import; sandbox_script must follow')
+    return src.replace(_FUTURE, '', 1) + _MAIN
+
+
+def parse_result(stdout: str) -> dict | None:
+    import json
+    for line in reversed((stdout or '').splitlines()):
+        if line.startswith(RESULT_PREFIX):
+            try:
+                out = json.loads(line[len(RESULT_PREFIX):])
+            except ValueError:
+                return None
+            return out if (isinstance(out, dict) and isinstance(out.get('ok'), bool) and isinstance(out.get('findings'), list)
+                           and isinstance(out.get('measures'), dict)) else None
+    return None
