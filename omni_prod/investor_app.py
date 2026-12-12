@@ -2168,6 +2168,13 @@ def v28_promote(project_id: str, request: Request, version_id: str | None = None
 # existing pluralization) instead. The GET status endpoint path is applied
 # exactly as specified since no collision exists there.
 #
+def _enqueue_build(redis_url: str, build_id: str, account_id) -> None:
+    """Send an admitted build to the build queue. The owner 2026-12-12: his builds' queue limit is past the 90-minute
+    ceiling (queueing.build_job_timeout); every other account keeps BUILD_JOB_TIMEOUT_SECONDS."""
+    enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id,
+                  timeout=build_job_timeout(account_id))
+
+
 # The worker (omni_prod/worker_tasks.py::execute_live_build_job) runs the
 # same verification + quality + security + rights gates as v28_live_build and
 # is the only build path in async mode (see _async_build_mode()). If Redis is
@@ -3777,9 +3784,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             })
         redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
         try:
-            # the owner 2026-12-12: his builds' queue limit is past the 90-minute ceiling (queueing.build_job_timeout)
-            enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id,
-                          timeout=build_job_timeout(account.id))
+            _enqueue_build(redis_url, build_id, account.id)
             jobs.mark_outbox_enqueued(build_id)
             dispatch = "enqueued"
         except Exception:

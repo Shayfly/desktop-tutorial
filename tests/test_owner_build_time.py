@@ -112,6 +112,13 @@ class OwnerStagedBuild(unittest.TestCase):
         self.assertEqual(failure_code(caught.exception), 'build_timeout')
         self.assertIn('לא הייתה שום התקדמות', self.jobs.events[-1][1])
 
+    def test_the_window_ends_the_build_at_exactly_900_s_without_progress(self):
+        control = self.owner()
+        control.progress()
+        self.clock.advance(Q.OWNER_BUILD_PROGRESS_WINDOW_SECONDS)
+        with self.assertRaises(BuildDeadline):
+            control.checkpoint()
+
     def test_the_ceiling_ends_even_a_progressing_build_at_90_minutes(self):
         control = self.owner()
         self.assertEqual(Q.OWNER_BUILD_CEILING_SECONDS, 90 * 60)
@@ -198,6 +205,49 @@ class QueueAndJanitor(unittest.TestCase):
         self.assertIn('LEFT JOIN build_requests', sql)
         self.assertEqual(params, (OWNER, Q.OWNER_STALE_BUILD_MINUTES, 45, OWNER, Q.OWNER_STALE_BUILD_MINUTES, 45))
         self.assertGreater(Q.OWNER_STALE_BUILD_MINUTES * 60, Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS)
+
+
+class EveryEnqueueSiteSendsTheAccountsQueueLimit(unittest.TestCase):
+    """Review of #720 (reviewer A, S2): the three places that put a build on the queue -- the API's admission, the outbox
+    relay and the janitor -- each send the build's account limit. Only the queue call itself is recorded."""
+
+    def setUp(self):
+        from unittest import mock
+        self.sent = []
+        record = lambda url, func, *args, **kw: self.sent.append((func, args, kw))
+        self.enterContext(mock.patch('omni_prod.queueing.enqueue_build', record))
+        self.pool = _Pool(rows={'bld_o': (OWNER,), 'bld_c': ('usr_c',)})
+
+    def test_the_api_admission(self):
+        from unittest import mock
+        import omni_prod.investor_app as ia
+        with mock.patch.object(ia, 'enqueue_build', lambda url, func, *args, **kw: self.sent.append((func, args, kw))):
+            ia._enqueue_build('redis://x', 'bld_o', OWNER)
+            ia._enqueue_build('redis://x', 'bld_c', 'usr_c')
+        self.assertEqual([(a, kw['timeout']) for _, a, kw in self.sent],
+                         [(('bld_o',), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS), (('bld_c',), Q.BUILD_JOB_TIMEOUT_SECONDS)])
+
+    def test_the_outbox_relay(self):
+        from unittest import mock
+        from omni_prod import build_outbox_relay
+        from omni_prod.job_repository import PostgresBuildRepository
+
+        def dispatch(repo, enqueue, **kw):
+            for build_id in ('bld_o', 'bld_c'):
+                enqueue(build_id)
+            return ['bld_o', 'bld_c']
+        with mock.patch.object(PostgresBuildRepository, 'dispatch_pending_outbox', dispatch):
+            build_outbox_relay.relay_once(self.pool, 'redis://x')
+        self.assertEqual([(a, kw['timeout']) for _, a, kw in self.sent],
+                         [(('bld_o',), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS), (('bld_c',), Q.BUILD_JOB_TIMEOUT_SECONDS)])
+
+    def test_the_janitor(self):
+        maintenance.enqueue_job(self.pool, 'redis://x', maintenance.BUILD_JOB, 'bld_o')
+        maintenance.enqueue_job(self.pool, 'redis://x', maintenance.BUILD_JOB, 'bld_c')
+        maintenance.enqueue_job(self.pool, 'redis://x', maintenance.MODIFICATION_JOB, 'mod_1')
+        self.assertEqual([(a, kw.get('timeout')) for _, a, kw in self.sent],
+                         [(('bld_o',), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS), (('bld_c',), Q.BUILD_JOB_TIMEOUT_SECONDS),
+                          (('mod_1',), None)])
 
 
 class _Pool:

@@ -18,7 +18,8 @@
     "tests/test_owner_build_time.py"
    ],
    "expect_failed": [
-    "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why"
+    "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why",
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
    ]
   },
   {
@@ -56,7 +57,8 @@
     "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why",
     "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes",
     "test_a_streams_bound_is_the_ceiling_not_the_progress_window",
-    "test_the_worker_gives_the_owner_control_only_to_a_staged_build"
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build",
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
    ]
   },
   {
@@ -108,7 +110,10 @@
    ],
    "expect_failed": [
     "test_the_owners_build_jobs_get_a_queue_limit_past_the_ceiling_others_keep_1200",
-    "test_a_stored_build_is_looked_up_and_a_missing_request_raises"
+    "test_a_stored_build_is_looked_up_and_a_missing_request_raises",
+    "test_the_api_admission",
+    "test_the_outbox_relay",
+    "test_the_janitor"
    ]
   },
   {
@@ -117,8 +122,8 @@
    "mutations": [
     {
      "file": "omni_prod/maintenance.py",
-     "old": "                        (OWNER_ACCOUNT_ID, int(OWNER_STALE_BUILD_MINUTES), int(minutes),\n                         OWNER_ACCOUNT_ID, int(OWNER_STALE_BUILD_MINUTES), int(minutes)))",
-     "new": "                        (OWNER_ACCOUNT_ID, int(minutes), int(minutes),\n                         OWNER_ACCOUNT_ID, int(minutes), int(minutes)))  # NEGATIVE CONTROL"
+     "old": "    owner_limit = max(int(OWNER_STALE_BUILD_MINUTES), int(minutes))",
+     "new": "    owner_limit = int(minutes)  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -163,6 +168,74 @@
    "expect_failed": [
     "test_a_build_that_is_not_staged_reads_no_clock_for_progress",
     "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the API admission enqueues the owner's build with the 1200 s queue limit (review of #720, A M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "                  timeout=build_job_timeout(account_id))",
+     "new": "                  timeout=1200)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_api_admission"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the outbox relay enqueues the owner's build with the 1200 s queue limit (review of #720, A M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_outbox_relay.py",
+     "old": "                          timeout=build_job_timeout_for(pool, build_id))",
+     "new": "                          timeout=1200)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_outbox_relay"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the janitor re-enqueues the owner's build with the 1200 s queue limit (review of #720, A M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        enqueue_build(redis_url, func, item, job_id=item, timeout=build_job_timeout_for(pool, item))",
+     "new": "        enqueue_build(redis_url, func, item, job_id=item, timeout=1200)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitor"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the progress window ends a build only after 900 s, not at 900 s (review of #720, A N3/M4)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "self.since_progress() >= self.progress_window_seconds:",
+     "new": "self.since_progress() > self.progress_window_seconds:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
    ]
   }
  ]
