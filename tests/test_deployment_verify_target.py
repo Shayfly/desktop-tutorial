@@ -17,8 +17,8 @@ SHA = 'a' * 40
 
 def api(dep=None, statuses=None):
     dep = {'sha': SHA, 'creator': {'login': 'vercel[bot]'}, 'environment': 'Preview', **(dep or {})}
-    statuses = [{'state': 'success', 'environment_url': 'https://x-shayflys-projects.vercel.app'}] \
-        if statuses is None else statuses
+    statuses = [{'state': 'success', 'environment_url': 'https://x-shayflys-projects.vercel.app',
+                 'creator': {'login': 'vercel[bot]'}}] if statuses is None else statuses
     calls = []
 
     def gh(path, token):
@@ -56,9 +56,19 @@ class Resolve(unittest.TestCase):
         self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'pending'}])))
         self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[])))
 
+    def test_a_status_not_written_by_vercel_is_refused(self):
+        # review 2 of #722, F2: a later status by another app points the bypass header at a look-alike host
+        forged = [{'state': 'success', 'environment_url': 'https://attacker-shayflys-projects.vercel.app',
+                   'creator': {'login': 'github-actions[bot]'}}]
+        with self.assertRaisesRegex(T.Refused, 'latest status was created by'):
+            T.resolve('o/r', 7, SHA, 't', gh=api(statuses=forged))
+        with self.assertRaises(T.Refused):
+            T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'success', 'environment_url': 'https://x'}]))
+
     def test_no_https_url_is_refused(self):
         with self.assertRaisesRegex(T.Refused, 'no https URL'):
-            T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'success', 'target_url': 'http://x'}]))
+            T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'success', 'target_url': 'http://x',
+                                                             'creator': {'login': 'vercel[bot]'}}]))
 
     def test_a_malformed_head_sha_is_refused_before_any_call(self):
         gh = api()

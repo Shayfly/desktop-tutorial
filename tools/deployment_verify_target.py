@@ -8,7 +8,8 @@ trust anything stage 1 says except that id, and the id only as a key to look the
   * the deployment's commit must be the commit stage 1 ran at (workflow_run.head_sha);
   * it must be created by the Vercel GitHub app (`vercel[bot]`);
   * it must not be Production (skipped, as before);
-  * its latest status must be `success`, and the URL is that status's environment_url or target_url, https only.
+  * its latest status must be `success` and created by `vercel[bot]`, and the URL is that status's environment_url or
+    target_url, https only.
 
 A run name that names no deployment (an older stage 1, or anything else) is "nothing to verify", said in a notice.
 A deployment that fails one of the checks above is an error: exit 1, nothing is verified with a secret.
@@ -64,6 +65,11 @@ def resolve(repo: str, deployment_id: int, head_sha: str, token: str, gh=_gh) ->
     if not statuses or statuses[0].get('state') != 'success':
         state = statuses[0].get('state') if statuses else None
         return {'skip': f'deployment {deployment_id} latest status is {state!r}, not success'}
+    # review 2 of #722, F2: the URL comes from the status, so the status must be Vercel's too; anyone with
+    # deployments: write could add a later status that points at a look-alike host
+    status_creator = (statuses[0].get('creator') or {}).get('login')
+    if status_creator != VERCEL_APP:
+        raise Refused(f'deployment {deployment_id} latest status was created by {status_creator!r}, not {VERCEL_APP}')
     url = statuses[0].get('environment_url') or statuses[0].get('target_url') or ''
     if not url.startswith('https://'):
         raise Refused(f'deployment {deployment_id} has no https URL ({url!r})')
