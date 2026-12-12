@@ -11,8 +11,19 @@ The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני
     RUNNING builds is 105 min; every other account keeps 1020 s / 1200 s / 45 min;
   - money: production binds his builds at founder_safety_bound $25 / 400 calls (SELECT-only, five latest builds); no
     limit changed. tests/test_owner_build_money.py: an $8 and a $10 build complete, $25 stops.
-  - evidence: tests/test_owner_build_time.py 11 passed, tests/test_owner_build_money.py 3 passed; controls
-    owner_build_time 8/8, owner_build_money 3/3, stream_build_stop 6/6.
+  - evidence (counts after the review round below): tests/test_owner_build_time.py 16 passed,
+    tests/test_owner_build_money.py 3 passed, tests/test_stream_build_stop.py 7 passed; controls owner_build_time 13/13,
+    owner_build_money 3/3, stream_build_stop 9/9. (The first push said 11 passed and 8/8; those were the counts then.)
+- **Review round (reviewers A and B on PR #720, 2026-12-12):**
+  - a resumed build was reaped while it worked: the janitor aged it from started_at, which a resume keeps, and the
+    heartbeat checked only the epoch. Now the janitor ages a running build from GREATEST(started_at, heartbeat_at), and a
+    heartbeat of a build that is no longer running is refused and stops its worker (StaleWorker). The owner's janitor
+    limit is never shorter than the operator's OMNI_STALE_BUILD_MINUTES. tests/test_resumed_build_reaper_pg.py 7 passed on
+    PostgreSQL 16 (3 fail on the old code); controls resumed_build_reaper 5/5 (envs pg, run in intake-budget-pg);
+  - tests added for the progress hook on the real chain, the three enqueue sites and the 900 s boundary; a stop raised by
+    the router now writes its Hebrew line in the live log;
+  - not changed, recorded in queueing.py: the deploy's `--wait-minutes 20` and drain.sh's 1500 s. A deploy during an
+    owner build refuses (exit 3) without stopping it, or the janitor resumes it from its checkpoint.
 - **Not changed (reported):** the worker's docker stop_grace_period (25m, a deploy during an owner build cuts it and
   the janitor resumes it from its checkpoint), the Preview table-queue lease (1800 s, Previews only), modifications (keep
   1020 s), the nightly self-test wait (25 min, not an owner staged build).
@@ -29,7 +40,8 @@ The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני
 - Fix on branch claude/stream-idle-timeout-resume (draft PR, not merged, not released): a read cut by the build's stop
   time raises ModelStreamDeadline and the router ends the build as build_timeout without another model; a silent provider
   is named as an idle timeout. tests/test_stream_build_stop.py 6 passed on a loopback SSE server with the real urlopen,
-  gateway, staged router and catalog; controls stream_build_stop 6/6. The same test proves that a retry from a failed
+  gateway, staged router and catalog; controls stream_build_stop 6/6 (7 passed and 9/9 after the 2026-12-12 review
+  round). The same test proves that a retry from a failed
   build's spec checkpoint does not call Fable again.
 - Not changed, needs the owner: the staged build now spends 480 s of its 1020 s on the architecture, which leaves about
   300 s for the code, the checks and the repairs. Retrying bld_32051f17 from its checkpoint gives the code a fresh 1020 s
