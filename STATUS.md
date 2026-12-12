@@ -9,6 +9,13 @@
 - Blocker for turning the flag on: on the owner's stage plan the router widens the art director's 16,000 cap to the model maximum (`routed_gateway._staged_routes`); that is the follow-up after #720. Keep `OMNI_SITE_CREW` off.
 - Not verified: no real model call (the live brief quality is untested); the sketch colours (plan risk 7); a crash-resumed build re-decides the route from the table; the multi-page `site_kind` order keeps the plan's order.
 - Four rewritten-line deletions declared (`docs/identity/declarations/`), signed under the standing approval (the change adds a designer step behind a flag).
+# 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
+
+- Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
+- Found (read-only SELECT, build `bld_f9bebb52...` READY 2026-12-08): `skills_applied` listed 20 of 20 skills; the review round shows 13 had no executable check and 7 ran with 0 findings.
+- Changed, exactly: the build-evidence key `skills_applied` now lists only skills a review round executed (including those that ran and found nothing); new keys `skills_not_executed` and `skills_effect`. **Not changed, still open under law 4:** `applied_skills()` and the per-round `skills` in `product_review` still list all 20; registry CONNECTED is still code-derived.
+- Verified locally: `tests/test_skill_effect.py` 12 passed (includes the real `_run_live_build_job` call site); negative controls `skill_effect_law4` 6/6; deletion declaration via `scripts/declare.py`. Exact-head CI: see the PR.
+- Not verified: live worker build; whether visual QA's 1.17:1 contrast finding is real; whether the live sandbox sets `OMNI_SANDBOX_STRICT_REQUEST_V1`.
 
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
