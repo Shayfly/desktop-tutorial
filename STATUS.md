@@ -10,17 +10,25 @@
   `vercel[bot]`, not Production, latest status success), prepares the preview database with main's code and verifies
   with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
 - Guard: `tests/test_workflow_secrets_trust.py` fails any workflow that gives a repository secret to branch-controlled
-  code (pull_request, deployment, deployment_status, push to a non-main branch, or a head checkout under
-  pull_request_target/workflow_run). Controls `workflow_secrets_trust_323` 8/8, `private_repo_fetch` 1/1.
+  code, fail closed on events and on checkouts (see the review bullets below). Controls `workflow_secrets_trust_323`
+  23/23, `private_repo_fetch` 1/1.
 - Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
   the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
   readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
   closes that (owner action, #323). Two legacy push-branch workflows are named exceptions in the guard.
-- Review round 1 of PR #722 (F1-F7) fixed: the guard now fails closed on any event not known to run from main
-  (pull_request_review, merge_group, create, release, unknown), sees every head checkout (github.head_ref,
-  merge_commit_sha, refs/pull/N, workflow_run.head_commit, FETCH_HEAD, env indirection, gh pr checkout) and artifacts
-  of another run, and reads every workflow file; the dispatch SHA is checked as 40-hex before the statuses URL.
-  Controls `workflow_secrets_trust_323` 18/18 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
+- Review round 1 of PR #722 (F1-F7) fixed: the guard fails closed on any event not known to run from main
+  (pull_request_review, merge_group, create, release, unknown) and on artifacts of another run, and reads every
+  workflow file; the dispatch SHA is checked as 40-hex before the statuses URL.
+- Review round 2 (F1-F4): round 1 still missed a head reached through a step output, env, an input, `git checkout
+  "$SHA"` (the stage-2 shape), `git archive` or a reusable workflow. Now a secret-holding job may check out or
+  switch only to main by name; three existing non-literal refs (auto-repair agent, deploy-worker, migrate-target, all
+  on schedule/dispatch/push-main) are named exceptions with reasons. Stage 2 also requires the deployment's latest
+  status to be written by `vercel[bot]` (a forged status could point the bypass header at a look-alike host).
+  Controls 23/23 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
+- Residual (review 2, F3; not verified): the bypass secret is sent as `x-vercel-protection-bypass` to the preview
+  (`tools/deployment_verify.py`), and the preview serves the branch's code; whether Vercel strips that header before
+  the function, and whether this project exposes the secret to deployments as an env var, was not checked (the secret
+  was not read). "Secrets run only main's code" holds on the GitHub runner, not for the bypass secret's whole path.
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
