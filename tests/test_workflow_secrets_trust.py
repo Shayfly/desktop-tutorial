@@ -18,6 +18,13 @@ pattern names):
     merge/pull/rebase/cherry-pick whose target is not main by name; any git am/apply; a fetch of a pull/ refspec;
     FETCH_HEAD or gh pr checkout; a tarball/zipball/codeload download, pip install git+, npm install github:, docker
     build of a GitHub URL; a reusable-workflow job given a non-literal input; an artifact of another run.
+Declared residual (review 4 of #722, F2 and F3; a design decision, not an oversight): for commands in `run:` this is a
+list of patterns, and every review round found new indirect shapes. Known shapes it does NOT read: re-pointing the name
+main inside the job (`git fetch origin "$H:refs/remotes/origin/main" --force`, `git branch -f main "$H"`,
+`git update-ref refs/heads/main "$H"`, `git remote set-url origin <fork>`); `pipx run --spec git+...`, `npx github:...`;
+an option value after a space that is not a ref (`-b "$B"` of another verb); python or github-script calls of git,
+`| xargs git`, `git show | bash`, `| patch`, docker:// actions. The real protection is a GitHub Environment restricted to
+main that holds the secrets (owner action, issue #323); this guard only catches the common mistakes.
 Not covered, said openly: workflow_dispatch runs the YAML of whatever ref the dispatcher picks, and any pusher can add a
 new workflow on a branch. Only a GitHub Environment restricted to main holding the secrets closes those (owner action,
 issue #323); no file on main can.
@@ -48,9 +55,13 @@ SECRET = re.compile(r'\bsecrets\s*(\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[)|toJSON\(\s*
 # Known, named exceptions. Each is a push trigger on a legacy branch; for a push GitHub runs the PUSHED branch's own copy
 # of the file, so main's copy neither opens nor closes it. Listed so a new one fails, and so this one is not forgotten:
 # the owner decides whether the branch is deleted or the secrets move to an environment (issue #323).
+# The exemption is bound to the file AND its exact branch list (review 4 of #722, F1): the same file pushing on '**' or
+# on every branch is a new exposure and fails.
 LEGACY_BRANCH_PUSH = {
-    '148ai-prototype-intake-enable.yml': 'push on codex/148ai-verified-intake-2026-10-12 (October intake prototype)',
-    'internal-entitlement.yml': 'push on milestone/pre-staging-2026-10-05 (October pre-staging milestone)',
+    '148ai-prototype-intake-enable.yml': (['codex/148ai-verified-intake-2026-10-12'],
+                                          'push on codex/148ai-verified-intake-2026-10-12 (October intake prototype)'),
+    'internal-entitlement.yml': (['milestone/pre-staging-2026-10-05'],
+                                 'push on milestone/pre-staging-2026-10-05 (October pre-staging milestone)'),
 }
 
 
@@ -114,7 +125,9 @@ GIT_TREE = re.compile(r'\bgit\s+((?:-c\s+\S+\s+|-C\s+\S+\s+|--?[\w-]+(?:=\S+)?\s
 # Code that arrives other than by git checkout (review 3 of #722, S1): always counted in a secret-holding job.
 REMOTE_CODE = re.compile(r'\bgit\s+(?:-\S+\s+)*fetch\b[^\n;&|]*\bpull/|\b(tarball|zipball)\b|codeload\.github\.com'
                          r'|\bpip3?\s+install\b[^\n;&|]*git\+|\bnpm\s+(?:install|i|add)\b[^\n;&|]*github:'
-                         r'|\bdocker\s+(?:buildx\s+)?build\b[^\n;&|]*https://github\.com')
+                         r'|\bdocker\s+(?:buildx\s+)?build\b[^\n;&|]*https://github\.com'
+                         r'|\bgit\s+(?:-\S+\s+)*clone\b|\bgh\s+repo\s+clone\b'      # review 4 of #722, F3 (the two cheap ones)
+                         r'|github\.com/\S*/archive/|raw\.githubusercontent\.com')
 
 
 def _git_targets_are_main(args: str, verb: str = '') -> bool:
@@ -209,12 +222,17 @@ def scan_dir(directory: pathlib.Path) -> tuple[set[str], list[str]]:
     return names, hits
 
 
-def _legacy_push_only(hit: str) -> bool:
-    """A hit is exempt only if its file is a named legacy file AND its only reason is the legacy push (review 3 of #722,
-    S2): a legacy file that gains pull_request, a head checkout or anything else fails like any other."""
+def _legacy_push_only(hit: str, directory: pathlib.Path = WORKFLOWS) -> bool:
+    """A hit is exempt only if its file is a named legacy file, its only reason is the legacy push (review 3 of #722,
+    S2), AND its push trigger names exactly the recorded branches, with no tag or ignore filter (review 4, F1): a
+    legacy file that gains pull_request, a head checkout, `branches: ['**']` or a bare push fails like any other."""
     file, rest = hit.split(':', 1)
     reasons = rest.split(' ', 1)[1].rsplit(' -> ', 1)[0]
-    return file in LEGACY_BRANCH_PUSH and reasons == 'push to a branch other than main'
+    if file not in LEGACY_BRANCH_PUSH or reasons != 'push to a branch other than main':
+        return False
+    push = _events(_load(directory / file)).get('push')
+    return (isinstance(push, dict) and push.get('branches') == LEGACY_BRANCH_PUSH[file][0]
+            and not ({'tags', 'tags-ignore', 'branches-ignore'} & set(push)))
 
 
 class NoSecretMeetsBranchCode(unittest.TestCase):
@@ -225,10 +243,32 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
         self.assertEqual(bad, [], 'a repository secret reaches code from the branch that triggered the run')
 
     def test_the_legacy_exceptions_are_still_exactly_what_they_say(self):
-        for name, why in LEGACY_BRANCH_PUSH.items():
+        for name, (_, why) in LEGACY_BRANCH_PUSH.items():
             hits = branch_controlled_secret_jobs(WORKFLOWS / name)
             self.assertTrue(hits, f'{name} no longer needs its exception ({why}); remove it from LEGACY_BRANCH_PUSH')
             self.assertTrue(all(_legacy_push_only(h) for h in hits), hits)
+
+    def test_a_legacy_file_that_widens_its_push_is_not_exempt(self):
+        # review 4 of #722, F1: the exemption compared only the reason string; '**' or a bare push passed green
+        import shutil
+        import tempfile
+        name = 'internal-entitlement.yml'
+        for label, push in (("branches: ['**']", {'branches': ['**']}), ('bare push', None),
+                            ('push with paths only', {'paths': ['x']}),
+                            ('an extra branch', {'branches': ['milestone/pre-staging-2026-10-05', 'other']}),
+                            ('plus tags', {'branches': ['milestone/pre-staging-2026-10-05'], 'tags': ['v*']})):
+            with self.subTest(label), tempfile.TemporaryDirectory() as d:
+                wf = _load(WORKFLOWS / name)
+                key = True if True in wf else 'on'
+                wf[key]['push'] = push
+                (pathlib.Path(d) / name).write_text(yaml.safe_dump(wf, sort_keys=False))
+                hits = branch_controlled_secret_jobs(pathlib.Path(d) / name)
+                self.assertTrue(hits)
+                self.assertFalse(any(_legacy_push_only(h, pathlib.Path(d)) for h in hits), hits)
+        with tempfile.TemporaryDirectory() as d:                 # the unchanged file stays exempt
+            shutil.copy(WORKFLOWS / name, d)
+            hits = branch_controlled_secret_jobs(pathlib.Path(d) / name)
+            self.assertTrue(hits and all(_legacy_push_only(h, pathlib.Path(d)) for h in hits))
 
     def test_the_detector_catches_the_old_deployment_verify_shape(self):
         # The shape main had until 2026-12-11 (deployment-verify.yml lines 17-75), reduced to what matters.
@@ -295,6 +335,11 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
                                                      'with': {'name': 'x', 'github-token': '${{ github.token }}'}}],
             'action chosen at run time': [{'uses': 'o/r/.github/actions/x@${{ github.event.workflow_run.head_sha }}'}],
             'checkout across a line continuation': [{'run': 'git \\\n  checkout "$H"'}],
+            # review 4 of #722, F3: the two cheap shapes; the rest are a declared residual (docstring)
+            'git clone -b': [{'run': 'git clone -b "$B" https://github.com/$R w && ./w/run.sh'}],
+            'gh repo clone': [{'run': 'gh repo clone "$R" w -- -b "$B"'}],
+            'archive tarball URL': [{'run': 'curl -sL https://github.com/$R/archive/$H.tar.gz | tar xz'}],
+            'raw.githubusercontent | bash': [{'run': 'curl -sL https://raw.githubusercontent.com/$R/$H/run.sh | bash'}],
         }
         for label, steps in cases.items():
             for on in ({'pull_request_target': None}, {'workflow_run': {'workflows': ['x']}}):
