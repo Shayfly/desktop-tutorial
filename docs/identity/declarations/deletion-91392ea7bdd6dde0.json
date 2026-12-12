@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/image_retry.py",
  "deleted_sha256": "56bc4120edd8e2fd035df39282a80b8b4f17b8b60e2099b5f03b6c8bba9d9c28",
- "reason": "Memoize failed and malformed image-verification answers for the image-review fix",
+ "reason": "Keep only billed, malformed (not valid JSON) vision answers in the memo, so a transient HTTP error is asked again by the final check",
  "pr": "712",
  "author": "Claude Code",
  "reviewer": "shai",
- "reviewed_at": "2026-12-11",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops owner builds from failing on image review (image_mismatch, model did not return valid JSON) and keeps a failed vision check from being paid for twice."
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops owner builds from failing on image review (image_mismatch, model did not return valid JSON) and keeps a billed malformed vision answer from being paid for twice."
 }

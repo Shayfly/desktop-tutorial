@@ -8,8 +8,15 @@
   and NC13 (transient error cached) in `tests/negative_controls/image_retry.json`, 13/13 PASS. (3) New tests: Sonnet and Gemini both
   fail gives NOT_RUN with exactly those two models contacted, metered 0; Sonnet answers gives Gemini never contacted.
   (4) The six deletion declarations were re-made with `scripts/declare.py` under the 2026-11-28 standing approval.
-- NOT decided here: whether Gemini 3.8 Flash (Google direct, `GEMINI_API_KEY`) may be a paid fallback of the owner's staged
-  review. That is the owner's decision (reviewer blocker B2); the route is unchanged. Exact-head CI: pending.
+- The route IS changed: `omni_prod/stage_routing.py:69` has `image_models=(SONNET, GEMINI_FLASH)`. The owner approved it in chat
+  with Claude Code on 2026-12-11, in his words: "כן, תאשר את Gemini Flash של גוגל כגיבוי" (Gemini Flash by Google, direct with
+  `GEMINI_API_KEY`, as the image-review fallback after Sonnet). This approval is relayed by Claude Code from the chat; the owner
+  did not write it on the pull request himself. Merging this pull request with its `[release]` title deploys the route.
+- Second review round (heads `0275b8ca`): added the mixed-failure test (Sonnet malformed + Gemini HTTP 529 is asked again) with
+  control NC14 (`all` to `any`), the memo-key test (task and system) with NC15, and the exact reason of the `image_retry.py`
+  declaration. Open and not changed: no deadline check before the Gemini fallback route (up to about 600 s per image-review call,
+  pre-existing; the 90-minute ceiling of #720 bounds it). Exact-head CI: pending.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.

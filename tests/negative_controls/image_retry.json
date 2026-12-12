@@ -171,7 +171,8 @@
       ],
       "expect_failed": [
         "test_a_picture_that_matches_costs_nothing_more",
-        "test_a_secondary_picture_is_retried_and_left_out_loudly_after_a_second_mismatch"
+        "test_a_secondary_picture_is_retried_and_left_out_loudly_after_a_second_mismatch",
+        "test_the_memo_key_holds_the_task_and_the_system_prompt"
       ]
     },
     {
@@ -241,7 +242,42 @@
         "tests/test_image_retry.py"
       ],
       "expect_failed": [
-        "test_a_transient_vision_error_is_asked_again_and_the_build_continues"
+        "test_a_transient_vision_error_is_asked_again_and_the_build_continues",
+        "test_a_mixed_failure_of_one_malformed_answer_and_one_http_error_is_asked_again"
+      ]
+    },
+    {
+      "id": "NC14",
+      "what": "a failure of one malformed answer and one HTTP error is cached as if every route had answered prose (all -> any)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in kinds)",
+          "new": "any(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in kinds)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_a_mixed_failure_of_one_malformed_answer_and_one_http_error_is_asked_again"
+      ]
+    },
+    {
+      "id": "NC15",
+      "what": "the memo key leaves out the task and the system prompt, so a different question about the same picture reuses the answer",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "key = (kwargs.get('task'), kwargs.get('system'), kwargs.get('user'),",
+          "new": "key = (kwargs.get('user'),"
+        }
+      ],
+      "targets": [
+        "tests/test_image_retry.py"
+      ],
+      "expect_failed": [
+        "test_the_memo_key_holds_the_task_and_the_system_prompt"
       ]
     }
   ]

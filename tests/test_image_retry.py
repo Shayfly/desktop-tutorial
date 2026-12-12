@@ -303,6 +303,38 @@ class TheSecondTry(unittest.TestCase):
         self.assertEqual(vision.calls, 2)
         self.assertEqual(w.engine.core.image_match[0]['status'], 'MATCH')
 
+    def test_a_mixed_failure_of_one_malformed_answer_and_one_http_error_is_asked_again(self):
+        from omni_prod.model_gateway import ModelGatewayError, ModelJSONRejected
+        calls = []
+
+        class Mixed:
+            def complete_json(self, **kwargs):
+                calls.append(kwargs)
+                error = ModelGatewayError('all model routes failed: prose from Sonnet; HTTP 529 from Gemini')
+                error.route_failures = (ModelJSONRejected, RuntimeError)
+                raise error
+
+        memo = R._Memo(Mixed())
+        for _ in range(2):
+            with self.assertRaises(ModelGatewayError):
+                memo.complete_json(task='review', system='s', user='u', images=(b'x',))
+        self.assertEqual(len(calls), 2)
+
+    def test_the_memo_key_holds_the_task_and_the_system_prompt(self):
+        calls = []
+
+        class Counting:
+            def complete_json(self, **kwargs):
+                calls.append(kwargs)
+                return {'matches': True}
+
+        memo = R._Memo(Counting())
+        memo.complete_json(task='review', system='a', user='u', images=(b'x',))
+        memo.complete_json(task='review', system='b', user='u', images=(b'x',))
+        memo.complete_json(task='general', system='a', user='u', images=(b'x',))
+        memo.complete_json(task='review', system='a', user='u', images=(b'x',))
+        self.assertEqual(len(calls), 3)
+
 
 class TheRetryIsAPlanRowNotAMigration(unittest.TestCase):
     def requirement(self, base=MAIN, rid=None, key=G.IMAGE_CAPABILITY, **extra):
