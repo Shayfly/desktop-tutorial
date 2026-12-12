@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "73077778aa3acb50f9491c1991765caa1a64c4b048bfae359f85b2500d48c4be",
+ "reason": "the evidence line that listed every registered skill as applied is replaced by the executed-only split (skill_effect.split_applied); tests/test_skill_effect.py ProductionCallSite drives the real _run_live_build_job and NC4 of skill_effect_law4.json mutates this line",
+ "pr": "727",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It makes the build-evidence key skills_applied report only skills a review round executed (law 4), so the evidence stops claiming 20 of 20 when 7 ran."
+}

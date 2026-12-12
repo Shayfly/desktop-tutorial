@@ -6,6 +6,13 @@
 - Commit `aaa0589a` records the owner's evening decisions (inbox/016): the two old branches may be deleted (later found wrong for `milestone/pre-staging-2026-10-05`, see the Correction note at the end of inbox/016; nothing is deleted, the owner is asked to re-confirm), no cut to the 128000-token output cap, moving `NEON_API_KEY` and `VERCEL_AUTOMATION_BYPASS_SECRET` into a main-only GitHub Environment is deferred until before the first customer (relation to WH-323 not confirmed: WH-323 in `WAREHOUSE.md` asks that no secret step runs branch code, it does not name a GitHub Environment), drill alerts #635 and #637 are to be closed as superseded by #718 (closing is a GitHub action, not done by this PR; status not verified here), #544 stays open.
 - Code removed the $2 cap for the owner's account on 2026-11-26 (`omni_prod/pricing.py:336-345`); the 2026-12-12 text only records the owner's confirmation. The signed deletion declaration is left as signed.
 - Not verified: the quality bar ("better than a professional person") has no measurement yet; the first measurement is the distinctness metric (#723, open).
+# 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
+
+- Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
+- Found (read-only SELECT, build `bld_f9bebb52...` READY 2026-12-08): `skills_applied` listed 20 of 20 skills; the review round shows 13 had no executable check and 7 ran with 0 findings.
+- Changed, exactly: the build-evidence key `skills_applied` now lists only skills a review round executed (including those that ran and found nothing); new keys `skills_not_executed` and `skills_effect`. **Not changed, still open under law 4:** `applied_skills()` and the per-round `skills` in `product_review` still list all 20; registry CONNECTED is still code-derived.
+- Verified locally: `tests/test_skill_effect.py` 12 passed (includes the real `_run_live_build_job` call site); negative controls `skill_effect_law4` 6/6; deletion declaration via `scripts/declare.py`. Exact-head CI: see the PR.
+- Not verified: live worker build; whether visual QA's 1.17:1 contrast finding is real; whether the live sandbox sets `OMNI_SANDBOX_STRICT_REQUEST_V1`.
 
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
