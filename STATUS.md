@@ -1,3 +1,11 @@
+# 2026-12-12 - Agent skills audit and executed-only skill evidence (Claude Code; branch `claude/agent-tools-skill-effect`)
+
+- Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
+- Found (read-only SELECT, build `bld_f9bebb52...` READY 2026-12-08): `skills_applied` listed 20 of 20 skills; the review round shows 13 had no executable check and 7 ran with 0 findings. `applied_skills()` reports all unconditionally.
+- Changed: `omni_prod/skill_effect.py`; build evidence `skills_applied` now lists only executed skills, plus `skills_not_executed` and `skills_effect`. No customer-visible behaviour changes; no flag needed.
+- Verified locally: `tests/test_skill_effect.py` 8 passed; negative controls `skill_effect_law4` 3/3; related tests 32 passed; deletion declaration via `scripts/declare.py`. Exact-head CI: pending.
+- Not verified: live worker build; whether visual QA's 1.17:1 contrast finding is real (screenshot not opened); registry CONNECTED still code-derived.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
