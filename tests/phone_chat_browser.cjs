@@ -57,6 +57,16 @@ const FAULTS = [
     js: ["  try {\n    // inside the try (2026-12-11)",
          "  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }\n"
        + "  try {\n    // inside the try (2026-12-11)"] },
+  { id: 'busy_click_returns_true', check: 'approve',
+    js: ["  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }\n",
+         "  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return true; }\n"] },
+  { id: 'busy_notice_erased_early', check: 'approve',
+    js: ["  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }\n",
+         "  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); setTimeout(() => { $('composerMsg').textContent = ''; }, 400); return false; }\n"] },
+  { id: 'busy_notice_left_after_answer', check: 'approve',
+    js: ["    if ($('composerMsg').textContent === t('chatStillAnswering')) $('composerMsg').textContent = '';\n", ''] },
+  { id: 'catch_render_unguarded', check: 'approve',
+    js: ["try { renderChat(); } catch { /* said below */ } }", "renderChat(); }"] },
   { id: 'language_restores_expand_label', check: 'expandedWriting',
     js: ["  if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));\n",
          ''] },
@@ -201,10 +211,19 @@ const CHECKS = {
     await yes().click();
     await page.waitForTimeout(150);
     const said = await page.locator('#composerMsg').textContent();
-    await page.waitForTimeout(1700);
+    // a busy send is no approval: the plan panel's button reads the result (S.plan = null; requestBriefPlan) and
+    // submitChat clears the attached images on a true one
+    const busyResult = await page.evaluate(fp => sendChat({ brief_fingerprint: fp }, 'כן, זה נכון', specApprovalPath), fp);
+    await page.waitForTimeout(450);                 // still answering (1.5 s): the notice is still there
+    const stillSaid = await page.locator('#composerMsg').textContent();
+    await page.waitForTimeout(1300);
     page.approvalDelay = 0;
+    const afterAnswer = await page.locator('#composerMsg').textContent();
     if (page.approvals !== 1) return `expected one approval request while busy, got ${page.approvals}`;
     if (!/עוד עונה/.test(said || '')) return `a click while the previous message is answered said nothing ("${said}")`;
+    if (busyResult !== false) return `a send while busy returned ${busyResult}, so a caller would take it as sent`;
+    if (!/עוד עונה/.test(stillSaid || '')) return `the "still answering" notice was gone before the answer ("${stillSaid}")`;
+    if (/עוד עונה/.test(afterAnswer || '')) return `the "still answering" notice stayed after the answer came ("${afterAnswer}")`;
     // 2. a drawing error while the click is shown must not leave the conversation busy: the next click sends
     await show();
     await page.evaluate(() => {
@@ -222,6 +241,21 @@ const CHECKS = {
     await yes().click();
     await page.waitForTimeout(400);
     if (page.approvals !== 1) return `after one drawing error the next "כן, זה נכון" sent ${page.approvals} requests (the chat stayed busy)`;
+    // 3. when the drawing fails again while the shown click is taken back, the customer is still told what happened
+    await show();
+    await page.evaluate(() => {
+      let left = 2;
+      renderChat = function () {
+        if (left > 0 && S.chat) { left -= 1; throw new Error('draw failed'); }
+        return window.realRenderChat.apply(this, arguments);
+      };
+    });
+    await page.evaluate(() => { $('composerMsg').textContent = ''; });
+    await yes().click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { renderChat = window.realRenderChat; });
+    const told = (await page.locator('#composerMsg').textContent() || '').trim();
+    if (!told) return 'a drawing error while the click was taken back left the customer with no word';
     return null;
   },
   async expandedWriting(page) {

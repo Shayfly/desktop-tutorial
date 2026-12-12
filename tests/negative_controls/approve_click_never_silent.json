@@ -39,6 +39,74 @@
    "expect_failed": [
     "test_it_plants_its_faults_and_fails_on_a_miss"
    ]
+  },
+  {
+   "id": "NC3",
+   "what": "the browser check keeps its fault: a busy send is no approval (the plan panel reads the result)",
+   "mutations": [
+    {
+     "file": "tests/phone_chat_browser.cjs",
+     "old": "  { id: 'busy_click_returns_true', check: 'approve',",
+     "new": "  { id: 'fault_removed_3', check: 'approve',"
+    }
+   ],
+   "targets": [
+    "tests/test_phone_chat_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_it_plants_its_faults_and_fails_on_a_miss"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the browser check keeps its fault: the still-answering notice lasts until the answer",
+   "mutations": [
+    {
+     "file": "tests/phone_chat_browser.cjs",
+     "old": "  { id: 'busy_notice_erased_early', check: 'approve',",
+     "new": "  { id: 'fault_removed_4', check: 'approve',"
+    }
+   ],
+   "targets": [
+    "tests/test_phone_chat_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_it_plants_its_faults_and_fails_on_a_miss"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the browser check keeps its fault: the still-answering notice ends with the answer",
+   "mutations": [
+    {
+     "file": "tests/phone_chat_browser.cjs",
+     "old": "  { id: 'busy_notice_left_after_answer', check: 'approve',",
+     "new": "  { id: 'fault_removed_5', check: 'approve',"
+    }
+   ],
+   "targets": [
+    "tests/test_phone_chat_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_it_plants_its_faults_and_fails_on_a_miss"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the browser check keeps its fault: a second drawing error while the click is taken back is still said",
+   "mutations": [
+    {
+     "file": "tests/phone_chat_browser.cjs",
+     "old": "  { id: 'catch_render_unguarded', check: 'approve',",
+     "new": "  { id: 'fault_removed_6', check: 'approve',"
+    }
+   ],
+   "targets": [
+    "tests/test_phone_chat_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_it_plants_its_faults_and_fails_on_a_miss"
+   ]
   }
  ]
 }

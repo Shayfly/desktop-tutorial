@@ -21,7 +21,11 @@ class ThePhoneCheckRuns(unittest.TestCase):
         for fault in ('enter_sends_on_phone', 'page_left_pushed_up', 'height_not_measured', 'card_cut_inside_chat',
                       'conversation_far_from_the_box', 'sheet_covers_the_bottom_tabs',
                       # the owner, 2026-12-11: "כן, זה נכון" did nothing (a silent busy return; a busy flag left set)
-                      'busy_click_is_silent', 'pending_drawn_outside_the_try'):
+                      'busy_click_is_silent', 'pending_drawn_outside_the_try',
+                      # the review of #724: a busy send is no approval; the notice lasts until the answer and no longer;
+                      # a second drawing error is still said
+                      'busy_click_returns_true', 'busy_notice_erased_early', 'busy_notice_left_after_answer',
+                      'catch_render_unguarded'):
             self.assertIn(f"id: '{fault}'", CHECK)
         self.assertIn('was NOT caught', CHECK)
 

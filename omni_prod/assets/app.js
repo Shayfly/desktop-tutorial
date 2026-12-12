@@ -2922,7 +2922,11 @@ async function sendChat(body, shownText, path) {
     if (pending && S.chat && S.chat.messages) { S.chat.messages = S.chat.messages.filter(m => m !== pending); try { renderChat(); } catch { /* said below */ } }
     $('composerMsg').textContent = explain(e);
     return false;
-  } finally { chatBusy = false; S.inFlight = null; $('chatSend').disabled = false; }
+  } finally {
+    chatBusy = false; S.inFlight = null; $('chatSend').disabled = false;
+    // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
+    if ($('composerMsg').textContent === t('chatStillAnswering')) $('composerMsg').textContent = '';
+  }
 }
 async function submitChat(e) {
   if (e) e.preventDefault();
