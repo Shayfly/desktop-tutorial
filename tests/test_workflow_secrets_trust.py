@@ -5,16 +5,19 @@ main's. A job on such an event that references a repository secret hands that se
 Until 2026-12-11 deployment-verify.yml did exactly that on `deployment_status` with NEON_API_KEY (line 56) and
 VERCEL_AUTOMATION_BYPASS_SECRET (line 70); the secret part now runs from main in deployment-verify-main.yml.
 
-Classification of a job, fail closed (review of #722, F1-F2):
+Classification of a job (review of #722, F1-F2; review 3, S1). It is fail closed for events and for checkouts; for
+commands in `run:` it catches THESE PATTERNS, not every possible way (a script can always fetch code in a way no
+pattern names):
   * an event is safe only if GitHub runs it from the default branch (DEFAULT_BRANCH_EVENTS, from GitHub's table of
     GITHUB_SHA/GITHUB_REF per event), or push limited to main, or it is in ALLOWED_EVENTS with its reason. Every other
     event -- pull_request, pull_request_review(_comment), merge_group, create, deployment, deployment_status, release,
     registry_package, push to another branch or a tag, and any event this list does not know -- is branch-controlled;
   * on any event, a job that may put code other than main's on disk (review 2 of #722: fail closed): an
     actions/checkout of any ref that is not main by name (SAFE_REFS) or of another repository, unless REF_EXCEPTIONS
-    names that file, job and ref with a reason; a git checkout/switch/reset/worktree add/read-tree/restore/archive whose
-    target is not main by name; FETCH_HEAD or gh pr checkout; a reusable-workflow job given a non-literal input; an
-    artifact of another run.
+    names that file, job and ref with a reason; a git checkout/switch/reset/worktree add/read-tree/restore/archive/
+    merge/pull/rebase/cherry-pick whose target is not main by name; any git am/apply; a fetch of a pull/ refspec;
+    FETCH_HEAD or gh pr checkout; a tarball/zipball/codeload download, pip install git+, npm install github:, docker
+    build of a GitHub URL; a reusable-workflow job given a non-literal input; an artifact of another run.
 Not covered, said openly: workflow_dispatch runs the YAML of whatever ref the dispatcher picks, and any pusher can add a
 new workflow on a branch. Only a GitHub Environment restricted to main holding the secrets closes those (owner action,
 issue #323); no file on main can.
@@ -105,12 +108,20 @@ REF_EXCEPTIONS = {
         'workflow_dispatch only, a ref typed by a writer (the workflow_dispatch residual, #323)',
 }
 GIT_TREE = re.compile(r'\bgit\s+((?:-c\s+\S+\s+|-C\s+\S+\s+|--?[\w-]+(?:=\S+)?\s+)*)'
-                      r'(checkout|switch|reset|worktree\s+add|read-tree|restore|archive)\b([^\n;&|)]*)')
+                      r'(checkout|switch|reset|worktree\s+add|read-tree|restore|archive|merge|pull|rebase|cherry-pick'
+                      r'|am|apply)\b([^\n;&|)]*)')
+# Code that arrives other than by git checkout (review 3 of #722, S1): always counted in a secret-holding job.
+REMOTE_CODE = re.compile(r'\bgit\s+(?:-\S+\s+)*fetch\b[^\n;&|]*\bpull/|\b(tarball|zipball)\b|codeload\.github\.com'
+                         r'|\bpip3?\s+install\b[^\n;&|]*git\+|\bnpm\s+(?:install|i|add)\b[^\n;&|]*github:'
+                         r'|\bdocker\s+(?:buildx\s+)?build\b[^\n;&|]*https://github\.com')
 
 
-def _git_targets_are_main(args: str) -> bool:
+def _git_targets_are_main(args: str, verb: str = '') -> bool:
     """The words of one git command before a bare `--` that are not options; True only if every one is main by name.
-    An option's value (`--source X`) is a word too, so it must be main as well."""
+    An option's value (`--source X`) is a word too, so it must be main as well. `git pull origin main` names the remote
+    first; am and apply take a patch, never main, so they never pass."""
+    if verb in ('am', 'apply'):
+        return False
     words = []
     for token in args.split():
         if token == '--':
@@ -119,6 +130,8 @@ def _git_targets_are_main(args: str) -> bool:
             words.append(token.strip('"\''))
         elif '=' in token:
             words.append(token.split('=', 1)[1].strip('"\''))
+    if verb == 'pull' and words[:1] == ['origin']:
+        words = words[1:]
     return all(w in SAFE_GIT_TARGETS for w in words)
 
 
@@ -140,15 +153,20 @@ def _checks_out_head(job: dict, file: str = '', name: str = '') -> str | None:
                 return f'checks out repository {repo}'
             if ref not in SAFE_REFS and (file, name, ref) not in REF_EXCEPTIONS:
                 return f'checks out ref {ref}'
-        if uses.startswith('actions/download-artifact') and 'run-id' in w:
+        if '${{' in uses:
+            return f'runs an action chosen at run time: {uses[:60]}'
+        if uses.startswith('actions/download-artifact') and {'run-id', 'run_id', 'github-token'} & set(w):
             return 'downloads an artifact of another run'
-        run = str(step.get('run') or '')
+        run = re.sub(r'\\\n\s*', ' ', str(step.get('run') or ''))       # a shell line continuation joins its line
         if re.search(r'gh\s+run\s+download', run):
             return 'downloads an artifact of another run'
         if re.search(r'gh\s+pr\s+checkout', run) or 'FETCH_HEAD' in run:
             return 'checks out a fetched head'
+        remote = REMOTE_CODE.search(run)
+        if remote:
+            return f'fetches code from outside main: {remote.group(0)[:60]}'
         for m in GIT_TREE.finditer(run):
-            if not _git_targets_are_main(m.group(3)):
+            if not _git_targets_are_main(m.group(3), m.group(2)):
                 return f'git {m.group(2)}{m.group(3)[:60]}'
     return None
 
@@ -190,18 +208,26 @@ def scan_dir(directory: pathlib.Path) -> tuple[set[str], list[str]]:
     return names, hits
 
 
+def _legacy_push_only(hit: str) -> bool:
+    """A hit is exempt only if its file is a named legacy file AND its only reason is the legacy push (review 3 of #722,
+    S2): a legacy file that gains pull_request, a head checkout or anything else fails like any other."""
+    file, rest = hit.split(':', 1)
+    reasons = rest.split(' ', 1)[1].rsplit(' -> ', 1)[0]
+    return file in LEGACY_BRANCH_PUSH and reasons == 'push to a branch other than main'
+
+
 class NoSecretMeetsBranchCode(unittest.TestCase):
     def test_no_workflow_hands_a_secret_to_branch_controlled_code(self):
         names, hits = scan_dir(WORKFLOWS)
         self.assertGreater(len(names), 20, 'the workflows were not found')
-        bad = [h for h in hits if h.split(':', 1)[0] not in LEGACY_BRANCH_PUSH]
+        bad = [h for h in hits if not _legacy_push_only(h)]
         self.assertEqual(bad, [], 'a repository secret reaches code from the branch that triggered the run')
 
     def test_the_legacy_exceptions_are_still_exactly_what_they_say(self):
         for name, why in LEGACY_BRANCH_PUSH.items():
             hits = branch_controlled_secret_jobs(WORKFLOWS / name)
             self.assertTrue(hits, f'{name} no longer needs its exception ({why}); remove it from LEGACY_BRANCH_PUSH')
-            self.assertTrue(all('push to a branch other than main' in h for h in hits), hits)
+            self.assertTrue(all(_legacy_push_only(h) for h in hits), hits)
 
     def test_the_detector_catches_the_old_deployment_verify_shape(self):
         # The shape main had until 2026-12-11 (deployment-verify.yml lines 17-75), reduced to what matters.
@@ -229,7 +255,7 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
         env = {'K': '${{ secrets.NEON_API_KEY }}'} if secret else {}
         return {'on': on, 'jobs': {'j': {'env': env, 'steps': steps}}}
 
-    def test_every_way_of_running_the_head_is_caught(self):
+    def test_these_patterns_of_running_the_head_are_caught(self):
         # review of #722, F1: each of these puts the PR's or the triggering run's code on disk in a privileged event
         checkout = lambda ref: [{'uses': 'actions/checkout@v5', 'with': {'ref': ref}}, {'run': 'make'}]
         cases = {
@@ -248,6 +274,26 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
                 {'uses': 'actions/download-artifact@v7', 'with': {'run-id': '${{ github.event.workflow_run.id }}'}},
                 {'run': 'bash ./out/run.sh'}],
             'gh run download': [{'run': 'gh run download "$ID" && ./run.sh'}],
+            # review 3 of #722, S1 (the reviewer's E3, E4, E8-E13, E16, E19 shapes)
+            'gh api tarball': [{'run': 'gh api repos/$R/tarball/$H > t.tgz && tar xzf t.tgz && bash */run.sh'}],
+            'curl codeload': [{'run': 'curl -sL https://codeload.github.com/o/r/tar.gz/$H | tar xz'}],
+            'zipball': [{'run': 'curl -sL "$API/zipball/$H" -o z.zip && unzip z.zip'}],
+            'fetch pull/N/head then merge': [{'run': 'git fetch origin pull/7/head:pr && git merge pr && ./run.sh'}],
+            'fetch pull/N alone': [{'run': 'git fetch origin pull/7/head:pr'}],
+            'cherry-pick': [{'run': 'git fetch origin "$B" && git cherry-pick "origin/$B" && ./run.sh'}],
+            'git pull of a branch': [{'run': 'git pull origin "$B" && ./run.sh'}],
+            'git rebase onto a head': [{'run': 'git fetch origin "$B" && git rebase "origin/$B" && ./run.sh'}],
+            'git merge --ff-only of a head': [{'run': 'git fetch origin "$H" && git merge --ff-only "$H" && ./run.sh'}],
+            'git diff | git apply': [{'run': 'git fetch origin "$H" && git diff HEAD "$H" | git apply && ./run.sh'}],
+            'git am': [{'run': 'git format-patch -1 "$H" --stdout | git am'}],
+            'pip install git+': [{'run': 'pip install "git+https://github.com/$R@$B"'}],
+            'npm install github:': [{'run': 'npm install "github:$R#$B"'}],
+            'docker build of a GitHub URL': [{'run': 'docker build "https://github.com/$R.git#$B"'}],
+            'artifact by run_id': [{'uses': 'actions/download-artifact@v4', 'with': {'name': 'x', 'run_id': '$H'}}],
+            'artifact with a token (another run)': [{'uses': 'actions/download-artifact@v4',
+                                                     'with': {'name': 'x', 'github-token': '${{ github.token }}'}}],
+            'action chosen at run time': [{'uses': 'o/r/.github/actions/x@${{ github.event.workflow_run.head_sha }}'}],
+            'checkout across a line continuation': [{'run': 'git \\\n  checkout "$H"'}],
         }
         for label, steps in cases.items():
             for on in ({'pull_request_target': None}, {'workflow_run': {'workflows': ['x']}}):
@@ -297,6 +343,7 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
 
     def test_git_on_main_by_name_passes(self):
         for run in ('git checkout main', 'git reset --hard origin/main', 'git checkout -- tests/x.py',
+                    'git pull --rebase origin main', 'git merge origin/main', 'git rebase origin/main',
                     'git -C ../w switch main', 'git show "$SHA:infra/a.sql"', 'git fetch origin main "$SHA"'):
             with self.subTest(run):
                 self.assertEqual(self._hits(self._job({'workflow_run': {'workflows': ['x']}}, [{'run': run}])), [])
