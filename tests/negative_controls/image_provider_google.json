@@ -170,7 +170,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "journal=PostgresSubmissionJournal(_v28_pool),\n                                        artifact_store=getattr(_v28.engine.workspace, 'storage', None))",
+     "old": "journal=PostgresSubmissionJournal(_v28_pool),\n                                        artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),\n                                                'storage', None))",
      "new": "journal=PostgresSubmissionJournal(_v28_pool))"
     }
    ],

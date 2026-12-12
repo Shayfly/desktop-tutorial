@@ -2094,11 +2094,13 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     if art_mode() == 'provider':
         from .game_kit.art import ProviderImageSource
         from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
-        from .investor_app import _v28, _v28_pool
+        from . import investor_app
+        _v28_pool = investor_app._v28_pool
         # artifact_store: the Google provider keeps every image in durable storage and refuses without it (that refusal
         # would be dropped per role by art.attach and the game would silently play procedurally)
         provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool),
-                                        artifact_store=getattr(_v28.engine.workspace, 'storage', None))
+                                        artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),
+                                                'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
             raise RuntimeError('OMNI_GAME_ART=provider but no image provider is configured; refusing to fall back to procedural art')
         source = ProviderImageSource(provider, build_id=build_id)
