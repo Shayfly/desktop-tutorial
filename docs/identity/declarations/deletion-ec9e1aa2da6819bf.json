@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "df60b22c7453ef941c50a66e54f3288ee99525a8a3f7446c59f87fa14073af99",
+ "reason": "_label_carries_its_question now checks the decision label when no card carries the question, finds the question put in words, drops only the label when the reply already raised it, and uses the language of the label's table (production prj_7Z0MdTxNBwh32w rows 3118/3124 ended with a dangling label; review of #724); the replaced lines are the old ask_one-only check and its docstring end.",
+ "pr": "claude/chat-confirm-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a reply never ends with a label and no question, and a question is never asked twice in one message."
+}
