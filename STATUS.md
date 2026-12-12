@@ -5,6 +5,13 @@
 - Review round 1 (an independent reviewer found the first version looser than `branch-cleanup.yml`): fixed. A branch is selected only if a PR merged INTO MAIN has it as head AND its tip is that PR's head SHA or is contained in main; a commit pushed after the merge keeps the branch (2 live branches), a PR merged into another branch does not count (10 live branches). The record of a delete run is written as it happens; a dropped connection stops the run loudly.
 - Live probe on the 2026-12-12 lists (read-only, tip dates stubbed): 724 branches, 661 PRs; 505 selected, 2 kept with commits not in main, the 10 non-main-base branches not selected.
 - Not run: the workflow was NOT dispatched and no branch was deleted; the live REST layer is exercised only through fakes. Open for the owner: retire `branch-cleanup.yml` (two deletion workflows), read the dry run before any delete.
+# 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
+
+- Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
+- Found (read-only SELECT, build `bld_f9bebb52...` READY 2026-12-08): `skills_applied` listed 20 of 20 skills; the review round shows 13 had no executable check and 7 ran with 0 findings.
+- Changed, exactly: the build-evidence key `skills_applied` now lists only skills a review round executed (including those that ran and found nothing); new keys `skills_not_executed` and `skills_effect`. **Not changed, still open under law 4:** `applied_skills()` and the per-round `skills` in `product_review` still list all 20; registry CONNECTED is still code-derived.
+- Verified locally: `tests/test_skill_effect.py` 12 passed (includes the real `_run_live_build_job` call site); negative controls `skill_effect_law4` 6/6; deletion declaration via `scripts/declare.py`. Exact-head CI: see the PR.
+- Not verified: live worker build; whether visual QA's 1.17:1 contrast finding is real; whether the live sandbox sets `OMNI_SANDBOX_STRICT_REQUEST_V1`.
 
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
