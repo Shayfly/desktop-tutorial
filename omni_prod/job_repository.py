@@ -487,15 +487,17 @@ class PostgresBuildRepository:
             with conn.transaction():
                 with conn.cursor() as cur:
                     epoch = getattr(self, '_fences', {}).get(build_id)   # S4.2: only in this worker's epoch
-                    cur.execute("UPDATE build_jobs SET heartbeat_at = now() WHERE id = %s "
+                    # review of #720 (B, should-fix 1): only a RUNNING build takes a heartbeat. A build the janitor
+                    # already ended (worker_lost, its reservation released) must stop its worker, whatever the epoch.
+                    cur.execute("UPDATE build_jobs SET heartbeat_at = now() WHERE id = %s AND status = 'running' "
                                 "AND (%s::int IS NULL OR recovery_attempts = %s::int) "
                                 "RETURNING cancel_requested_at IS NOT NULL", (build_id, epoch, epoch))
                     row = cur.fetchone()
-        if row is None and epoch is not None:
+        if row is None:
             # re-review of 73ed4b7: "not cancelled" would keep a stale worker spending; it is stopped instead
             self._stale(build_id, 'the heartbeat')
             raise StaleWorker(f'build {build_id}: the heartbeat of epoch {epoch} was refused')
-        return bool(row and row[0])
+        return bool(row[0])
 
     def cancel_requested(self, build_id: str) -> bool:
         with self.pool.connection() as conn:

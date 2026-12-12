@@ -85,14 +85,19 @@ def stale_builds_with_limits(pool, minutes: int) -> list[tuple[str, int]]:
     queue's job timeout for his builds is past it; reaping one at 45 minutes would end a working build as worker_lost)."""
     from .pricing import OWNER_ACCOUNT_ID
     from .queueing import OWNER_STALE_BUILD_MINUTES
+    # review of #720 (A, N6): an operator's OMNI_STALE_BUILD_MINUTES above the owner's limit never shortens his
+    owner_limit = max(int(OWNER_STALE_BUILD_MINUTES), int(minutes))
     with pool.connection() as conn:
         with conn.cursor() as cur:
+            # review of #720 (B, should-fix 1): the age is that of the CURRENT run -- the later of the start and the
+            # last heartbeat. started_at survives a resume (job_repository: COALESCE(started_at, NOW())), so aging from
+            # it alone reaped a resumed build that was still working, with a fresh worker and a fresh heartbeat.
             cur.execute("SELECT j.id, CASE WHEN r.user_id = %s THEN %s ELSE %s END FROM build_jobs j "
                         "LEFT JOIN build_requests r ON r.build_id = j.id WHERE j.status = 'running' "
-                        "AND COALESCE(j.started_at, j.created_at) < now() - make_interval(mins => "
+                        "AND GREATEST(COALESCE(j.started_at, j.created_at), COALESCE(j.heartbeat_at, '-infinity')) "
+                        "< now() - make_interval(mins => "
                         "CASE WHEN r.user_id = %s THEN %s ELSE %s END) ORDER BY j.id LIMIT 50",
-                        (OWNER_ACCOUNT_ID, int(OWNER_STALE_BUILD_MINUTES), int(minutes),
-                         OWNER_ACCOUNT_ID, int(OWNER_STALE_BUILD_MINUTES), int(minutes)))
+                        (OWNER_ACCOUNT_ID, owner_limit, int(minutes), OWNER_ACCOUNT_ID, owner_limit, int(minutes)))
             return [(r[0], int(r[1])) for r in cur.fetchall()]
 
 
