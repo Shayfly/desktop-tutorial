@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "71d7da61680c6955c5df865a06e7b08ed823c39b27d16b4a83f8a9f18edf015b",
+ "reason": "Warehouse owner release 2026-12-11: 13 table rows (139, 140, 142, 145, 149, 152, 157, 158, 160, 161, 162, 165, #323) each get a one-line release marker appended to the item cell; the old line is replaced by the same line plus the marker, nothing else changes.",
+ "pr": "716",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It upgrades the system because the file's own rule says an item is released only when its row says so, and the owner's release order of 2026-12-11 is otherwise not visible on the rows."
+}

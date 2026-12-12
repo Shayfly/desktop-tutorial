@@ -24,10 +24,15 @@ def capability_keys(prompt):
 
 class MobileDetectionTests(unittest.TestCase):
     POSITIVE = ("build me a mobile app", "android app", "iOS application", "Build an iOS and Android booking app",
-                "a booking app for barbers", "תבנה לי אפליקציה בסגנון Uber")
+                "אפליקציה לאנדרואיד בסגנון Uber", "publish it to the app store",
+                "אפליקציה לנייד", "אפליקציה לטלפון", "אפליקציה סלולרית", "אפליקציה לסמארטפון", "אפליקציה לאייפון",
+                "smartphone app", "phone app", "native app", "Flutter app", "React Native app")
     NEGATIVE = ("appointment booking system", "appointments CRM", "mapping dashboard", "happening events website",
                 "Build a web app for invoices", "a web application for clinics", "an internal application for HR",
-                "community forum with delivery tracking", "approval workflow for purchase orders")
+                "community forum with delivery tracking", "approval workflow for purchase orders",
+                "a booking app for barbers", "תבנה לי אפליקציה בסגנון Uber",
+                "An interactive app for first graders that works on a phone and a tablet",
+                "אפליקציה", "app", "אתר", "אתר שעובד טוב גם בנייד")
 
     def test_positive_prompts_add_mobile_target(self):
         for prompt in self.POSITIVE:
@@ -80,6 +85,18 @@ class OtherFalseTargetTests(unittest.TestCase):
         self.assertTrue(ai_agent_intent("Build an AI agent that answers support tickets"))
         self.assertTrue(ai_agent_intent("Build a realtime voice assistant"))
         self.assertIn("target.agent", capability_keys("Build an agent that books meetings"))
+
+
+
+class IntakeFamilyIsNotAffectedTests(unittest.TestCase):
+    """The planner's mobile phrases must not spread into intake: a web request that mentions a phone app stays web_app."""
+
+    def test_web_requests_that_mention_a_phone_app_stay_web_app(self):
+        from omni_prod.intake.families import classify_family
+        for prompt in ("a web version of our phone app", "admin panel for our React Native app",
+                       "booking system, no phone app", "מערכת הזמנות למספרה, בלי אפליקציה סלולרית"):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(classify_family(prompt), "web_app")
 
 
 if __name__ == "__main__":
