@@ -24,9 +24,32 @@ The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני
     the router now writes its Hebrew line in the live log;
   - not changed, recorded in queueing.py: the deploy's `--wait-minutes 20` and drain.sh's 1500 s. A deploy during an
     owner build refuses (exit 3) without stopping it, or the janitor resumes it from its checkpoint.
-- **Not changed (reported):** the worker's docker stop_grace_period (25m, a deploy during an owner build cuts it and
-  the janitor resumes it from its checkpoint), the Preview table-queue lease (1800 s, Previews only), modifications (keep
-  1020 s), the nightly self-test wait (25 min, not an owner staged build).
+- **Third review round (reviewers A and B on 4dcf8df7, no blockers, 2026-12-12):**
+  - the enqueue call sites themselves are tested (the endpoint v28_build_async, maintenance.main, recover_now), and an
+    operator's OMNI_FOUNDER_ACCOUNT_IDS does not widen the owner's queue limit: controls owner_build_time NC14-NC17;
+  - the owner's long model step refreshes its heartbeat at most once a minute from its stream's progress, so
+    recover_lost_running (15 min) does not requeue a working build; a refused heartbeat stops the worker. Controls
+    NC18-NC21 and resumed_build_reaper NC6 (pg). B10 (the model call's log line is progress) is pinned by NC21; B8
+    (`<= 0` -> `< 0`) and B9 (`<` -> `<=`) are equivalent on the real chain and are listed, not pinned;
+  - the reaper pg tests kept their rows outside the janitor's 50-row window in a shared database (a bug in my own test,
+    3 failed with 61 foreign stale rows); fixed;
+  - every account's janitor answer and heartbeat changed (age from the current run; a heartbeat of a build that is not
+    running stops its worker; the router ends a build at its stop time instead of trying the next model): the
+    maintenance.py declaration that said otherwise is replaced;
+  - counts now: tests/test_owner_build_time.py 25 passed, tests/test_resumed_build_reaper_pg.py 8 passed on
+    PostgreSQL 16; controls owner_build_time 21/21, resumed_build_reaper 6/6 (pg), stream_build_stop 9/9,
+    owner_build_money 3/3, review645_money 7/7, build_deadline 9/9, repair_test_deadend 28/28;
+  - open for the owner: the 90-minute ceiling is per run, not per build (MAX_RECOVERY=1: up to about 90 + 15 + 90
+    minutes; money stays bounded by the carried 25 USD). Open, out of scope: one FIFO worker is shared by the owner's
+    long builds and customers' builds.
+- **Not changed (reported):** the deploy's wait for running work (deploy-worker.yml, `--wait-minutes 20`): a deploy
+  during an owner build longer than that is REFUSED (exit 3) and nothing is stopped; the worker's docker
+  stop_grace_period / drain.sh 1500 s reaches only a build that started between that gate and the drain, and the janitor
+  then resumes it from its checkpoint. (The first text of this bullet said a deploy cuts such a build; that was wrong,
+  review of #720, A S2.) Also not changed: the Preview table-queue lease (1800 s, Previews only), modifications (keep
+  1020 s), the nightly self-test wait (25 min, not an owner staged build). Open: postdeploy-checks.yml's manual `free`
+  and `paid` stages run `docker compose stop -t 1500 worker` with no gate, so an owner build past 25 minutes at that
+  moment is killed (rare, manual; review of #720, A N3).
 
 # 2026-12-11 — Owner builds stopped by the build's own time limit, reported as a model timeout (Claude Code)
 
