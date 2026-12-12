@@ -140,7 +140,8 @@ def _socket_of(resp):
 
 
 def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monotonic, idle_seconds: float | None = None,
-                           on_read_budget: Callable[[float], None] | None = None, build_stop: bool = False) -> dict:
+                           on_read_budget: Callable[[float], None] | None = None, build_stop: bool = False,
+                           on_progress: Callable[[], None] | None = None) -> dict:
     """The response document a non-streaming request would have returned (model, id, content text blocks, stop_reason,
     usage), assembled from the server-sent events of a streaming Messages request. An `error` event raises (HTTP-like
     status where the API names one), a stream that ends before `message_stop` or passes the wall-clock bound raises:
@@ -180,6 +181,8 @@ def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monot
                                     f'{exc}') from exc
         if not raw:
             break
+        if on_progress is not None:
+            on_progress()                  # a byte arrived (a ping too): the model is still answering
         line = raw.decode('utf-8').rstrip('\r\n')
         if not line.startswith('data:'):
             continue                       # `event:` names repeat the data's own type; blank lines end an event
@@ -372,6 +375,9 @@ class OpenAICompatibleGateway:
         # Review of #645 (S2): seconds before the build's hard stop (BuildControl.time_left), set by the router; a streaming
         # call never outlives it (the queue's job timeout must never be what ends a build).
         self.build_time_left: Callable[[], float] | None = None
+        # The owner 2026-12-12: called on every line the stream delivers (a ping included), so his staged build's
+        # progress window (BuildControl.progress) sees a model that is still answering. Set by the router.
+        self.on_stream_progress: Callable[[], None] | None = None
         # M5 Task 8: provider-reported usage of the most recent call (None until a
         # response body is received). Captured before content validation, because
         # a call that returns an unusable body is still a billed call.
@@ -469,7 +475,8 @@ class OpenAICompatibleGateway:
                             resp, wall_seconds=wall, idle_seconds=self.endpoint.timeout_seconds,
                             on_read_budget=None if sock is None else sock.settimeout,
                             # the bound is the build's stop time when that comes before the stream's own bound
-                            build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS)
+                            build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS,
+                            on_progress=self.on_stream_progress)
                     except Exception as stream_exc:
                         # Review of #645 (S1): HTTP 200 was answered, so whatever fails from here (an error event, a cut
                         # stream, the wall bound, a dropped socket) failed AFTER the provider accepted the request: output

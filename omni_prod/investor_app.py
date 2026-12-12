@@ -63,7 +63,7 @@ from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
-from .queueing import PREVIEW_QUEUE, enqueue_build, preview_host_queue
+from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
 from .build_contract import BuildContractStatus
@@ -3777,7 +3777,9 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             })
         redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
         try:
-            enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id)
+            # the owner 2026-12-12: his builds' queue limit is past the 90-minute ceiling (queueing.build_job_timeout)
+            enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id,
+                          timeout=build_job_timeout(account.id))
             jobs.mark_outbox_enqueued(build_id)
             dispatch = "enqueued"
         except Exception:

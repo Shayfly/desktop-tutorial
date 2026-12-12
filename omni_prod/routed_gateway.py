@@ -514,6 +514,8 @@ class RoutedModelGateway:
             gateway = self.gateway_factory(route.endpoint)
             if self.time_left is not None and hasattr(gateway, 'build_time_left'):
                 gateway.build_time_left = self.time_left
+            if self.on_progress is not None and hasattr(gateway, 'on_stream_progress'):
+                gateway.on_stream_progress = self.on_progress
             if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
                 # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
                 kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
@@ -864,6 +866,8 @@ class RoutedModelGateway:
     before_call: Callable[[str], None] | None = None
     # Seconds before the build's hard stop (BuildControl.time_left). A streaming call is bounded by it (review of #645, S2).
     time_left: Callable[[], float] | None = None
+    # The owner 2026-12-12: BuildControl.progress, passed to a streaming gateway (every streamed line is progress).
+    on_progress: Callable[[], None] | None = None
     # The exception before_call raised inside a continuation (_ContinuationLedger.begin): re-raised as is, no escalation.
     _stop_signal: BaseException | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).

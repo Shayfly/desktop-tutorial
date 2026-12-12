@@ -1,0 +1,232 @@
+"""The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני מעדיף שיהיה ללא הגבלת זמן, העיקר שהוא יבנה לי בסוף את מה
+שצריך", then "סבבה, נמשיך עם ללא הגבלת זמן, עד תקרה של 90 דקות... בשביל הבטיחות".
+
+His staged builds (the stage plan bound) are not stopped at BUILD_STOP_AT_SECONDS (1020 s). They end only when nothing
+progressed for OWNER_BUILD_PROGRESS_WINDOW_SECONDS, or at the 90-minute OWNER_BUILD_CEILING_SECONDS. Every other build
+keeps the 1020 s stop. The queue limit and the janitor's age limit of his builds are past the ceiling.
+
+Real path: the real BuildControl (its clock is the only thing replaced, so 25 minutes take no time), the real stream
+reader _read_anthropic_stream fed the bytes a thinking model sends (pings), the real stream_wall_seconds, the real
+worker choice build_control_for, the real failure_code, the real queueing.build_job_timeout(_for) and the janitor's real
+stale_builds_with_limits SQL text and parameters. Mutations: tests/negative_controls/owner_build_time.json.
+"""
+from __future__ import annotations
+
+import json
+import unittest
+
+from omni_prod import maintenance
+from omni_prod import queueing as Q
+from omni_prod.build_control import BuildControl, BuildDeadline, install
+from omni_prod.model_gateway import ANTHROPIC_STREAM_WALL_SECONDS, _read_anthropic_stream, stream_wall_seconds
+from omni_prod.worker_tasks import build_control_for, failure_code
+
+OWNER = 'usr_GCWlMxENgr9vpwph'
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+class Jobs:
+    def __init__(self):
+        self.events = []
+
+    def add_event(self, build_id, kind, message):
+        self.events.append((kind, message))
+
+    def checkpoint(self, build_id):
+        return False
+
+
+def _line(event: dict) -> bytes:
+    return f'data: {json.dumps(event)}\n'.encode()
+
+
+class ThinkingStream:
+    """What a model with its thinking display omitted sends while it thinks: a ping every `every` s for `seconds` s,
+    then the answer. Each readline moves the build's clock, as the real socket's wait does."""
+
+    def __init__(self, clock: Clock, seconds: float, every: float = 10.0):
+        self.clock = clock
+        start = {'type': 'message_start', 'message': {'id': 'm', 'model': 'claude-opus-5-5', 'usage': {}}}
+        pings = [_line({'type': 'ping'}) for _ in range(int(seconds // every))]
+        self.lines = [_line(start), *pings,
+                      _line({'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'text', 'text': ''}}),
+                      _line({'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': 'ok'}}),
+                      _line({'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {}}),
+                      _line({'type': 'message_stop'})]
+        self.every = every
+
+    def readline(self):
+        if not self.lines:
+            return b''
+        self.clock.advance(self.every)
+        return self.lines.pop(0)
+
+
+def _stream(control: BuildControl, clock: Clock, seconds: float) -> dict:
+    """One streaming model call of the build, as OpenAICompatibleGateway makes it (wall from the build's time left)."""
+    wall = stream_wall_seconds(control.time_left)
+    return _read_anthropic_stream(ThinkingStream(clock, seconds), wall_seconds=wall, clock=clock, idle_seconds=300.0,
+                                  on_read_budget=lambda budget: None,
+                                  build_stop=wall < ANTHROPIC_STREAM_WALL_SECONDS, on_progress=control.progress)
+
+
+class OwnerStagedBuild(unittest.TestCase):
+    def setUp(self):
+        self.clock, self.jobs = Clock(), Jobs()
+
+    def owner(self):
+        return BuildControl.owner_staged(self.jobs, 'bld_owner', clock=self.clock)
+
+    def test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped(self):
+        control = self.owner()
+        control.before_model_call('architecture')
+        doc = _stream(control, self.clock, 8 * 60)          # the architecture call: 8 minutes of thinking, pings only
+        self.assertEqual(doc['stop_reason'], 'end_turn')
+        control.before_model_call('codegen')
+        doc = _stream(control, self.clock, 17 * 60)         # the code: 17 minutes, longer than the progress window
+        self.assertEqual(doc['stop_reason'], 'end_turn')
+        self.assertGreater(control.elapsed(), 25 * 60)
+        self.assertGreater(control.elapsed(), Q.BUILD_STOP_AT_SECONDS)
+        control.checkpoint()                                # 25+ minutes in, still running
+        control.before_model_call('review')
+
+    def test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why(self):
+        control = self.owner()
+        control.before_model_call('codegen')
+        self.clock.advance(Q.OWNER_BUILD_PROGRESS_WINDOW_SECONDS - 1)
+        control.checkpoint()                                # one second inside the window
+        self.clock.advance(2)
+        with self.assertRaises(BuildDeadline) as caught:
+            control.checkpoint()
+        self.assertIn('no progress for', str(caught.exception))
+        self.assertEqual(failure_code(caught.exception), 'build_timeout')
+        self.assertIn('לא הייתה שום התקדמות', self.jobs.events[-1][1])
+
+    def test_the_ceiling_ends_even_a_progressing_build_at_90_minutes(self):
+        control = self.owner()
+        self.assertEqual(Q.OWNER_BUILD_CEILING_SECONDS, 90 * 60)
+        while control.elapsed() < Q.OWNER_BUILD_CEILING_SECONDS - 60:
+            self.clock.advance(60)
+            control.log('model', 'x')
+            control.checkpoint()
+        self.clock.advance(60)
+        with self.assertRaises(BuildDeadline) as caught:
+            control.checkpoint()
+        self.assertIn(f'limit {Q.OWNER_BUILD_CEILING_SECONDS} s', str(caught.exception))
+
+    def test_a_streams_bound_is_the_ceiling_not_the_progress_window(self):
+        control = self.owner()
+        self.clock.advance(30 * 60)
+        control.progress()
+        self.assertEqual(stream_wall_seconds(control.time_left), ANTHROPIC_STREAM_WALL_SECONDS)
+
+
+class EveryOtherBuild(unittest.TestCase):
+    def test_a_build_that_is_not_staged_still_stops_at_1020_s_with_progress(self):
+        clock, jobs = Clock(), Jobs()
+        control = BuildControl(jobs, 'bld_customer', clock=clock)
+        self.assertIsNone(control.progress_window_seconds)
+        while control.elapsed() < Q.BUILD_STOP_AT_SECONDS - 60:
+            clock.advance(60)
+            control.log('model', 'x')
+            control.checkpoint()
+        clock.advance(60)
+        with self.assertRaises(BuildDeadline) as caught:
+            control.checkpoint()
+        self.assertIn(f'limit {Q.BUILD_STOP_AT_SECONDS} s', str(caught.exception))
+
+    def test_the_worker_gives_the_owner_control_only_to_a_staged_build(self):
+        staged = build_control_for(Jobs(), 'b1', {'binding': 'founder_safety_bound', 'stage_routing': {'plan': 'x'}})
+        normal = build_control_for(Jobs(), 'b2', {'binding': 'founder_safety_bound'})
+        self.assertEqual((staged.stop_at_seconds, staged.progress_window_seconds, staged.repair_until_seconds),
+                         (Q.OWNER_BUILD_CEILING_SECONDS, Q.OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
+                          Q.OWNER_BUILD_REPAIR_UNTIL_SECONDS))
+        self.assertEqual((normal.stop_at_seconds, normal.progress_window_seconds, normal.repair_until_seconds),
+                         (Q.BUILD_STOP_AT_SECONDS, None, Q.BUILD_REPAIR_UNTIL_SECONDS))
+        self.assertEqual(build_control_for(Jobs(), 'b3', None).stop_at_seconds, Q.BUILD_STOP_AT_SECONDS)
+
+    def test_install_passes_progress_to_the_gateway(self):
+        class Gateway:
+            before_call = time_left = on_progress = None
+        control, gateway = BuildControl(Jobs(), 'b'), Gateway()
+        install(type('E', (), {'executor': None})(), gateway, control)
+        self.assertEqual(gateway.on_progress, control.progress)
+
+    def test_an_unknown_progress_window_value_raises(self):
+        for bad in (0, -1, True, '900', Q.BUILD_STOP_AT_SECONDS):
+            with self.assertRaises(ValueError):
+                BuildControl(Jobs(), 'b', progress_window_seconds=bad)
+
+
+class QueueAndJanitor(unittest.TestCase):
+    def test_the_owners_build_jobs_get_a_queue_limit_past_the_ceiling_others_keep_1200(self):
+        self.assertEqual(Q.build_job_timeout(OWNER), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS)
+        self.assertGreater(Q.build_job_timeout(OWNER), Q.OWNER_BUILD_CEILING_SECONDS + 120)
+        for other in ('usr_someone_else', None, ''):
+            self.assertEqual(Q.build_job_timeout(other), Q.BUILD_JOB_TIMEOUT_SECONDS)
+
+    def test_a_stored_build_is_looked_up_and_a_missing_request_raises(self):
+        pool = _Pool(rows={'bld_o': (OWNER,), 'bld_c': ('usr_c',)})
+        self.assertEqual(Q.build_job_timeout_for(pool, 'bld_o'), Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS)
+        self.assertEqual(Q.build_job_timeout_for(pool, 'bld_c'), Q.BUILD_JOB_TIMEOUT_SECONDS)
+        with self.assertRaises(LookupError):
+            Q.build_job_timeout_for(pool, 'bld_missing')
+
+    def test_the_janitor_gives_the_owners_builds_their_own_age_limit(self):
+        pool = _Pool(rows={}, result=[('bld_c', 45)])
+        self.assertEqual(maintenance.stale_builds_with_limits(pool, 45), [('bld_c', 45)])
+        self.assertEqual(maintenance.stale_builds(pool, 45), ['bld_c'])
+        sql, params = pool.executed[0]
+        self.assertIn('LEFT JOIN build_requests', sql)
+        self.assertEqual(params, (OWNER, Q.OWNER_STALE_BUILD_MINUTES, 45, OWNER, Q.OWNER_STALE_BUILD_MINUTES, 45))
+        self.assertGreater(Q.OWNER_STALE_BUILD_MINUTES * 60, Q.OWNER_BUILD_JOB_TIMEOUT_SECONDS)
+
+
+class _Pool:
+    def __init__(self, rows, result=None):
+        self.rows, self.result, self.executed = rows, result, []
+
+    def connection(self):
+        pool = self
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def cursor(self):
+                return Cur()
+
+        class Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params):
+                pool.executed.append((sql, params))
+                self.params = params
+
+            def fetchone(self):
+                return pool.rows.get(self.params[0])
+
+            def fetchall(self):
+                return list(pool.result or [])
+        return Conn()
+
+
+if __name__ == '__main__':
+    unittest.main()

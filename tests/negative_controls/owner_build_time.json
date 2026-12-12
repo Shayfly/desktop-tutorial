@@ -1,0 +1,150 @@
+{
+ "pr": "owner-build-time",
+ "sha256": [
+  "tests/test_owner_build_time.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the owner's progress window is never checked: a build with no progress for 15 minutes keeps running",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a streamed ping is not progress: a model thinking longer than the window ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            on_progress()                  # a byte arrived (a ping too): the model is still answering",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the owner's staged build gets the 1020 s stop (the bug the owner ordered away)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "                   stop_at_seconds=OWNER_BUILD_CEILING_SECONDS,",
+     "new": "                   stop_at_seconds=1020,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
+    "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why",
+    "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes",
+    "test_a_streams_bound_is_the_ceiling_not_the_progress_window",
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the worker never picks the owner control",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if (binding or {}).get('stage_routing') is not None:\n        return BuildControl.owner_staged(jobs, build_id)",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return BuildControl.owner_staged(jobs, build_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "every build gets the owner control (customers lose the 1020 s stop)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if (binding or {}).get('stage_routing') is not None:\n        return BuildControl.owner_staged(jobs, build_id)",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return BuildControl.owner_staged(jobs, build_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the owner's build jobs keep the 1200 s queue limit: the queue kills his build at 20 minutes",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    return OWNER_BUILD_JOB_TIMEOUT_SECONDS if owner_account(account_id) else BUILD_JOB_TIMEOUT_SECONDS",
+     "new": "    return BUILD_JOB_TIMEOUT_SECONDS  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_jobs_get_a_queue_limit_past_the_ceiling_others_keep_1200",
+    "test_a_stored_build_is_looked_up_and_a_missing_request_raises"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the janitor reaps the owner's running build at 45 minutes as worker_lost",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "                        (OWNER_ACCOUNT_ID, int(OWNER_STALE_BUILD_MINUTES), int(minutes),\n                         OWNER_ACCOUNT_ID, int(OWNER_STALE_BUILD_MINUTES), int(minutes)))",
+     "new": "                        (OWNER_ACCOUNT_ID, int(minutes), int(minutes),\n                         OWNER_ACCOUNT_ID, int(minutes), int(minutes)))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitor_gives_the_owners_builds_their_own_age_limit"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a stream of the owner build is bounded by the progress window instead of the ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "    def since_progress(self) -> float:\n        return self._clock() - self._last_progress",
+     "new": "    def since_progress(self) -> float:\n        return self._clock() - self._started  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
+    "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes"
+   ]
+  }
+ ]
+}

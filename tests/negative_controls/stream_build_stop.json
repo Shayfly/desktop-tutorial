@@ -64,8 +64,8 @@
    "mutations": [
     {
      "file": "omni_prod/model_gateway.py",
-     "old": "build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS)",
-     "new": "build_stop=False)  # NEGATIVE CONTROL"
+     "old": "build_stop=self.build_time_left is not None and wall < ANTHROPIC_STREAM_WALL_SECONDS,",
+     "new": "build_stop=False,  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
