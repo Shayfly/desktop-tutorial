@@ -2103,7 +2103,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
     from .investor_app import _verification_executor
+    from .game_kit.quality import quality_enabled
     return game_engine(gateway, build_id=build_id, art_source=source,
+                       quality=quality_enabled(request.get('user_id')),      # OMNI_GAME_QUALITY=owner: the design contract, the owner's account only
                        sandbox=remote_executor_from_env(),      # the worker has no browser: the game is played in the sandbox's
                        # the game goes through the production verification chain (gateway=None: no model review of a page the
                        # model never wrote as code), game_probe in the place of the site's behaviour plan and click-through

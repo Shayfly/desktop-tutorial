@@ -1,3 +1,12 @@
+# 2026-12-12 - Games: audit and a design contract for the owner's games (Claude Code; branch `claude/game-quality-design-contract`)
+
+- Order: the owner's "no generic results" of 2026-12-12 (`inbox/016` on `claude/owner-order-2026-12-12`; quoted in the audit). New customer-result task, own session and branch; no full local suite (CLAUDE.md section 2 rule 8, dated update 2026-12-12 on PR #726).
+- Audit with evidence: `docs/work/game-quality-audit.md` (nine findings, ranked, file:line, measured offline with the real runtime in Chromium: 390x844 shows the game on 26% of the screen and a 22-unit HUD at 8.9 px; the runner never drew its obstacle and ground images, `art().drawn` 0 and 0; the kit's own platformer sample has a player at 1.1:1 against its background).
+- Implemented, behind `OMNI_GAME_QUALITY=off|owner` (default `off`, `owner` = the owner's account only): `omni_prod/game_kit/quality.py` (a deterministic design contract the builder sends back to the model once), `polish` in a version 2 definition (legible HUD on a phone held upright, the runner's own art; drawing only, simulation untouched).
+- Verified locally: `tests/test_game_quality.py` 30 passed (no browser); `tests/test_game_quality_browser.py` 6 passed (real Chromium); `tests/test_game_kit.py` + `tests/test_game_art.py` 113 passed; negative controls `game_quality` 13/13 caught (10 default, 3 with `NC_ENV=browser`). Full suite NOT run locally (owner order); CI runs it.
+- Not verified: any real model answer under the contract (no paid call was made); fun; a real phone; sound. The contract measures structure, not enjoyment. Portrait play area (26%) is unchanged.
+- Not deployed. `OMNI_GAME_QUALITY` is not set anywhere; nothing changes until the owner sets it on the worker.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.

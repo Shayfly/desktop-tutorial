@@ -18,6 +18,7 @@ Nothing here is reached unless the output rollout lets `game` through (feature_f
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 
@@ -27,11 +28,14 @@ from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import art as ART
 from .assemble import build_html
+from .quality import DESIGN_BRIEF, design_findings
 from .schema import InvalidGame, KINDS, SCHEMA, SCHEMA_V3, validate
 
+_LOG = logging.getLogger(__name__)
 BUILDER_CANVAS_GAME_V1 = 'canvas_game_v1'
 ART_MODES = ('procedural', 'provider')
 DEFINITION_FILE, PAGE_FILE, ART_FILE = 'game.json', 'index.html', '.omni/art.json'
+DESIGN_FILE = '.omni/design.json'       # only when the design contract (quality.py) is on: what it found and what is still open
 
 _SYSTEM = (
     'You design a small 2D browser game as ONE JSON object. You never write code: a tested engine plays what you describe. '
@@ -94,7 +98,7 @@ if __name__ == '__main__':
 '''
 
 
-def _files(definition: dict, images: dict, report: ART.ArtReport) -> dict[str, str]:
+def _files(definition: dict, images: dict, report: ART.ArtReport, design: dict | None = None) -> dict[str, str]:
     from ..repository_assets import envelope
     html = build_html(definition)
     server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
@@ -108,13 +112,17 @@ def _files(definition: dict, images: dict, report: ART.ArtReport) -> dict[str, s
     carried = {path: envelope(data, mime) for path, (data, mime) in images.items()}     # an image is a file, as every image is
     return {**carried, PAGE_FILE: html, DEFINITION_FILE: json.dumps(definition, ensure_ascii=False, indent=1) + '\n', 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
-            ART_FILE: json.dumps(report.to_dict(), indent=1) + '\n'}
+            ART_FILE: json.dumps(report.to_dict(), indent=1) + '\n',
+            **({DESIGN_FILE: json.dumps(design, ensure_ascii=False, indent=1) + '\n'} if design is not None else {})}
 
 
 class GameState:
     """What the generator and the repairer share across rounds of one build."""
-    def __init__(self, *, build_id: str, art_source=None):
+    def __init__(self, *, build_id: str, art_source=None, quality: bool = False):
         self.build_id, self.art_source = build_id, art_source
+        self.quality = quality                       # the design contract (quality.py) holds this game: the owner's, flag on
+        self.design_found: list[str] = []            # what the contract found in the model's answer to the last call
+        self.design_open: list[str] = []             # what it still found in the answer that was taken
         self.request = ''
         self.request_cut: dict | None = None        # the CUSTOMER_TEXT_CUT note when the spec summary was cut
         self.definition: dict | None = None          # the model's version 1 definition
@@ -169,28 +177,55 @@ def _parse(data) -> tuple[dict, str]:
 
 
 def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict, str]:
-    """One call; an invalid answer gets ONE corrective call that names every problem; a second invalid answer raises."""
+    """One call; an invalid answer gets ONE corrective call that names every problem; a second invalid answer raises.
+
+    With the design contract on (state.quality, OMNI_GAME_QUALITY), the brief is added to the system prompt and a VALID answer
+    that fails the contract (quality.design_findings) gets the same one corrective call, with the findings as its problems.
+    A contract finding never fails a build: what is still found in the answer taken is kept in state.design_open and in the
+    repository (.omni/design.json), said out loud. A schema problem still raises as it always did."""
+    system = _SYSTEM + (DESIGN_BRIEF if state.quality else '')
     state.model_calls += 1
-    data = gateway.complete_json(system=_SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=8000)
-    try:
+    data = gateway.complete_json(system=system, user=json.dumps(user, ensure_ascii=False), max_tokens=8000)
+    state.design_found = []
+
+    def taken(data):
         defn, theme = _parse(data)
-        return builder_validate(defn), theme
+        builder_validate(defn)
+        found = design_findings(defn, theme) if state.quality else []
+        return defn, theme, found
+
+    try:
+        defn, theme, found = taken(data)
+        if found:
+            state.design_found = found
+            raise InvalidGame(found)        # a contract finding is sent back exactly as a schema problem is
+        state.design_open = []
+        return defn, theme
     except InvalidGame as first:
         state.model_calls += 1
         fix = dict(user, invalid_definition=data, problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.')
-        data = gateway.complete_json(system=_SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=8000)
+        data = gateway.complete_json(system=system, user=json.dumps(fix, ensure_ascii=False), max_tokens=8000)
         try:
-            defn, theme = _parse(data)
-            return builder_validate(defn), theme
+            defn, theme, found = taken(data)
         except InvalidGame as second:
             raise ValueError(f'the model returned an invalid game definition twice: {second} (first: {first})') from second
+        state.design_open = found
+        if found:
+            _LOG.warning('GAME_DESIGN_OPEN build=%s: the contract still finds %d problem(s) after the corrective call: %s',
+                         state.build_id, len(found), '; '.join(found)[:600])
+        return defn, theme
 
 
 def _patch(state: GameState, defn: dict, theme: str):
     full, images, report = ART.attach(defn, source=state.art_source, theme=theme)
     state.definition, state.theme, state.art_report = defn, theme, report
-    return parse_patch({'files': [{'path': p, 'content': c} for p, c in _files(full, images, report).items()]})
+    design = None
+    if state.quality:
+        full = validate({**full, 'polish': True})        # the runtime's legible HUD and the runner's own art (runtime.js, DEF.polish)
+        design = {'contract': 'omni_prod/game_kit/quality.py', 'found_in_first_answer': state.design_found,
+                  'still_open_in_the_game': state.design_open}
+    return parse_patch({'files': [{'path': p, 'content': c} for p, c in _files(full, images, report, design).items()]})
 
 
 class GameArchitect:
@@ -444,7 +479,7 @@ class GameProbeExecutor:
 
 
 def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=None, max_repair_rounds: int = 3,
-                probe=None, sandbox=None, verification=None) -> AutonomousProductEngine:
+                probe=None, sandbox=None, verification=None, quality: bool = False) -> AutonomousProductEngine:
     """The engine of a game build. `gateway` is the build's own routed gateway (the build's budget and ledger apply).
     `sandbox` is the worker's sandbox runner; the game is then played in its browser profile (GameProbeExecutor).
     `verification` is the production verification chain (investor_app._verification_executor) as a function of the game_probe
@@ -452,7 +487,7 @@ def game_engine(gateway, *, build_id: str, executor_wrapper=None, art_source=Non
     in one group, so a stage that cannot run is named in the report (NOT_RUN), never left out. A game with a sandbox and no
     chain RAISES: that is the road on which the stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
-    state = GameState(build_id=build_id, art_source=art_source)
+    state = GameState(build_id=build_id, art_source=art_source, quality=quality)
     executor = GameProbeExecutor(probe, sandbox)       # the game_probe stage
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): game_probe alone leaves the consistency, '
