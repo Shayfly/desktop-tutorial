@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/preview_build_queue.py",
+ "deleted_sha256": "b98238a989a6bc96559cce6c1b97ed03ce41adc3b4f4de2935d37d2e191900be",
+ "reason": "The comment on DEFAULT_LEASE_SECONDS said a build's own limit is 20 minutes; it now says what the 1800 s lease outlives and why the owner's staged builds need no longer lease on a Preview. The value is unchanged.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a stale comment about the build limit is corrected; nothing in behaviour changes."
+}
