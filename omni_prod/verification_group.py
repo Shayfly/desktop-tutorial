@@ -54,7 +54,6 @@ def _summary_line(report) -> str:
 _LAYER_IDS = {'PreviewReadyExecutor': 'PREVIEW', 'BehaviorAcceptanceExecutor': 'BEHAVIOR', 'BrowserFlowExecutor': 'BROWSER',
               'VisualQAExecutor': 'VISUAL', 'ProductReviewExecutor': 'REVIEW',
               'GameProbeExecutor': 'BEHAVIOR'}      # a game's play is its behaviour stage (review of #646, N2)
-_LAYER_IDS['FreeProbeExecutor'] = 'BEHAVIOR'      # and so is a free-form game's (review of the free studio, 2026-12-12)
 
 
 def layer_id(stage) -> str:

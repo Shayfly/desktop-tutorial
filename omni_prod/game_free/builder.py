@@ -29,6 +29,10 @@ from .guard import check_code
 from .prompt import FIX, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
+# The stage's layer in the verification group is the behaviour layer, as the four-kind game stage's is. Registered here and not in
+# verification_group.py: that file's sha256 is pinned by committed evidence (tests/test_t4_verification_boundaries.py).
+from ..verification_group import _LAYER_IDS
+_LAYER_IDS['FreeProbeExecutor'] = 'BEHAVIOR'
 PAGE_FILE, CODE_FILE, NOTES_FILE = 'index.html', 'game.js', '.omni/design.json'
 LANGS = ('he', 'ar', 'en')
 

@@ -268,7 +268,7 @@
    "what": "the free stage is not the behaviour layer of the verification group",
    "mutations": [
     {
-     "file": "omni_prod/verification_group.py",
+     "file": "omni_prod/game_free/builder.py",
      "old": "_LAYER_IDS['FreeProbeExecutor'] = 'BEHAVIOR'",
      "new": "_LAYER_IDS['FreeProbeExecutorX'] = 'BEHAVIOR'"
     }
