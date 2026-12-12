@@ -4,7 +4,7 @@
  "line_sha256": "ce4c778bf801d7950e0c7943e4ebc5ba0b629ee2bc385ab0422d89aab6fe75ff",
  "count": 2,
  "reason": "the browser tests are skipped on a machine with no Chromium, as tests/test_game_kit.py is; browser-python's new game-free job fails on any skip",
- "pr": "pending",
+ "pr": "732",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-12",
