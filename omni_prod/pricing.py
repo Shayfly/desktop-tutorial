@@ -341,6 +341,9 @@ def m5_founder_build_budget() -> Decimal:
 # the most expensive build recorded so far spent $1.76 in 57 model calls (production task_attempts, 2026-11-26).
 # Every other account keeps every limit. Customer credits and plans do not change (warehouse 136 keeps pricing).
 # OMNI_FOUNDER_NO_BUILD_LIMIT: '1' (default) on, '0' restores the earlier limits; any other value fails loudly.
+# The owner 2026-12-12: "גם שלא יהיה הגבלה של בנייה בכסף. אני לא רוצה שבנייה גם של $5 ושל $10 לא תפריע פה." The bound
+# below is the owner's ONE runaway backstop: not a limit on legitimate builds; the owner may lift it (a code change he
+# approves). tests/test_owner_build_money.py: an $8 and a $10 build of his complete; his build stops at $25.
 FOUNDER_SAFETY_BUILD_USD = Decimal('25')        # model spend of one build or change request (14x the costliest so far)
 FOUNDER_SAFETY_CALLS_PER_BUILD = 400            # model calls of one build or change request (7x the most so far)
 SAFETY_NEAR_FRACTION = Decimal('0.8')           # a log line once a build passes 80% of a bound
