@@ -29,6 +29,14 @@
   (`tools/deployment_verify.py`), and the preview serves the branch's code; whether Vercel strips that header before
   the function, and whether this project exposes the secret to deployments as an env var, was not checked (the secret
   was not read). "Secrets run only main's code" holds on the GitHub runner, not for the bypass secret's whole path.
+# 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
+
+- Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
+- Found (read-only SELECT, build `bld_f9bebb52...` READY 2026-12-08): `skills_applied` listed 20 of 20 skills; the review round shows 13 had no executable check and 7 ran with 0 findings.
+- Changed, exactly: the build-evidence key `skills_applied` now lists only skills a review round executed (including those that ran and found nothing); new keys `skills_not_executed` and `skills_effect`. **Not changed, still open under law 4:** `applied_skills()` and the per-round `skills` in `product_review` still list all 20; registry CONNECTED is still code-derived.
+- Verified locally: `tests/test_skill_effect.py` 12 passed (includes the real `_run_live_build_job` call site); negative controls `skill_effect_law4` 6/6; deletion declaration via `scripts/declare.py`. Exact-head CI: see the PR.
+- Not verified: live worker build; whether visual QA's 1.17:1 contrast finding is real; whether the live sandbox sets `OMNI_SANDBOX_STRICT_REQUEST_V1`.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
