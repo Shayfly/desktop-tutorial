@@ -16,6 +16,11 @@
   the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
   readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
   closes that (owner action, #323). Two legacy push-branch workflows are named exceptions in the guard.
+- Review round 1 of PR #722 (F1-F7) fixed: the guard now fails closed on any event not known to run from main
+  (pull_request_review, merge_group, create, release, unknown), sees every head checkout (github.head_ref,
+  merge_commit_sha, refs/pull/N, workflow_run.head_commit, FETCH_HEAD, env indirection, gh pr checkout) and artifacts
+  of another run, and reads every workflow file; the dispatch SHA is checked as 40-hex before the statuses URL.
+  Controls `workflow_secrets_trust_323` 18/18 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
