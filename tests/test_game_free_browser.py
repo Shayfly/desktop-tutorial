@@ -72,17 +72,21 @@ class TheReferenceGamesPassTheProbe(unittest.TestCase):
         self.assertEqual((ph['declared'], ph['loaded']), (1, 1))
         self.assertGreater(ph['draws'], 0)
 
-    def test_a_simple_bot_reaches_an_end_screen_in_both(self):
+    def test_a_game_that_ends_under_a_simple_bot_shows_its_end_screen(self):
+        ended = 0
         for n, r in self.results.items():
-            bot = r['measures']['computer']['bot']
-            self.assertIn(bot['status'], ('won', 'lost'), n)
-            self.assertTrue(bot['end_screen'], n)
+            bot = r['measures']['computer']['bot']          # a measure, not a promise: a long level need not end under a bot that knows nothing
+            self.assertIn(bot['status'], ('won', 'lost', 'playing'), n)
+            if bot['status'] != 'playing':
+                ended += 1
+                self.assertTrue(bot['end_screen'], n)
+        self.assertGreaterEqual(ended, 2, 'the ski and the penalty games end under the bot')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ThePlantedFaultsAreAllCaught(unittest.TestCase):
     def probe(self, code, passes=('computer',), **kw):
-        return P.probe_html(raw(code), passes=passes, **kw)
+        return P.probe_html(raw(code), passes=passes, bot=False, **kw)
 
     def test_a_game_that_reads_the_clock_is_not_deterministic(self):
         r = self.probe(game(update='g.state.x = 50 + Math.random() * 100; input.x;'))
@@ -120,11 +124,11 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
 
     def test_a_picture_the_game_never_draws_is_photo_unused(self):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
-        self.assertIn('photo_unused', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO}, passes=('computer',))))
+        self.assertIn('photo_unused', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO}, passes=('computer',), bot=False)))
 
     def test_a_picture_that_is_not_an_image_is_photo_not_loaded(self):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
-        self.assertIn('photo_not_loaded', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': b'not an image'}, passes=('computer',))))
+        self.assertIn('photo_not_loaded', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': b'not an image'}, passes=('computer',), bot=False)))
 
     def test_a_page_with_no_game_is_no_studio(self):
         r = self.probe(game().replace('Studio.game(', 'var unused = (').replace('});', '});'))

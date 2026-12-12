@@ -88,7 +88,7 @@ def _bot(W: float, H: float, seconds: int = 90) -> list:
     return sorted(out, key=lambda e: e[0])
 
 
-def _run(browser, url: str, *, phone: bool, sideways: bool, where: str) -> tuple[list[dict], dict]:
+def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: bool = True) -> tuple[list[dict], dict]:
     findings, m = [], {}
 
     def bad(kind, msg):
@@ -170,10 +170,11 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str) -> tuple
         if ph['declared'] and ph['loaded'] < ph['declared']:
             bad('photo_not_loaded', f"{ph['declared'] - ph['loaded']} of the customer's {ph['declared']} picture(s) did not load: the file is missing or is not an image")
         # a simple bot, for measures: does the game end, does the score move
-        page.evaluate('() => window.__studio.start()')
-        status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
-        bs = page.evaluate('() => window.__studio.stats()')
-        m['bot'] = {'status': status, 'score': bs['score'], 'seconds': round(bs['time'], 1)}
+        if bot:
+            page.evaluate('() => window.__studio.start()')
+            status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
+            bs = page.evaluate('() => window.__studio.stats()')
+            m['bot'] = {'status': status, 'score': bs['score'], 'seconds': round(bs['time'], 1)}
         ph = page.evaluate('() => window.__studio.stats().photos')
         if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
             bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
@@ -217,7 +218,7 @@ def serve_dir(directory: str):
     return server, f'http://127.0.0.1:{server.server_port}/index.html'
 
 
-def probe_dir(directory: str, *, launch=None, passes: tuple = ()) -> dict:
+def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True) -> dict:
     """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
     server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
     if (Path(directory) / 'assets').is_dir():
@@ -230,7 +231,7 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = ()) -> dict:
                 for where, phone, sideways in PASSES:
                     if passes and where not in passes:
                         continue
-                    f, m = _run(browser, url, phone=phone, sideways=sideways, where=where)
+                    f, m = _run(browser, url, phone=phone, sideways=sideways, where=where, bot=bot)
                     findings += f
                     measures[where] = m
             finally:
@@ -242,7 +243,7 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = ()) -> dict:
     return {'ok': not findings, 'findings': findings, 'measures': measures}
 
 
-def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = ()) -> dict:
+def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:
     """`files` are the other files of the game ({'assets/148ai-photo-1.jpg': bytes}), written next to the page so its pictures load as they will."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -252,7 +253,7 @@ def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tup
                 raise ValueError(f'free_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        return probe_dir(d, launch=launch, passes=passes)
+        return probe_dir(d, launch=launch, passes=passes, bot=bot)
 
 
 RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '
