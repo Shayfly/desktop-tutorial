@@ -1,3 +1,10 @@
+# 2026-12-12 - Prune merged branches workflow (Claude Code; branch `claude/prune-merged-branches`)
+
+- Order: the owner's request to clean up the repository's 721 remote branches (517 with a merged pull request). He can only delete one by hand on a phone, and the session's proxy blocks branch deletion, so the deletion runs on GitHub's side.
+- Added: `scripts/prune_merged_branches.py`, `.github/workflows/prune-merged-branches.yml` (manual only, dry run unless `confirm` is exactly `delete`), `docs/ops/prune-merged-branches.md`, `tests/test_prune_merged_branches.py` (34 tests on fixtures shaped like the REST answers), `tests/negative_controls/prune_merged_branches.json` (28 mutants, one per safety rule).
+- Not run: the workflow was NOT dispatched and no branch was deleted; the live REST layer (`_api_factory`, `all_pages`, `tip_date`) is exercised only through fakes. Verified live: nothing. First real step is the owner's dry run.
+- Known limit: a merged branch that got new commits after its merge, older than 7 days, is selected (the rule is the one the owner's brief fixed); its SHA is in the artifact.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
