@@ -269,6 +269,7 @@
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
+      var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; def.init(g); g.sound.play('click'); if (def.music) g.sound.music(def.music);
     }
     function togglePause() {
@@ -332,10 +333,10 @@
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)
     var script = null;
-    window.__studio = {
+    window.__studio = Object.freeze({
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
-                                    touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
@@ -344,7 +345,7 @@
         Object.keys(held).forEach(function (k) { held[k] = false; }); render(); return g.status; },
       hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; },
       freeze: function (on) { frozen = !!on; },
-      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } };
+      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
     fit(); applyView(); buildPad();

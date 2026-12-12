@@ -114,6 +114,13 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         self.assertTrue(bad)
         self.assertEqual({f['where'] for f in bad}, {'phone', 'phone_sideways'})
 
+    def test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone(self):
+        # review of the free studio: on a phone only what a finger can do counts, not the keys the game reads
+        code = game(update='g.state.x += input.x * 3;', extra='controls: { pointer: "tap" },')
+        self.assertNotIn('input_ignored', kinds(self.probe(code)))
+        r = self.probe(code, passes=('phone',))
+        self.assertIn('input_ignored', kinds(r))
+
     def test_a_game_with_too_small_buttons_is_refused(self):
         code = game(update='g.state.x += input.x * 3;', extra='controls: { buttons: [{ name: "action", label: "x" }] },')
         self.assertNotIn('no_touch_controls', kinds(self.probe(code, passes=('phone',))))

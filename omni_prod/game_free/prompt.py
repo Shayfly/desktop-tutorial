@@ -61,7 +61,7 @@ THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer ga
 
 THE RULES OF THE CODE (a checker refuses the file otherwise, naming the line): no network, no fetch, no eval, no storage, no DOM (the page is the kit's), no Math.random (use g.rand() for the
 game and g.fx() for looks), no Date/performance clock (use dt and g.time), no setTimeout/setInterval/requestAnimationFrame (use g.after), no external address, no AudioContext (use g.sound),
-no </script or <!-- anywhere, even in a text. One file, at most 100,000 characters. No imports. Pictures are drawn with code: paths, gradients, shapes, glow, particles.
+no </script or <!-- anywhere, even in a text. One file, at most 55,000 characters (a longer game is cut off and fails). No imports. Pictures are drawn with code: paths, gradients, shapes, glow, particles.
 Then a browser plays your game on a computer and on a phone both ways, twice with the same seed (the pictures must be identical), with keys, drags and taps (some input must change the picture),
 and reads the HUD size and the end screen: findings come back to you.
 """

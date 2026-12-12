@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import re
 
-MAX_CODE_CHARS = 120_000
+MAX_CODE_CHARS = 60_000      # 16,000 output tokens are about 50,000 characters of JSON: more than this cannot be a complete answer
 _RULES = [
     (r'\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\s*\(|\bimport\s+[\w{*]', 'network and module loading are not available: the game is one file'),
     (r'\beval\s*\(|new\s+Function\b|\bFunction\s*\(|setTimeout\s*\(\s*[\'"`]|setInterval\s*\(\s*[\'"`]', 'dynamic code (eval, new Function, string timers) is not allowed'),
-    (r'\bdocument\s*\.\s*(cookie|domain|write|writeln|location)\b|\bwindow\s*\.\s*(top|parent|opener|open|location)\b|\blocation\s*[.=]|\bhistory\s*\.', 'the game may not reach outside its canvas'),
+    (r'\b(document|window|globalThis|navigator)\b|\blocation\s*[.=\[]|\bhistory\s*\.|\b(self|top|parent|frames|opener)\s*\.\s*(top|parent|opener|location|document|window|open|postMessage|frames|self)\b',
+     'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch'),
+    (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|\.constructor\b|__proto__|\bReflect\b|\bProxy\b|\bimportScripts\b|\bWorker\b|\bnew\s+Image\b|\bImage\s*\(', 'reaching the page, the prototype chain, a worker or an image by address is not allowed'),
+    (r'__studio|\bStudio\s*\.\s*(?!game\b|art\b|tiles\b|moveBody\b|platformer\b|stepBody\b|overlap\b|ball\b|ease\b|clamp\b|lerp\b|physics\b|version\b)', 'the kit\'s own handles are not for the game'),
     (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (best score is kept for you)'),
     (r'Math\s*\.\s*random\s*\(', 'Math.random breaks replay: use g.rand() for the game and g.fx() for looks'),
     (r'\bDate\s*\.\s*now\s*\(|new\s+Date\b|performance\s*\.\s*now\s*\(', 'the clock breaks replay: use the dt of update and g.time'),
@@ -27,29 +30,72 @@ _RULES = [
 _COMPILED = [(re.compile(p), why) for p, why in _RULES]
 
 
+_REGEX_AFTER = set('(=:,[!&|?{};+-*%<>~^')
+
+
 def _strip(code: str) -> str:
-    """The code with strings and comments blanked, line structure kept, so a rule does not fire on a word inside a sentence the
-    player reads (a Hebrew text that says 'fetch') or a comment, but does fire on code. Template literals are blanked outside ${ }."""
-    out, i, n, mode = [], 0, len(code), None
+    """The code with strings, comments and regular-expression literals blanked, line structure kept, so a rule does not fire on a word inside a
+    sentence the player reads or a comment, but does fire on code. A template literal is blanked outside its ${ }, and the code inside ${ } is kept."""
+    out, i, n = [], 0, len(code)
+    stack = []                       # nested template literals: how many { are open inside the ${ } of each
+    last = ''                        # the last significant character, to tell a regex literal from a division
+    def blank(c):
+        return '\n' if c == '\n' else ' '
     while i < n:
         ch = code[i]
-        if mode is None:
-            if code.startswith('//', i):
-                j = code.find('\n', i)
-                j = n if j < 0 else j
-                out.append(' ' * (j - i)); i = j; continue
-            if code.startswith('/*', i):
-                j = code.find('*/', i + 2)
-                j = n if j < 0 else j + 2
-                out.append(''.join('\n' if c == '\n' else ' ' for c in code[i:j])); i = j; continue
-            if ch in '\'"`':
-                mode = ch; out.append(ch); i += 1; continue
-            out.append(ch); i += 1; continue
-        if ch == '\\':
-            out.append('  '); i += 2; continue
-        if ch == mode:
-            mode = None; out.append(ch); i += 1; continue
-        out.append('\n' if ch == '\n' else ' '); i += 1
+        if code.startswith('//', i):
+            j = code.find('\n', i)
+            j = n if j < 0 else j
+            out.append(' ' * (j - i)); i = j; continue
+        if code.startswith('/*', i):
+            j = code.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            out.append(''.join(blank(c) for c in code[i:j])); i = j; continue
+        if ch in '\'"':
+            j = i + 1
+            while j < n and code[j] != ch and code[j] != '\n':
+                j += 2 if code[j] == '\\' else 1
+            out.append(ch + ''.join(blank(c) for c in code[i + 1:j]) + (ch if j < n and code[j] == ch else ''))
+            i = j + 1; last = ch; continue
+        if ch == '`' or (stack and ch == '}' and stack[-1] == 0):
+            if ch == '}':
+                stack.pop(); out.append('}')
+                i += 1
+            else:
+                out.append('`'); i += 1
+            j = i                    # inside the template text: blank until the closing backtick or the next ${
+            while j < n and code[j] != '`' and not code.startswith('${', j):
+                j += 2 if code[j] == '\\' else 1
+            out.append(''.join(blank(c) for c in code[i:j]))
+            if j < n and code[j] == '`':
+                out.append('`'); i = j + 1; last = '`'
+            elif j < n:
+                out.append('${'); stack.append(0); i = j + 2; last = '{'
+            else:
+                i = j
+            continue
+        if stack:
+            if ch == '{':
+                stack[-1] += 1
+            elif ch == '}':
+                stack[-1] -= 1
+        if ch == '/' and (last == '' or last in _REGEX_AFTER):
+            j = i + 1
+            in_class = False
+            while j < n and code[j] != '\n' and (in_class or code[j] != '/'):
+                if code[j] == '\\':
+                    j += 1
+                elif code[j] == '[':
+                    in_class = True
+                elif code[j] == ']':
+                    in_class = False
+                j += 1
+            if j < n and code[j] == '/':
+                out.append('/' + ' ' * (j - i - 1) + '/'); i = j + 1; last = '/'; continue
+        out.append(ch)
+        if not ch.isspace():
+            last = ch
+        i += 1
     return ''.join(out)
 
 

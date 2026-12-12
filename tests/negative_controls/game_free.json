@@ -36,17 +36,18 @@
     "tests/test_game_free.py::TheGuard"
    ],
    "expect_failed": [
-    "test_every_forbidden_thing_is_refused_with_its_line"
+    "test_every_forbidden_thing_is_refused_with_its_line",
+    "test_the_bypasses_the_reviewer_found_are_refused"
    ]
   },
   {
    "id": "NC3",
-   "what": "a word inside a text the player reads trips the guard (strings are not blanked)",
+   "what": "a word inside a text the player reads trips the guard (string bodies are not blanked)",
    "mutations": [
     {
      "file": "omni_prod/game_free/guard.py",
-     "old": "        out.append('\\n' if ch == '\\n' else ' '); i += 1",
-     "new": "        out.append(ch); i += 1"
+     "old": "            out.append(ch + ''.join(blank(c) for c in code[i + 1:j]) + (ch if j < n and code[j] == ch else ''))",
+     "new": "            out.append(ch + code[i + 1:j] + (ch if j < n and code[j] == ch else ''))"
     }
    ],
    "targets": [
@@ -132,7 +133,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        if page_in_repo != page:",
+     "old": "        if core(page_in_repo) is None or core(page_in_repo) != core(page):",
      "new": "        if False:"
     }
    ],
@@ -192,6 +193,91 @@
    ],
    "expect_failed": [
     "test_every_art_and_physics_name_the_prompt_teaches_exists_in_the_kit"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the hand-edit check goes back to comparing the whole page, so the platform's share tags make every build fail (a blocker found in review)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if core(page_in_repo) is None or core(page_in_repo) != core(page):",
+     "new": "        if page_in_repo != page:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_what_the_platform_adds_to_a_page_is_not_a_hand_edit"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the page has no content security policy",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        f'<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">\\n'",
+     "new": "        ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePage"
+   ],
+   "expect_failed": [
+    "test_the_page_carries_its_own_wall_a_content_security_policy_with_no_network"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a template literal is blanked whole, including the code inside its ${ } (the first guard's gap)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "            while j < n and code[j] != '`' and not code.startswith('${', j):",
+     "new": "            while j < n and code[j] != '`':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_the_bypasses_the_reviewer_found_are_refused"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a pass is reported as 'the game scores and ends'",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            self.last_behavior = dict(row, summary='free_probe played",
+     "new": "            self.last_behavior = dict(row, summary='game_probe played the game: it starts, answers input, scores and ends free_probe played"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_a_pass_does_not_claim_the_game_scores_and_ends"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the free stage is not the behaviour layer of the verification group",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "_LAYER_IDS['FreeProbeExecutor'] = 'BEHAVIOR'",
+     "new": "_LAYER_IDS['FreeProbeExecutorX'] = 'BEHAVIOR'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_the_stage_is_the_behaviour_layer_of_the_verification_group"
    ]
   },
   {
@@ -336,6 +422,26 @@
    ],
    "expect_failed": [
     "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB8",
+   "what": "a keyboard-only game passes the phone (any input counts there, not only a finger's)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if usable is not None and name not in usable:\n                continue",
+     "new": "            if False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [
+    "test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone"
    ],
    "envs": [
     "browser"

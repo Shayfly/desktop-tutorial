@@ -45,6 +45,10 @@ touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 """
 
 
+# The wall of the page itself: the page may run its own inline script and style and show its own pictures, and nothing else. No network of any
+# kind, no frames, no forms, no objects. A game that reaches past the guard's text check still meets this (the browser enforces it).
+CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; "
+       "media-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
 PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
 
 
@@ -64,6 +68,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = ()) -> str:
     return (
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">\n'
         f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
         f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'
@@ -73,3 +78,15 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = ()) -> str:
         '<div id="touch" hidden></div>\n'
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
+
+
+def core(page: str) -> str | None:
+    """The part of a page that must be exactly the assembler's: the kit's script block and the game's own, in that order. The platform's
+    own transforms add to a page (a share preview's meta tags after the title, the brand part) and that is allowed; what the model may not
+    change by hand, and the repair loop may not be asked to change, is the code that plays."""
+    opening = '<script>' + STUDIO + '</script>\n<script>\n'
+    start = page.find(opening)
+    if start < 0:
+        return None
+    end = page.find('\n</script>', start + len(opening))
+    return page[start:end + len('\n</script>')] if end > 0 else None

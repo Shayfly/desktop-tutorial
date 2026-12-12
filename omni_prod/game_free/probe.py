@@ -155,7 +155,18 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         if idle1 != idle2:
             bad('nondeterministic', 'the same seed and no input gave two different pictures: a clock or Math.random is in the game')
         changed = []
+        usable = None
+        if phone:        # a phone has no keyboard: only the inputs the game declared for a finger count as an answer
+            ctl = st['controls']
+            usable = set()
+            if ctl['pointer']:
+                usable |= {'drag', 'drag2', 'tap'}
+            if ctl['move'] in ('lr', 'dpad', 'stick'):
+                usable |= {'left', 'right'} | ({'up', 'down'} if ctl['move'] in ('dpad', 'stick') else set())
+            usable |= {n for n in ctl.get('buttonNames', []) if n in ('action', 'action2')}
         for name, script in _scripts(W, H, ''):
+            if usable is not None and name not in usable:
+                continue
             h, _ = play(script)
             h2, _ = play(script)
             if h != h2:
@@ -165,7 +176,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 changed.append(name)
         m['inputs_that_change_the_picture'] = changed
         if not changed:
-            bad('input_ignored', 'no key, drag or tap changed the picture compared with a play that does nothing')
+            bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
         ph = page.evaluate('() => window.__studio.stats().photos')
         m['photos'] = ph
         if ph['declared'] and ph['loaded'] < ph['declared']:

@@ -24,7 +24,7 @@ from ..game_kit.builder import GAME_PROBE_FAILURE_ID, GameArchitect, GameProbeEx
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import probe as P
-from .assemble import build_page
+from .assemble import build_page, core
 from .guard import check_code
 from .prompt import FIX, SYSTEM
 
@@ -185,8 +185,8 @@ class FreeProbeExecutor(GameProbeExecutor):
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos)
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
-        if page_in_repo != page:
-            return failed('index.html is not what game.js assembles: the page was edited by hand')
+        if core(page_in_repo) is None or core(page_in_repo) != core(page):
+            return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
             return self._play_in_sandbox(page, {p: repository[p] for p in photos})
@@ -208,6 +208,15 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed(f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         return self._report(result)
+
+    def check(self, *, repository, spec, report):
+        out = super().check(repository=repository, spec=spec, report=report)
+        row = self.last_behavior
+        if row and row.get('status') == 'PASS':
+            # the parent's summary says the game "scores and ends": free_probe measures that and does not require it (probe.py)
+            self.last_behavior = dict(row, summary='free_probe played the game on a computer and a phone both ways: no page error, the same play twice gives the same '
+                                                    'picture, input changes the picture, phone controls and HUD, end screen where the bot reached an end')
+        return out
 
     def _report(self, result: dict) -> ExecutionReport:
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}

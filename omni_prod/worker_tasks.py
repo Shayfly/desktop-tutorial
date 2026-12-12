@@ -2098,8 +2098,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         from .investor_app import _verification_executor
         from .remote_sandbox import remote_executor_from_env
         recorder = getattr(gateway, 'recorder', None)
-        return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(),
-                                verification=lambda game_stage: _verification_executor(None, game_stage=game_stage),
+        def free_chain(stage):              # the production chain around the free stage, as the four-kind builder's below
+            return _verification_executor(None, game_stage=stage)
+        return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None
