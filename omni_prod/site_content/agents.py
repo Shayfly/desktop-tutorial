@@ -465,9 +465,13 @@ class ContentSpecArchitect:
     def __init__(self, core, route):
         self.core, self.route = core, route
 
+    generator = None            # set by install(): the website crew's step runs before the spec is written
+
     def create_spec(self, prompt, *args, **kwargs):
         from ..product_architect import ProductArchitect
         self.core.site_prompt = prompt
+        if getattr(self.generator, 'art_director', None) is not None:
+            self.generator.crew_step(self.route)
         return ProductArchitect._content_only_spec(prompt, self.route.title)
 
 
@@ -611,17 +615,31 @@ def _record_legal(core, produced) -> None:
         core.site_legal_written = {LG.LEGAL_PAGE: hashlib.sha256(produced[LG.LEGAL_PAGE].encode('utf-8')).hexdigest()}
 
 
+def _plan_has_pages(kind: str) -> bool:
+    from ..section_library import site_plan as SP
+    return bool(SP.DATA['kinds'][kind]['pages'])
+
+
 def _stated_colours(route) -> dict:
-    """{palette role: colour} the customer stated, which the website crew's palette must keep: the primary of a brief
-    that states one, and the background of a brief that states the whole palette (route.contract_source 'brief' or
-    'brief-primary+category'; every other source is the category's own catalogue colours -- nothing was stated)."""
+    """{palette role: colour} the customer stated, which the website crew's palette must keep: what the table's page would
+    have kept, colour for colour. A brief that states the whole palette (route.contract_source 'brief') keeps its primary,
+    page and text AS THE CONTRACT USES THEM (the contract moves a primary that fails contrast on that page, so the
+    customer's unmoved colour could never pass); any other brief keeps the roles its colour answer decided
+    (colour_roles.roles: a stated near-white or near-black page, the primary, the accent, the page a "dark"/"light" word
+    picks) and, when it keeps the page too, the primary the contract moved for it. A source of the category's own colours
+    stated nothing."""
+    from .. import vertical_palettes as VP
     t = route.contract['tokens']
     if route.contract_source == 'brief':
-        stated = (route.contract.get('adjusted') or [{}])[0].get('from')
-        return {'primary': stated or t['--color-primary'], 'background': t['--color-bg']}
-    if route.contract_source == 'brief-primary+category':
-        stated = (route.contract.get('adjusted') or [{}])[0].get('from')
-        return {'primary': stated or t['--color-primary']}
+        return {'primary': t['--color-primary'], 'background': t['--color-bg'], 'ink': t['--color-text']}
+    if route.contract_source == 'brief-primary+category' or str(route.contract_source).startswith('category+'):
+        _, colours = VP.palette_for(route.palette_category)
+        out = R.stated_roles(route.prompt, colours, VP.variants_for(route.palette))
+        if 'background' in out:
+            out['background'] = t['--color-bg']
+            if 'primary' in out:
+                out['primary'] = t['--color-primary']
+        return out
     return {}
 
 
@@ -654,7 +672,11 @@ class ContentSiteGenerator:
         if brief is not None:
             # the website crew: the copywriter reads the art director's idea, the job of each section and the voice, and
             # the list of what this site will not be. The rules above (facts, numbers, no superlatives) are unchanged.
-            out['design_brief'] = {'idea': brief['idea'], 'voice': brief['voice'], 'this_site_will_not_be': brief['not'],
+            # the system prompt is the same with the crew off (byte for byte), so the instruction travels with the brief
+            out['design_brief'] = {'how_to_use': 'the art director\'s brief: write each section toward its goal and in this '
+                                                 'voice, so the page is this one idea; it is never copy to quote and adds no '
+                                                 'fact: every rule above still holds',
+                                   'idea': brief['idea'], 'voice': brief['voice'], 'this_site_will_not_be': brief['not'],
                                    'signature': brief['signature'],
                                    'section_goals': {s['key']: s['goal'] for s in brief['sections']}}
         return out
@@ -679,8 +701,9 @@ class ContentSiteGenerator:
         crew = report['crew'] = {'schema': DB.SCHEMA, 'locked_colours': locked, 'rounds': director.rounds}
         try:
             brief = director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
-        except AD.DesignBriefInvalid as exc:
-            crew.update(calls=director.calls, problems=exc.problems)
+        except Exception as exc:                  # a refused brief, or the gateway's own error: the calls made are recorded
+            crew.update(calls=director.calls, **({'problems': exc.problems} if isinstance(exc, AD.DesignBriefInvalid)
+                                                 else {'error': type(exc).__name__}))
             raise
         try:
             contract, source = DB.compile_contract(brief, route.prompt)
@@ -695,8 +718,8 @@ class ContentSiteGenerator:
         route.placement = placement_for({'placement': brief['placement']}, Fx.customer_text(route.prompt))
         if fixed is not None:
             order_applied = 'customer_outline'              # the customer listed the page: the brief kept that order
-        elif _site_kind(route) is not None:
-            order_applied = 'site_plan'                      # a multi-page site's plan governs its pages' order
+        elif _site_kind(route) is not None and _plan_has_pages(_site_kind(route)):
+            order_applied = 'site_plan'                      # a multi-page site's plan governs its pages' order (a landing page has none)
         else:
             route.order, order_applied = [s['key'] for s in brief['sections']], 'brief'
         relocked = relock(self.core, contract, source)
@@ -715,22 +738,34 @@ class ContentSiteGenerator:
             return doc
         return {**doc, 'layout': dict(brief['layout'])}
 
-    def generate(self, spec):
+    def _sheet(self, route):
         core = self.core
-        route = core.site_route
         images = list(getattr(core, 'uploaded_images', None) or ()) + list(getattr(core, 'generated_images', None) or ())
         sheet = Fx.fact_sheet(route.prompt, asset_plan=getattr(core, 'asset_plan', None), images=images)
         if sheet.problems:
             raise SiteRenderDefect(f'the fact sheet cannot be rendered on this route: {sheet.problems}')
         if sheet.canon_hash != route.canon_hash:
             raise SiteRenderDefect(f'canon {sheet.canon_hash} is not the route\'s {route.canon_hash}')
+        return sheet
+
+    def crew_step(self, route, sheet=None):
+        """The website crew's step, once per build: the art director's brief, applied to the route and the gate. The spec
+        architect runs it BEFORE the spec is written (ContentSpecArchitect.create_spec), so the spec's DESIGN-CONTRACT text names
+        the contract the page is rendered with; generate() runs it only when nothing did (a generator called on its own).
+        Returns the brief."""
+        core = self.core
+        if getattr(core, 'site_brief', None) is None:
+            sheet = sheet or self._sheet(route)
+            offered, _ = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
+            self._art_direct(route, sheet, offered)
+        return core.site_brief
+
+    def generate(self, spec):
+        core = self.core
+        route = core.site_route
+        sheet = self._sheet(route)
+        brief = self.crew_step(route, sheet) if self.art_director is not None else None
         offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
-        brief = None
-        if self.art_director is not None:
-            # the website crew: the art director writes the design brief FIRST, the contract is locked from it (the G-APPLE
-            # gate is re-locked to the same one), and the section order, the voice and the rest are the route's from here
-            brief = self._art_direct(route, sheet, offered)
-            offered, skipped = K.offered_sections(sheet, route.palette_entry, route.order, route.outline_titles)
         held = getattr(core, 'design_contract', None)
         if held is not None and held.get('fingerprint') != route.contract_fp:
             raise SiteRenderDefect(f"the G-APPLE gate holds contract {held.get('fingerprint')}, the route rendered "

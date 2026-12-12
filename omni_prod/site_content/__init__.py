@@ -418,6 +418,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
                                            art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')))
     else:
         generator = A.ContentSiteGenerator(core, writer, rewriter)
+    architect.generator = generator
     repairer = A.ContentSiteRepairer(core, rewriter)
     quality = find_in_chain(core.executor, QualityAwareExecutor)
     group = find_in_chain(quality._inner if quality is not None else core.executor, VerificationGroup)
@@ -492,4 +493,12 @@ def report(engine) -> dict | None:
                    # warehouse 122: which required fields the page shows in the customer's words, which it leaves off
                    # ("not given"), and which declared category defaults it shows, marked as defaults
                    page_fields=getattr(getattr(getattr(core, 'site_sheet', None), 'page', None), 'to_dict', lambda: None)())
+        if getattr(getattr(core, 'generator', None), 'art_director', None) is not None and 'crew' not in out \
+                and getattr(core, 'resumed_from', None):
+            # a build resumed from a checkpoint skips the spec and the loop's render: the brief written before the stop is not
+            # restored (the gate then holds the table's contract and the repairer refuses the page, check_binds), so the
+            # palette named here is the table's, not the page's -- said, not left out
+            out['crew'] = {'schema': 'not restored', 'brief': None, 'resumed_from': core.resumed_from,
+                           'note': 'the design brief written before the stop is not in this record: the palette and contract '
+                                   'named here are the table\'s, not the ones the page was rendered with'}
     return out

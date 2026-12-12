@@ -99,12 +99,12 @@ def brief_for(prompt, **changes):
     return good_brief(**changes)
 
 
-def crew_engine(prompt=PROMPT, *, account=OWNER_ID, flag='owner', gate=False):
+def crew_engine(prompt=PROMPT, *, account=OWNER_ID, flag='owner', gate=False, **env):
     """An engine with the content route installed in the worker's way (the gateway is the real routed one)."""
     gw = gateway()
     engine = AutonomousProductEngine(architect=ArchitectAgent(gw), generator=GeneratorAgent(gw), repairer=RepairAgent(gw),
                                      executor=Passing(), max_repair_rounds=3, repair_ceiling=3)
-    with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on', 'OMNI_SITE_CREW': flag}):
+    with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on', 'OMNI_SITE_CREW': flag, **env}):
         route = SC.install(engine, prompt=prompt, gateway=gw, request={'user_id': account}, year='2026')
     assert route.route == 'section_library', route.reason
     if gate:           # completion on: the gate holds the content route's contract (the table's, until the crew relocks it)
@@ -196,7 +196,7 @@ class TheArtDirectorsBriefBuildsThePage(unittest.TestCase):
         # its length cap is its own, explicit
         self.assertEqual(Provider.log[0]['max_tokens'], AD.MAX_TOKENS)
         page = files[R.PAGE]
-        for token in ('--color-primary: #1e3a5f', '--color-bg: #f7f3ea', '--color-text: #14202e',
+        for token in ('--color-primary: #1e3a5f', '--color-bg: #ffffff', '--color-text: #14202e',
                       "--font-display: 'Frank Ruhl Libre', serif", "--font-family: 'Assistant', system-ui, sans-serif"):
             self.assertIn(token, page)
         self.assertIn('family=Assistant', page)
@@ -207,15 +207,15 @@ class TheArtDirectorsBriefBuildsThePage(unittest.TestCase):
         self.assertEqual((route.contract_source, route.direction, route.voice, route.hero_art),
                          ('art_director', 'formal', brief['voice'], 'columns'))
         self.assertEqual(document['binds']['contract'], route.contract_fp)
-        self.assertEqual(route.contract['tokens']['--color-bg'], '#f7f3ea')
+        self.assertEqual(route.contract['tokens']['--color-bg'], '#ffffff')
         self.assertNotEqual(route.contract_fp, '5670faf85092bf33')
 
     def test_the_gate_holds_the_contract_the_page_was_rendered_with(self):
         Provider.reset(art_director=[brief_for(PROMPT)], content=[content_for(PROMPT)])
         engine, _ = crew_engine(gate=True)
         core, route = getattr(engine, 'core', engine), engine.site_route
-        spec = engine.architect.create_spec(PROMPT)
         self.assertEqual(core.apple_gate.contract['fingerprint'], '5670faf85092bf33')            # the table's, until the crew
+        spec = engine.architect.create_spec(PROMPT)
         engine.generator.generate(spec)
         gate = core.apple_gate
         self.assertEqual(core.design_contract['fingerprint'], route.contract_fp)
@@ -225,6 +225,23 @@ class TheArtDirectorsBriefBuildsThePage(unittest.TestCase):
         self.assertEqual(g_apple.report(engine)['contract']['fingerprint'], route.contract_fp)
         self.assertEqual(g_apple.report(engine)['contract_source'], 'art_director')
         self.assertIn(route.contract_fp, json.dumps(engine.architect.create_spec(PROMPT).to_dict()))
+
+    def test_the_spec_names_the_contract_the_page_was_rendered_with(self):
+        """S4 (law 6): the DESIGN-CONTRACT requirement and criterion of the spec the build verifies describe the contract the
+        page and the gate use, never the table's. The art director runs before the spec is written."""
+        Provider.reset(art_director=[brief_for(PROMPT)], content=[content_for(PROMPT)])
+        engine, _ = crew_engine(gate=True)
+        spec = engine.architect.create_spec(PROMPT)
+        route = engine.site_route
+        self.assertEqual([c['role'] for c in Provider.log], ['art_director'])               # the director ran at the spec
+        text = json.dumps(spec.to_dict(), ensure_ascii=False)
+        self.assertIn(route.contract_fp, text)
+        self.assertNotIn('5670faf85092bf33', text)
+        crit = [a for a in spec.acceptance if a.id == 'DESIGN-CONTRACT'][0]
+        self.assertIn(f"--color-primary: {route.contract['tokens']['--color-primary']}", crit.text)
+        self.assertIn(route.contract_fp, crit.text)
+        engine.generator.generate(spec)
+        self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'content'])    # generate() did not ask twice
 
     def test_the_copywriter_reads_the_brief_and_the_rules_are_unchanged(self):
         brief = brief_for(PROMPT)
@@ -243,7 +260,8 @@ class TheArtDirectorsBriefBuildsThePage(unittest.TestCase):
         self.assertIn(QUOTE, said)
         for fact in ('03-5551234', 'office@cohen-law.co.il', 'דרך מנחם בגין'):
             self.assertNotIn(fact, said)
-        self.assertEqual(Provider.log[0]['user']['locked_colours'], {'primary': '#1e3a5f'})    # the customer stated it
+        self.assertEqual(Provider.log[0]['user']['locked_colours'],
+                         {'primary': '#1e3a5f', 'background': '#ffffff'})    # the customer stated both ("כחול כהה, לבן")
         self.assertEqual(sorted(Provider.log[0]['user']['allowed_fonts']), ['body', 'display'])
 
     def test_the_evidence_says_what_the_crew_did(self):
@@ -284,6 +302,103 @@ class TheArtDirectorsBriefBuildsThePage(unittest.TestCase):
 
 
 DB_KEYS = ('hero', 'services', 'about', 'process', 'faq', 'contact')
+
+
+CREAM = {'primary': '#1e3a5f', 'accent': '#8a5a2b', 'background': '#f7f3ea', 'ink': '#14202e'}
+STATED = "primary colour #1e3a5f; palette #1e3a5f, #ffffff; requested colour description 'כחול כהה, לבן'"
+FULL = PROMPT.replace(STATED, "primary colour #f2b705; palette #f2b705, #1e3a5f, #ffffff, #111111 "
+                                "(primary, accent, background, text: brief)")
+DARK_WORD = PROMPT.replace(STATED, "requested colour description 'כהה'")
+THREE = PROMPT.replace("palette #1e3a5f, #ffffff;", "palette #1e3a5f, #ffffff, #c9a227;")
+
+
+class TheCustomersColoursAreKept(unittest.TestCase):
+    """B1/S1: every colour the table's page would have kept, the crew's page keeps -- the roles are colour_roles' own."""
+
+    def locked(self, prompt):
+        engine, _ = crew_engine(prompt)
+        return engine.site_route, A._stated_colours(engine.site_route)
+
+    def test_each_source_locks_what_main_keeps(self):
+        route, got = self.locked(PROMPT)                 # the owner's law firm: "כחול כהה, לבן" = navy on white
+        self.assertEqual((route.contract_source, got), ('brief-primary+category', {'primary': '#1e3a5f', 'background': '#ffffff'}))
+        route, got = self.locked(THREE)                  # a third stated colour is the accent
+        self.assertEqual(got, {'primary': '#1e3a5f', 'background': '#ffffff', 'accent': '#c9a227'})
+        route, got = self.locked(DARK_WORD)              # a "dark" word is the palette's dark page; nothing else is stated
+        self.assertEqual((route.contract_source, got), ('category+dark', {'background': route.contract['tokens']['--color-bg']}))
+        route, got = self.locked(FULL)                   # a whole palette: the contract's own primary, page and text
+        t = route.contract['tokens']
+        self.assertEqual((route.contract_source, got),
+                         ('brief', {'primary': t['--color-primary'], 'background': '#ffffff', 'ink': '#111111'}))
+
+    def test_a_brief_that_drops_the_stated_white_is_corrected_and_the_page_is_white(self):
+        Provider.reset(art_director=[brief_for(PROMPT, palette=CREAM), brief_for(PROMPT)], content=[content_for(PROMPT)])
+        engine, _ = crew_engine()
+        files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(PROMPT))}
+        self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'art_director_correction', 'content'])
+        self.assertIn('--color-bg: #ffffff', files[R.PAGE])
+        self.assertNotIn('#f7f3ea', files[R.PAGE])
+
+    def test_a_brief_that_keeps_the_cream_page_is_refused_loudly(self):
+        Provider.reset(art_director=[brief_for(PROMPT, palette=CREAM)], content=[content_for(PROMPT)])
+        engine, _ = crew_engine()
+        with self.assertRaises(AD.DesignBriefInvalid) as caught:
+            engine.architect.create_spec(PROMPT)
+        self.assertIn('CUSTOMER_COLOUR_CHANGED', {p['code'] for p in caught.exception.problems})
+        self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'art_director_correction'])
+
+    def test_a_stated_palette_whose_primary_the_contract_moves_can_be_built(self):
+        """S1: #f2b705 on #ffffff is 1.82:1; main uses #967103. The lock is the colour main would use, so a brief can pass."""
+        palette = {'primary': '#967103', 'accent': '#1e3a5f', 'background': '#ffffff', 'ink': '#111111'}
+        Provider.reset(art_director=[brief_for(FULL, palette=palette)], content=[content_for(FULL)])
+        engine, _ = crew_engine(FULL)
+        files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(FULL))}
+        self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'content'])        # no correction was spent
+        self.assertIn('--color-primary: #967103', files[R.PAGE])
+        # the customer's unmoved colour is refused, once corrected: the contract would move it again
+        Provider.reset(art_director=[brief_for(FULL, palette={**palette, 'primary': '#f2b705'}), brief_for(FULL, palette=palette)],
+                       content=[content_for(FULL)])
+        engine, _ = crew_engine(FULL)
+        engine.architect.create_spec(FULL)
+        self.assertEqual([c['role'] for c in Provider.log], ['art_director', 'art_director_correction'])
+
+
+class TheBriefsOrderIsTheOnePageSitesOrder(unittest.TestCase):
+    def test_a_landing_page_takes_the_briefs_order_and_the_evidence_says_so(self):
+        """S2: production runs OMNI_SITE_PAGES=on, so a simple site is site_kind 'landing' -- a plan with no pages."""
+        Provider.reset(art_director=[brief_for(NO_OUTLINE)], content=[content_for(NO_OUTLINE)])
+        engine, _ = crew_engine(NO_OUTLINE, OMNI_SITE_PAGES='on')
+        engine.architect.create_spec(NO_OUTLINE)
+        self.assertEqual(engine.site_route.site_kind, 'landing')
+        self.assertEqual(engine.site_route.order, ['hero', 'about', 'services', 'process', 'cta', 'faq', 'contact'])
+        self.assertEqual(engine.site_report['crew']['order_applied'], 'brief')
+        files = {f.path: f.content for f in engine.generator.generate(engine.architect.create_spec(NO_OUTLINE))}
+        main = files[R.PAGE].split('<main', 1)[1]
+        self.assertLess(main.index('id="about"'), main.index('id="services"'))
+
+
+class TheRecordTellsWhatHappened(unittest.TestCase):
+    def test_a_gateway_error_still_records_the_calls_made(self):
+        Provider.reset(art_director=[], content=[content_for(PROMPT)])
+        engine, _ = crew_engine()
+        with self.assertRaises(Exception):
+            engine.architect.create_spec(PROMPT)
+        crew = engine.site_report['crew']
+        self.assertIn('error', crew)
+        self.assertNotIn('problems', crew)
+        self.assertIn('calls', crew)
+
+    def test_a_resumed_build_says_the_brief_is_not_in_its_record(self):
+        """S5: a build resumed from a checkpoint skips the spec; its record never shows the table's palette as the page's."""
+        engine, _ = crew_engine()
+        core = getattr(engine, 'core', engine)
+        core.resumed_from = {'stage': 'round', 'round': 1}
+        crew = SC.report(engine)['crew']
+        self.assertIsNone(crew['brief'])
+        self.assertEqual(crew['resumed_from'], {'stage': 'round', 'round': 1})
+        self.assertIn('not in this record', crew['note'])
+        core.resumed_from = None
+        self.assertNotIn('crew', SC.report(engine))
 
 
 class TheDirectorIsADesignerNotATemplateSelector(unittest.TestCase):

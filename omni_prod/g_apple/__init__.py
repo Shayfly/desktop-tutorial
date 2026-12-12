@@ -199,14 +199,12 @@ class ContractArchitect:
 
 def relock(core, contract: dict, source: str) -> bool:
     """Lock a NEW design contract on a build that already has one: the website crew's art director writes the design
-    brief at the start of the content route's generation, so the contract the build locked from the approved brief's
-    Design line (install(), above) is replaced by the one the brief compiles to (site_content.design_brief.
-    compile_contract; `source` names it). One place changes the contract everything reads: the core's own, the gate that
-    judges the page against it, and the architect that carries it into any spec written from now on. The spec the engine
-    already holds keeps the old primary token in the TEXT of its DESIGN-CONTRACT criterion; the criterion is checked by the
-    fixed test of the generated repository, which reads the new contract (site_content.render.facts_json), so the check
-    is on the contract the page was rendered with. Returns False, touching nothing, when this build locked no contract
-    and has no gate (OMNI_GATE_APPLE=off): there is then nothing to replace."""
+    brief before the content route writes its spec (ContentSpecArchitect.create_spec), so the contract the build locked from
+    the approved brief's Design line (install(), above) is replaced by the one the brief compiles to (site_content.
+    design_brief.compile_contract; `source` names it). One place changes the contract everything reads: the core's own, the
+    gate that judges the page against it, and the architect that carries it into the spec written right after, so the
+    spec's DESIGN-CONTRACT requirement and criterion name the contract the page is rendered with.
+    Returns False, touching nothing, when this build locked no contract and has no gate (OMNI_GATE_APPLE=off): there is then nothing to replace."""
     gate = getattr(core, 'apple_gate', None)
     if not isinstance(gate, AppleGateExecutor) and getattr(core, 'design_contract', None) is None:
         return False

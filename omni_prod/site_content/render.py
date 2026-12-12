@@ -100,6 +100,15 @@ def render_contract(prompt: str, palette: dict, fonts: dict | None = None,
         return C.build(line, fonts), r['source']
 
 
+def stated_roles(prompt: str, palette: dict, variants: dict | None = None) -> dict:
+    """{role: colour} the customer's own colour answer decided (colour_roles.roles(...)['stated']), for a brief whose Design
+    line did not lock a four-colour contract; {} when it has no Design line. The same function render_contract calls, so the
+    website crew keeps what the table's page would have kept."""
+    block = (prompt or '').rsplit('--- Approved project brief', 1)
+    m = _DESIGN_LINE.search(block[1] if len(block) == 2 else '')
+    return dict(colour_roles.roles(m['colours'], palette, variants)['stated']) if m else {}
+
+
 # ---- the document as the library's content --------------------------------------------------------------------------
 def _sub(text: str, sheet) -> str:
     """A copy string with each @price:N replaced by the customer's own price span."""

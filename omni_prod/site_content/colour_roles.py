@@ -103,5 +103,14 @@ def roles(clause: str, palette: dict, variants: dict | None = None) -> dict:
     if stated:
         basis.append('primary and accent from the stated colours' if len(rest) > 1 else 'primary from the stated colours')
     source = 'brief-primary+category' if stated else ('category+' + word if word else 'category')
+    # the roles the customer's own words decided (a stated colour, or the dark/light word's variant page): the website
+    # crew's art director keeps exactly these; a role completed from the category's palette is the table's guess
+    decided = {}
+    if background and (stated or word):
+        decided['background'] = background
+    if rest:
+        decided['primary'] = rest[0]
+    if len(rest) > 1:
+        decided['accent'] = rest[1]
     return {'primary': primary, 'accent': accent, 'background': background, 'ink': ink,
-            'basis': '; '.join(basis), 'source': source}
+            'basis': '; '.join(basis), 'source': source, 'stated': decided}

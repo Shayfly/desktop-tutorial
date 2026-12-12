@@ -42,7 +42,7 @@ def good_brief(**changes) -> dict:
         'idea': 'משרד שמדבר בלי פטישים: דף מנייר חם ומדויק, שבו כל סעיף נפתח בעובדה ולא בסמל',
         'quote': QUOTE,
         'direction': 'formal',
-        'palette': {'primary': '#1e3a5f', 'accent': '#8a5a2b', 'background': '#f7f3ea', 'ink': '#14202e'},
+        'palette': {'primary': '#1e3a5f', 'accent': '#8a5a2b', 'background': '#ffffff', 'ink': '#14202e'},
         'fonts': {'display': 'Frank Ruhl Libre', 'body': 'Assistant'},
         'sections': [{'key': k, 'goal': f'מה שהקורא צריך לדעת בסעיף {k}, בלי קישוט'} for k in ORDER],
         'layout': {'hero': 'banner', 'services': 'list', 'process': 'timeline', 'faq': 'stacked',
@@ -75,8 +75,6 @@ class TheFlag(unittest.TestCase):
 
     def test_an_unknown_value_raises_and_is_never_read_as_off(self):
         for value in ('all', 'on', 'true', '1', 'accounts', 'Owner2', ''):
-            if value == '':
-                continue             # an empty value is the default: off
             with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': value}):
                 with self.assertRaises(ValueError, msg=value):
                     SC.crew_mode()
@@ -156,7 +154,7 @@ class ThePalette(unittest.TestCase):
     def test_the_contract_never_moves_a_valid_palette(self):
         contract, source = DB.compile_contract(good_brief(), PROMPT)
         t = contract['tokens']
-        self.assertEqual((t['--color-primary'], t['--color-bg'], t['--color-text']), ('#1e3a5f', '#f7f3ea', '#14202e'))
+        self.assertEqual((t['--color-primary'], t['--color-bg'], t['--color-text']), ('#1e3a5f', '#ffffff', '#14202e'))
         self.assertNotIn('adjusted', contract)
         self.assertEqual(source, 'art_director')
 
@@ -308,7 +306,7 @@ class TheRealRendererTakesTheBrief(unittest.TestCase):
     def test_the_palette_the_fonts_and_the_hero_drawing_reach_the_page(self):
         html = self.page(good_brief())
         self.assertIn('--color-primary: #1e3a5f', html)
-        self.assertIn('--color-bg: #f7f3ea', html)
+        self.assertIn('--color-bg: #ffffff', html)
         self.assertIn("--font-display: 'Frank Ruhl Libre', serif", html)
         self.assertIn('family=Assistant', html)
         self.assertIn('family=Frank+Ruhl+Libre', html)
