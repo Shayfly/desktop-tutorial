@@ -3,13 +3,16 @@ deployment the same way, on a phone and on a computer. The game's code goes in i
 from __future__ import annotations
 
 import html
+import json
+import re
 from pathlib import Path
 
 from .guard import check_code
 
-STUDIO = Path(__file__).with_name('studio.js').read_text(encoding='utf-8')
+KIT_FILES = ('art.js', 'physics.js', 'studio.js')       # in this order: studio.js reads what the other two put on window
+STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
 if '</script' in STUDIO.lower() or '<!--' in STUDIO:
-    raise RuntimeError('studio.js holds a script-closing tag or a comment opener: the page would swallow itself')
+    raise RuntimeError('the kit holds a script-closing tag or a comment opener: the page would swallow itself')
 
 CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05070d;touch-action:none;-webkit-user-select:none;user-select:none;
@@ -42,8 +45,15 @@ touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 """
 
 
-def build_page(code: str, *, title: str, lang: str) -> str:
-    """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played."""
+PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
+
+
+def build_page(code: str, *, title: str, lang: str, photos: tuple = ()) -> str:
+    """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
+    `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
+    for p in photos:
+        if not PHOTO_PATH.match(p):
+            raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
     if lang not in ('he', 'ar', 'en'):
         raise ValueError(f'lang must be he, ar or en, not {lang!r}')
     problems = check_code(code)
@@ -61,4 +71,5 @@ def build_page(code: str, *, title: str, lang: str) -> str:
         '<button id="screen-btn" type="button"></button></div>\n'
         '<button id="mute" class="chip" type="button">🔊</button><button id="pausebtn" class="chip" type="button">⏸</button>\n'
         '<div id="touch" hidden></div>\n'
+        + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')

@@ -14,6 +14,8 @@ touch screen:
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
   input_ignored      no input at all (keys, a drag, taps) changes the picture, against a play that does nothing
   no_end_screen      the game ended and its end screen is not shown
+  photo_not_loaded   a picture the customer gave does not load
+  photo_unused       the customer gave a picture and the game never draws it
 
 It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
 Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
@@ -163,11 +165,18 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str) -> tuple
         m['inputs_that_change_the_picture'] = changed
         if not changed:
             bad('input_ignored', 'no key, drag or tap changed the picture compared with a play that does nothing')
+        ph = page.evaluate('() => window.__studio.stats().photos')
+        m['photos'] = ph
+        if ph['declared'] and ph['loaded'] < ph['declared']:
+            bad('photo_not_loaded', f"{ph['declared'] - ph['loaded']} of the customer's {ph['declared']} picture(s) did not load: the file is missing or is not an image")
         # a simple bot, for measures: does the game end, does the score move
         page.evaluate('() => window.__studio.start()')
         status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
         bs = page.evaluate('() => window.__studio.stats()')
         m['bot'] = {'status': status, 'score': bs['score'], 'seconds': round(bs['time'], 1)}
+        ph = page.evaluate('() => window.__studio.stats().photos')
+        if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
+            bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
         if status in ('won', 'lost'):
             page.wait_for_timeout(900)
             es = page.evaluate(_SCREEN)
@@ -183,25 +192,67 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str) -> tuple
     return findings, m
 
 
-def probe_dir(directory: str, *, launch=None) -> dict:
-    url = (Path(directory) / 'index.html').resolve().as_uri()
-    with _chromium()() as p:
-        browser = (launch or _launch)(p)
-        try:
-            findings, measures = [], {}
-            for where, phone, sideways in (('computer', False, False), ('phone', True, False), ('phone_sideways', True, True)):
-                f, m = _run(browser, url, phone=phone, sideways=sideways, where=where)
-                findings += f
-                measures[where] = m
-        finally:
-            browser.close()
+PASSES = (('computer', False, False), ('phone', True, False), ('phone_sideways', True, True))
+
+
+def serve_dir(directory: str):
+    """The game's folder over HTTP on a free local port, as a deployment serves it: from a file:// address the customer's pictures are
+    cross-origin and taint the canvas the probe reads. The browser's own request for /favicon.ico is answered 204 (not the game's error)."""
+    import functools
+    import http.server
+    import threading
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == '/favicon.ico':
+                self.send_response(204)
+                self.end_headers()
+            else:
+                super().do_GET()
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=directory))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f'http://127.0.0.1:{server.server_port}/index.html'
+
+
+def probe_dir(directory: str, *, launch=None, passes: tuple = ()) -> dict:
+    """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
+    server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
+    if (Path(directory) / 'assets').is_dir():
+        server, url = serve_dir(directory)
+    try:
+        with _chromium()() as p:
+            browser = (launch or _launch)(p)
+            try:
+                findings, measures = [], {}
+                for where, phone, sideways in PASSES:
+                    if passes and where not in passes:
+                        continue
+                    f, m = _run(browser, url, phone=phone, sideways=sideways, where=where)
+                    findings += f
+                    measures[where] = m
+            finally:
+                browser.close()
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
     return {'ok': not findings, 'findings': findings, 'measures': measures}
 
 
-def probe_html(html: str, *, launch=None) -> dict:
+def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = ()) -> dict:
+    """`files` are the other files of the game ({'assets/148ai-photo-1.jpg': bytes}), written next to the page so its pictures load as they will."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
-        return probe_dir(d, launch=launch)
+        for name, data in (files or {}).items():
+            target = (Path(d) / name).resolve()
+            if Path(d).resolve() not in target.parents:
+                raise ValueError(f'free_probe: {name!r} is outside the game')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        return probe_dir(d, launch=launch, passes=passes)
 
 
 RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '

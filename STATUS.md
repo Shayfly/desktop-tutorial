@@ -1,3 +1,11 @@
+# 2026-12-12 - Games: the free-form Studio (Claude Code; branch `claude/game-free-studio`)
+
+- Order: the owner's, 2026-12-12 (chat): no templates, the model writes the game; a professional studio of our own; the customer's photo of a child as the hero. Docs: `docs/work/game-free-studio.md`.
+- Implemented behind `OMNI_GAME_FREE=off|owner` (default `off`): `omni_prod/game_free/` (kit, art library, physics, guard, page assembler, browser probe, prompt, builder `free_game_v1`), three reference games, a worker branch in `game_engine_for` (3 lines of logic).
+- Verified locally: `tests/test_game_free.py` 37 passed; `tests/test_game_free_in_ci.py` 3 passed; browser `tests/test_game_free_browser.py` (see the PR for the final count); negative controls `game_free` NC1-NC11 caught without a browser.
+- Not verified: any real model answer (no paid call was made); the upload flow from a conversation to `g.photo` (not wired); sound; a real phone; the visual reviewer (not wired).
+- Not deployed. `OMNI_GAME_FREE` is not set anywhere.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.

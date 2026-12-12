@@ -129,6 +129,11 @@
     g.pick = function (arr) { return arr[Math.floor(g.rand() * arr.length)]; };
     g.clamp = clamp; g.lerp = lerp; g.ease = EASE;
     g.sound = makeAudio(g);
+    // the customer's own pictures (a photo of a child, a pet, a logo), carried as files next to the page: g.photo(i) is an Image once loaded, else null
+    g.photos = (window.__photos || []).map(function (src) { var im = new Image(); im.src = src; return im; });
+    g.photo = function (i) { var im = g.photos[i]; return im && im.complete && im.naturalWidth ? im : null; };
+    var photoDraws = 0, rawDraw = c2.drawImage;      // counted so the probe can tell a picture the customer gave from one the game never shows
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; return rawDraw.apply(c2, arguments); };
     var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
                   pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
     var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;
@@ -330,7 +335,7 @@
     window.__studio = {
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
-                                    touch: g.isTouch, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
@@ -349,5 +354,7 @@
     return g;
   }
 
-  window.Studio = { game: game, ease: EASE, clamp: clamp, lerp: lerp, version: 1 };
+  window.Studio = { game: game, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
+                    tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
+                    ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();

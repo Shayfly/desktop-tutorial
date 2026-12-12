@@ -1,0 +1,324 @@
+{
+ "pr": "game-free",
+ "sha256": [
+  "tests/test_game_free.py",
+  "tests/test_game_free_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "Math.random is allowed in a game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'Math\\s*\\.\\s*random\\s*\\(', ",
+     "new": "(r'Math\\s*\\.\\s*randomX\\s*\\(', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_every_forbidden_thing_is_refused_with_its_line"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "fetch (the network) is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\bfetch\\s*\\(|",
+     "new": "(r'\\bfetchX\\s*\\(|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_every_forbidden_thing_is_refused_with_its_line"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a word inside a text the player reads trips the guard (strings are not blanked)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "        out.append('\\n' if ch == '\\n' else ' '); i += 1",
+     "new": "        out.append(ch); i += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_a_text_or_a_comment_is_not_code"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a file may call Studio.game any number of times",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "    elif len(re.findall(r'Studio\\s*\\.\\s*game\\s*\\(', code)) != 1:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheGuard"
+   ],
+   "expect_failed": [
+    "test_the_kit_call_must_be_there_exactly_once"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the page is assembled from code the guard refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "    problems = check_code(code)\n    if problems:",
+     "new": "    problems = []\n    if problems:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py"
+   ],
+   "expect_failed": [
+    "test_code_the_guard_refuses_fails_before_any_browser",
+    "test_code_the_guard_refuses_is_not_put_in_a_page"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the free builder is on for every account when the switch says owner",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSwitch"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_nothing_else_is_a_value"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a refusal of the first answer is not sent back for correction",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    except InvalidFreeGame as first:\n        state.model_calls += 1",
+     "new": "    except KeyError as first:\n        state.model_calls += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBuilder"
+   ],
+   "expect_failed": [
+    "test_refused_code_gets_one_corrective_call_naming_the_problems",
+    "test_refused_twice_fails_out_loud_and_never_loops"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a page edited by hand passes the probe step",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if page_in_repo != page:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheProbeStep"
+   ],
+   "expect_failed": [
+    "test_a_page_edited_by_hand_fails_before_any_browser"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the model is not told about the customer's pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if not state.photos:\n        return base",
+     "new": "    if True:\n        return base"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePhotos"
+   ],
+   "expect_failed": [
+    "test_a_photo_is_a_file_next_to_the_page_and_the_model_is_told_about_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "any file path is accepted as a customer picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        if not PHOTO_PATH.match(p):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePhotos"
+   ],
+   "expect_failed": [
+    "test_only_a_file_under_assets_named_like_the_platforms_is_a_photo_path"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the art library loses a call the prompt teaches (A.coin)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "coin: coin, ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptAgreesWithTheKit"
+   ],
+   "expect_failed": [
+    "test_every_art_and_physics_name_the_prompt_teaches_exists_in_the_kit"
+   ]
+  },
+  {
+   "id": "NCB1",
+   "what": "a game that reads the clock passes (determinism is not compared)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if idle1 != idle2:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB2",
+   "what": "a game that ignores every input passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if not changed:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB3",
+   "what": "a game that draws nothing passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if page.evaluate(_NOT_BLANK) < 4:",
+     "new": "        if page.evaluate(_NOT_BLANK) < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB4",
+   "what": "a picture the customer gave may go unused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB5",
+   "what": "the real clock keeps stepping the game while the probe replays it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (frozen) acc = 0;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB6",
+   "what": "the kit stops counting the drawing of the customer's picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (g.photos.indexOf(im) >= 0) photoDraws += 1; ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB7",
+   "what": "the hero never shows the customer's picture as the face",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "if (o.head && o.head.complete && o.head.naturalWidth) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe"
+   ],
+   "expect_failed": [],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

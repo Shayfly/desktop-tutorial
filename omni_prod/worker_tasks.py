@@ -2090,6 +2090,18 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     from .feature_flags import output_rollout
     if not output_rollout('game', request.get('user_id')):
         raise PermissionError('this build is a game and the output rollout (OMNI_OUTPUT_GAME) does not allow this account')
+    from .game_free.flag import free_enabled
+    if free_enabled(request.get('user_id')):
+        # OMNI_GAME_FREE=owner and the owner's account: the model WRITES the game against the Studio kit (omni_prod/game_free), no four-kind form
+        from .attempt_ledger import RecordingExecutor
+        from .game_free.builder import free_game_engine
+        from .investor_app import _verification_executor
+        from .remote_sandbox import remote_executor_from_env
+        recorder = getattr(gateway, 'recorder', None)
+        return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(),
+                                verification=lambda game_stage: _verification_executor(None, game_stage=game_stage),
+                                executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
+                                max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None
     if art_mode() == 'provider':
         from .game_kit.art import ProviderImageSource
