@@ -11,7 +11,7 @@
   with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
 - Guard: `tests/test_workflow_secrets_trust.py` fails any workflow that gives a repository secret to branch-controlled
   code, fail closed on events and on checkouts (see the review bullets below). Controls `workflow_secrets_trust_323`
-  29/29, `private_repo_fetch` 1/1.
+  34/34, `private_repo_fetch` 1/1.
 - Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
   the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
   readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
@@ -33,6 +33,14 @@
   calls, `| xargs git`, `git show | bash`, `| patch` and docker:// actions are not read. The legacy exemption now
   applies only to a hit whose single reason is the legacy push. Stage 2 refuses a latest status by another app in
   any state. Controls 29/29.
+- Review round 4 (F1, N1, F3 in part): the legacy exemption is bound to the file and its exact branch list (a legacy
+  file pushing on '**' or on every branch fails); the line-continuation join has a control; git clone, gh repo clone,
+  GitHub archive URLs and raw.githubusercontent are read. Controls 34/34.
+- Declared residual of the guard (review 4, F2, F3; design decision of the main session: stop widening patterns): it
+  does not read a job that re-points the name main (`git fetch origin "$H:refs/remotes/origin/main" --force`,
+  `git branch -f main`, `git update-ref ... main`, `git remote set-url`), `pipx run --spec git+`, `npx github:`, an
+  option value after a space, python/github-script git calls, `xargs git`, `git show | bash`, `| patch`, docker://.
+  The real protection is a GitHub Environment restricted to main holding the secrets (owner action, open).
 - Residual (review 2, F3; not verified): the bypass secret is sent as `x-vercel-protection-bypass` to the preview
   (`tools/deployment_verify.py`), and the preview serves the branch's code; whether Vercel strips that header before
   the function, and whether this project exposes the secret to deployments as an env var, was not checked (the secret
