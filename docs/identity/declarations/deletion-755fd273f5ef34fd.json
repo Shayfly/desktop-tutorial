@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "941beeb3464e0ca72fe6a6ceb7c05d311ec1993cc2c1045c1d5537f84e302bc9",
+ "reason": "Thirteen lines rewritten, all replaced in the same commit: the __init__ signature (adds art_director), the _payload signature and its return line (adds the brief), generate() lines (the fact-sheet checks move into _sheet, offered/payload/write/correct now read the brief), the _render call line (adds hero_art) and the repairer's R.render call line (adds hero_art); no check is removed",
+ "pr": "725",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it moves the page from the table's design to the art director's brief for the owner's account; with the flag off the generated repository is byte-identical to main's except content/site.json binds.renderer (the hash of render.py: f33a65b984acbac6 becomes 6eec80b925bebbac), proved by tests/test_site_crew_route.py against hashes made from main c188539b."
+}
