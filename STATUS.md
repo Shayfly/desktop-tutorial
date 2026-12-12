@@ -5,7 +5,7 @@ The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני
 
 - **Implemented, verified locally (branch claude/stream-idle-timeout-resume, PR #720; awaiting CI and a live owner build):**
   - his staged builds (stage plan bound) are not stopped at 1020 s: BuildControl.owner_staged ends a build only after
-    900 s with no progress (a streamed line, ping included; a build event; a check round) or at the 5400 s ceiling;
+    900 s with no progress (a streamed line, ping included; a build event; a check round) or at the 5400 s ceiling (per build, since the owner's "2 לכל בניה");
     new repair rounds stop at 4500 s (queueing.OWNER_BUILD_*);
   - the queue job timeout of his account's builds is 5700 s at all three enqueue sites; the janitor's age limit for his
     RUNNING builds is 105 min; every other account keeps 1020 s / 1200 s / 45 min;
@@ -38,10 +38,16 @@ The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני
     maintenance.py declaration that said otherwise is replaced;
   - counts now: tests/test_owner_build_time.py 25 passed, tests/test_resumed_build_reaper_pg.py 8 passed on
     PostgreSQL 16; controls owner_build_time 21/21, resumed_build_reaper 6/6 (pg), stream_build_stop 9/9,
-    owner_build_money 3/3, review645_money 7/7, build_deadline 9/9, repair_test_deadend 28/28;
-  - open for the owner: the 90-minute ceiling is per run, not per build (MAX_RECOVERY=1: up to about 90 + 15 + 90
-    minutes; money stays bounded by the carried 25 USD). Open, out of scope: one FIFO worker is shared by the owner's
-    long builds and customers' builds.
+    owner_build_money 3/3, review645_money 7/7, build_deadline 9/9, repair_test_deadend 28/28 (the counts after
+    the next item are below it);
+  - the owner's decision, 2026-12-12 evening, on the ceiling: "2 לכל בניה". The 90-minute ceiling is now per BUILD,
+    counted from its first start across a recovery run (MAX_RECOVERY=1). Before, each run got a fresh 90 minutes (about
+    90 + 15 + 90 in all). A recovery run gets only what is left, and a run with nothing left stops at its first
+    checkpoint as build_timeout; money stays bound by the carried 25 USD / 400 calls. Real path on PostgreSQL 16: a
+    first run of 60 minutes leaves the recovery run 30, and it stops at the total. Counts now:
+    tests/test_owner_build_time.py 29 passed, tests/test_resumed_build_reaper_pg.py 11 passed; controls
+    owner_build_time 23/23, resumed_build_reaper 8/8 (pg), crash_resume 23/23 (pg);
+  - open, out of scope: one FIFO worker is shared by the owner's long builds and customers' builds.
 - **Not changed (reported):** the deploy's wait for running work (deploy-worker.yml, `--wait-minutes 20`): a deploy
   during an owner build longer than that is REFUSED (exit 3) and nothing is stopped; the worker's docker
   stop_grace_period / drain.sh 1500 s reaches only a build that started between that gate and the drain, and the janitor
