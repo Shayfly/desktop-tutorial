@@ -1028,6 +1028,31 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-06",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a correct app was failed by a false assertion the platform itself taught the planner to write, and the repair loop could not see the traceback of what it had broken; each fix has a test on the real path and a negative control."
+  },
+  {
+   "id": "webapp-quality-app-design-source-only",
+   "kind": "source_only",
+   "from_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
+   "to_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
+   "added": [
+    "omni_prod/app_design.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/skill_units/gate.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "content": {
+    "omni_prod/app_design.py": "df7f49c7b8e004d090e82e50a70b5ecfdec7c2ac40ff89866a4e6a870c0c6cdb",
+    "omni_prod/skill_units/gate.py": "4ced00194e2471d8b83dc0dead0e55b3c591c3c1e8ad3db5fac115ffdc3a037b",
+    "omni_prod/worker_tasks.py": "e37a05d55e7719eb1be3a5128e4a4924bdb42c2d22a4125dfa48b371554dc70e"
+   },
+   "reason": "PR #729: gate APP_DESIGN (omni_prod/app_design.py) is installed from worker_tasks.py only when OMNI_WEBAPP_QUALITY (off by default) lets the account through, and warns (skill_units/gate.py CALIBRATING). The flag-off behavioural digest is equal (4324448f -> 4324448f, measured with pipeline_identity on origin/main c188539 and on the branch); the source moved because the new module and three wiring lines are in the gates' closure. Bound to the bytes of the three files at the signed commit.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-12",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check of a generated web app's design and code (seven defects every existing gate passes) that is off for every account until the owner turns it on, so the flag-off pipeline is unchanged."
   }
  ]
 }
