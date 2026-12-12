@@ -1,3 +1,81 @@
+# 2026-12-12 — The owner's staged builds: no time limit to finish (90-minute ceiling), money bound $25 only (Claude Code)
+
+The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני מעדיף שיהיה ללא הגבלת זמן, העיקר שהוא יבנה לי בסוף את מה שצריך";
+"סבבה, נמשיך עם ללא הגבלת זמן, עד תקרה של 90 דקות... בשביל הבטיחות. גם שלא יהיה הגבלה של בנייה בכסף."
+
+- **Implemented, verified locally (branch claude/stream-idle-timeout-resume, PR #720; awaiting CI and a live owner build):**
+  - his staged builds (stage plan bound) are not stopped at 1020 s: BuildControl.owner_staged ends a build only after
+    900 s with no progress (a streamed line, ping included; a build event; a check round) or at the 5400 s ceiling (per build, since the owner's "2 לכל בניה");
+    new repair rounds stop at 4500 s (queueing.OWNER_BUILD_*);
+  - the queue job timeout of his account's builds is 5700 s at all three enqueue sites; the janitor's age limit for his
+    RUNNING builds is 105 min; every other account keeps 1020 s / 1200 s / 45 min;
+  - money: production binds his builds at founder_safety_bound $25 / 400 calls (SELECT-only, five latest builds); no
+    limit changed. tests/test_owner_build_money.py: an $8 and a $10 build complete, $25 stops.
+  - evidence (counts after the review round below): tests/test_owner_build_time.py 16 passed,
+    tests/test_owner_build_money.py 3 passed, tests/test_stream_build_stop.py 7 passed; controls owner_build_time 13/13,
+    owner_build_money 3/3, stream_build_stop 9/9. (The first push said 11 passed and 8/8; those were the counts then.)
+- **Review round (reviewers A and B on PR #720, 2026-12-12):**
+  - a resumed build was reaped while it worked: the janitor aged it from started_at, which a resume keeps, and the
+    heartbeat checked only the epoch. Now the janitor ages a running build from GREATEST(started_at, heartbeat_at), and a
+    heartbeat of a build that is no longer running is refused and stops its worker (StaleWorker). The owner's janitor
+    limit is never shorter than the operator's OMNI_STALE_BUILD_MINUTES. tests/test_resumed_build_reaper_pg.py 7 passed on
+    PostgreSQL 16 (3 fail on the old code); controls resumed_build_reaper 5/5 (envs pg, run in intake-budget-pg);
+  - tests added for the progress hook on the real chain, the three enqueue sites and the 900 s boundary; a stop raised by
+    the router now writes its Hebrew line in the live log;
+  - not changed, recorded in queueing.py: the deploy's `--wait-minutes 20` and drain.sh's 1500 s. A deploy during an
+    owner build refuses (exit 3) without stopping it, or the janitor resumes it from its checkpoint.
+- **Third review round (reviewers A and B on 4dcf8df7, no blockers, 2026-12-12):**
+  - the enqueue call sites themselves are tested (the endpoint v28_build_async, maintenance.main, recover_now), and an
+    operator's OMNI_FOUNDER_ACCOUNT_IDS does not widen the owner's queue limit: controls owner_build_time NC14-NC17;
+  - the owner's long model step refreshes its heartbeat at most once a minute from its stream's progress, so
+    recover_lost_running (15 min) does not requeue a working build; a refused heartbeat stops the worker. Controls
+    NC18-NC21 and resumed_build_reaper NC6 (pg). B10 (the model call's log line is progress) is pinned by NC21; B8
+    (`<= 0` -> `< 0`) and B9 (`<` -> `<=`) are equivalent on the real chain and are listed, not pinned;
+  - the reaper pg tests kept their rows outside the janitor's 50-row window in a shared database (a bug in my own test,
+    3 failed with 61 foreign stale rows); fixed;
+  - every account's janitor answer and heartbeat changed (age from the current run; a heartbeat of a build that is not
+    running stops its worker; the router ends a build at its stop time instead of trying the next model): the
+    maintenance.py declaration that said otherwise is replaced;
+  - counts now: tests/test_owner_build_time.py 25 passed, tests/test_resumed_build_reaper_pg.py 8 passed on
+    PostgreSQL 16; controls owner_build_time 21/21, resumed_build_reaper 6/6 (pg), stream_build_stop 9/9,
+    owner_build_money 3/3, review645_money 7/7, build_deadline 9/9, repair_test_deadend 28/28 (the counts after
+    the next item are below it);
+  - the owner's decision, 2026-12-12 evening, on the ceiling: "2 לכל בניה". The 90-minute ceiling is now per BUILD,
+    counted from its first start across a recovery run (MAX_RECOVERY=1). Before, each run got a fresh 90 minutes (about
+    90 + 15 + 90 in all). A recovery run gets only what is left, and a run with nothing left stops at its first
+    checkpoint as build_timeout; money stays bound by the carried 25 USD / 400 calls. Real path on PostgreSQL 16: a
+    first run of 60 minutes leaves the recovery run 30, and it stops at the total. Counts now:
+    tests/test_owner_build_time.py 29 passed, tests/test_resumed_build_reaper_pg.py 11 passed; controls
+    owner_build_time 23/23, resumed_build_reaper 8/8 (pg), crash_resume 23/23 (pg);
+  - open, out of scope: one FIFO worker is shared by the owner's long builds and customers' builds.
+- **Not changed (reported):** the deploy's wait for running work (deploy-worker.yml, `--wait-minutes 20`): a deploy
+  during an owner build longer than that is REFUSED (exit 3) and nothing is stopped; the worker's docker
+  stop_grace_period / drain.sh 1500 s reaches only a build that started between that gate and the drain, and the janitor
+  then resumes it from its checkpoint. (The first text of this bullet said a deploy cuts such a build; that was wrong,
+  review of #720, A S2.) Also not changed: the Preview table-queue lease (1800 s, Previews only), modifications (keep
+  1020 s), the nightly self-test wait (25 min, not an owner staged build). Open: postdeploy-checks.yml's manual `free`
+  and `paid` stages run `docker compose stop -t 1500 worker` with no gate, so an owner build past 25 minutes at that
+  moment is killed (rare, manual; review of #720, A N3).
+
+# 2026-12-11 — Owner builds stopped by the build's own time limit, reported as a model timeout (Claude Code)
+
+- Root cause, from production rows read with SELECT only (Neon `aged-tree-68103298`): in bld_00440f6f (2026-12-09) and
+  bld_32051f17 (2026-12-10) Fable wrote the spec in 479.7 s and 481.0 s; the code call to Opus started 731.5 s and 720.3 s
+  after the build started (build_events "כותב את הקוד"), with a hard stop at 1020 s (queueing.BUILD_STOP_AT_SECONDS). Every
+  stream read is bounded by min(300 s idle, time left), so the socket timed out at the stop time: the Opus calls lasted
+  289.5 s and 300.8 s, the time that was left. The router reported "model request failed: The read operation timed out"
+  and in bld_32051f17 sent the code to Fable with 1 s left (2.9 s, 5.80 USD authorized and booked as a worst case). It was
+  not a silent provider: Opus streamed 363.7 s (bld_0ba310e2) and Fable 481 s without an idle timeout.
+- Fix on branch claude/stream-idle-timeout-resume (draft PR, not merged, not released): a read cut by the build's stop
+  time raises ModelStreamDeadline and the router ends the build as build_timeout without another model; a silent provider
+  is named as an idle timeout. tests/test_stream_build_stop.py 6 passed on a loopback SSE server with the real urlopen,
+  gateway, staged router and catalog; controls stream_build_stop 6/6 (7 passed and 9/9 after the 2026-12-12 review
+  round). The same test proves that a retry from a failed
+  build's spec checkpoint does not call Fable again.
+- Not changed, needs the owner: the staged build now spends 480 s of its 1020 s on the architecture, which leaves about
+  300 s for the code, the checks and the repairs. Retrying bld_32051f17 from its checkpoint gives the code a fresh 1020 s
+  (not verified live: no paid build was run). The real cost of the cut calls is recorded as the authorized worst case in
+  company_loss_events (11.25 USD for bld_32051f17); the provider's own charge for them is not known to the platform.
 # 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
 
 - Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.

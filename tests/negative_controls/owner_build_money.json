@@ -1,0 +1,61 @@
+{
+ "pr": "owner-build-money",
+ "sha256": [
+  "tests/test_owner_build_money.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the owner's backstop is the old $2 founder cap",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "FOUNDER_SAFETY_BUILD_USD = Decimal('25')",
+     "new": "FOUNDER_SAFETY_BUILD_USD = Decimal('2')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_money.py"
+   ],
+   "expect_failed": [
+    "test_an_owner_build_that_costs_8_usd_completes",
+    "test_the_runaway_backstop_stops_his_build_at_25_usd"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the owner's admitted budget is not cut to the backstop (an admitted $900 is spent)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            reserved = min(reserved, FOUNDER_SAFETY_BUILD_USD)",
+     "new": "            reserved = reserved  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_money.py"
+   ],
+   "expect_failed": [
+    "test_the_runaway_backstop_stops_his_build_at_25_usd"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the owner's no-money-limit rule is off: his build gets the $2 founder cap",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    raw = os.getenv('OMNI_FOUNDER_NO_BUILD_LIMIT', '1').strip()",
+     "new": "    raw = '0'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_money.py"
+   ],
+   "expect_failed": [
+    "test_an_owner_build_that_costs_8_usd_completes",
+    "test_the_runaway_backstop_stops_his_build_at_25_usd"
+   ]
+  }
+ ]
+}

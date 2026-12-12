@@ -7,7 +7,7 @@ from typing import Callable, Any
 import time
 
 from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
-                            ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
+                            ModelStreamDeadline, ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
@@ -431,6 +431,13 @@ class RoutedModelGateway:
         if self.on_event:
             self.on_event(event)
 
+    def _past_build_stop(self, exc: BaseException) -> bool:
+        """The failed attempt ended at the build's stop time (a stream bounded by it), or the build has no time left: a
+        model contacted now could not answer before the build stops, so no other attempt is made."""
+        if isinstance(exc, ModelStreamDeadline) and exc.build_stop:
+            return True
+        return self.time_left is not None and self.time_left() <= 0
+
     @staticmethod
     def _served(exc: BaseException) -> bool:
         """The failure came inside a response the provider had accepted (model_gateway marks `served`)."""
@@ -507,6 +514,8 @@ class RoutedModelGateway:
             gateway = self.gateway_factory(route.endpoint)
             if self.time_left is not None and hasattr(gateway, 'build_time_left'):
                 gateway.build_time_left = self.time_left
+            if self.on_progress is not None and hasattr(gateway, 'on_stream_progress'):
+                gateway.on_stream_progress = self.on_progress
             if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
                 # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
                 kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
@@ -857,6 +866,10 @@ class RoutedModelGateway:
     before_call: Callable[[str], None] | None = None
     # Seconds before the build's hard stop (BuildControl.time_left). A streaming call is bounded by it (review of #645, S2).
     time_left: Callable[[], float] | None = None
+    # The owner 2026-12-12: BuildControl.progress, passed to a streaming gateway (every streamed line is progress).
+    on_progress: Callable[[], None] | None = None
+    # BuildControl.log_stopped_in_a_model_step: the live log's line when the build's stop time ends a model's answer.
+    on_build_stop: Callable[[], None] | None = None
     # The exception before_call raised inside a continuation (_ContinuationLedger.begin): re-raised as is, no escalation.
     _stop_signal: BaseException | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).
@@ -979,6 +992,15 @@ class RoutedModelGateway:
                         raise
                     if isinstance(exc, AttemptLedgerUnavailable):
                         raise
+                    if self._past_build_stop(exc):
+                        # bld_00440f6f / bld_32051f17 (2026-12-09/10): the build's stop time ended the answer, not the
+                        # model. No retry and no next route (bld_32051f17 sent the code to Fable with 1 s left: 2.9 s,
+                        # 5.80 USD authorized and booked): the build ends as build_timeout, its checkpoint kept.
+                        from .build_control import BuildDeadline
+                        if self.on_build_stop is not None:      # review of #720 (A, N1): the owner's log says why
+                            self.on_build_stop()
+                        raise BuildDeadline(f'the build reached its stop time while {route.endpoint.model} was answering '
+                                            f'({task}); no other model is contacted: {str(exc)[:300]}') from exc
                     if isinstance(exc, ModelPolicyViolation):
                         # A route whose worst case does not fit the remaining
                         # budget is passed over for a cheaper one that does (still
