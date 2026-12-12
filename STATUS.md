@@ -10,6 +10,13 @@
 - Fail closed: an empty, tagless, bodiless or wordless page raises and fails the set; a page with no CSS rule of its own is refused (absence is not difference); a set with fewer than two pages is not a pass; an unknown, NaN, infinite or non-numeric threshold raises. 31 negative controls (each defence has one: sorted declarations, selector-free blocks, tag-only skeleton, symmetry, external stylesheet, size bound). The first test run found one bug of mine (thresholds copied before they were validated, so a string raised the wrong error); fixed before the commit.
 - Mutants left alive on purpose: the cap on a self-referencing custom property (`_resolve`, output truncated at 2000 characters) and the font extraction (fonts are reported, not judged). hsl(), oklch() and named colours are not read (such a page counts as close in palette); only Hebrew and ASCII letters are words (other scripts are refused loudly).
 - Not verified: layout and screenshots (needs a browser, a later PR); the owner's real build pages (none exist yet); the word measure counts platform labels as well as facts.
+# 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
+
+- Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
+- Found (read-only SELECT, build `bld_f9bebb52...` READY 2026-12-08): `skills_applied` listed 20 of 20 skills; the review round shows 13 had no executable check and 7 ran with 0 findings.
+- Changed, exactly: the build-evidence key `skills_applied` now lists only skills a review round executed (including those that ran and found nothing); new keys `skills_not_executed` and `skills_effect`. **Not changed, still open under law 4:** `applied_skills()` and the per-round `skills` in `product_review` still list all 20; registry CONNECTED is still code-derived.
+- Verified locally: `tests/test_skill_effect.py` 12 passed (includes the real `_run_live_build_job` call site); negative controls `skill_effect_law4` 6/6; deletion declaration via `scripts/declare.py`. Exact-head CI: see the PR.
+- Not verified: live worker build; whether visual QA's 1.17:1 contrast finding is real; whether the live sandbox sets `OMNI_SANDBOX_STRICT_REQUEST_V1`.
 
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
