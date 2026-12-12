@@ -1,0 +1,252 @@
+{
+ "pr": "site-crew-developer",
+ "sha256": [
+  "tests/test_site_crew_design.py",
+  "tests/site_crew_stub.py",
+  "tests/test_site_crew_facts_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the guard lets `content:` paint text (a phone number) through: the text_painted check on content is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    if prop == 'content':\n        remaining",
+     "new": "    if False:\n        remaining"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_refuses_what_it_names"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the guard lets a string with letters or digits paint text in any other property (a phone in a quote string)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "        if '\\\\' in body or _WORD.search(body):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_stylesheet_that_paints_a_phone_is_corrected_once",
+    "test_each_rule_refuses_what_it_names"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the guard never asks whether a rule hides a fact: the price can be display:none, clipped or transparent",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "            if reaches and not keyframe:\n                why = _hides",
+     "new": "            if False:\n                why = _hides"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
+    "test_each_rule_refuses_what_it_names",
+    "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "every selector is judged fact-free: a rule on an element around the phone may hide it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "        reaches = keyframe or any(",
+     "new": "        reaches = False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
+    "test_each_rule_refuses_what_it_names",
+    "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a colour literal passes the guard (G-APPLE's raw-colour gate would flag the page later)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "def _check_colours(prop: str, value: str, at: str) -> list[dict]:\n",
+     "new": "def _check_colours(prop: str, value: str, at: str) -> list[dict]:\n    return []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_refuses_what_it_names"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "design_css does not reach the page: the developer's layer is dropped and the library's own skins stay",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    crew_css = '' if design_css is None else f'\\n{design_css}'",
+     "new": "    crew_css = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_design_gate_finding_is_revised_in_place_and_the_page_is_clean",
+    "test_the_page_carries_the_developers_layer_and_the_repository_keeps_it",
+    "test_the_repairer_asks_the_developer_for_edits_and_ships_the_new_layer",
+    "test_the_same_finding_stops_the_build_after_two_rounds_and_never_a_third_call",
+    "test_with_design_css_the_page_is_the_base_layer_then_the_developers_own"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "with design_css the page still carries the library's design layer (the whole CSS): the developer's layer is not the look",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    library_css = CSS if design_css is None else BASE_CSS",
+     "new": "    library_css = CSS"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_with_design_css_the_page_is_the_base_layer_then_the_developers_own"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a contrast finding stays `platform` on the crew's route: the design owner is never returned",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/owners.py",
+     "old": "    if crew and aid in DESIGN_OWNED:",
+     "new": "    if False and aid in DESIGN_OWNED:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_build_resumed_after_a_crash_reads_the_layer_and_the_rounds_spent_from_its_repository",
+    "test_a_design_gate_finding_is_revised_in_place_and_the_page_is_clean",
+    "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
+    "test_a_third_round_is_refused_loudly",
+    "test_on_the_crews_route_the_look_is_the_developers",
+    "test_the_repairer_asks_the_developer_for_edits_and_ships_the_new_layer",
+    "test_the_same_finding_is_the_platforms_without_the_crew_and_the_developers_with_it",
+    "test_the_same_finding_stops_the_build_after_two_rounds_and_never_a_third_call"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the two-round cap is removed: the developer is asked a third time",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        if self.revisions >= MAX_REVISIONS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_the_same_finding_stops_the_build_after_two_rounds_and_never_a_third_call",
+    "test_a_third_round_is_refused_loudly"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the call ceiling is removed: a build may ask the developer without limit",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        if self.calls >= MAX_CALLS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_call_past_the_call_ceiling_is_refused_before_it_is_made"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the cost ceiling is removed: metered spend never stops the developer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        if spent > MAX_COST_USD:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_call_past_the_cost_ceiling_is_refused_before_it_is_made"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the library's layers are not split: the whole file is the base layer",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "        name, at = m.group(1), m.end()",
+     "new": "        at = m.end()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_mark_with_another_name_raises",
+    "test_layers_split_the_file_and_lose_nothing",
+    "test_the_direction_skins_are_the_design_layer_and_the_safety_rules_are_the_base",
+    "test_with_design_css_the_page_is_the_base_layer_then_the_developers_own"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the build does not write content/design.json into the repository: the crew's stylesheet is not kept",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "**({DESIGN_JSON: design_json(design)} if design is not None else {})",
+     "new": "**{}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py"
+   ],
+   "expect_failed": [
+    "test_a_design_gate_finding_is_revised_in_place_and_the_page_is_clean",
+    "test_the_page_carries_the_developers_layer_and_the_repository_keeps_it"
+   ]
+  }
+ ]
+}
