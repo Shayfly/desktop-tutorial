@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "35046eec9abccf229a92a9c38e1b4879825969b99b9b9d070e207025089bfcc7",
+ "reason": "expected set of files that read a flag extended by one entry: omni_prod/app_design.py reads OMNI_WEBAPP_QUALITY once in install(); the replaced line only gained a comma and the new entry",
+ "pr": "729",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it records in the identity tripwire that the new web-app design gate reads its flag in exactly one place, so a second unreviewed flag read still fails the test"
+}
