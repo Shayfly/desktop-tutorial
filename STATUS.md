@@ -1,3 +1,12 @@
+# 2026-12-11 - Distinctness metric, PR 1 of the website crew plan: measure before changing (Claude Code; branch `claude/distinctness-metric`)
+
+- Order: the owner's website-crew plan, "PR 1: measure before changing" (the architect's design, section 6.1). No product behaviour changes: `omni_prod/distinctness.py` is imported by nothing but its test and its report script.
+- Added: `omni_prod/distinctness.py` (`signature`, `compare`, `score`, `library_pages`), `scripts/distinctness_report.py`, `tests/test_distinctness.py`, `tests/negative_controls/distinctness.json` (7 controls), `tests/fixtures/distinctness/` (ten Hebrew briefs of ten trades as CI fixtures for the metric, not the owner's acceptance briefs; three hand-written pages).
+- The number of today (section library, ten different businesses, 45 pairs, offline, no model): skeleton similarity 0.80-0.98 (median 0.90), CSS-rule similarity 0.52-0.85 (median 0.70), copy-trigram overlap 0.013-0.043, dominant-colour distance dE 0.0-30.3 (median 16.9; 32 of 45 pairs under 20). All 45 pairs fail. The three hand-written pages: skeleton 0.05-0.06, CSS 0.00, copy 0.00, dE 24.4-42.2; they pass.
+- Thresholds are calibrated between those two anchors (skeleton 0.55, CSS 0.35, copy 0.01, palette close below dE 20 with at most 2 of 45 pairs): the plan's 0.08 for copy would have let every library pair through, so it is tightened to the edge of the measured gap. `tests/test_distinctness.py` re-derives the gap on every run.
+- Fail closed: an empty, tagless, bodiless or wordless page raises and fails the set; a set with fewer than two pages is not a pass; an unknown or non-numeric threshold raises. The first test run found one bug of mine (thresholds copied before they were validated, so a string raised the wrong error); fixed before the commit.
+- Not verified: layout and screenshots (needs a browser, a later PR); the owner's real build pages (none exist yet); the word measure counts platform labels as well as facts.
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
