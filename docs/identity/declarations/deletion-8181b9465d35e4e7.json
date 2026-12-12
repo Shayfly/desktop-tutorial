@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/drill-c18-alert.yml",
+ "deleted_sha256": "3ae6230560854c76ddeaaa1476310ebb1c5c59f329b9eafd2e16aed62e6361fe",
+ "reason": "the bare rc=$? that bash -e never reached on the expected exit 1 is replaced by rc=0 and || rc=$?",
+ "pr": "718",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it fixes a drill or the agent loop found red on 2026-12-11 and adds tests plus negative controls that fail on the old behaviour."
+}
