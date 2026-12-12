@@ -1,3 +1,12 @@
+# 2026-12-12 - Website crew PR 2: the art director (Claude Code; branch `claude/site-crew-art-director`)
+
+- Order: the website-crew plan, PR 2 of the plan (art director), launched by the coordinator session. Flag `OMNI_SITE_CREW=off|owner`, default off; an unknown value raises; `owner` lights only for `pricing.owner_account`.
+- New: `omni_prod/site_content/design_brief.py` (schema `148ai.design_brief/1`, `validate`, `compile_contract`, `fingerprint`) and `art_director.py` (one call on the 'architecture' stage, one correction, then `DesignBriefInvalid`; never falls back to the table silently). The idea must quote the customer's own words; the palette and the two fonts are validated (contrast, font library, customer colours kept). The brief drives only what the renderer accepts (direction, voice, palette, font pair, section order and layouts, hero art, placement) and the G-APPLE contract is relocked (`g_apple.relock`).
+- Explicit output cap of the art director: `MAX_TOKENS = 16_000`, passed through the existing `max_tokens` argument. `_staged_routes` still widens an explicit cap to the model maximum; that change belongs to the build-reliability agent's PR and is deferred, not touched here (`routed_gateway.py` and `model_gateway.py` are unchanged).
+- Evidence: flag off is byte-identical to main c188539b on two prompts (`tests/fixtures/site_crew_flag_off_main_c188539b.json`; `site.json` is hashed without `binds.renderer`, which hashes render.py). `tests/test_site_crew_brief.py` and `tests/test_site_crew_route.py` (58 tests; the fake provider sits behind the real `RoutedModelGateway`, no model call, no spend). `scripts/run_negative_controls.py site_crew`: 9 of 9 caught.
+- Not verified: no real model call (the live brief quality is untested); the sketch colours (plan risk 7); a crash-resumed build re-decides the route from the table; the multi-page `site_kind` order keeps the plan's order.
+- Three rewritten-line deletions declared (`docs/identity/declarations/`), signed under the standing approval (the change adds a designer step behind a flag).
+
 # 2026-12-11 - Warehouse: the owner's release and stale rows (Claude Code; branch `claude/warehouse-release-2026-12-11`)
 
 - Order: the owner's release of 2026-12-11 (his words verbatim in `WAREHOUSE.md`, section "שוחררו לעבודה (הבעלים 2026-12-11)"). Docs only; no code, no test, no migration.
