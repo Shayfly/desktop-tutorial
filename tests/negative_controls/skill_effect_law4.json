@@ -1,0 +1,115 @@
+{
+ "pr": "skill-effect-law4",
+ "sha256": [
+  "tests/test_skill_effect.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A guidance-only skill is counted as executed (the 'every skill applied' claim returns).",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "EXECUTED = (CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN)",
+     "new": "EXECUTED = (GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_real_build_applied_only_seven_of_twenty",
+    "test_two_real_rounds_bad_then_clean",
+    "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A finding that is still present in the last round is reported as cleared.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "        elif per_round[-1]:\n            out[key] = FINDING_OPEN",
+     "new": "        elif False:\n            out[key] = FINDING_OPEN"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_still_open_in_last_round"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "The worker evidence goes back to listing every registered skill as applied.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return split_applied(reviews, _skills_applied())",
+     "new": "        return {'skills_applied': _skills_applied(), 'skills_not_executed': [], 'skills_effect': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_while_deriving_never_claims_every_skill_applied",
+    "test_no_review_round_means_nothing_applied",
+    "test_two_real_rounds_bad_then_clean",
+    "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "The production evidence line goes back to listing every registered skill as applied.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "**_skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or [])),",
+     "new": "'skills_applied': _skills_applied(),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "A failure while deriving the effect falls open and claims every skill applied.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return {'skills_applied': [], 'skills_not_executed': [], 'skills_effect': {},\n                'skills_effect_error': type(exc).__name__}",
+     "new": "        return {'skills_applied': _skills_applied()}"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_while_deriving_never_claims_every_skill_applied"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "A skill is called guidance-only when only one round lacked a completed check.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "if not any(rec.get('status') == 'STATIC_CHECKS_COMPLETED' for rec in records):",
+     "new": "if not all(rec.get('status') == 'STATIC_CHECKS_COMPLETED' for rec in records):"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_skill_is_executed_if_any_round_completed_its_checks"
+   ]
+  }
+ ]
+}
