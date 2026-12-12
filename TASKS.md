@@ -2,6 +2,7 @@
 
 | ID | Owner | Status | Evidence |
 |---|---|---|---|
+| CODEGEN-MAX-TOKENS (owner 2026-12-12, inbox/016) | Claude Code | Implemented, verified locally (8 tests, controls 6/6); branch `claude/codegen-max-tokens-202612122156`, draft PR, CI on the exact head pending | STATUS.md 2026-12-12 |
 | AGENT-SKILLS-EFFECT (owner 2026-12-12, laws 3-4) | Claude Code | PR #727: build-evidence `skills_applied` lists only executed skills (`applied_skills()` unchanged, still open); 12 tests and 6 controls pass locally; exact-head CI in the PR | branch `claude/agent-tools-skill-effect`; docs/work/agent-tools-audit.md |
 | WH-RELEASE-2026-12-11 (owner order 2026-12-11: release what main already assumes) | the owner decides; Claude Code records | Released in WAREHOUSE.md: #323, 157, 158, 101, 82 (live Preview verification remainder), 142, 145, 139, 140, 152, 160, 161, 162, 149, 165. Not released: 120, 73, 129, 64, 116, 136, 137 (song, model video), 166b, 135, 154, 159, 163, 164, 119, 108, 109. Docs only; draft PR, CI on the exact SHA pending | `WAREHOUSE.md` section "שוחררו לעבודה (הבעלים 2026-12-11)" and "תיקוני מצב 2026-12-11"; the owner's words verbatim there; STATUS.md 2026-12-11 |
 | WH-323 | Claude Code | Released, not started: deployment-verify must not run branch code with `NEON_API_KEY` or the Vercel bypass secret (`.github/workflows/deployment-verify.yml:56`, `:75`); #620 closed unmerged | WAREHOUSE.md section #323 (acceptance, controls named) |

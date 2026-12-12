@@ -1,3 +1,13 @@
+# 2026-12-12 - Codegen/architecture answer empty at max_tokens: retried larger, told as what it is (Claude Code; branch `claude/codegen-max-tokens-202612122156`)
+
+- Order: owner 2026-12-12 (the "קמח וחמאה" brief fails; inbox/016: enlarge what is needed, quality and speed). Read-only SELECTs on Neon `aged-tree-68103298`.
+- PROVED (build evidence): the three builds ended `model_unavailable` on `empty model response (stop_reason=max_tokens)`; `provider_usage` shows the failing call used output_tokens == its cap with no text (Fable 16000 on architecture in bld_67fda598 and bld_5527e684, Opus 40000 on codegen in bld_0ba310e2). Cost of the empty calls was paid. `build_jobs.error_code` was mapped to "יש עומס אצלנו כרגע".
+- INFERRED (not provable from the rows): that the cap was spent on thinking (the API returns no thinking text in our record); that the budget rule `2 x worst case <= remaining` kept codegen at 40000 in bld_0ba310e2 (main already extends the raise-to-maximum to codegen since 9f393f00, 2026-12-09 20:06, after that build).
+- Changed: `ModelOutputExhausted` (subclass of `ModelGatewayError`, same message) for an empty answer at max_tokens/length; `RoutedModelGateway._retry_with_larger_output`: same route, allowance doubled, at most 2 retries, never above the model's maximum, each retry an authorized and recorded attempt (budget, 400-call bound and the customer's cap apply); `failure_code` returns new `model_output_exhausted` when every tried route ended that way; he/en/ar messages (build and change) and the generation-step lists in `app.js`. Floors unchanged.
+- Verified locally: `tests/test_codegen_output_exhausted.py` 8 passed; controls `codegen_max_tokens` 6/6; related suites (stage routing, error codes, plain words, modification words, quota and dialects, failure injection, output continuation, controls apply) pass; controls `error_truth` 8/8 and `stage_routing` 28/28. Deletion declarations via `scripts/declare.py` (4 files).
+- Not verified: a live build of the brief; Opus/Fable behaviour with a 64000 or 128000 cap (cost and time of a retry); the full local suite was not run (CLAUDE.md section 2 rule 8 update of 2026-12-12 is in PR #726, not merged).
+- Not changed: thinking effort/budget of Opus and Fable (no documented switch in this repository for them); `queueing.py`, `build_control.py`, `maintenance.py` (PR #720).
+
 # 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
 
 - Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.

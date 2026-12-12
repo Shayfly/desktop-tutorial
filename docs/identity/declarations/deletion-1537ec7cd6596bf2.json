@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "b7a28f655e5b0ce395485500381b2e197868d47734fc5c466c6f7d77da7c5662",
+ "reason": "one code model_output_exhausted added to the Arabic tables and to the three step lists (lines rewritten, nothing removed in meaning)",
+ "pr": "none yet (branch claude/codegen-max-tokens-202612122156)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. A build the owner and customers run (bld_0ba310e2, bld_67fda598, bld_5527e684, 2026-12-09) failed because a thinking model spent its whole output allowance and the build said 'load'; the declared lines are single edited lines (an import, two raise statements, a failure-code branch, lists and Arabic tables gaining one code), each reviewed in the diff of branch claude/codegen-max-tokens-202612122156."
+}

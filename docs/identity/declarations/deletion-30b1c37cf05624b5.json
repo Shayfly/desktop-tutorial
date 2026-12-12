@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "bfe6e52d4c440226aabfe67ed277171168fa1a3aa3f4ba0137e58e320947de90",
+ "reason": "the two empty-response raises now raise ModelOutputExhausted (a subclass of ModelGatewayError, same message) when the stop reason is max_tokens or length",
+ "pr": "none yet (branch claude/codegen-max-tokens-202612122156)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. A build the owner and customers run (bld_0ba310e2, bld_67fda598, bld_5527e684, 2026-12-09) failed because a thinking model spent its whole output allowance and the build said 'load'; the declared lines are single edited lines (an import, two raise statements, a failure-code branch, lists and Arabic tables gaining one code), each reviewed in the diff of branch claude/codegen-max-tokens-202612122156."
+}
