@@ -26,7 +26,8 @@ FIXTURES = ROOT / 'tests' / 'fixtures' / 'distinctness'
 
 def load_dir(folder: pathlib.Path) -> dict:
     if not folder.is_dir():
-        raise SystemExit(f'not a folder: {folder}')
+        print(f'not a folder: {folder}', file=sys.stderr)
+        raise SystemExit(2)
     pages = {f.stem: f.read_text(encoding='utf-8') for f in sorted(folder.glob('*.html'))}
     if not pages:
         print(f'no .html page in {folder}', file=sys.stderr)
@@ -40,19 +41,20 @@ def library() -> dict:
 
 
 def table(result: dict) -> str:
-    rows = [f"{'page a':<20}{'page b':<20}{'skeleton':>9}{'css':>7}{'copy':>7}{'colour dE':>10}  verdict"]
+    rows = [f"{'page a':<20}{'page b':<20}{'skeleton':>9}{'css':>7}{'copy*':>7}{'colour dE':>10}  verdict"]
     for p in result['pairs']:
         verdict = ','.join(p['failed'] + (['palette'] if p['close_palette'] else [])) or 'distinct'
-        rows.append(f"{p['a']:<20}{p['b']:<20}{p['skeleton']:>9.3f}{p['css']:>7.3f}{p['copy']:>7.3f}{p['palette_delta_e']:>10.1f}  {verdict}")
+        rows.append(f"{p['a']:<20}{p['b']:<20}{p['skeleton']:>9.3f}{p['css']:>7.3f}{p['copy']:>7.3f}{p['fonts']:>7.2f}{p['palette_delta_e']:>10.1f}  {verdict}")
     pairs = result['pairs']
     if pairs:
         rows.append('')
-        for dim, label in (('skeleton', 'skeleton'), ('css', 'css'), ('copy', 'copy'), ('palette_delta_e', 'colour dE')):
+        for dim, label in (('skeleton', 'skeleton'), ('css', 'css'), ('copy', 'copy*'), ('fonts', 'font*'), ('palette_delta_e', 'colour dE')):
             v = [p[dim] for p in pairs]
             rows.append(f'{label:<10} min {min(v):7.3f}  median {statistics.median(v):7.3f}  max {max(v):7.3f}')
     t = result['thresholds']
-    rows.append(f"thresholds: skeleton <= {t['skeleton_max']}, css <= {t['css_max']}, copy <= {t['copy_max']}, "
-                f"palette close below dE {t['palette_close_delta_e']} (at most {result['close_palette_allowed']} close pairs)")
+    rows.append(f"thresholds: skeleton <= {t['skeleton_max']}, css <= {t['css_max']}, "
+                f"palette close below dE {t['palette_close_delta_e']} (at most {result['close_palette_allowed']} close pairs); "
+                "* copy and font are reported, not judged")
     rows.append(f"pairs {len(pairs)}, too alike {len(result['failed'])}, close palette {result['close_palette_pairs']}, "
                 f"unparseable {len(result['unparseable'])}")
     for name, why in result['unparseable'].items():

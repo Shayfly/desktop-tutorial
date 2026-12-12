@@ -14,14 +14,18 @@ visible word -- raises DistinctnessError from signature() and is listed under `u
 does not pass. A set with fewer than two pages has no pair to compare and does not pass either. A threshold that is
 unknown, missing or not a number raises; nothing is defaulted silently.
 
-What it does not see: an external stylesheet or image (only the page's own <style> blocks and text are read), the
-rendered layout (that needs a browser; the plan measures it in a later PR), and facts versus platform sentences
-(the word measure counts every visible word).
+What it does not see: an external stylesheet or image (only the page's own <style> blocks and text are read; a page
+with no rule of its own is refused, not scored as different), the rendered layout (that needs a browser; the plan
+measures it in a later PR), and facts versus platform sentences. The dominant colours are counted by how often the
+stylesheet uses them, not by the area they cover in a screenshot (plan 5.2 measures area, a later PR). Copy and fonts are
+REPORTED but not part of the verdict: copy because a shared platform sentence (a footer, a label) cannot be told from a
+shared template until facts and platform sentences are stripped (plan 5.2); fonts because PR 1 has no font row.
 """
 from __future__ import annotations
 
 import colorsys
 import difflib
+import math
 import re
 from collections import Counter
 from html.parser import HTMLParser
@@ -41,23 +45,27 @@ class DistinctnessError(ValueError):
 #   dimension          hand-written (3 pairs)   section library (45 pairs)        threshold
 #   skeleton ratio     0.045 .. 0.063           0.798 .. 0.977 (median 0.900)     <= 0.55
 #   css rule jaccard   0.000 .. 0.000           0.518 .. 0.847 (median 0.700)     <= 0.35
-#   copy trigram jac.  0.000 .. 0.000           0.013 .. 0.043 (median 0.025)     <= 0.01
 #   palette delta E    24.4 .. 42.2             0.0 .. 30.3 (median 16.9)         close below 20
+#   copy trigram jac.  0.000 .. 0.000           0.013 .. 0.043 (median 0.025)     reported, no threshold
 #
-# Each threshold sits between the worst hand-written pair and the best library pair; tests/test_distinctness.py
-# re-derives that on every run, so a threshold that drifts out of its gap, or an anchor that moves (the library changes,
-# a hand-written page is edited), fails there and the calibration is redone on purpose. `copy` is the weakest separator:
-# the library writes its own words per business, so only its fixed labels repeat, and the plan's 0.08 would let every
-# library pair through; 0.01 is the edge of the measured gap, and skeleton and css carry the verdict. `python
-# scripts/distinctness_report.py --library` prints these numbers again. The palette is judged on the set: at most 2 of
-# 45 pairs (the plan's share) may have dominant colours closer than the palette threshold.
+# Skeleton and css carry the verdict: each threshold sits between the worst hand-written pair and the best library pair
+# (the plan's opening numbers, inside a wide gap), and tests/test_distinctness.py re-derives that on every run; an anchor
+# that moves (the library changes, a hand-written page is edited) fails there and the calibration is redone on purpose.
+# Copy is NOT in the verdict: the separation above comes from how the pass anchor was built (pages sharing no sentence),
+# and one shared 8-word platform footer puts honest pages at 0.029-0.038, inside the library's own range; it is judged
+# when facts and platform sentences are stripped first (plan 5.2). `python scripts/distinctness_report.py --library`
+# prints these numbers again. The palette is judged on the set: at most 2 of 45 pairs (the plan's share) may have
+# dominant colours closer than the palette threshold.
+# OPEN (CLAUDE.md section 4, plan 5.4): these constants are read from the branch under test. Nothing in the product
+# imports this module in PR 1, so that is acceptable here; the PR that first applies the verdict to crew output moves the
+# thresholds to main (a file on main, read by the test) and names itself in its description.
 THRESHOLDS = {
     'skeleton_max': 0.55,            # tag.class sequence ratio (difflib); a pair above this has one skeleton
     'css_max': 0.35,                 # Jaccard of the normalised CSS rules; a pair above this has one design code
-    'copy_max': 0.01,                # Jaccard of word trigrams (words with digits dropped); above: shared sentences
     'palette_close_delta_e': 20.0,   # CIE76 distance between the dominant colours of two pages; below it the palettes are one
     'palette_close_share': 2 / 45,   # share of the pairs that may have close palettes (the plan: at most 2 of 45)
 }
+_UNIT = frozenset({'skeleton_max', 'css_max', 'palette_close_share'})      # similarities and shares: 0..1
 _THRESHOLD_KEYS = frozenset(THRESHOLDS)
 
 _GENERIC_FONTS = frozenset({'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-sans-serif',
@@ -256,8 +264,12 @@ def signature(html: str) -> dict:
     if len(words) < _MIN_WORDS:
         raise DistinctnessError(f'the page shows {len(words)} words: nothing to compare')
     css = '\n'.join(parser.styles)
+    rules = _rules(css)
+    if not rules:
+        raise DistinctnessError('the page has no CSS rule of its own (an external stylesheet is not read): '
+                                'its design code cannot be measured, and absence is not difference')
     props = _custom_props(css)
-    return {'skeleton': parser.skeleton, 'classes': sorted(parser.classes), 'css_rules': sorted(_rules(css)),
+    return {'skeleton': parser.skeleton, 'classes': sorted(parser.classes), 'css_rules': sorted(rules),
             'colours': _dominant(css, props), 'fonts': sorted(_fonts(css, props)), 'words': words}
 
 
@@ -298,8 +310,7 @@ def _palette_distance(a: list[str], b: list[str]) -> float:
 
 
 def _trigrams(words: list[str]) -> set[tuple[str, str, str]]:
-    kept = [w for w in words if not any(ch.isdigit() for ch in w)]
-    return {tuple(kept[i:i + 3]) for i in range(len(kept) - 2)}
+    return {tuple(words[i:i + 3]) for i in range(len(words) - 2)}      # _WORD matches letters only: no number is a word
 
 
 def compare(a: dict, b: dict) -> dict:
@@ -322,14 +333,16 @@ def _check_thresholds(t: dict) -> None:
         raise DistinctnessError(f'thresholds need exactly {sorted(_THRESHOLD_KEYS)}, got '
                                 f'{sorted(t) if isinstance(t, dict) else type(t).__name__}')
     for k, v in t.items():
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-            raise DistinctnessError(f'threshold {k} must be a non-negative number, got {v!r}')
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+            raise DistinctnessError(f'threshold {k} must be a finite non-negative number, got {v!r}')
+        if k in _UNIT and v > 1:
+            raise DistinctnessError(f'threshold {k} is a similarity or a share, at most 1, got {v!r}')
 
 
 def score(pages: dict, thresholds: dict | None = None) -> dict:
     """Judge a set of pages `{name: html}` against each other. {passed, reasons, pairs, failed, unparseable,
-    close_palette_pairs, close_palette_allowed, thresholds}. A pair fails when its skeleton or css or copy similarity is
-    above the threshold; palettes are judged on the set (a share of the pairs may be close). `passed` is true only when
+    close_palette_pairs, close_palette_allowed, thresholds}. A pair fails when its skeleton or css similarity is above
+    the threshold (copy and fonts are reported, not judged); palettes are judged on the set (a share of the pairs may be close). `passed` is true only when
     there are at least two pages, every page could be measured, no pair failed and the close palettes are within the
     allowance; any other case is a failure with its reason."""
     t = THRESHOLDS if thresholds is None else thresholds
@@ -337,6 +350,8 @@ def score(pages: dict, thresholds: dict | None = None) -> dict:
     t = dict(t)
     if not isinstance(pages, dict):
         raise DistinctnessError('pages must be {name: html}')
+    if not all(isinstance(k, str) for k in pages):
+        raise DistinctnessError('page names must be strings')
     sigs, unparseable = {}, {}
     for name in sorted(pages):
         try:
@@ -348,8 +363,7 @@ def score(pages: dict, thresholds: dict | None = None) -> dict:
     for i, x in enumerate(names):
         for y in names[i + 1:]:
             m = compare(sigs[x], sigs[y])
-            bad = [k for k, over in (('skeleton', m['skeleton'] > t['skeleton_max']), ('css', m['css'] > t['css_max']),
-                                     ('copy', m['copy'] > t['copy_max'])) if over]
+            bad = [k for k, over in (('skeleton', m['skeleton'] > t['skeleton_max']), ('css', m['css'] > t['css_max'])) if over]
             pairs.append({'a': x, 'b': y, **m, 'close_palette': m['palette_delta_e'] < t['palette_close_delta_e'],
                           'failed': bad})
     close = sum(p['close_palette'] for p in pairs)

@@ -7,27 +7,22 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "every threshold loosened until the section-library set is accepted (the plan's control 5)",
+   "what": "the skeleton, css and palette thresholds loosened until the section-library set is accepted (the plan's control 5)",
    "mutations": [
     {
      "file": "omni_prod/distinctness.py",
      "old": "'skeleton_max': 0.55,",
-     "new": "'skeleton_max': 1.01,  # NEGATIVE CONTROL"
+     "new": "'skeleton_max': 1.0,  # NEGATIVE CONTROL"
     },
     {
      "file": "omni_prod/distinctness.py",
      "old": "'css_max': 0.35,",
-     "new": "'css_max': 1.01,  # NEGATIVE CONTROL"
-    },
-    {
-     "file": "omni_prod/distinctness.py",
-     "old": "'copy_max': 0.01,",
-     "new": "'copy_max': 1.01,  # NEGATIVE CONTROL"
+     "new": "'css_max': 1.0,  # NEGATIVE CONTROL"
     },
     {
      "file": "omni_prod/distinctness.py",
      "old": "'palette_close_share': 2 / 45,",
-     "new": "'palette_close_share': 1.01,  # NEGATIVE CONTROL"
+     "new": "'palette_close_share': 1.0,  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -145,6 +140,177 @@
    "expect_failed": [
     "test_a_page_that_cannot_be_read_is_an_error",
     "test_an_unreadable_page_in_a_set_fails_the_set_and_is_named"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a NaN or infinite threshold is accepted and silently turns a dimension off",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "or not math.isfinite(v) or v < 0:",
+     "new": "or v < 0:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_threshold_that_is_unknown_missing_or_not_a_number_raises"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a similarity threshold above 1 (a dimension that can never fail) is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "if k in _UNIT and v > 1:",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_threshold_that_is_unknown_missing_or_not_a_number_raises"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a page with no CSS rule of its own is measured (absence passes as a different design)",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "    if not rules:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_cannot_be_read_is_an_error",
+    "test_an_unreadable_page_in_a_set_fails_the_set_and_is_named"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "copy re-enters the verdict: one shared platform sentence fails honest pages",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "('css', m['css'] > t['css_max'])) if over]",
+     "new": "('css', m['css'] > t['css_max']), ('copy', m['copy'] > 0.01)) if over]"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_copy_is_reported_but_never_decides"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the css dimension is dropped from the verdict",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "('css', m['css'] > t['css_max'])) if over]",
+     "new": "('css', False)) if over]"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_the_library_set_fails"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the skeleton dimension is dropped from the verdict",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "('skeleton', m['skeleton'] > t['skeleton_max'])",
+     "new": "('skeleton', False)"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_the_library_set_fails"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the @media prelude is dropped: the same rule at two breakpoints is one rule",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "walk(body, prefix + prelude + '|')",
+     "new": "walk(body, prefix)"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_the_same_rule_at_two_breakpoints_is_two_rules"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "words inside an svg are counted as page copy",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "elif self.in_body and not self._skip and not self._svg:",
+     "new": "elif self.in_body and not self._skip:"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_words_inside_an_svg_are_not_page_copy"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "paper (white, near-white) is counted as a dominant colour",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "(c for c in count if not _paper(c))",
+     "new": "(c for c in count)"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_paper_is_not_a_dominant_colour"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a non-string page name is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/distinctness.py",
+     "old": "if not all(isinstance(k, str) for k in pages):",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_distinctness.py"
+   ],
+   "expect_failed": [
+    "test_page_names_must_be_strings"
    ]
   }
  ]
