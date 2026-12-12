@@ -1,0 +1,61 @@
+{
+ "pr": "skill-effect-law4",
+ "sha256": [
+  "tests/test_skill_effect.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A guidance-only skill is counted as executed (the 'every skill applied' claim returns).",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "EXECUTED = (CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN)",
+     "new": "EXECUTED = (GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_real_build_applied_only_seven_of_twenty",
+    "test_two_real_rounds_bad_then_clean"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A finding that is still present in the last round is reported as cleared.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "        elif per_round[-1]:\n            out[key] = FINDING_OPEN",
+     "new": "        elif False:\n            out[key] = FINDING_OPEN"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_still_open_in_last_round"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "The worker evidence goes back to listing every registered skill as applied.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return split_applied(reviews, _skills_applied())",
+     "new": "        return {'skills_applied': _skills_applied(), 'skills_not_executed': [], 'skills_effect': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_no_review_round_means_nothing_applied",
+    "test_two_real_rounds_bad_then_clean"
+   ]
+  }
+ ]
+}
