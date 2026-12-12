@@ -62,14 +62,16 @@ def resolve(repo: str, deployment_id: int, head_sha: str, token: str, gh=_gh) ->
     if environment.startswith('Production'):
         return {'skip': f'deployment {deployment_id} is {environment}; Production is not verified here'}
     statuses = gh(f'/repos/{repo}/deployments/{deployment_id}/statuses?per_page=1', token)
-    if not statuses or statuses[0].get('state') != 'success':
-        state = statuses[0].get('state') if statuses else None
-        return {'skip': f'deployment {deployment_id} latest status is {state!r}, not success'}
+    if not statuses:
+        return {'skip': f'deployment {deployment_id} has no status yet'}
     # review 2 of #722, F2: the URL comes from the status, so the status must be Vercel's too; anyone with
-    # deployments: write could add a later status that points at a look-alike host
+    # deployments: write could add a later status that points at a look-alike host. Review 3, N3: checked before the
+    # state, so a later non-Vercel `inactive`/`failure` status is an error, not a quiet "nothing to verify".
     status_creator = (statuses[0].get('creator') or {}).get('login')
     if status_creator != VERCEL_APP:
         raise Refused(f'deployment {deployment_id} latest status was created by {status_creator!r}, not {VERCEL_APP}')
+    if statuses[0].get('state') != 'success':
+        return {'skip': f'deployment {deployment_id} latest status is {statuses[0].get("state")!r}, not success'}
     url = statuses[0].get('environment_url') or statuses[0].get('target_url') or ''
     if not url.startswith('https://'):
         raise Refused(f'deployment {deployment_id} has no https URL ({url!r})')

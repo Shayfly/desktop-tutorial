@@ -53,7 +53,8 @@ class Resolve(unittest.TestCase):
 
     def test_production_and_unfinished_deployments_are_skipped(self):
         self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api({'environment': 'Production'})))
-        self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'pending'}])))
+        self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'pending',
+                                                                              'creator': {'login': 'vercel[bot]'}}])))
         self.assertIn('skip', T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[])))
 
     def test_a_status_not_written_by_vercel_is_refused(self):
@@ -64,6 +65,12 @@ class Resolve(unittest.TestCase):
             T.resolve('o/r', 7, SHA, 't', gh=api(statuses=forged))
         with self.assertRaises(T.Refused):
             T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': 'success', 'environment_url': 'https://x'}]))
+
+    def test_a_later_non_vercel_status_of_any_state_is_an_error_not_a_skip(self):
+        # review 3 of #722, N3: an `inactive` status by another app must not turn the run into "nothing to verify"
+        for state in ('inactive', 'failure', 'pending'):
+            with self.subTest(state), self.assertRaisesRegex(T.Refused, 'latest status was created by'):
+                T.resolve('o/r', 7, SHA, 't', gh=api(statuses=[{'state': state, 'creator': {'login': 'github-actions[bot]'}}]))
 
     def test_no_https_url_is_refused(self):
         with self.assertRaisesRegex(T.Refused, 'no https URL'):
