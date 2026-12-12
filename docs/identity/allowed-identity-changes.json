@@ -1040,6 +1040,7 @@
    "removed": [],
    "changed": [
     "omni_prod/gate_words.py",
+    "omni_prod/site_content/owners.py",
     "omni_prod/skill_units/gate.py",
     "omni_prod/worker_tasks.py"
    ],
@@ -1047,10 +1048,11 @@
    "content": {
     "omni_prod/app_design.py": "df7f49c7b8e004d090e82e50a70b5ecfdec7c2ac40ff89866a4e6a870c0c6cdb",
     "omni_prod/gate_words.py": "cef529efe31479112fe9d7bf5b3f59df9251d9e59053f70ed27699074cdcdfc7",
+    "omni_prod/site_content/owners.py": "2333791337d27deb194fac6f6b40d1bae1fd0c5235c117a1548b50aacf7746a1",
     "omni_prod/skill_units/gate.py": "4ced00194e2471d8b83dc0dead0e55b3c591c3c1e8ad3db5fac115ffdc3a037b",
     "omni_prod/worker_tasks.py": "e37a05d55e7719eb1be3a5128e4a4924bdb42c2d22a4125dfa48b371554dc70e"
    },
-   "reason": "PR #729: gate APP_DESIGN (omni_prod/app_design.py) is installed from worker_tasks.py only when OMNI_WEBAPP_QUALITY (off by default) lets the account through, and warns (skill_units/gate.py CALIBRATING). The flag-off behavioural digest is equal (4324448f -> 4324448f, measured with pipeline_identity on origin/main c188539 and on the branch); the source moved because the new module and three wiring lines and the customer words of the gate (gate_words.py) are in the gates' closure. Bound to the bytes of the four files at the signed commit.",
+   "reason": "PR #729: gate APP_DESIGN (omni_prod/app_design.py) is installed from worker_tasks.py only when OMNI_WEBAPP_QUALITY (off by default) lets the account through, and warns (skill_units/gate.py CALIBRATING). The flag-off behavioural digest is equal (4324448f -> 4324448f, measured with pipeline_identity on origin/main c188539 and on the branch); the source moved because the new module and three wiring lines and the customer words of the gate (gate_words.py) and two owner lines (site_content/owners.py, approved by the coordinating session) are in the gates' closure. Bound to the bytes of the five files at the signed commit.",
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-12",
