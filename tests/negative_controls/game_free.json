@@ -196,18 +196,25 @@
   },
   {
    "id": "NCB1",
-   "what": "a game that reads the clock passes (determinism is not compared)",
+   "what": "a game that reads the clock passes (determinism is compared nowhere)",
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
      "old": "        if idle1 != idle2:",
      "new": "        if False:"
+    },
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if h != h2:\n                bad('nondeterministic', f'the same seed and the same input ({name}) gave two different pictures')",
+     "new": "            if False:\n                bad('nondeterministic', f'the same seed and the same input ({name}) gave two different pictures')"
     }
    ],
    "targets": [
     "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_a_game_that_reads_the_clock_is_not_deterministic"
+   ],
    "envs": [
     "browser"
    ]
@@ -225,7 +232,9 @@
    "targets": [
     "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_a_game_that_ignores_every_input_is_input_ignored"
+   ],
    "envs": [
     "browser"
    ]
@@ -243,7 +252,9 @@
    "targets": [
     "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_a_game_that_draws_nothing_is_blank"
+   ],
    "envs": [
     "browser"
    ]
@@ -261,7 +272,9 @@
    "targets": [
     "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_a_picture_the_game_never_draws_is_photo_unused"
+   ],
    "envs": [
     "browser"
    ]
@@ -279,7 +292,11 @@
    "targets": [
     "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_both_pass_with_no_finding",
+    "test_input_changes_the_picture_and_the_games_differ_in_how_they_are_played",
+    "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
    "envs": [
     "browser"
    ]
@@ -297,7 +314,9 @@
    "targets": [
     "tests/test_game_free_browser.py"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
    "envs": [
     "browser"
    ]
@@ -315,7 +334,9 @@
    "targets": [
     "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe"
    ],
-   "expect_failed": [],
+   "expect_failed": [
+    "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
+   ],
    "envs": [
     "browser"
    ]
