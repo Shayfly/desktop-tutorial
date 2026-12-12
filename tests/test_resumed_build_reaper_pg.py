@@ -42,12 +42,18 @@ class AResumedBuildIsNotReapedWhileItWorks(unittest.TestCase):
         from omni_prod.job_repository import PostgresBuildRepository
         self.pool = DatabasePool(DATABASE_URL)
         self.jobs = PostgresBuildRepository(self.pool)
+        self.created = []
 
     def tearDown(self):
+        # the janitor reads at most 50 stale rows, ordered by id: these rows leave the running set, and their ids sort
+        # before every 'bld_' id, so rows other tests left in a shared database never push them out of that window
+        with self.pool.connection() as c:
+            c.execute("UPDATE build_jobs SET status = 'failed' WHERE id = ANY(%s) AND status = 'running'", (self.created,))
         getattr(self.pool, 'close', lambda: None)()
 
     def _build(self, user_id: str, *, started: str, heartbeat: str | None, attempts: int = 0) -> str:
-        bid = f'bld_{uuid.uuid4().hex[:16]}'
+        bid = f'0reaper_{uuid.uuid4().hex[:16]}'
+        self.created.append(bid)
         with self.pool.connection() as c:
             with c.transaction():
                 c.execute("INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, status) "
