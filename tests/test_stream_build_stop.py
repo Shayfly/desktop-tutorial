@@ -199,10 +199,15 @@ class TheBuildStopIsNotAProviderTimeout(unittest.TestCase):
         """bld_32051f17 on the real path: the code call to Opus is still streaming when the build stops. Before the fix
         the router sent the code to Fable with 1 s left; now the build ends as build_timeout and Fable is never asked."""
         from omni_prod.worker_tasks import failure_code
-        control = BuildControl(None, 'bld_stop', repair_until_seconds=1, stop_at_seconds=1.5)
-        gw = _staged_gateway(self.provider.url, control)
+        from omni_prod.build_control import install
+        events = []
+        jobs = SimpleNamespace(add_event=lambda build_id, kind, message: events.append((kind, message)))
+        control = BuildControl(jobs, 'bld_stop', repair_until_seconds=1, stop_at_seconds=1.5)
+        gw = _staged_gateway(self.provider.url)
+        install(SimpleNamespace(executor=None), gw, control)          # as the worker does
         with self.assertRaises(BuildDeadline) as ctx:
             gw.complete_json(system='s', user='u', task='codegen')
+        self.assertIn('בזמן שהמודל עוד ענה', events[-1][1])           # the live log says why (review of #720, A N1)
         self.assertEqual(failure_code(ctx.exception), 'build_timeout')
         self.assertEqual(self.provider.requests, [('claude-opus-5-5', 'other')])
         (record,) = gw.recorder.records

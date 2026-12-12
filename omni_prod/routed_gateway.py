@@ -868,6 +868,8 @@ class RoutedModelGateway:
     time_left: Callable[[], float] | None = None
     # The owner 2026-12-12: BuildControl.progress, passed to a streaming gateway (every streamed line is progress).
     on_progress: Callable[[], None] | None = None
+    # BuildControl.log_stopped_in_a_model_step: the live log's line when the build's stop time ends a model's answer.
+    on_build_stop: Callable[[], None] | None = None
     # The exception before_call raised inside a continuation (_ContinuationLedger.begin): re-raised as is, no escalation.
     _stop_signal: BaseException | None = None
     # Called after a provider attempt is written ahead (worker: flush the ledger).
@@ -995,6 +997,8 @@ class RoutedModelGateway:
                         # model. No retry and no next route (bld_32051f17 sent the code to Fable with 1 s left: 2.9 s,
                         # 5.80 USD authorized and booked): the build ends as build_timeout, its checkpoint kept.
                         from .build_control import BuildDeadline
+                        if self.on_build_stop is not None:      # review of #720 (A, N1): the owner's log says why
+                            self.on_build_stop()
                         raise BuildDeadline(f'the build reached its stop time while {route.endpoint.model} was answering '
                                             f'({task}); no other model is contacted: {str(exc)[:300]}') from exc
                     if isinstance(exc, ModelPolicyViolation):

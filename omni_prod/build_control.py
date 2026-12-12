@@ -122,6 +122,13 @@ class BuildControl:
         """Seconds before the hard stop (stop_at_seconds), which is what ends a build whatever it is doing."""
         return self.stop_at_seconds - self.elapsed()
 
+    def log_stopped_in_a_model_step(self) -> None:
+        """Review of #720 (A, N1): the router ends the build when the stop time cuts a model's answer (BuildDeadline);
+        the live log says so in the owner's words, as checkpoint() does for a stop between steps."""
+        minutes = int(self.stop_at_seconds // 60)
+        self.log('info', f'הבנייה הגיעה למגבלת הזמן שלה ({minutes} דקות) בזמן שהמודל עוד ענה, ונעצרה. '
+                         'נחויב רק מה שכבר נוצל. אפשר לנסות שוב מנקודת השמירה.')
+
     def checkpoint(self) -> None:
         if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:
             idle = int(self.since_progress())
@@ -239,6 +246,7 @@ def install(engine, gateway, control: BuildControl):
         gateway.before_call = control.before_model_call
         gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time
         gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
+        gateway.on_build_stop = control.log_stopped_in_a_model_step
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
