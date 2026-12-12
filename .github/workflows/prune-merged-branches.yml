@@ -1,0 +1,48 @@
+name: prune merged branches
+# Owner's request, 2026-12-12. Manual only. Deletes branches whose pull request is merged (rules: scripts/prune_merged_branches.py,
+# docs/ops/prune-merged-branches.md). confirm empty = DRY RUN (lists only); confirm exactly "delete" = delete up to `limit`.
+# Never triggers on push or pull_request. The list with every tip SHA is an artifact: git push origin <sha>:refs/heads/<branch>
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Leave empty for a dry run. Type exactly: delete'
+        required: false
+        default: ''
+      limit:
+        description: 'At most this many branches are deleted (1-200)'
+        required: false
+        default: '100'
+concurrency:
+  group: prune-merged-branches
+  cancel-in-progress: false
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}     # the script is read from main, not from a dispatched branch
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: select and (only on confirm) delete
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          INPUT_CONFIRM: ${{ inputs.confirm }}
+          INPUT_LIMIT: ${{ inputs.limit }}
+        run: python -I scripts/prune_merged_branches.py --out "$RUNNER_TEMP/prune"
+      - name: keep the record (branch -> full SHA)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: prune-merged-branches-${{ github.run_id }}
+          path: ${{ runner.temp }}/prune/
+          if-no-files-found: warn
+          retention-days: 90
