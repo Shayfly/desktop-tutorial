@@ -1,0 +1,332 @@
+{
+ "pr": "webapp-app-design",
+ "sha256": [
+  "tests/test_app_design.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the \"tokens are only decorative\" check is switched off",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    if tokens and literals >= MIN_LITERALS and literals > var_uses:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_in_block_a_broken_page_fails_the_round_and_the_repair_fixes_it",
+    "test_the_generic_page_fails_with_every_page_code",
+    "test_tokens_used_only_on_paper"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a button without a :hover style is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "(':hover rule', r':hover\\b')",
+     "new": "(':hover rule', r'')"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_no_hover_style"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a button without a :disabled style is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "r':disabled\\b|\\[disabled\\]'))",
+     "new": "r''))"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_no_disabled_style"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a transition with no prefers-reduced-motion rule is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    if moving and 'prefers-reduced-motion' not in plain:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_in_block_a_broken_page_fails_the_round_and_the_repair_fixes_it",
+    "test_motion_without_a_reduced_motion_rule",
+    "test_the_generic_page_fails_with_every_page_code",
+    "test_the_stylesheet_the_page_links_counts"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a table nobody can scroll is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    if re.search(r'<table\\b', markup, re.I) and not any(",
+     "new": "    if False and not any("
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_table_that_cannot_scroll",
+    "test_in_block_a_broken_page_fails_the_round_and_the_repair_fixes_it",
+    "test_the_generic_page_fails_with_every_page_code"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a screen with no <main> is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    if re.search(r'<body\\b', markup, re.I) and not re.search(",
+     "new": "    if False and not re.search("
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_screen_without_main",
+    "test_in_block_a_broken_page_fails_the_round_and_the_repair_fixes_it",
+    "test_the_generic_page_fails_with_every_page_code"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an e-mail field typed as text is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "        if kind in ('text', 'search') and _EMAILISH.search(label):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_an_email_field_that_is_text",
+    "test_the_generic_page_fails_with_every_page_code"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a phone field typed as text is no longer a finding",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "        elif kind in ('text', 'search', 'number') and _PHONEISH.search(label):\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_field_that_is_text",
+    "test_the_generic_page_fails_with_every_page_code"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the character limit of a file is no longer enforced (only the line limit)",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "        if lines > MAX_FILE_LINES or len(text) > MAX_FILE_CHARS:\n",
+     "new": "        if lines > MAX_FILE_LINES:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_the_character_limit_counts_too"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "pure white, pure black and black shadows are counted as hard-coded colours",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "literals += len(_LITERAL.findall(_NEUTRAL.sub('', value)))",
+     "new": "literals += len(_LITERAL.findall(value))"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_black_and_white_shadows_and_surfaces_are_neutral"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the owner-only rollout lets every account through",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "        return _is_the_owner(account_id)\n",
+     "new": "        return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_on_owner_everyone_on_all",
+    "test_owner_mode_checks_the_owner_and_leaves_another_account_alone"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the flag defaults to all instead of off",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "(os.getenv('OMNI_WEBAPP_QUALITY') or 'off')",
+     "new": "(os.getenv('OMNI_WEBAPP_QUALITY') or 'all')"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_flag_off_leaves_the_evidence_and_the_chain_as_they_were",
+    "test_off_by_default_owner_only_on_owner_everyone_on_all"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the gate ignores the flag and installs on every build",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    if not webapp_quality(account_id):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_flag_off_leaves_the_evidence_and_the_chain_as_they_were",
+    "test_off_installs_nothing",
+    "test_owner_mode_checks_the_owner_and_leaves_another_account_alone",
+    "test_the_rule_reaches_the_generator_only_of_an_installed_build"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a game build is judged as a web app",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    if is_game:\n        ok, why = False, 'game'\n",
+     "new": "    if False:\n        ok, why = False, 'game'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_never_on_a_content_only_site_or_a_game"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "in block mode a finding no longer fails the round",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "        if result['status'] == 'pass' or self.mode != 'block':\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_in_block_a_broken_page_fails_the_round_and_the_repair_fixes_it"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the worker no longer tells the generator the contract",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        carry_app_design_rule(engine)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_flag_all_records_the_decision_and_carries_the_rule",
+    "test_the_worker_installs_it_before_the_build"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the worker writes app_design into the evidence even when the flag kept the gate off",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if _app_design is not None:\n        evidence['app_design'] = _app_design",
+     "new": "    if True:\n        evidence['app_design'] = _app_design"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_flag_off_leaves_the_evidence_and_the_chain_as_they_were"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the gate leaves CALIBRATING, so it blocks by default",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "    'APP_DESIGN',    # an app's design-and-code contract: tokens used, control states, reduced motion, file size (omni_prod/app_design)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_flag_all_records_the_decision_and_carries_the_rule",
+    "test_it_warns_by_default_and_the_evidence_keeps_the_findings"
+   ]
+  }
+ ]
+}

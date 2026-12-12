@@ -81,6 +81,9 @@ services:
       # until the owner decides on provider art. The game is played in the sandbox runner's browser profile (no browser here).
       OMNI_OUTPUT_GAME: ${OMNI_OUTPUT_GAME:-off}
       OMNI_GAME_ART: ${OMNI_GAME_ART:-procedural}
+      # The owner 2026-12-12: the design-and-code contract of a web app (omni_prod/app_design). off | owner | all; off until the
+      # owner turns it on (write-env.sh does not write it). On, the gate warns (it is CALIBRATING) and the generator is told the contract.
+      OMNI_WEBAPP_QUALITY: ${OMNI_WEBAPP_QUALITY:-off}
     depends_on:
       sandbox-runner:
         condition: service_healthy
