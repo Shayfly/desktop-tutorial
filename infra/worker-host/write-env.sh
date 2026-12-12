@@ -121,6 +121,10 @@ grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> 
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART is deliberately
 # not written: unset = deterministic art, no model, no spend (provider art is a separate decision).
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
+# The owner 2026-12-12 ("כן", after the CI of PR #729 was green): the web-app design-and-code contract (omni_prod/app_design) is on for
+# HIS account only (OMNI_WEBAPP_QUALITY=owner; the code default is off, `all` is a separate decision). A value from WORKER_ENV or a
+# secret wins. The gate warns (CALIBRATING); the generator is told the contract.
+grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo "OMNI_WEBAPP_QUALITY=owner" >> .env
 # The owner 2026-12-01 turned the upgrades on. A value from WORKER_ENV or a secret wins, and any of them goes back to its old
 # behaviour with `off` in WORKER_ENV_OVERRIDES and a redeploy; the code default of each is off (an unknown value raises).
 #   OMNI_SITE_PAGES        a site of pages, but only for a request that asks for a catalogue or several pages (site_plans.json)

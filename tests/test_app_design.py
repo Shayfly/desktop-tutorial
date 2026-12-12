@@ -350,10 +350,12 @@ class TheWorkerRecordsTheGate(unittest.TestCase):
         self.assertLess(src.index('carry_app_design_rule(engine)'), src.index('engine.build(build_prompt)'))
         self.assertIn("evidence['app_design'] = _app_design", inspect.getsource(worker_tasks))
 
-    def test_the_worker_host_passes_the_flag_off_by_default(self):
+    def test_the_worker_host_passes_the_flag_and_turns_it_on_for_the_owner_only(self):
         compose = (ROOT / 'infra' / 'worker-host' / 'docker-compose.yml').read_text(encoding='utf-8')
-        self.assertIn('OMNI_WEBAPP_QUALITY: ${OMNI_WEBAPP_QUALITY:-off}', compose)
-        self.assertNotIn('OMNI_WEBAPP_QUALITY', (ROOT / 'infra' / 'worker-host' / 'write-env.sh').read_text(encoding='utf-8'))
+        self.assertIn('OMNI_WEBAPP_QUALITY: ${OMNI_WEBAPP_QUALITY:-off}', compose)           # unset on the host = the code default
+        script = (ROOT / 'infra' / 'worker-host' / 'write-env.sh').read_text(encoding='utf-8')
+        self.assertIn('echo "OMNI_WEBAPP_QUALITY=owner" >> .env', script)                  # the owner, 2026-12-12
+        self.assertNotIn('OMNI_WEBAPP_QUALITY=all', script)
 
 
 if __name__ == '__main__':
