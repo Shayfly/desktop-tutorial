@@ -829,6 +829,10 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// the owner, 2026-12-11: a click on "כן, זה נכון" while the previous message was still being answered did nothing and said nothing
+Object.assign(T.he, { chatStillAnswering:'רגע, אני עוד עונה על ההודעה הקודמת. נסו שוב בעוד כמה שניות.' });
+Object.assign(T.en, { chatStillAnswering:'One moment, I am still answering the previous message. Try again in a few seconds.' });
+Object.assign(T.ar, { chatStillAnswering:'لحظة، ما زلت أردّ على الرسالة السابقة. حاولوا مرة أخرى بعد بضع ثوانٍ.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
 // two sentences around the findings. The server's own words (omni_prod/planning/feasibility_words.py) are shown when they exist.
 Object.assign(T.he, { findingGeneralWhat:'יש משהו בבקשה שאי אפשר לבנות כרגע', findingGeneralWhy:'לכן הבנייה לא יכולה להתחיל',
@@ -2877,15 +2881,19 @@ function whenVisible() {
   }));
 }
 async function sendChat(body, shownText, path) {
-  if (chatBusy || !S.projectId) return;
+  if (!S.projectId) return false;
+  // the owner, 2026-12-11: a second click while the first message is answered is said, never a silent nothing
+  if (chatBusy) { $('composerMsg').textContent = t('chatStillAnswering'); return false; }
   const retrySignature=JSON.stringify([S.projectId,body]);
   if(!S.chatRetry || S.chatRetry.signature!==retrySignature)S.chatRetry={signature:retrySignature,key:newKey()};
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
   S.inFlight = { project, text: String(body.message || '').trim() };
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
-  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
+    // inside the try (2026-12-11): a drawing error here used to leave chatBusy set for the rest of the visit, and every
+    // button that sends (approve, answers, readings) then did nothing, with no request and no message
+    if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
     const url = `${(path || convPath)()}?${convLangQuery()}`, payload = { ...body, request_key: S.chatRetry.key };
     let view;
     // 2026-11-09: iOS Safari drops an open request when the page goes to the background (switching apps to take a
@@ -2911,10 +2919,14 @@ async function sendChat(body, shownText, path) {
     if (S.projectId === project) setComposerExpanded(false);
     return true;
   } catch (e) {
-    if (pending) { S.chat.messages = S.chat.messages.filter(m => m !== pending); renderChat(); }
+    if (pending && S.chat && S.chat.messages) { S.chat.messages = S.chat.messages.filter(m => m !== pending); try { renderChat(); } catch { /* said below */ } }
     $('composerMsg').textContent = explain(e);
     return false;
-  } finally { chatBusy = false; S.inFlight = null; $('chatSend').disabled = false; }
+  } finally {
+    chatBusy = false; S.inFlight = null; $('chatSend').disabled = false;
+    // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
+    if ($('composerMsg').textContent === t('chatStillAnswering')) $('composerMsg').textContent = '';
+  }
 }
 async function submitChat(e) {
   if (e) e.preventDefault();

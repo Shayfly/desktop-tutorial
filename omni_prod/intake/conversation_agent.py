@@ -851,6 +851,19 @@ ASKS_ABOUT = {
     'registration': r'הרשמ|נרשמ|רישום|כרטיס|register|registration|sign-?up|ticket|تسجيل|التسجيل|يسجّل|يسجل|تذكرة',
     'channels': r'ערוצ|רשתות|אינסטגרם|פייסבוק|instagram|facebook|social|channel|قنوات|إنستغرام|فيسبوك',
     'page_type': r'סוג|עמוד|דף|type|kind|page|نوع|صفحة',
+    # a decision, not a page field (2026-12-12, production row 3124): who may see the details the site keeps is asked
+    # around the password, in the catalogue question and in the model's own words alike
+    'access_scope': r'סיסמ|גישה|רשאי|לראות אות|password|access|who (?:can|may|should|will) (?:see|view)|see them|'
+                    r'كلمة (?:ال)?مرور|الوصول|يرى|رؤيتها|парол|доступ|кто (?:может|будет) (?:видеть|просматривать)',
+    # the other decisions the "one question / one decision" label can announce (2026-12-12, review of #724: a decision
+    # asked in the model's own words was asked a second time under the label)
+    'personal_data': r'פרטים אישיים|פרטים של (?:אנשים|לקוחות|מבקרים)|(?:ישמור|יישמרו|שומר|לשמור)[^.?]*(?:שמות|טלפונ|מייל)|personal (?:details|data|information)|'
+                     r'(?:stor|sav|keep)\w*[^.?]*\b(?:names?|phones?|e-?mails?)\b|بيانات شخصية|معلومات شخصية|'
+                     r'تفاصيل شخصية|личн\w+ (?:данн|информац)|персональн',
+    'login': r'התחברות|להתחבר|סיסמ|sign-?in|log[- ]?in|password|تسجيل الدخول|كلمة (?:ال)?مرور|вход|логин|парол|авторизац',
+    'content_only': r'אתר תוכן|תוכן בלבד|שומר כלום|content[- ]only|stores? nothing|محتوى فقط|لا يحفظ|'
+                    r'только контент|ничего не сохран',
+    'storage_intent': r'שומר כלום|קודם אמרתם|stores? nothing|nothing from visitors|you said|ذكرتم سابقا|ранее вы сказали|ничего не сохран',
 }
 # the facts a customer states anywhere in a message (a reader finds them in any text): when two or more are missing they are
 # asked in ONE numbered message (the owner, 2026-11-30: never one question per turn); a field whose answer is the customer's reply
@@ -873,6 +886,31 @@ def numbered_facts(keys, lang: str) -> str:
 
 
 _QUESTION_SENTENCE = re.compile(r'[^.!?\u061f\n]*[?\u061f]')
+
+
+_QUESTION_PASSAGE = re.compile(r'[^?\u061f\n]*[?\u061f]')      # one paragraph's text up to a question mark, never across paragraphs
+_LAST_SENTENCE = re.compile(r'[^.!\n]*$')
+# a question that points back at what was just said ("what suits you?") rather than naming a new subject
+_VAGUE_QUESTION = re.compile(r'מתאים|מעדיפ|תעדיפו|נכון|החלטה|suits?|prefer|fits?|right for you|which (?:one|is)|'
+                             r'ناسب|تفضل|подходит|предпочит|верно|правильно', re.I)
+
+
+def reply_raises(field_: str, reply: str) -> bool:
+    """Does a question of the reply raise this field? The question sentence names it, or (2026-12-12, production row
+    3124: the model said why the details need a password in one sentence and asked "מה מתאים לכם?" in the next) the
+    sentences before it in the same paragraph do, but only when the question itself points back ("what suits you?"):
+    a statement about a password followed by an unrelated question ("what is the phone number?") raises nothing
+    (review of #724, F2). A field with no stems is never raised."""
+    rx = ASKS_ABOUT.get(field_)
+    if not rx:
+        return False
+    for passage in _QUESTION_PASSAGE.findall(reply or ''):
+        sentence = _LAST_SENTENCE.search(passage[:-1]).group(0) + passage[-1]
+        if re.search(rx, sentence, re.I):
+            return True
+        if _VAGUE_QUESTION.search(sentence) and re.search(rx, passage, re.I):
+            return True
+    return False
 
 
 def reply_asks(field_: str, reply: str) -> bool:

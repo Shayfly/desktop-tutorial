@@ -1546,15 +1546,37 @@ class ConversationSupervisor:
         history, after a reload, or read aloud, the customer saw a label with no question (production 2026-11-16
         11:05-11:09: five such messages in one conversation). The message now carries the question in words; the card
         adds the buttons and does not repeat the text (app.js quickReplies). A label with no question to carry is a
-        bug said in the log, and the label is not shown."""
+        bug said in the log, and the label is not shown.
+
+        2026-12-11 (production prj_7Z0MdTxNBwh32w, 2026-12-07 20:50-20:53): the "decision" label was never checked, and a
+        question put in words leaves `turn.questions` empty (its id is in `asked_in_words`). Two stored messages (rows
+        3118 and 3124) ended with "יש החלטה אחת לפני שממשיכים:" and nothing after it, both with access_scope recorded as
+        asked. Row 3124 had asked it in the model's own words before the label; row 3118 had not asked it at all (its one
+        "?" was the phone question, and the block in `_requirements` that puts a question in words skips it on any "?";
+        that block is not changed here, see the pull request's open items). The access question was asked in words in rows 3120, 3124, 3126 and 3128, and the customer answered other
+        things each time, so the default of row 3130 is not caused by this label. And a reply that already asked the
+        question (row 3122: the conflict check quotes it) logged ASK_LABEL_WITHOUT_QUESTION although nothing was
+        missing. Now: a question already in the reply, in the catalogue's words or the model's own (`reply_raises`),
+        only loses the label; otherwise the question the turn records as asked follows its label; a label with no
+        question at all is the bug."""
+        from ..intake import conversation_agent as agent
         for key, T in _TXT.items():
-            label = T['ask_one']
             reply = (turn.reply or '').rstrip()
-            if not reply.endswith(label):
+            # the decision label before a card is a lead-in the card answers (test_one_question_per_field); with no card
+            # (the question was put in words, or none) it must carry its question like the other label
+            labels = (T['ask_one'],) if turn.questions else (T['ask_one'], T['decide'])
+            label = next((x for x in labels if reply.endswith(x)), None)
+            if label is None:
                 continue
             q = turn.questions[0] if turn.questions else None
-            text = (q.text(lang or key) or '').strip() if q is not None else ''
-            if text:
+            if q is None:
+                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)
+            # in the language of the label's own table, which is the reply's: a conversation in a language without a
+            # table (ru) is answered from the English one, and its question must be English too (q.text('ru') is Hebrew)
+            text = (q.text(key) or '').strip() if q is not None else ''
+            if text and (text in reply or agent.reply_raises(q.id, reply[:-len(label)])):
+                turn.reply = reply[:-len(label)].rstrip()             # asked already: the label alone goes
+            elif text:
                 turn.reply = reply + ' ' + text
             else:
                 logging.getLogger(__name__).error('ASK_LABEL_WITHOUT_QUESTION questions=%s',
