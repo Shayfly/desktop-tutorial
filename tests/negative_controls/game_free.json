@@ -319,7 +319,8 @@
     "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
    ],
    "expect_failed": [
-    "test_a_game_that_ignores_every_input_is_input_ignored"
+    "test_a_game_that_ignores_every_input_is_input_ignored",
+    "test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone"
    ],
    "envs": [
     "browser"
