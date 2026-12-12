@@ -99,6 +99,7 @@ SAFE_REFS = {'', 'main', 'refs/heads/main', '${{ github.event.repository.default
 SAFE_GIT_TARGETS = {'main', 'origin/main', 'refs/heads/main'}
 # Named exceptions: a non-literal ref in a secret-holding job of a workflow whose events are all default-branch or
 # allow-listed; each must still exist (tested), and a new one fails.
+# The owner approved these three on 2026-12-12 (evening, relayed by the main session for PR #722): "3 לאשר".
 REF_EXCEPTIONS = {
     ('auto-repair.yml', 'agent', '${{ needs.pick.outputs.sha }}'):
         'pick resolves the sha of main on schedule/dispatch (CLAUDE.md section 4); the agent job never pushes',

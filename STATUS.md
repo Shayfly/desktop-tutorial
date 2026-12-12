@@ -22,7 +22,8 @@
 - Review round 2 (F1-F4): round 1 still missed a head reached through a step output, env, an input, `git checkout
   "$SHA"` (the stage-2 shape), `git archive` or a reusable workflow. Now a secret-holding job may check out or
   switch only to main by name; three existing non-literal refs (auto-repair agent, deploy-worker, migrate-target, all
-  on schedule/dispatch/push-main) are named exceptions with reasons. Stage 2 also requires the deployment's latest
+  on schedule/dispatch/push-main) are named exceptions with reasons. The owner approved
+  the three on 2026-12-12 (evening, relayed by the main session): "3 לאשר". Stage 2 also requires the deployment's latest
   status to be written by `vercel[bot]` (a forged status could point the bypass header at a look-alike host).
   Controls 23/23 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
 - Review round 3 (S1, S2, N3): the guard also reads git merge/pull/rebase/cherry-pick/am/apply, a fetch of a pull/
