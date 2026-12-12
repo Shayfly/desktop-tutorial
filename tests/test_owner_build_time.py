@@ -45,6 +45,9 @@ class Jobs:
     def checkpoint(self, build_id):
         return False
 
+    def seconds_since_first_start(self, build_id):
+        return 0.0
+
 
 def _line(event: dict) -> bytes:
     return f'data: {json.dumps(event)}\n'.encode()
@@ -388,6 +391,58 @@ class TheHeartbeatFollowsALongStream(unittest.TestCase):
         control = BuildControl.owner_staged(self.Beats(RuntimeError('db down')), 'bld_o', clock=clock)
         clock.advance(60)
         control.progress()                                    # logged, the stream goes on
+
+
+class TheCeilingIsPerBuild(unittest.TestCase):
+    """The owner, 2026-12-12 evening, on the 90-minute ceiling: "2 לכל בניה" -- per build, not per run. A recovery run
+    (maintenance.MAX_RECOVERY) gets only what is left since the build's first start."""
+
+    def test_a_recovery_run_gets_only_what_is_left_and_stops_at_the_total(self):
+        clock = Clock()
+        control = BuildControl.owner_staged(Jobs(), 'bld_o', clock=clock, used_seconds=3600)
+        self.assertEqual(control.time_left(), Q.OWNER_BUILD_CEILING_SECONDS - 3600)
+        self.assertEqual(control.elapsed(), 3600)
+        clock.advance(Q.OWNER_BUILD_CEILING_SECONDS - 3600 - 1)
+        control.progress()
+        control.checkpoint()                                   # 89:59 of the build: still running
+        clock.advance(1)
+        with self.assertRaises(BuildDeadline) as caught:
+            control.checkpoint()
+        self.assertIn(f'limit {Q.OWNER_BUILD_CEILING_SECONDS} s', str(caught.exception))
+        self.assertEqual(failure_code(caught.exception), 'build_timeout')
+
+    def test_a_build_whose_time_is_used_up_stops_at_its_first_checkpoint_and_says_so(self):
+        jobs = Jobs()
+        control = BuildControl.owner_staged(jobs, 'bld_o', clock=Clock(), used_seconds=Q.OWNER_BUILD_CEILING_SECONDS + 60)
+        self.assertTrue(control.out_of_repair_time())
+        with self.assertRaises(BuildDeadline):
+            control.checkpoint()
+        self.assertIn('90 דקות', jobs.events[-1][1])
+
+    def test_the_progress_window_starts_afresh_with_the_run(self):
+        control = BuildControl.owner_staged(Jobs(), 'bld_o', clock=Clock(), used_seconds=3600)
+        self.assertEqual(control.since_progress(), 0)
+
+    def test_the_worker_reads_the_time_used_from_the_build_and_never_guesses(self):
+        class Used(Jobs):
+            def __init__(self, used):
+                super().__init__()
+                self.used = used
+
+            def seconds_since_first_start(self, build_id):
+                if isinstance(self.used, Exception):
+                    raise self.used
+                return self.used
+        staged = {'binding': 'founder_safety_bound', 'stage_routing': {'plan': 'x'}}
+        self.assertEqual(build_control_for(Used(3600.0), 'b1', staged, clock=Clock()).time_left(),
+                         Q.OWNER_BUILD_CEILING_SECONDS - 3600)
+        with self.assertRaises(LookupError):
+            build_control_for(Used(LookupError('no start')), 'b1', staged)
+        self.assertEqual(build_control_for(Used(LookupError('unused')), 'b2', None).stop_at_seconds,
+                         Q.BUILD_STOP_AT_SECONDS)
+        for bad in (-1, True, 'x', float('nan')):
+            with self.assertRaises(ValueError):
+                BuildControl.owner_staged(Jobs(), 'b', used_seconds=bad)
 
 
 class _Pool:

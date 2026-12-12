@@ -68,7 +68,9 @@ if not 0 < BUILD_REPAIR_UNTIL_SECONDS < BUILD_STOP_AT_SECONDS < BUILD_JOB_TIMEOU
 #                                        catalog's timeout_seconds, 300 s), not by this window. The owner's Stop, too, is
 #                                        honoured only at a step boundary: up to one model step (an hour at most)
 #   OWNER_BUILD_CEILING_SECONDS          an absolute ceiling, only so a dead or looping worker's job and reservation are
-#                                        released and the owner is told honestly; it is not expected to end a working build
+#                                        released and the owner is told honestly; it is not expected to end a working build.
+#                                        It is PER BUILD, counted from the build's first start across a recovery run (the
+#                                        owner, 2026-12-12 evening: "2 לכל בניה"; BuildControl.owner_staged used_seconds)
 #   OWNER_BUILD_REPAIR_UNTIL_SECONDS     no new repair round after this, so the best version is judged before the ceiling
 #   OWNER_BUILD_JOB_TIMEOUT_SECONDS      the queue's own last resort for the owner's build jobs (build_job_timeout)
 #   OWNER_STALE_BUILD_MINUTES            the janitor's age limit for the owner's RUNNING builds (maintenance.stale_builds)

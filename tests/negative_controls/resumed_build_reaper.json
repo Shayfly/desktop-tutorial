@@ -126,6 +126,48 @@
    "expect_failed": [
     "test_a_long_stream_keeps_the_owners_working_build_off_the_lost_list"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "a recovery run of the owner's build gets a fresh 90 minutes (per run, not per build as the owner decided 2026-12-12 evening)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "used_seconds=jobs.seconds_since_first_start(build_id))",
+     "new": "used_seconds=0)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_resumed_build_reaper_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_ceiling_is_per_build_across_the_recovery_run",
+    "test_a_recovery_run_with_no_time_left_stops_at_once"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the time a build used is measured from this run, not from its first start",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "EXTRACT(EPOCH FROM (now() - started_at))",
+     "new": "EXTRACT(EPOCH FROM (now() - now()))  /* NEGATIVE CONTROL */"
+    }
+   ],
+   "targets": [
+    "tests/test_resumed_build_reaper_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_ceiling_is_per_build_across_the_recovery_run",
+    "test_a_recovery_run_with_no_time_left_stops_at_once"
+   ]
   }
  ]
 }

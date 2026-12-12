@@ -75,15 +75,24 @@ class BuildControl:
         self.flush = None
 
     @classmethod
-    def owner_staged(cls, jobs, build_id: str, *, clock=time.monotonic) -> 'BuildControl':
+    def owner_staged(cls, jobs, build_id: str, *, clock=time.monotonic, used_seconds: float = 0.0) -> 'BuildControl':
         """The owner's staged build (the owner, 2026-12-12: no time limit to finish; queueing.OWNER_BUILD_*): it is not
         stopped at BUILD_STOP_AT_SECONDS. It ends only when nothing has progressed for OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
-        or at the absolute OWNER_BUILD_CEILING_SECONDS that releases a dead worker's job."""
+        or at the absolute OWNER_BUILD_CEILING_SECONDS that releases a dead worker's job.
+
+        The ceiling is PER BUILD, not per run (the owner, 2026-12-12 evening: "2 לכל בניה"): `used_seconds` is the time
+        since the build's FIRST start (PostgresBuildRepository.seconds_since_first_start), so a recovery run gets only
+        what is left of it, and its repair cutoff and stream walls count from that start too. A build whose time is used
+        up stops at its first checkpoint as build_timeout. The progress window starts afresh with the run."""
         from .queueing import (OWNER_BUILD_CEILING_SECONDS, OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
                                OWNER_BUILD_REPAIR_UNTIL_SECONDS)
-        return cls(jobs, build_id, repair_until_seconds=OWNER_BUILD_REPAIR_UNTIL_SECONDS,
-                   stop_at_seconds=OWNER_BUILD_CEILING_SECONDS,
-                   progress_window_seconds=OWNER_BUILD_PROGRESS_WINDOW_SECONDS, clock=clock)
+        if isinstance(used_seconds, bool) or not isinstance(used_seconds, (int, float)) or not used_seconds >= 0:
+            raise ValueError(f'used_seconds must be a number of seconds >= 0, got {used_seconds!r}')
+        control = cls(jobs, build_id, repair_until_seconds=OWNER_BUILD_REPAIR_UNTIL_SECONDS,
+                      stop_at_seconds=OWNER_BUILD_CEILING_SECONDS,
+                      progress_window_seconds=OWNER_BUILD_PROGRESS_WINDOW_SECONDS, clock=clock)
+        control._started -= used_seconds   # the build's first start, on this run's clock
+        return control
 
     def progress(self) -> None:
         """Something moved: a streamed byte (a ping included), a build event, a check round. Only the owner's staged

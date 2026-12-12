@@ -140,6 +140,65 @@ class AResumedBuildIsNotReapedWhileItWorks(unittest.TestCase):
         with self.pool.connection() as c:
             self.assertIsNone(c.execute(lost, (maintenance.LOST_RUNNING_MINUTES, bid)).fetchone())
 
+    def _requeued(self, user_id: str, started: str) -> str:
+        """A build the janitor requeued for recovery: its first run started `started` ago (started_at is kept)."""
+        bid = f'0reaper_{uuid.uuid4().hex[:16]}'
+        self.created.append(bid)
+        with self.pool.connection() as c:
+            with c.transaction():
+                c.execute("INSERT INTO credit_reservations(build_id, account_id, project_id, credits_reserved, status) "
+                          "VALUES (%s, %s, 'p', 0, 'RESERVED')", (bid, user_id))
+                c.execute("INSERT INTO build_requests(build_id, user_id, internal_project_id, prompt) "
+                          "VALUES (%s, %s, 'p', 'x')", (bid, user_id))
+                c.execute("INSERT INTO build_jobs(id, project_id, status, started_at, recovery_attempts) "
+                          "VALUES (%s, 'p', 'queued', now() - %s::interval, 1)", (bid, started))
+        return bid
+
+    def test_the_owners_ceiling_is_per_build_across_the_recovery_run(self):
+        """The owner, 2026-12-12 evening: "2 לכל בניה". The first run used 60 minutes; the recovery run is claimed by the
+        real transition (started_at kept), and the real build_control_for gives it only the 30 minutes left."""
+        from omni_prod.build_control import BuildDeadline
+        from omni_prod.models import BuildStatus
+        from omni_prod.queueing import OWNER_BUILD_CEILING_SECONDS
+        from omni_prod.worker_tasks import build_control_for, failure_code
+        staged = {'binding': 'founder_safety_bound', 'stage_routing': {'plan': 'owner'}}
+        bid = self._requeued(OWNER, '60 minutes')
+        self.assertTrue(self.jobs.transition(build_id=bid, expected=BuildStatus.QUEUED, target=BuildStatus.RUNNING))
+        now = [0.0]
+        control = build_control_for(self.jobs, bid, staged, clock=lambda: now[0])
+        left = control.time_left()
+        self.assertTrue(OWNER_BUILD_CEILING_SECONDS - 3600 - 60 <= left <= OWNER_BUILD_CEILING_SECONDS - 3600, left)
+        while now[0] < left - 1:                      # a working run: progress at least every 10 minutes
+            now[0] = min(now[0] + 600, left - 1)
+            control.progress()
+            control.checkpoint()                      # still inside the build's 90 minutes
+        now[0] = left
+        control.progress()
+        with self.assertRaises(BuildDeadline) as caught:
+            control.checkpoint()
+        self.assertEqual(failure_code(caught.exception), 'build_timeout')
+
+    def test_a_recovery_run_with_no_time_left_stops_at_once(self):
+        from omni_prod.build_control import BuildDeadline
+        from omni_prod.models import BuildStatus
+        from omni_prod.worker_tasks import build_control_for
+        bid = self._requeued(OWNER, '95 minutes')
+        self.assertTrue(self.jobs.transition(build_id=bid, expected=BuildStatus.QUEUED, target=BuildStatus.RUNNING))
+        control = build_control_for(self.jobs, bid, {'stage_routing': {'plan': 'owner'}})
+        with self.assertRaises(BuildDeadline):
+            control.checkpoint()
+
+    def test_a_first_run_gets_the_whole_ceiling(self):
+        from omni_prod.models import BuildStatus
+        from omni_prod.queueing import OWNER_BUILD_CEILING_SECONDS
+        from omni_prod.worker_tasks import build_control_for
+        bid = self._requeued(OWNER, '0 seconds')
+        with self.pool.connection() as c:
+            c.execute("UPDATE build_jobs SET started_at = NULL WHERE id = %s", (bid,))
+        self.assertTrue(self.jobs.transition(build_id=bid, expected=BuildStatus.QUEUED, target=BuildStatus.RUNNING))
+        control = build_control_for(self.jobs, bid, {'stage_routing': {'plan': 'owner'}})
+        self.assertGreater(control.time_left(), OWNER_BUILD_CEILING_SECONDS - 60)
+
 
 if __name__ == '__main__':
     unittest.main()
