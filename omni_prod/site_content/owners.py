@@ -7,6 +7,11 @@ Every acceptance id the executor chain can produce has exactly one owner, writte
   customer  a fact only the customer can give (fact_canon.needs_customer_input): needs_customer_input, as today
   advisory  the design critic's must_fix, the model reviewer's free text, the engine's own notes to a repairer:
             recorded as library feedback in the evidence, never a decline and never a repair
+  design    (the website crew only, OMNI_SITE_CREW=owner; owner_of(..., crew=True)) the look of the page, which the page
+            developer wrote (page_developer.py): contrast, focus, the visual check, right to left and the design gate. On the
+            library's own route these are `platform` -- a bug in a stylesheet the platform wrote; on the crew's route the
+            stylesheet is the developer's, so the finding goes back to it as an edit (at most MAX_REVISIONS rounds) instead
+            of stopping the build as a library bug
 tests/test_site_content_owners.py fails when an id the chain can produce (every WORKER_GATES unit, every failure-id
 constant in omni_prod, every layer suffix, every spec requirement id) has no owner here. An id that reaches the
 route at run time with no owner stops the build loudly (RepairDeclined('unowned_finding')), never a guess.
@@ -18,7 +23,10 @@ from __future__ import annotations
 
 import re
 
-OWNERS = ('content', 'platform', 'customer', 'advisory')
+OWNERS = ('content', 'platform', 'customer', 'advisory', 'design')
+# The findings the page developer owns on the crew's route (and only there; every one of them is `platform` in OWNER).
+DESIGN_OWNED = frozenset({'gate-G3-a11y_contrast', 'gate-G3-a11y_focus', 'VISUAL', 'gate-RTL-verify', 'gate-APPLE',
+                          'gate-PRO-design_minimum'})
 BY_FINDING = 'by_finding'          # REVIEW: owned per finding (REVIEW_RULES / the reviewer)
 
 OWNER = {
@@ -128,9 +136,12 @@ class Unowned(LookupError):
     """An acceptance id with no owner: the route stops loudly instead of guessing."""
 
 
-def owner_of(acceptance_id: str) -> str:
-    """The owner of an acceptance id (BY_FINDING for REVIEW). Raises Unowned when the table has no entry."""
+def owner_of(acceptance_id: str, *, crew: bool = False) -> str:
+    """The owner of an acceptance id (BY_FINDING for REVIEW). Raises Unowned when the table has no entry. `crew`: the build
+    has a page developer (the website crew), so the look's findings (DESIGN_OWNED) are the developer's: `design`."""
     aid = str(acceptance_id or '')
+    if crew and aid in DESIGN_OWNED:
+        return 'design'
     if aid in OWNER:
         return OWNER[aid]
     for suffix in LAYER_SUFFIXES:

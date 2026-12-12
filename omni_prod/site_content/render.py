@@ -262,17 +262,17 @@ def binds(sheet, contract: dict, year: str, site_kind: str | None = None) -> dic
 
 def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, year: str, outline_titles: dict,
            order: list[str] | None, windows, legal: bool = False, placement: str | None = None,
-           hero_art: str | None = None) -> tuple[str, list[str]]:
+           hero_art: str | None = None, design_css: str | None = None) -> tuple[str, list[str]]:
     """(html, skipped). The contract must be the one the route locked; `windows` are the route's approved windows
     (Route.windows: the library renders them); `legal`: the business has a domain, so the footer links to the legal
-    page; `hero_art`: the website crew's hero drawing (to_library). Anything the library refuses is a platform defect,
-    raised as SiteRenderDefect -- never filled in."""
+    page; `hero_art`: the website crew's hero drawing (to_library); `design_css`: its page developer's design layer
+    (section_library.page). Anything the library refuses is a platform defect, raised as SiteRenderDefect -- never filled in."""
     if contract.get('fingerprint') != expect_fp:
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
                          legal=legal, placement=placement, hero_art=hero_art)
     try:
-        return L.page(content, contract, order=order, windows=windows)
+        return L.page(content, contract, order=order, windows=windows, design_css=design_css)
     except (KeyError, ValueError, TypeError) as exc:
         raise SiteRenderDefect(f'the section library refused the content: {type(exc).__name__}: {exc}') from exc
 
@@ -301,14 +301,14 @@ class Rendered:
 
 def render_site(doc: dict, sheet, contract: dict, *, site_kind: str | None, expect_fp: str, direction: str, year: str,
                 outline_titles: dict, order: list[str] | None, windows, legal: bool = False,
-                placement: str | None = None, hero_art: str | None = None) -> Rendered:
+                placement: str | None = None, hero_art: str | None = None, design_css: str | None = None) -> Rendered:
     """The site of a document. Without a site kind (OMNI_SITE_PAGES off), for the landing kind, and for a business whose
     content does not fill two inner pages, this is render(): the one page, byte for byte. Otherwise every page of the
     resolved plan (section_library.site_plan), from the same content and the same contract."""
     if site_kind is None:
         html, skipped = render(doc, sheet, contract, expect_fp=expect_fp, direction=direction, year=year,
                                outline_titles=outline_titles, order=order, windows=windows, legal=legal, placement=placement,
-                               hero_art=hero_art)
+                               hero_art=hero_art, design_css=design_css)
         return Rendered(html, skipped)
     if expect_fp != contract.get('fingerprint'):         # the contract the route locked, as in render()
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
@@ -317,9 +317,9 @@ def render_site(doc: dict, sheet, contract: dict, *, site_kind: str | None, expe
     try:
         plan = SP.resolve(site_kind, content)
         if plan is None:
-            html, skipped = L.page(content, contract, order=order, windows=windows)
+            html, skipped = L.page(content, contract, order=order, windows=windows, design_css=design_css)
             return Rendered(html, skipped, why_one_page=SP.why_one_page(site_kind, content))
-        pages, left = SP.site_pages(content, contract, plan, windows=windows)
+        pages, left = SP.site_pages(content, contract, plan, windows=windows, design_css=design_css)
     except (KeyError, ValueError, TypeError) as exc:
         raise SiteRenderDefect(f'the section library refused the content: {type(exc).__name__}: {exc}') from exc
     # what the one-page render reports: a section with no content, by its key; the library's notes, each once
@@ -682,11 +682,34 @@ def site_json(doc: dict, bound: dict) -> str:
     return json.dumps({'document': doc, 'binds': bound}, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
 
 
+DESIGN_JSON = 'content/design.json'
+DESIGN_SCHEMA = '148ai.design_css/1'
+
+
+def design_json(record: dict) -> str:
+    """The website crew's stylesheet as the repository keeps it: {'css': {group: css}, 'revisions': rounds spent with the
+    page developer, 'brief': the design brief's fingerprint}. A repair round re-renders from it; a build resumed after a crash
+    reads it back (read_design)."""
+    return json.dumps({'schema': DESIGN_SCHEMA, **record}, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+
+
+def read_design(text: str | None) -> dict:
+    """The record design_json wrote; a missing, unreadable or foreign file raises (never an empty stylesheet)."""
+    try:
+        data = json.loads(text or '')
+    except ValueError as exc:
+        raise SiteRenderDefect(f'{DESIGN_JSON} is missing or is not JSON: {exc}') from exc
+    if not isinstance(data, dict) or data.get('schema') != DESIGN_SCHEMA or not isinstance(data.get('css'), dict):
+        raise SiteRenderDefect(f'{DESIGN_JSON} is not a {DESIGN_SCHEMA} record')
+    return data
+
+
 def repository(doc: dict, sheet, html: str, *, spec, contract: dict, bound: dict, order_names: list[str],
-               legal: dict[str, str] | None = None, site: Rendered | None = None) -> dict:
+               legal: dict[str, str] | None = None, site: Rendered | None = None, design: dict | None = None) -> dict:
     """The build's files. `legal`: the legal page and its data (legal_files), written beside the home page. `site`
     (render_site): a multi-page site's other pages are written beside it, the fixed server serves them and the fixed
-    tests read them; without it, or for a one-page site, every file is what it was."""
+    tests read them; without it, or for a one-page site, every file is what it was. `design`: the website crew's stylesheet
+    (design_json's record), written as content/design.json; without it nothing is added."""
     ids = [a.id for a in spec.acceptance]
     name = sheet.name or doc['name']
     files = site.files if site is not None else [SP.HOME_FILE]
@@ -696,4 +719,5 @@ def repository(doc: dict, sheet, html: str, *, spec, contract: dict, bound: dict
             FACTS_JSON: facts_json(sheet, ids, contract, order_names, files), 'tests/test_site.py': test_site(files),
             '.omni/project.json': project_json(sheet, ids, contract, {f: by_file[f] for f in files}),
             'README.md': README.format(name=name),
-            **OR.site_files(''.join(by_file.values())), **(legal or {})}
+            **OR.site_files(''.join(by_file.values())), **(legal or {}),
+            **({DESIGN_JSON: design_json(design)} if design is not None else {})}
