@@ -10,9 +10,11 @@ Classification of a job, fail closed (review of #722, F1-F2):
     GITHUB_SHA/GITHUB_REF per event), or push limited to main, or it is in ALLOWED_EVENTS with its reason. Every other
     event -- pull_request, pull_request_review(_comment), merge_group, create, deployment, deployment_status, release,
     registry_package, push to another branch or a tag, and any event this list does not know -- is branch-controlled;
-  * on any event, a job that checks out or fetches-and-checks-out a head (github.head_ref, pull_request.head.*,
-    merge_commit_sha, refs/pull/N/..., workflow_run.head_sha/head_branch/head_commit, FETCH_HEAD, gh pr checkout), or
-    downloads an artifact of another run, runs branch-controlled code.
+  * on any event, a job that may put code other than main's on disk (review 2 of #722: fail closed): an
+    actions/checkout of any ref that is not main by name (SAFE_REFS) or of another repository, unless REF_EXCEPTIONS
+    names that file, job and ref with a reason; a git checkout/switch/reset/worktree add/read-tree/restore/archive whose
+    target is not main by name; FETCH_HEAD or gh pr checkout; a reusable-workflow job given a non-literal input; an
+    artifact of another run.
 Not covered, said openly: workflow_dispatch runs the YAML of whatever ref the dispatcher picks, and any pusher can add a
 new workflow on a branch. Only a GitHub Environment restricted to main holding the secrets closes those (owner action,
 issue #323); no file on main can.
@@ -37,9 +39,6 @@ ALLOWED_EVENTS = {
     'workflow_dispatch': 'needs write access and runs the chosen ref; closed only by a main-only environment (#323)',
     'workflow_call': 'the secrets are what the calling workflow passes; the caller is classified on its own events',
 }
-HEAD_REF = re.compile(r'github\.head_ref|github\.event\.pull_request\.(head\.|merge_commit_sha)'
-                      r'|github\.event\.workflow_run\.head_(sha|branch|commit)|refs/pull/|\bpull/(\$\{\{|[0-9]+/)')
-SWITCH = re.compile(r'git\s+(-\S+\s+)*(checkout|switch|reset|worktree\s+add|read-tree|restore)\b|gh\s+pr\s+checkout')
 EXPR = re.compile(r'\$\{\{(.*?)\}\}', re.S)
 SECRET = re.compile(r'\bsecrets\s*(\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[)|toJSON\(\s*secrets\s*\)', re.I)
 
@@ -90,23 +89,68 @@ def _push_is_branch_controlled(push) -> bool:
     return branches is None or any(b != 'main' for b in branches)
 
 
-def _checks_out_head(job: dict) -> bool:
-    """Does the job put a head's (or another run's) files on disk? Step and job env count, so an indirection through
-    an environment variable is still seen."""
-    job_env = yaml.safe_dump(job.get('env') or {})
+# Refs a checkout may name in a job that holds a secret (review 2 of #722, F1: fail closed). Anything else -- a step
+# output, an env value, an input, a head expression -- is the head unless the exception below names it.
+SAFE_REFS = {'', 'main', 'refs/heads/main', '${{ github.event.repository.default_branch }}', '${{ github.sha }}',
+             '${{ github.ref }}'}
+SAFE_GIT_TARGETS = {'main', 'origin/main', 'refs/heads/main'}
+# Named exceptions: a non-literal ref in a secret-holding job of a workflow whose events are all default-branch or
+# allow-listed; each must still exist (tested), and a new one fails.
+REF_EXCEPTIONS = {
+    ('auto-repair.yml', 'agent', '${{ needs.pick.outputs.sha }}'):
+        'pick resolves the sha of main on schedule/dispatch (CLAUDE.md section 4); the agent job never pushes',
+    ('deploy-worker.yml', 'deploy', '${{ github.event.inputs.deploy_ref || github.ref_name }}'):
+        'push to main gives main; dispatch takes a ref typed by a writer (the workflow_dispatch residual, #323)',
+    ('migrate-target.yml', 'migrate', '${{ inputs.ref }}'):
+        'workflow_dispatch only, a ref typed by a writer (the workflow_dispatch residual, #323)',
+}
+GIT_TREE = re.compile(r'\bgit\s+((?:-c\s+\S+\s+|-C\s+\S+\s+|--?[\w-]+(?:=\S+)?\s+)*)'
+                      r'(checkout|switch|reset|worktree\s+add|read-tree|restore|archive)\b([^\n;&|)]*)')
+
+
+def _git_targets_are_main(args: str) -> bool:
+    """The words of one git command before a bare `--` that are not options; True only if every one is main by name.
+    An option's value (`--source X`) is a word too, so it must be main as well."""
+    words = []
+    for token in args.split():
+        if token == '--':
+            break                                      # after it: paths, not a ref
+        if not token.startswith('-'):
+            words.append(token.strip('"\''))
+        elif '=' in token:
+            words.append(token.split('=', 1)[1].strip('"\''))
+    return all(w in SAFE_GIT_TARGETS for w in words)
+
+
+def _checks_out_head(job: dict, file: str = '', name: str = '') -> str | None:
+    """Why the job may put code other than main's on disk, or None. Fail closed: a checkout of any ref that is not
+    main by name, any git command that switches or extracts a tree to a target that is not main by name, a reusable
+    workflow given a non-literal input, and an artifact of another run all count."""
+    if 'uses' in job:                                  # a reusable-workflow job: its inputs choose what it runs
+        for k, v in (job.get('with') or {}).items():
+            if '${{' in str(v) and str(v).strip() not in SAFE_REFS:
+                return f'reusable workflow given {k}={v}'
     for step in job.get('steps') or []:
         uses = str(step.get('uses') or '')
-        if uses.startswith('actions/checkout') and HEAD_REF.search(yaml.safe_dump(step.get('with') or {})):
-            return True
-        if uses.startswith('actions/download-artifact') and 'run-id' in (step.get('with') or {}):
-            return True                                # an artifact of another run: data the branch produced
+        w = step.get('with') or {}
+        if uses.startswith('actions/checkout'):
+            ref = str(w.get('ref') or '').strip()
+            repo = str(w.get('repository') or '${{ github.repository }}').strip()
+            if repo != '${{ github.repository }}':
+                return f'checks out repository {repo}'
+            if ref not in SAFE_REFS and (file, name, ref) not in REF_EXCEPTIONS:
+                return f'checks out ref {ref}'
+        if uses.startswith('actions/download-artifact') and 'run-id' in w:
+            return 'downloads an artifact of another run'
         run = str(step.get('run') or '')
         if re.search(r'gh\s+run\s+download', run):
-            return True
-        if SWITCH.search(run) and ('FETCH_HEAD' in run or 'gh pr checkout' in run or
-                                    HEAD_REF.search(run + yaml.safe_dump(step.get('env') or {}) + job_env)):
-            return True
-    return False
+            return 'downloads an artifact of another run'
+        if re.search(r'gh\s+pr\s+checkout', run) or 'FETCH_HEAD' in run:
+            return 'checks out a fetched head'
+        for m in GIT_TREE.finditer(run):
+            if not _git_targets_are_main(m.group(3)):
+                return f'git {m.group(2)}{m.group(3)[:60]}'
+    return None
 
 
 def _event_reason(event: str, config) -> str | None:
@@ -127,8 +171,9 @@ def branch_controlled_secret_jobs(path: pathlib.Path) -> list[str]:
     out = []
     for name, job in (wf.get('jobs') or {}).items():
         why = list(reasons)
-        if _checks_out_head(job):
-            why.append('checks out the head of the PR / triggering run')
+        head = _checks_out_head(job, path.name, name)
+        if head:
+            why.append(f'runs code other than main: {head}')
         secrets = secrets_in(job) | secrets_in(top)
         if why and secrets:
             out.append(f'{path.name}:{name} {"; ".join(why)} -> {sorted(secrets)}')
@@ -209,6 +254,59 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
                 with self.subTest(label, on=list(on)):
                     self.assertTrue(self._hits(self._job(on, steps)), label)
                     self.assertFalse(self._hits(self._job(on, steps, secret=False)), label)
+
+    def test_any_ref_that_is_not_main_by_name_counts_fail_closed(self):
+        # review 2 of #722, F1: a head reaches a job through outputs, env and inputs too; only main by name is safe
+        wr = {'workflow_run': {'workflows': ['x']}}
+        cases = {
+            'P1 job env then checkout ${{ env.H }}': ({'H': '${{ github.event.workflow_run.head_sha }}'},
+                [{'uses': 'actions/checkout@v5', 'with': {'ref': '${{ env.H }}'}}]),
+            'P2 a step output names the PR head': ({},
+                [{'id': 'pr', 'run': 'echo "sha=$(gh pr view 1 --json headRefOid -q .headRefOid)" >> "$GITHUB_OUTPUT"'},
+                 {'uses': 'actions/checkout@v5', 'with': {'ref': '${{ steps.pr.outputs.sha }}'}}]),
+            'P3 git checkout of a step-output SHA (stage-2 shape)': ({},
+                [{'uses': 'actions/checkout@v5', 'with': {'ref': '${{ github.event.repository.default_branch }}'}},
+                 {'run': 'git fetch origin main "$SHA"\ngit checkout --quiet "$SHA"\npython tools/x.py',
+                  'env': {'SHA': '${{ steps.target.outputs.sha }}'}}]),
+            'P4 git archive | tar': ({'H': '${{ github.event.workflow_run.head_sha }}'},
+                [{'run': 'git archive "$H" | tar -x && ./run.sh'}]),
+            'git -c x checkout': ({}, [{'run': 'git -c advice.detachedHead=false checkout "$X"'}]),
+            'git switch': ({}, [{'run': 'git switch -d "$X"'}]),
+            'git reset --hard': ({}, [{'run': 'git reset --hard "$X"'}]),
+            'git worktree add': ({}, [{'run': 'git worktree add ../w "$X"'}]),
+            'git read-tree': ({}, [{'run': 'git read-tree -u --reset "$X"'}]),
+            'git restore --source': ({}, [{'run': 'git restore --source "$X" .'}]),
+            'checkout of another repository': ({}, [{'uses': 'actions/checkout@v5',
+                                                     'with': {'repository': '${{ inputs.repo }}'}}]),
+        }
+        for on in (wr, {'issue_comment': None}, {'pull_request_target': None}):
+            for label, (env, steps) in cases.items():
+                with self.subTest(label, on=list(on)):
+                    wf = self._job(on, steps)
+                    wf['jobs']['j']['env'].update(env)
+                    self.assertTrue(self._hits(wf), label)
+
+    def test_a_reusable_workflow_given_a_head_counts(self):
+        # review 2 of #722, F1 P5: _checks_out_head read only steps; workflow_call is allow-listed for the callee
+        wf = {'on': {'workflow_run': {'workflows': ['x']}}, 'jobs': {'j': {
+            'uses': './.github/workflows/r.yml', 'with': {'ref': '${{ github.event.workflow_run.head_sha }}'},
+            'secrets': 'inherit'}}}
+        self.assertTrue(self._hits(wf))
+        wf['jobs']['j']['with'] = {'ref': 'main', 'n': 3}
+        self.assertEqual(self._hits(wf), [])
+
+    def test_git_on_main_by_name_passes(self):
+        for run in ('git checkout main', 'git reset --hard origin/main', 'git checkout -- tests/x.py',
+                    'git -C ../w switch main', 'git show "$SHA:infra/a.sql"', 'git fetch origin main "$SHA"'):
+            with self.subTest(run):
+                self.assertEqual(self._hits(self._job({'workflow_run': {'workflows': ['x']}}, [{'run': run}])), [])
+
+    def test_the_ref_exceptions_are_still_exactly_what_they_say(self):
+        for (name, job, ref), why in REF_EXCEPTIONS.items():
+            jobs = _load(WORKFLOWS / name)['jobs']
+            refs = [str((s.get('with') or {}).get('ref')) for s in jobs[job].get('steps') or []
+                    if str(s.get('uses', '')).startswith('actions/checkout')]
+            self.assertIn(ref, refs, f'{name}:{job} no longer needs its exception ({why})')
 
     def test_mains_own_code_in_a_privileged_event_passes(self):
         steps = [{'uses': 'actions/checkout@v5', 'with': {'ref': '${{ github.event.repository.default_branch }}'}},
