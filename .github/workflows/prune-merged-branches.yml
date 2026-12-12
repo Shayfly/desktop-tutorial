@@ -44,5 +44,5 @@ jobs:
         with:
           name: prune-merged-branches-${{ github.run_id }}
           path: ${{ runner.temp }}/prune/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90

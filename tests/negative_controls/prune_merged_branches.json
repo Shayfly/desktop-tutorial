@@ -71,12 +71,7 @@
     "tests/test_prune_merged_branches.py"
    ],
    "expect_failed": [
-    "test_closed_unmerged_excluded",
-    "test_commit_date_is_asked_only_for_a_branch_that_passed_the_other_tests",
-    "test_fork_head_merged_pr_does_not_count",
-    "test_main_dry_run_writes_the_list_and_deletes_nothing",
-    "test_merged_only_is_selected_with_its_prs_and_date",
-    "test_no_pr_excluded"
+    "test_main_dry_run_writes_the_list_and_deletes_nothing"
    ]
   },
   {
@@ -138,8 +133,8 @@
    "mutations": [
     {
      "file": "scripts/prune_merged_branches.py",
-     "old": "p.get('state') == 'closed' and p.get('merged_at') and _head_repo(p) == repo",
-     "new": "p.get('state') == 'closed' and _head_repo(p) == repo"
+     "old": "and p.get('merged_at') and p['base']['ref'] == default",
+     "new": "and p['base']['ref'] == default"
     }
    ],
    "targets": [
@@ -156,8 +151,8 @@
    "mutations": [
     {
      "file": "scripts/prune_merged_branches.py",
-     "old": "p.get('merged_at') and _head_repo(p) == repo",
-     "new": "p.get('merged_at')"
+     "old": "and _head_repo(p) == repo):\n            merged",
+     "new": "):\n            merged"
     }
    ],
    "targets": [
@@ -300,8 +295,8 @@
    "mutations": [
     {
      "file": "scripts/prune_merged_branches.py",
-     "old": "            if opened:",
-     "new": "            if False:"
+     "old": "            if (_open_prs(api, repo, 'head='",
+     "new": "            if (False and _open_prs(api, repo, 'head='"
     }
    ],
    "targets": [
@@ -344,6 +339,7 @@
    "expect_failed": [
     "test_a_delete_answer_other_than_204_is_an_error",
     "test_an_unexpected_error_stops_the_run",
+    "test_each_result_is_handed_out_the_moment_it_is_known",
     "test_main_stops_non_zero_on_a_failed_delete"
    ]
   },
@@ -498,6 +494,292 @@
    ],
    "expect_failed": [
     "test_no_secret_but_the_github_token"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a PR merged into another branch than the default counts as merged",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "and p['base']['ref'] == default",
+     "new": "and True"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_pr_merged_into_another_branch_does_not_count"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the tip check is dropped: a commit pushed after the merge is deleted",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "if sha not in merged[name] and not in_default(sha):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_commit_pushed_after_the_merge_is_kept_and_reported_with_its_sha",
+    "test_the_head_sha_of_a_pr_of_another_branch_does_not_vouch_for_this_tip"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the contained-in-main path is dropped: a tip that is not the PR head is always kept",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "if sha not in merged[name] and not in_default(sha):",
+     "new": "if sha not in merged[name]:"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_tip_that_is_not_the_pr_head_but_is_contained_in_main_is_selected"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the equals-PR-head path is dropped: every tip needs a compare call",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "if sha not in merged[name] and not in_default(sha):",
+     "new": "if not in_default(sha):"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_crash_on_the_third_delete_leaves_the_first_two_on_disk",
+    "test_a_pr_merged_into_another_branch_does_not_count",
+    "test_a_tip_equal_to_the_pr_head_needs_no_compare_call",
+    "test_commit_date_is_asked_only_for_a_branch_that_passed_the_other_tests",
+    "test_merged_only_is_selected_with_its_prs_and_date",
+    "test_recent_tip_excluded_and_old_included",
+    "test_the_selected_list_and_summary_exist_before_the_first_delete",
+    "test_the_walk_stops_at_the_limit_and_asks_no_further"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the kept branch is not reported with its reason",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "'result': 'skipped: has commits not in main'",
+     "new": "'result': 'skipped'"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_commit_pushed_after_the_merge_is_kept_and_reported_with_its_sha"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the walk does not stop at the limit",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "if limit is not None and len(out) >= limit:\n            break",
+     "new": "if False:\n            break"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_the_walk_stops_at_the_limit_and_asks_no_further"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a compare answer of ahead counts as contained",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "in ('identical', 'behind')",
+     "new": "in ('identical', 'behind', 'ahead')"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_compare_is_contained_only_when_identical_or_behind"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "an open PR based on the branch is not re-checked before the delete",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "or _open_prs(api, repo, 'base='",
+     "new": "or False and _open_prs(api, repo, 'base='"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_an_open_pr_based_on_the_branch_that_appeared_meanwhile_is_skipped"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "results are not handed out one by one",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "        if on_result:\n            on_result(results[-1])",
+     "new": "        if False:\n            on_result(results[-1])"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_crash_on_the_third_delete_leaves_the_first_two_on_disk",
+    "test_each_result_is_handed_out_the_moment_it_is_known"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "selected.json is written after the deletes, not before",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "        (out / 'selected.json').write_text(json.dumps(selected, indent=1) + '\\n', encoding='utf-8')   # before any delete",
+     "new": "        pass"
+    },
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "            results = run(selected, delete, limit, repo, api, on_result)",
+     "new": "            results = run(selected, delete, limit, repo, api, on_result)\n            (out / 'selected.json').write_text(json.dumps(selected, indent=1) + '\\n', encoding='utf-8')"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_the_selected_list_and_summary_exist_before_the_first_delete"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the selected table reaches the step summary only after the deletes",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "        to_summary(selected_summary(selected, skipped, delete, limit, default))      # before any delete",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_the_selected_list_and_summary_exist_before_the_first_delete"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "a dropped connection is not turned into a stop",
+   "mutations": [
+    {
+     "file": "scripts/prune_merged_branches.py",
+     "old": "except (urllib.error.URLError, OSError, ValueError) as e:",
+     "new": "except ZeroDivisionError as e:"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_a_dropped_connection_becomes_a_prune_error"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the artifact is not uploaded after a failed run",
+   "mutations": [
+    {
+     "file": ".github/workflows/prune-merged-branches.yml",
+     "old": "if: always()",
+     "new": "if: success()"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_the_record_is_uploaded_even_when_the_run_fails_and_a_missing_one_is_an_error"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "a missing record is only a warning",
+   "mutations": [
+    {
+     "file": ".github/workflows/prune-merged-branches.yml",
+     "old": "if-no-files-found: error",
+     "new": "if-no-files-found: warn"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_the_record_is_uploaded_even_when_the_run_fails_and_a_missing_one_is_an_error"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "the checkout is the dispatched branch, not the default branch",
+   "mutations": [
+    {
+     "file": ".github/workflows/prune-merged-branches.yml",
+     "old": "ref: ${{ github.event.repository.default_branch }}",
+     "new": "ref: ${{ github.ref }}"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_the_checkout_is_the_default_branch_not_the_dispatched_one"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "an input is pasted into the shell line",
+   "mutations": [
+    {
+     "file": ".github/workflows/prune-merged-branches.yml",
+     "old": "--out \"$RUNNER_TEMP/prune\"",
+     "new": "--out \"$RUNNER_TEMP/prune\" ${{ inputs.confirm }}"
+    }
+   ],
+   "targets": [
+    "tests/test_prune_merged_branches.py"
+   ],
+   "expect_failed": [
+    "test_no_input_is_pasted_into_a_shell_line"
    ]
   }
  ]

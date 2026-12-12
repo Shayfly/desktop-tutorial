@@ -3,11 +3,16 @@
 
 A branch is selected ONLY IF every one of these holds (select()):
   * it is not the default branch, not main/master, and not protected;
-  * at least one pull request has this branch as its head, is merged, and came from THIS repository (a fork's branch
-    of the same name does not count);
+  * a merged pull request INTO THE DEFAULT BRANCH, from THIS repository (not a fork), has it as head;
+  * its tip holds nothing that main lacks: the tip SHA is the head SHA of such a merged pull request, or the tip is
+    contained in the default branch (compare default...tip is identical or behind). Otherwise it is reported as
+    "has commits not in main" and kept;
   * no open pull request has it as head (a fork's too) or as base;
   * its tip commit is older than MIN_AGE_DAYS.
-A branch with a closed-unmerged pull request only, or with no pull request, is never selected: it needs the owner's eyes.
+A branch with a closed-unmerged pull request only, a pull request merged into another branch only, or no pull request is
+never selected: it needs the owner's eyes. This is stricter than branch-cleanup.yml (contained in main, or merged at this
+exact tip) in one way: a merged pull request is also required.
+Calls are spent lazily: tip dates and compares are fetched only until `limit` branches are confirmed (name order).
 
 Mode (parse_inputs): confirm '' = dry run (nothing is deleted, the list is printed); confirm 'delete' = delete at most
 `limit` branches. Any other confirm, or a limit outside 1..MAX_LIMIT, raises: no silent default.
@@ -58,29 +63,39 @@ def _parse_date(text: str) -> datetime.datetime:
     return datetime.datetime.fromisoformat(text.replace('Z', '+00:00'))
 
 
-def select(branches: list[dict], prs: list[dict], default: str, repo: str, now: datetime.datetime, commit_date) -> list[dict]:
-    """The branches that may be deleted, sorted by name. `commit_date(sha)` returns the tip's ISO date (called only for a
-    branch that passed every other test). branches/prs have the shape of GET /branches and GET /pulls?state=all."""
+def select(branches: list[dict], prs: list[dict], default: str, repo: str, now: datetime.datetime, commit_date,
+           in_default, limit: int | None = None) -> tuple[list[dict], list[dict]]:
+    """(selected, skipped). selected: the branches that may be deleted, in name order, at most `limit` (None = all).
+    skipped: merged branches kept because their tip has commits main lacks, with the SHA. `commit_date(sha)` gives the
+    tip's ISO date, `in_default(sha)` says whether the tip is contained in the default branch; each is called only for
+    a branch that passed every cheaper test, and the walk stops once `limit` branches are selected."""
     repo = repo.lower()
     open_heads = {p['head']['ref'] for p in prs if p.get('state') == 'open'}
     open_bases = {p['base']['ref'] for p in prs if p.get('state') == 'open'}
-    merged: dict[str, list[int]] = collections.defaultdict(list)
+    merged: dict[str, dict[str, int]] = collections.defaultdict(dict)       # ref -> {head sha: PR number}
     for p in prs:
-        if p.get('state') == 'closed' and p.get('merged_at') and _head_repo(p) == repo:
-            merged[p['head']['ref']].append(p['number'])
+        if (p.get('state') == 'closed' and p.get('merged_at') and p['base']['ref'] == default
+                and _head_repo(p) == repo):
+            merged[p['head']['ref']][p['head']['sha']] = p['number']
     cutoff = now - datetime.timedelta(days=MIN_AGE_DAYS)
-    out = []
-    for b in branches:
+    out, skipped = [], []
+    for b in sorted(branches, key=lambda x: x['name']):
+        if limit is not None and len(out) >= limit:
+            break
         name, sha = b['name'], b['commit']['sha']
         if name == default or name in NEVER or b.get('protected'):
             continue
         if name not in merged or name in open_heads or name in open_bases:
             continue
+        if sha not in merged[name] and not in_default(sha):
+            skipped.append({'branch': name, 'sha': sha, 'pr_numbers': sorted(merged[name].values()),
+                            'result': 'skipped: has commits not in main'})
+            continue
         date = commit_date(sha)
         if _parse_date(date) > cutoff:
             continue
-        out.append({'branch': name, 'sha': sha, 'pr_numbers': sorted(merged[name]), 'last_commit_date': date})
-    return sorted(out, key=lambda r: r['branch'])
+        out.append({'branch': name, 'sha': sha, 'pr_numbers': sorted(merged[name].values()), 'last_commit_date': date})
+    return out, skipped
 
 
 def count_by_prefix(selected: list[dict]) -> dict[str, int]:
@@ -96,35 +111,49 @@ class PruneError(RuntimeError):
     """An answer the run did not expect: the run stops here."""
 
 
-def run(selected: list[dict], delete: bool, limit: int, repo: str, api) -> list[dict]:
-    """Dry run: []. Delete: one result per branch tried, in order; raises PruneError on the first unexpected answer
-    (the results so far are on the exception as .results). api(method, path) -> (status, data)."""
+def _open_prs(api, repo: str, query: str, what: str) -> list:
+    status, opened = api('GET', f'/repos/{repo}/pulls?state=open&per_page=1&{query}')
+    if status != 200:
+        raise PruneError(f'GET open PRs {what}: HTTP {status}')
+    return opened
+
+
+def run(selected: list[dict], delete: bool, limit: int, repo: str, api, on_result=None) -> list[dict]:
+    """Dry run: []. Delete: one result per branch tried, in order, each handed to on_result(row) the moment it is known
+    (so a crash leaves a record); raises PruneError on the first unexpected answer (the results so far are on the
+    exception as .results). api(method, path) -> (status, data). The SHA re-read and the DELETE are two calls: GitHub's
+    REST API has no conditional delete, so a push between them is not caught (the artifact keeps the selected SHA)."""
     if not delete:
         return []
     results: list[dict] = []
+
+    def record(row, text):
+        results.append({**row, 'result': text})
+        if on_result:
+            on_result(results[-1])
+
+    owner = repo.split('/')[0]
     try:
         for row in selected[:limit]:
             name = row['branch']
             status, ref = api('GET', f'/repos/{repo}/git/ref/heads/{_ref_path(name)}')
             if status == 404:
-                results.append({**row, 'result': 'skipped: branch already gone'})
+                record(row, 'skipped: branch already gone')
                 continue
             if status != 200:
                 raise PruneError(f'GET ref {name}: HTTP {status}')
             now_sha = (ref.get('object') or {}).get('sha')
             if now_sha != row['sha']:
-                results.append({**row, 'result': f'skipped: tip moved {row["sha"]} -> {now_sha}'})
+                record(row, f'skipped: tip moved {row["sha"]} -> {now_sha}')
                 continue
-            status, opened = api('GET', f'/repos/{repo}/pulls?state=open&per_page=1&head=' + urllib.parse.quote(f'{repo.split("/")[0]}:{name}'))
-            if status != 200:
-                raise PruneError(f'GET open PRs of {name}: HTTP {status}')
-            if opened:
-                results.append({**row, 'result': 'skipped: an open pull request appeared'})
+            if (_open_prs(api, repo, 'head=' + urllib.parse.quote(f'{owner}:{name}'), f'of {name}')
+                    or _open_prs(api, repo, 'base=' + urllib.parse.quote(name, safe=''), f'based on {name}')):
+                record(row, 'skipped: an open pull request appeared')
                 continue
             status, _ = api('DELETE', f'/repos/{repo}/git/refs/heads/{_ref_path(name)}')
             if status != 204:
                 raise PruneError(f'DELETE {name}: HTTP {status}')
-            results.append({**row, 'result': 'deleted'})
+            record(row, 'deleted')
     except PruneError as e:
         e.results = results
         raise
@@ -142,6 +171,8 @@ def _api_factory(token: str):
                 return r.status, (json.loads(raw) if raw else None)
         except urllib.error.HTTPError as e:
             return e.code, None
+        except (urllib.error.URLError, OSError, ValueError) as e:          # a dropped connection or a bad body: stop loudly
+            raise PruneError(f'{method} {path}: {type(e).__name__}: {e}') from e
     return api
 
 
@@ -167,50 +198,81 @@ def tip_date(api, repo: str):
     return get
 
 
-def summary(selected, results, delete, limit, default) -> str:
+def contained_in_default(api, repo: str, default: str):
+    def get(sha: str) -> bool:
+        status, data = api('GET', f'/repos/{repo}/compare/{urllib.parse.quote(default, safe="")}...{sha}')
+        if status != 200:
+            raise PruneError(f'GET compare {default}...{sha}: HTTP {status}')
+        return data.get('status') in ('identical', 'behind')
+    return get
+
+
+def table(rows, kind: str) -> list[str]:
+    head = ['| branch | sha | PRs | ' + ('last commit |' if kind == 'selected' else 'result |'), '|---|---|---|---|']
+    return head + [f'| `{r["branch"]}` | `{r["sha"]}` | {", ".join("#%d" % n for n in r["pr_numbers"])} | '
+                   f'{r["last_commit_date"] if kind == "selected" else r["result"]} |' for r in rows]
+
+
+def selected_summary(selected, skipped, delete, limit, default) -> str:
     lines = [f'## prune merged branches - {"DELETE" if delete else "DRY RUN"}', '',
-             f'- selected: {len(selected)} (default branch {default}; limit {limit})']
-    for prefix, n in count_by_prefix(selected).items():
-        lines.append(f'  - {prefix}: {n}')
-    if delete:
-        done = collections.Counter(r['result'].split(':')[0] for r in results)
-        lines.append(f'- tried {len(results)}: ' + ', '.join(f'{k} {v}' for k, v in sorted(done.items())))
-    lines += ['', '| branch | sha | PRs | last commit |', '|---|---|---|---|']
-    lines += [f'| `{r["branch"]}` | `{r["sha"]}` | {", ".join("#%d" % n for n in r["pr_numbers"])} | {r["last_commit_date"]} |' for r in selected]
+             f'- selected: {len(selected)} (default branch {default}; limit {limit}; the walk stops at the limit)']
+    lines += [f'  - {prefix}: {n}' for prefix, n in count_by_prefix(selected).items()]
+    lines += [f'- kept, has commits not in {default}: {len(skipped)}', ''] + table(selected, 'selected')
+    if skipped:
+        lines += ['', f'### kept: has commits not in {default}', ''] + table(skipped, 'skipped')
     lines += ['', 'Recreate a deleted branch: `git push origin <sha>:refs/heads/<branch>` (full SHAs in the artifact).']
     return '\n'.join(lines) + '\n'
 
 
+def results_summary(results) -> str:
+    done = collections.Counter(r['result'].split(':')[0] for r in results)
+    return ('\n## results\n\n- tried ' + str(len(results)) + ': ' + ', '.join(f'{k} {v}' for k, v in sorted(done.items()))
+            + '\n\n' + '\n'.join(table(results, 'results')) + '\n')
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', required=True, help='directory for selected.json and results.json')
+    ap.add_argument('--out', required=True, help='directory for selected.json, results.jsonl and results.json')
     args = ap.parse_args(argv)
     delete, limit = parse_inputs(os.environ.get('INPUT_CONFIRM'), os.environ.get('INPUT_LIMIT'))
     repo = os.environ['GITHUB_REPOSITORY']
     api = _api_factory(os.environ['GH_TOKEN'])
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    status, info = api('GET', f'/repos/{repo}')
-    if status != 200:
-        raise PruneError(f'GET repo: HTTP {status}')
-    default = info['default_branch']
-    branches = all_pages(api, f'/repos/{repo}/branches')
-    prs = all_pages(api, f'/repos/{repo}/pulls?state=all')
-    selected = select(branches, prs, default, repo, datetime.datetime.now(datetime.timezone.utc), tip_date(api, repo))
-    (out / 'selected.json').write_text(json.dumps(selected, indent=1) + '\n', encoding='utf-8')   # before any delete
-    print(f'::notice title=prune {"delete" if delete else "dry run"}::{len(branches)} branches, {len(prs)} PRs, {len(selected)} selected {count_by_prefix(selected)}')
+    summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+
+    def to_summary(text):
+        if summary_path:
+            with open(summary_path, 'a', encoding='utf-8') as f:
+                f.write(text)
+
     results, error = [], None
     try:
-        results = run(selected, delete, limit, repo, api)
+        status, info = api('GET', f'/repos/{repo}')
+        if status != 200:
+            raise PruneError(f'GET repo: HTTP {status}')
+        default = info['default_branch']
+        branches = all_pages(api, f'/repos/{repo}/branches')
+        prs = all_pages(api, f'/repos/{repo}/pulls?state=all')
+        selected, skipped = select(branches, prs, default, repo, datetime.datetime.now(datetime.timezone.utc),
+                                   tip_date(api, repo), contained_in_default(api, repo, default), limit)
+        (out / 'selected.json').write_text(json.dumps(selected, indent=1) + '\n', encoding='utf-8')   # before any delete
+        (out / 'skipped.json').write_text(json.dumps(skipped, indent=1) + '\n', encoding='utf-8')
+        to_summary(selected_summary(selected, skipped, delete, limit, default))      # before any delete
+        print(f'::notice title=prune {"delete" if delete else "dry run"}::{len(branches)} branches, {len(prs)} PRs, '
+              f'{len(selected)} selected {count_by_prefix(selected)}, {len(skipped)} kept (commits not in {default})')
+        with open(out / 'results.jsonl', 'a', encoding='utf-8') as log:
+            def on_result(row):
+                log.write(json.dumps(row) + '\n')
+                log.flush()
+                os.fsync(log.fileno())
+                print(f'::notice title=prune {row["result"].split(":")[0]}::{row["branch"]} {row["sha"]} {row["result"]}', flush=True)
+            results = run(selected, delete, limit, repo, api, on_result)
     except PruneError as e:
-        results, error = e.results, e
+        results, error = getattr(e, 'results', results), e
     (out / 'results.json').write_text(json.dumps(results, indent=1) + '\n', encoding='utf-8')
-    text = summary(selected, results, delete, limit, default)
-    if os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
-            f.write(text)
-    for r in results:
-        print(f'::notice title=prune {r["result"].split(":")[0]}::{r["branch"]} {r["sha"]} {r["result"]}')
+    if delete:
+        to_summary(results_summary(results))
     if error:
         print(f'::error title=prune stopped::{error}')
         return 1
