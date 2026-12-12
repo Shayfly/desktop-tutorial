@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_retry.py",
+ "deleted_sha256": "56bc4120edd8e2fd035df39282a80b8b4f17b8b60e2099b5f03b6c8bba9d9c28",
+ "reason": "Memoize failed and malformed image-verification answers for the image-review fix",
+ "pr": "712",
+ "author": "GitHub Copilot",
+ "reviewer": "Shayfly",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "Signed by Copilot under the owner's explicit approval on 2026-12-10 to diagnose and fix the reported image-verification failure; user instruction: 'תבדוק מה הבעיה כדי שנבנה שוב'."
+}

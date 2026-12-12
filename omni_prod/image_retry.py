@@ -67,17 +67,24 @@ def clarified_prompt(constraints, purpose: str, shows: str = '') -> str:
 
 
 class _Memo:
-    """The vision gateway with its answers kept by (question, image bytes): the retry's first pass judges every image once
-    and the normal check after it reuses those answers, so no picture is asked about twice. Failures are never kept."""
+    """Keep vision answers and failures by request and image bytes so the first pass and normal check do not bill twice."""
 
     def __init__(self, inner):
-        self._inner, self._answers = inner, {}
+        self._inner, self._answers, self._errors = inner, {}, {}
 
     def complete_json(self, **kwargs):
-        key = (kwargs.get('user'), tuple(hashlib.sha256(bytes(b)).hexdigest() for b in kwargs.get('images') or ()))
+        key = (kwargs.get('task'), kwargs.get('system'), kwargs.get('user'),
+               tuple(hashlib.sha256(bytes(b)).hexdigest() for b in kwargs.get('images') or ()))
+        if key in self._errors:
+            raise self._errors[key]
         if key not in self._answers:
-            self._answers[key] = self._inner.complete_json(**kwargs)
-        return dict(self._answers[key])
+            try:
+                self._answers[key] = self._inner.complete_json(**kwargs)
+            except Exception as exc:
+                self._errors[key] = exc
+                raise
+        answer = self._answers[key]
+        return dict(answer) if isinstance(answer, dict) else answer
 
     def __getattr__(self, name):
         return getattr(self._inner, name)

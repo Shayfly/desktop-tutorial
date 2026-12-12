@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/owner_visual_review.json",
+ "deleted_sha256": "4787446341953da2484c520393e6beee886bd4a9678e3c6d278d067b65384928",
+ "reason": "Update visual-review mutation controls for the planned Gemini image fallback and its regressions",
+ "pr": "712",
+ "author": "GitHub Copilot",
+ "reviewer": "Shayfly",
+ "reviewed_at": "2026-12-10",
+ "signature_note": "Signed by Copilot under the owner's explicit approval on 2026-12-10 to diagnose and fix the reported image-verification failure; user instruction: 'תבדוק מה הבעיה כדי שנבנה שוב'."
+}

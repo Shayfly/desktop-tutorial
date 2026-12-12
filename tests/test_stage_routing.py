@@ -31,6 +31,7 @@ from omni_prod.visual_qa import VisualQAExecutor
 
 OWNER = 'usr_GCWlMxENgr9vpwph'
 FABLE, OPUS, SONNET = 'anthropic-claude-fable-5-2', 'anthropic-claude-opus-5-5', 'anthropic-claude-sonnet-5-5'
+GEMINI_FLASH = 'gemini-3-8-flash'
 
 
 def _model(name, model, quality, inp, out, max_out):
@@ -41,7 +42,8 @@ def _model(name, model, quality, inp, out, max_out):
 
 
 def _catalog(with_fable=True, with_opus=True):
-    out = [_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000)]
+    out = [_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000),
+           _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', 32768)]
     if with_opus:
         out.append(_model(OPUS, 'claude-opus-5-5', 1, '4', '20', 64000))
     if with_fable:
@@ -137,7 +139,7 @@ class TheGate(unittest.TestCase):
 
     def test_a_model_named_only_for_images_is_required_at_bind_time(self):
         from omni_prod.stage_routing import Stage, StagePlan
-        gw = _gw()
+        gw = _gw(tuple(row for row in _catalog() if row.endpoint.name != GEMINI_FLASH))
         plan = StagePlan({'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=('gemini-3-8-flash',))})
         with self.assertRaisesRegex(ModelGatewayError, 'gemini-3-8-flash'):
             gw.bind_stage_routing(plan)
@@ -168,7 +170,8 @@ class TheRouting(unittest.TestCase):
         self.call('codegen', max_tokens=16384)
         self.assertEqual(_Provider.calls, [(FABLE, 16000), (OPUS, 32000)])
         gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000), _model(OPUS, 'claude-opus-5-5', 1, '4', '20', 16384),
-                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000)))
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000),
+                  _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', 32768)))
         from omni_prod import stage_routing as S
         with _on():
             S.bind(gw, OWNER, {})
@@ -297,12 +300,16 @@ class TheVisualReview(unittest.TestCase):
     def provider_response(self, req, timeout):
         body = json.loads(req.data)
         self.calls.append((req.full_url, body))
-        if self.reject_sonnet and body['model'] == 'claude-sonnet-5-5':
+        if self.reject_sonnet is True and body['model'] == 'claude-sonnet-5-5':
             raise HTTPError(req.full_url, 400, 'image review rejected', {}, io.BytesIO(b'image review rejected'))
         verdict = json.dumps({'score': 82, 'summary': 'Clear navigation', 'findings': []})
         usage = {'input_tokens': 6500, 'output_tokens': 100}
         if req.full_url.endswith('/messages'):
-            response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
+            if self.reject_sonnet == 'invalid_json' and body['model'] == 'claude-sonnet-5-5':
+                response = {'content': [{'type': 'text', 'text': 'The customer request needs review first. ' + verdict}],
+                            'stop_reason': 'end_turn'}
+            else:
+                response = {'content': [{'type': 'text', 'text': verdict}], 'stop_reason': 'end_turn'}
         else:
             response = {'choices': [{'message': {'content': verdict}, 'finish_reason': 'stop'}]}
         if body.get('stream') is True:      # review of #645 (S3): the catalog's Opus and Fable entries stream
@@ -351,9 +358,9 @@ class TheVisualReview(unittest.TestCase):
                           for page in ('/', '/menu.html') for viewport in ('desktop', 'mobile')])
 
         review_plan = binding['stage_routing']['stages']['review']
-        self.assertEqual((review_plan['models'], review_plan['image_models']), ([OPUS], [SONNET]))
+        self.assertEqual((review_plan['models'], review_plan['image_models']), ([OPUS], [SONNET, GEMINI_FLASH]))
         self.assertEqual((attempt.provider, attempt.outcome), (SONNET, 'ok'))
-        self.assertEqual([candidate['name'] for candidate in attempt.candidate_set], [SONNET])
+        self.assertEqual([candidate['name'] for candidate in attempt.candidate_set], [SONNET, GEMINI_FLASH])
         self.assertIn('vision call (4 image(s))', attempt.selection_reason)
         self.assertGreater(attempt.authorized_cost_usd, Decimal('0.104'))  # four image allowances and 8,000 output
         self.assertEqual(attempt.metered_cost_usd, Decimal('0.014'))
@@ -375,12 +382,12 @@ class TheVisualReview(unittest.TestCase):
 
     def test_an_unverified_model_behind_the_image_route_is_refused_before_contact(self):
         catalog = tuple(replace(row, endpoint=replace(row.endpoint, model='claude-opus-5-5'))
-                        if row.endpoint and row.endpoint.name == SONNET else row for row in self.catalog)
+                        if row.endpoint and row.endpoint.name in (SONNET, GEMINI_FLASH) else row for row in self.catalog)
         gateway, _ = self.gateway(catalog=catalog)
         self.assert_review_not_run(self.review(gateway), 'no vision-capable model route')
-        [event] = gateway.events
-        self.assertEqual((event.provider, event.model, event.ok), (SONNET, 'claude-opus-5-5', False))
-        self.assertIn('not contacted: no evidence', event.error)
+        self.assertEqual({(event.provider, event.model, event.ok) for event in gateway.events},
+                         {(SONNET, 'claude-opus-5-5', False), (GEMINI_FLASH, 'claude-opus-5-5', False)})
+        self.assertTrue(all('not contacted: no evidence' in event.error for event in gateway.events))
         self.assert_no_provider_contact(gateway)
 
     def test_a_small_reservation_refuses_the_visual_review_before_contact(self):
@@ -393,13 +400,21 @@ class TheVisualReview(unittest.TestCase):
         self.assert_review_not_run(self.review(gateway), 'external model call blocked by policy')
         self.assert_no_provider_contact(gateway)
 
-    def test_a_provider_error_does_not_send_owner_screenshots_to_a_normal_route(self):
+    def test_invalid_json_from_sonnet_escalates_to_the_planned_vision_fallback(self):
+        gateway, _ = self.gateway()
+        self.reject_sonnet = 'invalid_json'
+        result = self.review(gateway)
+        self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
+
+    def test_a_provider_error_uses_the_planned_vision_fallback_not_normal_ranking(self):
         gateway, _ = self.gateway()
         self.reject_sonnet = True
-        self.assert_review_not_run(self.review(gateway), 'HTTP 400')
-        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5'])
-        [attempt] = gateway.recorder.records
-        self.assertEqual((attempt.task_type, attempt.outcome, attempt.metered_cost_usd), ('review', 'error', Decimal('0')))
+        result = self.review(gateway)
+        self.assertEqual((result['status'], result['model']), ('REVIEWED', 'gemini-3.8-flash'))
+        self.assertEqual([body['model'] for _, body in self.calls], ['claude-sonnet-5-5', 'gemini-3.8-flash'])
+        self.assertEqual([record.outcome for record in gateway.recorder.records], ['error', 'ok'])
 
     def assert_review_not_run(self, result, reason):
         self.assertEqual(result['status'], 'NOT_RUN', result)
@@ -443,8 +458,9 @@ class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
         from omni_prod.stage_routing import MEASUREMENT_PLAN
         maxima = self._real_catalog()
         for task, stage in MEASUREMENT_PLAN.items():
-            for model in stage.first:
-                real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}[model]
+            for model in stage.all_models():
+                real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5',
+                        GEMINI_FLASH: 'gemini-3.8-flash'}[model]
                 self.assertGreaterEqual(maxima[real], stage.max_tokens_floor, f'{task}/{model}')
 
     def test_staged_codegen_with_the_real_maximums_gets_at_least_32000_when_the_caller_asks_for_64000(self):
@@ -452,7 +468,8 @@ class TheRealCatalogAndTheNightlyBuild(unittest.TestCase):
         maxima = self._real_catalog()
         gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', maxima['claude-sonnet-5-5']),
                   _model(OPUS, 'claude-opus-5-5', 1, '4', '20', maxima['claude-opus-5-5']),
-                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2'])))
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', maxima['claude-fable-5-2']),
+                  _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', maxima['gemini-3.8-flash'])))
         with _on():
             S.bind(gw, OWNER, {})
         gw.complete_json(system='s', user='u', max_tokens=64000, task='codegen')
@@ -618,7 +635,8 @@ class TheLongAnswerStreams(unittest.TestCase):
 
     def test_every_staged_model_whose_floor_outlasts_its_timeout_without_streaming_streams(self):
         from omni_prod.stage_routing import MEASUREMENT_PLAN
-        real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5'}
+        real = {OPUS: 'claude-opus-5-5', FABLE: 'claude-fable-5-2', SONNET: 'claude-sonnet-5-5',
+                GEMINI_FLASH: 'gemini-3.8-flash'}
         needs = set()
         for stage in MEASUREMENT_PLAN.values():
             for name in stage.all_models():

@@ -12,7 +12,7 @@ The plan is code, not configuration: a reviewed constant, read the same way by e
   architecture  claude-fable-5-2   art direction; Opus is the fallback if it fails
   codegen       claude-opus-5-5    the site code
   review        claude-opus-5-5    text QA review
-                claude-sonnet-5-5  review with images (vision probe evidence in vision_models)
+                claude-sonnet-5-5  review with images; Gemini 3.8 Flash is the planned fallback
   repair        claude-sonnet-5-5  the first repair call; claude-opus-5-5 from the second repair call on (a second repair
                                    call exists only because the first one did not make the checks pass)
 
@@ -39,6 +39,7 @@ STAGE_ROUTING_MODES = ('off', 'owner')
 FABLE = 'anthropic-claude-fable-5-2'
 OPUS = 'anthropic-claude-opus-5-5'
 SONNET = 'anthropic-claude-sonnet-5-5'
+GEMINI_FLASH = 'gemini-3-8-flash'
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ class Stage:
 MEASUREMENT_PLAN: dict[str, Stage] = {
     'architecture': Stage(first=(FABLE, OPUS), max_tokens_floor=16000),
     'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000),
-    'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET,)),
+    'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET, GEMINI_FLASH)),
     'repair': Stage(first=(SONNET, OPUS), after=(OPUS, SONNET), escalate_after=1, max_tokens_floor=8000),
 }
 

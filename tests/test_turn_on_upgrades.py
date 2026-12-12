@@ -120,7 +120,10 @@ class TheModelCatalog(unittest.TestCase):
 
     def test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog(self):
         from omni_prod import stage_routing as S
-        gw = _gw(self.catalog)
+        from omni_prod.model_catalog import parse_model_catalog
+        catalog = parse_model_catalog(self.text, {'ANTHROPIC_API_KEY': 'sk-ant-' + 'x' * 30,
+                                                  'GEMINI_API_KEY': 'gemini-' + 'x' * 30})
+        gw = _gw(catalog)
         with _on():
             S.bind(gw, OWNER, {})
         for task in ('architecture', 'codegen', 'review', 'repair'):
