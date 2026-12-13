@@ -254,10 +254,17 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
 
     def test_the_deleted_intake_enable_trigger_stays_deleted(self):
         # owner order 2026-12-13 ("תמחק את הטריגר הישן"): 148ai-prototype-intake-enable.yml ran on a push to
-        # codex/148ai-verified-intake-2026-10-12, a branch that no longer exists; recreating that branch would have run
-        # it on the self-hosted worker with production secrets. It is gone, and so is its exemption.
+        # codex/148ai-verified-intake-2026-10-12, a branch that no longer exists, on the self-hosted worker with the
+        # production secrets. The file is deleted from main, so a branch of that name created from main or a descendant
+        # of main no longer carries it. NOT closed: copies on old branches (tip e7c1a0e6 of the deleted branch,
+        # origin/Shayfly-patch-1, origin/agent-upgrade/a1-gemini-haiku-20261124 and the branches that contain it), which
+        # GitHub would run if a branch of that name were recreated from them; the closure is a ruleset that blocks
+        # creating codex/148ai-verified-intake-* (owner action in GitHub settings).
         self.assertFalse((WORKFLOWS / '148ai-prototype-intake-enable.yml').exists())
         self.assertNotIn('148ai-prototype-intake-enable.yml', LEGACY_BRANCH_PUSH)
+        # the same job under another file name: nothing may run the scoped override compose file it recreated with
+        users = [f.name for f in WORKFLOWS.glob('*.y*ml') if 'docker-compose.prototype-intake.yml' in f.read_text()]
+        self.assertEqual(users, [])
 
     def test_a_legacy_file_that_widens_its_push_is_not_exempt(self):
         # review 4 of #722, F1: the exemption compared only the reason string; '**' or a bare push passed green

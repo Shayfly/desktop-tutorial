@@ -2,16 +2,27 @@
 
 - Owner order 2026-12-13: "תסגור את 735 ותמחק את הטריגר הישן" (delete the old trigger).
 - Root cause of the risk: the workflow ran on a push to `codex/148ai-verified-intake-2026-10-12`, on the self-hosted
-  worker with the production secrets (`write-env.sh`). GitHub runs a push workflow from the pushed branch's own copy,
-  so recreating that branch name would have run it. It was a one-time job and had already run.
+  worker with the production secrets (`write-env.sh`). GitHub runs a push workflow from the pushed branch's own copy.
+  It was a one-time job and had already run.
+- What this closes and what it does not: the file is deleted from main; a recreation of the branch name from main or a
+  descendant of main no longer carries it. Copies on old branches remain: the old tip `e7c1a0e6` of the deleted branch
+  (blob 3ae02d8a), `origin/Shayfly-patch-1` (same blob), `origin/agent-upgrade/a1-gemini-haiku-20261124` (blob b21cde63;
+  its tip is also contained in the `agent-upgrade/a2...`, `a7...` and `executable-skill-evidence` branches). A branch of
+  that name recreated from one of them would run its copy (inbox/016:41 documents that path). Residual, owner action:
+  a GitHub ruleset that blocks creating `codex/148ai-verified-intake-*` (later `milestone/pre-staging-*`).
+- Residual, not changed here (owner's decision): five other one-shot workflows still trigger on the same branch name on
+  the self-hosted worker, and have no `secrets.` so the guard does not see them: `148ai-intake-runtime-readiness.yml:7`
+  (docker exec into omni-worker-intake-worker-1), `148ai-final-regression-smoke.yml:6`,
+  `148ai-rebuild-safe-rollback-images.yml:10` (frozen by the founder), `148ai-registry-refresh.yml:10` (contents: write,
+  pushes to a branch at :72), `148ai-image-rollback-readiness.yml:6`.
 - Check: `git ls-remote --heads origin codex/148ai-verified-intake-2026-10-12` returns nothing (2026-12-13).
 - Change: the workflow file is deleted; its entry in `LEGACY_BRANCH_PUSH` (`tests/test_workflow_secrets_trust.py`) and in
   the caller list of `tests/test_write_env_dedicated_secrets.py` are removed (`internal-entitlement.yml` is untouched);
-  a new test, `test_the_deleted_intake_enable_trigger_stays_deleted`, fails if the file or its exemption returns.
+  a new test, `test_the_deleted_intake_enable_trigger_stays_deleted`, fails if the file, its exemption or any workflow using its override compose file returns.
 - Not deleted: `infra/worker-host/docker-compose.prototype-intake.yml` (no remaining reference; left for the owner to
   decide) and the history lines in `AUDIT_PACK.md` and `docs/identity/allowed-deletions.json`.
 - Evidence: `pytest` of the five affected test files, 50 passed; `scripts/run_negative_controls.py remove_dormant`
-  2/2 PASS, `workflow_secrets_trust_323` 34/34 PASS. Docs and CI-config change only: the whole suite was not run locally.
+  3/3 PASS, `workflow_secrets_trust_323` 34/34 PASS. Docs and CI-config change only: the whole suite was not run locally.
 
 # 2026-12-11 — Secrets no longer run with branch code in deployment-verify (warehouse #323, Claude Code)
 

@@ -1,8 +1,9 @@
 {
- "pr": "remove-dormant-intake-enable",
+ "pr": 744,
  "sha256": [
   "tests/test_workflow_secrets_trust.py",
-  "tests/test_write_env_dedicated_secrets.py"
+  "tests/test_write_env_dedicated_secrets.py",
+  ".github/workflows/internal-entitlement.yml"
  ],
  "controls": [
   {
@@ -32,6 +33,23 @@
      "file": "tests/test_workflow_secrets_trust.py",
      "old": "self.assertFalse((WORKFLOWS / '148ai-prototype-intake-enable.yml').exists())",
      "new": "self.assertFalse((WORKFLOWS / 'internal-entitlement.yml').exists())"
+    }
+   ],
+   "targets": [
+    "tests/test_workflow_secrets_trust.py::NoSecretMeetsBranchCode::test_the_deleted_intake_enable_trigger_stays_deleted"
+   ],
+   "expect_failed": [
+    "test_the_deleted_intake_enable_trigger_stays_deleted"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the deleted job comes back (here inside internal-entitlement.yml): a push trigger on the old branch whose paths and override name docker-compose.prototype-intake.yml; the stays-deleted test must catch it",
+   "mutations": [
+    {
+     "file": ".github/workflows/internal-entitlement.yml",
+     "old": "\non:\n  workflow_dispatch:\n",
+     "new": "\non:\n  push:\n    branches: [codex/148ai-verified-intake-2026-10-12]\n    paths:\n      - infra/worker-host/docker-compose.prototype-intake.yml\n  workflow_dispatch:\n"
     }
    ],
    "targets": [
