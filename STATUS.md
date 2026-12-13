@@ -1,3 +1,21 @@
+# 2026-12-11 — PR #712 review fixes: image-review fallback (Claude Code, fixing GitHub Copilot's branch)
+
+- Reviewer verdict on `c90fa804`: CHANGES-REQUIRED. Fixed here: (1) the failure memo in `omni_prod/image_retry.py` keeps
+  only answers that were billed and came back malformed (`ModelJSONRejected`, or an all-routes failure whose
+  `route_failures` are all JSON rejections), not HTTP or transient errors: with a vision stand-in that raises HTTP 529 once
+  and then answers `match`, the build continues as on main (test `test_a_transient_vision_error_is_asked_again_and_the_build_continues`;
+  on `c90fa804` the reviewer's probe failed it with "HTTP 529 overloaded vision calls = 1"). (2) Negative controls NC12 (replay removed)
+  and NC13 (transient error cached) in `tests/negative_controls/image_retry.json`, 13/13 PASS. (3) New tests: Sonnet and Gemini both
+  fail gives NOT_RUN with exactly those two models contacted, metered 0; Sonnet answers gives Gemini never contacted.
+  (4) The six deletion declarations were re-made with `scripts/declare.py` under the 2026-11-28 standing approval.
+- The route IS changed: `omni_prod/stage_routing.py:69` has `image_models=(SONNET, GEMINI_FLASH)`. The owner approved it in chat
+  with Claude Code on 2026-12-11, in his words: "כן, תאשר את Gemini Flash של גוגל כגיבוי" (Gemini Flash by Google, direct with
+  `GEMINI_API_KEY`, as the image-review fallback after Sonnet). This approval is relayed by Claude Code from the chat; the owner
+  did not write it on the pull request himself. Merging this pull request with its `[release]` title deploys the route.
+- Second review round (heads `0275b8ca`): added the mixed-failure test (Sonnet malformed + Gemini HTTP 529 is asked again) with
+  control NC14 (`all` to `any`), the memo-key test (task and system) with NC15, and the exact reason of the `image_retry.py`
+  declaration. Open and not changed: no deadline check before the Gemini fallback route (up to about 600 s per image-review call,
+  pre-existing; the 90-minute ceiling of #720 bounds it). Exact-head CI: pending.
 # 2026-12-12 — The owner's staged builds: no time limit to finish (90-minute ceiling), money bound $25 only (Claude Code)
 
 The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני מעדיף שיהיה ללא הגבלת זמן, העיקר שהוא יבנה לי בסוף את מה שצריך";

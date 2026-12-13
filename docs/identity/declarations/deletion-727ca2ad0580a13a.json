@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/stage_routing.py",
+ "deleted_sha256": "e3fd1a65eb483902e055c39786ce40b347e9c76dfbc35471ea4ef5125eb1fd18",
+ "reason": "Add the evidence-backed Gemini vision route as the planned image-review fallback after Sonnet",
+ "pr": "712",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops owner builds from failing on image review (image_mismatch, model did not return valid JSON) and keeps a failed vision check from being paid for twice."
+}
