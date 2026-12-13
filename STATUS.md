@@ -7,6 +7,125 @@
 - Code removed the $2 cap for the owner's account on 2026-11-26 (`omni_prod/pricing.py:336-345`); the 2026-12-12 text only records the owner's confirmation. The signed deletion declaration is left as signed.
 - Answered by the owner later the same evening (inbox/016, last section): game graphics via Google 'כן ולא אחרי' (my reading, to confirm: do not wait for #734), 90-minute ceiling 'לכל בניה' (per build in total), the three ref exceptions of #722 approved, the failed-build screenshot was an old build, and a side-by-side comparison of 'קמח וחמאה' against ChatGPT is wanted (not started).
 - Not verified: the quality bar ("better than a professional person") has no measurement yet; the first measurement is the distinctness metric (#723, open).
+# 2026-12-11 — PR #712 review fixes: image-review fallback (Claude Code, fixing GitHub Copilot's branch)
+
+- Reviewer verdict on `c90fa804`: CHANGES-REQUIRED. Fixed here: (1) the failure memo in `omni_prod/image_retry.py` keeps
+  only answers that were billed and came back malformed (`ModelJSONRejected`, or an all-routes failure whose
+  `route_failures` are all JSON rejections), not HTTP or transient errors: with a vision stand-in that raises HTTP 529 once
+  and then answers `match`, the build continues as on main (test `test_a_transient_vision_error_is_asked_again_and_the_build_continues`;
+  on `c90fa804` the reviewer's probe failed it with "HTTP 529 overloaded vision calls = 1"). (2) Negative controls NC12 (replay removed)
+  and NC13 (transient error cached) in `tests/negative_controls/image_retry.json`, 13/13 PASS. (3) New tests: Sonnet and Gemini both
+  fail gives NOT_RUN with exactly those two models contacted, metered 0; Sonnet answers gives Gemini never contacted.
+  (4) The six deletion declarations were re-made with `scripts/declare.py` under the 2026-11-28 standing approval.
+- The route IS changed: `omni_prod/stage_routing.py:69` has `image_models=(SONNET, GEMINI_FLASH)`. The owner approved it in chat
+  with Claude Code on 2026-12-11, in his words: "כן, תאשר את Gemini Flash של גוגל כגיבוי" (Gemini Flash by Google, direct with
+  `GEMINI_API_KEY`, as the image-review fallback after Sonnet). This approval is relayed by Claude Code from the chat; the owner
+  did not write it on the pull request himself. Merging this pull request with its `[release]` title deploys the route.
+- Second review round (heads `0275b8ca`): added the mixed-failure test (Sonnet malformed + Gemini HTTP 529 is asked again) with
+  control NC14 (`all` to `any`), the memo-key test (task and system) with NC15, and the exact reason of the `image_retry.py`
+  declaration. Open and not changed: no deadline check before the Gemini fallback route (up to about 600 s per image-review call,
+  pre-existing; the 90-minute ceiling of #720 bounds it). Exact-head CI: pending.
+# 2026-12-12 — The owner's staged builds: no time limit to finish (90-minute ceiling), money bound $25 only (Claude Code)
+
+The owner, 2026-12-12: "לא מעניין אותי שנגמר הזמן... אני מעדיף שיהיה ללא הגבלת זמן, העיקר שהוא יבנה לי בסוף את מה שצריך";
+"סבבה, נמשיך עם ללא הגבלת זמן, עד תקרה של 90 דקות... בשביל הבטיחות. גם שלא יהיה הגבלה של בנייה בכסף."
+
+- **Implemented, verified locally (branch claude/stream-idle-timeout-resume, PR #720; awaiting CI and a live owner build):**
+  - his staged builds (stage plan bound) are not stopped at 1020 s: BuildControl.owner_staged ends a build only after
+    900 s with no progress (a streamed line, ping included; a build event; a check round) or at the 5400 s ceiling (per build, since the owner's "2 לכל בניה");
+    new repair rounds stop at 4500 s (queueing.OWNER_BUILD_*);
+  - the queue job timeout of his account's builds is 5700 s at all three enqueue sites; the janitor's age limit for his
+    RUNNING builds is 105 min; every other account keeps 1020 s / 1200 s / 45 min;
+  - money: production binds his builds at founder_safety_bound $25 / 400 calls (SELECT-only, five latest builds); no
+    limit changed. tests/test_owner_build_money.py: an $8 and a $10 build complete, $25 stops.
+  - evidence (counts after the review round below): tests/test_owner_build_time.py 16 passed,
+    tests/test_owner_build_money.py 3 passed, tests/test_stream_build_stop.py 7 passed; controls owner_build_time 13/13,
+    owner_build_money 3/3, stream_build_stop 9/9. (The first push said 11 passed and 8/8; those were the counts then.)
+- **Review round (reviewers A and B on PR #720, 2026-12-12):**
+  - a resumed build was reaped while it worked: the janitor aged it from started_at, which a resume keeps, and the
+    heartbeat checked only the epoch. Now the janitor ages a running build from GREATEST(started_at, heartbeat_at), and a
+    heartbeat of a build that is no longer running is refused and stops its worker (StaleWorker). The owner's janitor
+    limit is never shorter than the operator's OMNI_STALE_BUILD_MINUTES. tests/test_resumed_build_reaper_pg.py 7 passed on
+    PostgreSQL 16 (3 fail on the old code); controls resumed_build_reaper 5/5 (envs pg, run in intake-budget-pg);
+  - tests added for the progress hook on the real chain, the three enqueue sites and the 900 s boundary; a stop raised by
+    the router now writes its Hebrew line in the live log;
+  - not changed, recorded in queueing.py: the deploy's `--wait-minutes 20` and drain.sh's 1500 s. A deploy during an
+    owner build refuses (exit 3) without stopping it, or the janitor resumes it from its checkpoint.
+- **Third review round (reviewers A and B on 4dcf8df7, no blockers, 2026-12-12):**
+  - the enqueue call sites themselves are tested (the endpoint v28_build_async, maintenance.main, recover_now), and an
+    operator's OMNI_FOUNDER_ACCOUNT_IDS does not widen the owner's queue limit: controls owner_build_time NC14-NC17;
+  - the owner's long model step refreshes its heartbeat at most once a minute from its stream's progress, so
+    recover_lost_running (15 min) does not requeue a working build; a refused heartbeat stops the worker. Controls
+    NC18-NC21 and resumed_build_reaper NC6 (pg). B10 (the model call's log line is progress) is pinned by NC21; B8
+    (`<= 0` -> `< 0`) and B9 (`<` -> `<=`) are equivalent on the real chain and are listed, not pinned;
+  - the reaper pg tests kept their rows outside the janitor's 50-row window in a shared database (a bug in my own test,
+    3 failed with 61 foreign stale rows); fixed;
+  - every account's janitor answer and heartbeat changed (age from the current run; a heartbeat of a build that is not
+    running stops its worker; the router ends a build at its stop time instead of trying the next model): the
+    maintenance.py declaration that said otherwise is replaced;
+  - counts now: tests/test_owner_build_time.py 25 passed, tests/test_resumed_build_reaper_pg.py 8 passed on
+    PostgreSQL 16; controls owner_build_time 21/21, resumed_build_reaper 6/6 (pg), stream_build_stop 9/9,
+    owner_build_money 3/3, review645_money 7/7, build_deadline 9/9, repair_test_deadend 28/28 (the counts after
+    the next item are below it);
+  - the owner's decision, 2026-12-12 evening, on the ceiling: "2 לכל בניה". The 90-minute ceiling is now per BUILD,
+    counted from its first start across a recovery run (MAX_RECOVERY=1). Before, each run got a fresh 90 minutes (about
+    90 + 15 + 90 in all). A recovery run gets only what is left, and a run with nothing left stops at its first
+    checkpoint as build_timeout; money stays bound by the carried 25 USD / 400 calls. Real path on PostgreSQL 16: a
+    first run of 60 minutes leaves the recovery run 30, and it stops at the total. Counts now:
+    tests/test_owner_build_time.py 29 passed, tests/test_resumed_build_reaper_pg.py 11 passed; controls
+    owner_build_time 23/23, resumed_build_reaper 8/8 (pg), crash_resume 23/23 (pg);
+  - open, out of scope: one FIFO worker is shared by the owner's long builds and customers' builds.
+- **Not changed (reported):** the deploy's wait for running work (deploy-worker.yml, `--wait-minutes 20`): a deploy
+  during an owner build longer than that is REFUSED (exit 3) and nothing is stopped; the worker's docker
+  stop_grace_period / drain.sh 1500 s reaches only a build that started between that gate and the drain, and the janitor
+  then resumes it from its checkpoint. (The first text of this bullet said a deploy cuts such a build; that was wrong,
+  review of #720, A S2.) Also not changed: the Preview table-queue lease (1800 s, Previews only), modifications (keep
+  1020 s), the nightly self-test wait (25 min, not an owner staged build). Open: postdeploy-checks.yml's manual `free`
+  and `paid` stages run `docker compose stop -t 1500 worker` with no gate, so an owner build past 25 minutes at that
+  moment is killed (rare, manual; review of #720, A N3).
+
+# 2026-12-11 — Owner builds stopped by the build's own time limit, reported as a model timeout (Claude Code)
+
+- Root cause, from production rows read with SELECT only (Neon `aged-tree-68103298`): in bld_00440f6f (2026-12-09) and
+  bld_32051f17 (2026-12-10) Fable wrote the spec in 479.7 s and 481.0 s; the code call to Opus started 731.5 s and 720.3 s
+  after the build started (build_events "כותב את הקוד"), with a hard stop at 1020 s (queueing.BUILD_STOP_AT_SECONDS). Every
+  stream read is bounded by min(300 s idle, time left), so the socket timed out at the stop time: the Opus calls lasted
+  289.5 s and 300.8 s, the time that was left. The router reported "model request failed: The read operation timed out"
+  and in bld_32051f17 sent the code to Fable with 1 s left (2.9 s, 5.80 USD authorized and booked as a worst case). It was
+  not a silent provider: Opus streamed 363.7 s (bld_0ba310e2) and Fable 481 s without an idle timeout.
+- Fix on branch claude/stream-idle-timeout-resume (draft PR, not merged, not released): a read cut by the build's stop
+  time raises ModelStreamDeadline and the router ends the build as build_timeout without another model; a silent provider
+  is named as an idle timeout. tests/test_stream_build_stop.py 6 passed on a loopback SSE server with the real urlopen,
+  gateway, staged router and catalog; controls stream_build_stop 6/6 (7 passed and 9/9 after the 2026-12-12 review
+  round). The same test proves that a retry from a failed
+  build's spec checkpoint does not call Fable again.
+- Not changed, needs the owner: the staged build now spends 480 s of its 1020 s on the architecture, which leaves about
+  300 s for the code, the checks and the repairs. Retrying bld_32051f17 from its checkpoint gives the code a fresh 1020 s
+  (not verified live: no paid build was run). The real cost of the cut calls is recorded as the authorized worst case in
+  company_loss_events (11.25 USD for bld_32051f17); the provider's own charge for them is not known to the platform.
+# 2026-12-11 - Distinctness metric, PR 1 of the website crew plan: measure before changing (Claude Code; branch `claude/distinctness-metric`)
+
+- Order: the owner's website-crew plan, "PR 1: measure before changing" (the architect's design, section 6.1). No product behaviour changes: `omni_prod/distinctness.py` is imported by nothing but its test and its report script.
+- Added: `omni_prod/distinctness.py` (`signature`, `compare`, `score`, `library_pages`), `scripts/distinctness_report.py`, `tests/test_distinctness.py`, `tests/negative_controls/distinctness.json` (17 controls), `tests/fixtures/distinctness/` (ten Hebrew briefs of ten trades as CI fixtures for the metric, not the owner's acceptance briefs; three hand-written pages).
+- The number of today (section library, ten different businesses, 45 pairs, offline, no model; re-measured after the reviewer's second round, the comparison now symmetric and CSS read without order or selectors): skeleton (tag.class) 0.798-0.977 (median 0.900), tags (tag only, decoration left out) 0.817-0.997 (0.920), CSS rules 0.518-0.847 (0.700), CSS blocks without selectors 0.614-0.861 (0.744), copy (reported) 0.013-0.043, colour dE 0.0-30.3 (32 of 45 pairs under 20). All 45 pairs fail. The three hand-written pages: skeleton 0.084-0.213, tags 0.116-0.252, CSS 0.000, blocks 0.000, copy 0.000, dE 24.4-42.2; they pass. (The first-round numbers, skeleton 0.045-0.063 for the hand pages, were one-directional ratios.)
+- Third anchor (the library disguised: every class renamed per page, declarations reordered, one recolour per page, an empty span before each heading): the first metric passed 37 of its 45 pairs; now all 45 fail (skeleton 0.501-0.587, tags 0.817-0.997, CSS 0.038-0.050, blocks 0.614-0.861). A page that links a stylesheet other than Google Fonts and the platform's own `assets/menu.css`, or imports one, is refused; a page of more than 2000 elements is refused.
+- Thresholds are calibrated between those two anchors: skeleton 0.55, CSS 0.35, palette close below dE 20 with at most 2 of 45 pairs. Copy is reported, not judged (reviewer finding): one shared 8-word platform footer puts honest pages at 0.029-0.038, inside the library's range 0.013-0.043, so it enters the verdict only after facts and platform sentences are stripped (plan 5.2). Fonts are reported, not judged. Colours are counted by use in the CSS, not by screenshot area. `tests/test_distinctness.py` re-derives the gap on every run.
+- OPEN (CLAUDE.md section 4, plan 5.4): the thresholds are read from the branch under test. Acceptable in PR 1 (nothing in the product imports the module); the PR that first applies the verdict to crew output moves them to a file on main and names itself.
+- The ten briefs are CI fixtures and depart from plan 5.1 (no deliberate pair of bakeries); the hand-written pages are the same three businesses as library briefs roaster, carpenter and yoga.
+- Fail closed: an empty, tagless, bodiless or wordless page raises and fails the set; a page with no CSS rule of its own is refused (absence is not difference); a set with fewer than two pages is not a pass; an unknown, NaN, infinite or non-numeric threshold raises. 31 negative controls (each defence has one: sorted declarations, selector-free blocks, tag-only skeleton, symmetry, external stylesheet, size bound). The first test run found one bug of mine (thresholds copied before they were validated, so a string raised the wrong error); fixed before the commit.
+- Mutants left alive on purpose: the cap on a self-referencing custom property (`_resolve`, output truncated at 2000 characters) and the font extraction (fonts are reported, not judged). hsl(), oklch() and named colours are not read (such a page counts as close in palette); only Hebrew and ASCII letters are words (other scripts are refused loudly).
+- Not verified: layout and screenshots (needs a browser, a later PR); the owner's real build pages (none exist yet); the word measure counts platform labels as well as facts.
+# 2026-12-12 - Website crew PR 2: the art director (Claude Code; branch `claude/site-crew-art-director`)
+
+- Order: the website-crew plan, PR 2 of the plan (art director), launched by the coordinator session. Flag `OMNI_SITE_CREW=off|owner`, default off; an unknown value raises; `owner` lights only for `pricing.owner_account`.
+- New: `omni_prod/site_content/design_brief.py` (schema `148ai.design_brief/1`, `validate`, `compile_contract`, `fingerprint`) and `art_director.py` (one call on the 'architecture' stage, one correction, then `DesignBriefInvalid`; never falls back to the table silently). The idea must quote the customer's own words; the palette and the two fonts are validated (contrast, font library, customer colours kept). The brief drives only what the renderer accepts (direction, voice, palette, font pair, section order and layouts, hero art, placement) and the G-APPLE contract is relocked (`g_apple.relock`).
+- Explicit output cap of the art director: `MAX_TOKENS = 16_000`, passed through the existing `max_tokens` argument. `_staged_routes` still widens an explicit cap to the model maximum; that change belongs to the build-reliability agent's PR and is deferred, not touched here (`routed_gateway.py` and `model_gateway.py` are unchanged).
+- Evidence: flag off is byte-identical to main c188539b on two prompts (`tests/fixtures/site_crew_flag_off_main_c188539b.json`; `site.json` is hashed without `binds.renderer`, which hashes render.py). `tests/test_site_crew_brief.py` and `tests/test_site_crew_route.py` (58 tests; the fake provider sits behind the real `RoutedModelGateway`, no model call, no spend). `scripts/run_negative_controls.py site_crew`: 9 of 9 caught.
+- Review fixes of 2026-12-12 (separate reviewer, #725): every colour the table's page would keep is locked, taken from `colour_roles.roles` (the stated page, primary, accent, the page a dark/light word picks), and for a stated whole palette the contract's own moved primary; a landing page takes the brief's section order; the art director runs before the spec is written, so the spec's DESIGN-CONTRACT text names the contract used; a resumed build's record says the brief is not in it. Flag off is byte-identical to main except `content/site.json` `binds.renderer` (the hash of render.py: `f33a65b984acbac6` becomes `68cd19a613555a9b` on the head of the second re-review fixes; the declarations signed earlier say `6eec80b925bebbac`, the value before `stated_roles` was added to render.py: that sentence is superseded by this one), so a build in flight across the deploy fails `check_binds` on resume. Controls NC10 to NC15 added (15 of 15 caught).
+- Second re-review fixes (2026-12-12): a stated accent is not locked (main's contract drops it; 'navy, white, gold' and 'כחול וזהב' now build end to end); only a page the customer stated, or a dark/light word's page, is locked, never the category's; the spec is written from the page's contract (the build prompt's table contract block is replaced) and carries the brief (`DESIGN-BRIEF`, non-mandatory), so a build resumed from its spec checkpoint applies the stored brief and asks the art director no second time (`crew.restored_from_spec`). Controls NC16 to NC19 (19 of 19 caught). S3 stays OPEN: the flag must not be turned on before the router no longer widens the cap.
+- Blocker for turning the flag on: on the owner's stage plan the router widens the art director's 16,000 cap to the model maximum (`routed_gateway._staged_routes`); that is the follow-up after #720. Keep `OMNI_SITE_CREW` off.
+- Not verified: no real model call (the live brief quality is untested); the sketch colours (plan risk 7); a crash-resumed build re-decides the route from the table; the multi-page `site_kind` order keeps the plan's order.
+- Four rewritten-line deletions declared (`docs/identity/declarations/`), signed under the standing approval (the change adds a designer step behind a flag).
 # 2026-12-12 - Agent skills audit and executed-only skills_applied evidence (Claude Code; branch `claude/agent-tools-skill-effect`, PR #727)
 
 - Order: owner 2026-12-12 (agents need skills and tools, no generic results); laws 3 and 4. Audit: `docs/work/agent-tools-audit.md`.
@@ -6311,3 +6430,42 @@ Owner order: the standing order of inbox/010-012 (keep building toward world-cla
 **Suite (CLAUDE.md §2 rule 8), with a declared exception:** the non-browser suite ran on the branch through the slot script (8404 passed, 1408 skipped, 7 failed, 1747 s). Main's run waited more than 45 measured minutes for a slot and did not start, so the failing files were run alone: six pass on the branch (120 passed) and on main; `tests/test_m4_acceptance.py::AcceptanceW::test_W_every_non_fastapi_test_module_passes` fails on main and on the branch alike (its 570 s deadline under load, run on both earlier); `test_negative_controls_parallel::test_the_slowest_shard_fits_the_two_core_runner_with_room` fails on the branch only, at 552 s planned against 550, because #670 adds 17 controls to the old cost table. It passes (with `test_negative_controls_apply`, 23 passed) on a trial merge of #669 (c52821cc), which refreshes the table, so #670 waits for #669. The sixteenth shard of the first version was removed; v24-ci.yml is identical to main.
 **Provenance (S4, SF1, SF2):** the 65 questions that came from the 2026-12-04 search snippets (9 files) are labelled `snippet-no-url`; the research notes (`report_he.md`, outside the repository) kept no URL, so none cites a source. The rest are `author`. Typical-section reasons that cited one chain or a figure (150+ flavours, 1,500 servings, "Pints of the Month", a versioned allergen PDF, a nutrition table, "Open now", prepayment) were reworded as unconfirmed or had the figure removed; a reviewer's web search did not find most of them.
 **Not verified:** every profile line is the author's draft. The profile text is English only: the questions and section names still need Hebrew and Arabic versions before layer B reads them (the README has a Hebrew summary of the format). Still open from N4: `accountant.md` "a wrong title can be an offence", `clinic.md` "Medical content needs the doctor's approval" (legal claims, unchecked), and vet-clinic "Emergency information" is `must` while `emergency_phone` is `required: no`. Three more author statements read like legal facts and are unchecked: kindergarten "Supervision licence number is a legal fact", real-estate-agent "The licence is a legal fact", beauty-cosmetics "Trust and the legal fact of a licence". **Not done:** intake offering the profile as "assumed" suggestions (layer B), the renderer using the profile, a reader of `when`, an ice-cream engine category.
+
+# 2026-12-12 - Website crew PR 3: the page developer (Claude Code; branch `claude/site-crew-developer`, stacked on `claude/site-crew-art-director`, #725)
+
+- Order: the website-crew plan, PR 3 (the developer writes the design layer). Flag `OMNI_SITE_CREW=owner` only; without it the page is byte-identical to main (hashes of four palettes from c188539b in `tests/fixtures/site_crew_page_main_c188539b.json`).
+- New: `section_library` base and design layers and `page(design_css=)`; `site_content/page_developer.py` (one small call per section group on the codegen stage, at most two revision rounds, 14 calls and 4 USD per build in code); `css_guard.py` (refuses text-painting, hiding of a fact, loads, removed focus, direction override, colour literals, fonts off the brief); `owners.py` design owner on the crew route; the stylesheet is kept in `content/design.json`.
+- Evidence: `tests/test_site_crew_design.py` (41), `tests/test_site_crew_facts_browser.py` (3 in Chromium, 1440 and 390 px; new CI job `site-crew-facts`), `scripts/run_negative_controls.py site_crew_design` 13 of 13.
+- Not verified: no real model wrote CSS (stubs only); the router still widens the developer's explicit max_tokens (routed_gateway.py untouched); full CI pending.
+- Seven deletions and one skip declared, signed under the standing approval; regenerate against main when #725 merges.
+
+# 2026-12-12 - Website crew PR 4: the reviewer that returns the work for fixing (Claude Code; branch `claude/site-crew-reviewer`, stacked on `claude/site-crew-developer`, #730)
+
+- Order: the website-crew plan, PR 4. Same flag `OMNI_SITE_CREW=owner` (unknown value raises, owner account only); without it the build is byte-identical to main (the PR 2 hash fixture still passes; no reviewer object exists).
+- New: `site_content/page_reviewer.py` (schema `148ai.design_review/1`: verdict pass|fix, three 0-10 scores, at most 6 fixes each `{group, problem, change}` as capped plain prose; `PageReviewer`, one call per look on the `review` task, own ceilings 3 calls and 1.50 USD); `PageDeveloper.revise_review` (the CSS layer only, at most 2 returns, its own call and cost allowance on top of the developer's 14 calls and 4 USD); `ContentSiteGenerator._review_rounds` (looks at the finished page after the pre-sandbox gates, at most 2 returns, 3 looks).
+- Closes loudly: reviewer ceiling, model error, malformed or schema-violating verdict, a pass against a failed metric, a developer return the guard refuses, a return a gate blocks, a return the reviewer scores lower: the previous best page is kept and `crew.review` says why (`outcome`, per-look `failed`/`why`/`result`). A review that did not run is `not_run`, never a pass.
+- Evidence: `tests/test_site_crew_review.py` (39), the three crew test files 136 passed together; `scripts/run_negative_controls.py site_crew_review` 17 of 17, `site_crew` 9/9 and `site_crew_design` 13/13 (two anchors of the latter moved with `_ask`).
+- Not verified: no real model has reviewed anything (a recorded provider answers); the reviewer reads markup and stylesheet only, no screenshots (the page is judged before the sandbox, where visual QA's screenshots do not exist yet); the router still widens the explicit 3,000 cap to the stage floor of 8,000 (`routed_gateway.py` untouched); the distinctness metric (`omni_prod.distinctness`) is not on this base, so `measure_distinctness` is a seam that raises and the evidence says `NOT_RUN`; a build resumed after a crash is not re-reviewed.
+- Open: whether a build whose reviewer still says `fix` after two returns should fail (owner question 3) or ship the best page as now; reading visual QA's screenshots needs a post-sandbox round.
+
+# 2026-12-13 - Website crew assembled (PR 1-4) and turned on for the owner's account (Claude Code; branch `claude/site-crew-assembled`)
+
+- Order: the owner, 2026-12-13, "צוות העיצוב תמזג ותפעיל". Merged in order: #723, #725, #730, #733 (merge commits, no conflicts), then four separate commits.
+- S3 (the blocker for the flag): `RoutedModelGateway` raised every staged call to the stage floor and widened architecture/codegen to the model maximum. A call that says `exact_cap` now keeps its own cap (art director 16,000, developer 6,000, reviewer 3,000), clamped only by the model's catalogue floor and maximum; a non-boolean value raises; the instruction never reaches a provider. Money: `authorize_model_call` sees the smaller cap. Tests: `tests/test_stage_routing.py` (3), `tests/test_site_crew_review.py`; controls `SC-1..SC-8`.
+- Rounds: the reviewer returns the work up to five times (was two); one number (`PD.MAX_REVIEW_RETURNS`), the allowance scales (10 calls, 2.50 USD); still unhappy: the best page ships and `crew.review.leftover_findings` records what is left. Controls `RL-1..RL-5`.
+- On: `write-env.sh` writes `OMNI_SITE_CREW=owner`; `crew_on()` also needs `pricing.owner_account`; no `all`. Controls `CREW-1..CREW-3`.
+- Distinctness (item 4): left NOT_RUN. `score()` compares a set of different businesses; a build is one business and no reference set is decided. A design decision, not a wire.
+- NOT proven with a real model: every test uses recorded stub answers. The reviewer reads markup and CSS only (no screenshots). Merging deploys to production for the owner's account only.
+- Review follow-ups (local, 2026-12-13): router failure on the reviewer's return ships the best page (`kept_best_return_failed`; deadline and cancel still propagate); no new round when `time_left` is under `ROUND_SECONDS` (600, an estimate, `kept_best_time_short`); the crew ceilings count `authorized_cost_usd` when the provider reports no usage; `exact_cap` None/0/'' raises through the public API. The CSS guard now refuses `counter()` in `content`, keyframes that hide a fact, more static hiding forms (far translate, `translate:`/`scale:` properties, negative margins, `calc(0)` font size, tiny opacity, `clip-path: inset`, tiny clipped box, blur, a fixed cover layer on any selector), `outline:none/0` on any rule, control and bidi characters; the developer's JSON must have exactly the keys `css` or `edits`; a repair that changes the CSS marks the reviewer's verdict `review_stale_after_repair` (outcome `stale_after_repair`, never `passed`).
+- Known gaps (not done): text coloured like its background token is accepted; `font-size` with `var()` or `%` is not read; no browser visibility check in every real build (only in the test); a build resumed after a crash does not continue the review rounds (`round`/`site_sheet=None`); the one-line RepairDeclined message for a missing brief was not checked.
+- Second review round of the CSS guard (local, 2026-12-13): the guard is closed by STRUCTURE, not by one more formula. It refuses nested CSS (`{` inside a body, `&`), backslash escapes outside a string, any `--name:` declaration, a var() that is no contract token or has a fallback, any var() in a property that can hide (opacity, display, transform, clip, filter, mask, inset, animation), rules of one selector split in two (declarations are merged per selector), a fixed pseudo-element and an absolute one with a background on an element that holds a fact, opacity/visibility/filter/transform/mask/zoom/clip-path on html, body or :root, mask, zoom<0.5, `contain:strict`, `::first-line`/`::first-letter` hiding, and `outline` none/0/hidden/transparent in any selector of a list. False positives removed: `backdrop-filter` is no hiding, and `scale()` is refused only below 0.5 (a press at .98 is fine). The browser test now walks up to `<html>` and reads masks and pseudo-element overlays.
+- WHAT THE GUARD IS: a static, best-effort filter against a hiding written by mistake or by a model that is not trying to evade it. It is NOT a security boundary against a hostile author; CSS has more spellings of "hide this" than a list can hold. Known gaps: text coloured like its background token; `font-size` with `var()`/`%`; units the guard does not read; a content repair that changes checked HTML does not mark the review stale (only a CSS repair does). The check in a real browser on every real build is a follow-up the owner decides (today it runs in CI on the recorded stylesheet, tests/test_site_crew_facts_browser.py).
+- CI fix (review of #737, run 49104959086): GC-49..GC-51 of site_crew_design mutate the browser check of the crew's page, so they carry `"envs": ["browser"]` and run in the browser-python job (shard 1, `NC_SCOPE=declared`), where Chromium is; the v24-ci shards run the other 63 controls and skip these three by design (a skip there would have been `DID NOT RUN`). Local evidence: NC_ENV unset (no browser): 63 PASS, 0 other; NC_ENV=browser NC_SCOPE=declared: GC-49, GC-50, GC-51 PASS. Not yet seen in CI: the browser-python shard 1 step with the added spec (limit 9 minutes, ~322 s before plus about 40 s).
+- Third round of the CSS guard (local, 2026-12-13, review of 8d5929b6): priority is no false refusal of ordinary CSS. Fixed: `scroll-behavior:` is no longer read as the IE `behavior:` property (the canonical reduced-motion block and `html{scroll-behavior:smooth}` pass); var() is refused only in opacity, visibility, display, transform, translate, scale, clip*, filter, mask*, z-index and animation-name (a space token is fine in top, bottom, inset*, margin, padding, gap, width, height; a --motion-* token in the other animation properties); a pseudo-element with a negative z-index is no overlay; an absolute pseudo-element with a background or a shadow is an overlay only when it covers its element (big in both directions: stretched by its insets or sized over a half or over 4rem), so bars, dots and underlines pass; keyframes are refused when they END hidden (a fade-in passes) or hide mid-way and loop for ever; `html` is a fact carrier; a box-shadow spread of 50vmax/2000px is refused on any element; the developer's call lists `fact_carriers` and the two revision prompts carry the same shape rules as the first. Probes of the reviewer (77 snippets, probes737e/fp.py and fp2.py): refused 20 before this round, 7 after (accepted 57 -> 70). The 7 left are decisions: var() in transform (FP04, R10), a font outside the brief's two (FP15b), a custom property (FP62), `outline:none` on a field (FP65), and two real overlays (FP36 `.btn::before` inset:0 gradient, R08 `.panel::after` inset:0 tint).
+- Known gaps of the guard (not closed, by design): a hiding rule split across DIFFERENT selectors that name the same element (`.contact` and `#contact`); exotic transform/offset/clip spellings; a change of containing block (`position` on a parent) that stretches an absolute pseudo-element the guard read as small; text coloured like its background token.
+
+# 2026-12-13 - Codegen effort (#738) merged; deploy requested by the owner (Claude Code; branch `claude/docs-738-deployed`, docs only)
+
+- Merged: #738, merge commit 98f5c787, head fda3bc66, CI 66 checks green. Earlier in the day: SITE-CREW-ASSEMBLED merged in #737 (merge commit bd0b12bc) and deployed, deploy run 49110041478: storage, sandbox, browser, preview-edge, preview-data and worker-queue probes PASS; the `OMNI_SITE_CREW` name is in the worker env, its value is not shown in the log.
+- The deploy of main (which contains #738) to the worker was started by manual dispatch on the owner's order (the owner answered "כן" to deploying #738). This pull request carries no `[release]` title and is docs only; no code or test changed.
+- Category: awaiting external live verification. NOT proven: that the provider accepts `output_config.effort` with `format` for Opus 5.5 / Fable 5.2; that low effort is enough to finish a site (a real build is the proof).

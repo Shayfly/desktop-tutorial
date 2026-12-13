@@ -49,7 +49,27 @@ def _minify(css: str) -> str:
     return css.replace(';}', '}').strip()
 
 
-CSS = _minify((HERE / 'library.css').read_text(encoding='utf-8'))
+_LAYER_MARK = re.compile(r'/\*\s*@layer\s+(\w+)\s*\*/')
+
+
+def layers(css: str) -> tuple[str, str]:
+    """(base, design) of a stylesheet that marks its two layers with `/* @layer base */` and `/* @layer design */`
+    (text before the first mark is base), each minified, each in the file's own order. The website crew's page developer
+    (site_content/page_developer.py) writes the design layer of a page; the base layer -- accessibility, the menu, the forms,
+    right-to-left, the structure of every section -- stays the library's. A mark with another name raises."""
+    parts, name, at = {'base': [], 'design': []}, 'base', 0
+    for m in _LAYER_MARK.finditer(css):
+        parts[name].append(css[at:m.start()])
+        name, at = m.group(1), m.end()
+        if name not in parts:
+            raise ValueError(f'library.css names a layer {name!r}; the layers are base and design')
+    parts[name].append(css[at:])
+    return tuple(_minify(''.join(parts[k])) for k in ('base', 'design'))
+
+
+_LIBRARY_CSS = (HERE / 'library.css').read_text(encoding='utf-8')
+CSS = _minify(_LIBRARY_CSS)
+BASE_CSS, DESIGN_CSS = layers(_LIBRARY_CSS)      # the page developer replaces DESIGN_CSS (page(design_css=...)); CSS is both
 # classes the page's own script adds at run time (they are in no markup the library writes)
 _SCRIPT_CLASSES = frozenset({'is-away'})
 _SCRIPT_CLASSES |= {'is-paused'}       # warehouse 137: the video button's paused state (hero_video.SCRIPT)
@@ -922,7 +942,8 @@ def _check_site(site: dict, order) -> None:
 
 
 def page(content: dict, contract: dict, order: list[str] | None = None, windows=(),
-         draft: dict | None = None, page_type: str | None = None, site: dict | None = None) -> tuple[str, list[str]]:
+         draft: dict | None = None, page_type: str | None = None, site: dict | None = None,
+         design_css: str | None = None) -> tuple[str, list[str]]:
     """(html, skipped section keys). `contract` is a G-APPLE contract (contract.build). `order` is the customer's own
     outline as section keys (the hero always opens the page); without it, ORDER. `windows` are the approved window ids
     (window_catalog), each one of RENDERED_WINDOWS. A missing required fact, an unknown section key, an unknown art
@@ -939,6 +960,12 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     a section in site['more'] ends with a link to its full page, and links to a section on another page go there
     (site['href']). Without `site` the page is byte-identical to what it was before the keyword existed
     (tests/test_site_plan.py).
+
+    `design_css` (the website crew, OMNI_SITE_CREW=owner; site_content/page_developer.py): the page's design layer, written for
+    this business. The page then carries the library's base layer (layers(), BASE_CSS) and, after the channel rules, this
+    stylesheet in place of the library's own design layer (DESIGN_CSS: the art directions' skins). The caller has already
+    held it to site_content/css_guard.py. Without it the page is byte-identical to what it was before the keyword existed
+    (tests/test_site_crew_design.py).
 
     `draft` (the direction sketch, S6.3): {'ribbon': the draft ribbon's text}. The page then carries the ribbon and a
     noindex meta, and a section whose content is {'outline': True, 'title': ...} is rendered as an outline block. Without
@@ -1065,6 +1092,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     T.check_headings(markup, script)            # a heading longer than its script's limit raises (warehouse 129)
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
     channel_css = CH.CSS if 'class="chans ' in markup else ''      # warehouse 155: only a page that draws channels
+    library_css = CSS if design_css is None else BASE_CSS          # the crew's page: the base layer, then its own design layer
+    crew_css = '' if design_css is None else f'\n{design_css}'
     attrs = {'data-direction': direction, **({'data-display-weight': 'regular'} if single else {})}
     head = (f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>{e(c["title"])}</title><meta name="description" content="{ea(c["description"])}">'
@@ -1072,7 +1101,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
             f'{LP.head_links() if c.get("brand_kit") else ""}'
-            f'{font_links(contract)}<style>{contract["css"]}\n{purge(CSS, classes, attrs) if PURGE else CSS}{channel_css}</style>'
+            f'{font_links(contract)}<style>{contract["css"]}\n{purge(library_css, classes, attrs) if PURGE else library_css}{channel_css}{crew_css}</style>'
             f'{OR.style_tags(OR.MENU_CSS) if has_menu else ""}'
             f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
     doc = (f'<!doctype html><html {T.html_attrs(script)}><head>{head}</head>'

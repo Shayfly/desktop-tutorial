@@ -209,6 +209,7 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
+    # 2026-12-13: TWENTY shards (PR #712: its new controls left 19 over the 284 s cap headroom, NC10 of nc_shards tripped; carried here for capacity).
     # 2026-12-07: NINETEEN shards. On main 189bf3dd (nc.plan, default units) 18 shards plan 280.27 s, 3.73 s under the 284 s cap (2.14 s under it with the NC10 mutant, 281.86 s), so NC10 of nc_shards trips when a PR adds about 2.1 s of planned work
     # to the slowest shard (PR #695); 19 plan 265.45 s (18.6 s of headroom) and 20 plan 252.1 s. The cap and the step's timeout are unchanged.
     # 2026-12-05 (#647): EIGHTEEN shards. #647 adds about 90 controls (review4_handles) and the table is scaled to each spec's controls, so 17 shards
@@ -248,7 +249,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -261,7 +262,7 @@ jobs:
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/19"
+          NC_SHARD: "${{ matrix.shard }}/20"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot

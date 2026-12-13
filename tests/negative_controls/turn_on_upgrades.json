@@ -453,6 +453,59 @@
    "expect_failed": [
     "test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog"
    ]
+  },
+  {
+   "id": "CREW-1",
+   "what": "write-env.sh no longer writes OMNI_SITE_CREW=owner: the crew stays off on the worker.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_CREW=owner\" >> .env",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults"
+   ],
+   "expect_failed": [
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing",
+    "test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "CREW-2",
+   "what": "write-env.sh writes the crew for every account (`all`), a value the code refuses.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_CREW=owner\" >> .env",
+     "new": "echo \"OMNI_SITE_CREW=all\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults"
+   ],
+   "expect_failed": [
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing",
+    "test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "CREW-3",
+   "what": "The crew works on any account when the flag is owner (the owner-account check is gone).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return owner_account(account_id)\n\n\ndef library_on",
+     "new": "    return True\n\n\ndef library_on"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults::test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
   }
  ]
 }

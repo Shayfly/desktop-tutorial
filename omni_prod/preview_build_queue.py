@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 
 FLAG = 'OMNI_PREVIEW_TABLE_QUEUE'
-DEFAULT_LEASE_SECONDS = 1800        # a build's own limit is 20 min (worker_tasks); the lease outlives it
+DEFAULT_LEASE_SECONDS = 1800        # a Preview's table queue: outlives a build's 1020 s stop and 1200 s queue limit
+# (queueing.BUILD_*). The owner's staged builds (queueing.OWNER_BUILD_*, up to 5400 s) are not given a longer lease here:
+# a Preview runs without OMNI_STAGE_ROUTING=owner, so no build of a Preview is staged (review of #720, B nit).
 DEFAULT_MAX_ATTEMPTS = 3
 
 
