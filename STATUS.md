@@ -16,9 +16,22 @@
   BL2 the business is only the catalogue category the request NAMES (`business_category`), no free-text clause; BL3 an unjudgeable
   hero or gallery slot is left out before it is paid for (`left_out_note`, `left_out_rows`, said to the customer like a rate-limited
   one); SF1 the menu reader needs a menu heading, ends at any other line and takes two dishes at least; SF2 a thin clause
-  that says nothing about the business is replaced by it; SF3 left-out rows and ERROR logs; SF4 the label guards are pinned; the
+  that says nothing about the business was replaced by it (deleted in the third review: N1); SF3 left-out rows and ERROR logs; SF4 the label guards are pinned; the
   owner's hard cap `MAX_IMAGES_PER_BUILD = 50` trims dishes past it with a named row; a reply that starts by handing the choice back
   and lists nothing is a hand-back.
+- Third review (7538fca1, CHANGES-REQUIRED): N1 the SF2 replacement of a thin clause is deleted -- the customer's own words win, in
+  every case ("Hero image: croissants" stays croissants); SF-A the business is a catalogue category only when the request names
+  exactly one and it is not under a negation or a neighbour word ("not a restaurant", "above a bakery"), else none (the owner's
+  restaurant brief names three, so its judge gets no business and its hero the menu alone); SF-B the cap covers every kind: dishes
+  go first, then gallery slots past it, each a named over-cap row, the hero never; SF-C the left-out line in `omni_prod/assets/app.js`
+  says the real reason (over the cap of 50, cannot be checked, or the old "could not make it" for a failure); SF-D a subject of two
+  letters is judgeable ("תה", "ים", "עץ"), one letter is not; a reply "הכל חוץ מהשתייה" is an answer, not a hand-back.
+- The cap of 50 pictures: the owner's words in chat, 2026-12-13, "תקרה ל,50 תמונות" (the קמח וחמאה brief plans 41). It bounds the
+  plan. A retry of a mismatched slot can still exceed 50, by at most the number of retries (the existing retry limit); no redesign.
+  The 2026-11-26 "no image cap" comments in `a4/__init__.py` and `providers/google_image.py` are not changed here (a4 text is shown
+  to customers; providers are out of this PR's scope): follow-up.
+- Follow-up (one line): the unjudgeable-subject guard and the supervisor's ask bound are two rules for one question; an architect
+  should decide whether the planner or the supervisor owns "what does this picture show".
 - Evidence: see the PR body for the exact counts and control lines of the head.
 - Open owner question (not decided here): an explicit one-item answer ("רק שקשוקה") is overridden by the request's 32-dish menu
   (31 extra paid pictures); and whether customers or only the owner's account get a picture per dish (PR-B).

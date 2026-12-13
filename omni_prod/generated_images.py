@@ -230,23 +230,6 @@ def label_clause(prompt: str, purpose: str) -> str | None:
     return next((clause for clause, _ in _clauses(prompt, purpose)), None)
 
 
-def content_words(clause: str) -> list[str]:
-    """The words of a clause that are neither the picture's own terms nor filler (is_label's own rules): what is left to
-    SHOW. A clause with one such word or none ("תמונה ראשית בגודל מלא") has almost nothing to draw."""
-    text = (clause or '').lower()
-    for term in sorted(_HERO_TERMS + _ICON_TERMS + _GALLERY_TERMS, key=len, reverse=True):
-        text = text.replace(term.lower(), ' ')
-    return [w for w in _WORD.findall(text) if not _label_word(w)]
-
-
-def related(clause: str, facts) -> bool:
-    """Does a customer-written picture subject share a content word with what the brief says about the business (its
-    category's own words, its dishes, its items)? Words under three letters do not count. A subject that shares none
-    ("תמונה ראשית שמושכת את העין") says nothing a picture could show about THIS business."""
-    low = (clause or '').lower()
-    return any(len(w) >= 3 and w in low for f in facts for w in _WORD.findall(str(f).lower()))
-
-
 def gallery_subjects(prompt: str) -> tuple[str, ...]:
     """The distinct subjects the request lists in brackets for its gallery ("8 תמונות גלריה (חלל המסעדה, קפה, מאפים)"
     -> three), each once, in order; () when it lists fewer than two. The planner cycles them over the gallery's count,

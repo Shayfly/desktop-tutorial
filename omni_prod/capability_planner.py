@@ -106,45 +106,46 @@ def _brief_business_line(full_prompt: str) -> str | None:
     return None
 
 
+# a category word that is denied or only a neighbour of the business ("not a restaurant", "our office is above a bakery") is not what it is
+_NEGATION = re.compile(r"(?<![\wא-ת])(?:לא|בלי|חוץ\s+מ|מלבד|ליד|מעל|מתחת|not|no|without|except|excluding|above|below|near|beside|next\s+to)(?![\wא-ת])", re.I)
+
+
 def business_category(full_prompt: str) -> str | None:
-    """What the business IS, read only from the structured fact the site route already reads (route-honesty,
-    2026-11-25): the catalogue category the request NAMES (`vertical_palettes.identify`, found == 'named'), in the word of
-    its own catalogue entry ("מסעדה"). Never a clause of the customer's free text: a greeting, a field label or "Main
-    action:" looked like a name there (review of b7410b32). None when the request names no category -- the caller then
-    gives the judge no business and the hero its label, exactly as before this change."""
+    """What the business IS, read from the catalogue only when the request is unambiguous (third review of 7538fca1, SF-A):
+    the request names exactly ONE distinct catalogue category (`vertical_palettes` entries), in the word of its own
+    catalogue entry ("מסעדה"), and that word is not under a negation or a neighbour word in its own sentence ("קורס בישול, לא מסעדה"; "our office is above a bakery"). Two
+    categories ("my law firm; our office is above a bakery") or a negated one say nothing sure about what the business is:
+    None, and the caller gives the judge no business and the hero its label -- fail closed and cheap. Never a clause of the
+    customer's free text (review of b7410b32)."""
     from . import vertical_palettes as VP
     from .site_content.facts import request_text
-    who = VP.identify(request_text(full_prompt))
-    if who.get("found") != "named" or not who.get("category"):
+    text = request_text(full_prompt).lower()
+    seen: dict[str, tuple[str, int]] = {}
+    for slug, entry in VP.load()["categories"].items():
+        for word in entry["words"]:
+            hit = re.search(VP._PRE + re.escape(str(word).lower()) + VP._END, text)
+            if hit and (slug not in seen or hit.start() < seen[slug][1]):
+                seen[slug] = (str(word), hit.start())
+    if len(seen) != 1:
         return None
-    words = [str(w) for w in VP.load()["categories"][who["category"]]["words"]]
-    low = request_text(full_prompt).lower()
-    return next((w for w in words if w.lower() in low), words[0] if words else None)   # the catalogue's word the request used
-
-
-def business_facts(full_prompt: str) -> tuple[str, ...]:
-    """The words the brief itself gives about its business: every word of the named category's catalogue entry, the dish
-    names of the menu the request writes and the items it lists. A customer-written picture subject that shares none of
-    them says nothing about the business (generated_images.related)."""
-    from . import vertical_palettes as VP
-    from .site_content.facts import request_text
-    facts: list[str] = []
-    who = VP.identify(request_text(full_prompt))
-    if who.get("found") == "named" and who.get("category"):
-        facts += [str(w) for w in VP.load()["categories"][who["category"]]["words"]]
-    facts += [name for name, _ in menu_dishes(full_prompt)]
-    facts += list(request_items(full_prompt))
-    return tuple(dict.fromkeys(f for f in facts if f))
+    word, at = next(iter(seen.values()))
+    start = max(text.rfind(c, 0, at) for c in ".!?\n;") + 1
+    if _NEGATION.search(text[start:at]):
+        return None
+    return word
 
 
 def business_subject(full_prompt: str) -> str | None:
-    """The explicit default of a picture the customer asked for and never described: the business (business_category)
-    and, when the request writes a menu, its first dishes -- what the page is about, never the label of the picture.
-    None when the request does not name its business: the slot then keeps its label, as on main."""
+    """The explicit default of a picture the customer asked for and never described: the business (business_category,
+    only when the request is unambiguous about it) and, when the request writes a menu, its first dishes -- what the page
+    is about, never the label of the picture. The dishes alone when the category is not sure (a brief naming a restaurant,
+    a cafe and a bar); None when there is neither: the slot then keeps its label, as on main."""
     head = business_category(full_prompt)
-    if not head:
-        return None
     dishes = tuple(name for name, _ in menu_dishes(full_prompt))[:3]
+    if not head and not dishes:
+        return None
+    if not head:
+        return ", ".join(dishes)[:MAX_SUBJECT_CHARS]
     return (f"{head}: " + ", ".join(dishes) if dishes else head)[:MAX_SUBJECT_CHARS]
 
 
@@ -227,7 +228,7 @@ _LEFT_TO_US = re.compile(
 _HAND_BACK_STEM = re.compile(
     r"^(?:(?:כן|בבקשה|תודה|אוקיי|אוקי|טוב|ok|okay)\s+)*(?:"
     r"מה\s+ש(?:הבנת(?:ם)?|את/?ה?|אתם|כתבתי|כתוב|בתפריט)|כמו\s+ש(?:את/?ה?|אתם|כתבתי|כתוב|בתפריט)|"
-    r"תחליט\S*|את/ה\s+(?:מחליט|יודע)\S*|הכל|כל\s+מה\s+ש\S+)(?![א-ת])")
+    r"תחליט\S*|את/ה\s+(?:מחליט|יודע)\S*|הכל(?!\s+[א-ת])|כל\s+מה\s+ש\S+)(?![א-ת])")
 _LIST_SEPARATOR = re.compile(r"[,،:;]")
 _DECLINE_ALONE = re.compile(r"^\s*(?:no|none|nothing|nope|לא|אין|כלום|لا|لا\s+شيء)\s*[.!]*\s*$", re.I)
 # A change to the request, not an answer: an imperative edit verb (he / en / ar).
@@ -288,7 +289,10 @@ _BULLET_ANY = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+(\S.*)$')
 _DASH = re.compile(r'\s[–—-]\s')
 _TAGS = re.compile(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]+')
 MAX_DISH_NAME_WORDS = 8
-MAX_IMAGES_PER_BUILD = 50            # the owner's hard cap of pictures in one build (2026-12-13; the restaurant brief plans 41)
+# the owner's hard cap of pictures in one build, his words in chat 2026-12-13: "תקרה ל,50 תמונות" (the קמח וחמאה brief plans 41). It
+# replaces the "no image cap" of 2026-11-26. It bounds the PLAN (hero, icon, gallery, dishes together); a retry of a mismatched
+# slot can still exceed it, by at most the number of retries (image_retry's own limit).
+MAX_IMAGES_PER_BUILD = 50
 MAX_DISHES = 400                     # a bound on the reader's own output, not a cap on the build's pictures
 _NAME_KEYS = ('name', 'title', 'dish', 'item', 'שם', 'מנה', 'כותרת')
 _DESC_KEYS = ('description', 'desc', 'ingredients', 'details', 'תיאור', 'מרכיבים', 'פירוט')
@@ -762,7 +766,7 @@ class CapabilityPlanner:
                                                     note, image_purpose)
             if not image_asks:
                 requested.pop(IMAGE_KEY)
-        # A picture of EACH item the customer named (the owner, 2026-11-26: no image cap): one requirement per item,
+        # A picture of EACH item the customer named (the owner, 2026-11-26: every item its own picture; capped since 2026-12-13 at MAX_IMAGES_PER_BUILD): one requirement per item,
         # its own words its subject (_image_requirements). Asked in the customer's words (_picture_per_item); the items
         # are the list the approved brief's "Initial content:" line labels (_brief_items). Asked with no list to read:
         # the contract asks for the list. Never when the approved decisions exclude images.
@@ -891,27 +895,18 @@ class CapabilityPlanner:
         it shows, so it is skipped for the next source (production 2026-12-13, bld_85c75f5d: it was the hero's subject, and
         the picture was fabric). When the customer asked for the picture and every source is silent or a label, the
         subject is the explicit default `business_subject` -- the business and its menu -- never the label."""
-        from .generated_images import _kind, asked_without_subject, content_words, describe, is_label, label_clause, related
+        from .generated_images import asked_without_subject, describe, is_label, label_clause
         text = full_prompt if full_prompt is not None else prompt
         clause = describe(prompt, purpose)
-        rejected = False
-        if clause and _kind(purpose) != "icon":
-            facts = business_facts(text)
-            if facts and len(content_words(clause)) <= 1 and not related(clause, facts):
-                # a hero or gallery clause with one word to show at most, none of them about what the brief says of the
-                # business ("תמונה ראשית בגודל מלא", "גלריה מגניבה"), says nothing a picture could show: the structured
-                # business takes its place. A longer clause is the customer's own description and stays (test_icons_are_not_images)
-                logging.getLogger(__name__).info("IMAGE_SUBJECT_UNRELATED purpose=%s clause=%r", purpose, clause)
-                clause, rejected = None, True
         if clause:
-            return clause
+            return clause     # the customer's own words win (third review of 7538fca1: no rule overwrites a clause they wrote)
         quoted = _semantic_image_words(semantic_decisions)
         if quoted and not is_label(quoted):
             return quoted
         answered = _brief_subject_answer(text)
         if answered and not is_label(answered):    # the customer's answer to the picture question (recorded by the supervisor)
             return answered
-        if rejected or asked_without_subject(prompt, purpose):
+        if asked_without_subject(prompt, purpose):
             # asked, never said what it shows: the named business and its menu, else the slot keeps its label as on main
             return business_subject(text) or label_clause(prompt, purpose)
         if default_hero:
@@ -957,14 +952,14 @@ class CapabilityPlanner:
     def _image_requirements(self, rid: str, asks: tuple[tuple[str, str, bool, str], ...], prompt: str, *,
                             items: tuple[str, ...], details: dict | None = None,
                             lined: str | None = None, left_out: list | None = None) -> list[CapabilityRequirement]:
-        """One requirement per generated picture (the owner, 2026-11-26: "אין דבר כזה תקרת תמונות"), per KIND of
+        """One requirement per generated picture (the owner, 2026-11-26: every picture its own; the cap of 2026-12-13, MAX_IMAGES_PER_BUILD, covers every kind), per KIND of
         picture (2026-11-30): `asks` is (kind, purpose, required, subject) for the hero, the icon and the gallery, each
         with its own A4 count and its own subject. The hero keeps the plain capability id (the page's main picture);
         an icon is `<id>-icon` beside a hero (the plain id when it is the only one), the gallery's pictures are
         `<id>-gallery-<n>`; then one per item the approved brief names when the customer asked for a picture of each,
-        that item's own words its subject. Every picture is generated, checked and placed on its own, so neither a
-        fixed number nor a provider's batch size (num_outputs) bounds how many a build has; the build's cost ceiling
-        does. Each loop is bounded by its own list: the asks (three kinds), A4's count, the items."""
+        that item's own words its subject. Every picture is generated, checked and placed on its own, so no
+        provider's batch size (num_outputs) bounds how many a build has; MAX_IMAGES_PER_BUILD and the build's cost ceiling
+        do. Each loop is bounded by its own list: the asks (three kinds), A4's count, the items."""
         out = []
         kinds = {kind for kind, *_ in asks}
         from .generated_images import gallery_subjects
@@ -1002,6 +997,18 @@ class CapabilityPlanner:
             if left_out is not None:
                 left_out.extend(left_out_note(picture="dish", subject=i, why=LEFT_OUT_OVER_CAP) for i in items[room:])
             items = items[:room]
+        if len(out) > MAX_IMAGES_PER_BUILD:
+            # the cap covers every kind (third review of 7538fca1, SF-B): the hero and the icon stay, the gallery slots past it
+            # are left out, said by name, after the dishes (above) went first
+            from .generated_images import LEFT_OUT_OVER_CAP, left_out_note
+            keep, over = [], []
+            for req in out:
+                (over if "-gallery-" in req.id and len(keep) >= MAX_IMAGES_PER_BUILD else keep).append(req)
+            logging.getLogger(__name__).error("IMAGE_GALLERY_OVER_CAP planned=%d cap=%d left_out=%d", len(out), MAX_IMAGES_PER_BUILD, len(over))
+            if left_out is not None:
+                left_out.extend(left_out_note(picture="gallery", subject=str(r.constraints.get("subject") or r.id), why=LEFT_OUT_OVER_CAP)
+                                for r in over)
+            out = keep
         for n, item in enumerate(items, start=1):
             out.append(CapabilityRequirement(
                 id=f"{rid}-item-{n}", key=IMAGE_KEY, purpose=ITEM_PURPOSE, required=True, quantity=1,

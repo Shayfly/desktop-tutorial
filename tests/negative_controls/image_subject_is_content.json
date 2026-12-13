@@ -28,7 +28,14 @@
         "tests/test_image_subject_after_colon.py"
       ],
       "expect_failed": [
-        "test_a_label_with_nothing_after_it_is_no_subject"
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_a_label_with_nothing_after_it_is_no_subject",
+        "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
+        "test_sf4_a_label_from_any_source_is_never_the_subject",
+        "test_the_hero_is_not_drawn_from_its_label",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
+        "test_the_question_names_the_business_the_kind_and_the_dish",
+        "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
       ]
     },
     {
@@ -47,11 +54,7 @@
       "expect_failed": [
         "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
         "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
-        "test_sf2_a_subject_that_shares_no_word_with_the_business_is_replaced_by_it",
         "test_sf4_a_label_from_any_source_is_never_the_subject",
-        "test_the_hero_is_not_drawn_from_its_label",
-        "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
-        "test_the_question_names_the_business_the_kind_and_the_dish",
         "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
       ]
     },
@@ -69,7 +72,6 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
-        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
         "test_the_gallery_shows_each_listed_subject_in_turn",
         "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
         "test_the_question_names_the_business_the_kind_and_the_dish"
@@ -239,7 +241,7 @@
       "mutations": [
         {
           "file": "omni_prod/image_match.py",
-          "old": "MIN_SUBJECT_LETTERS = 3 ",
+          "old": "MIN_SUBJECT_LETTERS = 2 ",
           "new": "MIN_SUBJECT_LETTERS = 0 "
         }
       ],
@@ -307,18 +309,20 @@
     },
     {
       "id": "NC16",
-      "what": "the business is read from free text: a request that names no category still gets one (the palette's neutral category)",
+      "what": "the business is invented: a request that names no category still gets one",
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "    if who.get(\"found\") != \"named\" or not who.get(\"category\"):\n        return None\n    words = [str(w) for w in VP.load()[\"categories\"][who[\"category\"]][\"words\"]]",
-          "new": "    category = who.get(\"category\") or who.get(\"palette_category\")\n    words = [str(w) for w in VP.load()[\"categories\"][category][\"words\"]]"
+          "old": "    if len(seen) != 1:\n        return None\n    word, at = next(iter(seen.values()))",
+          "new": "    if len(seen) > 1:\n        return None\n    word, at = next(iter(seen.values()), (\"מסעדה\", 0))"
         }
       ],
       "targets": [
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said",
         "test_s2_the_business_is_never_a_greeting_a_field_label_or_the_main_action"
       ]
     },
@@ -356,8 +360,7 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
-        "test_s2_a_label_is_structural_not_a_short_list",
-        "test_sf2_a_subject_that_shares_no_word_with_the_business_is_replaced_by_it"
+        "test_s2_a_label_is_structural_not_a_short_list"
       ]
     },
     {
@@ -392,7 +395,10 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
-        "test_s2_the_business_is_never_a_greeting_a_field_label_or_the_main_action"
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said",
+        "test_s2_the_business_is_never_a_greeting_a_field_label_or_the_main_action",
+        "test_sfb_a_gallery_of_seventy_is_trimmed_to_the_cap_and_each_slot_is_said"
       ]
     },
     {
@@ -831,16 +837,15 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
-        "test_sf2_a_subject_that_shares_no_word_with_the_business_is_replaced_by_it",
-        "test_the_hero_is_not_drawn_from_its_label",
-        "test_the_question_names_the_business_the_kind_and_the_dish"
+        "test_n1_a_clause_the_customer_wrote_is_never_replaced_by_the_business",
+        "test_sf_d_a_two_letter_hebrew_word_is_judged_once_and_paid_once"
       ],
-      "what": "SF2: a customer's subject that shares no word with the business is kept",
+      "what": "N1: a clause the customer wrote after a colon is replaced (a one-word clause is thrown away)",
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "            if facts and len(content_words(clause)) <= 1 and not related(clause, facts):",
-          "new": "            if False:"
+          "old": "        if clause:\n            return clause     # the customer's own words win",
+          "new": "        if clause and len(clause.split()) > 1:\n            return clause     # the customer's own words win"
         }
       ]
     },
@@ -952,15 +957,139 @@
         "tests/test_image_per_item.py"
       ],
       "expect_failed": [
+        "test_sfb_a_gallery_of_seventy_is_trimmed_to_the_cap_and_each_slot_is_said",
         "test_the_cap_of_fifty_pictures_trims_the_dishes_and_says_which"
       ],
       "what": "cap: the constant is not the owner's fifty",
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "MAX_IMAGES_PER_BUILD = 50 ",
-          "new": "MAX_IMAGES_PER_BUILD = 500 "
+          "old": "MAX_IMAGES_PER_BUILD = 50\n",
+          "new": "MAX_IMAGES_PER_BUILD = 500\n"
         }
+      ]
+    },
+    {
+      "id": "NC55",
+      "what": "SF-A: two catalogue categories in one request are read as the first one",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if len(seen) != 1:\n        return None\n    word, at",
+          "new": "    if not seen:\n        return None\n    word, at"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
+        "test_sfa_one_catalogue_category_not_denied_is_the_business_else_none",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC56",
+      "what": "SF-A: a category word under a negation or a neighbour word is the business",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if _NEGATION.search(text[start:at]):",
+          "new": "    if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sfa_one_catalogue_category_not_denied_is_the_business_else_none"
+      ]
+    },
+    {
+      "id": "NC57",
+      "what": "SF-B: the cap does not cover the gallery",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if len(out) > MAX_IMAGES_PER_BUILD:",
+          "new": "        if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sfb_a_gallery_of_seventy_is_trimmed_to_the_cap_and_each_slot_is_said"
+      ]
+    },
+    {
+      "id": "NC58",
+      "what": "SF-D: a two-letter Hebrew word is unjudgeable again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "MIN_SUBJECT_LETTERS = 2 ",
+          "new": "MIN_SUBJECT_LETTERS = 3 "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_sf_d_a_two_letter_hebrew_word_is_judged_once_and_paid_once"
+      ]
+    },
+    {
+      "id": "NC59",
+      "what": "nit: an answer that starts with הכל and goes on (an exclusion) is a hand-back",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "|הכל(?!\\s+[א-ת])|",
+          "new": "|הכל|"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_nit_a_hand_back_with_words_after_it_is_never_one_item"
+      ]
+    },
+    {
+      "id": "NC60",
+      "what": "SF-C: an over-the-cap picture is told as a failure the customer can ask again",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "      : r.why === 'over-cap' ? ",
+          "new": "      : false ? "
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_left_out_line_says_the_real_reason_under_node"
+      ]
+    },
+    {
+      "id": "NC61",
+      "what": "SF-C: an unjudgeable picture is told as a failure the customer can ask again",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "      : r.why === 'unjudgeable' ? ",
+          "new": "      : false ? "
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_left_out_line_says_the_real_reason_under_node"
       ]
     }
   ]

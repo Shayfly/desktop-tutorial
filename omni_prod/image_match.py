@@ -13,7 +13,7 @@ apply), is shown each generated image with the customer's subject and answers wh
 Blocking, and fail-closed: a mismatch blocks; so does a check that could not run (no vision route, an error, an
 answer that is not the expected JSON) -- "a required check that cannot run cannot pass", said with the reason. One
 call per image, for every image the plan generated: the loop's bound is the plan's own list of images, never a fixed
-number (the owner, 2026-11-26: no image cap; until then more than 8 images failed the build). What this does NOT
+number (the owner, 2026-12-13: a cap of 50 pictures a build, capability_planner.MAX_IMAGES_PER_BUILD; before 2026-11-26 more than 8 failed the build). What this does NOT
 prove: that the model judges correctly. That is the lens's calibration (spec section 8), not a test.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ _SYSTEM = (
     'Answer ONE JSON object: {"matches": true|false, "shows": "<the main subject you see, a few words, in the '
     'language of the request>", "reason": "<one short sentence>"}.'
 )
-MIN_SUBJECT_LETTERS = 3      # a subject with fewer letters cannot be judged: the check cannot run, so it does not pass
+MIN_SUBJECT_LETTERS = 2      # a subject with fewer letters cannot be judged: the check cannot run, so it does not pass
 
 
 class ImageDoesNotMatch(CapabilityStageBlocked):
