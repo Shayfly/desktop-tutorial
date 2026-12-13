@@ -110,7 +110,8 @@ class TheBrowserJob(unittest.TestCase):
             ('repair_converge_offscreen', None, 'declared'),   # #541: visual_qa's viewport and widening tests need Chromium
             ('hero_overlay_stacking', None, 'declared'),
             ('font_load_deterministic', None, 'declared'),
-            ('site_crew_design', None, 'declared')], key=str))     # #737: GC-49..GC-51 mutate the browser check of the crew's page
+            ('site_crew_design', None, 'declared'),     # #737: GC-49..GC-51 mutate the browser check of the crew's page
+            ('float_overlap', None, 'declared')], key=str))     # 2026-12-13: FO1-FO10 drive the floating-element scan in Chromium
         for k in self.shards():
             self.assertTrue(self.nc_runs(k), f'shard {k} runs no control')
             for step in self.steps_of(k):

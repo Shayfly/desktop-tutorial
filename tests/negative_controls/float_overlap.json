@@ -1,0 +1,289 @@
+{
+ "pr": "float-overlap (the owner's brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text)",
+ "sha256": [
+  "tests/test_visual_qa.py",
+  "tests/fixtures/visual/pages_app.py",
+  "omni_prod/visual_qa.py",
+  "omni_prod/gate_replay.py"
+ ],
+ "controls": [
+  {
+   "id": "FO1",
+   "what": "a line of text is never judged: the float over the last line, and the fixed header over the heading, pass",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "          if (clearable(r.top + sy, r.bottom + sy, fr)) continue;\n",
+     "new": "          continue;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_float_covering_a_line_of_text_is_named",
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_fixed_header_over_the_first_heading_is_a_defect"
+   ],
+   "expect_failed": [
+    "test_a_fixed_header_over_the_first_heading_is_a_defect",
+    "test_a_float_covering_a_line_of_text_is_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO2",
+   "what": "everything counts as clearable: the float over the call to action on a one-screen page passes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    return Math.max(lo, tb - fr.t) <= hi + 0.5 || lo <= Math.min(hi, tt - fr.b) + 0.5;",
+     "new": "    return true;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_float_covering_a_line_of_text_is_named",
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_fixed_header_over_the_first_heading_is_a_defect"
+   ],
+   "expect_failed": [
+    "test_a_fixed_header_over_the_first_heading_is_a_defect",
+    "test_a_float_covering_a_line_of_text_is_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO3",
+   "what": "nothing counts as clearable: a sticky header, a padded fixed header and a float with room all become defects",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    return Math.max(lo, tb - fr.t) <= hi + 0.5 || lo <= Math.min(hi, tt - fr.b) + 0.5;",
+     "new": "    return false;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_sticky_or_fixed_header_the_page_makes_room_for_is_not_a_defect",
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_float_clear_of_both_is_not_a_finding_on_desktop_or_on_a_phone"
+   ],
+   "expect_failed": [
+    "test_a_float_clear_of_both_is_not_a_finding_on_desktop_or_on_a_phone",
+    "test_a_sticky_or_fixed_header_the_page_makes_room_for_is_not_a_defect"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO4",
+   "what": "the paint order is not read: a float behind the text covers it",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "return hit && (hit === F || F.contains(hit)) ? Math.round(ox) + 'x' + Math.round(oy) : 0; };",
+     "new": "return Math.round(ox) + 'x' + Math.round(oy); };"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_float_painted_behind_the_text_covers_nothing"
+   ],
+   "expect_failed": [
+    "test_a_float_painted_behind_the_text_covers_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO5",
+   "what": "the size cap is gone: a 120px floating button passes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "(rr.width > cfg.max_float_px || rr.height > cfg.max_float_px))",
+     "new": "false)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_float_larger_than_64px_is_named_and_a_bar_is_not"
+   ],
+   "expect_failed": [
+    "test_a_float_larger_than_64px_is_named_and_a_bar_is_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO6",
+   "what": "the bottom padding is not required: a page with no room under the float passes that check",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "padding < rr.height - 1)",
+     "new": "false)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_without_bottom_padding_the_last_line_stays_under_the_float"
+   ],
+   "expect_failed": [
+    "test_without_bottom_padding_the_last_line_stays_under_the_float"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO7",
+   "what": "a control under the float is judged only when it cannot be scrolled clear: the first view is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if (yi !== 0 && !stuck) continue;",
+     "new": "if (!stuck) continue;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_control_under_the_float_in_the_first_view_is_named_even_though_the_page_scrolls"
+   ],
+   "expect_failed": [
+    "test_a_control_under_the_float_in_the_first_view_is_named_even_though_the_page_scrolls"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO8",
+   "what": "the page does not scroll: only the end of the page is measured",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "for (let y = 0; y < maxY && ys.length < cfg.max_steps - 1; y += stepPx) ys.push(y);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_control_under_the_float_in_the_first_view_is_named_even_though_the_page_scrolls",
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_fixed_header_over_the_first_heading_is_a_defect"
+   ],
+   "expect_failed": [
+    "test_a_control_under_the_float_in_the_first_view_is_named_even_though_the_page_scrolls",
+    "test_a_fixed_header_over_the_first_heading_is_a_defect"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO9",
+   "what": "only the home page is scanned: a float that covers the call to action on /menu is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "paths = [home] + links[:LIM[\"max_pages\"] - 1]",
+     "new": "paths = [home]"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_the_pages_its_own_links_reach_are_scanned_and_named",
+    "tests/test_visual_qa.py::FloatOverlapTests::test_the_page_count_is_bounded_and_the_rest_is_counted"
+   ],
+   "expect_failed": [
+    "test_the_page_count_is_bounded_and_the_rest_is_counted",
+    "test_the_pages_its_own_links_reach_are_scanned_and_named"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO10",
+   "what": "the page count is not bounded: every link is scanned",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "paths = [home] + links[:LIM[\"max_pages\"] - 1]",
+     "new": "paths = [home] + links"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_the_page_count_is_bounded_and_the_rest_is_counted"
+   ],
+   "expect_failed": [
+    "test_the_page_count_is_bounded_and_the_rest_is_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO11",
+   "what": "an enforced rule that was not fully measured passes (a scan that did not finish is not a verdict)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if 'float_overlap' in enforce and (scan is None or scan.get('status') != 'OK'):",
+     "new": "if 'float_overlap' in enforce and scan is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_when_enforced_a_scan_that_did_not_finish_is_not_a_pass"
+   ],
+   "expect_failed": [
+    "test_when_enforced_a_scan_that_did_not_finish_is_not_a_pass"
+   ]
+  },
+  {
+   "id": "FO12",
+   "what": "the rule is enforced the day it lands, before the replay shows 0 false positives",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "DEFAULT_ENFORCED = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'broken_image')",
+     "new": "DEFAULT_ENFORCED = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'broken_image', 'float_overlap')"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_rule_is_advisory_by_default_and_the_promotion_condition_is_written_down"
+   ],
+   "expect_failed": [
+    "test_the_rule_is_advisory_by_default_and_the_promotion_condition_is_written_down"
+   ]
+  },
+  {
+   "id": "FO13",
+   "what": "a bound that is not a positive number is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_bounds_are_checked_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_the_bounds_are_checked_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "FO14",
+   "what": "the replay counts a version whose scan did not finish as scanned",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "if all(x == 'OK' for x in scans):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
+   ],
+   "expect_failed": [
+    "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
+   ]
+  }
+ ]
+}

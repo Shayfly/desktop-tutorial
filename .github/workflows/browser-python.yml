@@ -121,15 +121,20 @@ jobs:
           NC_COSTS: scripts/nc_browser_costs.json
           NC_SHARD: "1/3"
         run: python scripts/run_negative_controls.py section_library
+      # 2026-12-13 (float_overlap, bld_85c75f5d): the 10 browser controls of the floating-element rule run after part 2 of
+      # section_library, on the shard with room (its 330 s of section_library on 2 vCPU in a 12-minute step); the step is
+      # 14 minutes, and the spec's cost is an estimate (10 controls of 1 to 2 browser tests), not yet a measurement.
       - name: Negative controls (browser, shard 3)
         if: always() && matrix.shard == 3
-        timeout-minutes: 12
+        timeout-minutes: 14
         env:
           NC_ENV: browser
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
-          NC_SHARD: "2/3"
-        run: python scripts/run_negative_controls.py section_library
+        run: |
+          NC_SHARD=2/3 python scripts/run_negative_controls.py section_library; a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py float_overlap; b=$?
+          exit $(( a | b ))
       - name: Negative controls (browser, shard 4)
         if: always() && matrix.shard == 4
         timeout-minutes: 14

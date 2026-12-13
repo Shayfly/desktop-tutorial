@@ -193,5 +193,219 @@ class RealBrowserTests(unittest.TestCase):
         self.assertTrue(shown[2])
 
 
+# float_overlap (the owner's brief build bld_85c75f5d, 2026-12-13): a position:fixed WhatsApp button covered the "reserve a
+# table" button and a line of text on every page. The rule is measured in the real script, in a real browser, on fixture pages.
+FLOAT = '.wa{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#25d366;z-index:50}'
+
+
+def float_page(css: str, body: str, title: str = 'מסעדה') -> str:
+    return ('<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title><style>'
+            'body{margin:0;font-family:sans-serif;color:#111;background:#fff}p{margin:0 0 24px;font-size:18px;line-height:28px}'
+            + css + '</style></head><body>' + body + '</body></html>')
+
+
+LONG_TEXT = ''.join(f'<p>שורה מספר {i}: אנחנו מגישים אוכל טוב כל יום, בואו לטעום מהתפריט החדש שלנו</p>' for i in range(60))
+SHORT_PAGE_CSS = 'main{position:relative;height:100vh;overflow:hidden}.cta{position:absolute;right:24px;bottom:24px;width:140px;height:44px;background:#b45309;color:#fff;border:0}'
+
+
+def short_page(extra_css: str, inner: str) -> str:
+    """A page exactly one screen tall: nothing can be scrolled clear of a float in its corner."""
+    return float_page(SHORT_PAGE_CSS + FLOAT + extra_css, '<main><h1>מסעדה</h1>' + inner + '</main><a class="wa" href="#wa" aria-label="WhatsApp"></a>')
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'playwright + chromium not available')
+class FloatOverlapTests(unittest.TestCase):
+    """Runs the exact in-sandbox script against fixture pages (pages_app.py serves tests' pages/<name>.html)."""
+
+    def scan(self, pages: dict, viewport: str = 'desktop'):
+        port = _free_port()
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(FIXTURES / 'pages_app.py', Path(d) / 'app.py')
+            (Path(d) / 'pages').mkdir()
+            for name, html in pages.items():
+                (Path(d) / 'pages' / f'{name}.html').write_text(html, encoding='utf-8')
+            (Path(d) / '.omni').mkdir()
+            (Path(d) / '.omni' / 'project.json').write_text(json.dumps(
+                {'port': port, 'start': [sys.executable, 'app.py'], 'health_path': '/'}))
+            proc = subprocess.run([sys.executable, '-c', SCRIPT, viewport], cwd=d, capture_output=True, text=True,
+                                  timeout=120, env=dict(os.environ, OMNI_CHROMIUM=CHROMIUM))
+        report, _ = parse(proc.stdout)
+        self.assertIsNotNone(report, proc.stderr[-800:])
+        self.assertEqual(report['float_scan']['status'], 'OK', report['float_scan'])
+        return report['float_scan'], [f for f in report['findings'] if f['kind'] == 'float_overlap']
+
+    def test_a_float_covering_the_call_to_action_is_named_with_its_page(self):
+        scan, found = self.scan({'index': short_page('', '<button class="cta">להזמנת שולחן</button>')})
+        self.assertEqual(len(found), 2, found)                  # the control it covers, and the page that keeps no room for it
+        self.assertIn('no bottom padding for it', found[0]['detail'])
+        found = found[1:]
+        self.assertEqual(found[0]['at'], 'a.wa')
+        self.assertIn('[/] fixed 56x56px covers the control button.cta "להזמנת שולחן"', found[0]['detail'])
+        self.assertIn('cannot be scrolled clear', found[0]['detail'])
+        self.assertEqual(scan['pages'], ['/'])
+
+    def test_a_float_covering_a_line_of_text_is_named(self):
+        _, found = self.scan({'index': short_page('.note{position:absolute;right:24px;bottom:30px;margin:0}',
+                                                  '<p class="note">שעות פתיחה עד חצות</p>')})
+        found = [f for f in found if 'no bottom padding' not in f['detail']]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('covers the text "שעות פתיחה עד חצות"', found[0]['detail'])
+
+    def test_a_float_clear_of_both_is_not_a_finding_on_desktop_or_on_a_phone(self):
+        # long, full-width text passes under the float while scrolling and the page keeps 120px of bottom padding
+        page = float_page(FLOAT + 'body{padding-bottom:120px}.cta{display:block;width:100%;height:44px;background:#b45309;color:#fff}',
+                          '<main><h1>מסעדה</h1><button class="cta">להזמנת שולחן</button>' + LONG_TEXT + '</main>'
+                          '<a class="wa" href="#wa" aria-label="WhatsApp"></a>')
+        for viewport in ('desktop', 'mobile'):
+            scan, found = self.scan({'index': page}, viewport)
+            self.assertEqual(found, [], viewport)
+            self.assertEqual(scan['floats'], 1)
+            self.assertGreater(scan['steps'], 3)              # it did scroll
+
+    def test_without_bottom_padding_the_last_line_stays_under_the_float(self):
+        page = float_page(FLOAT, '<main><h1>מסעדה</h1>' + LONG_TEXT + '</main><a class="wa" href="#wa" aria-label="WhatsApp"></a>')
+        _, found = self.scan({'index': page})
+        details = ' | '.join(f['detail'] for f in found)
+        self.assertIn('no bottom padding for it', details)
+        self.assertIn('covers the text "שורה מספר 59', details)
+
+    def test_a_float_larger_than_64px_is_named_and_a_bar_is_not(self):
+        big = float_page(FLOAT.replace('56px', '120px') + 'body{padding-bottom:200px}', '<main><h1>מסעדה</h1>' + LONG_TEXT[:400] + '</main>'
+                         '<a class="wa" href="#wa" aria-label="WhatsApp"></a>')
+        _, found = self.scan({'index': big})
+        self.assertEqual([f['detail'] for f in found if 'larger than 64px' in f['detail']],
+                         ['[/] floating fixed 120x120px is larger than 64px: a floating button is small (at most 64px) and sits in a corner'])
+        bar = float_page('.bar{position:fixed;left:0;right:0;bottom:0;height:90px;background:#222;color:#fff;padding:8px}body{padding-bottom:120px}',
+                         '<main><h1>מסעדה</h1>' + LONG_TEXT + '</main><div class="bar">אתר זה משתמש בעוגיות</div>')
+        self.assertEqual(self.scan({'index': bar})[1], [])
+
+    def test_a_sticky_or_fixed_header_the_page_makes_room_for_is_not_a_defect(self):
+        sticky = float_page('header{position:sticky;top:0;height:64px;background:#fff;border-bottom:1px solid #ccc}',
+                            '<header><a href="#a">בית</a> <a href="#b">תפריט</a></header><main><h1>מסעדה</h1>' + LONG_TEXT + '</main>')
+        fixed = float_page('header{position:fixed;top:0;left:0;right:0;height:64px;background:#fff}body{padding-top:64px}',
+                           '<header><a href="#a">בית</a></header><main><h1>מסעדה</h1>' + LONG_TEXT + '</main>')
+        for name, page in (('sticky', sticky), ('fixed', fixed)):
+            scan, found = self.scan({'index': page})
+            self.assertEqual(found, [], name)
+            self.assertEqual(scan['floats'], 1, name)
+
+    def test_a_fixed_header_over_the_first_heading_is_a_defect(self):
+        page = float_page('header{position:fixed;top:0;left:0;right:0;height:64px;background:#fff}',
+                          '<header><a href="#a">בית</a></header><main><h1>מסעדה</h1>' + LONG_TEXT + '</main>')
+        _, found = self.scan({'index': page})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('covers the text "מסעדה"', found[0]['detail'])
+
+    def test_a_float_painted_behind_the_text_covers_nothing(self):
+        # a one-screen page, the line sits where the float is, and the float is painted under it (z-index -1)
+        page = short_page('.wa{z-index:-1}.note{position:absolute;right:24px;bottom:30px;margin:0}', '<p class="note">שעות פתיחה עד חצות</p>')
+        scan, found = self.scan({'index': page})
+        self.assertEqual([f for f in found if 'covers' in f['detail']], [])
+        self.assertEqual(scan['floats'], 1)
+
+    def test_a_control_under_the_float_in_the_first_view_is_named_even_though_the_page_scrolls(self):
+        page = float_page(FLOAT + 'body{padding-bottom:120px}.cta{position:absolute;top:calc(100vh - 60px);right:24px;width:140px;height:44px;background:#b45309;color:#fff;border:0}',
+                          '<main><h1>מסעדה</h1>' + LONG_TEXT + '</main><button class="cta">להזמנת שולחן</button>'
+                          '<a class="wa" href="#wa" aria-label="WhatsApp"></a>')
+        _, found = self.scan({'index': page})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('covers the control button.cta "להזמנת שולחן"', found[0]['detail'])
+        self.assertTrue(found[0]['detail'].endswith('at scroll 0px, in the first view'), found[0]['detail'])
+
+    def test_the_pages_its_own_links_reach_are_scanned_and_named(self):
+        home = float_page('', '<nav><a href="/menu">תפריט</a> <a href="/missing">אין</a> <a href="https://example.com/x">חוץ</a></nav><main><h1>מסעדה</h1><p>ברוכים הבאים</p></main>')
+        scan, found = self.scan({'index': home, 'menu': short_page('body{padding-bottom:0}', '<button class="cta">להזמנת שולחן</button>')})
+        found = [f for f in found if 'no bottom padding' not in f['detail']]
+        self.assertEqual(scan['pages'], ['/', '/menu'])
+        self.assertEqual([s['page'] for s in scan['skipped']], ['/missing'])
+        self.assertEqual(scan['status'], 'OK')
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0]['detail'].startswith('[/menu] '), found[0]['detail'])
+
+    def test_the_page_count_is_bounded_and_the_rest_is_counted(self):
+        links = ''.join(f'<a href="/p{i}">{i}</a> ' for i in range(7))
+        pages = {'index': float_page('', f'<nav>{links}</nav><main><h1>מסעדה</h1></main>')}
+        pages.update({f'p{i}': float_page('', '<main><h1>עמוד</h1></main>') for i in range(7)})
+        scan, _ = self.scan(pages)
+        self.assertEqual(scan['pages'], ['/', '/p0', '/p1', '/p2'])
+        self.assertEqual(scan['more_pages'], 4)
+
+
+class FloatOverlapPolicyTests(unittest.TestCase):
+    """The rule's place in the policy: advisory until the replay shows 0 false positives, and never half-measured when enforced."""
+
+    FINDING = {'kind': 'float_overlap', 'detail': '[/] fixed 56x56px covers the text "x"', 'at': 'a.wa'}
+
+    @staticmethod
+    def stdout(findings, scan):
+        import base64
+        report = {'viewport': 'x', 'findings': findings, 'controls': 3, 'text_elements': 5}
+        if scan is not None:
+            report['float_scan'] = scan
+        return 'OMNI_VISUAL_SHOT ' + base64.b64encode(b'\xff\xd8jpeg').decode() + '\nOMNI_VISUAL_QA ' + json.dumps(report)
+
+    def run_check(self, findings, scan, enforce=None):
+        out = self.stdout(findings, scan)
+        inner = _Inner({})
+        inner._run = lambda repo, argv, tag, profile=None: {'returncode': 0, 'stdout': out, 'stderr': ''}
+        ex = VisualQAExecutor(inner)
+        env = {} if enforce is None else {'OMNI_VISUAL_QA_ENFORCE': enforce}
+        with patch.dict(os.environ, env):
+            if enforce is None:
+                os.environ.pop('OMNI_VISUAL_QA_ENFORCE', None)
+            report = ex.execute(repository={}, spec=None)
+        return report, ex
+
+    def test_the_rule_is_advisory_by_default_and_the_promotion_condition_is_written_down(self):
+        from omni_prod import visual_qa
+        self.assertIn('float_overlap', visual_qa.RULES)
+        self.assertNotIn('float_overlap', visual_qa.DEFAULT_ENFORCED)
+        self.assertIn('0 findings on every version that worked', visual_qa.FLOAT_PROMOTION)
+        report, ex = self.run_check([self.FINDING], {'status': 'OK', 'pages': ['/']})
+        self.assertTrue(report.passed)
+        self.assertEqual(ex.last_visual['status'], 'FINDINGS')
+        self.assertEqual(ex.last_visual['viewports']['mobile']['counts'], {'float_overlap': 1})
+        self.assertEqual(ex.last_visual['viewports']['mobile']['float_scan']['pages'], ['/'])
+
+    def test_when_enforced_a_finding_blocks_with_the_page_and_the_element(self):
+        report, _ = self.run_check([self.FINDING], {'status': 'OK', 'pages': ['/']}, enforce='float_overlap')
+        self.assertFalse(report.passed)
+        self.assertIn('visual (desktop) float_overlap: a.wa [/] fixed 56x56px covers the text', report.failures[0].message)
+
+    def test_when_enforced_a_scan_that_did_not_finish_is_not_a_pass(self):
+        for scan, why in ((None, 'no float_scan in the report'),
+                          ({'status': 'NOT_RUN', 'reason': 'TimeoutError: home'}, 'TimeoutError: home'),
+                          ({'status': 'PARTIAL', 'skipped': [{'page': '/menu', 'reason': 'time budget'}]}, 'time budget')):
+            report, ex = self.run_check([], scan, enforce='float_overlap')
+            self.assertFalse(report.passed, scan)
+            self.assertEqual(ex.last_visual['status'], 'NOT_RUN', scan)
+            self.assertIn(f'float_overlap was not fully measured: ', report.failures[0].message)
+            self.assertIn(why, report.failures[0].message)
+
+    def test_advisory_records_an_unfinished_scan_and_the_build_goes_on(self):
+        report, ex = self.run_check([], {'status': 'PARTIAL', 'skipped': [{'page': '/menu', 'reason': 'time budget'}]})
+        self.assertTrue(report.passed)
+        self.assertEqual(ex.last_visual['viewports']['desktop']['float_scan']['status'], 'PARTIAL')
+
+    def test_the_bounds_are_checked_and_an_unknown_value_raises(self):
+        from omni_prod import visual_qa
+        self.assertEqual(visual_qa.float_limits()['max_pages'], 4)
+        for bad in (0, -1, True, 'x', None):
+            with patch.dict(visual_qa.FLOAT_LIMITS, {'max_steps': bad}):
+                with self.assertRaises(ValueError):
+                    visual_qa.float_limits()
+        self.assertIn("'max_pages': 4", visual_qa.SCRIPT)             # the script reads the table, not its own numbers
+
+    def test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions(self):
+        from omni_prod.gate_replay import float_overlap_summary
+        view = lambda scan, n=0: {'float_scan': scan, 'counts': {'float_overlap': n} if n else {}}      # noqa: E731
+        results = [{'visual': {'viewports': {'desktop': view('OK'), 'mobile': view('OK')}}},
+                   {'visual': {'viewports': {'desktop': view('OK', 2), 'mobile': view('OK')}}},
+                   {'visual': {'viewports': {'desktop': view('OK'), 'mobile': view('PARTIAL')}}},
+                   {'visual': None}, {'status': 'ERROR'}]
+        self.assertEqual(float_overlap_summary(results), {'scanned': 2, 'flagged': 1, 'incomplete': 1})
+
+
 if __name__ == '__main__':
     unittest.main()
