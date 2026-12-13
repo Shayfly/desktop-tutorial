@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_match.py",
+ "deleted_sha256": "2b3c1431a6fdabc24187ac3b20ce4bff52691f3a1727bf2df3fc9cae7f557dbe",
+ "reason": "lines replaced: the judge's system text and _ask take the business, the kind and the dish description and refuse a subject under three letters; check_*/verify pass the context",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops a build from drawing a picture of the label \"תמונה ראשית\" or \"מה שהבנת\" (build bld_85c75f5d) and makes the image review judge relevance to the business."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_image_subject_after_colon.py",
+ "deleted_sha256": "dfd889c2a43cbf6276199ec5826e4e726305ba6ea5c4516ae35064bbda7ca257",
+ "reason": "one test replaced: a label with nothing after it was asserted to be the subject (the bug of bld_85c75f5d); it now asserts it is none and that the planner takes its other sources",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops a build from drawing a picture of the label \"תמונה ראשית\" or \"מה שהבנת\" (build bld_85c75f5d) and makes the image review judge relevance to the business."
+}

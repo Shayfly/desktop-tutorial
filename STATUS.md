@@ -1,3 +1,19 @@
+# 2026-12-13 — PR #741: image subject is content (Claude Code, owner order "תעשה הכול", PR-A of the image-quality plan)
+
+- Root cause, read-only on production (Neon 148ai-db-v2, build bld_85c75f5d, tables `build_requests`, `build_capability_requirements`):
+  the hero's subject was its label "תמונה ראשית" (prompt_en "An image in cream, olive green, terracotta, and light brown."), the
+  eight gallery pictures were all "גלריה (חלל המסעדה", no style key (the Hebrew prefix of "בסגנון" was not read), the only item
+  picture was "מה שהבנת" (the answer was not a decline and the ~32-dish menu was never read), and the image review judged an empty
+  subject with no business and passed it.
+- Fixed (draft PR #741, branch `claude/image-subject-is-content`): a label is no subject (`generated_images.is_label`), the gallery's
+  bracket list is cycled, "בסגנון" is a style; "מה שהבנת" and its kin decline, `capability_planner.menu_dishes` reads the menu (bullet,
+  table, JSON) and a one-item answer never replaces a list of two or more; a dish's prompt has its name and description, its alt the
+  name; the judge is told the business, the kind and the description, and a subject under three letters is NOT_RUN.
+- Evidence: `tests/test_image_per_item.py` 32 passed; 109 related test files 1598 passed (2 xdist-only serialisation failures that pass
+  alone on main and on the branch); fast suite 836 passed; controls `tests/negative_controls/image_subject_is_content.json` 16/16 PASS.
+- Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
+  suite was not run (CLAUDE.md section 2 rule 8 of 2026-12-12 is in PR #726, unmerged); CI runs it.
+
 # 2026-12-11 — PR #712 review fixes: image-review fallback (Claude Code, fixing GitHub Copilot's branch)
 
 - Reviewer verdict on `c90fa804`: CHANGES-REQUIRED. Fixed here: (1) the failure memo in `omni_prod/image_retry.py` keeps
