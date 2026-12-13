@@ -280,6 +280,12 @@ def _carried_image(step: dict, repo: dict[str, str]) -> bool:
     return True
 
 
+def _expects_missing(step: dict) -> bool:
+    """See web_saas_acceptance.expects_missing (bld_85c75f5d): a GET data_read/api_smoke step that expects exactly 404."""
+    from .web_saas_acceptance import expects_missing
+    return expects_missing(step)
+
+
 def _routes(repo: dict[str, str], out: list[Finding], report: ConsistencyReport) -> None:
     server = _server_text(repo)
     if not server.strip():
@@ -308,6 +314,8 @@ def _routes(repo: dict[str, str], out: list[Finding], report: ConsistencyReport)
         for persona in plan.get('personas') or []:
             for step in (persona or {}).get('steps') or []:
                 if _carried_image(step or {}, repo):
+                    continue
+                if _expects_missing(step or {}):
                     continue
                 prefix = _static_prefix(str((step or {}).get('path', '')))
                 if prefix and not _served(prefix, server):

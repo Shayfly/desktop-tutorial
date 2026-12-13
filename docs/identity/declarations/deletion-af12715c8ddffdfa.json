@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_round_preflight.py",
+ "deleted_sha256": "4d3c3237844b9cc6bf9ed828bb3c38d75818a20ed20b5d1b98d8533d386e77f2",
+ "reason": "the test double's repairer and chain got the marker-test and required-kinds branches (lines extended, same behaviour for the old cases)",
+ "pr": "740",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the build-gate fixes of the owner's build bld_85c75f5d move failures into round 0 and are covered by tests and negative controls; the replaced lines are extended, not dropped"
+}
