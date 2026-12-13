@@ -227,7 +227,7 @@ class EveryWorkflowPassesTheDedicatedSecrets(unittest.TestCase):
         # below stays byte for byte as it was: editing that line would be a deletion that needs a signed declaration.
         self.assertIn('image-bakeoff.yml', runners)
         runners.pop('image-bakeoff.yml')
-        self.assertEqual(sorted(runners), ['148ai-prototype-intake-enable.yml', 'deploy-worker.yml',
+        self.assertEqual(sorted(runners), ['deploy-worker.yml',
                                            'internal-entitlement.yml', 'vision-probe.yml'])   # a new caller must be added here
         problems = {name: missing_dedicated_secrets(wf) for name, wf in self.workflows().items()}
         self.assertEqual({k: v for k, v in problems.items() if v}, {})

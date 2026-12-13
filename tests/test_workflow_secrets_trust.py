@@ -64,8 +64,6 @@ SECRET = re.compile(r'\bsecrets\s*(\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[)|toJSON\(\s*
 # The exemption is bound to the file AND its exact branch list (review 4 of #722, F1): the same file pushing on '**' or
 # on every branch is a new exposure and fails.
 LEGACY_BRANCH_PUSH = {
-    '148ai-prototype-intake-enable.yml': (['codex/148ai-verified-intake-2026-10-12'],
-                                          'push on codex/148ai-verified-intake-2026-10-12 (October intake prototype)'),
     'internal-entitlement.yml': (['milestone/pre-staging-2026-10-05'],
                                  'push on milestone/pre-staging-2026-10-05 (October pre-staging milestone)'),
 }
@@ -253,6 +251,13 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
             hits = branch_controlled_secret_jobs(WORKFLOWS / name)
             self.assertTrue(hits, f'{name} no longer needs its exception ({why}); remove it from LEGACY_BRANCH_PUSH')
             self.assertTrue(all(_legacy_push_only(h) for h in hits), hits)
+
+    def test_the_deleted_intake_enable_trigger_stays_deleted(self):
+        # owner order 2026-12-13 ("תמחק את הטריגר הישן"): 148ai-prototype-intake-enable.yml ran on a push to
+        # codex/148ai-verified-intake-2026-10-12, a branch that no longer exists; recreating that branch would have run
+        # it on the self-hosted worker with production secrets. It is gone, and so is its exemption.
+        self.assertFalse((WORKFLOWS / '148ai-prototype-intake-enable.yml').exists())
+        self.assertNotIn('148ai-prototype-intake-enable.yml', LEGACY_BRANCH_PUSH)
 
     def test_a_legacy_file_that_widens_its_push_is_not_exempt(self):
         # review 4 of #722, F1: the exemption compared only the reason string; '**' or a bare push passed green

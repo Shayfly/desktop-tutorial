@@ -1,3 +1,18 @@
+# 2026-12-13 — Dormant workflow `148ai-prototype-intake-enable.yml` removed (owner order, Claude Code)
+
+- Owner order 2026-12-13: "תסגור את 735 ותמחק את הטריגר הישן" (delete the old trigger).
+- Root cause of the risk: the workflow ran on a push to `codex/148ai-verified-intake-2026-10-12`, on the self-hosted
+  worker with the production secrets (`write-env.sh`). GitHub runs a push workflow from the pushed branch's own copy,
+  so recreating that branch name would have run it. It was a one-time job and had already run.
+- Check: `git ls-remote --heads origin codex/148ai-verified-intake-2026-10-12` returns nothing (2026-12-13).
+- Change: the workflow file is deleted; its entry in `LEGACY_BRANCH_PUSH` (`tests/test_workflow_secrets_trust.py`) and in
+  the caller list of `tests/test_write_env_dedicated_secrets.py` are removed (`internal-entitlement.yml` is untouched);
+  a new test, `test_the_deleted_intake_enable_trigger_stays_deleted`, fails if the file or its exemption returns.
+- Not deleted: `infra/worker-host/docker-compose.prototype-intake.yml` (no remaining reference; left for the owner to
+  decide) and the history lines in `AUDIT_PACK.md` and `docs/identity/allowed-deletions.json`.
+- Evidence: `pytest` of the five affected test files, 50 passed; `scripts/run_negative_controls.py remove_dormant`
+  2/2 PASS, `workflow_secrets_trust_323` 34/34 PASS. Docs and CI-config change only: the whole suite was not run locally.
+
 # 2026-12-11 — Secrets no longer run with branch code in deployment-verify (warehouse #323, Claude Code)
 
 - Root cause: `deployment-verify.yml` ran on `deployment_status`, which GitHub runs at the deployed commit, so the
