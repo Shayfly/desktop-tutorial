@@ -1032,14 +1032,14 @@
   {
    "id": "float-overlap-visual-qa",
    "from_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
-   "to_digest": "3ab9cc36d50280f2fd8b13dfda7a6fe2f83e8310e9fe8c1be4b2b10c09a8ee17",
+   "to_digest": "d09d0d5b4abebf708be279a7d331ad198c3ed75b49d0eb841a55ae33e2e5394c",
    "added": [],
    "removed": [],
    "changed": [
     "omni_prod/visual_qa.py"
    ],
    "data_changed": [],
-   "reason": "Owner's brief build bld_85c75f5d (2026-12-13): a position:fixed WhatsApp button covered the reserve-a-table button and a line of text on every page, and nothing enforced the prompt's 'never covers text'. omni_prod/visual_qa.py (the script shipped to the browser sandbox, so it is in the gates' closure) gains the advisory rule float_overlap: it scrolls '/' and up to three linked pages and measures every fixed/sticky element against every control and text range. The rule is not in DEFAULT_ENFORCED, so no build outcome changes until a replay shows 0 false positives. Bound to the exact path set against the merge base 826974fc (PR #742).",
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13): a position:fixed WhatsApp button covered the reserve-a-table button and a line of text on every page, and nothing enforced the prompt's 'never covers text'. omni_prod/visual_qa.py (the script shipped to the browser sandbox, so it is in the gates' closure) gains the advisory rule float_overlap: it scrolls '/' and up to three linked pages and measures every fixed/sticky element against every control and text range. The rule is not in DEFAULT_ENFORCED, so no build outcome changes until a replay shows 0 false positives. Bound to the exact path set against the merge base 39549624 (PR #742).",
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-13",
