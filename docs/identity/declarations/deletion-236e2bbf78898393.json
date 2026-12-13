@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_match.py",
+ "deleted_sha256": "acfa43188e897faa08c118a1b3150c479dc93e2d6c05b1db6f18cbd39e34945b",
+ "reason": "lines replaced: the judge's system text and _ask take the business, the kind and the dish; a subject under MIN_SUBJECT_LETTERS=2 letters is not judged; the 'no image cap' comment now cites the owner's cap of 50 (chat 2026-12-13, 'תקרה ל,50 תמונות')",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it makes the image review judge relevance to the business and lets two-letter words (תה, ים, עץ) be judged instead of dropped."
+}
