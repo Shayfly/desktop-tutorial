@@ -1,0 +1,31 @@
+name: google-image-smoke
+# One manual, paid image (about 0.034 USD, the owner's approved price 0.0336) to verify the Google image request shape
+# and model id that #734 left unverified. workflow_dispatch only; runs only on main; the key is a step env var of the one
+# step that runs scripts/google_image_smoke.py (exactly one provider call; see that file for the bounds).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: google-image-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: One image through the real provider
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OMNI_GOOGLE_IMAGE_MODEL: gemini-nano-banana-2.1
+          OMNI_GOOGLE_IMAGE_MAXIMUM_USD: '0.0336'
+          OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
+        run: python scripts/google_image_smoke.py
