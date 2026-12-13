@@ -69,6 +69,47 @@ def unresolved(repository: dict) -> list[tuple[str, str]]:
     return found
 
 
+# bld_85c75f5d (2026-12-13, the owner's brief): the generated test A24 counted `<img src="148ai-asset://image/N">` in the
+# page. The platform replaces every such address with the image's path (repository_assets.CarriedImage.place) BEFORE the
+# tests run, so a test that expects the address can never pass, and the repair that fixed it (the real path) was refused
+# by the test-edit guard twice. The guard stays; the test is rejected in round 0, with the form that is true.
+_PRESENCE_CALL = re.compile(r'\bre\.(?:findall|finditer|search|match|fullmatch|compile)\(|\.(?:match|matchAll)\(|'
+                            r'\bassert(?:In|Regex|RegexpMatches)\(|\bassert\s+[rbfu]*[\'"][^\'"\n]*148ai-asset://[^\n]*\bin\b'
+                            r'|toContain\(|toMatch\(')
+_ABSENCE = re.compile(r'\bnot\b|!=|==\s*(?:\[\]|0|set\(\)|None|[\'"]{2})|assertNot|assertFalse|\.not\.|toBe\(0\)|'
+                      r'toHaveLength\(0\)|toBeNull|toBeFalsy|isEmpty|len\([^)]*\)\s*(?:==|<=|<)\s*[01]?\s*$')
+MARKER_FORM = 'assets/148ai-image-<N>.<webp|jpg|png> (the same path the page uses)'
+
+
+def marker_expecting_tests(repository: dict) -> list[dict]:
+    """(file, line, text) of every line of a generated test that EXPECTS a `148ai-asset://` address to be in the page.
+
+    The platform has replaced every address by the time a test runs, so such an expectation can never hold. A test that
+    asserts the address is GONE (`'148ai-asset://' not in html`, `assert not re.findall(...)`, `== []`) is correct and
+    is not listed. A variable assigned from a search for the address and later asserted empty is not listed either."""
+    out: list[dict] = []
+    for path in sorted(repository or {}):
+        source = repository[path]
+        if not isinstance(source, str) or SCHEME not in source.replace('\\', '') or not is_test_file(path):
+            continue
+        lines = source.splitlines()
+        for number, line in enumerate(lines, 1):
+            body = line.strip()
+            if SCHEME not in body.replace('\\', '') or body.startswith(('#', '//', '*')):
+                continue
+            if not _PRESENCE_CALL.search(body) or _ABSENCE.search(body):
+                continue
+            name = re.match(r'(?:const\s+|let\s+|var\s+)?(\w+)\s*=[^=]', body)
+            if name:
+                n = re.escape(name.group(1))
+                gone = re.compile(rf'\bnot\s+{n}\b|\b{n}\s*==\s*(?:\[\]|0|set\(\)|None)|len\(\s*{n}\s*\)\s*==\s*0|'
+                                  rf'assertEqual\(\s*{n}\s*,\s*(?:\[\]|0|set\(\))|assertFalse\(\s*{n}\b')
+                if any(gone.search(other) for i, other in enumerate(lines, 1) if i != number):
+                    continue
+            out.append({'file': path, 'line': number, 'text': body[:160]})
+    return out
+
+
 def failure(found: list[tuple[str, str]]) -> AcceptanceFailure:
     listed = '; '.join(f'{path}: src "{address}"' for path, address in found[:MAX_LISTED])
     more = f' (and {len(found) - MAX_LISTED} more)' if len(found) > MAX_LISTED else ''

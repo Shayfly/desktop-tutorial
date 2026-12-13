@@ -250,6 +250,12 @@ class AutonomousProductEngine:
             import logging
             logging.getLogger(__name__).warning('checkpoint %s failed', stage, exc_info=True)
 
+    def _acceptance_scope(self):
+        """The approved contract's scope the behavioural check will use (None: no such check in the chain, or no contract)."""
+        from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
+        target = find_in_chain(getattr(self, 'executor', None), BehaviorAcceptanceExecutor)
+        return getattr(target, 'scope', None) or None
+
     def _preflight(self, repo, spec, round_index):
         """Remove statically visible defects before the chain runs, WITHOUT spending a repair round (round_preflight).
         A narrow repairer call may only touch the affected files; if it does not resolve the issue the repository goes
@@ -263,8 +269,10 @@ class AutonomousProductEngine:
              lambda found: pf.syntax_failure(found), lambda found: {e['file'] for e in found}),
             ('preflight_stdlib_shadow', lambda r: pf.stdlib_shadows(r),
              lambda found: pf.shadow_failure(found), lambda found: pf.ShadowFixScope(found)),
-            ('preflight_plan_coverage', lambda r: pf.plan_coverage_gaps(r, spec),
+            ('preflight_plan_coverage', lambda r: pf.plan_coverage_gaps(r, spec, self._acceptance_scope()),
              lambda found: pf.plan_failure(found), lambda found: {pf.PLAN_PATH}),
+            ('preflight_marker_test', lambda r: pf.marker_tests(r),
+             lambda found: pf.marker_test_failure(found), lambda found: {e['file'] for e in found}),
         )
         for kind, detect, describe, allowed in checks:
             found = detect(repo)

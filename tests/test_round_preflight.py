@@ -55,6 +55,9 @@ class Repairer:
                 out.append(FilePatch('tests/test_app.py', 'def test_x():\n    assert True\n'))
             if 'plan incomplete' in f['message'] and self.can_fix:
                 out.append(FilePatch('.omni/project.json', json.dumps(PLAN_OK)))
+        for f in failures:
+            if 'test of the platform placeholder' in f['message'] and self.can_fix:
+                out.append(FilePatch('tests/test_app.py', 'def test_x():\n    assert True\n'))
         if self.also_touch_app:
             out.append(FilePatch('app.py', 'print("rewritten by a pre-flight call")\n'))
         out.append(FilePatch('notes.txt', f'repair {len(self.calls)}'))   # every call changes something
@@ -70,6 +73,8 @@ class StaticChain:
         self.runs.append(dict(repository))
         if pf.syntax_errors(repository):
             return ExecutionReport(False, (AcceptanceFailure('CONSISTENCY', 'consistency (syntax): broken file'),))
+        if pf.marker_tests(repository):
+            return ExecutionReport(False, (AcceptanceFailure('A24', 'test expects a 148ai-asset:// address, replaced before it runs'),))
         if pf.plan_coverage_gaps(repository, spec):
             return ExecutionReport(False, (AcceptanceFailure('BEHAVIOR', 'behavioural acceptance failed: missing acceptance coverage'),))
         return ExecutionReport(True, ())
@@ -211,6 +216,55 @@ def _walk(executor):
         yield executor
         executor = getattr(executor, '__dict__', {}).get('_inner')
         seen += 1
+
+
+MARKER_TEST = ("import re\n\n\ndef test_a24():\n    body = open('index.html').read()\n"
+               "    assert len(set(re.findall(r'<img[^>]*src=\"(148ai-asset://image/\\d+)\"', body))) == 10\n")
+
+
+class AnAddressTestIsFixedInRoundZero(unittest.TestCase):
+    """bld_85c75f5d (2026-12-13): the test A24 expected an address the platform had replaced; the repair that fixed it was
+    refused by the test-edit guard twice. Pre-flight tells the model first, in round 0, and the round counter stays at 0."""
+    def test_the_test_is_fixed_before_the_chain_and_costs_no_round(self):
+        engine, result, chain = build({**BASE, 'tests/test_app.py': MARKER_TEST}, Repairer())
+        self.assertEqual((result.status, result.repair_rounds), ('ready', 0))
+        self.assertEqual(len(chain.runs), 1)
+        event = next(r for r in engine.failure_taxonomy if r['failure_type'] == 'preflight_marker_test')
+        self.assertEqual((event['layer'], event['was_repaired'], event['outcome']), ('preflight', True, 'repaired'))
+        self.assertIn('tests/test_app.py:6', event['message'])
+        self.assertEqual(result.repository['app.py'], BASE['app.py'])
+
+    def test_the_message_names_the_form_the_page_really_has(self):
+        failure = pf.marker_test_failure(pf.marker_tests({'tests/test_app.py': MARKER_TEST}))
+        self.assertIn('assets/148ai-image-<N>', failure['evidence'])
+        self.assertIn('can never pass', failure['message'])
+
+    def test_a_fix_outside_the_test_file_is_not_taken(self):
+        engine, result, chain = build({**BASE, 'tests/test_app.py': MARKER_TEST}, Repairer(also_touch_app=True))
+        self.assertEqual(chain.runs[0]['app.py'], BASE['app.py'])
+
+
+UPDATE_FREE_SCOPE = {'prompt': 'אתר למסעדה. בלי התחברות.\nהרשמה לעדכונים: שדה אימייל אחד בתחתית.\nSign-in: NONE.',
+                     'user_roles': [], 'infrastructure': [], 'required_integrations': []}
+
+
+class TheContractMinimumIsCheckedInRoundZero(unittest.TestCase):
+    """bld_85c75f5d: the plan's own required_kinds was all pre-flight read, so a kind the contract requires and no step
+    exercised showed only after the sandbox tests passed."""
+    PLAN = {'.omni/project.json': json.dumps(PLAN_OK)}
+
+    def test_without_a_contract_the_plans_own_kinds_decide_as_before(self):
+        self.assertIsNone(pf.plan_coverage_gaps(self.PLAN, SPEC))
+
+    def test_a_kind_the_contract_requires_and_no_step_has_is_a_gap(self):
+        gaps = pf.plan_coverage_gaps(self.PLAN, SPEC, UPDATE_FREE_SCOPE)
+        self.assertEqual(gaps['missing_kinds'], ['data_read', 'responsive'])
+        self.assertIn('no step of required kinds data_read, responsive', pf.plan_failure(gaps)['message'])
+
+    def test_a_kind_the_contract_waives_is_not(self):
+        self.assertNotIn('data_update', pf.plan_coverage_gaps(self.PLAN, SPEC, UPDATE_FREE_SCOPE)['missing_kinds'])
+        edits = {**UPDATE_FREE_SCOPE, 'prompt': UPDATE_FREE_SCOPE['prompt'] + '\nאפשר לערוך הזמנה.'}
+        self.assertIn('data_update', pf.plan_coverage_gaps(self.PLAN, SPEC, edits)['missing_kinds'])
 
 
 if __name__ == '__main__':

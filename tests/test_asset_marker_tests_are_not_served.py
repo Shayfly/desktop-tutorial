@@ -63,5 +63,41 @@ class WhatIsATestFile(unittest.TestCase):
                 self.assertEqual(A.unresolved({path: f'<img src="{MARKER}">'}), [(path, MARKER)])
 
 
+# bld_85c75f5d (2026-12-13, the owner's brief): test A24 counted the address in the page. The platform has already replaced it.
+A24 = ("import re\nfrom app import render\n\n\ndef test_a24_content_fidelity():\n    body = render()\n"
+       "    srcs = set(re.findall(r'<img[^>]*src=\"(148ai-asset://image/\\d+)\"', body))\n    assert len(srcs) == 10\n")
+
+
+class ATestThatExpectsTheAddressCanNeverPass(unittest.TestCase):
+    def test_the_production_test_a24_is_found_with_its_file_and_line(self):
+        [found] = A.marker_expecting_tests({'tests/test_app.py': A24})
+        self.assertEqual((found['file'], found['line']), ('tests/test_app.py', 7))
+        self.assertIn('148ai-asset://image/', found['text'])
+
+    def test_a_test_that_asserts_the_address_is_gone_is_correct(self):
+        for source in (PRODUCTION_TEST,
+                       "def test_x():\n    assert not re.findall(r'148ai-asset://[a-z/0-9]+', render())\n",
+                       "def test_x():\n    left = re.findall(r'148ai-asset://image/\\d+', render())\n    assert left == []\n",
+                       "def test_x():\n    left = re.findall(r'148ai-asset://image/\\d+', render())\n    assert not left\n",
+                       "def test_x():\n    assert '148ai-asset://image/1' not in render()\n",
+                       "# 148ai-asset://image/1 is replaced by the platform\ndef test_x():\n    pass\n"):
+            with self.subTest(source=source):
+                self.assertEqual(A.marker_expecting_tests({'tests/test_app.py': source}), [])
+
+    def test_a_test_that_expects_the_address_in_another_form_is_found(self):
+        for source in ("def test_x():\n    assert '148ai-asset://image/1' in render()\n",
+                       "def test_x():\n    self.assertIn('148ai-asset://logo', render())\n",
+                       "test('x', () => { expect(html.match(/148ai-asset:\\/\\/image/g).length).toBe(10) })\n"):
+            with self.subTest(source=source):
+                self.assertEqual(len(A.marker_expecting_tests({'tests/test_site.py': source})), 1)
+
+    def test_the_path_the_page_really_has_is_not_an_address(self):
+        ok = A24.replace('148ai-asset://image/', 'assets/148ai-image-')
+        self.assertEqual(A.marker_expecting_tests({'tests/test_app.py': ok}), [])
+
+    def test_only_the_generated_tests_are_read(self):
+        self.assertEqual(A.marker_expecting_tests({'app.py': A24, 'index.html': A24}), [])
+
+
 if __name__ == '__main__':
     unittest.main()

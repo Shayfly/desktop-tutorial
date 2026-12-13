@@ -1,0 +1,170 @@
+{
+ "pr": "build-gate-fixes",
+ "sha256": [
+  "tests/test_asset_marker_tests_are_not_served.py",
+  "tests/test_round_preflight.py",
+  "tests/test_consistency_gate.py",
+  "tests/test_content_only_site.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the detector finds no test that expects the address (the A24 of bld_85c75f5d passes round 0 again)",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "            out.append({'file': path, 'line': number, 'text': body[:160]})\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py",
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_test_that_expects_the_address_in_another_form_is_found",
+    "test_the_production_test_a24_is_found_with_its_file_and_line",
+    "test_the_test_is_fixed_before_the_chain_and_costs_no_round"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a test that asserts the address is gone is rejected too",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "            if not _PRESENCE_CALL.search(body) or _ABSENCE.search(body):\n",
+     "new": "            if not _PRESENCE_CALL.search(body):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_a_test_that_asserts_the_address_is_gone_is_correct"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "pre-flight no longer looks for tests that expect the address",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "lambda r: pf.marker_tests(r),",
+     "new": "lambda r: [],  # NEGATIVE CONTROL\n            "
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_the_test_is_fixed_before_the_chain_and_costs_no_round"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "pre-flight reads the plan's own kinds only, not the contract's minimum",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    if scope:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_kind_the_contract_requires_and_no_step_has_is_a_gap",
+    "test_a_kind_the_contract_waives_is_not"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the bare word 'עדכונים' (a newsletter sign-up) counts as an edit request again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "'נערך', 'עדכון', 'לעדכן',",
+     "new": "'נערך', 'עדכון', 'עדכונים', 'לעדכן',"
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_each_of_its_words_alone_is_not_an_edit",
+    "test_the_owners_brief_does_not_require_data_update"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the bare word 'סימון' (an open-now marker, Schema marking) counts as an edit request again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "'סימון שנקנה', ",
+     "new": "'סימון', "
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_each_of_its_words_alone_is_not_an_edit",
+    "test_the_owners_brief_does_not_require_data_update"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the real edit phrases with 'סימון' no longer count",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "'סימון שנקנה', 'סימון שבוצע*', 'סימון כבוצע*', 'סימון כהושלם*', 'סימון משימ*', 'סימון פריט*', 'סימון הזמנ*', ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_a_real_edit_request_still_requires_it"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a step that expects 404 is blocked as a missing route again",
+   "mutations": [
+    {
+     "file": "omni_prod/consistency_gate.py",
+     "old": "                if _expects_missing(step or {}):\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_consistency_gate.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_expects_404_is_not_a_missing_route"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "any error status excuses a missing route",
+   "mutations": [
+    {
+     "file": "omni_prod/consistency_gate.py",
+     "old": "return int(step.get('expect_status', 200)) == 404",
+     "new": "return int(step.get('expect_status', 200)) >= 400"
+    }
+   ],
+   "targets": [
+    "tests/test_consistency_gate.py"
+   ],
+   "expect_failed": [
+    "test_another_error_status_is_not_excused"
+   ]
+  }
+ ]
+}
