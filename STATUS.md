@@ -1,3 +1,11 @@
+# 2026-12-13 - Negative controls: twenty-one shards, on their own PR (Claude Code; branch `claude/nc-shards-21`)
+
+- Why: `nc-shards NC10` (the headroom control) fails once the slowest of twenty shards plans within about 1.6 s of the 284 s cap. Main plans 281.06 s at twenty shards (2.94 s of room); every PR that adds controls crosses it: #741 (32 controls, 283.2 s), #734 and #722 (`negative-controls (11)` red on all three, job logs of 2026-12-13).
+- What: the commit of #741 (`3774ad76`, reviewed as a delta by a separate reviewer agent: the matrix and the `NC_SHARD` divisor agree at 21, the `nc_shards` controls keep the same mutations and expected tests, cap and timeout unchanged, `nc-shards` 28/28 PASS serially) cherry-picked onto main, so that the PRs that wait on it do not wait for #741's other review rounds. Same files, same 4 declarations.
+- Measured by the author of that commit: slowest shard 269.52 s at 21 shards against the 284 s cap (14.5 s of room). Real per-shard time is for CI to confirm; not measured here.
+- Branch protection: the new check name is `negative-controls (21)`. AGENTS.md law 5 already says the required list must contain `(1)` to `(21)`; no rule requires them today (owner action, unchanged).
+- Not verified: the 21 real CI shard jobs.
+
 # 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
 
 - Order: `inbox/016` (the owner's words verbatim). Docs only; no code, no test, no migration.
