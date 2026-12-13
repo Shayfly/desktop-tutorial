@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/web_saas_acceptance.py",
- "deleted_sha256": "f7aa7ae2cd07ecc5f30c61f358816a26dad1cd05f3bc1ccc9f24e5338516c52e",
- "reason": "the update-words check now reads the text with the non-edit phrases (newsletter sign-up, open-now marker, Schema) removed; the words themselves are unchanged",
+ "deleted_sha256": "3513eb83edc887449431c75cd4b34a8e6b300eb6521068c06aea2abf934996ba",
+ "reason": "the update-words check reads the text with the non-edit phrases removed (words unchanged) and a step that expects 404 no longer adds its kind to passed_kinds",
  "pr": "740",
  "author": "claude",
  "reviewer": "shai",

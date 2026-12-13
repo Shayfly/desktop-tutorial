@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/round_preflight.py",
- "deleted_sha256": "da327379503c5676ce6c64c71b847555fd032bbd2ff28a26af817d700c1d1f0d",
- "reason": "the signature of plan_coverage_gaps gained the scope argument and the required-kinds line became the contract-minimum computation; the old line is kept inside it",
+ "deleted_sha256": "cf1d2ac0c713a2b230390e0d8aa1689a6d1896ca8564b3acb32026e6996bc323",
+ "reason": "plan_coverage_gaps gained the scope argument; the required-kinds and covered-kinds lines became the contract-minimum computation and skip a step that expects 404; the old lines are kept inside them",
  "pr": "740",
  "author": "claude",
  "reviewer": "shai",
