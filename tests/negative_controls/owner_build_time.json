@@ -1,0 +1,438 @@
+{
+ "pr": "owner-build-time",
+ "sha256": [
+  "tests/test_owner_build_time.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the owner's progress window is never checked: a build with no progress for 15 minutes keeps running",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why",
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a streamed ping is not progress: a model thinking longer than the window ends the build",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            on_progress()                  # a byte arrived (a ping too): the model is still answering",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
+    "test_an_hour_of_pings_keeps_the_heartbeat_fresh"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the owner's staged build gets the 1020 s stop (the bug the owner ordered away)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "                   stop_at_seconds=OWNER_BUILD_CEILING_SECONDS,",
+     "new": "                   stop_at_seconds=1020,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
+    "test_a_build_with_no_progress_for_the_window_is_stopped_and_says_why",
+    "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes",
+    "test_a_streams_bound_is_the_ceiling_not_the_progress_window",
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build",
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress",
+    "test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not",
+    "test_an_hour_of_pings_keeps_the_heartbeat_fresh",
+    "test_the_owners_progress_beats_at_most_once_a_minute",
+    "test_the_start_of_a_model_call_is_progress",
+    "test_a_build_whose_time_is_used_up_stops_at_its_first_checkpoint_and_says_so",
+    "test_a_recovery_run_gets_only_what_is_left_and_stops_at_the_total",
+    "test_the_progress_window_starts_afresh_with_the_run",
+    "test_the_worker_reads_the_time_used_from_the_build_and_never_guesses"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the worker never picks the owner control",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if (binding or {}).get('stage_routing') is not None:\n        return BuildControl.owner_staged(jobs, build_id, clock=clock,",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return BuildControl.owner_staged(jobs, build_id, clock=clock,"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build",
+    "test_the_worker_reads_the_time_used_from_the_build_and_never_guesses"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "every build gets the owner control (customers lose the 1020 s stop)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if (binding or {}).get('stage_routing') is not None:\n        return BuildControl.owner_staged(jobs, build_id, clock=clock,",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return BuildControl.owner_staged(jobs, build_id, clock=clock,"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_the_owner_control_only_to_a_staged_build",
+    "test_the_worker_reads_the_time_used_from_the_build_and_never_guesses"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the owner's build jobs keep the 1200 s queue limit: the queue kills his build at 20 minutes",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    return OWNER_BUILD_JOB_TIMEOUT_SECONDS if owner_account(account_id) else BUILD_JOB_TIMEOUT_SECONDS",
+     "new": "    return BUILD_JOB_TIMEOUT_SECONDS  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_jobs_get_a_queue_limit_past_the_ceiling_others_keep_1200",
+    "test_a_stored_build_is_looked_up_and_a_missing_request_raises",
+    "test_the_api_admission",
+    "test_the_outbox_relay",
+    "test_the_janitor",
+    "test_an_operators_founder_list_does_not_widen_the_owners_queue_limit",
+    "test_the_janitors_one_off_recovery_pass",
+    "test_the_janitors_redispatch_and_recovery_loop"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the janitor reaps the owner's running build at 45 minutes as worker_lost",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "    owner_limit = max(int(OWNER_STALE_BUILD_MINUTES), int(minutes))",
+     "new": "    owner_limit = int(minutes)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitor_gives_the_owners_builds_their_own_age_limit"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a stream of the owner build is bounded by the progress window instead of the ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "    def since_progress(self) -> float:\n        return self._clock() - self._last_progress",
+     "new": "    def since_progress(self) -> float:\n        return self._clock() - self._started  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_progressing_runs_25_minutes_and_is_not_stopped",
+    "test_the_ceiling_ends_even_a_progressing_build_at_90_minutes",
+    "test_the_start_of_a_model_call_is_progress",
+    "test_a_build_whose_time_is_used_up_stops_at_its_first_checkpoint_and_says_so",
+    "test_a_recovery_run_gets_only_what_is_left_and_stops_at_the_total",
+    "test_the_progress_window_starts_afresh_with_the_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a build that is not staged reads the clock on every event (its stop-time reads shift)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        if self.progress_window_seconds is not None:\n            now = self._clock()",
+     "new": "        if True:  # NEGATIVE CONTROL\n            now = self._clock()"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py",
+    "tests/test_continuation_stop.py"
+   ],
+   "expect_failed": [
+    "test_a_build_that_is_not_staged_reads_no_clock_for_progress",
+    "test_a_deadline_during_a_continuation_ends_the_call_as_a_deadline",
+    "test_every_other_build_takes_no_heartbeat_from_progress"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the API admission enqueues the owner's build with the 1200 s queue limit (review of #720, A M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "                  timeout=build_job_timeout(account_id))",
+     "new": "                  timeout=1200)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_api_admission",
+    "test_the_api_admission_endpoint"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the outbox relay enqueues the owner's build with the 1200 s queue limit (review of #720, A M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_outbox_relay.py",
+     "old": "                          timeout=build_job_timeout_for(pool, build_id))",
+     "new": "                          timeout=1200)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_outbox_relay"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the janitor re-enqueues the owner's build with the 1200 s queue limit (review of #720, A M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        enqueue_build(redis_url, func, item, job_id=item, timeout=build_job_timeout_for(pool, item))",
+     "new": "        enqueue_build(redis_url, func, item, job_id=item, timeout=1200)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitor",
+    "test_the_janitors_one_off_recovery_pass",
+    "test_the_janitors_redispatch_and_recovery_loop"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the progress window ends a build only after 900 s, not at 900 s (review of #720, A N3/M4)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "self.since_progress() >= self.progress_window_seconds:",
+     "new": "self.since_progress() > self.progress_window_seconds:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_window_ends_the_build_at_exactly_900_s_without_progress"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the API's enqueue call site goes back to the queue's default limit (review of #720, A S1: the owner's 1200 s complaint returns)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            _enqueue_build(redis_url, build_id, account.id)",
+     "new": "            enqueue_build(redis_url, \"omni_prod.worker_tasks.execute_live_build_job\", build_id, job_id=build_id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_api_admission_endpoint"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the janitor loop's own enqueue (maintenance.main) goes back to the queue's default limit (review of #720, A S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        enqueue_job(_v28_pool, redis_url, func, item)",
+     "new": "        enqueue_build(redis_url, func, item, job_id=item)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitors_redispatch_and_recovery_loop"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the one-off recovery pass (maintenance.recover_now) goes back to the queue's default limit (review of #720, A S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "enqueue=lambda f, i: enqueue_job(_v28_pool, redis_url, f, i),",
+     "new": "enqueue=lambda f, i: enqueue_build(redis_url, f, i, job_id=i),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_janitors_one_off_recovery_pass"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the queue limit follows the operator-widened founder list instead of the owner's account (review of #720, B S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    return OWNER_BUILD_JOB_TIMEOUT_SECONDS if owner_account(account_id) else BUILD_JOB_TIMEOUT_SECONDS",
+     "new": "    return OWNER_BUILD_JOB_TIMEOUT_SECONDS if __import__('omni_prod.pricing', fromlist=['m5_founder_account']).m5_founder_account(account_id) else BUILD_JOB_TIMEOUT_SECONDS  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_an_operators_founder_list_does_not_widen_the_owners_queue_limit"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a long stream's progress no longer refreshes the heartbeat (review of #720, A N2: recover_lost_running requeues a working build)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "                self._heartbeat()",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_progress_beats_at_most_once_a_minute",
+    "test_an_hour_of_pings_keeps_the_heartbeat_fresh",
+    "test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "every streamed line writes a heartbeat (no once-a-minute bound: a database round trip per ping)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "            if now - self._last_heartbeat >= self._heartbeat_every:",
+     "new": "            if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_progress_beats_at_most_once_a_minute"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a refused heartbeat from progress is swallowed: the worker of a build that is no longer running streams on",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        except Exception:\n            _log.warning('heartbeat from progress",
+     "new": "        except BaseException:  # NEGATIVE CONTROL\n            _log.warning('heartbeat from progress"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_heartbeat_stops_the_worker_and_an_error_does_not"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the model call's own log line is not progress (review of #720, B N4/B10)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))",
+     "new": "        self._jobs.add_event(self.build_id, 'model', TASK_LABELS.get(task, 'שולח בקשה למודל'))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_start_of_a_model_call_is_progress"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the worker resets the owner's clock at a recovery run: the retry gets a fresh 90 minutes (the owner 2026-12-12 evening: \"2 לכל בניה\", per build)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "used_seconds=jobs.seconds_since_first_start(build_id))",
+     "new": "used_seconds=0)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_reads_the_time_used_from_the_build_and_never_guesses"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the owner's control ignores the time the build already used (per-run ceiling)",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        control._started -= used_seconds   # the build's first start, on this run's clock",
+     "new": "        pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_build_time.py"
+   ],
+   "expect_failed": [
+    "test_a_recovery_run_gets_only_what_is_left_and_stops_at_the_total",
+    "test_a_build_whose_time_is_used_up_stops_at_its_first_checkpoint_and_says_so",
+    "test_the_worker_reads_the_time_used_from_the_build_and_never_guesses"
+   ]
+  }
+ ]
+}

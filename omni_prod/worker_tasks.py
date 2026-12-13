@@ -877,6 +877,18 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         raise PermissionError('invalid model budget authorization') from exc
 
 
+def build_control_for(jobs, build_id: str, binding: dict | None, *, clock=time.monotonic) -> BuildControl:
+    """The owner 2026-12-12: his staged build (the stage plan is bound: `stage_routing` in the budget binding, which only
+    stage_routing.bind writes, for OMNI_STAGE_ROUTING=owner and his account) has no time limit to finish, only the progress
+    window and the 90-minute ceiling (BuildControl.owner_staged, queueing.OWNER_BUILD_*). The ceiling is per BUILD (the
+    owner, 2026-12-12 evening: "2 לכל בניה"): a recovery run gets what is left since the build's first start, read from
+    the database; a failed read raises, it is never taken as a fresh 90 minutes. Every other build keeps the 1020 s stop."""
+    if (binding or {}).get('stage_routing') is not None:
+        return BuildControl.owner_staged(jobs, build_id, clock=clock,
+                                         used_seconds=jobs.seconds_since_first_start(build_id))
+    return BuildControl(jobs, build_id, clock=clock)
+
+
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
     """The owner, 2026-12-07: a `complex` build (the plan's complexity, bound at admission in evidence_json.execution_plan) has
     its code written by the strong model. Reads the stored plan binding, validates the value (an unknown one raises before the
@@ -1526,7 +1538,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         model_budget_binding = bind_build_difficulty(gateway, model_budget_binding, attempt_pool, build_id)
         agentic_repair = _install_agentic_repair(engine, request)
         # Directive 2026-10-09 §10/§12: stop between steps; live log.
-        control = BuildControl(jobs, build_id)
+        control = build_control_for(jobs, build_id, model_budget_binding)
         install_build_control(engine, gateway, control)
         if attempt_pool is not None:
             control.flush = lambda: _persist_build_attempts(attempt_pool, jobs, build_id, gateway, required=True)

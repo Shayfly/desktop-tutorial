@@ -45,7 +45,7 @@ TASK_LABELS = {
 
 class BuildControl:
     def __init__(self, jobs, build_id: str, *, repair_until_seconds: int | None = None,
-                 stop_at_seconds: int | None = None, clock=time.monotonic):
+                 stop_at_seconds: int | None = None, progress_window_seconds: int | None = None, clock=time.monotonic):
         from .queueing import BUILD_REPAIR_UNTIL_SECONDS, BUILD_STOP_AT_SECONDS
         self._jobs = jobs
         self.build_id = build_id
@@ -57,13 +57,69 @@ class BuildControl:
                 raise ValueError(f'{name} must be a positive number of seconds, got {value!r}')
         if self.repair_until_seconds >= self.stop_at_seconds:
             raise ValueError('repair_until_seconds must be below stop_at_seconds')
+        # The owner 2026-12-12 (queueing.OWNER_BUILD_*): None (every build but his staged ones) = no progress rule
+        if progress_window_seconds is not None and (isinstance(progress_window_seconds, bool) or not isinstance(
+                progress_window_seconds, (int, float)) or not 0 < progress_window_seconds < self.stop_at_seconds):
+            raise ValueError(f'progress_window_seconds must be a positive number below stop_at_seconds, '
+                             f'got {progress_window_seconds!r}')
+        self.progress_window_seconds = progress_window_seconds
         self._clock, self._started = clock, clock()
+        self._last_progress = self._started
+        from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
+        self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
         self.checks = 0
         self.model_calls = 0
         self.recorder = None  # agent_os BuildAgentRecorder (durable agent task graph), optional
         # Writes the attempt ledger so far (idempotent). Called at every model
         # call and check round so a killed worker's metered calls survive it.
         self.flush = None
+
+    @classmethod
+    def owner_staged(cls, jobs, build_id: str, *, clock=time.monotonic, used_seconds: float = 0.0) -> 'BuildControl':
+        """The owner's staged build (the owner, 2026-12-12: no time limit to finish; queueing.OWNER_BUILD_*): it is not
+        stopped at BUILD_STOP_AT_SECONDS. It ends only when nothing has progressed for OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
+        or at the absolute OWNER_BUILD_CEILING_SECONDS that releases a dead worker's job.
+
+        The ceiling is PER BUILD, not per run (the owner, 2026-12-12 evening: "2 לכל בניה"): `used_seconds` is the time
+        since the build's FIRST start (PostgresBuildRepository.seconds_since_first_start), so a recovery run gets only
+        what is left of it, and its repair cutoff and stream walls count from that start too. A build whose time is used
+        up stops at its first checkpoint as build_timeout. The progress window starts afresh with the run."""
+        from .queueing import (OWNER_BUILD_CEILING_SECONDS, OWNER_BUILD_PROGRESS_WINDOW_SECONDS,
+                               OWNER_BUILD_REPAIR_UNTIL_SECONDS)
+        if isinstance(used_seconds, bool) or not isinstance(used_seconds, (int, float)) or not used_seconds >= 0:
+            raise ValueError(f'used_seconds must be a number of seconds >= 0, got {used_seconds!r}')
+        control = cls(jobs, build_id, repair_until_seconds=OWNER_BUILD_REPAIR_UNTIL_SECONDS,
+                      stop_at_seconds=OWNER_BUILD_CEILING_SECONDS,
+                      progress_window_seconds=OWNER_BUILD_PROGRESS_WINDOW_SECONDS, clock=clock)
+        control._started -= used_seconds   # the build's first start, on this run's clock
+        return control
+
+    def progress(self) -> None:
+        """Something moved: a streamed byte (a ping included), a build event, a check round. Only the owner's staged
+        build keeps the time; every other build reads no clock here (its behaviour is the one before).
+
+        Review of #720 (A, N2): the owner's model step may stream for an hour with no step boundary, so no heartbeat, and
+        maintenance.recover_lost_running requeues a running build whose heartbeat is 15 minutes old. His build's progress
+        refreshes the heartbeat at most once in OWNER_BUILD_HEARTBEAT_SECONDS. A refused heartbeat (the build is no longer
+        running) raises StaleWorker, a BaseException, out of the stream: the worker stops. Any other error is logged."""
+        if self.progress_window_seconds is not None:
+            now = self._clock()
+            self._last_progress = now
+            if now - self._last_heartbeat >= self._heartbeat_every:
+                self._last_heartbeat = now
+                self._heartbeat()
+
+    def _heartbeat(self) -> None:
+        beat = getattr(self._jobs, 'checkpoint', None)
+        if beat is None:
+            return
+        try:
+            beat(self.build_id)        # heartbeat_at = now(); its stop flag is read at the next step boundary
+        except Exception:
+            _log.warning('heartbeat from progress failed for %s', self.build_id, exc_info=True)
+
+    def since_progress(self) -> float:
+        return self._clock() - self._last_progress
 
     def flush_attempts(self) -> None:
         if self.flush is None:
@@ -75,6 +131,7 @@ class BuildControl:
             raise  # Financial write-ahead is mandatory; customer logs remain best effort.
 
     def log(self, kind: str, message: str) -> None:
+        self.progress()
         add = getattr(self._jobs, 'add_event', None)
         if add is None:
             return
@@ -94,7 +151,21 @@ class BuildControl:
         """Seconds before the hard stop (stop_at_seconds), which is what ends a build whatever it is doing."""
         return self.stop_at_seconds - self.elapsed()
 
+    def log_stopped_in_a_model_step(self) -> None:
+        """Review of #720 (A, N1): the router ends the build when the stop time cuts a model's answer (BuildDeadline);
+        the live log says so in the owner's words, as checkpoint() does for a stop between steps."""
+        minutes = int(self.stop_at_seconds // 60)
+        self.log('info', f'הבנייה הגיעה למגבלת הזמן שלה ({minutes} דקות) בזמן שהמודל עוד ענה, ונעצרה. '
+                         'נחויב רק מה שכבר נוצל. אפשר לנסות שוב מנקודת השמירה.')
+
     def checkpoint(self) -> None:
+        if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:
+            idle = int(self.since_progress())
+            minutes = int(self.progress_window_seconds // 60)
+            self.log('info', f'לא הייתה שום התקדמות בבנייה במשך {minutes} דקות, ולכן היא נעצרה. '
+                             'נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
+            raise BuildDeadline(f'build {self.build_id} stopped: no progress for {idle} s (the owner\'s progress window, '
+                                f'{int(self.progress_window_seconds)} s), after {int(self.elapsed())} s')
         if self.elapsed() >= self.stop_at_seconds:
             minutes = int(self.stop_at_seconds // 60)
             self.log('info', f'הבנייה נמשכה יותר מ-{minutes} דקות ונעצרה. נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
@@ -203,6 +274,8 @@ def install(engine, gateway, control: BuildControl):
     if hasattr(gateway, 'before_call'):
         gateway.before_call = control.before_model_call
         gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time
+        gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
+        gateway.on_build_stop = control.log_stopped_in_a_model_step
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
