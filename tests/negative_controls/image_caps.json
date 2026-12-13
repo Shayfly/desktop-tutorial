@@ -115,7 +115,6 @@
         "test_nine_named_items_are_nine_pictures_each_its_own_subject",
         "test_nit_a_priced_menu_goes_through_the_conversation_without_a_question",
         "test_s4_the_subject_and_the_description_are_judged_together",
-        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
         "test_sf3_a_dish_whose_prompt_cannot_be_made_is_a_row_and_an_error_in_the_log",
         "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
         "test_the_question_names_the_business_the_kind_and_the_dish",

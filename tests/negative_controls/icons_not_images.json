@@ -139,7 +139,8 @@
       "expect_failed": [
         "test_the_customers_lines_run_under_node",
         "test_the_evidence_panel_names_the_picture_in_plain_hebrew",
-        "test_the_evidence_panel_shows_the_line_when_it_renders"
+        "test_the_evidence_panel_shows_the_line_when_it_renders",
+        "test_the_left_out_line_says_the_real_reason_under_node"
       ]
     },
     {
