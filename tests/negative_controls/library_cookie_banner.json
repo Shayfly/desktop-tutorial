@@ -172,8 +172,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "order=route.order, windows=route.windows)\n\n",
-     "new": "order=route.order, windows=())\n\n"
+     "old": "order=route.order, windows=route.windows, design_css=design_css)\n\n",
+     "new": "order=route.order, windows=(), design_css=design_css)\n\n"
     }
    ],
    "targets": [

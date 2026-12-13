@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/test_stage_routing.py",
  "deleted_sha256": "1f1accf2c7cd62eb79db733b9e29379322444709e540817f16b22f52062753ff",
- "reason": "the provider double and the helper line gain the recorded efforts list; every assertion is kept",
- "pr": "codegen-effort",
+ "reason": "provider double and gateway helper lines rewritten to also record the keyword names a provider receives; replacement lines are in the same commit",
+ "pr": "site-crew-assembled",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-13",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the changed lines are replaced by their upgraded form, they add the effort lever, the output-exhausted failure code or its test, and no check is lost"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the new tests prove the routing instruction exact_cap never reaches a provider (controls SC-5)."
 }
