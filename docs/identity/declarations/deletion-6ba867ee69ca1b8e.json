@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "4796a3a1439702a4fb0d4cb00da89765c7993d2fe331d20259f1a6753dfded4e",
+ "reason": "BASELINE_DIGEST follows the declared identity change float-overlap-visual-qa (visual_qa.py only)",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic check (advisory) for a floating element covering a control or text, and these lines only carry the new file digest and baseline digest that the tests pin."
+}
