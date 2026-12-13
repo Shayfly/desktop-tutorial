@@ -231,6 +231,63 @@ def judge(old: str, new: str, facts: CustomerFacts) -> Verdict:
     return Verdict(True, 'expected value only', tuple(edits))
 
 
+# a string literal WITH its prefix (r, b, u, f, rb ...): the prefix is part of what a literal means (an f-string runs code)
+_PREFIXED = re.compile(r'''([rbufRBUF]{0,2})("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''')
+_ADDRESS = '148ai-asset://image/'
+_PATH = 'assets/148ai-image-'
+_EXTENSIONS = ('webp', 'jpg', 'png')
+
+
+def _fixed_literals(old: str) -> set:
+    """The ONLY literals a literal that holds the image address may become: the address prefix replaced by the path
+    prefix (a pattern such as `148ai-asset://image/\\d+` keeps its tail), or an exact address `...image/N` replaced by
+    `assets/148ai-image-N.<webp|jpg|png>`. Everything else in the literal stays byte for byte."""
+    out = {old.replace(_ADDRESS, _PATH)}
+    for ext in _EXTENSIONS:
+        out.add(re.sub(r'148ai-asset://image/(\d+)(?![\d\\])', lambda m: f'{_PATH}{m.group(1)}.{ext}', old))
+    out.discard(old)
+    return out
+
+
+def judge_marker_fix(old: str, new: str, flagged: list) -> Verdict:
+    """May round-0 pre-flight turn test file `old` into `new` to remove the `148ai-asset://` address a test expects?
+
+    The only allowance (bld_85c75f5d, 2026-12-13): on the FLAGGED statements, a string literal that holds the image
+    address becomes the same literal with that address replaced by the image path (`_fixed_literals`). Everything else is
+    refused: a line count that changes, a line outside the flagged ones that changes, anything but string literals changing
+    on a flagged line (an operator, a number, a name: `== 10` stays `== 10`), a literal that does not hold the address
+    changing, a prefix that changes (an f-string runs code in its braces), any other replacement text (unicode look-alikes,
+    an optional group, a comment group), or the address still there. `flagged` is [{'line', 'end_line'}, ...] of
+    omni_prod.asset_markers.marker_expecting_tests for this file."""
+    a, b = old.splitlines(), new.splitlines()
+    if len(a) != len(b):
+        return Verdict(False, 'a line of the test was added or removed; only the address in a flagged line may change')
+    ranges = sorted({(int(f['line']), int(f['end_line'])) for f in flagged})
+    allowed = {n for lo, hi in ranges for n in range(lo, hi + 1)}
+    for n, (x, y) in enumerate(zip(a, b), 1):
+        if x != y and n not in allowed:
+            return Verdict(False, f'a line that expects no address changed: {x.strip()[:80]}')
+    from .asset_markers import SCHEME
+    for lo, hi in ranges:
+        x, y = '\n'.join(a[lo - 1:hi]), '\n'.join(b[lo - 1:hi])
+        if SCHEME in y.replace('\\', ''):
+            return Verdict(False, f'the address is still in line {lo}')
+        if x == y:
+            continue
+        lx, ly = list(_PREFIXED.finditer(x)), list(_PREFIXED.finditer(y))
+        if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):
+            return Verdict(False, f'more than the address changed in: {x.strip()[:80]}')
+        for p, q in zip(lx, ly):
+            if p.group(0) == q.group(0):
+                continue
+            if 'f' in p.group(1).lower():
+                return Verdict(False, f'a formatted literal runs code in its braces, it is not rewritten: {x.strip()[:80]}')
+            if q.group(0) not in {p.group(1) + t for t in _fixed_literals(p.group(2))}:
+                return Verdict(False, f'the literal is not the old one with the address replaced by the path '
+                                      f'(assets/148ai-image-N): {x.strip()[:80]}')
+    return Verdict(True, 'the address replaced by the path on the flagged lines only')
+
+
 @dataclass
 class TestEditLedger:
     """One build: what the repairer changed in the builder's tests, and whether a value came back twice."""

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "WAREHOUSE.md",
+ "deleted_sha256": "506f9c7b103897ff420eafc6e8a251ede8c814c4a7389b525f4e8e37eeeb5779",
+ "reason": "review of #722 F5: the two #323 rows said not built / in planning; they now say built in draft PR #722, not merged (the item stays in the warehouse list; only the owner takes it out)",
+ "pr": "claude/deployment-verify-secrets-323 (#722, warehouse #323)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; two stale state rows are corrected without removing the item"
+}
