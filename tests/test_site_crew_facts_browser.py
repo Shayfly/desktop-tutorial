@@ -32,6 +32,7 @@ VIEWPORTS = {'desktop': (1440, 900), 'phone': (390, 800)}
 
 CARRIERS = """(spans) => {
   const norm = t => t.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim();
+  const alpha = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return 1; const p = m[1].split(/[ ,\\/]+/); return p.length > 3 ? parseFloat(p[3]) : 1; };
   const out = [];
   const all = [...document.body.querySelectorAll('*')].filter(e => !['SCRIPT','STYLE','SVG','PATH'].includes(e.tagName.toUpperCase()));
   for (const span of spans) {
@@ -45,10 +46,19 @@ CARRIERS = """(spans) => {
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
       let why = '';
       let opacity = 1;
-      for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+      for (let a = el; a; a = a.parentElement) {       // up to and including <html>: a rule on the page itself reaches every fact
         const s = getComputedStyle(a);
         if (s.display === 'none') { why = 'display:none on ' + (a.className || a.tagName); break; }
         if (s.visibility !== 'visible') { why = 'visibility:' + s.visibility; break; }
+        if ((s.maskImage || s.webkitMaskImage || 'none') !== 'none') { why = 'mask on ' + (a.className || a.tagName); break; }
+        for (const ps of ['::before', '::after']) {      // a pseudo-element cannot be hit-tested: its style is read
+          const q = getComputedStyle(a, ps);
+          if (q.content === 'none' || q.content === 'normal' || q.display === 'none') continue;
+          if (q.position === 'fixed' || (q.position === 'absolute' && (alpha(q.backgroundColor) > 0.3 || q.boxShadow !== 'none'))) {
+            why = 'overlay ' + ps + ' on ' + (a.className || a.tagName);
+          }
+        }
+        if (why) break;
         opacity *= parseFloat(s.opacity);
         if (a !== el && (s.overflow !== 'visible' || s.overflowX !== 'visible' || s.overflowY !== 'visible')) {
           const b = a.getBoundingClientRect();
@@ -61,7 +71,6 @@ CARRIERS = """(spans) => {
       if (!why && (r.width < 6 || r.height < 6)) why = 'no box (' + Math.round(r.width) + 'x' + Math.round(r.height) + ')';
       if (!why && parseFloat(cs.fontSize) < 6) why = 'font-size ' + cs.fontSize;
       if (!why) {
-        const alpha = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return 1; const p = m[1].split(/[ ,\\/]+/); return p.length > 3 ? parseFloat(p[3]) : 1; };
         if (alpha(cs.color) < 0.3 || alpha(cs.webkitTextFillColor) < 0.3) why = 'transparent text';
       }
       if (!why && (r.right <= 0 || r.left >= document.documentElement.clientWidth)) why = 'off the page';
@@ -138,6 +147,26 @@ class EveryFactIsVisible(unittest.TestCase):
         for name in VIEWPORTS:
             hidden = [i for i in got[name] if i['span'] == '250 ₪' and not i['visible']]
             self.assertTrue(hidden, f'{name}: the browser check did not notice the price was clipped away')
+
+
+    def test_the_check_sees_the_page_itself_a_mask_and_a_pseudo_element_overlay(self):
+        """Review of #737: the guard refuses each of these (hides_page, hides_fact, overlay); the browser check must see them too, for a
+        stylesheet the guard would one day let through."""
+        for label, css_text, code in (
+                ('html', 'html{opacity:0.05}', 'hides_page'),
+                ('mask', '.hero-note{mask-image:linear-gradient(transparent,transparent);-webkit-mask-image:linear-gradient(transparent,transparent)}', 'hides_fact'),
+                ('overlay', '.hero-note{position:relative}.hero-note::after{content:"";position:absolute;inset:0;background:var(--color-bg)}', 'overlay')):
+            with self.subTest(label):
+                found = [p['code'] for p in G.check(css_text, brief=good_brief(), fact_hooks=G.fact_hooks(self.crew, self.spans))]
+                self.assertIn(code, found)
+                css = {**stub.all_styles(), 'opening': stub.STYLE['opening'] + css_text}
+                doc = json.loads(self.files[R.SITE_JSON])['document']
+                html = A._render_site(doc, self.engine.site_sheet, self.engine.site_route, PD.assemble(css)).html
+                got, base = self.carriers(html), self.carriers(self.crew)
+                for name in VIEWPORTS:
+                    shown = {(i['span'], i['n']) for i in base[name] if i['visible']}
+                    hidden = [i for i in got[name] if (i['span'], i['n']) in shown and not i['visible']]
+                    self.assertTrue(hidden, f'{name}: the browser check did not notice the {label}')
 
 
 if __name__ == '__main__':

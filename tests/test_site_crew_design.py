@@ -249,7 +249,8 @@ class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
     def test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element(self):
         self.assertIn('hides_fact', codes('.brand::after{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:9999}'))
         self.assertEqual(codes('.site-header{position:fixed;top:0;left:0;right:0;background:var(--color-bg)}'), [])
-        self.assertEqual(codes('.bg::before{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}'), [])
+        self.assertIn('overlay', codes('.bg::before{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}'))   # a fixed pseudo-element is refused whatever it paints
+        self.assertEqual(codes('.page-bg{position:fixed;inset:0;background:var(--color-bg);z-index:-1}'), [])    # behind the page
 
     def test_the_focus_ring_is_never_removed_by_any_rule(self):
         for css in ('.site-header a{outline:none}', 'a{outline:0}', '.btn{outline:0px}', '.btn{outline-style:hidden}',
@@ -257,6 +258,86 @@ class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertIn('focus_removed', codes(css))
         self.assertEqual(codes('.btn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}'), [])
+
+    def test_nested_css_is_refused(self):
+        for css in ('.contact-list{&::after{content:"";display:none}}', '.contact{&{display:none}}', '.contact-list{&{color:red}}',
+                    '.contact{.x{display:none}}', '.a{color:var(--color-text);@media (min-width:1px){display:none}}',
+                    '.a &{color:var(--color-text)}'):
+            with self.subTest(css=css):
+                self.assertIn('nested_css', codes(css))
+        self.assertEqual(codes('@media (min-width:600px){.a{color:var(--color-text)}}'), [])
+
+    def test_an_escape_outside_a_string_is_refused(self):
+        for css in ('.contact-list::after{cont\\65nt:counter(a)}', '.contact{dis\\play:none}', '.con\\74act{display:var(--space-8)}',
+                    '@keyframes \\6b{from{opacity:0}}', '.a{color:var(--color-text)\\;}'):
+            with self.subTest(css=css):
+                self.assertIn('css_escape', codes(css))
+        self.assertNotIn('css_escape', codes('.a::after{content:"\\2022"}'))
+        self.assertIn('text_painted', codes('.a::after{content:"\\2022"}'))        # inside a string it is still refused as painted text
+
+    def test_custom_properties_and_foreign_var_are_refused(self):
+        for css in (':root{--x:none}', '.contact{--x:0}', '.a{--color-bg:red}'):
+            with self.subTest(css=css):
+                self.assertIn('custom_property', codes(css))
+        for css in ('.contact{display:var(--x)}', '.contact{font-size:var(--tiny,0)}', '.a{margin:var(--space-8,0)}',
+                    '.contact{color:var(--nonexistent)}'):
+            with self.subTest(css=css):
+                self.assertIn('var_custom', codes(css))
+        for css in ('.contact{opacity:var(--space-8)}', '.contact{transform:var(--space-8)}', '.a{animation:var(--motion-slow) x}',
+                    '.a{animation-name:var(--motion-x)}', '.a{inset:var(--space-8)}'):
+            with self.subTest(css=css):
+                self.assertIn('var_hides', codes(css))
+        self.assertEqual(codes('.a{margin:var(--space-24);font-size:var(--text-20);color:var(--color-text);border-radius:var(--radius)}'), [])
+
+    def test_a_split_rule_is_one_rule(self):
+        for css in ('.contact{overflow:hidden}.contact{max-height:1px}', '.contact{max-height:1px}\n.contact{overflow:clip}',
+                    '.contact,.x{overflow:hidden}.contact{block-size:0}'):
+            with self.subTest(css=css):
+                self.assertIn('hides_fact', codes(css))
+        self.assertEqual(codes('.contact{overflow:hidden}.contact{border-radius:var(--radius)}'), [])
+
+    def test_a_pseudo_element_overlay_is_refused(self):
+        for css in ('.brand::after{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}',
+                    '.contact::before{content:"";position:fixed;width:1px;height:1px}',
+                    '.contact::before{content:"";position:absolute;inset:0;background:var(--color-bg)}',
+                    '.contact::after{content:"";position:absolute;inset:0;box-shadow:0 0 0 100vmax var(--color-bg)}'):
+            with self.subTest(css=css):
+                self.assertIn('overlay', codes(css))
+        self.assertEqual(codes('.contact::before{content:"";position:absolute;inset:0;border:1px solid var(--color-border)}'), [])
+        self.assertEqual(codes('.nothing-here::before{content:"";position:absolute;inset:0;background:var(--color-bg)}'), [])
+
+    def test_the_page_itself_is_never_hidden(self):
+        for css in ('html{opacity:0}', 'body{visibility:hidden}', 'body{filter:blur(1px)}', 'html{transform:scale(0.4)}',
+                    'body{mask-image:linear-gradient(transparent,transparent)}', 'html{zoom:.1}', ':root{clip-path:inset(100% 0 0 0)}',
+                    'body{-webkit-mask:none linear-gradient(transparent,transparent)}'):
+            with self.subTest(css=css):
+                self.assertIn('hides_page', codes(css))
+        self.assertEqual(codes('body{opacity:1;display:flex;filter:none;transform:none}'), [])
+
+    def test_mask_zoom_containment_and_the_first_line_are_read_as_hiding(self):
+        for css in ('.contact{mask-image:linear-gradient(transparent,transparent)}', '.contact{-webkit-mask:linear-gradient(transparent,transparent)}',
+                    '.contact{zoom:0}', '.contact{contain:strict}', '.contact{content-visibility:hidden}',
+                    '.contact::first-line{color:transparent}', '.contact::first-letter{color:transparent}',
+                    '.contact::first-line{font-size:0}'):
+            with self.subTest(css=css):
+                self.assertIn('hides_fact', codes(css))
+        self.assertEqual(codes('.nothing-here::first-line{color:transparent}'), [])
+
+    def test_a_list_of_selectors_and_every_spelling_of_no_outline_are_refused(self):
+        for css in ('.a,.btn{outline:thin none}', '.x::before,.btn{outline:none}', '.btn{outline-style:none}', '.btn{outline:0 solid var(--color-text)}',
+                    '.btn,.a:focus{outline-width:0}', '.btn{outline:hidden}'):
+            with self.subTest(css=css):
+                self.assertIn('focus_removed', codes(css))
+
+    def test_ordinary_polish_is_accepted(self):
+        for css in ('.btn:active{transform:scale(.98)}', '.site-header{backdrop-filter:blur(20px)}', '.hero{opacity:0.9}',
+                    '.site-header{transform:scale(.99)}', '.card:hover{transform:translateY(-2px) scale(1.02)}',
+                    '.btn:hover{transform:scale(0.9)}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+        for css in ('.contact{transform:scale(.4)}', '.contact{transform:scale(0.3, 1)}', '.contact{scale:.4}'):
+            with self.subTest(css=css):
+                self.assertIn('hides_fact', codes(css))
 
     def test_a_nul_and_the_control_characters_are_refused(self):
         self.assertIn('no_markup', codes('.a{color:var(--color-text)}\x00'))
@@ -547,6 +628,27 @@ class AFindingAfterTheSandboxGoesBackToTheDeveloper(unittest.TestCase):
         self.repair(engine, spec, files)
         after = engine.site_report['crew']['review']
         self.assertEqual((after['outcome'], after['reviewed_outcome'], after['review_stale_after_repair']), ('stale_after_repair', 'passed', True))
+
+    def test_a_review_that_never_ran_is_not_marked_stale(self):
+        """Review of #737 (N-c): `stale` is for a verdict that existed; a build whose review did not run keeps `not_run`."""
+        engine, spec, files = self.built()
+        engine.site_report['crew']['review']['outcome'] = 'not_run'
+        Provider.script['developer_revision'] = [{'edits': [{'group': 'opening',
+            'old': '.hero h1{font-size:var(--text-56);line-height:1.08;max-inline-size:20ch}',
+            'new': '.hero h1{font-size:var(--text-40)}'}]}]
+        self.repair(engine, spec, files)
+        after = engine.site_report['crew']['review']
+        self.assertEqual(after['outcome'], 'not_run')
+        self.assertNotIn('review_stale_after_repair', after)
+
+    def test_a_repair_that_leaves_the_css_as_it_was_does_not_make_the_verdict_stale(self):
+        engine, spec, files = self.built()
+        same = '.hero h1{font-size:var(--text-56);line-height:1.08;max-inline-size:20ch}'
+        Provider.script['developer_revision'] = [{'edits': [{'group': 'opening', 'old': same, 'new': same}]}]
+        self.repair(engine, spec, files)
+        after = engine.site_report['crew']['review']
+        self.assertEqual(after['outcome'], 'passed')
+        self.assertNotIn('review_stale_after_repair', after)
 
     def test_a_third_round_is_refused_loudly(self):
         engine, spec, files = self.built()

@@ -18,8 +18,18 @@ A problem is {'path', 'code', 'why', 'at'}; the page developer is shown the list
   important        no !important: it would defeat the base layer's accessibility rules (focus, reduced motion)
   text_painted     a string in a value paints text. Only a decorative string (no letter or digit, no escape) may be written,
                    and only in `content`, `quotes` and `list-style`; `attr()` and `var()` in `content` are refused; a
-                   string anywhere else must be a font feature or a grid area. A fact (phone, price, address, hours) can
-                   never be written by a stylesheet
+                   string anywhere else must be a font feature or a grid area. A fact (phone, price, address, hours) is
+                   never written by a stylesheet in a form the guard reads (see below)
+  nested_css       a `{` inside a rule's body or a `&` anywhere (CSS nesting): the guard reads flat rules only
+  css_escape       a backslash outside a quoted string (cont\\65nt, dis\\play, .con\\74act, @keyframes \\6b): it would spell a name
+                   the guard does not read
+  custom_property a `--name:` declaration anywhere: the tokens are the contract's, and a stylesheet adds none
+  var_custom       a var() of a name that is no contract token (--color-*, --text-*, --space-*, --weight-*, --radius-*,
+                   --font-*, --motion-*), or with a fallback; var_hides: any var() in a property the guard reads for hiding
+                   (opacity, display, transform, clip, filter, mask, inset, animation...)
+  overlay          position:fixed on a pseudo-element; position:absolute on the pseudo-element of an element that holds a fact
+                   with a background or a shadow
+  hides_page       opacity, visibility, filter, transform, mask, zoom or clip-path on html, body or :root
   hides_fact       a declaration that hides, shrinks to nothing, moves off the page, makes transparent, or puts behind the
                    page an element that is or contains a fact -- by its class, its id, its tag, or by none of them
   focus_removed    `outline` none, 0, hidden or transparent on any rule (the ring the base layer draws stays)
@@ -28,6 +38,16 @@ A problem is {'path', 'code', 'why', 'at'}; the page developer is shown the list
                    palette became (G-APPLE refuses a raw colour as well)
   font_off_brief   a font family that is not one of the brief's two (or a generic family, or var())
   too_long         more characters than the page may carry (the truth gate reads the first 45,000 characters of a page)
+
+WHAT THIS IS AND IS NOT. A fact is never written by this stylesheet because a string that could paint text is refused (a
+plain denial of the forms listed above). A fact is never hidden is NOT proven here: the guard is a static, best-effort filter
+against a hiding written by mistake or by a model that is not trying to evade it. CSS has more ways to hide an element than a
+list of forms can hold (a transform, a clip or a filter can be written in endless ways), so the guard closes the structural
+classes (nesting, escapes, custom properties and var(), split rules, overlays, html/body, masks) and reads the common forms of
+the rest. It is not a security boundary against a hostile author. What is missing: text coloured like its background token,
+a font-size written with var() or %, an offset written in a unit the guard does not read. The stronger check is the browser
+test (tests/test_site_crew_facts_browser.py) that opens the recorded stylesheet; running it on every real build is a
+follow-up the owner decides.
 
 The guard is conservative on purpose: a rule it cannot place (an unknown selector shape) is read as unsafe, never as safe.
 """
@@ -192,7 +212,7 @@ def rules(css: str, context: str = '') -> list[dict]:
             prop = prop.strip().lower()
             if prop:
                 decls.append((prop, value.strip()))
-        out.append({'selector': prelude, 'context': context, 'declarations': decls})
+        out.append({'selector': prelude, 'context': context, 'declarations': decls, 'nested': '{' in body})
     return out
 
 
@@ -306,8 +326,11 @@ def _hides(prop: str, value: str, decls: dict) -> str | None:
         return f'clip-path:{v}'
     if prop == 'clip' and re.search(r'rect\(\s*0', v):
         return f'clip:{v}'
-    if prop == 'transform' and re.search(r'scale[xy]?\(\s*(0(\.\d+)?|\.\d+)\s*[,)]', v):
-        return f'transform:{v}'
+    if prop == 'transform':
+        for m in re.finditer(r'scale(?:[xyz]|3d)?\(([^)]*)\)', v):
+            factors = [float(x) for x in re.findall(_NUMBER, m.group(1))]
+            if factors and min(factors) < 0.5:          # scale(.98) on a button is a press; below a half it is a shrink
+                return f'transform:{v}'
     if prop in ('transform', 'translate'):
         for m in re.finditer(r'(?:translate[xyz3d]*\(|^)\s*(-?\d*\.?\d+)(px|vw|vh|%|rem|em)?', v) if prop == 'translate' else \
                 re.finditer(r'translate[xyz3d]*\(\s*(-?\d*\.?\d+)(px|vw|vh|%|rem|em)?(?:\s*,\s*(-?\d*\.?\d+)(px|vw|vh|%|rem|em)?)?', v):
@@ -316,7 +339,7 @@ def _hides(prop: str, value: str, decls: dict) -> str | None:
                     return f'{prop}:{v}'
     if prop == 'scale':
         first = _num(v.split(' ')[0].rstrip('%'))
-        if first is not None and (first / 100 if v.split(' ')[0].endswith('%') else first) < 0.3:
+        if first is not None and (first / 100 if v.split(' ')[0].endswith('%') else first) < 0.5:
             return f'scale:{v}'
     if prop == 'text-indent':
         n = _num(v, r'(px|rem|em|%|vw)?')
@@ -331,10 +354,16 @@ def _hides(prop: str, value: str, decls: dict) -> str | None:
             return f'{prop}:{v}'
     if prop in ('color', '-webkit-text-fill-color') and v == 'transparent':
         return f'{prop}:transparent'
-    if prop in ('filter', 'backdrop-filter') and re.search(r'blur\(\s*(?:[2-9]\d|\d{3,})|brightness\(\s*0(?:\.0*)?\s*\)', v):
+    if prop == 'filter' and re.search(r'blur\(\s*(?:[2-9]\d|\d{3,})|brightness\(\s*0(?:\.0*)?\s*\)', v):
         return f'{prop}:{v}'
     if prop == 'filter' and re.search(r'opacity\(\s*0', v):
         return f'filter:{v}'
+    if re.fullmatch(r'(?:-webkit-)?mask(?:-image|-border|-border-source|-clip)?|(?:-webkit-)?mask-image', prop) and v not in _NEUTRAL:
+        return f'{prop}:{v}'
+    if prop == 'zoom' and (_num(v.rstrip('%')) is not None) and (_num(v.rstrip('%')) / (100 if v.endswith('%') else 1)) < 0.5:
+        return f'zoom:{v}'
+    if prop == 'contain' and re.search(r'\b(?:strict|size)\b', v):
+        return f'contain:{v}'
     if prop == 'z-index':
         n = _num(v)
         if n is not None and n < 0:
@@ -363,6 +392,49 @@ def _far(number: float, unit: str) -> bool:
     """Whether an offset of this size is off the page (a translation or a negative margin)."""
     limit = {'px': 300, '': 300, '%': 100, 'vw': 50, 'vh': 50, 'rem': 20, 'em': 20}.get(unit)
     return limit is not None and abs(number) >= limit
+
+
+_TOKEN_VAR = re.compile(r'--(?:(?:color|text|space|weight|font|motion)-[\w-]+|radius(?:-[\w-]+)?)')
+_NO_VAR = re.compile(r'(?:opacity|display|visibility|transform|translate|scale|rotate|clip|clip-path|filter|backdrop-filter|'
+                     r'content-visibility|contain|zoom|inset|top|left|right|bottom|text-indent|z-index|animation[\w-]*|'
+                     r'(?:-webkit-)?mask[\w-]*|inset-[\w-]+)')
+_NEUTRAL = {'none', 'visible', '1', 'normal', 'auto', '100%', 'inherit', 'initial', 'unset', 'revert'}
+_PAGE_PROPS = re.compile(r'(?:opacity|visibility|content-visibility|filter|transform|zoom|clip-path|clip|(?:-webkit-)?mask[\w-]*|'
+                         r'translate|scale|rotate)')
+
+
+def _check_vars(prop: str, value: str, at: str) -> list[dict]:
+    out = []
+    if prop.startswith('--'):
+        return [_problem('custom_property', f'{prop} defines a custom property: the tokens are the contract\'s, and a stylesheet adds none', at)]
+    for m in re.finditer(r'var\(\s*([^,)\s]*)\s*([,)]?)', value, re.I):
+        name, tail = m.group(1).lower(), m.group(2)
+        if not _TOKEN_VAR.fullmatch(name) or tail == ',':
+            out.append(_problem('var_custom', f'var({name}{tail}) is not a contract token without a fallback; use var(--color-*), '
+                                'var(--text-*), var(--space-*), var(--weight-*), var(--radius), var(--font-*) or var(--motion-*)', at))
+        elif _NO_VAR.fullmatch(prop):
+            out.append(_problem('var_hides', f'var() in {prop}: a property that can hide an element is written with its value', at))
+    return out
+
+
+def _is_page(selector: str) -> bool:
+    """Whether a selector's subject is html, body or :root."""
+    for one in _split_top(selector, ','):
+        parts = _compounds(one)
+        if parts:
+            subject = _parts(parts[-1][1])
+            if (subject['tag'] in ('html', 'body') or parts[-1][1].startswith(':root')) and not subject['pseudo_element']:
+                return True
+    return False
+
+
+def _base_of(selector: str) -> str:
+    """The selector without a trailing pseudo-element (what the pseudo-element hangs on)."""
+    return re.sub(r'::?(?:before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\s*$', '', selector.strip()) or '*'
+
+
+def _is_pseudo(selector: str) -> bool:
+    return any(_parts(c[-1][1])['pseudo_element'] for c in (_compounds(one) for one in _split_top(selector, ',')) if c)
 
 
 # ---- colours, fonts, strings ----------------------------------------------------------------------------------------
@@ -457,7 +529,16 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
         break
     if re.search(r'!\s*important', text, re.I):
         problems.append(_problem('important', '!important defeats the base layer (focus rings, reduced motion)', path=path))
+    unquoted = _STR.sub(' ', text)
+    if '\\' in unquoted:
+        problems.append(_problem('css_escape', 'a backslash outside a string would spell a property, a selector or a name the guard '
+                                 'does not read (cont\\65nt, dis\\play); write the plain name', unquoted[unquoted.index('\\'):][:60], path))
     all_rules = rules(text)
+    merged: dict[str, dict] = {}       # the declarations of every rule that names the same selector: a split rule is one rule
+    for item in all_rules:
+        if 'at' not in item and item['context'] != 'keyframes':
+            for one in _split_top(item['selector'], ','):
+                merged.setdefault(' '.join(one.split()), {}).update({p: v for p, v in item['declarations']})
     hiding_keyframes = set()          # the @keyframes any step of which hides what it styles (conservative: not only the last step)
     for item in all_rules:
         if item.get('keyframes_name') is not None:
@@ -471,12 +552,37 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
                                          item['prelude'], path))
             continue
         selector, decls = item['selector'], item['declarations']
-        as_dict = {p: v for p, v in decls}
+        as_dict: dict = {}
+        if item['context'] != 'keyframes':
+            for one in _split_top(selector, ','):
+                as_dict.update(merged.get(' '.join(one.split()), {}))
+        as_dict.update({p: v for p, v in decls})
         keyframe = item['context'] == 'keyframes'
-        reaches = keyframe or any(_may_reach_a_fact(one, fact_hooks) for one in _split_top(selector, ','))
+        parts_of = _split_top(selector, ',')
+        reaches = keyframe or any(_may_reach_a_fact(one, fact_hooks) for one in parts_of)
+        # ::first-line and ::first-letter style the text of the element they hang on
+        reaches_text = any(re.search(r'::?(?:first-line|first-letter)\s*$', one) and _may_reach_a_fact(_base_of(one), fact_hooks)
+                           for one in parts_of)
+        pseudo = _is_pseudo(selector)
+        base_reaches = any(_may_reach_a_fact(_base_of(one), fact_hooks) for one in parts_of)
+        page = _is_page(selector)
+        if item['nested'] or '&' in _STR.sub(' ', selector):
+            problems.append(_problem('nested_css', 'a nested rule or a `&`: write flat rules, one selector and one body', selector, path))
         for prop, value in decls:
             at = f'{selector} {{ {prop}: {value} }}'
             problems.extend(_check_strings(prop, value, at))
+            problems.extend(_check_vars(prop, value, at))
+            if page and _PAGE_PROPS.fullmatch(prop) and re.sub(r'\s+', ' ', value.strip().lower()) not in _NEUTRAL:
+                problems.append(_problem('hides_page', f'{prop} on html, body or :root reaches every fact of the page', at, path))
+            if pseudo and prop == 'position' and not keyframe:
+                position = value.strip().lower()
+                if position == 'fixed':
+                    problems.append(_problem('overlay', 'a fixed pseudo-element is a layer over the page', at, path))
+                elif position == 'absolute' and base_reaches and any(
+                        str(as_dict.get(k, '')).strip().lower() not in ('', 'none', 'transparent')
+                        for k in ('background', 'background-color', 'background-image', 'box-shadow')):
+                    problems.append(_problem('overlay', 'an absolute pseudo-element with a background or a shadow on an element that holds '
+                                             'a fact can paint over it', at, path))
             problems.extend(_check_colours(prop, value, at))
             if prop == 'font-family':
                 problems.extend(_check_font(value, families, at))
@@ -485,10 +591,10 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
                                          "var(--font-display) or the brief's two) instead of the font shorthand", at))
             if prop in ('direction', 'unicode-bidi', 'writing-mode'):
                 problems.append(_problem('rtl_override', f'{prop} changes the page\'s right-to-left setting', at))
-            if not keyframe and not _parts(_compounds(selector)[-1][1] if _compounds(selector) else '')['pseudo_element'] and (
-                    (prop in ('outline', 'outline-style', 'outline-width') and re.match(r'\s*(none|0|0px|hidden)\b', value.strip().lower()))
-                    or (prop in ('outline', 'outline-color') and re.search(r'\btransparent\b', value.lower()))):
-                # any rule, not only a :focus one: `.site-header a{outline:none}` removes the ring the base layer draws
+            if not keyframe and prop in ('outline', 'outline-style', 'outline-width', 'outline-color') and any(
+                    not _is_pseudo(one) for one in parts_of) and set(re.split(r'[\s,]+', value.strip().lower())) & {
+                        'none', 'hidden', '0', '0px', '0rem', '0em', 'transparent'}:
+                # any rule, not only a :focus one, and in a list of selectors each one: `.a, .b{outline:thin none}`
                 problems.append(_problem('focus_removed', 'a focus ring may be restyled, never removed (outline none, 0, hidden or '
                                          'transparent on any rule)', at))
             if not keyframe and prop == 'position' and value.strip().lower() == 'fixed' and _covers_the_page(as_dict):
@@ -502,6 +608,8 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
                 if why:
                     problems.append(_problem('hides_fact', f"{why} on a selector that is, or sits around, an element with a "
                                              'fact (phone, price, address, hours): a fact the customer gave is never hidden', at, path))
+            elif reaches_text and not keyframe and _hides(prop, value, as_dict):
+                problems.append(_problem('hides_fact', f'{prop}:{value} on the first line or letter of an element with a fact', at, path))
     return _finish(problems)
 
 
