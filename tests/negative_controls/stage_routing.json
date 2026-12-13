@@ -655,8 +655,8 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)\n            out.append(",
-     "new": "            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=model.max_output_tokens)\n            out.append("
+     "old": "            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)\n            effort = plan.effort_for(task)",
+     "new": "            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=model.max_output_tokens)\n            effort = plan.effort_for(task)"
     }
    ],
    "targets": [
