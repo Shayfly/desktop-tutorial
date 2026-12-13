@@ -51,7 +51,7 @@
     },
     {
      "file": "scripts/google_image_smoke.py",
-     "old": "if width is not None and (width < 64 or height < 64):",
+     "old": "if width < 64 or height < 64:",
      "new": "if False:"
     }
    ],
@@ -128,6 +128,113 @@
    ],
    "expect_failed": [
     "test_workflow_is_dispatch_only_read_only_and_main_only"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an error text carrying the key is printed without redaction (both redact calls removed)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "redact(type(exc).__name__ + ': ' + str(exc))",
+     "new": "(type(exc).__name__ + ': ' + str(exc))"
+    },
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "redact(' '.join((exc.name + ': ' + exc.detail).split()))",
+     "new": "' '.join((exc.name + ': ' + exc.detail).split())"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_the_key_is_never_printed_even_when_a_failure_carries_it"
+   ],
+   "expect_failed": [
+    "test_the_key_is_never_printed_even_when_a_failure_carries_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the dimension floor alone is removed (a 32x32 image of enough bytes passes)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if width < 64 or height < 64:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_dimension_floor_alone_rejects_a_small_but_large_enough_file"
+   ],
+   "expect_failed": [
+    "test_dimension_floor_alone_rejects_a_small_but_large_enough_file"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a WebP with no readable dimensions is accepted (the check is skipped)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if width is None or height is None:\n        raise SmokeFailure",
+     "new": "    if False:\n        raise SmokeFailure"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_webp_garbage_without_dimensions_is_rejected"
+   ],
+   "expect_failed": [
+    "test_webp_garbage_without_dimensions_is_rejected"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a non-object usageMetadata is not caught (a traceback instead of a named error)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if not isinstance(usage, dict):\n        raise SmokeFailure('BAD_USAGE_METADATA'",
+     "new": "    if False:\n        raise SmokeFailure('BAD_USAGE_METADATA'"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_non_object_usage_metadata_is_a_named_error_not_a_traceback"
+   ],
+   "expect_failed": [
+    "test_non_object_usage_metadata_is_a_named_error_not_a_traceback"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the workflow timeout is raised",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "timeout-minutes: 10",
+     "new": "timeout-minutes: 360"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_pins_timeout_and_the_main_checkout"
+   ],
+   "expect_failed": [
+    "test_workflow_pins_timeout_and_the_main_checkout"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the checkout no longer names main",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "          ref: main\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_pins_timeout_and_the_main_checkout"
+   ],
+   "expect_failed": [
+    "test_workflow_pins_timeout_and_the_main_checkout"
    ]
   }
  ]

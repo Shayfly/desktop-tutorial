@@ -20,7 +20,6 @@ import json
 import os
 import pathlib
 import sys
-from decimal import Decimal
 from urllib import error, request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -78,6 +77,22 @@ def _counting(inner, state):
     return send
 
 
+def _webp_dimensions(data: bytes):
+    """(width, height) from a WebP header (VP8 lossy, VP8L lossless, VP8X extended), or (None, None)."""
+    try:
+        kind = data[12:16]
+        if kind == b'VP8 ' and data[23:26] == b'\x9d\x01\x2a':
+            return int.from_bytes(data[26:28], 'little') & 0x3FFF, int.from_bytes(data[28:30], 'little') & 0x3FFF
+        if kind == b'VP8L' and data[20] == 0x2F:
+            bits = int.from_bytes(data[21:25], 'little')
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if kind == b'VP8X' and len(data) >= 30:
+            return int.from_bytes(data[24:27], 'little') + 1, int.from_bytes(data[27:30], 'little') + 1
+    except IndexError:
+        pass
+    return None, None
+
+
 def run(env, *, urlopen=None) -> dict:
     """Returns the evidence dict, or raises SmokeFailure."""
     key = str(env.get('GEMINI_API_KEY', '')).strip()
@@ -123,14 +138,21 @@ def run(env, *, urlopen=None) -> dict:
         raise SmokeFailure('NOT_AN_IMAGE', 'the bytes are not a PNG, JPEG or WebP image') from None
     if not MIN_BYTES <= len(data) <= MAX_BYTES:
         raise SmokeFailure('NOT_AN_IMAGE', 'the image is ' + str(len(data)) + ' bytes, outside ' + str(MIN_BYTES) + '..' + str(MAX_BYTES))
-    if width is not None and (width < 64 or height < 64):
+    if width is None or height is None:
+        width, height = _webp_dimensions(data) if mime == 'image/webp' else (None, None)
+    if width is None or height is None:
+        raise SmokeFailure('NOT_AN_IMAGE', 'the ' + mime + ' header carries no readable dimensions')
+    if width < 64 or height < 64:
         raise SmokeFailure('NOT_AN_IMAGE', 'the image is only ' + str(width) + 'x' + str(height))
-    usage = (result.usage.get('responses') or [{}])[0]
+    responses = result.usage.get('responses') if isinstance(result.usage, dict) else None
+    usage = responses[0] if isinstance(responses, list) and responses else {}
+    if not isinstance(usage, dict):
+        raise SmokeFailure('BAD_USAGE_METADATA', 'usageMetadata is a ' + type(usage).__name__ + ', not an object (an image was returned and may have been charged)')
     tokens = {k: usage.get(k) for k in ('promptTokenCount', 'candidatesTokenCount', 'totalTokenCount')
               if isinstance(usage.get(k), int)}
     return {'model': provider.model, 'http_outcome': state['outcome'], 'http_calls': state['calls'],
             'bytes': len(data), 'image_type': mime, 'width': width, 'height': height, 'usage_tokens': tokens,
-            'cost_usd': str(maximum * Decimal(1)), 'price_source': provider.price_source}
+            'cost_usd': str(maximum), 'price_source': provider.price_source}
 
 
 def _line(title_suffix: str, text: str) -> str:

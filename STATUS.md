@@ -2,7 +2,8 @@
 
 - Order: the owner approved the price 0.0336 per image (2026-12-13); #734 left the request shape and model id `gemini-nano-banana-2.1` UNVERIFIED. This adds the means to verify them with one real call; it has NOT been run.
 - `scripts/google_image_smoke.py` runs the real `GoogleImageProvider` (submit then collect) once; `.github/workflows/google-image-smoke.yml` is `workflow_dispatch` only, main only, `contents: read`, ubuntu-latest, the key `GEMINI_API_KEY` as the env of one step. Exactly one paid call; the only repeat is the provider's own 429 backoff (4 tries, 60 s; a 429 creates nothing). Prints model, HTTP class, bytes, image type and size, usageMetadata tokens, configured cost; never the key, headers or bodies.
-- Tests `tests/test_google_image_smoke.py` (13, HTTP transport doubled only); controls `tests/negative_controls/google_image_smoke.json` NC1-NC7 (key printed, second call, tiny image accepted, failure exits 0, key echoed in the workflow, push trigger, main guard dropped).
+- "Exactly one paid call" holds per dispatch. The journal is in memory, so a 'Re-run job' after OUTCOME_UNKNOWN (5xx, timeout: possibly charged) can be a second paid call; do not re-run without checking Google's billing first. Every accepted image must show real dimensions (PNG, JPEG, WebP VP8/VP8L/VP8X) of at least 64x64; a non-object usageMetadata is the named error BAD_USAGE_METADATA.
+- Tests `tests/test_google_image_smoke.py` (22, HTTP transport doubled only); controls `tests/negative_controls/google_image_smoke.json` NC1-NC13 (key printed, second call, tiny image accepted, failure exits 0, key echoed in the workflow, push trigger, main guard dropped).
 - Not verified: the live call itself (the request shape and model id stay UNVERIFIED until the owner dispatches the workflow on main after merge).
 
 # 2026-12-12 - Image provider: Google (Nano Banana) instead of Replicate (Claude Code; branch `claude/image-provider-google`)

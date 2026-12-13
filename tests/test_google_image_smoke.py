@@ -76,9 +76,12 @@ def test_one_image_ok_prints_only_the_summary():
 
 
 def test_the_key_is_never_printed_even_when_a_failure_carries_it():
-    rc, lines = run_main(ENV, transport([], http_error=400))
+    def leaky(req, **kw):
+        raise RuntimeError('transport broke, header was x-goog-api-key: ' + KEY + ' and key=' + KEY)
+    rc, lines = run_main(ENV, leaky)
     text = '\n'.join(lines)
-    assert rc == 1 and KEY not in text and 'REFUSED' in text
+    assert rc == 1 and 'PROVIDER_ERROR' in text and 'transport broke' in text   # the text reached the output ...
+    assert KEY not in text and '[REDACTED]' in text                              # ... redacted
 
 
 def test_exactly_one_call_and_a_second_request_after_success_is_refused():
@@ -97,6 +100,41 @@ def test_non_image_bytes_are_a_named_failure():
     rc, lines = run_main(ENV, transport(calls, ok_body(b'<html>not an image at all</html>' * 100)))
     assert rc == 1 and len(calls) == 1
     assert lines[0].startswith('::error title=google-image-smoke::') and ('NOT_AN_IMAGE' in lines[0] or 'OUTCOME_UNKNOWN' in lines[0])
+
+
+def webp(kind, w, h, pad=1200):
+    if kind == 'VP8L':
+        head = b'VP8L' + (5 + pad).to_bytes(4, 'little') + b'\x2f' + ((w - 1) | ((h - 1) << 14)).to_bytes(4, 'little')
+    elif kind == 'VP8 ':
+        head = b'VP8 ' + (10 + pad).to_bytes(4, 'little') + b'\x00\x00\x00\x9d\x01\x2a' + w.to_bytes(2, 'little') + h.to_bytes(2, 'little')
+    else:
+        head = b'VP8X' + (10 + pad).to_bytes(4, 'little') + b'\x00\x00\x00\x00' + (w - 1).to_bytes(3, 'little') + (h - 1).to_bytes(3, 'little')
+    body = b'WEBP' + head + b'\x55' * pad
+    return b'RIFF' + len(body).to_bytes(4, 'little') + body
+
+
+@pytest.mark.parametrize('kind', ['VP8L', 'VP8 ', 'VP8X'])
+def test_real_webp_dimensions_are_read_for_every_header_kind(kind):
+    rc, lines = run_main(ENV, transport([], ok_body(webp(kind, 640, 480), 'image/webp')))
+    assert rc == 0 and 'type=image/webp' in '\n'.join(lines) and 'size=640x480' in '\n'.join(lines)
+
+
+def test_webp_garbage_without_dimensions_is_rejected():
+    rc, lines = run_main(ENV, transport([], ok_body(b'RIFF' + b'\x00' * 4 + b'WEBP' + b'\x00' * 1100, 'image/webp')))
+    assert rc == 1 and 'NOT_AN_IMAGE' in lines[0] and 'dimensions' in lines[0]
+
+
+def test_dimension_floor_alone_rejects_a_small_but_large_enough_file():
+    rc, lines = run_main(ENV, transport([], ok_body(webp('VP8L', 32, 32), 'image/webp')))
+    assert rc == 1 and 'NOT_AN_IMAGE' in lines[0] and '32x32' in lines[0]
+
+
+def test_non_object_usage_metadata_is_a_named_error_not_a_traceback():
+    for usage in ('oops', ['x'], 5):
+        payload = json.loads(ok_body(png()))
+        payload['usageMetadata'] = usage
+        rc, lines = run_main(ENV, transport([], json.dumps(payload).encode()))
+        assert rc == 1 and len(lines) == 1 and 'BAD_USAGE_METADATA' in lines[0]
 
 
 def test_tiny_image_is_rejected():
@@ -184,3 +222,11 @@ def test_workflow_hands_the_key_only_to_the_one_step_and_never_echoes_it():
     assert holders[0]['env']['GEMINI_API_KEY'] == '${{ secrets.GEMINI_API_KEY }}'
     assert text.count('secrets.') == 1
     assert 'set -x' not in text and 'echo' not in text and 'GITHUB_ENV' not in text and 'upload-artifact' not in text
+
+
+def test_workflow_pins_timeout_and_the_main_checkout():
+    wf, _ = _wf()
+    job = wf['jobs']['smoke']
+    assert job['timeout-minutes'] == 10
+    checkout = [s for s in job['steps'] if str(s.get('uses', '')).startswith('actions/checkout')][0]
+    assert checkout['with']['ref'] == 'main'
