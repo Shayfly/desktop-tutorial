@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_repair_json_schema.py",
+ "deleted_sha256": "c65ffe78f0ae6ee0046f4549f5a5f274964dd80d728956c1ccd08675afec9afb",
+ "reason": "the import line gains ModelOutputExhausted and ModelGatewayError",
+ "pr": "codegen-effort",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the changed lines are replaced by their upgraded form, they add the effort lever, the output-exhausted failure code or its test, and no check is lost"
+}

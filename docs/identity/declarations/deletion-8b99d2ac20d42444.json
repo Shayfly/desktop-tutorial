@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/stage_routing.json",
+ "deleted_sha256": "f997bc214c150ccb593237d63fe96f2ca95904dded8e30c7acbd26b1e67837be",
+ "reason": "control OWNER-CODEGEN-2 mutates the codegen line, which now carries effort low; the same mutation, the same expected failures",
+ "pr": "codegen-effort",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the changed lines are replaced by their upgraded form, they add the effort lever, the output-exhausted failure code or its test, and no check is lost"
+}
