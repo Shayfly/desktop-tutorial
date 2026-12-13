@@ -251,7 +251,8 @@ class AutonomousProductEngine:
             logging.getLogger(__name__).warning('checkpoint %s failed', stage, exc_info=True)
 
     def _acceptance_scope(self):
-        """The approved contract's scope the behavioural check will use (None: no such check in the chain, or no contract)."""
+        """The approved contract's scope the chain's behavioural check will use. None when the chain has no such check or
+        no approved contract is bound: pre-flight then reads only the plan's own required kinds, as it always did."""
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
         target = find_in_chain(getattr(self, 'executor', None), BehaviorAcceptanceExecutor)
         return getattr(target, 'scope', None) or None
@@ -299,6 +300,13 @@ class AutonomousProductEngine:
                 candidate = apply_patch(repo, narrow)
                 if transform is not None:
                     candidate = transform(candidate)
+                if kind == 'preflight_marker_test':
+                    # a test is edited here only the way the test-edit guard allows (test_edit_guard.judge_marker_fix):
+                    # the address on the flagged lines, nothing else; a refusal is named, never a silent default
+                    refusal = pf.marker_fix_refusal(repo, candidate, found)
+                    if refusal:
+                        said, outcome = said + ' | refused: ' + refusal[:200], 'refused_by_the_test_guard'
+                        break
                 if not detect(candidate):
                     repo, fixed, outcome = candidate, True, 'repaired'
                     break

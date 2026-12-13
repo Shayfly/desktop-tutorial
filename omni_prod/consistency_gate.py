@@ -282,10 +282,12 @@ def _carried_image(step: dict, repo: dict[str, str]) -> bool:
 
 def _expects_missing(step: dict) -> bool:
     """An acceptance step that calls a path on purpose to see the server answer 404 (bld_85c75f5d, 2026-12-13: the step
-    'missing-page' called /no-such-page and this check blocked it as a route the server lacks). Only an exact 404 counts:
-    a step that expects 200 on a route the server lacks is still a defect."""
+    'missing-page' called /no-such-page and this check blocked it as a route the server lacks). Only a GET step of kind
+    data_read or api_smoke that expects exactly 404 counts: a write step (PUT/POST/DELETE, data_create/update/delete) on a
+    route the server lacks is still a defect, and a step that expects 200 on a missing route too."""
     try:
-        return int(step.get('expect_status', 200)) == 404
+        return (int(step.get('expect_status', 200)) == 404 and str(step.get('method') or 'GET').upper() == 'GET'
+                and str(step.get('kind') or '') in ('data_read', 'api_smoke'))
     except (TypeError, ValueError):
         return False
 

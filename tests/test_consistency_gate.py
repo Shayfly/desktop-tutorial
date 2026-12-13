@@ -153,6 +153,17 @@ class AnAcceptanceStepThatExpectsNotFound(ConsistencyTests):
         self.assertTrue(any('acceptance step missing-page calls /no-such-page' in f.message for f in r.blocking))
         self.assertTrue(any('acceptance step missing-page' in f.message for f in scan(self.manifest_with()).blocking))
 
+    def test_a_write_step_on_a_missing_route_is_still_blocked(self):
+        for method, kind in (('PUT', 'data_update'), ('POST', 'data_create'), ('DELETE', 'data_delete'), ('GET', 'data_update')):
+            with self.subTest(method=method, kind=kind):
+                self.assertIn('routes', checks(scan(self.manifest_with(expect_status=404, method=method, kind=kind))))
+
+    def test_an_api_smoke_get_that_expects_404_is_excused(self):
+        self.assertEqual(checks(scan(self.manifest_with(expect_status=404, kind='api_smoke'))), [])
+
+    def test_a_status_that_is_not_a_number_is_not_excused(self):
+        self.assertIn('routes', checks(scan(self.manifest_with(expect_status='not-found'))))
+
     def test_another_error_status_is_not_excused(self):
         self.assertIn('routes', checks(scan(self.manifest_with(expect_status=403))))
 

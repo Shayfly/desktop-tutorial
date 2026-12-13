@@ -256,13 +256,15 @@ class UpdateWordsNeedAnEditOfARecord(unittest.TestCase):
 
     def test_each_of_its_words_alone_is_not_an_edit(self):
         for text in ('הרשמה לעדכונים: שדה אימייל אחד בתחתית.', 'סימון Schema של מסעדה', 'קבלו עדכונים בטלגרם',
-                     'סימון "פתוח עכשיו" לפי השעה'):
+                     'סימון "פתוח עכשיו" לפי השעה', 'עדכונים במייל ובוואטסאפ', 'סימון Schema'):
             with self.subTest(text=text):
                 self.assertIn('data_update', self.scope('Sign-in: NONE.\n' + text)[1])
 
     def test_a_real_edit_request_still_requires_it(self):
         for text in ('הוספת פריט עם כמות, סימון שנקנה ומחיקה', 'סימון משימות כבוצעו', 'לעדכן את סטטוס ההזמנה',
-                     'אפשר לערוך הזמנה', 'סימון הזמנה כהושלמה', 'Mark items as done'):
+                     'אפשר לערוך הזמנה', 'סימון הזמנה כהושלמה', 'Mark items as done',
+                     'המנהל יכול לבצע עדכונים בתפריט', 'סימון מוצרים שנקנו', 'וסימון שנקרא', 'ניהול מלאי עם עדכונים של כמויות',
+                     'הרשמה לעדכונים: אימייל. המורה מבצעת סימון נוכחות לכל תלמיד'):
             with self.subTest(text=text):
                 self.assertIn('data_update', self.scope('Sign-in: NONE.\n' + text)[0])
 

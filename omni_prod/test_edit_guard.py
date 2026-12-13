@@ -231,6 +231,42 @@ def judge(old: str, new: str, facts: CustomerFacts) -> Verdict:
     return Verdict(True, 'expected value only', tuple(edits))
 
 
+def judge_marker_fix(old: str, new: str, flagged: list) -> Verdict:
+    """May round-0 pre-flight turn test file `old` into `new` to remove the `148ai-asset://` address a test expects?
+
+    The only allowance (bld_85c75f5d, 2026-12-13): on the FLAGGED statements, a string/regex literal that held the address
+    is replaced by one that does not. Everything else is refused: a line count that changes, a line outside the flagged
+    ones that changes, an operator, a number or a name on a flagged line that changes (`== 10` stays `== 10`), a literal
+    that does not hold the address changing, a literal that is empty, or the address still there. `flagged` is
+    [{'line', 'end_line'}, ...] of omni_prod.asset_markers.marker_expecting_tests for this file."""
+    a, b = old.splitlines(), new.splitlines()
+    if len(a) != len(b):
+        return Verdict(False, 'a line of the test was added or removed; only the address in a flagged line may change')
+    allowed = {n for f in flagged for n in range(int(f['line']), int(f['end_line']) + 1)}
+    from .asset_markers import SCHEME
+    for n, (x, y) in enumerate(zip(a, b), 1):
+        if x == y:
+            continue
+        if n not in allowed:
+            return Verdict(False, f'a line that expects no address changed: {x.strip()[:80]}')
+        lx, ly = _STRING.findall(x), _STRING.findall(y)
+        if len(lx) != len(ly) or _STRING.sub('S', x) != _STRING.sub('S', y):
+            return Verdict(False, f'more than the address changed in: {x.strip()[:80]}')
+        for p, q in zip(lx, ly):
+            if p == q:
+                continue
+            if SCHEME not in p.replace('\\', '') or SCHEME in q.replace('\\', ''):
+                return Verdict(False, f'a literal that does not hold the address changed: {x.strip()[:80]}')
+            if _blank(q):
+                return Verdict(False, f'the literal became empty: {x.strip()[:80]}')
+            if not re.search(r'assets/|148ai-image-', q):
+                return Verdict(False, f'the literal is not the path the page really has (assets/148ai-image-N): {x.strip()[:80]}')
+    for f in flagged:
+        if any(SCHEME in l.replace('\\', '') for l in b[int(f['line']) - 1:int(f['end_line'])]):
+            return Verdict(False, f'the address is still in line {f["line"]}')
+    return Verdict(True, 'the address replaced by the path on the flagged lines only')
+
+
 @dataclass
 class TestEditLedger:
     """One build: what the repairer changed in the builder's tests, and whether a value came back twice."""

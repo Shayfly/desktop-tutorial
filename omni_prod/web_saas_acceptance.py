@@ -43,8 +43,8 @@ _NON_EXTERNAL_INTEGRATIONS = frozenset({'database', 'storage'})
 _UPDATE_WORDS = (
     'edit*', 'update*', 'change', 'changes', 'changing', 'rename*', 'mark', 'marks', 'marked', 'done', 'complete',
     'completed', 'completion', 'toggle*', 'status', 'statuses', 'modify', 'reschedule*', 'עריכה', 'עריכת', 'לערוך',
-    'ערוך', 'ערכו', 'עורך', 'עורכת', 'נערך', 'עדכון', 'לעדכן', 'עדכן', 'עדכנו', 'מעדכן', 'מעדכנת',
-    'מתעדכן', 'שינוי', 'שינויים', 'לשנות', 'סימון שנקנה', 'סימון שבוצע*', 'סימון כבוצע*', 'סימון כהושלם*', 'סימון משימ*', 'סימון פריט*', 'סימון הזמנ*', 'לסמן', 'סמן', 'סמנו', 'מסמן', 'הושלם', 'הושלמה', 'בוצע',
+    'ערוך', 'ערכו', 'עורך', 'עורכת', 'נערך', 'עדכון', 'עדכונים', 'לעדכן', 'עדכן', 'עדכנו', 'מעדכן', 'מעדכנת',
+    'מתעדכן', 'שינוי', 'שינויים', 'לשנות', 'סימון', 'לסמן', 'סמן', 'סמנו', 'מסמן', 'הושלם', 'הושלמה', 'בוצע',
     'בוצעה', 'השלמה', 'סטטוס', 'סטטוסים', 'מצב המשימה', 'מצב ההזמנה', 'מצב הטיפול', 'להזיז', 'הזזה', 'לדחות',
     'דחייה', 'לתקן פרטים', 'תיקון פרטים',
 )
@@ -54,6 +54,15 @@ _DELETE_WORDS = (
     'בטל', 'בטלו', 'מבטל', 'מבטלת', 'בוטל', 'בוטלה', 'ארכיון', 'לארכב', 'ארכוב', 'להוריד מהרשימה', 'הסרה מהרשימה',
     'הסרה מרשימת',
 )
+# bld_85c75f5d (2026-12-13): words of an update list that are NOT an edit of a record when they stand in these phrases: a
+# newsletter sign-up, news by mail/WhatsApp, the open-now marker of opening hours, Schema markup. Only the phrase is removed
+# from the text the update words are read in; "סימון מוצרים שנקנו" or "עדכונים בתפריט" still count (read-only row
+# m5_build_contracts bc_6065f9077a0b89b8224870de: "הרשמה לעדכונים", "סימון \"פתוח עכשיו\"", "סימון Schema").
+_NON_EDIT_CONTEXT = re.compile(
+    r'(?:הרשמ[הו]|הירשמו|להירשם|קבלת|קבלו|לקבל|לקבלת|מנוי)\s+(?:ל|ב)?עדכונים'
+    r'|עדכונים\s+(?:ב|ל)?(?:מייל|אימייל|דוא["\u05F4]ל|וואטסאפ|טלגרם|sms|ניוזלטר|דיוור)'
+    r'|סימון\s*["\u05F4\'\u05F3\u201c]?\s*(?:פתוח|סגור)'
+    r'|סימון\s+(?:של\s+)?schema', re.I)
 _HE = '\u0590-\u05FF'
 _PREFIX = r'(?:ו|ש|כש|מ|ב|ל|כ|ה|וה|וב|ול|ומ|וש|שה|שב|של|שמ|מה|בה|לה|כה|וכש)?'
 
@@ -94,7 +103,7 @@ def acceptance_scope(build_contract: Mapping[str, Any] | None) -> tuple[tuple[st
         text = str(build_contract.get('prompt') or '').lower()
         if _no_login(build_contract):
             not_required += ['auth', 'role']
-        if not _has_any(text, _UPDATE_WORDS):
+        if not _has_any(_NON_EDIT_CONTEXT.sub(' ', text), _UPDATE_WORDS):
             not_required.append('data_update')
         if not _has_any(text, _DELETE_WORDS):
             not_required.append('data_delete')

@@ -131,6 +131,20 @@ def marker_tests(repository: dict[str, str]) -> list[dict]:
     return marker_expecting_tests(repository)
 
 
+def marker_fix_refusal(before: dict[str, str], after: dict[str, str], found: list[dict]) -> str:
+    """'' when the narrow patch only replaced the address on the flagged statements, else why it is refused (the existing
+    guard's own rule, test_edit_guard.judge_marker_fix: a pre-flight fix is not a way round it)."""
+    from .test_edit_guard import judge_marker_fix
+    for path in sorted({e['file'] for e in found}):
+        new = after.get(path)
+        if not isinstance(new, str):
+            return f'{path}: the test file was deleted'
+        verdict = judge_marker_fix(before.get(path, ''), new, [e for e in found if e['file'] == path])
+        if not verdict.allowed:
+            return f'{path}: {verdict.reason}'
+    return ''
+
+
 def marker_test_failure(found: list[dict]) -> dict:
     from .asset_markers import MARKER_FORM
     where = '; '.join(f"{e['file']}:{e['line']} `{e['text']}`" for e in found[:4])
@@ -139,7 +153,7 @@ def marker_test_failure(found: list[dict]) -> dict:
                        f'in the page: {where}. The platform replaces every such address with the image file path before '
                        'any test runs, so this test can never pass.',
             'evidence': 'Pre-flight (before any check runs): in the test files named here, match the path the page really '
-                        f'has, {MARKER_FORM}, instead of the 148ai-asset:// address. Do not change anything else.'}
+                        f'has, {MARKER_FORM}, instead of the 148ai-asset:// address, in the lines named. Change nothing else: no assert, no number, no line.'}
 
 
 # bld_c64120ec (2026-11-30, round 1): the generated `site.py` was shadowed by the standard library's own `site`, so
