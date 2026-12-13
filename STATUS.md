@@ -1,3 +1,11 @@
+# 2026-12-13 — float_overlap: a floating element that covers a control or a line of text (Claude Code, draft PR #742)
+
+- Owner order 2026-12-13 ("תעשה הכול"), brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text on every page.
+  `visual_qa` now has the rule `float_overlap` (same in-sandbox script): "/" and up to 3 pages its own links reach, scrolled in viewport steps, every fixed/sticky
+  element against every control and text range (hit-tested); a header the page makes room for is not a defect. ADVISORY: not in `DEFAULT_ENFORCED`.
+- Verified locally: 11 real-browser tests and 6 policy tests in `tests/test_visual_qa.py` (28 passed in the file); controls `float_overlap.json` FO1-FO10 10/10 in
+  Chromium (53 s), FO11-FO14 4/4; fast suite 836 passed. Blocked / not done: the replay over stored products (not reachable from the session; no count exists), the
+  exact-head CI, the full local suite (rule 8's 2026-12-12 update is in unmerged #726). Promotion condition: `FLOAT_PROMOTION` in `visual_qa.py`.
 # 2026-12-11 — PR #712 review fixes: image-review fallback (Claude Code, fixing GitHub Copilot's branch)
 
 - Reviewer verdict on `c90fa804`: CHANGES-REQUIRED. Fixed here: (1) the failure memo in `omni_prod/image_retry.py` keeps
