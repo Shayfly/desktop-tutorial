@@ -223,9 +223,20 @@ class SketchSession:
             raise LogoCapReached(f'LOGO CAP REACHED: {used} of {limit} {what} are used for build {self.build_id}; '
                                  'no further image is requested. Choose one of the existing sketches.')
 
+    def _row(self) -> dict:
+        """The price row of this session's model. A Google provider carries the operator's configured per-image price
+        (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, the one price of capability images too): that price wins over the table figure, so
+        the logo ledger and the capability quote never disagree (law 9). Without it, the table row (not live verified)."""
+        row = dict(prices.row(self.model))
+        configured = getattr(self.provider, 'maximum', None) if getattr(self.provider, 'raster_only', False) else None
+        if configured is not None:
+            row.update(unit_usd=Decimal(configured), verified=False,
+                       source=f"{getattr(self.provider, 'price_source', '')} -- OMNI_GOOGLE_IMAGE_MAXIMUM_USD (operator config)")
+        return row
+
     @property
     def spent_usd(self) -> Decimal:
-        return prices.unit_usd(self.model) * self.calls
+        return self._row()['unit_usd'] * self.calls
 
     # -- one paid call ---------------------------------------------------------------------------------------------
     def _call(self, direction: str, change_en: str, revision_of: str | None) -> Sketch:
@@ -251,8 +262,8 @@ class SketchSession:
         payload = result.payloads[0]
         if payload.mime_type != 'image/png' and payload.mime_type not in ('image/jpeg', 'image/webp'):
             raise SketchFailed(f'sketch {n} is {payload.mime_type}')
-        price = prices.unit_usd(self.model)
-        row = prices.row(self.model)
+        row = self._row()
+        price = row['unit_usd']
         self.ledger.record_usage_event(
             event_key=f'logo-sketch:{self.build_id}:{n}', build_id=self.build_id, requirement_id=req.id,
             provider=self.provider.name, pricing_version=f"operator-config:{row['source'].split(' -- ')[0]}#{row['read_on']}",
@@ -292,7 +303,7 @@ class SketchSession:
         return self._call(base.direction, change_en.strip(), base.id)
 
     def evidence(self) -> dict:
-        row = prices.row(self.model)
+        row = self._row()
         return {'stage': 'brand_logo.sketch', 'model': self.model, 'calls': self.calls,
                 'first_round_calls': self.first_round_calls, 'revision_calls': self.revision_calls,
                 'cap': {'sketches': self.cap.sketches, 'revisions': self.cap.revisions}, 'cap_hit': self.cap_hit,

@@ -8,6 +8,7 @@ behind the real ASCII guard, and the real write-env.sh of the worker host.
 Every environment here ALSO holds a Replicate token, so a path that still reached Replicate would find it configured.
 """
 import base64
+import http.client
 import io
 import json
 import os
@@ -45,6 +46,17 @@ NO_KEY = {k: v for k, v in ENV.items() if k != 'GEMINI_API_KEY'}
 REQ = CapabilityRequirement('hero', 'media.image.generate', 'hero', True, constraints={'prompt': 'An original blue door'})
 BRIEF = LogoBrief(name='x', category='restaurants', field_en='seafood restaurant', character_en='warm', audience_en='families',
                   colours=('#1f5f8b',))
+
+
+SLEPT = []
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sleep():
+    """The 429 backoff of the Google provider sleeps: record it, never wait."""
+    SLEPT.clear()
+    with mock.patch('omni_prod.providers.google_image.time.sleep', side_effect=SLEPT.append):
+        yield
 
 
 class Durable(MemorySubmissionJournal):
@@ -144,6 +156,10 @@ def _timeout(req, **kw):
     raise TimeoutError('timed out')
 
 
+def _incomplete(req, **kw):
+    raise http.client.IncompleteRead(b'partial')
+
+
 SAFETY = _body({'candidates': [{'finishReason': 'IMAGE_SAFETY', 'content': {'parts': []}}]})
 OPTIONAL = CapabilityRequirement('hero', 'media.image.generate', 'hero', False, constraints={'prompt': 'An original blue door'})
 
@@ -184,7 +200,8 @@ def test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicat
 
 
 @pytest.mark.parametrize('transport,reason', [(_http(400), 'HTTP 400'), (_http(403), 'HTTP 403'), (SAFETY, 'safety filters'),
-                                              (_http(500), 'HTTP 500'), (_timeout, 'did not complete')])
+                                              (_http(500), 'HTTP 500'), (_timeout, 'did not complete'),
+                                              (_incomplete, 'IncompleteRead'), (_http(408), 'HTTP 408')])
 def test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception(transport, reason):
     from omni_prod.capability_executor import CapabilityExecutionError
     from omni_prod.worker_tasks import failure_code
@@ -192,6 +209,12 @@ def test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_wor
     with pytest.raises(CapabilityExecutionError, match=reason) as caught:
         run()
     assert failure_code(caught.value) == 'capability_gate_failed'
+
+
+def test_an_internal_executor_error_is_still_an_internal_error_not_a_capability_gate_failure():
+    from omni_prod.capability_executor import CapabilityExecutionError
+    from omni_prod.worker_tasks import failure_code
+    assert failure_code(CapabilityExecutionError('requirement quote CAS failed')) == 'worker_exception'
 
 
 @pytest.mark.parametrize('transport,reason', [(_http(500), 'HTTP 500'), (SAFETY, 'safety filters')])
@@ -203,7 +226,8 @@ def test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keep
 
 
 @pytest.mark.parametrize('transport,definite', [(_http(429), True), (_http(400), True), (SAFETY, True),
-                                               (_http(500), False), (_timeout, False)])
+                                               (_http(500), False), (_timeout, False), (_http(408), False),
+                                               (_incomplete, False)])
 def test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous(transport, definite):
     journal, store = Durable(), MemoryArtifactStore()
     first = GoogleImageProvider(ENV, journal=journal, artifact_store=store, urlopen=transport)
@@ -215,6 +239,58 @@ def test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_
     else:
         with pytest.raises(AmbiguousSubmission):                                   # never paid for twice on a guess
             again.submit(REQ, idempotency_key='k1')
+
+
+def test_a_google_429_is_retried_with_the_bounded_backoff_of_replicate_and_then_succeeds():
+    calls, ok = [], Transport()
+
+    def urlopen(req, **kw):
+        calls.append(1)
+        if len(calls) < 3:
+            raise error.HTTPError(req.full_url, 429, 'x', {}, io.BytesIO(b''))
+        return ok(req)
+    provider = GoogleImageProvider(ENV, journal=Durable(), artifact_store=MemoryArtifactStore(), urlopen=urlopen)
+    assert provider.submit(REQ, idempotency_key='k').idempotency_key == 'k'
+    assert len(calls) == 3 and SLEPT == [2.0, 4.0]
+
+
+@pytest.mark.parametrize('retry_after', ['20', '1'])
+def test_a_google_429_that_never_ends_stops_at_the_replicate_bounds_and_leaves_the_journal_closed(retry_after):
+    from omni_prod.providers import image_provider as ip
+    calls, journal = [], Durable()
+
+    def urlopen(req, **kw):
+        calls.append(1)
+        if len(calls) > 100:
+            raise AssertionError('unbounded retry')
+        raise error.HTTPError(req.full_url, 429, 'x', {'Retry-After': retry_after}, io.BytesIO(b''))
+    provider = GoogleImageProvider(ENV, journal=journal, artifact_store=MemoryArtifactStore(), urlopen=urlopen)
+    with pytest.raises(ip.ProviderRateLimited) as caught:
+        provider.submit(REQ, idempotency_key='k')
+    assert caught.value.retry_after_seconds == int(retry_after)
+    assert len(calls) == ip.RATE_LIMIT_ATTEMPTS and sum(SLEPT) <= ip.RATE_LIMIT_BUDGET_SECONDS
+    assert journal.find('k:0') is None
+
+
+@pytest.mark.parametrize('transport', [_http(500), _timeout, _incomplete, _http(408)])
+def test_an_ambiguous_outcome_is_never_retried_inside_the_request(transport):
+    calls = []
+
+    def counting(req, **kw):
+        calls.append(1)
+        return transport(req, **kw)
+    with pytest.raises(Exception):
+        GoogleImageProvider(ENV, journal=Durable(), artifact_store=MemoryArtifactStore(),
+                            urlopen=counting).submit(REQ, idempotency_key='k')
+    assert len(calls) == 1 and SLEPT == []
+
+
+def test_a_non_safety_finish_reason_is_named_as_it_is_not_as_a_safety_block():
+    stopped = _body({'candidates': [{'finishReason': 'MAX_TOKENS', 'content': {'parts': []}}]})
+    with pytest.raises(Exception, match='finishReason.*MAX_TOKENS') as caught:
+        GoogleImageProvider(ENV, journal=Durable(), artifact_store=MemoryArtifactStore(),
+                            urlopen=stopped).submit(REQ, idempotency_key='k')
+    assert 'safety' not in str(caught.value)
 
 
 # ---- the brand logo kit ---------------------------------------------------------------------------------------------------
@@ -229,6 +305,23 @@ def test_logo_sketches_go_to_google_and_never_to_replicate():
     assert {e['provider'] for e in ledger.events} == {'gemini-image-gemini-nano-banana-2.1'}
     assert all('replicate' not in e['evidence']['price_source'] for e in ledger.events)
     assert provider.raster_only is True
+
+
+def test_the_logo_ledger_uses_the_one_configured_google_price_when_there_is_one():
+    """Law 9: capability images and logo sketches read OMNI_GOOGLE_IMAGE_MAXIMUM_USD; the table row is only the fallback."""
+    for env, expected in ((ENV, Decimal('0.0336')),
+                          ({**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.05',
+                            'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': 'https://example.com/price'}, Decimal('0.05'))):
+        ledger = Ledger()
+        provider = build_provider(env, journal=Durable(), urlopen=Transport(), artifact_store=MemoryArtifactStore())
+        session = SketchSession(brief=BRIEF, build_id='bld_p', provider=provider, ledger=ledger)
+        sketches = session.first_round()
+        assert {e['estimated_cost_usd'] for e in ledger.events} == {expected} == {s.cost_usd for s in sketches}
+        assert session.spent_usd == expected * 3 and session.evidence()['unit_usd'] == str(expected)
+        if env is not ENV:
+            assert 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD' in ledger.events[0]['evidence']['price_source']
+            capability = build_image_quote_resolver(env)(CapabilityPlan((REQ,), ('media.image.generate',)))
+            assert capability[REQ.id].quote.maximum_cost_usd == expected
 
 
 def test_logo_provider_with_the_key_missing_is_a_named_config_error_not_replicate():

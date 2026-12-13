@@ -27,14 +27,17 @@
     "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[True]",
     "test_a_builds_image_requests_go_to_google_and_never_to_replicate",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[<lambda>-safety filters]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_incomplete-IncompleteRead]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_timeout-did not complete]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 408]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]",
     "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
     "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]",
     "test_game_art_images_come_from_google_when_the_provider_has_its_store",
     "test_google_named_but_key_missing_is_loud_and_never_falls_back_to_replicate",
+    "test_the_logo_ledger_uses_the_one_configured_google_price_when_there_is_one",
     "test_the_pricing_resolver_does_not_crash_on_a_missing_key",
     "test_with_a_google_model_named_the_selected_provider_is_google_even_when_a_replicate_token_is_present",
     "test_write_env_price_is_overridable_and_the_written_env_quotes_every_image_at_it"
@@ -117,6 +120,7 @@
     "test_logo_provider_with_the_key_missing_is_a_named_config_error_not_replicate",
     "test_logo_provider_without_durable_storage_is_refused_not_silently_built",
     "test_logo_sketches_go_to_google_and_never_to_replicate",
+    "test_the_logo_ledger_uses_the_one_configured_google_price_when_there_is_one",
     "test_there_is_no_google_vector_model_so_the_vector_fallback_refuses_instead_of_asking_replicate"
    ],
    "targets": [
@@ -250,13 +254,16 @@
    "mutations": [
     {
      "file": "omni_prod/providers/google_image.py",
-     "old": "            if exc.code == 429:      # quota",
-     "new": "            if False:      # quota"
+     "old": "                if exc.code != 429:\n",
+     "new": "                if True:\n"
     }
    ],
    "expect_failed": [
     "test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicate[False]",
-    "test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicate[True]"
+    "test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicate[True]",
+    "test_a_google_429_is_retried_with_the_bounded_backoff_of_replicate_and_then_succeeds",
+    "test_a_google_429_that_never_ends_stops_at_the_replicate_bounds_and_leaves_the_journal_closed[1]",
+    "test_a_google_429_that_never_ends_stops_at_the_replicate_bounds_and_leaves_the_journal_closed[20]"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"
@@ -274,9 +281,11 @@
    ],
    "expect_failed": [
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[<lambda>-safety filters]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_incomplete-IncompleteRead]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_timeout-did not complete]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 408]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]",
     "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
     "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]"
@@ -296,8 +305,10 @@
     }
    ],
    "expect_failed": [
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[_incomplete-False]",
     "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[_timeout-False]",
-    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[urlopen-False]"
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[urlopen-False0]",
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[urlopen-False1]"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"
@@ -344,15 +355,17 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "    if isinstance(exc, CapabilityExecutionError):  # a required",
+     "old": "    if isinstance(exc, CapabilityProviderFailure):  # a required",
      "new": "    if False:  # a required"
     }
    ],
    "expect_failed": [
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[<lambda>-safety filters]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_incomplete-IncompleteRead]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_timeout-did not complete]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 408]",
     "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]"
    ],
    "targets": [
@@ -459,6 +472,148 @@
    "expect_failed": [
     "test_write_env_price_is_overridable_and_the_written_env_quotes_every_image_at_it",
     "test_write_env_selects_nano_banana_and_declares_the_owners_price"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a required image whose paid outcome is unknown is marked FAILED: its resume skips the identity checks that stop a replacement provider or a second paid call",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "if row[\"status\"] == \"RUNNING\" and not (requirement.required and isinstance(exc, CapabilityOutcomeUnknown)):",
+     "new": "if row[\"status\"] == \"RUNNING\":"
+    }
+   ],
+   "expect_failed": [
+    "test_executor_retry_after_lost_response_preserves_paid_attempt[changed0]",
+    "test_executor_retry_after_lost_response_preserves_paid_attempt[changed1]",
+    "test_executor_retry_after_lost_response_preserves_paid_attempt[changed2]",
+    "test_lost_response_cannot_dispatch_to_a_replacement_provider[google-replicate]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py",
+    "tests/test_google_image_direct.py"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a Google 429 gets no retry (the first 429 is final)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "if attempt >= ip.RATE_LIMIT_ATTEMPTS or waited",
+     "new": "if True or waited"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_429_is_retried_with_the_bounded_backoff_of_replicate_and_then_succeeds",
+    "test_a_google_429_that_never_ends_stops_at_the_replicate_bounds_and_leaves_the_journal_closed[1]",
+    "test_a_google_429_that_never_ends_stops_at_the_replicate_bounds_and_leaves_the_journal_closed[20]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a Google 429 is retried without a bound on the number of tries",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "if attempt >= ip.RATE_LIMIT_ATTEMPTS or waited + wait > ip.RATE_LIMIT_BUDGET_SECONDS:",
+     "new": "if waited + wait > ip.RATE_LIMIT_BUDGET_SECONDS:"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_429_that_never_ends_stops_at_the_replicate_bounds_and_leaves_the_journal_closed[1]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the logo ledger prices sketches from the table row even when the operator configured the Google price (two prices)",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "        if configured is not None:\n            row.update(",
+     "new": "        if False:\n            row.update("
+    }
+   ],
+   "expect_failed": [
+    "test_the_logo_ledger_uses_the_one_configured_google_price_when_there_is_one"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "an incomplete read of the Google answer escapes as a bare http.client error (worker_exception)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "except (OSError, http.client.HTTPException) as exc:",
+     "new": "except OSError as exc:"
+    }
+   ],
+   "expect_failed": [
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_incomplete-IncompleteRead]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "HTTP 408 is treated as a definite refusal and closes the journal (a possibly accepted request could be paid twice)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "and exc.code not in (408, 425):",
+     "new": "and exc.code not in ():"
+    }
+   ],
+   "expect_failed": [
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[urlopen-False1]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "every stop reason is reported as a safety block",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            safety = bool(feedback.get('blockReason'))",
+     "new": "            safety = True or bool(feedback.get('blockReason'))"
+    }
+   ],
+   "expect_failed": [
+    "test_a_non_safety_finish_reason_is_named_as_it_is_not_as_a_safety_block"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "every CapabilityExecutionError (CAS, lease) is reported as capability_gate_failed, not only the provider's named failures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    from .capability_executor import CapabilityProviderFailure\n    if isinstance(exc, CapabilityProviderFailure):",
+     "new": "    from .capability_executor import CapabilityExecutionError\n    if isinstance(exc, CapabilityExecutionError):"
+    }
+   ],
+   "expect_failed": [
+    "test_an_internal_executor_error_is_still_an_internal_error_not_a_capability_gate_failure"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"

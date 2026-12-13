@@ -18,6 +18,16 @@ class CapabilityExecutionError(RuntimeError):
     pass
 
 
+class CapabilityProviderFailure(CapabilityExecutionError):
+    """The provider refused or failed the request, with a named, customer-honest reason (not an internal executor error)."""
+
+
+class CapabilityOutcomeUnknown(CapabilityProviderFailure):
+    """A paid request may have reached the provider and its outcome is unknown (a lost response, a 5xx). A REQUIRED
+    requirement stays RUNNING, as when the raw transport error escaped: its paid attempt keeps its identity checks on a
+    resume (no replacement provider, no second paid call)."""
+
+
 # Written to the requirement's verification when its provider stayed rate limited through every bounded retry
 # (providers/image_provider.py). Nothing was created or paid: the capability is unavailable for this build, not broken.
 DEGRADED_RATE_LIMITED = "provider_rate_limited"
@@ -530,7 +540,7 @@ class CapabilityExecutor:
             except CapabilityExecutionError as exc:
                 row = self._requirement_row(build_id, requirement.id)
                 limited = isinstance(exc, CapabilityRateLimited)
-                if row["status"] == "RUNNING":
+                if row["status"] == "RUNNING" and not (requirement.required and isinstance(exc, CapabilityOutcomeUnknown)):
                     self._transition_requirement(
                         build_id=build_id,
                         requirement_id=requirement.id,

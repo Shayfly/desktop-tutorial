@@ -7,8 +7,10 @@ A request whose outcome is uncertain is never automatically paid for again.
 from __future__ import annotations
 
 import base64
+import http.client
 import hashlib
 import json
+import time
 from decimal import Decimal, InvalidOperation
 from urllib import request, error
 
@@ -32,8 +34,8 @@ class GoogleImageRefused(RuntimeError):
         self.definite = definite
 
     def as_capability_error(self):
-        from ..capability_executor import CapabilityExecutionError
-        return CapabilityExecutionError(str(self))
+        from ..capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+        return (CapabilityProviderFailure if self.definite else CapabilityOutcomeUnknown)(str(self))
 
 
 def price(env) -> Decimal | None:
@@ -69,7 +71,7 @@ class GoogleImageProvider:
     durable_result_retrieval = True
     raster_only = True      # a raster image (PNG/JPEG/WebP), never a vector: a vector fallback cannot be asked of it
 
-    def __init__(self, env, *, journal, artifact_store=None, urlopen=None):
+    def __init__(self, env, *, journal, artifact_store=None, urlopen=None, sleep=None):
         if readiness(env)['status'] != 'PARTIAL':
             raise ValueError('Direct Google image provider is not configured')
         self.env = dict(env)
@@ -79,6 +81,7 @@ class GoogleImageProvider:
         self.store = artifact_store
         from ..model_discovery import NoRedirect
         self.urlopen = urlopen or request.build_opener(NoRedirect()).open
+        self.sleep = sleep or time.sleep
         self.maximum = price(env)                       # None: the price is unknown (an unpriced quote)
         self.price_source = str(env.get('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', '')).strip()
 
@@ -123,6 +126,15 @@ class GoogleImageProvider:
                 return None
             raise
 
+    @staticmethod
+    def _refuse_http(exc):
+        """A non-429 HTTP answer. 4xx is a definite refusal (nothing created), except 408/425 (a timeout or too early: the
+        request may have been taken), which stay ambiguous like a 5xx."""
+        if 400 <= exc.code < 500 and exc.code not in (408, 425):
+            raise GoogleImageRefused('Google refused the image request (HTTP ' + str(exc.code) + ')', definite=True) from None
+        raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '
+                                 'is unknown, so it is not retried automatically', definite=False) from None
+
     def _generate(self, prompt, ratio):
         if not external_spend_enabled(self.env):
             raise ModelPolicyViolation(SPEND_DISABLED)
@@ -135,23 +147,30 @@ class GoogleImageProvider:
                               data=json.dumps(body).encode(), method='POST',
                               headers={'Content-Type': 'application/json', 'x-goog-api-key': self.env['GEMINI_API_KEY'],
                                        'User-Agent': '148AI-google-image/1'})
-        try:
-            with self.urlopen(req, timeout=180) as response:
-                raw = response.read(MAX_BODY_BYTES + 1)
-        except error.HTTPError as exc:
-            if exc.code == 429:      # quota / rate limit: Google refused before creating anything (the same path as Replicate)
-                from .image_provider import ProviderRateLimited, parse_retry_after_seconds
-                raise ProviderRateLimited('Google image provider rate limited (HTTP 429: quota)',
-                                          retry_after_seconds=parse_retry_after_seconds(
-                                              exc.headers.get('Retry-After') if exc.headers else None)) from None
-            if 400 <= exc.code < 500:
-                raise GoogleImageRefused('Google refused the image request (HTTP ' + str(exc.code) + ')',
-                                         definite=True) from None
-            raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '
-                                     'is unknown, so it is not retried automatically', definite=False) from None
-        except OSError as exc:       # timeout, connection reset: the request may have reached Google
-            raise GoogleImageRefused('Google image request did not complete (' + type(exc).__name__ + '); whether it was '
-                                     'charged is unknown, so it is not retried automatically', definite=False) from None
+        attempt, waited = 0, 0.0
+        while True:
+            attempt += 1
+            try:
+                with self.urlopen(req, timeout=180) as response:
+                    raw = response.read(MAX_BODY_BYTES + 1)
+                break
+            except error.HTTPError as exc:
+                if exc.code != 429:
+                    self._refuse_http(exc)
+                # 429: Google refused before creating anything, so the same request is safe to repeat -- the bounded backoff
+                # of the Replicate provider (same constants), then ProviderRateLimited (a degraded image), as there.
+                from . import image_provider as ip
+                retry_after = ip.parse_retry_after_seconds(exc.headers.get('Retry-After') if exc.headers else None)
+                wait = (max(float(retry_after), 1.0) if retry_after is not None
+                        else ip.RATE_LIMIT_BACKOFF_SECONDS * 2 ** (attempt - 1))
+                if attempt >= ip.RATE_LIMIT_ATTEMPTS or waited + wait > ip.RATE_LIMIT_BUDGET_SECONDS:
+                    raise ip.ProviderRateLimited('Google image provider rate limited (HTTP 429: quota) after '
+                                                 + str(attempt) + ' tries', retry_after_seconds=retry_after) from None
+                self.sleep(wait)
+                waited += wait
+            except (OSError, http.client.HTTPException) as exc:   # timeout, reset, IncompleteRead: the request may have arrived
+                raise GoogleImageRefused('Google image request did not complete (' + type(exc).__name__ + '); whether it was '
+                                         'charged is unknown, so it is not retried automatically', definite=False) from None
         if len(raw) > MAX_BODY_BYTES:
             raise GoogleImageRefused('Google image response exceeds byte limit', definite=False)
         try:
@@ -166,7 +185,9 @@ class GoogleImageProvider:
             feedback = payload.get('promptFeedback') or {}
             why = feedback.get('blockReason') or next((c.get('finishReason') for c in candidates
                                                        if c.get('finishReason') not in (None, 'STOP')), None)
-            raise GoogleImageRefused('Google returned no image: blocked by its safety filters (' + str(why) + ')'
+            safety = bool(feedback.get('blockReason')) or 'SAFETY' in str(why) or str(why) in ('PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'IMAGE_OTHER')
+            raise GoogleImageRefused(('Google returned no image: blocked by its safety filters (' if safety
+                                      else 'Google returned no image: it stopped with finishReason (') + str(why) + ')'
                                      if why else 'Google returned no image', definite=True)
         if len(images) != 1:
             raise GoogleImageRefused('Google returned ' + str(len(images)) + ' images, expected exactly one',
