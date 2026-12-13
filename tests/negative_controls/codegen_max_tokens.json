@@ -1,7 +1,7 @@
 {
  "pr": "codegen-max-tokens",
  "sha256": [
-  "tests/test_codegen_output_exhausted.py"
+  "tests/test_stage_routing.py"
  ],
  "controls": [
   {
@@ -15,8 +15,8 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries"
    ],
    "expect_failed": [
     "test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
@@ -34,10 +34,10 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_real_gateway_names_an_empty_answer_at_the_cap",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_real_gateway_names_an_empty_answer_at_the_cap",
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_codegen_empty_at_the_floor_is_retried_on_the_same_model_with_twice_the_allowance",
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries",
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
    ],
    "expect_failed": [
     "test_the_real_gateway_names_an_empty_answer_at_the_cap",
@@ -57,8 +57,8 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries",
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_that_does_not_fit_the_budget_is_not_sent_and_the_cause_is_still_the_output"
    ],
    "expect_failed": [
     "test_the_retry_is_bounded_by_two_retries",
@@ -76,7 +76,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_cap_is_never_asked_above_the_models_maximum"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_cap_is_never_asked_above_the_models_maximum"
    ],
    "expect_failed": [
     "test_the_retry_cap_is_never_asked_above_the_models_maximum"
@@ -93,7 +93,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheCustomerIsToldWhatHappened::test_it_is_placed_on_the_generation_step_and_says_no_check_ran"
+    "tests/test_stage_routing.py::TheCustomerIsToldWhatHappened::test_it_is_placed_on_the_generation_step_and_says_no_check_ran"
    ],
    "expect_failed": [
     "test_it_is_placed_on_the_generation_step_and_says_no_check_ran"
@@ -110,7 +110,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheCustomerIsToldWhatHappened::test_the_message_names_the_size_of_the_request_not_load_in_every_language"
+    "tests/test_stage_routing.py::TheCustomerIsToldWhatHappened::test_the_message_names_the_size_of_the_request_not_load_in_every_language"
    ],
    "expect_failed": [
     "test_the_message_names_the_size_of_the_request_not_load_in_every_language"
@@ -127,7 +127,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheCustomerIsToldWhatHappened::test_the_message_does_not_claim_that_more_room_was_made"
+    "tests/test_stage_routing.py::TheCustomerIsToldWhatHappened::test_the_message_does_not_claim_that_more_room_was_made"
    ],
    "expect_failed": [
     "test_the_message_does_not_claim_that_more_room_was_made"
@@ -144,7 +144,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::AFailureOfTheRetryIsHandledAsAFailureOfAnAttempt::test_an_insufficient_credit_answer_on_the_retry_closes_the_route_and_raises_the_alert"
+    "tests/test_stage_routing.py::AFailureOfTheRetryIsHandledAsAFailureOfAnAttempt::test_an_insufficient_credit_answer_on_the_retry_closes_the_route_and_raises_the_alert"
    ],
    "expect_failed": [
     "test_an_insufficient_credit_answer_on_the_retry_closes_the_route_and_raises_the_alert"
@@ -161,8 +161,8 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_authorized_at_the_cost_of_the_enlarged_allowance",
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_authorized_at_the_cost_of_the_enlarged_allowance",
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
    ],
    "expect_failed": [
     "test_the_retry_is_authorized_at_the_cost_of_the_enlarged_allowance",
@@ -180,7 +180,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_the_retry_is_bounded_by_two_retries"
    ],
    "expect_failed": [
     "test_the_retry_is_bounded_by_two_retries"
@@ -197,7 +197,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::AFailureOfTheRetryIsHandledAsAFailureOfAnAttempt::test_another_failure_of_the_retry_ends_the_retries"
+    "tests/test_stage_routing.py::AFailureOfTheRetryIsHandledAsAFailureOfAnAttempt::test_another_failure_of_the_retry_ends_the_retries"
    ],
    "expect_failed": [
     "test_another_failure_of_the_retry_ends_the_retries"
@@ -214,7 +214,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_one_route_out_of_output_and_one_unavailable_is_not_told_as_the_size_of_the_request"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_one_route_out_of_output_and_one_unavailable_is_not_told_as_the_size_of_the_request"
    ],
    "expect_failed": [
     "test_one_route_out_of_output_and_one_unavailable_is_not_told_as_the_size_of_the_request"
@@ -231,7 +231,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::AnOpenAIStyleEmptyAnswerAtTheCapIsNamed::test_finish_reason_length_with_no_text_raises_output_exhausted"
+    "tests/test_stage_routing.py::AnOpenAIStyleEmptyAnswerAtTheCapIsNamed::test_finish_reason_length_with_no_text_raises_output_exhausted"
    ],
    "expect_failed": [
     "test_finish_reason_length_with_no_text_raises_output_exhausted"
@@ -248,7 +248,7 @@
     }
    ],
    "targets": [
-    "tests/test_codegen_output_exhausted.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
+    "tests/test_stage_routing.py::TheEmptyAnswerAtTheCapIsRetriedLarger::test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
    ],
    "expect_failed": [
     "test_a_retry_obeys_the_half_of_the_remaining_budget_rule_of_the_first_call"
