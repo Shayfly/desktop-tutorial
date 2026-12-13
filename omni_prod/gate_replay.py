@@ -148,7 +148,8 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
 def float_overlap_summary(results) -> dict:
     """The promotion evidence of the advisory rule visual_qa.float_overlap (FLOAT_PROMOTION): over the replayed versions,
     how many were scanned completely, how many carry a finding (each of those is a false positive when the version
-    worked), and how many were not scanned completely. A version is `flagged` when any viewport counts one."""
+    worked), and how many were not scanned completely (promotion needs flagged 0 and incomplete 0). `replayed` is every
+    replayed version, scanned or not; a version is `flagged` when any viewport counts a finding, whether or not its scan finished."""
     scanned = flagged = incomplete = 0
     for r in results:
         views = (r.get('visual') or {}).get('viewports') or {}
@@ -161,7 +162,7 @@ def float_overlap_summary(results) -> dict:
             incomplete += 1
         if any((e.get('counts') or {}).get('float_overlap') for e in views.values()):
             flagged += 1
-    return {'scanned': scanned, 'flagged': flagged, 'incomplete': incomplete}
+    return {'replayed': len(results), 'scanned': scanned, 'flagged': flagged, 'incomplete': incomplete}
 
 
 def apply_version_scope(target, scope: dict | None) -> None:

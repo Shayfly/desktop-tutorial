@@ -119,7 +119,7 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "padding < rr.height - 1)",
+     "old": "chainPad(padEl) < rr.height - 1)",
      "new": "false)"
     }
    ],
@@ -283,6 +283,293 @@
    ],
    "expect_failed": [
     "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
+   ]
+  },
+  {
+   "id": "FO15",
+   "what": "the steps bound is gone: a page that needs more scroll steps than the bound is called complete",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "  if (ys.length >= cfg.max_steps - 1 && ys[ys.length - 1] + stepPx < maxY) limitsHit.push('steps');\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_that_needs_more_steps_than_the_bound_is_partial_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_page_that_needs_more_steps_than_the_bound_is_partial_and_says_so"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO16",
+   "what": "a bound that was hit no longer makes the scan PARTIAL (it reads OK)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if scan[\"limits_hit\"] and scan[\"status\"] == \"OK\":",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_that_needs_more_steps_than_the_bound_is_partial_and_says_so",
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_with_more_elements_than_the_bound_is_partial_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_page_that_needs_more_steps_than_the_bound_is_partial_and_says_so",
+    "test_a_page_with_more_elements_than_the_bound_is_partial_and_says_so"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO17",
+   "what": "the time budget is never checked: every linked page is scanned however long it takes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if time.time() - t0 > LIM[\"budget_s\"]:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_not_reached_in_the_time_budget_is_named_and_the_scan_is_partial"
+   ],
+   "expect_failed": [
+    "test_a_page_not_reached_in_the_time_budget_is_named_and_the_scan_is_partial"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO18",
+   "what": "an invisible float (opacity 0) is judged as if it were painted",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "      if (!alive(F)) continue;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_an_invisible_float_covers_nothing"
+   ],
+   "expect_failed": [
+    "test_an_invisible_float_covers_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO19",
+   "what": "a home page the scan could not read is not NOT_RUN: it reads as a scan with no page",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                if i == 0:\n                    raise\n",
+     "new": "                if False:\n                    raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_home_page_the_scan_cannot_read_is_not_run_and_the_rest_of_the_report_stays"
+   ],
+   "expect_failed": [
+    "test_a_home_page_the_scan_cannot_read_is_not_run_and_the_rest_of_the_report_stays"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO20",
+   "what": "the element bound is gone: a page larger than the bound is called complete",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if (++walked > cfg.max_elements) { limitsHit.push('elements'); break; }\n",
+     "new": "    ++walked;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_with_more_elements_than_the_bound_is_partial_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_page_with_more_elements_than_the_bound_is_partial_and_says_so"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO21",
+   "what": "a float_scan that is not a dict crashes the check instead of reading NOT_RUN",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "            if scan is not None and not isinstance(scan, dict):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_a_float_scan_that_is_not_a_dict_is_not_run_and_never_a_crash"
+   ],
+   "expect_failed": [
+    "test_a_float_scan_that_is_not_a_dict_is_not_run_and_never_a_crash"
+   ]
+  },
+  {
+   "id": "FO22",
+   "what": "the replay no longer carries each viewport's float_scan status (the promotion evidence is blind)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'float_scan': (e.get('float_scan') or {}).get('status'),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_names_the_scan_status_of_every_viewport"
+   ],
+   "expect_failed": [
+    "test_the_replay_names_the_scan_status_of_every_viewport"
+   ]
+  },
+  {
+   "id": "FO23",
+   "what": "the wall clock is never started: a page that never answers costs the whole run its report",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    wall.start()\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run"
+   ],
+   "expect_failed": [
+    "test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO24",
+   "what": "text inside one fixed element is judged against another fixed element (the game's rotate screen, game-kit)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "|| !alive(par) || inFloat(par)) continue;",
+     "new": "|| !alive(par)) continue;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_text_inside_one_fixed_element_is_not_judged_against_another"
+   ],
+   "expect_failed": [
+    "test_text_inside_one_fixed_element_is_not_judged_against_another"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO25",
+   "what": "the platform's own Built-with-148AI badge is judged like the model's float",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    if (cfg.exempt.some(sel => el.matches(sel))) continue;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_the_platforms_own_badge_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_the_platforms_own_badge_is_not_judged"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO26",
+   "what": "the bottom padding is demanded of every bottom float, whether or not content lies under it",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if (padEl && chainPad(padEl) < rr.height - 1)",
+     "new": "if (padCand && chainPad(padEl || F) < rr.height - 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_float_with_nothing_under_it_needs_no_bottom_padding"
+   ],
+   "expect_failed": [
+    "test_a_float_with_nothing_under_it_needs_no_bottom_padding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO27",
+   "what": "the promotion condition forgets that a version that did not scan completely proves nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "shows flagged: 0 AND incomplete: 0 (0 findings",
+     "new": "shows 0 findings (0 findings"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_rule_is_advisory_by_default_and_the_promotion_condition_is_written_down"
+   ],
+   "expect_failed": [
+    "test_the_rule_is_advisory_by_default_and_the_promotion_condition_is_written_down"
+   ]
+  },
+  {
+   "id": "FO28",
+   "what": "the workflow's replay notice stops printing the float_overlap summary",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "\"policy_agrees_with_chain\", \"float_overlap\")",
+     "new": "\"policy_agrees_with_chain\")"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_notice_of_the_workflow_prints_the_float_overlap_summary"
+   ],
+   "expect_failed": [
+    "test_the_replay_notice_of_the_workflow_prints_the_float_overlap_summary"
+   ]
+  },
+  {
+   "id": "FO29",
+   "what": "a limit override may name a limit that does not exist (a misspelt bound is silently ignored)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "            raise ValueError(f'unknown float limit {k!r}')",
+     "new": "            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_a_limit_override_may_only_name_a_known_limit"
+   ],
+   "expect_failed": [
+    "test_a_limit_override_may_only_name_a_known_limit"
    ]
   }
  ]

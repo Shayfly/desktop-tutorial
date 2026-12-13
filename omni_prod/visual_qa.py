@@ -63,29 +63,40 @@ RULES = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'fl
 # number raises when the module loads, never a silent default.
 FLOAT_LIMITS = {
     'max_pages': 4,            # "/" and three more pages reached by the site's own links; the rest is counted (more_pages)
-    'max_steps': 30,           # scroll positions of one page; a page that needs more says so (limits_hit 'steps')
+    'max_steps': 60,           # scroll positions of one page; a page that needs more says so (limits_hit 'steps')
     'step_fraction': 0.8,      # a scroll step is this share of the viewport height
     'max_floats': 8,           # fixed/sticky elements measured on one page
-    'max_text': 1500,          # text nodes read on one page
+    'max_text': 8000,          # text nodes read on one page
     'max_controls': 120,       # controls read on one page
-    'max_elements': 4000,      # elements walked to find the floats
+    'max_elements': 20000,     # elements walked to find the floats (a float last in a very large page is still found)
     'budget_s': 30,            # all pages together, after the home page; a page not reached is named (skipped)
+    'hard_wall_s': 45,         # the whole scan: a page that never answers ends the scan here (PARTIAL/NOT_RUN), not the run
     'page_timeout_ms': 8000,   # one page.goto
-    'clear_gap_px': 8,         # a target is clear of a float only with this much room from the float and from the screen's edge
+    'clear_gap_px': 8,         # a target is clear of a float only with this much room between it and the screen's edge
     'max_float_px': 64,        # a floating button is at most this wide and this tall (fixed, not a bar, at most button_text_max chars)
     'button_text_max': 40,
 }
-FLOAT_PROMOTION = ('float_overlap is ADVISORY (not in DEFAULT_ENFORCED). It moves there, in its own PR, only after the '
+# Floats this rule never judges: the platform's own "Built with 148AI" badge (omni_prod/branding.py _inject_html_badge,
+# fixed bottom-right, injected into every product); it is not the model's CSS, and the owner's build must not be told to move it.
+FLOAT_EXEMPT = ('a[data-148ai-brand]',)
+FLOAT_PROMOTION = ('float_overlap is ADVISORY (not in DEFAULT_ENFORCED). It moves there, in its own PR, only after a '
                    'verify-replay over the stored working products (gate_replay --verify, float_overlap in its summary) '
-                   'shows 0 findings on every version that worked, with the run id as evidence.')
+                   'shows flagged: 0 AND incomplete: 0 (0 findings on every version that worked, and every version scanned '
+                   'completely: a version that did not scan proves nothing), with the run id as evidence.')
 
 
-def float_limits() -> dict:
-    """FLOAT_LIMITS, checked: every value a positive number. Raises ValueError, never defaults."""
-    for k, v in FLOAT_LIMITS.items():
+def float_limits(limits: dict | None = None) -> dict:
+    """FLOAT_LIMITS (or `limits`, which may only override its keys), checked: every value a positive number. Raises
+    ValueError, never defaults."""
+    table = dict(FLOAT_LIMITS)
+    for k in (limits or {}):
+        if k not in FLOAT_LIMITS:
+            raise ValueError(f'unknown float limit {k!r}')
+    table.update(limits or {})
+    for k, v in table.items():
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
             raise ValueError(f'FLOAT_LIMITS[{k!r}] must be a positive number, not {v!r}')
-    return dict(FLOAT_LIMITS)
+    return table
 
 
 float_limits()
@@ -180,6 +191,8 @@ AUDIT = r"""(mobile) => {
   return {findings: F, text_elements: checked, controls: controls.length, scroll_width: doc.scrollWidth};
 }"""
 LIM = @FLOAT_LIMITS@
+EXEMPT = @FLOAT_EXEMPT@
+import threading
 FLOAT_LINKS = r"""() => { const seen = [];
   const add = (a) => { let u; try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { return; }
     if (u.origin !== location.origin || /^(tel|mailto):/i.test(a.getAttribute('href') || '')) return;
@@ -195,33 +208,42 @@ FLOAT_AUDIT = r"""(cfg) => {
   const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '');
   const alive = (el) => { for (let e = el; e && e !== doc; e = e.parentElement) { const s = getComputedStyle(e);
     if (s.display === 'none' || parseFloat(s.opacity || '1') <= 0.05 || (e === el && s.visibility === 'hidden')) return false; } return true; };
+  // text and controls inside a fixed or sticky element do not scroll with the document: scrolling cannot clear them of
+  // another float, so this rule does not judge them (the float they are in is judged as a float)
+  const inFloat = (el) => { for (let e = el; e && e !== doc; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return true; } return false; };
   const limitsHit = [];
   const floats = []; let walked = 0;
   for (const el of document.body.querySelectorAll('*')) {
     if (++walked > cfg.max_elements) { limitsHit.push('elements'); break; }
     const p = getComputedStyle(el).position;
     if (p !== 'fixed' && p !== 'sticky') continue;
+    if (cfg.exempt.some(sel => el.matches(sel))) continue;
     if (floats.some(f => f.el.contains(el))) continue;
     if (floats.length >= cfg.max_floats) { limitsHit.push('floats'); break; }
     floats.push({el, pos: p});
   }
+  window.scrollTo({top: 0, left: 0, behavior: 'instant'});
   const texts = []; const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const t = n.textContent.replace(/\s+/g, ' ').trim(); if (!t) continue;
     const par = n.parentElement;
-    if (!par || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(par.tagName) || par.closest(SEL) || !alive(par)) continue;
+    if (!par || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(par.tagName) || par.closest(SEL) || !alive(par) || inFloat(par)) continue;
     if (texts.length >= cfg.max_text) { limitsHit.push('text'); break; }
-    texts.push({n, t});
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    const rs = [...rg.getClientRects()].filter(r => r.width >= 2 && r.height >= 2);
+    if (!rs.length) continue;
+    texts.push({n, t, par, top: Math.min(...rs.map(r => r.top)) + scrollY, bottom: Math.max(...rs.map(r => r.bottom)) + scrollY});
   }
-  const controls = [...document.querySelectorAll(SEL)].filter(alive);
+  const controls = [...document.querySelectorAll(SEL)].filter(el => alive(el) && !inFloat(el));
   if (controls.length > cfg.max_controls) { limitsHit.push('controls'); controls.length = cfg.max_controls; }
   const maxY = Math.max(0, doc.scrollHeight - vh), stepPx = Math.max(1, Math.round(vh * cfg.step_fraction));
   const ys = []; for (let y = 0; y < maxY && ys.length < cfg.max_steps - 1; y += stepPx) ys.push(y);
   if (ys.length >= cfg.max_steps - 1 && ys[ys.length - 1] + stepPx < maxY) limitsHit.push('steps');
   if (ys[ys.length - 1] !== maxY) ys.push(maxY);
   // a target can be scrolled clear of a float that stays at viewport box fr when some scroll position shows the whole
-  // target (doc rows tt..tb) above or below it, at least clear_gap_px from the viewport's edge (a line squeezed into the
-  // strip between the float and the screen's edge is not clear); a target taller than the viewport is not judged
+  // target (doc rows tt..tb) above or below the float, with at least clear_gap_px between the target and the viewport's
+  // edge (a line squeezed into the strip between the float and the screen's edge is not clear); the float itself is
+  // compared edge to edge. A target taller than half the viewport is not judged.
   const clearable = (tt, tb, fr) => {
     const lo = Math.min(maxY, Math.max(0, tb - vh + cfg.clear_gap_px)), hi = Math.max(0, Math.min(maxY, tt - cfg.clear_gap_px));
     if (lo > hi + 0.5) return true;
@@ -230,12 +252,12 @@ FLOAT_AUDIT = r"""(cfg) => {
   const found = new Map();
   const keep = (key, at, make) => { const e = found.get(key); if (e) e.count++; else found.set(key, {at, count: 1, detail: make()}); };
   const snip = (s) => s.length > 40 ? s.slice(0, 40) + '...' : s;
-  const padOf = (el) => el ? (parseFloat(getComputedStyle(el).paddingBottom) || 0) : 0;
-  const lastKid = [...document.body.children].reverse().find(e => !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(e.tagName));
-  const padding = Math.max(padOf(document.body), padOf(document.querySelector('main')), padOf(doc), padOf(lastKid));
+  const padOf = (el) => parseFloat(getComputedStyle(el).paddingBottom) || 0;
+  // the bottom padding the content under a float really has: the largest padding-bottom on its own chain of ancestors
+  const chainPad = (el) => { let m = 0; for (let e = el; e; e = e.parentElement) m = Math.max(m, padOf(e)); return m; };
   for (let yi = 0; yi < ys.length; yi++) {
     window.scrollTo({top: ys[yi], left: 0, behavior: 'instant'});
-    const sy = window.scrollY;
+    const sy = window.scrollY, last = yi === ys.length - 1;
     for (let fi = 0; fi < floats.length; fi++) {
       const F = floats[fi].el, fixed = floats[fi].pos === 'fixed';
       if (!alive(F)) continue;
@@ -244,12 +266,10 @@ FLOAT_AUDIT = r"""(cfg) => {
       if (fr.r - fr.l < 2 || fr.b - fr.t < 2) continue;
       const dims = Math.round(rr.width) + 'x' + Math.round(rr.height), who = floats[fi].pos + ' ' + dims;
       const bar = rr.width >= 0.9 * vw && rr.height < 0.5 * vh, overlay = rr.width >= 0.9 * vw && rr.height >= 0.5 * vh;
-      if (yi === 0 && fixed && !bar && !overlay) {
-        if ((F.textContent || '').trim().length <= cfg.button_text_max && (rr.width > cfg.max_float_px || rr.height > cfg.max_float_px))
-          keep(fi + '|size', label(F), () => 'floating ' + who + 'px is larger than ' + cfg.max_float_px + 'px: a floating button is small (at most ' + cfg.max_float_px + 'px) and sits in a corner');
-        if (fr.t >= vh * 0.5 && padding < rr.height - 1)
-          keep(fi + '|padding', label(F), () => 'no bottom padding for it: the bottom padding of body, main and the footer is ' + Math.round(padding) + 'px, less than the float height ' + Math.round(rr.height) + 'px, so the last content cannot scroll clear');
-      }
+      if (yi === 0 && fixed && !bar && !overlay && (F.textContent || '').trim().length <= cfg.button_text_max && (rr.width > cfg.max_float_px || rr.height > cfg.max_float_px))
+        keep(fi + '|size', label(F), () => 'floating ' + who + 'px is larger than ' + cfg.max_float_px + 'px: a floating button is small (at most ' + cfg.max_float_px + 'px) and sits in a corner');
+      // the padding is judged only where content really lies under the float at the end of the page
+      let padEl = null; const padCand = last && fixed && !bar && !overlay && fr.t >= vh * 0.5;
       const hits = (r) => { const ox = Math.min(r.right, fr.r) - Math.max(r.left, fr.l), oy = Math.min(r.bottom, fr.b) - Math.max(r.top, fr.t);
         if (ox <= 2 || oy <= 2) return 0;
         const hit = document.elementFromPoint(Math.max(r.left, fr.l) + ox / 2, Math.max(r.top, fr.t) + oy / 2);
@@ -259,21 +279,26 @@ FLOAT_AUDIT = r"""(cfg) => {
         const r = c.getBoundingClientRect();
         if (r.width < 1 || r.height < 1 || r.height > vh * 0.5) continue;
         const o = hits(r); if (!o) continue;
+        if (padCand && !padEl) padEl = c;
         const stuck = !clearable(r.top + sy, r.bottom + sy, fr);
         if (yi !== 0 && !stuck) continue;
         keep(fi + '|control', label(F), () => who + 'px covers the control ' + label(c) + ' "' + snip((c.innerText || c.getAttribute('aria-label') || c.value || '').trim()) + '" by ' + o + ' at scroll ' + Math.round(sy) + 'px, ' + (stuck ? 'and it cannot be scrolled clear of it' : 'in the first view'));
       }
+      const slack = vh * 0.25;
       for (const t of texts) {
-        if (F.contains(t.n)) continue;
+        if (t.bottom < sy + fr.t - slack || t.top > sy + fr.b + slack || F.contains(t.n)) continue;
         const rg = document.createRange(); rg.selectNodeContents(t.n);
         for (const r of [...rg.getClientRects()].slice(0, 8)) {
           if (r.width < 2 || r.height < 2 || r.height > vh * 0.5) continue;
           const o = hits(r); if (!o) continue;
+          if (padCand && !padEl) padEl = t.par;
           if (clearable(r.top + sy, r.bottom + sy, fr)) continue;
           keep(fi + '|text', label(F), () => who + 'px covers the text "' + snip(t.t) + '" by ' + o + ' at scroll ' + Math.round(sy) + 'px, and it cannot be scrolled clear of it');
           break;
         }
       }
+      if (padEl && chainPad(padEl) < rr.height - 1)
+        keep(fi + '|padding', label(F), () => 'no bottom padding for it: the content under it (' + label(padEl) + ') has ' + Math.round(chainPad(padEl)) + 'px of bottom padding, less than the float height ' + Math.round(rr.height) + 'px, so it cannot scroll clear');
     }
   }
   window.scrollTo({top: 0, left: 0, behavior: 'instant'});
@@ -281,14 +306,70 @@ FLOAT_AUDIT = r"""(cfg) => {
     detail: ('[' + cfg.page + '] ' + e.detail + (e.count > 1 ? ' (' + e.count + ' places)' : '')).slice(0, 260)}));
   return {findings, floats: floats.length, steps: ys.length, texts: texts.length, controls: controls.length, max_y: maxY, limits_hit: limitsHit};
 }"""
+SCAN = {"status": "OK", "pages": [], "skipped": [], "more_pages": 0, "floats": 0, "steps": 0, "limits_hit": [], "findings": []}
+EMIT = threading.Lock()
+EMITTED = []
+
+
+def kill_tree():
+    # the browser and its driver hold this script's stdout open: end every descendant, or the caller waits for the pipe
+    me = os.getpid(); kids = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                kids.setdefault(int(open("/proc/%s/stat" % d).read().rsplit(")", 1)[1].split()[1]), []).append(int(d))
+            except Exception:
+                pass
+    todo = list(kids.get(me, []))
+    while todo:
+        pid = todo.pop()
+        todo.extend(kids.get(pid, []))
+        try:
+            os.kill(pid, 9)
+        except Exception:
+            pass
+
+
+def emit():
+    with EMIT:
+        if EMITTED:
+            return
+        EMITTED.append(1)
+        for e in out["console"][:5]:
+            out["findings"].append({"kind": "console_error", "detail": e, "at": ""})
+        shot = out.pop("screenshot", None)
+        if shot:
+            print("OMNI_VISUAL_SHOT " + shot)
+        print("OMNI_VISUAL_QA " + json.dumps(out, ensure_ascii=False), flush=True)
+
+
+def watchdog():
+    # a page whose script never ends (a busy loop) blocks the scan for good; the sandbox stops this whole run at 150 s and
+    # the report would be lost. The wall clock ends the scan here, named, and reports what was measured before it.
+    if EMITTED:
+        return
+    SCAN["status"] = "PARTIAL" if SCAN["pages"] else "NOT_RUN"
+    SCAN["reason"] = "hard wall clock of %s s: a page did not answer the scan" % LIM["hard_wall_s"]
+    out["float_scan"] = SCAN
+    out["findings"].extend(SCAN.pop("findings", [])[:20])
+    emit()
+    try:
+        srv.terminate()
+    except Exception:
+        pass
+    kill_tree()
+    os._exit(0)
 
 
 def float_scan(browser):
     """float_overlap (see the module docstring): "/" and the pages its own links reach, scrolled in viewport steps.
-    Returns the evidence dict; status OK | PARTIAL (a page or a bound was not covered, named) | NOT_RUN (the home page
-    could not be scanned, named). Never raises, never returns a pass for what it did not measure."""
-    scan = {"status": "OK", "pages": [], "skipped": [], "more_pages": 0, "floats": 0, "steps": 0, "limits_hit": [], "findings": []}
+    Fills SCAN: status OK | PARTIAL (a page or a bound was not covered, named) | NOT_RUN (the home page could not be
+    scanned, named). Never raises, never returns a pass for what it did not measure."""
+    scan = SCAN
     t0 = time.time()
+    wall = threading.Timer(LIM["hard_wall_s"], watchdog)
+    wall.daemon = True
+    wall.start()
     try:
         ctx = browser.new_context(viewport={"width": VIEW[0], "height": VIEW[1]}, is_mobile=VIEW[2], has_touch=VIEW[2],
                                   device_scale_factor=1, locale="he-IL", reduced_motion="reduce")
@@ -314,7 +395,7 @@ def float_scan(browser):
                     if resp is None or resp.status >= 400 or "html" not in ctype:
                         scan["skipped"].append({"page": path, "reason": "HTTP %s %s" % (resp.status if resp else "-", ctype[:30])}); continue
                     pg.wait_for_timeout(500)
-                r = pg.evaluate(FLOAT_AUDIT, dict(LIM, page=path))
+                r = pg.evaluate(FLOAT_AUDIT, dict(LIM, page=path, exempt=EXEMPT))
                 scan["pages"].append(path)
                 scan["findings"].extend(r["findings"])
                 scan["floats"] += r["floats"]; scan["steps"] += r["steps"]
@@ -331,6 +412,7 @@ def float_scan(browser):
     except Exception as e:
         scan["status"] = "NOT_RUN"
         scan["reason"] = ("%s: %s" % (type(e).__name__, e))[:200]
+    wall.cancel()
     scan["findings"] = scan["findings"][:20]
     return scan
 out = {"viewport": sys.argv[1], "console": [], "findings": [], "screenshot": None}
@@ -363,14 +445,17 @@ with sync_playwright() as p:
     out["findings"].extend(out["float_scan"].pop("findings"))
     b.close()
 srv.terminate()
-for e in out["console"][:5]:
-    out["findings"].append({"kind": "console_error", "detail": e, "at": ""})
-shot = out.pop("screenshot")
-if shot:
-    print("OMNI_VISUAL_SHOT " + shot)
-print("OMNI_VISUAL_QA " + json.dumps(out, ensure_ascii=False))
+emit()
 '''
-SCRIPT = SCRIPT.replace('@FLOAT_LIMITS@', repr(float_limits()))
+_SCRIPT_TEMPLATE = SCRIPT
+
+
+def build_script(**limits) -> str:
+    """The in-sandbox script with its float limits (FLOAT_LIMITS, overridden by `limits`; tests shorten them to reach a bound)."""
+    return _SCRIPT_TEMPLATE.replace('@FLOAT_LIMITS@', repr(float_limits(limits))).replace('@FLOAT_EXEMPT@', repr(FLOAT_EXEMPT))
+
+
+SCRIPT = build_script()
 
 
 # ---- the whole site, for the reviewers (the owner, 2026-12-01) --------------------------------------------------------------

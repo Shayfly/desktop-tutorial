@@ -6,6 +6,13 @@
 - Verified locally: 11 real-browser tests and 6 policy tests in `tests/test_visual_qa.py` (28 passed in the file); controls `float_overlap.json` FO1-FO10 10/10 in
   Chromium (53 s), FO11-FO14 4/4; fast suite 836 passed. Blocked / not done: the replay over stored products (not reachable from the session; no count exists), the
   exact-head CI, the full local suite (rule 8's 2026-12-12 update is in unmerged #726). Promotion condition: `FLOAT_PROMOTION` in `visual_qa.py`.
+- **Known gaps of `float_overlap` (an advisory rule; false negatives found by the independent review, not fixed):** a float with `pointer-events:none`
+  (the hit test ignores it) or inside a wrapper with it; a float in a shadow root; a float that appears after the scan's wait (a delayed float);
+  a paragraph of more than 8 client rects (only the first 8 are judged); an `<img>` under the float (only text and controls are judged); a page
+  that spoofs `getComputedStyle`; layout that changes while scrolling (text positions are read at scroll 0 to pre-select, then read live);
+  interaction states (a menu or dialog opened by a click, hover) and horizontal scrolling. Text and controls inside any fixed or sticky element
+  are not judged by design. The platform's own `a[data-148ai-brand]` badge is exempt (`FLOAT_EXEMPT`). A page whose script never ends ends the
+  scan at `hard_wall_s` (PARTIAL or NOT_RUN, named), not the run.
 # 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
 
 - Order: `inbox/016` (the owner's words verbatim). Docs only; no code, no test, no migration.

@@ -47,7 +47,7 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # note carries evidence (autonomous_core).
 # 2026-12-13 (float-overlap-visual-qa, declared in docs/identity/allowed-identity-changes.json, signed under the owner's
 # standing approval): visual_qa gains the advisory rule float_overlap (the script shipped to the sandbox).
-BASELINE_DIGEST = 'eb5e17dc988623b49cec7061186266ab26905a970d6e686078a5e2d91ba40331'
+BASELINE_DIGEST = '3ab9cc36d50280f2fd8b13dfda7a6fe2f83e8310e9fe8c1be4b2b10c09a8ee17'
 
 
 def _digest(flag: str) -> str:
