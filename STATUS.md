@@ -1,3 +1,10 @@
+# 2026-12-13 - Google image live smoke test, one image (Claude Code; branch `google-image-smoke`)
+
+- Order: the owner approved the price 0.0336 per image (2026-12-13); #734 left the request shape and model id `gemini-nano-banana-2.1` UNVERIFIED. This adds the means to verify them with one real call; it has NOT been run.
+- `scripts/google_image_smoke.py` runs the real `GoogleImageProvider` (submit then collect) once; `.github/workflows/google-image-smoke.yml` is `workflow_dispatch` only, main only, `contents: read`, ubuntu-latest, the key `GEMINI_API_KEY` as the env of one step. Exactly one paid call; the only repeat is the provider's own 429 backoff (4 tries, 60 s; a 429 creates nothing). Prints model, HTTP class, bytes, image type and size, usageMetadata tokens, configured cost; never the key, headers or bodies.
+- Tests `tests/test_google_image_smoke.py` (13, HTTP transport doubled only); controls `tests/negative_controls/google_image_smoke.json` NC1-NC7 (key printed, second call, tiny image accepted, failure exits 0, key echoed in the workflow, push trigger, main guard dropped).
+- Not verified: the live call itself (the request shape and model id stay UNVERIFIED until the owner dispatches the workflow on main after merge).
+
 # 2026-12-12 - Image provider: Google (Nano Banana) instead of Replicate (Claude Code; branch `claude/image-provider-google`)
 
 - Order: the owner, 2026-12-12 (verbatim, Hebrew): "אז תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה. זה עושה לי בעיות. לא, אני מעדיף שגוגל ו-GPT יהיו מחוברים לתמונות." This is the provider replacement AGENTS.md reserves to the owner. The Replicate adapter code is NOT deleted; production stops using it.

@@ -1,0 +1,134 @@
+{
+ "pr": "google-image-smoke",
+ "sha256": [
+  "scripts/google_image_smoke.py",
+  ".github/workflows/google-image-smoke.yml",
+  "tests/test_google_image_smoke.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the key is printed raw, outside the redaction layer, in a summary line",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "out(_line('-model', 'model=' + ev['model']))",
+     "new": "out(str(env.get('GEMINI_API_KEY')) + _line('-model', 'model=' + ev['model']))"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_one_image_ok_prints_only_the_summary"
+   ],
+   "expect_failed": [
+    "test_one_image_ok_prints_only_the_summary"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a second request after a successful answer is allowed (a second paid call)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "        if state['ok']:\n            raise SmokeFailure('TOO_MANY_CALLS', 'a second request after a successful answer was refused')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_exactly_one_call_and_a_second_request_after_success_is_refused"
+   ],
+   "expect_failed": [
+    "test_exactly_one_call_and_a_second_request_after_success_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a tiny, non-photo image is accepted as success (size and dimension floors removed)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "MIN_BYTES = 1024",
+     "new": "MIN_BYTES = 0"
+    },
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "if width is not None and (width < 64 or height < 64):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_tiny_image_is_rejected"
+   ],
+   "expect_failed": [
+    "test_tiny_image_is_rejected"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a failure exits 0 (a refusal reads as success)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "        out('::error title=' + TITLE + '::' + redact(' '.join((exc.name + ': ' + exc.detail).split())))\n        return 1",
+     "new": "        out('::error title=' + TITLE + '::' + redact(' '.join((exc.name + ': ' + exc.detail).split())))\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_missing_key_is_named_and_makes_no_call"
+   ],
+   "expect_failed": [
+    "test_missing_key_is_named_and_makes_no_call"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the key is echoed by a workflow step",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "        run: python scripts/google_image_smoke.py\n",
+     "new": "        run: |\n          echo \"$GEMINI_API_KEY\"\n          python scripts/google_image_smoke.py\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_hands_the_key_only_to_the_one_step_and_never_echoes_it"
+   ],
+   "expect_failed": [
+    "test_workflow_hands_the_key_only_to_the_one_step_and_never_echoes_it"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a push trigger appears (a paid call on every push)",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "on:\n  workflow_dispatch:\n",
+     "new": "on:\n  push:\n  workflow_dispatch:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_is_dispatch_only_read_only_and_main_only"
+   ],
+   "expect_failed": [
+    "test_workflow_is_dispatch_only_read_only_and_main_only"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the main-only guard is dropped",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "    if: github.ref == 'refs/heads/main'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_image_smoke.py::test_workflow_is_dispatch_only_read_only_and_main_only"
+   ],
+   "expect_failed": [
+    "test_workflow_is_dispatch_only_read_only_and_main_only"
+   ]
+  }
+ ]
+}
