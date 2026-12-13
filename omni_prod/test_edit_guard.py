@@ -275,7 +275,7 @@ def judge_marker_fix(old: str, new: str, flagged: list) -> Verdict:
         if x == y:
             continue
         lx, ly = list(_PREFIXED.finditer(x)), list(_PREFIXED.finditer(y))
-        if _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):
+        if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):
             return Verdict(False, f'more than the address changed in: {x.strip()[:80]}')
         for p, q in zip(lx, ly):
             if p.group(0) == q.group(0):

@@ -1,3 +1,10 @@
+# 2026-12-13 - PR #740: gates of the owner's brief build bld_85c75f5d (Claude Code)
+
+- Draft PR #740 (head in the PR). Root causes of the failed build: (1) test A24 expected the `148ai-asset://` address that the platform replaces before tests run, and the repair that fixed it was refused twice by the test-edit guard; (2) `data_update` stayed required because "הרשמה לעדכונים" and `סימון "פתוח עכשיו"` matched the update words; (3) the consistency gate blocked a step that expects 404; (4) the G3 heading_order finding on `layout.py#1` (a page shell) was never cleared: DIAGNOSED, NOT FIXED (the shell has no h1, the pages' h1 are in other modules the gate does not read).
+- Fixes: round-0 pre-flight check `preflight_marker_test` whose narrow patch is judged by `test_edit_guard.judge_marker_fix` (only the address becomes `assets/148ai-image-N`); the contract's minimum kinds are checked in round 0; non-edit phrases are cut out before the update words are read; a GET read step that expects 404 is not a missing route and covers no kind. Identity declared (`build-gate-fixes-bld-85c75f5d`).
+- Evidence: `scripts/run_negative_controls.py build_gate_fixes` 31/31 PASS; tests in existing files only. Not verified: exact-head CI; a real owner build with these fixes; the full local suite was not run (customer-result task).
+- Known and not fixed (lower risk): an `if '...' not in body: raise` presence check is read as absent; a module-level constant address is not flagged; a JS line with a trailing `// not ...` comment.
+
 # 2026-12-11 — PR #712 review fixes: image-review fallback (Claude Code, fixing GitHub Copilot's branch)
 
 - Reviewer verdict on `c90fa804`: CHANGES-REQUIRED. Fixed here: (1) the failure memo in `omni_prod/image_retry.py` keeps

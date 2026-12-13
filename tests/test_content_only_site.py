@@ -256,7 +256,8 @@ class UpdateWordsNeedAnEditOfARecord(unittest.TestCase):
 
     def test_each_of_its_words_alone_is_not_an_edit(self):
         for text in ('הרשמה לעדכונים: שדה אימייל אחד בתחתית.', 'סימון Schema של מסעדה', 'קבלו עדכונים בטלגרם',
-                     'סימון "פתוח עכשיו" לפי השעה', 'עדכונים במייל ובוואטסאפ', 'סימון Schema'):
+                     'סימון "פתוח עכשיו" לפי השעה', 'עדכונים במייל ובוואטסאפ', 'סימון Schema',
+                     'סימון ״פתוח עכשיו״ או ״סגור עכשיו״ לפי השעה'):
             with self.subTest(text=text):
                 self.assertIn('data_update', self.scope('Sign-in: NONE.\n' + text)[1])
 

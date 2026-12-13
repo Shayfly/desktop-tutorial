@@ -207,6 +207,8 @@ class TheNarrowFixIsJudgedLikeAnyTestEdit(unittest.TestCase):
             'a non-string token on the flagged line': fixed.replace('set(re.findall', 'list(re.findall'),
             'a literal that does not hold the address': fixed.replace('<img[^>]*src=', '<a[^>]*src='),
             'the prefix': fixed.replace("r'<img", "'<img"),
+            'a literal replaced by a name': ("def test_x():\n    S = render()\n    assert len(re.findall(r'148ai-asset://image/\\d+', S)) >= 1\n",
+                                            "def test_x():\n    S = render()\n    assert len(re.findall(S, S)) >= 1\n"),
             'a formatted literal': ("def test_x():\n    assert f'148ai-asset://image/{3}' in render()\n",
                                     "def test_x():\n    assert f'assets/148ai-image-{3}' in render()\n"),
         }

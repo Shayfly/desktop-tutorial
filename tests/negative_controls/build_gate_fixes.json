@@ -304,8 +304,8 @@
    "mutations": [
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "        if _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):\n",
-     "new": "        if False:  # NEGATIVE CONTROL\n"
+     "old": "        if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):\n",
+     "new": "        if len(lx) != len(ly):  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -460,7 +460,7 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_acceptance.py",
-     "old": "(?:פתוח|סגור)\\s+עכשיו(?![\\w\\u0590-\\u05FF])'",
+     "old": "(?:פתוח|סגור)\\s+עכשיו(?![\\wא-ת])'",
      "new": "(?:פתוח|סגור)'"
     }
    ],
@@ -520,6 +520,40 @@
    ],
    "expect_failed": [
     "test_every_absence_form_is_correct_and_is_not_listed"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the guard accepts a literal replaced by a bare name (the count of literals is no longer compared)",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "        if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):\n",
+     "new": "        if _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_has_a_case_only_it_catches"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the closing guard of the open-now phrase treats the Hebrew gershayim as a letter (a phrase in gershayim quotes makes data_update required)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "(?![\\wא-ת])'",
+     "new": "(?![\\w\\u0590-\\u05FF])'"
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_each_of_its_words_alone_is_not_an_edit"
    ]
   }
  ]
