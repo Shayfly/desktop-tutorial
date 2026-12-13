@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_executor.py",
+ "deleted_sha256": "0fdbff8c5c493c300f601a17685a9fa9ce50af546bab0fb7502601bbfe0916ca",
+ "reason": "Review rounds of #734 (2026-12-13): lines of omni_prod/capability_executor.py replaced in place (named Google failures and their error types, 429 backoff, one configured price, an unknown paid outcome stays RUNNING); the existing Google direct tests now expect the named CapabilityExecutionError for a lost response and 'expected exactly one' for two images, with the same strength (one HTTP call, no replacement provider); no file deleted",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it keeps a Google image refusal a named failure, bounds the 429 retry and keeps one price for the logo and the capability image"
+}
