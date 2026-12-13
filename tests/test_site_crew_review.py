@@ -335,6 +335,8 @@ class AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed(unittest.TestCase)
         self.assertEqual(len(ev['leftover_findings']), 1)
 
     def test_a_timeout_or_an_os_error_on_the_return_does_the_same(self):
+        # proves the outcome, not the `except` clause: the routed gateway wraps these in ModelGatewayError, so the
+        # TimeoutError/OSError names in agents.py only matter to an unrouted gateway (no test builds one here)
         for exc in (TimeoutError('slow'), OSError('connection reset')):
             engine, files = self.run_with(self.failing(exc))
             self.assertEqual(review_of(engine)['outcome'], 'kept_best_return_failed', repr(exc))

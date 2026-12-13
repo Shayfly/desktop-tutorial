@@ -128,7 +128,8 @@ def _measured(gateway, start, role: str, max_tokens: int) -> dict:
 
 def attempt_cost(attempt: dict):
     """What one attempt counts against a crew ceiling: its metered cost, and when the provider reported no usage (the gateway
-    then keeps the worst case reserved) the cost the gateway authorized -- never a silent 0."""
+    then keeps the worst case reserved) the cost the gateway authorized. 0 only when an attempt carries neither number, which
+    no gateway attempt does (_measured writes both keys); a hand-made attempt without them counts nothing."""
     from decimal import Decimal
     for key in ('metered_cost_usd', 'authorized_cost_usd'):
         if attempt.get(key) is not None:
@@ -1107,6 +1108,7 @@ class ContentSiteGenerator:
             try:
                 edits = developer.revise_review(best['design']['css'], verdict['fixes'])
                 css, _ = PD.apply_edits(best['design']['css'], edits)
+            # TimeoutError and OSError can only come from an unrouted gateway; the routed one wraps every failure in ModelGatewayError
             except (SiteContentInvalid, ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:
                 # PageDeveloperInvalid, DesignRoundsExhausted, DesignCeiling, or the router failing on the return call (every
                 # route refused, the build's call/money bound, a timeout): the page the reviewer already judged ships. A stop or a
@@ -1338,7 +1340,7 @@ class ContentSiteRepairer:
         css, _ = PD.apply_edits(design['css'], edits)
         self.core.site_design = {'css': css}
         reviewed = self.core.site_report.get('crew', {}).get('review')
-        if isinstance(reviewed, dict):
+        if isinstance(reviewed, dict) and css != design['css'] and reviewed.get('outcome') != 'not_run':
             # the reviewer judged the CSS BEFORE this repair; no new look is paid for, so the evidence says the verdict is stale
             # and never reports `passed` for a stylesheet nobody reviewed
             reviewed.setdefault('reviewed_outcome', reviewed.get('outcome'))
