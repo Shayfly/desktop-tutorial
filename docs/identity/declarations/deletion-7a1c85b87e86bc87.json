@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "f7aa7ae2cd07ecc5f30c61f358816a26dad1cd05f3bc1ccc9f24e5338516c52e",
+ "reason": "the update-words check now reads the text with the non-edit phrases (newsletter sign-up, open-now marker, Schema) removed; the words themselves are unchanged",
+ "pr": "740",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the build-gate fixes of the owner's build bld_85c75f5d move failures into round 0 and are covered by tests and negative controls; the replaced lines are extended, not dropped"
+}
