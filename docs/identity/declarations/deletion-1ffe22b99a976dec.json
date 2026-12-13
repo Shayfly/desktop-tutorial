@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_crew_design.json",
+ "deleted_sha256": "fc5c7ca803b7452e1870a2818f22969379115d5d81aa376d9e321bbfec51c567",
+ "reason": "lines rewritten for the crew reviewer (PR 4): docstring/constructor/install/ceiling-anchor/test-count edits; replacement lines are in the same commit",
+ "pr": "733",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it lets the owner's website crew's reviewer return the finished page to the developer for CSS fixes, bounded, flag off byte-identical (tests/test_site_crew_review.py)."
+}

@@ -30,6 +30,10 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              as CSS, one small call per group of sections, held to css_guard.py; the look's
                                              findings (contrast, focus, the visual check, right to left, the design gate) go back to
                                              it, at most twice (owners.DESIGN_OWNED). The stylesheet is in content/design.json.
+                                             Last, a reviewer on the `review` stage (site_content/page_reviewer.py) judges the
+                                             finished page against the brief and returns bounded fixes to the developer, at most
+                                             twice, with its own ceilings; the best page is kept and the evidence (crew.review)
+                                             says why. Its distinctness metric is a seam, NOT_RUN until omni_prod.distinctness lands.
 
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
@@ -419,9 +423,11 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     if crew:
         from .art_director import ArtDirector
         from .page_developer import PageDeveloper
+        from .page_reviewer import PageReviewer
         generator = A.ContentSiteGenerator(core, writer, rewriter,
                                            art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')),
-                                           developer=PageDeveloper(TaskTaggedGateway(gateway, 'codegen')))
+                                           developer=PageDeveloper(TaskTaggedGateway(gateway, 'codegen')),
+                                           reviewer=PageReviewer(TaskTaggedGateway(gateway, 'review')))
     else:
         generator = A.ContentSiteGenerator(core, writer, rewriter)
     architect.generator = generator
@@ -468,9 +474,11 @@ def _content_usage(core) -> dict | None:
     writer, rewriter = getattr(generator, 'agent', None), getattr(generator, 'repair_agent', None)
     director = getattr(generator, 'art_director', None)          # the website crew (OMNI_SITE_CREW=owner); None otherwise
     developer = getattr(generator, 'developer', None)
+    reviewer = getattr(generator, 'reviewer', None)              # the website crew's page reviewer (page_reviewer.py)
     if writer is None and rewriter is None:
         return None
     return usage_summary(list(getattr(director, 'usage', None) or []) + list(getattr(developer, 'usage', None) or [])
+                         + list(getattr(reviewer, 'usage', None) or [])
                          + list(getattr(writer, 'usage', None) or []) + list(getattr(rewriter, 'usage', None) or []))
 
 

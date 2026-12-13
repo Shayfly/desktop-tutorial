@@ -351,7 +351,7 @@ class TheCrewsPage(unittest.TestCase):
     def test_the_developers_usage_is_in_the_builds_totals(self):
         engine, _, _ = build()
         usage = SC_report(engine)['content_usage']
-        self.assertEqual(len(usage['per_call']), 1 + 5 + 1)                              # director, five groups, copywriter
+        self.assertEqual(len(usage['per_call']), 1 + 5 + 1 + 1)               # director, five groups, copywriter, reviewer
 
 
 # ---- the look's findings go back to the developer ---------------------------------------------------------------------

@@ -675,8 +675,11 @@ def _stated_colours(route) -> dict:
 
 
 class ContentSiteGenerator:
-    def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent, art_director=None, developer=None):
+    def __init__(self, core, agent: ContentAgent, repair_agent: ContentRepairAgent, art_director=None, developer=None,
+                 reviewer=None):
         self.core, self.agent, self.repair_agent = core, agent, repair_agent
+        self.reviewer = reviewer                  # the crew's page reviewer: returns the finished page for fixing (page_reviewer.py)
+        self.distinctness = None                  # the distinctness seam (page_reviewer.measure_distinctness when None)
         self.art_director = art_director          # the website crew's (OMNI_SITE_CREW=owner); None: the table decides, as ever
         self.developer = developer                # the crew's page developer: writes the page's design layer (page_developer.py)
 
@@ -877,6 +880,11 @@ class ContentSiteGenerator:
                                        + '; '.join(f"{f['acceptance_id']}: {f['message'][:160]}"
                                                    for f in blocking if f['owner'] != 'content')[:1500])
             if not blocking:
+                if self.reviewer is not None and design is not None:
+                    # the website crew: the finished page is judged against the brief, and returned to the developer for
+                    # fixes at most page_reviewer.MAX_RETURNS times (the best page is kept, whatever the reviewer does)
+                    site, found, design = self._review_rounds(doc, sheet, route, brief, design, site, found)
+                    html, lib_skipped = site.html, site.skipped
                 break
             paths, missed = attribute(blocking, doc, sheet)
             if missed:
@@ -1007,6 +1015,96 @@ class ContentSiteGenerator:
             core.site_design = design
             core.site_report['crew']['design'].update(calls=developer.calls, rounds=developer.rounds,
                                                       revisions=developer.revisions, chars=len(PD.assemble(css)))
+
+    # ---- the website crew's page reviewer ---------------------------------------------------------------------------
+    def _measure(self, site) -> dict:
+        """The distinctness record of this page: the metric's own, or {'status': 'NOT_RUN', 'reason'} -- never a pass by
+        default (page_reviewer's seam)."""
+        from . import page_reviewer as PR
+        measure = self.distinctness or PR.measure_distinctness
+        try:
+            raw = measure(dict(site.every))
+        except PR.DistinctnessUnavailable as exc:
+            _LOG.warning('SITE_CREW_DISTINCTNESS NOT_RUN %s', exc)
+            return {'status': 'NOT_RUN', 'reason': str(exc)[:300]}
+        except Exception as exc:                      # a wired metric that crashed: said, never a pass
+            _LOG.error('SITE_CREW_DISTINCTNESS crashed %s: %s', type(exc).__name__, exc)
+            return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
+        if not isinstance(raw, dict) or raw.get('status') not in ('pass', 'fail'):
+            return {'status': 'NOT_RUN', 'reason': 'the metric returned no pass/fail status'}
+        return {'status': raw['status'], 'detail': json.dumps(raw.get('detail'), ensure_ascii=False, default=str)[:1500]}
+
+    def _review_rounds(self, doc, sheet, route, brief, design, site, found):
+        """(site, found, design) of the BEST page after the reviewer's looks. Look 1 judges the page the developer finished;
+        a `fix` verdict returns it to the developer (PageDeveloper.revise_review: the CSS layer only), the page is rendered and
+        the same deterministic gates run on it, and the reviewer looks again. At most page_reviewer.MAX_RETURNS returns. The
+        previous best page is kept -- and the reason said in the evidence (crew.review) -- when the reviewer fails (ceiling,
+        model error, malformed or contradictory answer), when the developer cannot make a return the CSS guard accepts, when
+        a gate now blocks the page, or when the reviewer scores the returned page lower than the one before it."""
+        from . import page_developer as PD
+        from . import page_reviewer as PR
+        core, developer, reviewer = self.core, self.developer, self.reviewer
+        ev = core.site_report.setdefault('crew', {})['review'] = {
+            'schema': PR.SCHEMA, 'bound': {'returns': PR.MAX_RETURNS, 'calls': PR.MAX_CALLS, 'cost_usd': str(PR.MAX_COST_USD)},
+            'screenshots': 'none', 'rounds': [], 'outcome': None}
+        groups = PD.present(site.every)
+        best = {'design': design, 'site': site, 'found': found, 'verdict': None}
+        candidate, outcome = None, None
+        for look in range(1, PR.MAX_RETURNS + 2):
+            subject = candidate or best
+            metric = self._measure(subject['site'])
+            entry = {'look': look, 'subject': 'returned' if candidate else 'original', 'distinctness': {k: metric[k] for k in metric if k != 'detail'}}
+            ev['rounds'].append(entry)
+            try:
+                verdict = reviewer.review(PR.build_payload(brief, subject['site'].every, subject['design']['css'], metric, groups),
+                                          groups=groups, distinctness=metric)
+            except PR.ReviewFailed as exc:
+                entry.update(failed=exc.reason, why=str(exc)[:300])
+                _LOG.error('SITE_CREW_REVIEW look=%s failed %s', look, exc)
+                outcome = 'not_run' if best['verdict'] is None else 'kept_best_review_failed'
+                break
+            entry.update(verdict=verdict['verdict'], scores=verdict['scores'], total=verdict['total'], fixes=len(verdict['fixes']))
+            if candidate is not None:
+                if verdict['total'] < best['verdict']['total']:
+                    entry['result'] = f"rejected: scored {verdict['total']}, the page before scored {best['verdict']['total']}"
+                    outcome = 'kept_best_returned_page_worse'
+                    break
+                best = {**candidate, 'verdict': verdict}
+                entry['result'] = 'accepted'
+                candidate = None
+            else:
+                best['verdict'] = verdict
+            if verdict['verdict'] == 'pass':
+                outcome = 'passed' if look == 1 else 'passed_after_return'
+                break
+            if look > PR.MAX_RETURNS:
+                outcome = 'rounds_exhausted'
+                break
+            try:
+                edits = developer.revise_review(best['design']['css'], verdict['fixes'])
+                css, _ = PD.apply_edits(best['design']['css'], edits)
+            except SiteContentInvalid as exc:            # PageDeveloperInvalid, DesignRoundsExhausted, DesignCeiling
+                entry['return_failed'] = {'type': type(exc).__name__, 'why': str(exc)[:300]}
+                _LOG.error('SITE_CREW_REVIEW look=%s the developer could not make the return: %s', look, exc)
+                outcome = 'kept_best_return_failed'
+                break
+            returned = {'css': css}
+            page = self._render_site(doc, sheet, route, PD.assemble(css))
+            gates = prepass(core, route, page.html, sheet, page.pages)
+            entry['returned'] = {'edits': len(edits), 'chars': len(PD.assemble(css)), 'blocking': len(gates['block'])}
+            if gates['block']:
+                entry['returned']['result'] = 'rejected: ' + '; '.join(f['acceptance_id'] for f in gates['block'][:6])
+                outcome = 'kept_best_return_blocked'
+                break
+            candidate = {'design': returned, 'site': page, 'found': gates}
+        core.site_design = best['design']
+        ev.update(outcome=outcome, calls=reviewer.calls, returns=developer.review_returns,
+                  reviewer_cost_usd=str(reviewer.spent()), developer_calls=developer.calls, developer_rounds=developer.rounds,
+                  final=(best['verdict'] or {}).get('total'), reviewed=best['verdict'] is not None)
+        core.site_report['crew']['design'].update(calls=developer.calls, rounds=developer.rounds, revisions=developer.revisions,
+                                                  chars=len(PD.assemble(best['design']['css'])))
+        _LOG.info('SITE_CREW_REVIEW outcome=%s looks=%s returns=%s', outcome, len(ev['rounds']), developer.review_returns)
+        return best['site'], best['found'], best['design']
 
 
 # ---- after a failed round -------------------------------------------------------------------------------------------------
