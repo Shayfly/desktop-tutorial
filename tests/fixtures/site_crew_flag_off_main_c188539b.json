@@ -1,0 +1,35 @@
+{
+ "_source": "origin/main c188539b, ContentSiteGenerator.generate() through tests.test_site_content_agents.routed; content/site.json hashed without binds.renderer (the hash of render.py)",
+ "no_outline": {
+  ".omni/project.json": "5e52eb6cae38c22290fe32dc5b6e6e6aa101c28121722b206b85539e78ad78bb",
+  "README.md": "b950df58f4b6d179adf6a7c3947dfa3a5720014a8f2ba6a5d49fe23901c5a4c8",
+  "app.py": "69ff3257454648a7d49ac6f780a95a0f81069906f9f542be9c745e915680f0af",
+  "content/facts.json": "b0038956a965adf68a057241a598ccd99a4f5b42531e9db4a6012b5ee4828535",
+  "content/legal.json": "ff95655f922a1c1ab2d58f718d69dd879f0f30924a3a105fcd2889f0567cdc3d",
+  "content/site.json": "158d32147f568f50eec0a2357715175543cd229e6c513c0056522c8c24502f46",
+  "public/assets/ScrollTrigger.min.js": "b5bb360661f478f0ff6ffa11500d8ce5e2b6aaf6f7288237cdca3aac9548035a",
+  "public/assets/gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
+  "public/assets/menu.css": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
+  "public/assets/menu.js": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+  "public/assets/motion.js": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
+  "public/index.html": "00a5153e09a873e0c0f93633197265cde0b75e2b6b4a821c75d137fb47cb448f",
+  "public/legal.html": "2b2c731f495b78dbf8d9057eca33120bb9b5c729de98e08a4b5f8facd0e282e2",
+  "tests/test_site.py": "1886bae7bfcc6d57e8caede73cac95cfcc8698b9bab2e5cc5d7c0d2363a21997"
+ },
+ "outline": {
+  ".omni/project.json": "5e52eb6cae38c22290fe32dc5b6e6e6aa101c28121722b206b85539e78ad78bb",
+  "README.md": "b950df58f4b6d179adf6a7c3947dfa3a5720014a8f2ba6a5d49fe23901c5a4c8",
+  "app.py": "69ff3257454648a7d49ac6f780a95a0f81069906f9f542be9c745e915680f0af",
+  "content/facts.json": "4543b013173cc3347ece40aef5070a758ebd92934c2c205cc083455e48e54012",
+  "content/legal.json": "ff95655f922a1c1ab2d58f718d69dd879f0f30924a3a105fcd2889f0567cdc3d",
+  "content/site.json": "e61751dd88e28a5502ff4b8cd12cf1e2908514970c00a7126845021b20668aef",
+  "public/assets/ScrollTrigger.min.js": "b5bb360661f478f0ff6ffa11500d8ce5e2b6aaf6f7288237cdca3aac9548035a",
+  "public/assets/gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
+  "public/assets/menu.css": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
+  "public/assets/menu.js": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
+  "public/assets/motion.js": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
+  "public/index.html": "119d81f80c61b5d0d858c4fdb5b0d870a697a9f15ee8677d40a0b1f88875639d",
+  "public/legal.html": "2b2c731f495b78dbf8d9057eca33120bb9b5c729de98e08a4b5f8facd0e282e2",
+  "tests/test_site.py": "1886bae7bfcc6d57e8caede73cac95cfcc8698b9bab2e5cc5d7c0d2363a21997"
+ }
+}

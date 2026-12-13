@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>נגרות רוזן – רהיטים לפי מידה</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--oak:#b07a3c;--sawdust:#f3e7d3;--shop:#243b35}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sawdust);color:#33261a;font:19px/1.65 'Alef',serif}
+header#top{background:var(--shop);color:var(--sawdust);padding:3vh 6vw 10vh}
+header#top .bar{display:flex;justify-content:space-between;font-size:15px;border-bottom:1px solid #5d746c;padding-bottom:14px}
+header#top h1{margin:12vh 0 12px;font:700 clamp(44px,8vw,110px)/1 'Alef',serif}
+header#top h1 span{color:var(--oak)}
+header#top p{margin:0;max-width:36ch;font-size:24px}
+.ruler{height:22px;background:repeating-linear-gradient(90deg,#33261a 0 2px,transparent 2px 18px),linear-gradient(var(--oak),var(--oak));background-size:auto 10px,100% 100%;background-repeat:repeat-x,no-repeat}
+.jobs{columns:3 260px;column-gap:28px;padding:8vh 6vw}
+.jobs figure{break-inside:avoid;margin:0 0 28px;border:3px solid #33261a;background:#fff8ec}
+.jobs figure div.photo{height:180px;background:linear-gradient(135deg,var(--oak),#6d4720)}
+.jobs figure:nth-child(2) div.photo{height:260px;background:linear-gradient(200deg,#8a9a7b,#3c4c36)}
+.jobs figure:nth-child(3) div.photo{height:140px;background:linear-gradient(90deg,#d6b98c,#a88455)}
+.jobs figcaption{padding:14px 16px;font-size:16px}
+.jobs figcaption b{display:block;font-size:21px}
+ol.steps{counter-reset:s;margin:0;padding:6vh 6vw;display:flex;gap:0;background:#fff8ec;border-block:3px solid #33261a;list-style:none}
+ol.steps li{flex:1;counter-increment:s;padding:0 24px;border-inline-start:3px dotted var(--oak)}
+ol.steps li::before{content:counter(s,hebrew);display:block;font:700 56px/1 'Alef',serif;color:var(--oak)}
+ol.steps h3{margin:8px 0 4px}
+.quote{padding:10vh 6vw;text-align:center}
+.quote blockquote{margin:0 auto;max-width:28ch;font:italic 32px/1.4 'Alef',serif}
+.quote cite{display:block;margin-top:16px;font-size:15px}
+address{font-style:normal;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-around;padding:6vh 6vw;background:var(--shop);color:var(--sawdust)}
+address a{color:var(--oak);font-size:30px;font-weight:700;text-decoration:none}
+@media(max-width:760px){ol.steps{flex-direction:column;gap:24px}address{grid-template-columns:1fr;gap:16px}}
+</style>
+</head>
+<body>
+<header id="top">
+<div class="bar"><span>נגרות רוזן · זכרון יעקב</span><span>מאז 1998</span></div>
+<h1>עץ, מידה<br>ו<span>סבלנות.</span></h1>
+<p>מטבחים, ארונות ושולחנות שנבנים בנגרייה שלנו ומותקנים אצלכם, בלי קבלן באמצע.</p>
+</header>
+<div class="ruler" aria-hidden="true"></div>
+<div class="jobs">
+<figure><div class="photo"></div><figcaption><b>מטבח אלון, מושב בצת</b>חמישה ימי התקנה, משטח אבן.</figcaption></figure>
+<figure><div class="photo"></div><figcaption><b>ארון קיר לחדר ילדים</b>ארבע דלתות הזזה עד התקרה.</figcaption></figure>
+<figure><div class="photo"></div><figcaption><b>שולחן אוכל לשנים עשר</b>אגוז אמריקאי, ללא מסמרים.</figcaption></figure>
+<figure><div class="photo"></div><figcaption><b>ספרייה לאורך המסדרון</b>מדפים נסתרים ותאורה.</figcaption></figure>
+</div>
+<ol class="steps">
+<li><h3>מדידה</h3>מגיעים, מודדים ומצלמים.</li>
+<li><h3>שרטוט</h3>הצעה עם תוכנית ומחיר סופי.</li>
+<li><h3>נגרייה</h3>חמישה שבועות של עבודה, ותמונה בכל שבוע.</li>
+<li><h3>התקנה</h3>מתקינים ויוצאים כשהכול נקי.</li>
+</ol>
+<div class="quote"><blockquote>המטבח הזה יחזיק יותר מהבית.</blockquote><cite>דן, הבן, ממשיך את דרכו של אבא</cite></div>
+<address><span>התעשייה 5, זכרון יעקב</span><a href="tel:045550505">04-5550505</a><span>א׳–ה׳ 07:00–16:00</span></address>
+</body>
+</html>

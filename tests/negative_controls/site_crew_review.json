@@ -1,0 +1,513 @@
+{
+ "pr": "site-crew-reviewer",
+ "sha256": [
+  "tests/test_site_crew_review.py",
+  "tests/site_crew_stub.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the loop has no bound of its own: it keeps returning the work after MAX_RETURNS looks",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            if look > PR.MAX_RETURNS:\n                outcome = 'rounds_exhausted'\n                break\n",
+     "new": "            if False:\n                break\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a returned page the reviewer scores lower is accepted over the page before it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "                if verdict['total'] < best['verdict']['total']:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reviewer_that_scores_the_returned_page_lower_keeps_the_page_before"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a returned page a gate blocks is accepted over the page before it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            if gates['block']:\n                entry['returned']['result']",
+     "new": "            if False:\n                entry['returned']['result']"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_a_gate_that_blocks_the_returned_page_keeps_the_page_before"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a fix for a group the page does not have is accepted (the schema no longer closes the set of groups)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        if f['group'] not in groups:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_refuses_what_it_names",
+    "test_a_fix_for_a_group_the_page_does_not_have_is_refused"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a pass with a low score is accepted (the verdict contradicts its own scores)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        if low:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_refuses_what_it_names"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a pass is accepted although the distinctness metric failed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        if (distinctness or {}).get('status') == 'fail':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_refuses_what_it_names",
+    "test_a_wired_metric_is_read_and_a_failing_one_forbids_a_pass"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a review that failed is recorded as a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "outcome = 'not_run' if best['verdict'] is None else 'kept_best_review_failed'",
+     "new": "outcome = 'passed'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_a_reviewer_that_fails_after_a_return_keeps_the_best_reviewed_page",
+    "test_a_schema_violation",
+    "test_a_timeout_or_a_model_error",
+    "test_a_wired_metric_is_read_and_a_failing_one_forbids_a_pass",
+    "test_malformed_and_empty_answers",
+    "test_no_failure_of_the_review_stops_the_build_or_reaches_the_customers_copy",
+    "test_the_call_ceiling_stops_the_reviewer_before_a_call",
+    "test_the_cost_ceiling_stops_the_reviewer_before_a_call"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the reviewer has no call ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        if self.calls >= MAX_CALLS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_the_call_ceiling_stops_the_reviewer_before_a_call"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the reviewer has no cost ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        if spent > MAX_COST_USD:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it",
+    "test_the_cost_ceiling_stops_the_reviewer_before_a_call"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "every account gets a page reviewer (the flag-off and non-owner builds are no longer the table's)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    else:\n        generator = A.ContentSiteGenerator(core, writer, rewriter)\n",
+     "new": "    else:\n        from .page_reviewer import PageReviewer\n        generator = A.ContentSiteGenerator(core, writer, rewriter, reviewer=PageReviewer(TaskTaggedGateway(gateway, 'review')))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_another_account_has_no_reviewer_and_no_review_call",
+    "test_the_flag_off_has_no_reviewer"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the reviewer's prose may carry markup and braces (a way to smuggle CSS or HTML to the developer)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "or _PROSE_REFUSED.search(text):",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_prose_is_capped_and_markup_free",
+    "test_each_rule_refuses_what_it_names",
+    "test_a_schema_violation"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the developer's edits for a review return are not held to the CSS guard",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "role='developer_review_return')\n            edits, problems = self._valid(css, answer['edits'])",
+     "new": "role='developer_review_return')\n            edits, problems = list(answer['edits']), []"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_return_ships_the_best_page_with_the_findings_still_open",
+    "test_a_return_a_reviewer_could_use_to_hide_a_fact_is_refused_by_the_guard",
+    "test_the_developer_that_cannot_return_is_said_and_the_page_stands"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the developer has no bound on the rounds the reviewer may return the work",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        if self.review_returns >= MAX_REVIEW_RETURNS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_the_developer_refuses_a_return_past_its_own_bound"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a distinctness metric that did not run is read as a pass",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            return {'status': 'NOT_RUN', 'reason': str(exc)[:300]}",
+     "new": "            return {'status': 'pass', 'detail': 'null'}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_the_distinctness_metric_is_a_seam_that_says_not_run_and_never_a_pass"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a review return spends from the style calls instead of its own allowance (the ceiling of 14 is shared)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        self._allowance = (REVIEW_EXTRA_CALLS, REVIEW_EXTRA_COST_USD)\n",
+     "new": "        self._allowance = (0, Decimal('0'))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_a_return_runs_on_its_own_allowance_after_the_style_calls_spent_the_ceiling",
+    "test_the_allowance_covers_every_one_of_the_five_returns"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the reviewer extra keys and a schema other than its own are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "    for extra in sorted(set(data) - {'schema', 'verdict', 'scores', 'fixes'}):\n        bad(extra, 'UNKNOWN_KEY', 'a key the schema does not have')",
+     "new": "    for extra in ():\n        bad(extra, 'UNKNOWN_KEY', 'a key the schema does not have')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_refuses_what_it_names",
+    "test_a_schema_violation"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the page the repository keeps is not the best page the reviewer left (the stylesheet is lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        core.site_design = best['design']\n        ev.update(",
+     "new": "        core.site_design = design\n        ev.update("
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py"
+   ],
+   "expect_failed": [
+    "test_one_return_then_a_pass_and_the_page_carries_the_fix"
+   ]
+  },
+  {
+   "id": "RL-1",
+   "what": "The developer's bound on review returns goes back to two (the owner decided five).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "MAX_REVIEW_RETURNS = 5",
+     "new": "MAX_REVIEW_RETURNS = 2"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_the_bounds_are_stated"
+   ],
+   "expect_failed": [
+    "test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "test_the_bounds_are_stated"
+   ]
+  },
+  {
+   "id": "RL-2",
+   "what": "The reviewer's own bound is a second number (two) beside the developer's, not the one source.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "MAX_RETURNS = PD.MAX_REVIEW_RETURNS ",
+     "new": "MAX_RETURNS = 2 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_the_bounds_are_stated"
+   ],
+   "expect_failed": [
+    "test_the_bounds_are_stated"
+   ]
+  },
+  {
+   "id": "RL-3",
+   "what": "The review allowance stays at two rounds' worth: the fifth return hits the developer's ceiling.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "REVIEW_EXTRA_CALLS = MAX_REVIEW_RETURNS * (1 + MAX_CORRECTIONS)",
+     "new": "REVIEW_EXTRA_CALLS = 2 * (1 + MAX_CORRECTIONS)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_the_bounds_are_stated",
+    "tests/test_site_crew_review.py::AReturnRunsOnItsOwnAllowance::test_the_allowance_covers_every_one_of_the_five_returns"
+   ],
+   "expect_failed": [
+    "test_the_allowance_covers_every_one_of_the_five_returns",
+    "test_the_bounds_are_stated"
+   ]
+  },
+  {
+   "id": "RL-4",
+   "what": "The findings the reviewer still has when the best page ships are not recorded in the evidence.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if best['verdict'] is not None and best['verdict']['verdict'] != 'pass':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_a_refused_return_ships_the_best_page_with_the_findings_still_open"
+   ],
+   "expect_failed": [
+    "test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "test_a_refused_return_ships_the_best_page_with_the_findings_still_open"
+   ]
+  },
+  {
+   "id": "RL-5",
+   "what": "Findings are recorded even for a page the reviewer passed.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if best['verdict'] is not None and best['verdict']['verdict'] != 'pass':",
+     "new": "        if best['verdict'] is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_a_page_the_reviewer_passed_records_no_leftover_findings"
+   ],
+   "expect_failed": [
+    "test_a_page_the_reviewer_passed_records_no_leftover_findings"
+   ]
+  },
+  {
+   "id": "B1-1",
+   "what": "A router failure on the developer's review return is caught only as SiteContentInvalid again: the build fails and the reviewed page is lost.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "except (SiteContentInvalid, ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:\n                # PageDeveloperInvalid",
+     "new": "except SiteContentInvalid as exc:\n                # PageDeveloperInvalid"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed"
+   ],
+   "expect_failed": [
+    "test_a_provider_refusal_on_the_return_keeps_the_best_page_and_says_so",
+    "test_a_timeout_or_an_os_error_on_the_return_does_the_same",
+    "test_the_builds_call_bound_reached_at_the_return_keeps_the_best_page"
+   ]
+  },
+  {
+   "id": "B1-2",
+   "what": "The return's catch swallows everything, the build's deadline and stop included.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "TimeoutError, OSError) as exc:\n                # PageDeveloperInvalid",
+     "new": "TimeoutError, OSError, Exception) as exc:\n                # PageDeveloperInvalid"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed"
+   ],
+   "expect_failed": [
+    "test_the_builds_deadline_and_stop_still_end_the_build"
+   ]
+  },
+  {
+   "id": "S3-T",
+   "what": "A round is opened whatever the build's time left.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "if callable(left) and left() < PR.ROUND_SECONDS:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed"
+   ],
+   "expect_failed": [
+    "test_with_too_little_time_left_no_new_round_opens_and_the_best_page_ships"
+   ]
+  },
+  {
+   "id": "S1-1",
+   "what": "A call with no reported usage counts as 0 against the crew's ceilings (the authorized worst case is ignored).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "for key in ('metered_cost_usd', 'authorized_cost_usd'):",
+     "new": "for key in ('metered_cost_usd',):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported"
+   ],
+   "expect_failed": [
+    "test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls",
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it"
+   ]
+  },
+  {
+   "id": "S1-2",
+   "what": "The reviewer's ceiling counts metered cost only.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "sum((attempt_cost(a) for call",
+     "new": "sum((Decimal(str(a['metered_cost_usd'] or 0)) for call"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported"
+   ],
+   "expect_failed": [
+    "test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls",
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it"
+   ]
+  },
+  {
+   "id": "S1-3",
+   "what": "The developer's ceiling counts metered cost only.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "sum((attempt_cost(a) for call",
+     "new": "sum((Decimal(str(a['metered_cost_usd'] or 0)) for call"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported"
+   ],
+   "expect_failed": [
+    "test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls",
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it"
+   ]
+  }
+ ]
+}

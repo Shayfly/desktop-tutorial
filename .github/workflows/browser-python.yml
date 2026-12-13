@@ -110,7 +110,8 @@ jobs:
           python scripts/run_negative_controls.py library_cookie_banner; a=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
-          exit $(( a | b | c ))
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design; d=$?     # #737: GC-49..GC-51, the browser check's own controls
+          exit $(( a | b | c | d ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
         timeout-minutes: 12
@@ -184,6 +185,53 @@ jobs:
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
           print(f'::notice title=hero-overlay::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+
+  # site-crew PR 3 (2026-12-12): tests/test_site_crew_facts_browser.py opens the crew's page (real build, stub developer
+  # stylesheet) in Chromium at 1440 and 390 px and asks that every fact stays visible. A job of its own, as hero-overlay is.
+  # A skip fails here too.
+  site-crew-facts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; the site crew facts tests cannot run"
+          exit 1
+      - name: Site crew facts tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=crew.xml tests/test_site_crew_facts_browser.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('crew.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=site-crew-facts::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
           for s in skipped:
               print(f'::error title=skipped::{s}')
           for f in failed:

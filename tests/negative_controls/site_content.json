@@ -467,7 +467,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "            raise RepairDeclined('site_content_invalid', str(exc), paid_call=self.agent.calls > called) from exc",
+     "old": "            raise RepairDeclined('site_content_invalid', str(exc), paid_call=paid()) from exc",
      "new": "            raise"
     }
    ],
@@ -662,8 +662,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "            out['block' if mode == 'block' else 'warn'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'])})",
-     "new": "            out['block'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'])})"
+     "old": "            out['block' if mode == 'block' else 'warn'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'], crew=crew)})",
+     "new": "            out['block'].append({**failure, 'owner': O.owner_of(failure['acceptance_id'], crew=crew)})"
     }
    ],
    "targets": [
