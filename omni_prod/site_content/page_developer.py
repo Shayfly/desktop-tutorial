@@ -242,7 +242,8 @@ class PageDeveloper:
         if spent > cost_ceiling:
             raise DesignCeiling(f'the page developer reached its ceiling of ${cost_ceiling} for one build (${spent} spent)')
         self.calls += 1
-        return _complete(self.gateway, system=system, user=user, max_tokens=max_tokens, guard=guard, usage=self.usage, role=role)
+        return _complete(self.gateway, system=system, user=user, max_tokens=max_tokens, guard=guard, usage=self.usage, role=role,
+                         exact_cap=True)
 
     # -- the first stylesheet
     def bind(self, payload: dict) -> None:

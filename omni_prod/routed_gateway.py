@@ -137,6 +137,12 @@ class _ContinuationLedger:
                                   call_id=self.call_id, **router._decision(paid, self.method, record.selection_reason)))
 
 
+def _exact_output_tokens(requested: int, model) -> int:
+    """The output allowance of a call that states its own cap (`exact_cap`): what it asked, raised to the model's own catalogue
+    floor and never above the model's maximum (floored_output_tokens, the one rule). No stage floor, no widening."""
+    return floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), model.max_output_tokens)
+
+
 class RoutedModelGateway:
     """OpenAI-compatible model gateway: local primary and/or priced catalog routes.
 
@@ -314,6 +320,11 @@ class RoutedModelGateway:
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
         requested = max(int(kwargs.get('max_tokens', 4096)), plan.floor_for(task))
+        # exact_cap (the website crew's stages, which state their own cap): the call keeps the cap it asked for -- no stage
+        # floor, no widening to the model's maximum below. Only the model's own catalogue floor/maximum still clamp it.
+        exact = bool(kwargs.get('exact_cap'))
+        if exact:
+            requested = int(kwargs.get('max_tokens', 4096))
         have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
         out = []
         for name in plan.models_for(task, self.stage_calls.get(task, 0), has_images=bool(kwargs.get('images'))):
@@ -326,6 +337,8 @@ class RoutedModelGateway:
                 remaining = self.policy.external_budget_usd - self.state.external_spend_usd
                 if maximum_cost * 2 <= remaining:
                     out_tokens = model.max_output_tokens
+            if exact:      # the call keeps the cap it stated (clamped to the model's own floor and maximum only)
+                out_tokens = _exact_output_tokens(requested, model)
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
             out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
@@ -734,6 +747,9 @@ class RoutedModelGateway:
                 # call site's 200 spends it all on hidden reasoning and answers empty (finish_reason=length).
                 out_tokens = floored_output_tokens(requested, getattr(model, 'min_output_tokens', 0), out_tokens)
                 cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
+            if kwargs.get('exact_cap'):      # the call site's own cap, never the model maximum (the website crew's stages)
+                out_tokens = _exact_output_tokens(requested, model)
+                cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)
             asked_cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=min(requested, out_tokens))
             order = ((asked_cost, -option.quality, option.latency_ms, model.endpoint.name)
                      if policy.prefer_cost else (-option.quality, asked_cost, option.latency_ms, model.endpoint.name))
@@ -879,6 +895,11 @@ class RoutedModelGateway:
                call_id: str | None = None):
         # A caller that prices this call names it; any other caller (a build) gets a fresh id per call.
         call_id = call_id or new_call_id()
+        exact_cap = kwargs.pop('exact_cap', False)      # a routing instruction: it never reaches a provider
+        if not isinstance(exact_cap, bool):
+            raise ValueError(f'exact_cap must be true or false, not {exact_cap!r}')
+        if exact_cap and int(kwargs.get('max_tokens') or 0) < 1:
+            raise ValueError('exact_cap needs the explicit positive max_tokens it keeps')
         if self.before_call is not None:
             self.before_call(task)
         last_error: Exception | None = None
@@ -895,7 +916,8 @@ class RoutedModelGateway:
                 routes.append((self.primary, kwargs, 'local primary', None))
         basis = 'cheapest' if self.routing_policy.prefer_cost else 'highest quality'
         floor = self.task_quality_floor(task)
-        for rank, (route, call_kwargs, option) in enumerate(self.ranked_routes(kwargs, task)):
+        for rank, (route, call_kwargs, option) in enumerate(self.ranked_routes({**kwargs, 'exact_cap': True} if exact_cap else kwargs, task)):
+            call_kwargs = {k: v for k, v in call_kwargs.items() if k != 'exact_cap'}
             why = (f'{basis} eligible catalog model for {task} (quality>={floor})' if rank == 0
                    else f'catalog escalation #{rank} after earlier route failed')
             if rank == 0 and route.endpoint.name == self.strong_lead and self.lead_task(task):
@@ -1077,17 +1099,18 @@ class RoutedModelGateway:
         raise error
 
     def complete(self, *, system: str, user: str, temperature: float = 0.1, max_tokens: int = 4096,
-                 task: str = 'general', call_id: str | None = None) -> str:
+                 task: str = 'general', call_id: str | None = None, exact_cap: bool = False) -> str:
         return self._route('complete', {
             'system': system,
             'user': user,
             'temperature': temperature,
             'max_tokens': max_tokens,
+            **({'exact_cap': exact_cap} if exact_cap else {}),
         }, task, call_id=call_id)
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, task: str = 'general',
                       validate: Callable | None = None, images: tuple = (), call_id: str | None = None,
-                      schema: dict | None = None, cache_breaks: tuple = ()) -> dict:
+                      schema: dict | None = None, cache_breaks: tuple = (), exact_cap: bool = False) -> dict:
         """`cache_breaks`: where the stable start of `user` ends (model_gateway.cache_blocks). The text sent is the same
         with or without it; only a provider gateway that marks prompt-cache breakpoints reads it."""
         return self._route('complete_json', {
@@ -1097,4 +1120,5 @@ class RoutedModelGateway:
             **({'images': tuple(images)} if images else {}),
             **({'schema': schema} if schema is not None else {}),
             **({'cache_breaks': tuple(cache_breaks)} if cache_breaks else {}),
+            **({'exact_cap': exact_cap} if exact_cap else {}),
         }, task, validate=validate, call_id=call_id)

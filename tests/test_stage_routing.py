@@ -54,6 +54,7 @@ def _catalog(with_fable=True, with_opus=True):
 class _Provider:
     """Answers {'ok': True}; `fail` names the endpoints that answer HTTP 400 instead. Records every call."""
     calls: list = []
+    sent: list = []        # the keyword names of every call: a routing instruction must never reach a provider
     fail: set = set()
 
     def __init__(self, endpoint):
@@ -64,13 +65,14 @@ class _Provider:
 
     def complete_json(self, **kw):
         _Provider.calls.append((self.endpoint.name, kw.get('max_tokens')))
+        _Provider.sent.append(sorted(kw))
         if self.endpoint.name in _Provider.fail:
             raise ModelHTTPError('model request failed: HTTP 400: nope', status=400)
         return {'ok': True}
 
 
 def _gw(catalog=None, **kw):
-    _Provider.calls, _Provider.fail = [], set()
+    _Provider.calls, _Provider.sent, _Provider.fail = [], [], set()
     kw.setdefault('primary', None)
     kw.setdefault('fallback', ())
     return RoutedModelGateway(ranked=_catalog() if catalog is None else catalog,
@@ -182,6 +184,46 @@ class TheRouting(unittest.TestCase):
         self.gw.bind_budget(Decimal('2'))
         self.call('architecture')
         self.assertEqual(_Provider.calls, [(FABLE, 16000)])
+
+    def test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum(self):
+        """S3 (#733 body): the router widened the website crew's explicit caps (architecture 16,000 to the model maximum 64,000;
+        review 3,000 to the floor 8,000; codegen 6,000 to 64,000). With exact_cap the call keeps the cap it asked for, through
+        the real crew path (site_content.agents._complete); without it nothing changes."""
+        from omni_prod.attempt_ledger import TaskTaggedGateway
+        from omni_prod.site_content.agents import _complete
+        for task, cap in (('architecture', 16000), ('codegen', 6000), ('review', 3000)):
+            _Provider.calls, _Provider.sent = [], []
+            out = _complete(TaskTaggedGateway(self.gw, task), system='s', user='u', max_tokens=cap, guard=lambda d: None,
+                            exact_cap=True)
+            self.assertEqual(out, {'ok': True})
+            self.assertEqual([c for _, c in _Provider.calls], [cap], task)
+            self.assertNotIn('exact_cap', _Provider.sent[0])
+        _Provider.calls = []
+        self.call('review', max_tokens=3000)                       # not exact: the floor still lifts it, as ever
+        self.assertEqual(_Provider.calls, [(OPUS, 8000)])
+
+    def test_exact_cap_is_still_clamped_to_the_models_own_maximum_and_a_bad_value_raises_loudly(self):
+        gw = _gw((_model(SONNET, 'claude-sonnet-5-5', 92, '2', '10', 64000), _model(OPUS, 'claude-opus-5-5', 1, '4', '20', 4096),
+                  _model(FABLE, 'claude-fable-5-2', 1, '8', '40', 64000),
+                  _model(GEMINI_FLASH, 'gemini-3.8-flash', 1, '0.75', '3.75', 32768)))
+        from omni_prod import stage_routing as S
+        with _on():
+            S.bind(gw, OWNER, {})
+        gw.complete_json(system='s', user='u', max_tokens=9000, task='codegen', exact_cap=True)
+        self.assertEqual(_Provider.calls, [(OPUS, 4096)])
+        for bad in ('yes', 1, None):
+            with self.assertRaisesRegex(ValueError, 'exact_cap must be true or false'):
+                gw._route('complete_json', {'system': 's', 'user': 'u', 'max_tokens': 2000, 'exact_cap': bad}, 'codegen')
+        with self.assertRaisesRegex(ValueError, 'explicit positive max_tokens'):
+            gw.complete_json(system='s', user='u', max_tokens=0, task='codegen', exact_cap=True)
+
+    def test_exact_cap_is_kept_without_a_stage_plan_too(self):
+        gw = _gw()
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='general', exact_cap=True)
+        self.assertEqual(_Provider.calls[-1][1], 2000)
+        self.assertNotIn('exact_cap', _Provider.sent[-1])
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='general')       # not exact: the owner's 2026-11-29 maximum
+        self.assertEqual(_Provider.calls[-1][1], 64000)
 
     def test_owner_codegen_uses_maximum_output_only_when_it_fits_the_existing_budget_rule(self):
         self.call('codegen')

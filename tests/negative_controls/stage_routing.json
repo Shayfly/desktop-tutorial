@@ -491,6 +491,146 @@
     "test_empty_max_tokens_codegen_response_is_metered_then_fable_writes_the_code",
     "test_owner_codegen_uses_fable_when_opus_fails_and_reports_all_routes_failed"
    ]
+  },
+  {
+   "id": "SC-1",
+   "what": "The stage floor lifts a crew call's explicit cap again (exact_cap is ignored in the stage's request).",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if exact:\n            requested = int(kwargs.get('max_tokens', 4096))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum"
+   ],
+   "expect_failed": [
+    "test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum"
+   ]
+  },
+  {
+   "id": "SC-2",
+   "what": "The architecture/codegen call with an exact cap is widened to the model's maximum again (the exact clamp is gone).",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if exact:      # the call keeps the cap it stated (clamped to the model's own floor and maximum only)\n                out_tokens = _exact_output_tokens(requested, model)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum"
+   ],
+   "expect_failed": [
+    "test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum"
+   ]
+  },
+  {
+   "id": "SC-3",
+   "what": "Without a stage plan the model maximum still replaces an exact cap.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            if kwargs.get('exact_cap'):      # the call site's own cap, never the model maximum (the website crew's stages)\n                out_tokens = _exact_output_tokens(requested, model)\n                cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_is_kept_without_a_stage_plan_too"
+   ],
+   "expect_failed": [
+    "test_exact_cap_is_kept_without_a_stage_plan_too"
+   ]
+  },
+  {
+   "id": "SC-4",
+   "what": "A bad exact_cap value (not true/false) is read silently instead of raising.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        if not isinstance(exact_cap, bool):\n            raise ValueError(f'exact_cap must be true or false, not {exact_cap!r}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_is_still_clamped_to_the_models_own_maximum_and_a_bad_value_raises_loudly"
+   ],
+   "expect_failed": [
+    "test_exact_cap_is_still_clamped_to_the_models_own_maximum_and_a_bad_value_raises_loudly"
+   ]
+  },
+  {
+   "id": "SC-5",
+   "what": "The routing instruction exact_cap reaches the provider's request.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            call_kwargs = {k: v for k, v in call_kwargs.items() if k != 'exact_cap'}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum",
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_is_kept_without_a_stage_plan_too"
+   ],
+   "expect_failed": [
+    "test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum",
+    "test_exact_cap_is_kept_without_a_stage_plan_too"
+   ]
+  },
+  {
+   "id": "SC-6",
+   "what": "The crew's call helper no longer asks for an exact cap: every crew stage is widened again on the owner's plan.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if exact_cap:\n            kwargs['exact_cap'] = True",
+     "new": "        if False:\n            kwargs['exact_cap'] = True"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum",
+    "tests/test_site_crew_review.py::ThePageIsReviewedAfterItsGates::test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
+   ],
+   "expect_failed": [
+    "test_exact_cap_keeps_the_stage_callers_own_cap_instead_of_the_stage_floor_and_the_model_maximum",
+    "test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
+   ]
+  },
+  {
+   "id": "SC-7",
+   "what": "The art director no longer states an exact cap (its brief is widened to the model maximum again).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "usage=self.usage, role=role, exact_cap=True)",
+     "new": "usage=self.usage, role=role)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::ThePageIsReviewedAfterItsGates::test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
+   ],
+   "expect_failed": [
+    "test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
+   ]
+  },
+  {
+   "id": "SC-8",
+   "what": "The page developer no longer states an exact cap (its stylesheet calls are widened to the codegen floor again).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "role=role,\n                         exact_cap=True)",
+     "new": "role=role)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::ThePageIsReviewedAfterItsGates::test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
+   ],
+   "expect_failed": [
+    "test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
+   ]
   }
  ]
 }

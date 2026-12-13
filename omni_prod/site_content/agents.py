@@ -212,10 +212,14 @@ def rewrite_shape_guard(data) -> None:
 
 
 def _complete(gateway, *, system: str, user: str, max_tokens: int, guard, usage: list | None = None,
-              role: str = 'content') -> dict:
+              role: str = 'content', exact_cap: bool = False) -> dict:
+    """`exact_cap`: the website crew's stages state their own output cap; the router keeps it (no stage floor, no widening)
+    and a gateway that cannot keep it is not asked silently -- the routed gateway is the only one that takes the tag."""
     kwargs = dict(system=system, user=user, max_tokens=max_tokens)
     if getattr(gateway, 'accepts_task_tag', False):
         kwargs['validate'] = guard
+        if exact_cap:
+            kwargs['exact_cap'] = True
     records = getattr(getattr(gateway, 'recorder', None), 'records', None)
     start = len(records) if isinstance(records, list) else None
     try:

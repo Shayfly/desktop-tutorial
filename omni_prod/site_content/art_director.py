@@ -14,8 +14,8 @@ own words, a palette and two fonts chosen for THIS business, and refuse stock ph
 same line in code (an idea with no verbatim quote is refused).
 
 Money: the call goes through the build's routed gateway like every other call, so the reservation, the budget and the
-attempt ledger apply unchanged. It asks for an explicit output cap (MAX_TOKENS): the router's own widening of an
-`architecture` call to the model's maximum, on the owner's stage plan, is a separate change (see the PR body).
+attempt ledger apply unchanged. It asks for an explicit output cap (MAX_TOKENS) and says `exact_cap`: the router keeps
+that cap on the owner's stage plan (no stage floor, no widening to the model's maximum; routed_gateway.py).
 """
 from __future__ import annotations
 
@@ -116,7 +116,7 @@ class ArtDirector:
     def _ask(self, user: str, role: str) -> dict:
         self.calls += 1
         return _complete(self.gateway, system=SYSTEM, user=user, max_tokens=MAX_TOKENS, guard=brief_shape_guard,
-                         usage=self.usage, role=role)
+                         usage=self.usage, role=role, exact_cap=True)
 
     def direct(self, payload: dict, *, check) -> dict:
         """The validated brief. `check(brief)` is design_brief.validate bound to the build's sheet, sections and colours:

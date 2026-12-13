@@ -131,13 +131,15 @@ class ThePageIsReviewedAfterItsGates(unittest.TestCase):
         engine, _ = run(plan=True)
         calls = [r for r in engine.gateway.recorder.records if r.kind == 'provider_call' and r.task_type == 'review']
         self.assertEqual([(c.model, c.outcome) for c in calls], [('claude-opus-5-5', 'ok')])
-        # the plan's output floor for `review` (8,000) widens the explicit cap of 3,000, as it widens every explicit cap of the
-        # crew (the art director's, the developer's): the call site asks MAX_TOKENS, the length of the verdict is held by
-        # validate(), not by the cap. routed_gateway.py is not touched here.
-        self.assertEqual(Provider.review_log[0]['max_tokens'], 8000)
+        # S3: the plan's output floor for `review` (8,000) no longer widens the crew's explicit cap (exact_cap, routed_gateway.py)
+        self.assertEqual(Provider.review_log[0]['max_tokens'], PR.MAX_TOKENS)
         usage = SC.report(engine)['content_usage']['per_call']
         asked = [c for c in usage if c['role'] == 'reviewer_1'][0]
-        self.assertEqual((asked['max_tokens'], asked['attempts'][0]['max_tokens_sent']), (PR.MAX_TOKENS, 8000))
+        self.assertEqual((asked['max_tokens'], asked['attempts'][0]['max_tokens_sent']), (PR.MAX_TOKENS, PR.MAX_TOKENS))
+        # and the art director's and the developer's: on the owner's plan the provider is asked for the cap each stage stated
+        from omni_prod.site_content import art_director as AD
+        self.assertEqual({c['max_tokens'] for c in Provider.log if c['role'] == 'art_director'}, {AD.MAX_TOKENS})
+        self.assertEqual({c['max_tokens'] for c in Provider.design_log}, {PD.STYLE_MAX_TOKENS})
 
     def test_it_reads_the_brief_and_the_page_and_no_copy_document(self):
         run()

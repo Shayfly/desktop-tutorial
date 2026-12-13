@@ -38,7 +38,7 @@ from .agents import SiteContentInvalid, _complete
 
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_review/1'
-MAX_TOKENS = 3_000                 # a verdict is small; the router may widen an explicit cap on the owner's stage plan (known)
+MAX_TOKENS = 3_000                 # a verdict is small; exact_cap makes the router keep it (no stage floor, no widening)
 MAX_RETURNS = 2                    # rounds the work may be returned to the developer: the owner's plan, then the build goes on
 MAX_CALLS = MAX_RETURNS + 1        # the first look, and one look after each return (to know whether the return helped)
 MAX_COST_USD = Decimal('1.50')     # the reviewer's own ceiling per build, measured (the attempt ledger's metered cost)
@@ -228,7 +228,7 @@ class PageReviewer:
         self.calls += 1
         try:
             data = _complete(self.gateway, system=SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=MAX_TOKENS,
-                             guard=verdict_shape_guard, usage=self.usage, role=f'reviewer_{self.calls}')
+                             guard=verdict_shape_guard, usage=self.usage, role=f'reviewer_{self.calls}', exact_cap=True)
         except ModelJSONRejected as exc:
             raise ReviewFailed('malformed', str(exc)[:300]) from exc
         except (ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:
