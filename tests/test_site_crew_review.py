@@ -157,7 +157,7 @@ class ThePageIsReviewedAfterItsGates(unittest.TestCase):
         engine, _ = run()
         said = Provider.review_log[0]['user']['distinctness']
         self.assertEqual(said['status'], 'NOT_RUN')
-        self.assertIn('omni_prod.distinctness is not on this branch', said['reason'])
+        self.assertIn('has no reference set for one build', said['reason'])
         self.assertEqual(review_of(engine)['rounds'][0]['distinctness']['status'], 'NOT_RUN')
         with self.assertRaises(PR.DistinctnessUnavailable):
             PR.measure_distinctness({'public/index.html': '<html></html>'})

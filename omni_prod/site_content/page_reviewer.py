@@ -20,11 +20,11 @@ Money and bounds: every call is one call through the build's routed gateway (res
 unchanged), with an explicit MAX_TOKENS; the reviewer keeps its OWN ceiling in code (MAX_CALLS calls, MAX_COST_USD of metered
 cost), and MAX_RETURNS bounds the rounds the loop (agents.ContentSiteGenerator._review_rounds) may return the work.
 
-The distinctness metric (`omni_prod.distinctness`, the crew plan's PR 1) is a SEAM. It is not on this branch's base, so nothing
-here imports it: `measure_distinctness` is the documented hook and its default raises DistinctnessUnavailable. The loop records
-that as {'status': 'NOT_RUN', 'reason': ...} in the evidence and tells the reviewer so; it is never read as "no findings"
-(CLAUDE.md, the owner's rule for a reviewer that did not run). When the module lands, `measure_distinctness` is replaced by an
-adapter over its `score()` and nothing else here changes.
+The distinctness metric (`omni_prod.distinctness`, the crew plan's PR 1) is a SEAM, and stays one: its score() judges a set of
+different businesses' pages, and one build is one business, so there is no reference set to compare the page with (see
+measure_distinctness). `measure_distinctness`'s default raises DistinctnessUnavailable; the loop records that as
+{'status': 'NOT_RUN', 'reason': ...} in the evidence and tells the reviewer so; it is never read as "no findings" (CLAUDE.md,
+the owner's rule for a reviewer that did not run). Wiring it is a separate, decided change.
 """
 from __future__ import annotations
 
@@ -64,13 +64,17 @@ class ReviewFailed(SiteContentInvalid):
 
 
 class DistinctnessUnavailable(RuntimeError):
-    """The distinctness metric is not available on this branch (see the module docstring)."""
+    """The distinctness metric cannot judge this page (see measure_distinctness)."""
 
 
 def measure_distinctness(pages: dict[str, str]) -> dict:
     """The seam. Contract of the hook: {path: html} -> {'status': 'pass' | 'fail', 'detail': <JSON-able dict>}. The default
-    raises: this branch's base has no `omni_prod.distinctness` (the crew plan's PR 1), and nothing here stubs it."""
-    raise DistinctnessUnavailable('omni_prod.distinctness is not on this branch\'s base; wire measure_distinctness to its score()')
+    raises, on purpose. omni_prod.distinctness (PR 1) is on this branch, but its score() judges a SET of different businesses'
+    pages against each other (a pair fails when two are too alike), and one build's pages are one business: its index and its
+    inner pages would fail each other, and no reference set (which pages, which thresholds for 'a page against the library')
+    is decided. Plugging it in is a design decision, not a wire (the owner's task of 2026-12-13, item 4); nothing here stubs it."""
+    raise DistinctnessUnavailable('the distinctness metric compares a set of pages and has no reference set for one build\'s page yet; '
+                                  'the seam stays NOT_RUN')
 
 
 SYSTEM = (
