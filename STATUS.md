@@ -9,8 +9,9 @@
   main) checks out main, looks the deployment up through the API (`tools/deployment_verify_target.py`: same commit,
   `vercel[bot]`, not Production, latest status success), prepares the preview database with main's code and verifies
   with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
-- Guard: `tests/test_workflow_secrets_trust.py` fails any workflow that gives a repository secret to branch-controlled
-  code, fail closed on events and on checkouts (see the review bullets below). Controls `workflow_secrets_trust_323`
+- Guard: `tests/test_workflow_secrets_trust.py` fails a workflow that gives a repository secret to branch-controlled
+  code in the shapes it reads (fail closed on events and on `actions/checkout` steps, a list of patterns for `run:` commands;
+  the shapes it does not read are in the test file's docstring, review 5 of #722) (see the review bullets below). Controls `workflow_secrets_trust_323`
   34/34, `private_repo_fetch` 1/1.
 - Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
   the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay

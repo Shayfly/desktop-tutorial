@@ -5,9 +5,9 @@ main's. A job on such an event that references a repository secret hands that se
 Until 2026-12-11 deployment-verify.yml did exactly that on `deployment_status` with NEON_API_KEY (line 56) and
 VERCEL_AUTOMATION_BYPASS_SECRET (line 70); the secret part now runs from main in deployment-verify-main.yml.
 
-Classification of a job (review of #722, F1-F2; review 3, S1). It is fail closed for events and for checkouts; for
-commands in `run:` it catches THESE PATTERNS, not every possible way (a script can always fetch code in a way no
-pattern names):
+Classification of a job (review of #722, F1-F2; review 3, S1). It is fail closed for events and for `actions/checkout`
+steps read one job at a time; for everything else it catches THESE PATTERNS, not every possible way (a script can always
+fetch code in a way no pattern names; review 5 of #722, S1: see the residual below):
   * an event is safe only if GitHub runs it from the default branch (DEFAULT_BRANCH_EVENTS, from GitHub's table of
     GITHUB_SHA/GITHUB_REF per event), or push limited to main, or it is in ALLOWED_EVENTS with its reason. Every other
     event -- pull_request, pull_request_review(_comment), merge_group, create, deployment, deployment_status, release,
@@ -25,6 +25,12 @@ main inside the job (`git fetch origin "$H:refs/remotes/origin/main" --force`, `
 an option value after a space that is not a ref (`-b "$B"` of another verb); python or github-script calls of git,
 `| xargs git`, `git show | bash`, `| patch`, docker:// actions. The real protection is a GitHub Environment restricted to
 main that holds the secrets (owner action, issue #323); this guard only catches the common mistakes.
+Review 5 of #722 (S1, S2), also NOT read: a checkout through a differently spelled or third-party action, a local composite
+action given the head ref, `gh co` (a default alias of `gh pr checkout`), `gh api .../contents/...?ref=$H | bash`, a
+`container:` image tagged by the head, `svn export`; shapes across jobs (a secretless job checks out the head and uploads
+an artifact, a job with a secret downloads it; an `actions/cache` written by such a job). The two exception lists
+(LEGACY_BRANCH_PUSH, REF_EXCEPTIONS) are read from the branch under test: changing an entry needs a signed deletion
+declaration, ADDING an entry needs none, so the lists are bound to the owner's approval by review, not by code.
 Not covered, said openly: workflow_dispatch runs the YAML of whatever ref the dispatcher picks, and any pusher can add a
 new workflow on a branch. Only a GitHub Environment restricted to main holding the secrets closes those (owner action,
 issue #323); no file on main can.
