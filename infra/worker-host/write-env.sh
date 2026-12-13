@@ -131,6 +131,10 @@ grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
 for upgrade in OMNI_SITE_PAGES=on OMNI_REVIEW_FULL_PAGE=on OMNI_APPLE_COMPLETION=on OMNI_PROMPT_CACHE=on OMNI_STAGE_ROUTING=owner; do
   grep -q "^${upgrade%%=*}=." .env || echo "$upgrade" >> .env
 done
+# The owner 2026-12-13 ("תמזג ותפעיל"): the website crew (art director, page developer, reviewer; omni_prod/site_content) works on
+# the OWNER's account alone, other accounts' builds are unchanged (the code has no `all`; an unknown value raises). A value from
+# WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_CREW=.' .env || echo "OMNI_SITE_CREW=owner" >> .env
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"
