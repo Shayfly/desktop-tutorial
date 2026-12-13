@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tools/neon_preview_branches.py",
+ "deleted_sha256": "cec7af935c1143c6b7397a7669198d5df2753b2d26f246066c97b47f9fffa7ec",
+ "reason": "review of #722 F6: the comment said deployment-verify checks out the preview's commit; after #323 it checks out main, the comment now says both and why the rule reads ref",
+ "pr": "claude/deployment-verify-secrets-323 (#722, warehouse #323)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; a comment that no longer matched the code is corrected"
+}
