@@ -234,6 +234,7 @@ class FloatOverlapTests(unittest.TestCase):
                                   timeout=timeout, env=dict(os.environ, OMNI_CHROMIUM=CHROMIUM))
         report, _ = parse(proc.stdout)
         self.assertIsNotNone(report, proc.stderr[-800:])
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
         return report
 
     def scan(self, pages: dict, viewport: str = 'desktop', script: str = SCRIPT, status: str = 'OK'):
@@ -319,14 +320,57 @@ class FloatOverlapTests(unittest.TestCase):
         self.assertIn('covers the control button.cta "להזמנת שולחן"', found[0]['detail'])
         self.assertTrue(found[0]['detail'].endswith('at scroll 0px, in the first view'), found[0]['detail'])
 
-    def test_text_inside_one_fixed_element_is_not_judged_against_another(self):
-        # game_kit: a fixed full-screen #rotate holds a sentence, a fixed #screen sits over the same corner (test_game_kit)
-        page = float_page('#rotate{position:fixed;left:0;top:0;right:0;bottom:0;background:#fff}#rotate p{position:absolute;right:24px;bottom:30px;margin:0}'
-                          '#screen{position:fixed;right:20px;bottom:20px;width:56px;height:56px;background:#222}',
-                          '<div id="rotate"><p>סובבו את המכשיר <a href="#x">למעבר</a></p></div><div id="screen"></div>')
+    def test_content_under_a_pointer_events_none_float_is_not_judged_against_another(self):
+        # game_kit (assemble.py): a fixed full-screen #rotate with pointer-events:none holds a sentence and a link; a fixed #screen
+        # sits over the same corner. A click and the hit test pass through #rotate, so nothing of it is covered.
+        page = float_page('#rotate{position:fixed;left:0;top:0;right:0;bottom:0;background:#fff;pointer-events:none}#rotate p,#rotate a{position:absolute;right:24px;bottom:30px;margin:0}'
+                          '#rotate a{display:block;width:40px;height:30px}#screen{position:fixed;right:20px;bottom:20px;width:56px;height:56px;background:#222}',
+                          '<div id="rotate"><p>סובבו את המכשיר</p><a href="#x">למעבר</a></div><div id="screen"></div>')
         scan, found = self.scan({'index': page})
         self.assertEqual(found, [])
         self.assertEqual(scan['floats'], 2)
+
+    def test_content_inside_a_fixed_or_sticky_element_is_judged_against_every_other_float(self):
+        wa = '<a class="wa" href="#wa" aria-label="WhatsApp"></a>'
+        cases = {
+            ('desktop', 'covers the control button.cta "להזמנת שולחן"'): float_page(
+                FLOAT + 'body{padding-bottom:120px}.hero{position:sticky;top:0;height:100vh;background:#fde68a}.hero .cta{position:absolute;right:24px;bottom:24px;width:140px;height:44px;background:#b45309;color:#fff;border:0}main{position:relative;background:#fff}',
+                '<section class="hero"><h1>מסעדה</h1><button class="cta">להזמנת שולחן</button></section><main>' + LONG_TEXT + '</main>' + wa),
+            ('mobile', 'covers the control button "התקשרו"'): float_page(
+                FLOAT.replace('bottom:20px', 'bottom:8px') + 'body{padding-bottom:140px}.bar{position:fixed;left:0;right:0;bottom:0;height:72px;background:#111;display:flex;gap:8px;padding:8px}.bar button{flex:1;height:56px;background:#b45309;color:#fff;border:0}',
+                '<main><h1>מסעדה</h1>' + LONG_TEXT + '</main><div class="bar"><button>התקשרו</button><button>להזמנת שולחן</button></div>' + wa),
+            ('desktop', 'covers the text "אנחנו משתמשים בעוגיות"'): float_page(
+                FLOAT + 'body{padding-bottom:140px}.cookie{position:fixed;left:0;right:0;bottom:0;padding:16px;background:#f3f4f6;display:flex;justify-content:space-between;align-items:center}.cookie button{height:44px;width:120px}',
+                '<main><h1>מסעדה</h1>' + LONG_TEXT + '</main><div class="cookie"><span>אנחנו משתמשים בעוגיות</span><button>אישור</button></div>' + wa),
+            ('desktop', 'covers the text "הזמנה מהירה"'): float_page(
+                FLOAT.replace('right:20px;bottom:20px', 'left:20px;top:340px') + 'body{padding-bottom:140px}.tab{position:fixed;left:0;top:330px;width:110px;padding:8px;background:#eee;margin:0}',
+                '<main><h1>מסעדה</h1>' + LONG_TEXT + '</main><p class="tab">הזמנה מהירה</p>' + wa),
+            ('desktop', 'covers the control button "להזמנת שולחן"'): float_page(
+                FLOAT.replace('right:20px;bottom:20px', 'left:60px;top:300px') + '.wrap{display:flex;gap:24px}.side{position:sticky;top:240px;align-self:flex-start;width:360px;height:200px;background:#eee}.side button{margin:40px 0 0 0;width:300px;height:44px}main{flex:1}',
+                '<div class="wrap"><main><h1>מסעדה</h1>' + LONG_TEXT + '</main><aside class="side"><h2>הזמנה</h2><button>להזמנת שולחן</button></aside></div>' + wa)}
+        for (viewport, expected), page in cases.items():
+            _, found = self.scan({'index': page}, viewport)
+            self.assertTrue([f for f in found if expected in f['detail']], (viewport, expected, found))
+
+    def test_a_scan_whose_answer_is_not_float_overlap_findings_is_not_run_and_never_a_crash_downstream(self):
+        page = float_page('', '<script>if (matchMedia("(prefers-reduced-motion: reduce)").matches) Array.prototype.map = function () { return ["x"]; };</script><main><h1>מסעדה</h1></main>')
+        report = self.run_script({'index': page})
+        self.assertEqual(report['float_scan']['status'], 'NOT_RUN')
+        self.assertIn('not float_overlap findings', report['float_scan']['reason'])
+        self.assertEqual([f for f in report['findings'] if not isinstance(f, dict) or f.get('kind') == 'x'], [])
+
+    def test_what_the_audited_page_logs_after_the_scan_began_is_not_its_console(self):
+        page = float_page('', '<script>setTimeout(function () { console.error("late error"); }, 2000);</script><main><h1>מסעדה</h1></main>')
+        report = self.run_script({'index': page})
+        self.assertEqual([f for f in report['findings'] if f['kind'] == 'console_error'], [])
+
+    def test_findings_beyond_the_pages_six_are_counted_not_dropped_silently(self):
+        css = (SHORT_PAGE_CSS.replace('.cta{', '.cta,.cta2{') + FLOAT.replace('56px', '70px') + '.wb{position:fixed;left:20px;bottom:20px;width:70px;height:70px;background:#25d366;z-index:50}'
+               '.cta2{right:auto;left:24px}.note,.note2{position:absolute;bottom:60px;margin:0}.note{right:24px}.note2{left:24px}')
+        page = float_page(css, '<main><h1>מסעדה</h1><button class="cta">א</button><button class="cta2">ב</button><p class="note">שעות פתיחה עד חצות</p><p class="note2">הזמנות עד שמונה</p></main>'
+                          '<a class="wa" href="#wa" aria-label="a"></a><a class="wb" href="#wb" aria-label="b"></a>')
+        scan, found = self.scan({'index': page})
+        self.assertEqual((len(found), scan['truncated']), (6, 2), found)
 
     def test_the_platforms_own_badge_is_not_judged(self):
         badge = ('<a data-148ai-brand="1" href="https://148ailabs.com" style="position:fixed;right:14px;bottom:14px;z-index:2147483000;'
@@ -382,14 +426,14 @@ class FloatOverlapTests(unittest.TestCase):
         self.assertGreater(report['text_elements'], 0)           # the audit before it is reported as always
 
     def test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run(self):
-        home = short_page('', '<button class="cta">להזמנת שולחן</button><a href="/menu">תפריט</a>')
+        home = short_page('', '<button class="cta">להזמנת שולחן</button><nav><a href="/menu">תפריט</a> <a href="/about">עלינו</a></nav>')
         hang = float_page('', '<script>setTimeout(function () { while (true) {} }, 50);</script><main><h1>תפריט</h1></main>')
         started = time.time()
-        report = self.run_script({'index': home, 'menu': hang}, script=build_script(hard_wall_s=6), timeout=60)
+        report = self.run_script({'index': home, 'menu': hang, 'about': float_page('', '<main><h1>עלינו</h1></main>')}, script=build_script(hard_wall_s=6), timeout=60)
         self.assertLess(time.time() - started, 40)
         scan = report['float_scan']
         self.assertEqual(scan['status'], 'PARTIAL')
-        self.assertIn('hard wall clock of 6 s', scan['reason'])
+        self.assertEqual(scan['reason'], 'hard wall clock of 6 s: page /menu did not answer the scan; not reached: /about')
         self.assertEqual(scan['pages'], ['/'])
         self.assertTrue([f for f in report['findings'] if f['kind'] == 'float_overlap' and 'covers the control' in f['detail']])
 
@@ -489,8 +533,10 @@ class FloatOverlapPolicyTests(unittest.TestCase):
         ex = VisualQAExecutor(_Inner({}))
         ex.last_visual = {'status': 'FINDINGS', 'viewports': {'desktop': {'status': 'FINDINGS', 'counts': {'float_overlap': 1}, 'float_scan': {'status': 'PARTIAL'}},
                                                               'mobile': {'status': 'PASS', 'counts': {}, 'float_scan': {'status': 'OK'}}}}
+        ex.last_visual['viewports']['desktop']['float_scan']['skipped'] = [{'page': '/x', 'reason': 'HTTP error status'}]
         views = _visual_summary(ex)['viewports']
         self.assertEqual((views['desktop']['float_scan'], views['mobile']['float_scan']), ('PARTIAL', 'OK'))
+        self.assertEqual((views['desktop']['float_skipped'], views['mobile']['float_skipped']), (1, 0))
 
     def test_the_replay_notice_of_the_workflow_prints_the_float_overlap_summary(self):
         text = (Path(__file__).resolve().parent.parent / '.github' / 'workflows' / 'postdeploy-checks.yml').read_text(encoding='utf-8')
@@ -504,12 +550,19 @@ class FloatOverlapPolicyTests(unittest.TestCase):
 
     def test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions(self):
         from omni_prod.gate_replay import float_overlap_summary
-        view = lambda scan, n=0: {'float_scan': scan, 'counts': {'float_overlap': n} if n else {}}      # noqa: E731
+        view = lambda scan, n=0, skipped=0: {'float_scan': scan, 'float_skipped': skipped, 'counts': {'float_overlap': n} if n else {}}      # noqa: E731
         results = [{'visual': {'viewports': {'desktop': view('OK'), 'mobile': view('OK')}}},
-                   {'visual': {'viewports': {'desktop': view('OK', 2), 'mobile': view('OK')}}},
+                   {'visual': {'viewports': {'desktop': view('OK', 2), 'mobile': view('OK', 0, 1)}}},
                    {'visual': {'viewports': {'desktop': view('OK'), 'mobile': view('PARTIAL')}}},
                    {'visual': None}, {'status': 'ERROR'}]
-        self.assertEqual(float_overlap_summary(results), {'replayed': 5, 'scanned': 2, 'flagged': 1, 'incomplete': 1})
+        self.assertEqual(float_overlap_summary(results), {'replayed': 5, 'scanned': 2, 'flagged': 1, 'incomplete': 3, 'skipped_pages': 1})
+
+    def test_versions_whose_visual_check_never_ran_are_incomplete_and_cannot_pass_the_promotion(self):
+        from omni_prod.gate_replay import float_overlap_summary
+        self.assertEqual(float_overlap_summary([{'status': 'ERROR'}] * 5),
+                         {'replayed': 5, 'scanned': 0, 'flagged': 0, 'incomplete': 5, 'skipped_pages': 0})
+        from omni_prod import visual_qa
+        self.assertIn('counts as incomplete', visual_qa.FLOAT_PROMOTION)
 
 
 if __name__ == '__main__':

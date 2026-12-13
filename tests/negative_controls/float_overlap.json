@@ -13,7 +13,7 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "          if (clearable(r.top + sy, r.bottom + sy, fr)) continue;\n",
+     "old": "          if (!t.fa && clearable(r.top + sy, r.bottom + sy, fr)) continue;\n",
      "new": "          continue;\n"
     }
    ],
@@ -270,12 +270,12 @@
   },
   {
    "id": "FO14",
-   "what": "the replay counts a version whose scan did not finish as scanned",
+   "what": "the replay never counts a version as incomplete (a replay that scanned nothing reads as clean)",
    "mutations": [
     {
      "file": "omni_prod/gate_replay.py",
-     "old": "if all(x == 'OK' for x in scans):",
-     "new": "if True:"
+     "old": "            incomplete += 1\n",
+     "new": "            incomplete += 0\n"
     }
    ],
    "targets": [
@@ -373,7 +373,7 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "                if i == 0:\n                    raise\n",
+     "old": "                if i == 0 or isinstance(e, ScanError):\n                    raise\n",
      "new": "                if False:\n                    raise\n"
     }
    ],
@@ -463,19 +463,19 @@
   },
   {
    "id": "FO24",
-   "what": "text inside one fixed element is judged against another fixed element (the game's rotate screen, game-kit)",
+   "what": "content under a pointer-events:none float is judged against another float (the game's rotate screen, game-kit)",
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "|| !alive(par) || inFloat(par)) continue;",
-     "new": "|| !alive(par)) continue;"
+     "old": "const fa = floatOf(par); if (fa === 'cut' || (fa && passesThrough(par))) continue;",
+     "new": "const fa = floatOf(par); if (fa === 'cut') continue;"
     }
    ],
    "targets": [
-    "tests/test_visual_qa.py::FloatOverlapTests::test_text_inside_one_fixed_element_is_not_judged_against_another"
+    "tests/test_visual_qa.py::FloatOverlapTests::test_content_under_a_pointer_events_none_float_is_not_judged_against_another"
    ],
    "expect_failed": [
-    "test_text_inside_one_fixed_element_is_not_judged_against_another"
+    "test_content_under_a_pointer_events_none_float_is_not_judged_against_another"
    ],
    "envs": [
     "browser"
@@ -570,6 +570,216 @@
    ],
    "expect_failed": [
     "test_a_limit_override_may_only_name_a_known_limit"
+   ]
+  },
+  {
+   "id": "FO30",
+   "what": "text inside a fixed banner is given scroll clearance against another float it can never be scrolled clear of",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if (!t.fa && clearable(r.top + sy, r.bottom + sy, fr)) continue;",
+     "new": "if (clearable(r.top + sy, r.bottom + sy, fr)) continue;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_content_inside_a_fixed_or_sticky_element_is_judged_against_every_other_float"
+   ],
+   "expect_failed": [
+    "test_content_inside_a_fixed_or_sticky_element_is_judged_against_every_other_float"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO31",
+   "what": "a control under a pointer-events:none float is judged against another float",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "return !(fa === 'cut' || (fa && passesThrough(el)));",
+     "new": "return !(fa === 'cut');"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_content_under_a_pointer_events_none_float_is_not_judged_against_another"
+   ],
+   "expect_failed": [
+    "test_content_under_a_pointer_events_none_float_is_not_judged_against_another"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO32",
+   "what": "findings that are not float_overlap findings are kept (the check and the replay then crash on them)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if good is None or any(not (isinstance(f, dict)",
+     "new": "if good is None or False and any(not (isinstance(f, dict)"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_scan_whose_answer_is_not_float_overlap_findings_is_not_run_and_never_a_crash_downstream"
+   ],
+   "expect_failed": [
+    "test_a_scan_whose_answer_is_not_float_overlap_findings_is_not_run_and_never_a_crash_downstream"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO33",
+   "what": "the wall clock ends the script with a failing exit code (the run reads as a crash)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    os._exit(0)\n",
+     "new": "    os._exit(3)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run"
+   ],
+   "expect_failed": [
+    "test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO34",
+   "what": "the audited page keeps listening while the scan runs: its console depends on how long the scan took",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    ctx.close()          # the audited page stops listening: what the scan's time lets it log is not this page's console\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_what_the_audited_page_logs_after_the_scan_began_is_not_its_console"
+   ],
+   "expect_failed": [
+    "test_what_the_audited_page_logs_after_the_scan_began_is_not_its_console"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO35",
+   "what": "findings beyond the page's six are dropped without a count",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "  const truncated = Math.max(0, found.size - 6);",
+     "new": "  const truncated = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_findings_beyond_the_pages_six_are_counted_not_dropped_silently"
+   ],
+   "expect_failed": [
+    "test_findings_beyond_the_pages_six_are_counted_not_dropped_silently"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO36",
+   "what": "the wall clock does not name the page that hung or the pages it never reached",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "WHERE[\"page\"], WHERE[\"todo\"] = path, paths[i + 1:]",
+     "new": "WHERE[\"page\"], WHERE[\"todo\"] = None, []"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapTests::test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run"
+   ],
+   "expect_failed": [
+    "test_a_page_that_never_answers_ends_the_scan_at_the_wall_clock_not_the_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FO37",
+   "what": "the replay no longer counts the pages a scan skipped",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'float_skipped': len((e.get('float_scan') or {}).get('skipped') or []),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_names_the_scan_status_of_every_viewport"
+   ],
+   "expect_failed": [
+    "test_the_replay_names_the_scan_status_of_every_viewport"
+   ]
+  },
+  {
+   "id": "FO38",
+   "what": "a version whose visual check never ran counts as scanned (an all-ERROR replay would pass the promotion)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "if views and all(x == 'OK' for x in scans):",
+     "new": "if all(x == 'OK' for x in scans):"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions",
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_versions_whose_visual_check_never_ran_are_incomplete_and_cannot_pass_the_promotion"
+   ],
+   "expect_failed": [
+    "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions",
+    "test_versions_whose_visual_check_never_ran_are_incomplete_and_cannot_pass_the_promotion"
+   ]
+  },
+  {
+   "id": "FO39",
+   "what": "verify_versions stops returning the float_overlap summary (the promotion evidence disappears from the replay)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'float_overlap': float_overlap_summary(results), 'results': results}",
+     "new": "'results': results}"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_scope_matches_production.py::VerifyVersionsTests::test_verify_versions_reports_the_float_overlap_promotion_evidence_and_a_version_never_scanned_is_incomplete"
+   ],
+   "expect_failed": [
+    "test_verify_versions_reports_the_float_overlap_promotion_evidence_and_a_version_never_scanned_is_incomplete"
+   ]
+  },
+  {
+   "id": "FO40",
+   "what": "the replay's skipped_pages is never summed",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "skipped += sum(int(e.get('float_skipped') or 0) for e in views.values())",
+     "new": "skipped += 0"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::FloatOverlapPolicyTests::test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
+   ],
+   "expect_failed": [
+    "test_the_replay_summary_counts_scanned_flagged_and_incomplete_versions"
    ]
   }
  ]

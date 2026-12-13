@@ -82,7 +82,8 @@ FLOAT_EXEMPT = ('a[data-148ai-brand]',)
 FLOAT_PROMOTION = ('float_overlap is ADVISORY (not in DEFAULT_ENFORCED). It moves there, in its own PR, only after a '
                    'verify-replay over the stored working products (gate_replay --verify, float_overlap in its summary) '
                    'shows flagged: 0 AND incomplete: 0 (0 findings on every version that worked, and every version scanned '
-                   'completely: a version that did not scan proves nothing), with the run id as evidence.')
+                   'completely: a version that did not scan proves nothing, and a version whose visual check did not run at all (an ERROR, '
+                   'a NOT_RUN, a chain that failed before the visual stage) counts as incomplete), with the run id as evidence.')
 
 
 def float_limits(limits: dict | None = None) -> dict:
@@ -193,6 +194,9 @@ AUDIT = r"""(mobile) => {
 LIM = @FLOAT_LIMITS@
 EXEMPT = @FLOAT_EXEMPT@
 import threading
+# Not the LINKS of FULL_SCRIPT (the reviewers' pages: the menu's links only, at most five, a picture of each): this scan must
+# reach the pages where a float can cover a call to action, which are also linked from the body and the footer, so it
+# reads every same-origin link (menu first), skips files that are not pages, and is bounded by max_pages instead.
 FLOAT_LINKS = r"""() => { const seen = [];
   const add = (a) => { let u; try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { return; }
     if (u.origin !== location.origin || /^(tel|mailto):/i.test(a.getAttribute('href') || '')) return;
@@ -208,9 +212,14 @@ FLOAT_AUDIT = r"""(cfg) => {
   const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '');
   const alive = (el) => { for (let e = el; e && e !== doc; e = e.parentElement) { const s = getComputedStyle(e);
     if (s.display === 'none' || parseFloat(s.opacity || '1') <= 0.05 || (e === el && s.visibility === 'hidden')) return false; } return true; };
-  // text and controls inside a fixed or sticky element do not scroll with the document: scrolling cannot clear them of
-  // another float, so this rule does not judge them (the float they are in is judged as a float)
-  const inFloat = (el) => { for (let e = el; e && e !== doc; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return true; } return false; };
+  // content inside a fixed or sticky element A does not scroll with the document, so scrolling cannot clear it of another
+  // float B: it is judged against every OTHER float, with no scroll clearance. Content under a pointer-events:none ancestor
+  // inside A is not judged (a click and the hit test pass through it to what lies beneath, as game_kit's #rotate does).
+  // floatOf: the float that holds el (null when el scrolls with the document), 'cut' when it is a float the limits left out.
+  const floatOf = (el) => { for (let e = el; e && e !== doc; e = e.parentElement) {
+      const f = floats.find(x => x.el === e); if (f) return f.el;
+      const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return 'cut'; } return null; };
+  const passesThrough = (el) => { for (let e = el; e && e !== doc; e = e.parentElement) if (getComputedStyle(e).pointerEvents === 'none') return true; return false; };
   const limitsHit = [];
   const floats = []; let walked = 0;
   for (const el of document.body.querySelectorAll('*')) {
@@ -227,14 +236,16 @@ FLOAT_AUDIT = r"""(cfg) => {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const t = n.textContent.replace(/\s+/g, ' ').trim(); if (!t) continue;
     const par = n.parentElement;
-    if (!par || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(par.tagName) || par.closest(SEL) || !alive(par) || inFloat(par)) continue;
+    if (!par || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(par.tagName) || par.closest(SEL) || !alive(par)) continue;
+    const fa = floatOf(par); if (fa === 'cut' || (fa && passesThrough(par))) continue;
     if (texts.length >= cfg.max_text) { limitsHit.push('text'); break; }
     const rg = document.createRange(); rg.selectNodeContents(n);
     const rs = [...rg.getClientRects()].filter(r => r.width >= 2 && r.height >= 2);
     if (!rs.length) continue;
-    texts.push({n, t, par, top: Math.min(...rs.map(r => r.top)) + scrollY, bottom: Math.max(...rs.map(r => r.bottom)) + scrollY});
+    texts.push({n, t, par, fa, top: Math.min(...rs.map(r => r.top)) + scrollY, bottom: Math.max(...rs.map(r => r.bottom)) + scrollY});
   }
-  const controls = [...document.querySelectorAll(SEL)].filter(el => alive(el) && !inFloat(el));
+  const controls = [...document.querySelectorAll(SEL)].filter(el => { if (!alive(el)) return false; const fa = floatOf(el);
+    return !(fa === 'cut' || (fa && passesThrough(el))); });
   if (controls.length > cfg.max_controls) { limitsHit.push('controls'); controls.length = cfg.max_controls; }
   const maxY = Math.max(0, doc.scrollHeight - vh), stepPx = Math.max(1, Math.round(vh * cfg.step_fraction));
   const ys = []; for (let y = 0; y < maxY && ys.length < cfg.max_steps - 1; y += stepPx) ys.push(y);
@@ -286,13 +297,13 @@ FLOAT_AUDIT = r"""(cfg) => {
       }
       const slack = vh * 0.25;
       for (const t of texts) {
-        if (t.bottom < sy + fr.t - slack || t.top > sy + fr.b + slack || F.contains(t.n)) continue;
+        if (F.contains(t.n) || (!t.fa && (t.bottom < sy + fr.t - slack || t.top > sy + fr.b + slack))) continue;
         const rg = document.createRange(); rg.selectNodeContents(t.n);
         for (const r of [...rg.getClientRects()].slice(0, 8)) {
           if (r.width < 2 || r.height < 2 || r.height > vh * 0.5) continue;
           const o = hits(r); if (!o) continue;
           if (padCand && !padEl) padEl = t.par;
-          if (clearable(r.top + sy, r.bottom + sy, fr)) continue;
+          if (!t.fa && clearable(r.top + sy, r.bottom + sy, fr)) continue;
           keep(fi + '|text', label(F), () => who + 'px covers the text "' + snip(t.t) + '" by ' + o + ' at scroll ' + Math.round(sy) + 'px, and it cannot be scrolled clear of it');
           break;
         }
@@ -302,11 +313,17 @@ FLOAT_AUDIT = r"""(cfg) => {
     }
   }
   window.scrollTo({top: 0, left: 0, behavior: 'instant'});
+  const truncated = Math.max(0, found.size - 6);
   const findings = [...found.values()].slice(0, 6).map(e => ({kind: 'float_overlap', at: e.at,
     detail: ('[' + cfg.page + '] ' + e.detail + (e.count > 1 ? ' (' + e.count + ' places)' : '')).slice(0, 260)}));
-  return {findings, floats: floats.length, steps: ys.length, texts: texts.length, controls: controls.length, max_y: maxY, limits_hit: limitsHit};
+  return {findings, truncated, floats: floats.length, steps: ys.length, texts: texts.length, controls: controls.length, max_y: maxY, limits_hit: limitsHit};
 }"""
-SCAN = {"status": "OK", "pages": [], "skipped": [], "more_pages": 0, "floats": 0, "steps": 0, "limits_hit": [], "findings": []}
+class ScanError(Exception):
+    """The scan's own answer was not what it must be: the whole scan is NOT_RUN, never a page skipped."""
+
+
+SCAN = {"status": "OK", "pages": [], "skipped": [], "more_pages": 0, "floats": 0, "steps": 0, "limits_hit": [], "truncated": 0, "findings": []}
+WHERE = {"page": None, "todo": []}
 EMIT = threading.Lock()
 EMITTED = []
 
@@ -349,7 +366,8 @@ def watchdog():
     if EMITTED:
         return
     SCAN["status"] = "PARTIAL" if SCAN["pages"] else "NOT_RUN"
-    SCAN["reason"] = "hard wall clock of %s s: a page did not answer the scan" % LIM["hard_wall_s"]
+    SCAN["reason"] = "hard wall clock of %s s: page %s did not answer the scan; not reached: %s" % (
+        LIM["hard_wall_s"], WHERE["page"], ", ".join(WHERE["todo"]) or "none")
     out["float_scan"] = SCAN
     out["findings"].extend(SCAN.pop("findings", [])[:20])
     emit()
@@ -381,6 +399,7 @@ def float_scan(browser):
         paths = [home] + links[:LIM["max_pages"] - 1]
         scan["more_pages"] = max(0, len(links) - (LIM["max_pages"] - 1))
         for i, path in enumerate(paths):
+            WHERE["page"], WHERE["todo"] = path, paths[i + 1:]
             try:
                 if i:
                     if time.time() - t0 > LIM["budget_s"]:
@@ -396,14 +415,19 @@ def float_scan(browser):
                         scan["skipped"].append({"page": path, "reason": "HTTP %s %s" % (resp.status if resp else "-", ctype[:30])}); continue
                     pg.wait_for_timeout(500)
                 r = pg.evaluate(FLOAT_AUDIT, dict(LIM, page=path, exempt=EXEMPT))
+                good = r["findings"] if isinstance(r, dict) and isinstance(r.get("findings"), list) else None
+                if good is None or any(not (isinstance(f, dict) and f.get("kind") == "float_overlap" and isinstance(f.get("detail"), str)
+                                            and isinstance(f.get("at"), str)) for f in good):
+                    raise ScanError("the scan of %s returned findings that are not float_overlap findings" % path)
                 scan["pages"].append(path)
-                scan["findings"].extend(r["findings"])
+                scan["findings"].extend(good)
+                scan["truncated"] += int(r.get("truncated") or 0)
                 scan["floats"] += r["floats"]; scan["steps"] += r["steps"]
                 for h in r["limits_hit"]:
                     if h not in scan["limits_hit"]:
                         scan["limits_hit"].append(h)
             except Exception as e:
-                if i == 0:
+                if i == 0 or isinstance(e, ScanError):
                     raise
                 scan["skipped"].append({"page": path, "reason": ("%s: %s" % (type(e).__name__, e))[:160]}); scan["status"] = "PARTIAL"
         if scan["limits_hit"] and scan["status"] == "OK":
@@ -413,6 +437,7 @@ def float_scan(browser):
         scan["status"] = "NOT_RUN"
         scan["reason"] = ("%s: %s" % (type(e).__name__, e))[:200]
     wall.cancel()
+    scan["truncated"] += max(0, len(scan["findings"]) - 20)          # 6 findings a page and 20 in all are kept; the rest is counted
     scan["findings"] = scan["findings"][:20]
     return scan
 out = {"viewport": sys.argv[1], "console": [], "findings": [], "screenshot": None}
@@ -441,6 +466,7 @@ with sync_playwright() as p:
         if len(shot) * 4 // 3 < 70000:
             out["screenshot"] = base64.b64encode(shot).decode()
             break
+    ctx.close()          # the audited page stops listening: what the scan's time lets it log is not this page's console
     out["float_scan"] = float_scan(b)
     out["findings"].extend(out["float_scan"].pop("findings"))
     b.close()
