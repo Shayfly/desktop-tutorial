@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "cf130fdbf95b45f777fb62bc5714dda20b6da30e94478a257ca8ed8bd68442ff",
+ "reason": "Review fixes of #734 (2026-12-13): lines of omni_prod/investor_app.py replaced in place (named Google failures, logo price/config checks, the evidence of a failed requirement; the brand-logo test now expects LogoConfigError instead of KeyError); no behaviour removed, no file deleted",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it makes a Google image refusal a named failure instead of an internal error and keeps the image price and logo configuration honest"
+}
