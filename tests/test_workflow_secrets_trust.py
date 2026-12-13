@@ -64,8 +64,6 @@ SECRET = re.compile(r'\bsecrets\s*(\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[)|toJSON\(\s*
 # The exemption is bound to the file AND its exact branch list (review 4 of #722, F1): the same file pushing on '**' or
 # on every branch is a new exposure and fails.
 LEGACY_BRANCH_PUSH = {
-    '148ai-prototype-intake-enable.yml': (['codex/148ai-verified-intake-2026-10-12'],
-                                          'push on codex/148ai-verified-intake-2026-10-12 (October intake prototype)'),
     'internal-entitlement.yml': (['milestone/pre-staging-2026-10-05'],
                                  'push on milestone/pre-staging-2026-10-05 (October pre-staging milestone)'),
 }
@@ -253,6 +251,20 @@ class NoSecretMeetsBranchCode(unittest.TestCase):
             hits = branch_controlled_secret_jobs(WORKFLOWS / name)
             self.assertTrue(hits, f'{name} no longer needs its exception ({why}); remove it from LEGACY_BRANCH_PUSH')
             self.assertTrue(all(_legacy_push_only(h) for h in hits), hits)
+
+    def test_the_deleted_intake_enable_trigger_stays_deleted(self):
+        # owner order 2026-12-13 ("תמחק את הטריגר הישן"): 148ai-prototype-intake-enable.yml ran on a push to
+        # codex/148ai-verified-intake-2026-10-12, a branch that no longer exists, on the self-hosted worker with the
+        # production secrets. The file is deleted from main, so a branch of that name created from main or a descendant
+        # of main no longer carries it. NOT closed: copies on old branches (tip e7c1a0e6 of the deleted branch,
+        # origin/Shayfly-patch-1, origin/agent-upgrade/a1-gemini-haiku-20261124 and the branches that contain it), which
+        # GitHub would run if a branch of that name were recreated from them; the closure is a ruleset that blocks
+        # creating codex/148ai-verified-intake-* (owner action in GitHub settings).
+        self.assertFalse((WORKFLOWS / '148ai-prototype-intake-enable.yml').exists())
+        self.assertNotIn('148ai-prototype-intake-enable.yml', LEGACY_BRANCH_PUSH)
+        # the same job under another file name: nothing may run the scoped override compose file it recreated with
+        users = [f.name for f in WORKFLOWS.glob('*.y*ml') if 'docker-compose.prototype-intake.yml' in f.read_text()]
+        self.assertEqual(users, [])
 
     def test_a_legacy_file_that_widens_its_push_is_not_exempt(self):
         # review 4 of #722, F1: the exemption compared only the reason string; '**' or a bare push passed green
