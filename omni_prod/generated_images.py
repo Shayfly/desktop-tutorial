@@ -133,25 +133,42 @@ def _find_term(low: str, term: str) -> int:
 # a picture, not what it shows (production 2026-12-13, bld_85c75f5d: the hero's subject was "תמונה ראשית" -- the label
 # itself -- so the image model drew fabrics, and the vision judge, asked "does it show תמונה ראשית", said yes).
 _LABEL_FILLER = frozenset((
-    'גדולה', 'גדול', 'קטנה', 'קטן', 'רחבה', 'רחב', 'יפה', 'יפות', 'ראשית', 'ראשי', 'אחת', 'אחד', 'של', 'את', 'כל', 'לכל',
-    'ה', 'ו', 'ב', 'ל', 'בראש', 'הדף', 'העמוד', 'באתר', 'האתר', 'בעמוד', 'בדף', 'עמוד', 'דף', 'אתר', 'תמונה', 'תמונות',
-    'ברקע', 'עם', 'כמו', 'גם', 'לפחות', 'צור', 'תצור', 'תעשה', 'תשים', 'שים',
+    # size, position, the page and the request's own verbs
+    'גדולה', 'גדול', 'גדולות', 'קטנה', 'קטן', 'רחבה', 'רחב', 'מלאה', 'מלא', 'ראשית', 'ראשי', 'אחת', 'אחד', 'של', 'את', 'כל',
+    'לכל', 'ה', 'ו', 'ב', 'ל', 'בראש', 'הדף', 'העמוד', 'באתר', 'האתר', 'בעמוד', 'בדף', 'עמוד', 'דף', 'אתר', 'תמונה',
+    'תמונות', 'ברקע', 'עם', 'על', 'מעל', 'מתחת', 'כמו', 'גם', 'לפחות', 'צור', 'תצור', 'תעשה', 'תשים', 'שים', 'יש',
+    # generic quality words: they say that the picture is good, not what it shows
+    'יפה', 'יפות', 'מרשימה', 'מרשים', 'מרשימות', 'מקצועית', 'מקצועי', 'איכותית', 'איכותי', 'איכותיות', 'מזמינה', 'מזמין',
+    'מושכת', 'מושך', 'נהדרת', 'נהדר', 'מעוצבת', 'מעוצב', 'נקייה', 'נקי', 'חדשה', 'חדש', 'מהממת', 'מהמם', 'טובה', 'טוב',
+    # what a gallery DOES (behaviour of the page), not what its pictures show
+    'הגדלה', 'הגדלת', 'להגדלה', 'בלחיצה', 'לחיצה', 'לחיצת', 'זום', 'קרוסלה', 'סליידר', 'גלילה', 'אנימציה', 'אפקט', 'מעבר',
     'a', 'an', 'the', 'of', 'big', 'large', 'main', 'image', 'images', 'picture', 'pictures', 'photo', 'photos',
-    'at', 'top', 'page', 'site', 'website', 'for', 'with', 'one', 'our', 'your', 'my'))
+    'at', 'top', 'page', 'site', 'website', 'for', 'with', 'one', 'our', 'your', 'my', 'and', 'on', 'in', 'to',
+    'professional', 'beautiful', 'nice', 'great', 'good', 'high', 'quality', 'stunning', 'inviting', 'attractive',
+    'amazing', 'impressive', 'full', 'wide', 'zoom', 'click', 'enlarge', 'slider', 'carousel', 'hover', 'lightbox'))
 _WORD = re.compile(r'[^\W\d_]+', re.U)
-MIN_SUBJECT_LETTERS = 3      # a subject with fewer letters cannot be judged: image_match fails it closed (NOT_RUN)
+_PREFIX = frozenset('והבלכמש')
+
+
+def _label_word(word: str) -> bool:
+    """A filler word, with or without the Hebrew prefix letters that join it to the next word ("התמונה", "ומזמינה")."""
+    if len(word) < 2 or word in _LABEL_FILLER:
+        return True
+    return any(all(c in _PREFIX for c in word[:k]) and len(word) - k >= 2 and word[k:] in _LABEL_FILLER for k in (1, 2))
 
 
 def is_label(clause: str, kind: str | None = None) -> bool:
-    """True when `clause` says only what KIND of picture it is -- the picture's own terms (hero, gallery, icon), a number,
-    a size or a place word, brackets -- and nothing a picture could show. "תמונה ראשית", "תמונה ראשית גדולה",
-    "גלריה (", "8 תמונות גלריה" are labels; "כיכרות לחם מחמצת על מדף עץ" is not."""
+    """True when `clause` says only what KIND of picture it is and nothing a picture could show: after the picture's own
+    terms (hero, gallery, icon), numbers, brackets, size and place words, generic quality words ("מרשימה", "מקצועית",
+    "beautiful") and words about the page's behaviour ("עם הגדלה בלחיצה") are taken out, nothing concrete is left.
+    "תמונה ראשית", "התמונה הראשית מרשימה ומזמינה", "8 תמונות עם הגדלה בלחיצה" are labels; "כיכרות לחם מחמצת על מדף עץ" is
+    not."""
+    if kind == 'icon':      # a logo's request is its own label ("לוגו"): the logo's subject is the product (brand_logo)
+        return False
     text = (clause or '').lower()
     for term in sorted(_HERO_TERMS + _ICON_TERMS + _GALLERY_TERMS, key=len, reverse=True):
         text = text.replace(term.lower(), ' ')
-    if kind == 'icon':      # a logo's request is its own label ("לוגו"): the logo's subject is the product (brand_logo)
-        return False
-    return not [w for w in _WORD.findall(text) if len(w) > 1 and w not in _LABEL_FILLER]
+    return all(_label_word(w) for w in _WORD.findall(text))
 
 
 def _clauses(prompt: str, purpose: str):
@@ -218,7 +235,7 @@ def gallery_subjects(prompt: str) -> tuple[str, ...]:
             bracket = re.match(r'[^,.;:!?()\n]*\(([^()]*)\)', text[at:]) if at >= 0 else None
             if not bracket:
                 continue
-            parts = [' '.join(p.split()).strip(' "\'') for p in re.split(r'[,،]|\s+ו(?=[א-ת]{2})', bracket.group(1))]
+            parts = [' '.join(p.split()).strip(' "\'') for p in re.split(r'[,،]', bracket.group(1))]
             parts = list(dict.fromkeys(p for p in parts if p and not is_label(p)))
             if len(parts) >= 2:
                 return tuple(parts)
@@ -287,18 +304,18 @@ def _subjects(plan) -> dict[str, str]:
 
 
 def judge_context(plan, prompt: str) -> dict:
-    """What the vision judge is told besides the subject (image_match._ask): the business of the page (the approved
-    brief's business line) and, per image, its kind (hero, gallery, dish, icon) and a dish's description. A generic
+    """What the vision judge is told besides the subject (image_match._ask): the business of the page and, per image, its kind (hero, gallery, dish, icon) and a dish's description. The business is what the customer says it
+    IS (capability_planner.request_business), never the brief's "Main action:" (what visitors do). A generic
     request ("תמונה ראשית") is then judged for relevance to the business, not passed for being generic."""
     from .a4 import ITEM_PURPOSE
-    from .capability_planner import _brief_business_line
+    from .capability_planner import request_business
     images = {}
     for r in getattr(plan, 'requirements', ()) or ():
         if r.key != IMAGE_CAPABILITY:
             continue
         kind = 'dish' if r.purpose == ITEM_PURPOSE else _kind(r.purpose)
         images[r.id] = {'kind': kind, 'detail': str((r.constraints or {}).get('detail') or '')}
-    return {'business': _brief_business_line(prompt) or '', 'images': images}
+    return {'business': request_business(prompt) or '', 'images': images}
 
 
 def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:

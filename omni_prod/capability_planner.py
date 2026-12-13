@@ -35,7 +35,7 @@ IMAGE_KEY = "media.image.generate"
 IMAGE_SUBJECT_UNRESOLVED = "image-subject-unresolved"    # a required image: left out, and the contract asks the customer
 IMAGE_NOT_PLANNED = "image-not-planned-no-subject"        # an optional image: left out, never generated
 MAX_SUBJECT_CHARS = 300                                   # the alt's own bound (generated_images.alt_text)
-MAX_DETAIL_CHARS = 200            # a dish's description in its prompt: the English line is bounded (image_prompt.MAX_CHARS)
+MAX_DETAIL_CHARS = 120            # a dish's description in its prompt: the English line is bounded (image_prompt.MAX_CHARS)
 IMAGE_ITEMS_UNREAD = "image-items-unread"   # a picture of each item is asked and the brief lists none: the contract asks
 # Release review of 550320c (S1): nothing wrote the customer's answer to those two questions where this planner reads,
 # so each was asked again on every turn, bounded only by the conversation's cost cap. The supervisor now records the
@@ -106,18 +106,37 @@ def _brief_business_line(full_prompt: str) -> str | None:
     return None
 
 
-def business_subject(full_prompt: str) -> str | None:
-    """The explicit default of a picture the customer asked for and never described: the business (the brief's business
-    line up to its first colon; with no approved brief, the product line of the request, the clause generated_images.alt_text
-    also takes) and, when the request writes a menu, its first dishes -- what the page is about, never the label of the
-    picture. None when there is nothing to say about the business."""
+_GREETING = frozenset(("שלום", "היי", "הי", "אהלן", "הלו", "בוקר", "ערב", "טוב", "לילה", "חברים", "צוות", "מנהל", "אדוני", "גברתי",
+                       "hi", "hello", "hey", "dear", "good", "morning", "evening", "team", "everyone", "all", "sir", "madam"))
+
+
+def request_business(full_prompt: str) -> str | None:
+    """What the business is, in the customer's own words: the first clause of the request that is not a greeting, not
+    the label of a form field ("אתם:", "הוראה כללית:") and not the label of a picture -- never the brief's "Main action:" line
+    (that is what the visitors do on the page, not what the business is: "שהלקוחות יזמינו תור בקלות"). The clause stops at its
+    first comma, full stop, colon or dash (a greeting before it is skipped). None when the request holds none: the caller then fails closed with a named
+    reason (the picture's subject is asked of the customer), never guesses."""
     from .generated_images import is_label
     from .site_content.facts import request_text
-    business = _brief_business_line(full_prompt)
-    if not business:
-        business = re.split(r"[,.;:!?\n]", request_text(full_prompt), maxsplit=1)[0].strip(" \"'")
-    head = re.split(r"[:—]", business, maxsplit=1)[0].strip() or business
-    if not head or is_label(head):
+    for line in request_text(full_prompt).splitlines():
+        row = " ".join(line.split())
+        if not row or (row.endswith(":") and len(row.split()) <= 3):
+            continue
+        for clause in re.split(r"[,.;:!?—–]|\s-\s", row)[:3]:        # the first clauses of the line: a greeting may come first
+            clause = clause.strip(" \"'")
+            words = re.findall(r"[^\W\d_]+", clause.lower())
+            if len(words) < 2 or all(w in _GREETING for w in words) or is_label(clause):
+                continue
+            return clause[:MAX_SUBJECT_CHARS]
+    return None
+
+
+def business_subject(full_prompt: str) -> str | None:
+    """The explicit default of a picture the customer asked for and never described: the business (request_business) and,
+    when the request writes a menu, its first dishes -- what the page is about, never the label of the picture. None when
+    the request does not say what the business is (named reason: the contract asks the customer)."""
+    head = request_business(full_prompt)
+    if not head:
         return None
     dishes = tuple(name for name, _ in menu_dishes(full_prompt))[:3]
     return (f"{head}: " + ", ".join(dishes) if dishes else head)[:MAX_SUBJECT_CHARS]
@@ -181,20 +200,21 @@ _PICTURE_WORD = r"(?:תמונ\S*|צילומ\S*|צילום|איור\S*|אותה|�
 _DECLINE = re.compile(
     r"(?<![\wא-ת])(?:לא\s+(?:יודע|יודעת|יודעים|בטוח|בטוחה|משנה|צריך|חשוב)|אין\s+לי\s+(?:מושג|רעיון)|אין\s+מושג|"
     r"תחליטו|תחליט|תבחרו|תבחר|דלגו|תדלגו|דלג|מה\s+ש(?:נראה|תרצו|בא|מתאים)|בלי\s+תמונ\S*|"
-    # production 2026-12-13 (bld_85c75f5d): "מה שהבנת" -- "what you understood", i.e. you decide -- was recorded as the one
-    # item of the picture list, and a mountain was drawn for it. "את/ה" is the customer's "you (m./f.)": handed back.
-    r"מה\s+ש(?:הבנת|הבנתם|הבנתי|את/?ה?\s+(?:רואה|חושב\S*|מבינ\S*)|אתם\s+(?:רואים|חושבים|מבינים))|"
-    r"כמו\s+ש(?:את/?ה?|אתם)\s+(?:רואה|רואים|חושב\S*|מבינ\S*|מחליט\S*)|את/ה\s+(?:מחליט\S*|יודע\S*)|"
-    # production 2026-12-01 (bld_0637acc5, bld_40a6bd0c): "לא העלתי תמונה , תבנה בלי" was recorded as the picture's subject
-    # and a picture of a valley was generated for a customer who had said to build without one
-    # "build without" declines only when "בלי" ends the clause or names the picture: "חוף ים בשקיעה, תעשה בלי אנשים" is
-    # a subject (review of 81476d27, S1), "תבנה בלי" and "תבנו בלי תמונה" are declines
     r"לא\s+העל(?:יתי|ינו)\s+(?:תמונ\S*|דבר)|" + _BUILD_WITHOUT + r"(?:\s+" + _PICTURE_WORD + r")?(?=\s*(?:$|[.,!;:]))|"
     r"תעשו\s+מה)(?![\wא-ת])"
     r"|\b(?:no\s+idea|not\s+sure|i\s+don'?t\s+know|don'?t\s+know|dunno|idk|skip(?:\s+it)?|whatever|you\s+decide|"
     r"up\s+to\s+you|your\s+call|you\s+choose|no\s+pictures?)\b"
     r"|(?<![\wء-ي])(?:لا\s+أعرف|لا\s+اعرف|لست\s+متأكد\S*|تخط[ىي]|تجاوز|قرروا|اختاروا|لا\s+يهم|بدون\s+صور\S*)"
     r"(?![\wء-ي])", re.I)
+# Leaving it to us, the WHOLE answer (production 2026-12-13, bld_85c75f5d: "מה שהבנת" was recorded as the one item and a mountain
+# was drawn for it). Only a reply that is nothing but the phrase declines: "מה שהבנתי מהתפריט: שקשוקה, חומוס" and "שקשוקה,
+# חומוס, מה שאתה חושב שמתאים" are answers, and "הבנתי" (I understood) is none of it.
+_LEFT_TO_US = re.compile(
+    r"^(?:(?:כן|בבקשה|תודה|אוקיי|אוקי|טוב|ok|okay)\s+)*(?:"
+    r"מה\s+ש(?:הבנת|הבנתם|את/?ה?\s+(?:רואה|חושב\S*|מבינ\S*)|אתם\s+(?:רואים|חושבים|מבינים))|"
+    r"כמו\s+ש(?:את/?ה?|אתם)\s+(?:רואה|רואים|חושב\S*|מבינ\S*|מחליט\S*)|"
+    r"(?:תחליט|תחליטו)(?:\s+את/ה|\s+אתם|\s+אתה)?|את/ה\s+(?:מחליט\S*|יודע\S*))"
+    r"(?:\s+(?:בבקשה|תודה|לבד|אתם|אתה|את))*$")
 _DECLINE_ALONE = re.compile(r"^\s*(?:no|none|nothing|nope|לא|אין|כלום|لا|لا\s+شيء)\s*[.!]*\s*$", re.I)
 # A change to the request, not an answer: an imperative edit verb (he / en / ar).
 _CHANGE = re.compile(
@@ -247,8 +267,9 @@ def request_items(full_prompt: str) -> tuple[str, ...]:
 # The menu of the request, as a restaurant writes it (production 2026-12-13, bld_85c75f5d: ~33 dishes under category
 # headings, "- שם — תיאור — מחיר", and none was read, so "a picture per dish" became one picture). A dish line is a bullet,
 # a table row or a JSON object that carries a PRICE: a bullet without one ("- חייג עכשיו: קישור tel:...") is no dish.
-_PRICE = re.compile(r'(?:\d+(?:[.,]\d+)?\s*(?:₪|ש"ח|ש״ח|שח|nis|ils|usd|\$|€)|(?:₪|\$|€)\s*\d)', re.I)
-_PRICE_TAIL = re.compile(r'\s*(?:\d+(?:[.,]\d+)?\s*(?:₪|ש"ח|ש״ח|שח|nis|ils|usd|\$|€)|(?:₪|\$|€)\s*\d+(?:[.,]\d+)?)[\s\W]*$', re.I)
+_CUR = r'(?:₪|ש"ח|ש״ח|שח|שקלים|שקל|nis|ils|usd|\$|€)(?![א-ת\w])'
+_PRICE = re.compile(r'(?:\d+(?:[.,]\d+)?\s*' + _CUR + r'|(?:₪|\$|€)\s*\d)', re.I)
+_PRICE_TAIL = re.compile(r'\s*(?:\d+(?:[.,]\d+)?\s*' + _CUR + r'|(?:₪|\$|€)\s*\d+(?:[.,]\d+)?)[\s\W]*$', re.I)
 _BULLET_ANY = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+(\S.*)$')
 _DASH = re.compile(r'\s[–—-]\s')
 _TAGS = re.compile(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]+')
@@ -257,6 +278,18 @@ MAX_DISHES = 400                     # a bound on the reader's own output, not a
 _NAME_KEYS = ('name', 'title', 'dish', 'item', 'שם', 'מנה', 'כותרת')
 _DESC_KEYS = ('description', 'desc', 'ingredients', 'details', 'תיאור', 'מרכיבים', 'פירוט')
 _PRICE_KEYS = ('price', 'cost', 'מחיר')
+
+
+# A priced bullet is a dish only under a MENU: a delivery fee, a minimum order, an event package, an extra, a service price
+# list or a plan table is priced too and is no dish (review of c9b3d646: "Fail toward fewer dishes, never toward invented
+# dishes"). A heading or sentence that names a menu turns the reading on; one that names one of the others turns it off,
+# and so does a numbered section marker ("6.") until a menu is named again.
+_MENU_WORDS = re.compile(r"תפריט|מנות|מנה(?![א-ת])|ארוחות|ארוחה|שתייה|משקאות|קינוחים|מוצרים|menu|dish(?:es)?\b|drinks|food|products", re.I)
+_NOT_MENU = re.compile(r"משלוח|מינימום|חבילות|חבילה|תוספות|תוספת|מחירון|מסלולים|מסלול|שירותים|שירות|אירועים|אירוע|דמי|"
+                       r"deliver|minimum|packages?|extras?|add-?ons?|price\s*list|pricing|plans?\b|services?\b|events?\b", re.I)
+_NOT_A_DISH = re.compile(r"^(?:תוספת|תוספות|משלוח|הזמנת\s+מינימום|מינימום|דמי|חבילת|extra|add-?on|delivery|minimum)|החל\s+מ|"
+                         r"מעל\s+\d|לאיש|לסועד|לאדם|per\s+person|\bfrom\s+[\d$€₪]", re.I)
+_SECTION_MARK = re.compile(r"^\d+[.)]?$")
 
 
 def _dish(name: str, detail: str, heading: str):
@@ -268,7 +301,7 @@ def _dish(name: str, detail: str, heading: str):
     return name, (detail or heading)
 
 
-def _json_dishes(text: str) -> list[tuple[str, str]]:
+def _json_dishes(text: str, in_menu_words: bool = False) -> list[tuple[str, str]]:
     """The dishes of a JSON list in the request: objects with a name key and a price key, nested at most six deep."""
     import json
     found, decoder, at = [], json.JSONDecoder(), 0
@@ -281,7 +314,10 @@ def _json_dishes(text: str) -> list[tuple[str, str]]:
         except ValueError:
             at = start.start() + 1
             continue
+        before = text[max(0, start.start() - 160):start.start()]
         at = end
+        if in_menu_words and (not _MENU_WORDS.search(before) or _NOT_MENU.search(before[-60:])):
+            continue                                              # a JSON list is a menu only where the request says so
         stack = [(value, 0)]
         while stack and len(found) < MAX_DISHES:
             node, depth = stack.pop(0)
@@ -305,14 +341,16 @@ def _json_dishes(text: str) -> list[tuple[str, str]]:
 
 
 def menu_dishes(full_prompt: str) -> tuple[tuple[str, str], ...]:
-    """(name, description) of every dish the customer's request lists, in order, each name once. Read from the request
-    (the text before the approved brief), in three forms: a bullet "שם — תיאור — מחיר" under its category heading (the
-    heading is the description of a dish that has none: "אספרסו 11 ₪ · הפוך 14 ₪" under "שתייה"), a table row
-    "| שם | תיאור | מחיר |", and a JSON list of objects with a name and a price. () when there is no dish."""
+    """(name, description) of every dish the customer's request lists under a menu, in order, each name once. Read from
+    the request (the text before the approved brief), in three forms: a bullet "שם — תיאור — מחיר" under its category
+    heading (the heading is the description of a dish that has none: "אספרסו 11 ₪ · הפוך 14 ₪" under "שתייה"), a table row
+    "| שם | תיאור | מחיר |", and a JSON list of objects with a name and a price. A priced line outside a menu section (a delivery
+    fee, a minimum order, a package, an extra, a service price list, a plan table) is no dish; nor is an indented
+    sub-bullet. () when there is no dish."""
     from .site_content.facts import request_text
     text = request_text(full_prompt)
     dishes: list[tuple[str, str]] = []
-    heading = ''
+    heading, in_menu = '', False
     for line in text.splitlines():
         row = " ".join(line.split())
         if not row:
@@ -320,9 +358,17 @@ def menu_dishes(full_prompt: str) -> tuple[tuple[str, str], ...]:
         bullet = _BULLET_ANY.match(row)
         table = row.startswith('|') and row.count('|') >= 3
         if not bullet and not table:
-            heading = re.sub(r'\s*\([^)]*\)', '', row).strip(' :.-–—') if len(row.split()) <= 6 and not _PRICE.search(row) else ''
+            if _SECTION_MARK.match(row):
+                in_menu, heading = False, ''
+                continue
+            short = len(row.split()) <= 6 and not _PRICE.search(row)
+            if _MENU_WORDS.search(row):
+                in_menu = True
+            elif short and _NOT_MENU.search(row):
+                in_menu = False
+            heading = re.sub(r'\s*\([^)]*\)', '', row).strip(' :.-–—') if short else ''
             continue
-        if not _PRICE.search(row):
+        if not in_menu or not _PRICE.search(row) or (len(line) - len(line.lstrip()) > 1 and bullet):
             continue
         if table:
             cells = [c.strip() for c in row.strip('|').split('|')]
@@ -343,15 +389,20 @@ def menu_dishes(full_prompt: str) -> tuple[tuple[str, str], ...]:
         name = parts[0]
         if _PRICE.search(name):                                  # "שם 46 ₪": the price follows the name directly
             name = _PRICE_TAIL.sub('', name) if _PRICE_TAIL.search(name) else _PRICE.split(name)[0]
+        if _NOT_A_DISH.search(body):
+            continue
         dish = _dish(name, detail, heading)
         dishes += [dish] if dish else []
-    dishes += _json_dishes(text)
+    for name, desc in _json_dishes(text, in_menu_words=True):
+        dishes.append((name, desc))
     seen, out = set(), []
     for name, detail in dishes:
-        if name not in seen and len(out) < MAX_DISHES:
+        if name not in seen:
             seen.add(name)
             out.append((name, detail))
-    return tuple(out)
+    if len(out) > MAX_DISHES:
+        logging.getLogger(__name__).error("MENU_DISHES_TRUNCATED read=%d kept=%d: the reader's own bound", len(out), MAX_DISHES)
+    return tuple(out[:MAX_DISHES])
 
 
 _LONG_NUMBER = re.compile(r"\d[\d\s\-]{4,}\d")             # a phone or another number, never an item or a picture
@@ -382,6 +433,8 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
     if text.endswith(("?", "؟")):
         return 'unread', 'a question'
     if _DECLINE_ALONE.match(text) or (_DECLINE.search(text) and len(text.split()) <= 12):
+        return 'decline', None
+    if _LEFT_TO_US.match(re.sub(r"[.,!?;:\"'״]+", " ", text).strip()):      # the WHOLE answer hands the choice back
         return 'decline', None
     if _CHANGE.search(text):
         return 'unread', 'a change to the request'
@@ -686,6 +739,13 @@ class CapabilityPlanner:
             split = item_pictures(text)
             item_subjects = split['generated']
             item_details = dict(menu_dishes(text))        # a dish's own description, for the prompt (never the alt)
+            # an item nobody can judge a picture of (under three letters, name and description together) is left out HERE,
+            # before anything is paid, and said: the vision check would fail it closed after the money was spent
+            from .image_match import judgeable
+            unjudgeable = tuple(i for i in item_subjects if not judgeable(i, item_details.get(i, "")))
+            if unjudgeable:
+                logging.getLogger(__name__).error("IMAGE_ITEM_LEFT_OUT_UNJUDGEABLE items=%s: under three letters", unjudgeable)
+                item_subjects = tuple(i for i in item_subjects if i not in unjudgeable)
             if split['own']:
                 image_notes += (IMAGE_ITEMS_UPLOADED,)
                 logging.getLogger(__name__).info("%s: %d own photo(s) among the items; generated for %d item(s)",
@@ -799,12 +859,12 @@ class CapabilityPlanner:
         answered = _brief_subject_answer(text)
         if answered and not is_label(answered):    # the customer's answer to the picture question (recorded by the supervisor)
             return answered
+        if asked_without_subject(prompt, purpose):
+            return business_subject(text)             # asked, never described: the business and its menu, or None (asked of the customer)
         if default_hero:
             business = _brief_business_line(text)
             if business and not is_label(business):
                 return business
-        if asked_without_subject(prompt, purpose):
-            return business_subject(text)
         return None
 
     @staticmethod

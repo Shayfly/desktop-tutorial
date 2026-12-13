@@ -68,13 +68,19 @@ def enabled_for(request: dict | None) -> bool:
     return bool(m5_founder_account((request or {}).get('user_id')))
 
 
+def judgeable(subject: str, detail: str = '') -> bool:
+    """Can a picture be judged against these words? The subject and the dish's description together hold at least
+    MIN_SUBJECT_LETTERS letters ("תה" with "תה צמחים" can; "א" alone cannot)."""
+    return len(re.findall(r'[^\W\d_]', f'{subject or ""} {detail or ""}')) >= MIN_SUBJECT_LETTERS
+
+
 def _ask(gateway, image, subject: str, context: dict | None = None) -> dict:
     """One vision call. `context` (generated_images.judge_context): {'business': the brief's business line, 'kind':
     'hero'|'gallery'|'dish'|'icon', 'detail': the dish's description}; what is known goes in the question, so a generic
     request is judged for relevance to the business (production 2026-12-13, bld_85c75f5d: asked "does it show תמונה
     ראשית", with no business, the judge passed fabric and a canyon). A subject with fewer than MIN_SUBJECT_LETTERS
     letters is no question: it raises, and every caller says NOT_RUN for it (never a pass)."""
-    if len(re.findall(r'[^\W\d_]', subject or '')) < MIN_SUBJECT_LETTERS:
+    if not judgeable(subject, (context or {}).get('detail') or ''):
         raise ValueError(f'the subject {subject!r} is too short to check a picture against')
     question = {'customer_asked_to_see': subject}
     for key in ('business', 'kind', 'detail'):

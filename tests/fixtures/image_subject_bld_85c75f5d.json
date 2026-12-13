@@ -1,6 +1,6 @@
 {
  "_source": "Production database 148ai-db-v2 (Neon project aged-tree-68103298), table build_requests, row build_id bld_85c75f5d540842899351541865bde7f7 (the owner's account, 2026-12-13 read-only SELECT), column prompt; build_capability_requirements of the same build (read-only) for 'production_image_requirements'. production_prompt_sha256 = encode(sha256(convert_to(prompt,'UTF8')),'hex') computed in the database over the 9342-character prompt; the pasted text was checked against it before the redaction.",
- "_redaction": "Phone numbers (03-524-0148 -> 03-555-0100, 050-524-0148 -> 050-555-0100, +97235240148 -> +97235550100, 972505240148 -> 972505550100) and the e-mail address (-> hello@example.co.il), every occurrence, nothing else changed. prompt_sha256 is the sha256 of the redacted prompt.",
+ "_redaction": "Every phone number (four forms) and the e-mail address of the business replaced by the placeholders 03-555-0100, 050-555-0100, +97235550100, 972505550100 and hello@example.co.il, every occurrence, nothing else changed (law 8: the originals are not kept anywhere in this repository). prompt_sha256 is the sha256 of the redacted prompt as stored here.",
  "build_id": "bld_85c75f5d540842899351541865bde7f7",
  "production_prompt_sha256": "5eb2e0b0296b2e97f1eed8aa77815c3a5e81dab4aed132788c528b14c069d9d6",
  "prompt_sha256": "16a5cb13d7fa762201ccb55c5b05245a8896cab64b6c55bd982ef83ef39f4b6d",

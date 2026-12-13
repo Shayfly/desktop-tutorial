@@ -58,9 +58,17 @@
         "test_a_picture_per_item_with_no_list_in_the_brief_is_the_contracts_question",
         "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
         "test_fewer_photos_than_items_cover_the_first_items_and_the_rest_are_generated",
         "test_nine_named_items_are_nine_pictures_each_its_own_subject",
+        "test_nit_a_priced_menu_goes_through_the_conversation_without_a_question",
         "test_photos_placed_among_the_products_stand_for_the_items_and_the_contract_says_so",
+        "test_s1_the_extra_sections_of_the_production_prompt_add_no_dish_and_no_default",
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_s6_a_long_description_is_cut_at_a_word",
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_question_names_the_business_the_kind_and_the_dish",
         "test_without_uploads_each_item_gets_its_picture"
       ]
     },
@@ -92,15 +100,20 @@
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=item)))",
-          "new": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=(asks[0][3] if asks else None) or item)))"
+          "old": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=item,\n                                                    detail=(details or {}).get(item))))",
+          "new": "constraints=self._image_constraints(IMAGE_KEY, ITEM_PURPOSE, prompt, subject=(asks[0][3] if asks else None) or item,\n                                                    detail=(details or {}).get(item))))"
         }
       ],
       "targets": ["tests/test_image_per_item.py"],
       "expect_failed": [
         "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
         "test_nine_named_items_are_nine_pictures_each_its_own_subject",
+        "test_nit_a_priced_menu_goes_through_the_conversation_without_a_question",
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_question_names_the_business_the_kind_and_the_dish",
         "test_without_uploads_each_item_gets_its_picture"
       ]
     },

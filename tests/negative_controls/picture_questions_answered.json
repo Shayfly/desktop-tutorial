@@ -156,7 +156,7 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "        if answered:                      # the customer's answer to the picture question (recorded by the supervisor)\n",
+     "old": "        if answered and not is_label(answered):    # the customer's answer to the picture question (recorded by the supervisor)\n",
      "new": "        if False:  # NEGATIVE CONTROL\n"
     }
    ],
