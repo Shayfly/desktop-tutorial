@@ -9,8 +9,12 @@
   bracket list is cycled, "בסגנון" is a style; "מה שהבנת" and its kin decline, `capability_planner.menu_dishes` reads the menu (bullet,
   table, JSON) and a one-item answer never replaces a list of two or more; a dish's prompt has its name and description, its alt the
   name; the judge is told the business, the kind and the description, and a subject under three letters is NOT_RUN.
-- Evidence: `tests/test_image_per_item.py` 32 passed; 109 related test files 1598 passed (2 xdist-only serialisation failures that pass
-  alone on main and on the branch); fast suite 836 passed; controls `tests/negative_controls/image_subject_is_content.json` 16/16 PASS.
+- Review fixes of c9b3d646 (S1-S7, B1, B2): the menu reader needs a menu context; labels are structural; a decline is the whole answer;
+  a subject under three letters counts its description; a dish whose English prompt cannot be made is dropped, not fatal; the fixture
+  holds no original phone or e-mail.
+- Evidence: `tests/test_image_per_item.py` 46 passed; 168 related test files (no browser, no pg) 2573 passed, 2 xdist-only failures that
+  pass alone; fast suite 836 passed; controls `image_subject_is_content.json` 32/32 PASS and the 74 specs touching the changed files all PASS
+  (five existing controls re-anchored, three expected lists extended, none weakened).
 - Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
   suite was not run (CLAUDE.md section 2 rule 8 of 2026-12-12 is in PR #726, unmerged); CI runs it.
 

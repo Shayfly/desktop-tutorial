@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/picture_questions_answered.json",
+ "deleted_sha256": "0d92743416b6e52c949068c818a47ffaaf82cf28a1cae178b017abfed48fe317",
+ "reason": "NC9 anchor re-anchored: the answer test gains 'not is_label(answered)' text; same mutation, same expected tests",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the code the mutation targets moved"
+}
