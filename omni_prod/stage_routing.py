@@ -12,7 +12,7 @@ The plan is code, not configuration: a reviewed constant, read the same way by e
   architecture  claude-fable-5-2   art direction; Opus is the fallback if it fails
   codegen       claude-opus-5-5    the site code
   review        claude-opus-5-5    text QA review
-                claude-sonnet-5-5  review with images (vision probe evidence in vision_models)
+                claude-sonnet-5-5  review with images; Gemini 3.8 Flash is the planned fallback
   repair        claude-sonnet-5-5  the first repair call; claude-opus-5-5 from the second repair call on (a second repair
                                    call exists only because the first one did not make the checks pass)
 
@@ -34,11 +34,14 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from .model_gateway import ANTHROPIC_EFFORT_LEVELS
+
 STAGE_ROUTING_MODES = ('off', 'owner')
 
 FABLE = 'anthropic-claude-fable-5-2'
 OPUS = 'anthropic-claude-opus-5-5'
 SONNET = 'anthropic-claude-sonnet-5-5'
+GEMINI_FLASH = 'gemini-3-8-flash'
 
 
 @dataclass(frozen=True)
@@ -48,10 +51,13 @@ class Stage:
     after: tuple[str, ...] = ()                  # the order from call number `escalate_after` + 1 on (empty = same as first)
     escalate_after: int = 0
     image_models: tuple[str, ...] = ()           # when set, use this order for calls with images
+    effort: str | None = None                    # output_config.effort for every model of the stage; None = not sent
 
     def __post_init__(self):
         if not self.first or self.max_tokens_floor < 1 or self.escalate_after < 0:
             raise ValueError('a stage names at least one model and a positive output floor')
+        if self.effort is not None and self.effort not in ANTHROPIC_EFFORT_LEVELS:
+            raise ValueError(f'effort must be one of {list(ANTHROPIC_EFFORT_LEVELS)}, not {self.effort!r}')
         if bool(self.after) != bool(self.escalate_after):
             raise ValueError('`after` and `escalate_after` are set together')
 
@@ -64,8 +70,10 @@ class Stage:
 
 MEASUREMENT_PLAN: dict[str, Stage] = {
     'architecture': Stage(first=(FABLE, OPUS), max_tokens_floor=16000),
-    'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000),
-    'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET,)),
+    # effort 'low': bld_21b7922e (2026-12-13) ended codegen on Opus 5.5 and then Fable 5.2 with 128000 output tokens and no
+    # text (stop_reason=max_tokens). Adaptive thinking can not be turned off on either model; effort is the only lever.
+    'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000, effort='low'),
+    'review': Stage(first=(OPUS,), max_tokens_floor=8000, image_models=(SONNET, GEMINI_FLASH)),
     'repair': Stage(first=(SONNET, OPUS), after=(OPUS, SONNET), escalate_after=1, max_tokens_floor=8000),
 }
 
@@ -84,6 +92,9 @@ class StagePlan:
             return stage.image_models
         return stage.models(calls_before)
 
+    def effort_for(self, task: str) -> str | None:
+        return self.stages[task].effort
+
     def floor_for(self, task: str) -> int:
         return self.stages[task].max_tokens_floor
 
@@ -94,7 +105,8 @@ class StagePlan:
         return {'plan': self.name, 'independence_waived': True,
                 'stages': {t: {'models': list(s.first), 'then': list(s.after), 'after_calls': s.escalate_after,
                                'max_tokens_floor': s.max_tokens_floor,
-                               **({'image_models': list(s.image_models)} if s.image_models else {})}
+                               **({'image_models': list(s.image_models)} if s.image_models else {}),
+                               **({'effort': s.effort} if s.effort else {})}
                            for t, s in self.stages.items()}}
 
 

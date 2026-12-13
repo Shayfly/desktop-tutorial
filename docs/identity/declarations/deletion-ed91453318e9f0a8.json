@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/fast_suite.txt",
+ "deleted_sha256": "33cfa3bd55ce2cf7b905dec39795b34dad8955c4afce3648bcf6ad050eaf73c2",
+ "reason": "one comment line rewritten: the file count of the last measurement (686 -> 791); the replacement line is in the same commit and the re-measure note is added below it",
+ "pr": "site-crew-assembled",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it records the re-measure of the fast suite that tests/test_fast_suite.py demands (list unchanged, 15.6 s here)."
+}

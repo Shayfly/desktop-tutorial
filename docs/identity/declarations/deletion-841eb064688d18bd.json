@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "CLAUDE.md",
+ "deleted_sha256": "52b4531f7c001c048434b841c387df638259bdc5fb9f88cbac228e3ce227d5be",
+ "reason": "section 6 said the 2 USD per-build cap stays; the owner ordered on 2026-12-12 that his builds have no money limit that stops a legitimate build (inbox/016), so the line is replaced by the true rule (25 USD / 400-call runaway bound only)",
+ "pr": "claude/owner-order-2026-12-12",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the replaced line told every agent to enforce a 2 USD cap the owner removed on 2026-12-12 (his words in inbox/016); leaving it would make agents block his legitimate builds"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "2f9b465c3410dddceefcfd202b6ef7dc84f6f0b290906603c847ce960a044491",
+ "reason": "the browser job's shard 1 controls step: the last line of the run block (exit of three specs) is rewritten to also run site_crew_design and exit on four; replacement lines are in the same commit",
+ "pr": "site-crew-assembled",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the three browser-check controls now run where Chromium exists instead of failing as skipped in the no-browser shards"
+}

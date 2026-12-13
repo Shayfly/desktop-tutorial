@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "9d89a8f0a08876e243dbac538bd6ea96a8673b6671b704c9ccdfc8d401769ba6",
+ "reason": "The Stop hint (he, en, ar) is rewritten: the stop happens when the current step ends, usually in a few minutes, but one long model step can take up to an hour. The old text promised 'up to a few minutes'. Review of #720.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the page no longer promises a stop time the owner's long model steps can break."
+}

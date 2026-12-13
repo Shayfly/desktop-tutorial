@@ -19,7 +19,7 @@ from tests.test_write_env_dedicated_secrets import run, values
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'infra' / 'worker-host' / 'model-catalog.json'
 UPGRADES = {'OMNI_SITE_PAGES': 'on', 'OMNI_REVIEW_FULL_PAGE': 'on', 'OMNI_APPLE_COMPLETION': 'on', 'OMNI_PROMPT_CACHE': 'on',
-            'OMNI_STAGE_ROUTING': 'owner'}
+            'OMNI_STAGE_ROUTING': 'owner', 'OMNI_SITE_CREW': 'owner'}
 
 
 class TheWorkerDefaults(unittest.TestCase):
@@ -49,6 +49,24 @@ class TheWorkerDefaults(unittest.TestCase):
             self.assertEqual(completion_mode(), 'on')
             self.assertTrue(prompt_cache_on())
             self.assertEqual(stage_routing_mode(), 'owner')
+            self.assertEqual(site_content.crew_mode(), 'owner')
+
+    def test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises(self):
+        """The owner, 2026-12-13 ("תמזג ותפעיל"): the crew is turned on by the value the real write-env.sh writes; CLAUDE.md
+        section 6: only the owner's account (pricing.owner_account), never another, and no `all`."""
+        from omni_prod import site_content
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        (written,) = values(dotenv, 'OMNI_SITE_CREW')
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': written}):
+            self.assertTrue(site_content.crew_on(OWNER))
+            for other in ('usr_someone_else', 'usr_0000000000000000', None, ''):
+                self.assertFalse(site_content.crew_on(other), other)
+        for bad in ('all', 'on', 'true', 'owners'):
+            with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': bad}), self.assertRaises(ValueError, msg=bad):
+                site_content.crew_on(OWNER)
+        with mock.patch.dict(os.environ, {'OMNI_SITE_CREW': 'off'}):
+            self.assertFalse(site_content.crew_on(OWNER))
 
 
 class TheModelCatalog(unittest.TestCase):
@@ -120,7 +138,10 @@ class TheModelCatalog(unittest.TestCase):
 
     def test_with_the_plan_the_owner_gets_fable_for_the_architecture_and_opus_for_the_code_on_the_real_catalog(self):
         from omni_prod import stage_routing as S
-        gw = _gw(self.catalog)
+        from omni_prod.model_catalog import parse_model_catalog
+        catalog = parse_model_catalog(self.text, {'ANTHROPIC_API_KEY': 'sk-ant-' + 'x' * 30,
+                                                  'GEMINI_API_KEY': 'gemini-' + 'x' * 30})
+        gw = _gw(catalog)
         with _on():
             S.bind(gw, OWNER, {})
         for task in ('architecture', 'codegen', 'review', 'repair'):
