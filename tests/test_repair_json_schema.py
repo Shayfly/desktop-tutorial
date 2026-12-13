@@ -7,7 +7,8 @@ import json
 import unittest
 
 from omni_prod.agentic_repair import ACTION_SCHEMA, MAX_CONSECUTIVE_REJECTED, AgenticRepairAgent
-from omni_prod.model_gateway import ModelEndpoint, ModelJSONRejected, OpenAICompatibleGateway
+from omni_prod.model_gateway import (ModelEndpoint, ModelGatewayError, ModelJSONRejected, ModelOutputExhausted,
+                                     OpenAICompatibleGateway)
 
 
 class _Resp(io.BytesIO):
@@ -34,6 +35,60 @@ def _gateway(style, answer_text):
         return _Resp(json.dumps(body).encode())
     ep = ModelEndpoint(name='m', base_url='https://example.invalid/v1', model='claude-sonnet-5-5', api_style=style)
     return OpenAICompatibleGateway(ep, urlopen=urlopen), sent
+
+
+def _effort_gateway(model, *, effort=None, style='anthropic', answer=None, stop_reason='end_turn'):
+    """The real gateway request path with a scripted transport; returns (gateway, sent bodies)."""
+    sent = []
+    content = [{'type': 'thinking', 'thinking': ''}] if answer is None else [{'type': 'text', 'text': answer}]
+
+    def urlopen(req, timeout=None):
+        sent.append(json.loads(req.data.decode('utf-8')))
+        return _Resp(json.dumps({'content': content, 'stop_reason': stop_reason,
+                                 'usage': {'input_tokens': 1, 'output_tokens': 1}}).encode())
+    ep = ModelEndpoint(name='m', base_url='https://example.invalid/v1', model=model, api_style=style, effort=effort)
+    return OpenAICompatibleGateway(ep, urlopen=urlopen), sent
+
+
+class EffortReachesTheProvider(unittest.TestCase):
+    """bld_21b7922e (2026-12-13): codegen on Opus 5.5 and Fable 5.2 ended with 128000 output tokens and no text. Adaptive
+    thinking can not be turned off on them; output_config.effort is the documented lever, and it must not displace the
+    JSON-schema format that shares the same object."""
+
+    def test_effort_is_sent_in_output_config_together_with_the_json_schema_format(self):
+        gw, sent = _effort_gateway('claude-opus-5-5', effort='low', answer='{"action": "submit"}')
+        gw.complete_json(system='s', user='u', schema=ACTION_SCHEMA)
+        self.assertEqual(sent[0]['output_config'],
+                         {'format': {'type': 'json_schema', 'schema': ACTION_SCHEMA}, 'effort': 'low'})
+
+    def test_effort_alone_for_a_call_without_a_schema_and_for_fable(self):
+        gw, sent = _effort_gateway('claude-fable-5-2', effort='low', answer='{"a": 1}')
+        gw.complete_json(system='s', user='u')
+        self.assertEqual(sent[0]['output_config'], {'effort': 'low'})
+        self.assertNotIn('thinking', sent[0])           # thinking is never touched for these two models
+
+    def test_an_endpoint_without_effort_sends_none(self):
+        gw, sent = _effort_gateway('claude-opus-5-5', answer='{"a": 1}')
+        gw.complete_json(system='s', user='u')
+        self.assertNotIn('output_config', sent[0])
+
+    def test_an_unknown_level_or_a_model_that_takes_no_effort_raises(self):
+        with self.assertRaises(ValueError):
+            _effort_gateway('claude-opus-5-5', effort='extreme')
+        with self.assertRaises(ValueError):
+            _effort_gateway('claude-sonnet-5-5', effort='low')        # Sonnet 5.5 stays on between_tools
+        with self.assertRaises(ValueError):
+            _effort_gateway('claude-opus-5-5', effort='low', style='openai')
+
+    def test_an_answer_cut_at_max_tokens_with_no_text_is_output_exhausted_and_other_empties_are_not(self):
+        gw, _ = _effort_gateway('claude-opus-5-5', effort='low', stop_reason='max_tokens')
+        with self.assertRaises(ModelOutputExhausted) as ctx:
+            gw.complete(system='s', user='u')
+        self.assertIn('empty model response (stop_reason=max_tokens)', str(ctx.exception))
+        gw, _ = _effort_gateway('claude-opus-5-5', effort='low', stop_reason='end_turn')
+        with self.assertRaises(ModelGatewayError) as ctx:
+            gw.complete(system='s', user='u')
+        self.assertNotIsInstance(ctx.exception, ModelOutputExhausted)
 
 
 class SchemaReachesTheProvider(unittest.TestCase):

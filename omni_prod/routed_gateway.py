@@ -7,7 +7,8 @@ from typing import Callable, Any
 import time
 
 from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
-                            ModelStreamDeadline, ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
+                            ModelStreamDeadline, ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted,
+                            validate_effort)
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
@@ -303,6 +304,11 @@ class RoutedModelGateway:
         if missing:
             raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
                                     + ', '.join(missing))
+        for task, stage in plan.stages.items():
+            if stage.effort is not None:         # a model that takes no effort raises now, not in the middle of the build
+                for name in stage.all_models():
+                    ep = have[name].endpoint
+                    validate_effort(stage.effort, api_style=ep.api_style, model=ep.model)
         self.stage_plan = plan
         self.stage_calls = {}
         return plan.evidence()
@@ -327,7 +333,9 @@ class RoutedModelGateway:
                 if maximum_cost * 2 <= remaining:
                     out_tokens = model.max_output_tokens
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
-            out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
+            effort = plan.effort_for(task)
+            endpoint = dataclasses.replace(model.endpoint, effort=effort) if effort else model.endpoint
+            out.append((ProviderRoute(endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
 
     def _credit_alert(self, route_name: str, exc, call_id: str) -> None:

@@ -1,0 +1,203 @@
+{
+ "pr": "codegen-effort",
+ "sha256": [
+  "tests/test_repair_json_schema.py",
+  "tests/test_stage_routing.py",
+  "tests/test_error_codes_tell_the_real_cause.py"
+ ],
+ "controls": [
+  {
+   "id": "E1",
+   "what": "effort replaces the JSON-schema format in output_config instead of joining it (the repair call loses its grammar)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "body['output_config'] = {**(body.get('output_config') or {}), 'effort': self.endpoint.effort}",
+     "new": "body['output_config'] = {'effort': self.endpoint.effort}"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_effort_is_sent_in_output_config_together_with_the_json_schema_format"
+   ],
+   "expect_failed": [
+    "test_effort_is_sent_in_output_config_together_with_the_json_schema_format"
+   ]
+  },
+  {
+   "id": "E2",
+   "what": "the endpoint effort is never sent",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        if self.endpoint.effort is not None:\n            # merged into output_config",
+     "new": "        if False:\n            # merged into output_config"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_effort_is_sent_in_output_config_together_with_the_json_schema_format",
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_effort_alone_for_a_call_without_a_schema_and_for_fable"
+   ],
+   "expect_failed": [
+    "test_effort_is_sent_in_output_config_together_with_the_json_schema_format",
+    "test_effort_alone_for_a_call_without_a_schema_and_for_fable"
+   ]
+  },
+  {
+   "id": "E3",
+   "what": "a model that takes no effort (Sonnet 5.5, held on between_tools) is sent one",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "    if api_style != 'anthropic' or str(model) not in ANTHROPIC_EFFORT_MODELS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_an_unknown_level_or_a_model_that_takes_no_effort_raises",
+    "tests/test_stage_routing.py::TheRouting::test_an_unknown_effort_or_a_model_that_takes_none_raises_before_the_first_call"
+   ],
+   "expect_failed": [
+    "test_an_unknown_level_or_a_model_that_takes_no_effort_raises",
+    "test_an_unknown_effort_or_a_model_that_takes_none_raises_before_the_first_call"
+   ]
+  },
+  {
+   "id": "E4",
+   "what": "an unknown effort level is accepted by the endpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "    if effort not in ANTHROPIC_EFFORT_LEVELS:\n        raise ValueError(f'effort must be one of {list(ANTHROPIC_EFFORT_LEVELS)}, not {effort!r}')\n    if api_style",
+     "new": "    if api_style"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_an_unknown_level_or_a_model_that_takes_no_effort_raises"
+   ],
+   "expect_failed": [
+    "test_an_unknown_level_or_a_model_that_takes_no_effort_raises"
+   ]
+  },
+  {
+   "id": "E5",
+   "what": "the owner codegen stage has no effort any more (the plan is code: the lever is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/stage_routing.py",
+     "old": "max_tokens_floor=32000, effort='low'),",
+     "new": "max_tokens_floor=32000),"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none",
+    "tests/test_stage_routing.py::TheRouting::test_the_evidence_names_the_stage_effort_and_a_normal_build_sends_none"
+   ],
+   "expect_failed": [
+    "test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none",
+    "test_the_evidence_names_the_stage_effort_and_a_normal_build_sends_none"
+   ]
+  },
+  {
+   "id": "E6",
+   "what": "every stage (not only codegen) is sent effort low",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "dataclasses.replace(model.endpoint, effort=effort) if effort else model.endpoint",
+     "new": "dataclasses.replace(model.endpoint, effort=effort or 'low')"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none"
+   ],
+   "expect_failed": [
+    "test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none"
+   ]
+  },
+  {
+   "id": "E7",
+   "what": "the effort of the stage is not validated when the plan is bound: a model that takes none fails in the middle of a build",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                    validate_effort(stage.effort, api_style=ep.api_style, model=ep.model)",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_an_unknown_effort_or_a_model_that_takes_none_raises_before_the_first_call"
+   ],
+   "expect_failed": [
+    "test_an_unknown_effort_or_a_model_that_takes_none_raises_before_the_first_call"
+   ]
+  },
+  {
+   "id": "E8",
+   "what": "an empty answer cut at max_tokens is a plain gateway error again",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "raise (ModelOutputExhausted if payload.get('stop_reason') == 'max_tokens' else ModelGatewayError)(message)",
+     "new": "raise ModelGatewayError(message)"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_an_answer_cut_at_max_tokens_with_no_text_is_output_exhausted_and_other_empties_are_not"
+   ],
+   "expect_failed": [
+    "test_an_answer_cut_at_max_tokens_with_no_text_is_output_exhausted_and_other_empties_are_not"
+   ]
+  },
+  {
+   "id": "E9",
+   "what": "every route out of output allowance is told to the customer as unavailable (load) again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            return 'model_output_exhausted'\n",
+     "new": "            return 'model_unavailable'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_error_codes_tell_the_real_cause.py::TheRealCause::test_every_model_spending_its_whole_output_allowance_on_nothing_is_output_exhausted"
+   ],
+   "expect_failed": [
+    "test_every_model_spending_its_whole_output_allowance_on_nothing_is_output_exhausted"
+   ]
+  },
+  {
+   "id": "E10",
+   "what": "the build screen does not place model_output_exhausted on the generation step",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "model_bad_output: 3, model_output_exhausted: 3,",
+     "new": "model_bad_output: 3,"
+    }
+   ],
+   "targets": [
+    "tests/test_error_codes_tell_the_real_cause.py::EveryFailureIsExplained::test_the_output_exhausted_message_says_what_happened_in_plain_words_and_does_not_blame_load"
+   ],
+   "expect_failed": [
+    "test_the_output_exhausted_message_says_what_happened_in_plain_words_and_does_not_blame_load"
+   ]
+  },
+  {
+   "id": "E11",
+   "what": "the Hebrew message for model_output_exhausted is gone (the customer would read a bare code)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "      model_output_exhausted:'התשובה נגמרה בלי תוכן: הגענו למגבלת האורך של התשובה לפני שנכתב משהו מהאתר.",
+     "new": "      model_output_exhausted_x:'התשובה נגמרה בלי תוכן: הגענו למגבלת האורך של התשובה לפני שנכתב משהו מהאתר."
+    }
+   ],
+   "targets": [
+    "tests/test_error_codes_tell_the_real_cause.py::EveryFailureIsExplained::test_every_code_a_failed_build_can_carry_has_a_hebrew_and_an_english_message"
+   ],
+   "expect_failed": [
+    "test_every_code_a_failed_build_can_carry_has_a_hebrew_and_an_english_message"
+   ]
+  }
+ ]
+}

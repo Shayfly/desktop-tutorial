@@ -14,7 +14,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from omni_prod.model_gateway import ModelGatewayError, ModelHTTPError, ModelJSONRejected
+from omni_prod.model_gateway import ModelGatewayError, ModelHTTPError, ModelJSONRejected, ModelOutputExhausted
 from omni_prod.worker_tasks import failure_code
 from tests.test_provider_quota_and_dialects import Script, _gw, _model
 
@@ -79,6 +79,18 @@ class TheRealCause(unittest.TestCase):
                          'fallback': [ModelHTTPError('HTTP 503: overloaded', status=503)] * 9})
         self.assertEqual(failure_code(exc), 'model_unavailable')
 
+    def test_every_model_spending_its_whole_output_allowance_on_nothing_is_output_exhausted(self):
+        # bld_21b7922e (2026-12-13): Opus 5.5 then Fable 5.2, 128000 output tokens each, stop_reason=max_tokens, no text
+        def cut(name):
+            return ModelOutputExhausted(f'empty model response (stop_reason=max_tokens) from {name}')
+        exc = self.fail({'primary': [cut('primary')] * 9, 'fallback': [cut('fallback')] * 9})
+        self.assertEqual(failure_code(exc), 'model_output_exhausted')
+        # one route that failed another way keeps the build "unavailable": the code names a cause only when it is the one
+        exc = self.fail({'primary': [cut('primary')] * 9, 'fallback': [ModelHTTPError('HTTP 503: overloaded', status=503)] * 9})
+        self.assertEqual(failure_code(exc), 'model_unavailable')
+        exc = self.fail({'primary': [cut('primary')] * 9, 'fallback': [bad_json('fallback')] * 9})
+        self.assertEqual(failure_code(exc), 'model_unavailable')
+
     def test_the_cause_is_read_from_the_failure_types_never_from_the_message_text(self):
         # an error whose text says "valid JSON" but carries no route record is not reclassified
         self.assertEqual(failure_code(ModelGatewayError('all model routes failed: model did not return valid JSON')),
@@ -116,6 +128,18 @@ class EveryFailureIsExplained(unittest.TestCase):
         self.assertIn('בפורמט', he)
         self.assertIn('לא בעיה של עומס או מגבלת שימוש', he)
         self.assertIn('not caused by high demand or a usage limit', en)
+
+    def test_the_output_exhausted_message_says_what_happened_in_plain_words_and_does_not_blame_load(self):
+        he, en = ui_messages('he')['model_output_exhausted'], ui_messages('en')['model_output_exhausted']
+        self.assertIn('מגבלת האורך של התשובה', he)
+        self.assertIn('לא בעיה של עומס או מגבלת שימוש', he)
+        self.assertIn('length limit of its answer', en)
+        self.assertIn('not caused by high demand or a usage limit', en)
+        self.assertIn('model_output_exhausted', ui_messages('ar'))
+        source = APP.read_text(encoding='utf-8')
+        self.assertRegex(source, r"FAIL_STEP = \{[^}]*model_output_exhausted: 3")
+        self.assertRegex(source, r"backendStep\('stepGenerate', 3, \[[^\]]*'model_output_exhausted'")
+        self.assertRegex(source, r"NO_REPORT_BEFORE_CHECKS = \[[^\]]*'model_output_exhausted'")
 
     def test_a_bad_output_build_is_placed_on_the_generation_step_and_says_no_check_ran(self):
         source = APP.read_text(encoding='utf-8')

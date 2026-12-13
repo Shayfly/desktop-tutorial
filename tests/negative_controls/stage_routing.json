@@ -479,8 +479,8 @@
    "mutations": [
     {
      "file": "omni_prod/stage_routing.py",
-     "old": "'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000)",
-     "new": "'codegen': Stage(first=(OPUS,), max_tokens_floor=32000)"
+     "old": "'codegen': Stage(first=(OPUS, FABLE), max_tokens_floor=32000, effort='low')",
+     "new": "'codegen': Stage(first=(OPUS,), max_tokens_floor=32000, effort='low')"
     }
    ],
    "targets": [
