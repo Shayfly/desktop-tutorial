@@ -26,10 +26,18 @@
     "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[False]",
     "test_a_build_that_needs_an_image_is_blocked_with_the_reason_when_the_key_is_missing[True]",
     "test_a_builds_image_requests_go_to_google_and_never_to_replicate",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[<lambda>-safety filters]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_timeout-did not complete]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]",
+    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
+    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]",
     "test_game_art_images_come_from_google_when_the_provider_has_its_store",
     "test_google_named_but_key_missing_is_loud_and_never_falls_back_to_replicate",
     "test_the_pricing_resolver_does_not_crash_on_a_missing_key",
-    "test_with_a_google_model_named_the_selected_provider_is_google_even_when_a_replicate_token_is_present"
+    "test_with_a_google_model_named_the_selected_provider_is_google_even_when_a_replicate_token_is_present",
+    "test_write_env_price_is_overridable_and_the_written_env_quotes_every_image_at_it"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"
@@ -103,11 +111,13 @@
     }
    ],
    "expect_failed": [
-    "test_logo_sketches_go_to_google_and_never_to_replicate",
+    "test_a_google_model_without_a_logo_price_row_is_refused_by_name_and_is_not_ready",
+    "test_a_logo_request_with_commercial_use_off_is_the_named_503_not_a_bare_500",
+    "test_choose_wires_no_vector_fallback_for_a_raster_provider",
     "test_logo_provider_with_the_key_missing_is_a_named_config_error_not_replicate",
     "test_logo_provider_without_durable_storage_is_refused_not_silently_built",
-    "test_there_is_no_google_vector_model_so_the_vector_fallback_refuses_instead_of_asking_replicate",
-    "test_choose_wires_no_vector_fallback_for_a_raster_provider"
+    "test_logo_sketches_go_to_google_and_never_to_replicate",
+    "test_there_is_no_google_vector_model_so_the_vector_fallback_refuses_instead_of_asking_replicate"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"
@@ -119,8 +129,8 @@
    "mutations": [
     {
      "file": "omni_prod/brand_logo/sketcher.py",
-     "old": "    if state['status'] != 'PARTIAL':\n        raise LogoConfigError(f\"the image provider for logo sketches is Google",
-     "new": "    if False:\n        raise LogoConfigError(f\"the image provider for logo sketches is Google"
+     "old": "    if state['status'] != 'PARTIAL':\n        return (f\"the image provider for logo sketches is Google",
+     "new": "    if False:\n        return (f\"the image provider for logo sketches is Google"
     }
    ],
    "expect_failed": [
@@ -193,7 +203,8 @@
    ],
    "expect_failed": [
     "test_write_env_is_loud_when_the_key_is_missing",
-    "test_write_env_selects_nano_banana_and_declares_no_price"
+    "test_write_env_price_is_overridable_and_the_written_env_quotes_every_image_at_it",
+    "test_write_env_selects_nano_banana_and_declares_the_owners_price"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"
@@ -228,6 +239,226 @@
    ],
    "expect_failed": [
     "test_the_deploy_passes_the_gemini_secret_and_the_worker_container_reads_the_env_file"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a Google 429 is no longer mapped to ProviderRateLimited: it fails as a plain error (worker_exception)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            if exc.code == 429:      # quota",
+     "new": "            if False:      # quota"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicate[False]",
+    "test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicate[True]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a Google refusal escapes as a plain RuntimeError instead of a named CapabilityExecutionError",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "                raise exc.as_capability_error() from None",
+     "new": "                raise"
+    }
+   ],
+   "expect_failed": [
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[<lambda>-safety filters]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_timeout-did not complete]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]",
+    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
+    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the journal entry is closed after every refusal, ambiguous 5xx and timeouts included (a paid request could be sent twice)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "                if exc.definite:\n                    self.journal.clear(child_key)",
+     "new": "                if True:\n                    self.journal.clear(child_key)"
+    }
+   ],
+   "expect_failed": [
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[_timeout-False]",
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[urlopen-False]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the journal entry is never closed after a definite 4xx or safety block (a later retry is refused as ambiguous)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "                if exc.definite:\n                    self.journal.clear(child_key)",
+     "new": "                if False:\n                    self.journal.clear(child_key)"
+    }
+   ],
+   "expect_failed": [
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[<lambda>-True]",
+    "test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous[urlopen-True1]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the request sends maxOutputTokens again (unsupported by the Nano Banana image models)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        config = {'responseModalities': ['IMAGE'], 'candidateCount': 1,\n                  'imageConfig'",
+     "new": "        config = {'responseModalities': ['IMAGE'], 'candidateCount': 1, 'maxOutputTokens': 8192,\n                  'imageConfig'"
+    }
+   ],
+   "expect_failed": [
+    "test_the_google_request_asks_for_one_image_and_sends_no_max_output_tokens"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a required image refused by the provider is reported as worker_exception again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if isinstance(exc, CapabilityExecutionError):  # a required",
+     "new": "    if False:  # a required"
+    }
+   ],
+   "expect_failed": [
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[<lambda>-safety filters]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[_timeout-did not complete]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 400]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 403]",
+    "test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception[urlopen-HTTP 500]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the named failure reason of an optional image is no longer kept in the requirement evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_executor.py",
+     "old": "else {\"failure_reason\": str(exc)[:500]}",
+     "new": "else {}"
+    }
+   ],
+   "expect_failed": [
+    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[<lambda>-safety filters]",
+    "test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason[urlopen-HTTP 500]"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the logo route builds its provider outside the try block: a config error is a bare 500",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    except sketcher.LogoConfigError as exc:\n        raise _logo_error(exc) from exc\n    brief =",
+     "new": "    except ZeroDivisionError as exc:\n        raise _logo_error(exc) from exc\n    brief ="
+    }
+   ],
+   "expect_failed": [
+    "test_a_logo_request_with_commercial_use_off_is_the_named_503_not_a_bare_500"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "google_logo_problem no longer checks the logo price row (an unpriced model reads as ready)",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "    if google not in prices.GOOGLE_ROWS:",
+     "new": "    if False:"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_model_without_a_logo_price_row_is_refused_by_name_and_is_not_ready",
+    "test_the_logo_card_is_not_ready_when_commercial_use_is_off_or_the_model_is_unpriced"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "_logo_ready asks only the provider readiness again (commercial use off still reads as ready)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        return google_logo_problem(os.environ) is None",
+     "new": "        from .providers.google_image import readiness as google_readiness\n        return google_readiness(os.environ)['status'] == 'PARTIAL'"
+    }
+   ],
+   "expect_failed": [
+    "test_the_logo_card_is_not_ready_when_commercial_use_is_off_or_the_model_is_unpriced"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "an unpriced logo model raises a bare KeyError from the session again",
+   "mutations": [
+    {
+     "file": "omni_prod/brand_logo/sketcher.py",
+     "old": "            raise LogoConfigError(exc.args[0]) from None",
+     "new": "            raise"
+    }
+   ],
+   "expect_failed": [
+    "test_a_logo_session_on_an_unpriced_model_raises_a_named_config_error_not_a_key_error"
+   ],
+   "targets": [
+    "tests/test_image_provider_google_only.py"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the worker host no longer declares the owner's per-image price (2026-12-13): every Google image is quoted unpriced ($0)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.0336\" >> .env",
+     "new": "true"
+    }
+   ],
+   "expect_failed": [
+    "test_write_env_price_is_overridable_and_the_written_env_quotes_every_image_at_it",
+    "test_write_env_selects_nano_banana_and_declares_the_owners_price"
    ],
    "targets": [
     "tests/test_image_provider_google_only.py"

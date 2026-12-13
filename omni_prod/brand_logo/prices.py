@@ -70,13 +70,9 @@ def row(model: str) -> dict:
 
 
 def unit_usd(model: str) -> Decimal:
-    row = ROWS.get(model) or GOOGLE_ROWS.get(model)
-    if row is None:
-        raise KeyError(f'no price row for {model!r}: a model without a sourced price does not run in the logo flow')
-    return row['unit_usd']
+    return row(model)['unit_usd']
 
 
 def logo_cost_usd(*, sketches: int, revisions: int = 0, model: str = SKETCH_MODEL, vector_fallback: bool = False) -> Decimal:
     total = unit_usd(model) * (sketches + revisions)
     return total + (unit_usd(VECTOR_FALLBACK_MODEL) if vector_fallback else Decimal('0'))
-

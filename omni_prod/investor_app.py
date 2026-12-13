@@ -2461,8 +2461,8 @@ def _logo_ready() -> bool:
     if _logo_ledger() is None:
         return False
     if os.getenv('OMNI_GOOGLE_IMAGE_MODEL', '').strip():       # the owner 2026-12-12: Google, never Replicate, once it is named
-        from .providers.google_image import readiness as google_readiness
-        return google_readiness(os.environ)['status'] == 'PARTIAL'
+        from .brand_logo.sketcher import google_logo_problem
+        return google_logo_problem(os.environ) is None      # not ready when commercial use is off or the model has no logo price row
     return bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
 
 
@@ -2570,10 +2570,13 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
             _rate_limiter.enforce(request, _logo_limit())
         except _RateLimited as exc:
             raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
-    store, provider, ledger = _logo_parts(project_id, account, paid=paid)
-    brief = type(current.brief).from_dict(current.brief.to_dict())
     known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
              sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused)
+    try:
+        store, provider, ledger = _logo_parts(project_id, account, paid=paid)   # a logo configuration error is a named 503, not a bare 500
+    except sketcher.LogoConfigError as exc:
+        raise _logo_error(exc) from exc
+    brief = type(current.brief).from_dict(current.brief.to_dict())
     try:
         out = fn(brief, store, provider, ledger)
     except known as exc:

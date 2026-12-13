@@ -536,9 +536,9 @@ class CapabilityExecutor:
                         requirement_id=requirement.id,
                         expected="RUNNING",
                         target="FAILED",
-                        **({"verification": {"degraded": DEGRADED_RATE_LIMITED, "provider": exc.provider,
-                                             "retry_after_seconds": exc.retry_after_seconds,
-                                             "reason": str(exc)}} if limited else {}),
+                        verification=({"degraded": DEGRADED_RATE_LIMITED, "provider": exc.provider,
+                                       "retry_after_seconds": exc.retry_after_seconds, "reason": str(exc)} if limited
+                                      else {"failure_reason": str(exc)[:500]}),     # the named reason stays in the evidence
                     )
                 failed.append(requirement.id)
                 if limited:

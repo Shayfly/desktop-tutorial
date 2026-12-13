@@ -156,23 +156,35 @@ def build_provider(env: Mapping[str, str], *, journal, urlopen=None, fetcher=Non
                                    sleep=sleep, spend_env=values)
 
 
+def google_logo_problem(env: Mapping[str, str]) -> str | None:
+    """Why the logo cannot run on Google with this environment, or None. One check for the readiness card and the builder:
+    the provider is ready, the logo is sold so commercial use is declared, and the model has a sourced logo price row."""
+    from ..providers.google_image import readiness
+    state = readiness(env)
+    if state['status'] != 'PARTIAL':
+        return (f"the image provider for logo sketches is Google {state['status']}: {state['reason']} "
+                '(OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')
+    if str(env.get('OMNI_GOOGLE_IMAGE_COMMERCIAL_USE', '')).strip().lower() != 'true':
+        return 'the logo is sold: OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is required for Google logo sketches'
+    google = str(env['OMNI_GOOGLE_IMAGE_MODEL']).strip()
+    if google not in prices.GOOGLE_ROWS:
+        return (f'the logo has no sourced price row for the Google model {google!r} (priced: '
+                f'{", ".join(sorted(prices.GOOGLE_ROWS))}); it does not run in the logo flow')
+    return None
+
+
 def _build_google_provider(env, *, journal, urlopen, model, artifact_store):
     from ..model_discovery import NoRedirect
-    from ..providers.google_image import GoogleImageProvider, readiness
+    from ..providers.google_image import GoogleImageProvider
     from urllib import request as urlrequest
     if model == prices.VECTOR_FALLBACK_MODEL:
         raise LogoConfigError('Google makes raster images only; there is no vector model to ask for the logo vector fallback '
                               '(OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')
-    state = readiness(env)
-    if state['status'] != 'PARTIAL':
-        raise LogoConfigError(f"the image provider for logo sketches is Google {state['status']}: {state['reason']} "
-                              '(OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')
-    if str(env.get('OMNI_GOOGLE_IMAGE_COMMERCIAL_USE', '')).strip().lower() != 'true':
-        raise LogoConfigError('the logo is sold: OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is required for Google logo sketches')
+    problem = google_logo_problem(env)
+    if problem:
+        raise LogoConfigError(problem)
     if artifact_store is None:
         raise LogoConfigError('Google logo sketches need durable object storage (the provider keeps every image)')
-    google = str(env['OMNI_GOOGLE_IMAGE_MODEL']).strip()
-    prices.unit_usd(google)
     return GoogleImageProvider(env, journal=journal, artifact_store=artifact_store,
                                urlopen=guarded_urlopen(urlopen or urlrequest.build_opener(NoRedirect()).open))
 
@@ -184,7 +196,10 @@ class SketchSession:
             raise ValueError('build_id is required: every call is ledgered against a build')
         # the provider decides: a Google provider (raster_only) sketches with its own model, else the Replicate default
         model = model or (provider.model if getattr(provider, 'raster_only', False) else prices.SKETCH_MODEL)
-        prices.unit_usd(model)                                   # a model without a sourced price does not run
+        try:
+            prices.unit_usd(model)                               # a model without a sourced price does not run
+        except KeyError as exc:
+            raise LogoConfigError(exc.args[0]) from None
         self.brief, self.build_id, self.provider, self.ledger = brief, build_id, provider, ledger
         self.cap, self.model = cap or SketchCap(), model
         self.sketches: dict[str, Sketch] = {}

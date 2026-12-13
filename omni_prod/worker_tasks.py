@@ -536,6 +536,9 @@ def failure_code(exc: BaseException) -> str:
     from .site_content.agents import SiteContentInvalid, SiteRenderDefect
     from .build_checkpoint import CheckpointUnusable
     text = str(exc)
+    from .capability_executor import CapabilityExecutionError
+    if isinstance(exc, CapabilityExecutionError):  # a required image the provider refused (quota, safety block, HTTP n): named, not "internal error"
+        return 'capability_gate_failed'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction

@@ -16,10 +16,24 @@ from ..provider_contracts import (ProviderArtifactPayload, ProviderCapability,
                                   ProviderExecutionResult, ProviderQuote,
                                   ProviderTaskHandle, ProviderTaskState)
 from ..model_discovery import DIRECT_IMAGE_MODELS
+from .image_provider import ProviderRateLimited
 from ..model_policy import ModelPolicyViolation, SPEND_DISABLED, external_spend_enabled
 
 MODELS = frozenset(DIRECT_IMAGE_MODELS)
 MAX_BODY_BYTES = 32 * 1024 * 1024
+
+
+class GoogleImageRefused(RuntimeError):
+    """A named, customer-honest reason this image was not made. `definite`: Google answered and nothing was created or
+    charged (a 4xx, a safety block), so the same request may be asked again; else the outcome is ambiguous."""
+
+    def __init__(self, message: str, *, definite: bool) -> None:
+        super().__init__(message)
+        self.definite = definite
+
+    def as_capability_error(self):
+        from ..capability_executor import CapabilityExecutionError
+        return CapabilityExecutionError(str(self))
 
 
 def price(env) -> Decimal | None:
@@ -112,8 +126,10 @@ class GoogleImageProvider:
     def _generate(self, prompt, ratio):
         if not external_spend_enabled(self.env):
             raise ModelPolicyViolation(SPEND_DISABLED)
+        # No maxOutputTokens: Google's docs say the Nano Banana image models do not support it ("setting it can cause
+        # incomplete or failed requests"). The rest of this request shape is NOT verified live.
         config = {'responseModalities': ['IMAGE'], 'candidateCount': 1,
-                  'maxOutputTokens': 8192, 'imageConfig': {'imageSize': '1K', 'aspectRatio': ratio}}
+                  'imageConfig': {'imageSize': '1K', 'aspectRatio': ratio}}
         body = {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}], 'generationConfig': config}
         req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + self.model + ':generateContent',
                               data=json.dumps(body).encode(), method='POST',
@@ -123,24 +139,47 @@ class GoogleImageProvider:
             with self.urlopen(req, timeout=180) as response:
                 raw = response.read(MAX_BODY_BYTES + 1)
         except error.HTTPError as exc:
-            # Even a rejected request is not retried here. The durable child
-            # INTENT is retained for reconciliation and the error text is private.
-            raise RuntimeError('Google image request failed (HTTP ' + str(exc.code) + ')') from None
+            if exc.code == 429:      # quota / rate limit: Google refused before creating anything (the same path as Replicate)
+                from .image_provider import ProviderRateLimited, parse_retry_after_seconds
+                raise ProviderRateLimited('Google image provider rate limited (HTTP 429: quota)',
+                                          retry_after_seconds=parse_retry_after_seconds(
+                                              exc.headers.get('Retry-After') if exc.headers else None)) from None
+            if 400 <= exc.code < 500:
+                raise GoogleImageRefused('Google refused the image request (HTTP ' + str(exc.code) + ')',
+                                         definite=True) from None
+            raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '
+                                     'is unknown, so it is not retried automatically', definite=False) from None
+        except OSError as exc:       # timeout, connection reset: the request may have reached Google
+            raise GoogleImageRefused('Google image request did not complete (' + type(exc).__name__ + '); whether it was '
+                                     'charged is unknown, so it is not retried automatically', definite=False) from None
         if len(raw) > MAX_BODY_BYTES:
-            raise RuntimeError('Google image response exceeds byte limit')
-        payload = json.loads(raw)
+            raise GoogleImageRefused('Google image response exceeds byte limit', definite=False)
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            raise GoogleImageRefused('Google image response was not valid JSON', definite=False) from None
         candidates = payload.get('candidates') or []
         images = [part['inlineData'] for candidate in candidates
                   for part in (candidate.get('content') or {}).get('parts', [])
                   if isinstance(part, dict) and 'inlineData' in part]
+        if len(images) == 0:
+            feedback = payload.get('promptFeedback') or {}
+            why = feedback.get('blockReason') or next((c.get('finishReason') for c in candidates
+                                                       if c.get('finishReason') not in (None, 'STOP')), None)
+            raise GoogleImageRefused('Google returned no image: blocked by its safety filters (' + str(why) + ')'
+                                     if why else 'Google returned no image', definite=True)
         if len(images) != 1:
-            raise RuntimeError('Google did not return exactly one image')
+            raise GoogleImageRefused('Google returned ' + str(len(images)) + ' images, expected exactly one',
+                                     definite=False)
         image = images[0]
-        data = base64.b64decode(image['data'], validate=True)
-        from .image_provider import sniff_image
-        mime, _, _ = sniff_image(data)
+        try:
+            data = base64.b64decode(image['data'], validate=True)
+            from .image_provider import sniff_image
+            mime, _, _ = sniff_image(data)
+        except (KeyError, ValueError, TypeError):
+            raise GoogleImageRefused('Google returned an image that could not be read', definite=False) from None
         if mime != image.get('mimeType'):
-            raise RuntimeError('Google image MIME does not match its bytes')
+            raise GoogleImageRefused('Google image MIME does not match its bytes', definite=False)
         return {'data': image['data'], 'mime': mime, 'sha256': hashlib.sha256(data).hexdigest(),
                 'usage': payload.get('usageMetadata') or {}}
 
@@ -175,7 +214,17 @@ class GoogleImageProvider:
             if record.preexisting:
                 from .image_provider import AmbiguousSubmission
                 raise AmbiguousSubmission('Previous Google image request needs reconciliation')
-            image = {**self._generate(prompt, ratio), 'request_hash': digest}
+            try:
+                image = {**self._generate(prompt, ratio), 'request_hash': digest}
+            except GoogleImageRefused as exc:
+                # A DEFINITE refusal (a 4xx, a safety block) created and charged nothing: close the journal entry so a later
+                # retry is not refused as ambiguous. An ambiguous outcome (5xx, timeout, unreadable answer) stays open.
+                if exc.definite:
+                    self.journal.clear(child_key)
+                raise exc.as_capability_error() from None
+            except ProviderRateLimited:
+                self.journal.clear(child_key)       # 429: rejected before creation, safe to ask again later
+                raise
             self.store.put_bytes(result_key, json.dumps(image).encode())
             self.journal.record_task(child_key, task)
         self.store.put_bytes(manifest_key, json.dumps({'request_hash': digest, 'quantity': int(requirement.quantity)}).encode())

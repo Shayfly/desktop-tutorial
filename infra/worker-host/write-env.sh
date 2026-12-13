@@ -125,9 +125,12 @@ grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
 # provider of the worker. The model is gemini-nano-banana-2.1 (first of DIRECT_IMAGE_MODELS in omni_prod/model_discovery.py and the
 # successor named for imagen-4.0 in omni_prod/intelligence/lifecycle.py). With OMNI_GOOGLE_IMAGE_MODEL set the code never calls
 # Replicate (build_image_provider selects Google first and refuses loudly when the key is missing; nothing falls back). A value
-# from WORKER_ENV or a secret wins. The per-image price stays unknown on purpose (no OMNI_GOOGLE_IMAGE_MAXIMUM_USD): its cost is
-# recorded as unknown, not zero. OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is the operator's declaration that the output may be sold.
+# from WORKER_ENV or a secret wins. The per-image price is the owner's decision of 2026-12-13 ("אשר מחיר 0.0336 לתמונה"): $0.0336
+# an image (1K), source the Google pricing page, so every image is quoted at it and counted against the build's money bounds
+# instead of being `unpriced` ($0). Resolutions 2K/4K are NOT approved. OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is the operator's declaration that the output may be sold.
 grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_MODEL=gemini-nano-banana-2.1" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_MAXIMUM_USD=.' .env || echo "OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.0336" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_PRICE_SOURCE=.' .env || echo "OMNI_GOOGLE_IMAGE_PRICE_SOURCE=https://ai.google.dev/gemini-api/docs/pricing" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=.' .env || echo "OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true" >> .env
 # GEMINI_API_KEY may also be its own GitHub secret; when set it replaces the WORKER_ENV value, when empty the WORKER_ENV value stays.
 if [ -n "${GEMINI_API_KEY:-}" ]; then

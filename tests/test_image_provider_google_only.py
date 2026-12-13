@@ -15,6 +15,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+from decimal import Decimal
+from urllib import error
 from pathlib import Path
 from unittest import mock
 
@@ -29,7 +31,8 @@ from omni_prod.capability_worker import CapabilityStageBlocked
 from omni_prod.game_kit.art import ProviderImageSource
 from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.provider_contracts import UNPRICED_PREFIX
-from omni_prod.providers.image_provider import (ImageProviderNotConfigured, MemorySubmissionJournal, build_image_capability_stage,
+from omni_prod.providers.google_image import GoogleImageProvider
+from omni_prod.providers.image_provider import (AmbiguousSubmission, ImageProviderNotConfigured, MemorySubmissionJournal, build_image_capability_stage,
                                                build_image_provider, build_image_quote_resolver, image_provider_readiness)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,6 +129,94 @@ def test_the_pricing_resolver_does_not_crash_on_a_missing_key():
     assert build_image_quote_resolver(NO_KEY)(CapabilityPlan((REQ,), ('media.image.generate',))) == {}
 
 
+# ---- failures: named, bounded, and a definite refusal never leaves the journal ambiguous (review of #734, B2) --------------
+def _http(code, headers=None):
+    def urlopen(req, **kw):
+        raise error.HTTPError(req.full_url, code, 'x', headers or {}, io.BytesIO(b'{}'))
+    return urlopen
+
+
+def _body(payload):
+    return lambda req, **kw: io.BytesIO(json.dumps(payload).encode())
+
+
+def _timeout(req, **kw):
+    raise TimeoutError('timed out')
+
+
+SAFETY = _body({'candidates': [{'finishReason': 'IMAGE_SAFETY', 'content': {'parts': []}}]})
+OPTIONAL = CapabilityRequirement('hero', 'media.image.generate', 'hero', False, constraints={'prompt': 'An original blue door'})
+
+
+def _run_build(transport, req, journal=None):
+    from omni_prod.capability_executor import CapabilityExecutionError  # noqa: F401
+    repository, store = MemoryCapabilityRepository(), MemoryArtifactStore()
+    plan = CapabilityPlan((req,), ('media.image.generate',))
+    quotes = build_image_quote_resolver(ENV)(plan)
+    stage = build_image_capability_stage(env=ENV, repository=repository, artifact_store=store, journal=journal or Durable(),
+                                         worker_id='w', urlopen=transport)
+    repository.create_plan(build_id='b1', plan=plan)
+    return repository, lambda: stage.executor.execute_plan(build_id='b1', project_id='p1', plan=plan, assignments=quotes, now=100)
+
+
+def test_the_google_request_asks_for_one_image_and_sends_no_max_output_tokens():
+    seen = []
+
+    def urlopen(req, **kw):
+        seen.append(json.loads(req.data))
+        return Transport()(req)
+    GoogleImageProvider(ENV, journal=Durable(), artifact_store=MemoryArtifactStore(), urlopen=urlopen).submit(REQ, idempotency_key='k')
+    config = seen[0]['generationConfig']
+    # Google: the Nano Banana image models do not support max_output_tokens ("can cause incomplete or failed requests")
+    assert 'maxOutputTokens' not in config
+    assert config['responseModalities'] == ['IMAGE'] and config['imageConfig']['imageSize'] == '1K'   # shape NOT verified live
+
+
+@pytest.mark.parametrize('required', [True, False])
+def test_a_google_429_is_a_degraded_image_and_the_build_goes_on_as_with_replicate(required):
+    req = REQ if required else OPTIONAL
+    repository, run = _run_build(_http(429, {'Retry-After': '7'}), req)
+    summary = run()                                           # does not raise: no worker_exception
+    assert summary.degraded_requirements == ('hero',) and summary.failed_requirements == ('hero',)
+    row = repository.requirements(build_id='b1')[0]
+    assert row['status'] == 'FAILED' and row['verification']['degraded'] == 'provider_rate_limited'
+    assert row['verification']['retry_after_seconds'] == 7
+
+
+@pytest.mark.parametrize('transport,reason', [(_http(400), 'HTTP 400'), (_http(403), 'HTTP 403'), (SAFETY, 'safety filters'),
+                                              (_http(500), 'HTTP 500'), (_timeout, 'did not complete')])
+def test_a_required_image_the_provider_refuses_fails_with_a_named_reason_not_worker_exception(transport, reason):
+    from omni_prod.capability_executor import CapabilityExecutionError
+    from omni_prod.worker_tasks import failure_code
+    _, run = _run_build(transport, REQ)
+    with pytest.raises(CapabilityExecutionError, match=reason) as caught:
+        run()
+    assert failure_code(caught.value) == 'capability_gate_failed'
+
+
+@pytest.mark.parametrize('transport,reason', [(_http(500), 'HTTP 500'), (SAFETY, 'safety filters')])
+def test_an_optional_image_the_provider_refuses_does_not_fail_the_build_and_keeps_the_reason(transport, reason):
+    repository, run = _run_build(transport, OPTIONAL)
+    summary = run()
+    assert summary.status == 'PARTIAL' and summary.failed_requirements == ('hero',)
+    assert reason in repository.requirements(build_id='b1')[0]['verification']['failure_reason']
+
+
+@pytest.mark.parametrize('transport,definite', [(_http(429), True), (_http(400), True), (SAFETY, True),
+                                               (_http(500), False), (_timeout, False)])
+def test_the_journal_is_closed_after_a_definite_refusal_and_stays_open_when_the_outcome_is_ambiguous(transport, definite):
+    journal, store = Durable(), MemoryArtifactStore()
+    first = GoogleImageProvider(ENV, journal=journal, artifact_store=store, urlopen=transport)
+    with pytest.raises(Exception):
+        first.submit(REQ, idempotency_key='k1')
+    again = GoogleImageProvider(ENV, journal=journal, artifact_store=store, urlopen=Transport())
+    if definite:
+        assert again.submit(REQ, idempotency_key='k1').idempotency_key == 'k1'      # a later retry is allowed
+    else:
+        with pytest.raises(AmbiguousSubmission):                                   # never paid for twice on a guess
+            again.submit(REQ, idempotency_key='k1')
+
+
 # ---- the brand logo kit ---------------------------------------------------------------------------------------------------
 def test_logo_sketches_go_to_google_and_never_to_replicate():
     transport, ledger = Transport(), Ledger()
@@ -173,6 +264,61 @@ def test_choose_wires_no_vector_fallback_for_a_raster_provider():
         except VectorFallbackRefused as exc:
             assert 'wired: False' in str(exc)
     assert set(transport.urls) == {GOOGLE_URL}
+
+
+# ---- logo configuration: named refusals, never a KeyError or a bare 500 (review of #734, S2 and S3) ------------------------
+UNPRICED_MODEL = 'gemini-3-pro-image'          # in DIRECT_IMAGE_MODELS (so readiness is PARTIAL) but with no logo price row
+
+
+def test_a_google_model_without_a_logo_price_row_is_refused_by_name_and_is_not_ready():
+    from omni_prod.brand_logo.sketcher import google_logo_problem
+    env = {**ENV, 'OMNI_GOOGLE_IMAGE_MODEL': UNPRICED_MODEL}
+    assert 'no sourced price row' in google_logo_problem(env) and UNPRICED_MODEL in google_logo_problem(env)
+    with pytest.raises(LogoConfigError, match='no sourced price row'):
+        build_provider(env, journal=Durable(), urlopen=Transport(), artifact_store=MemoryArtifactStore())
+    assert google_logo_problem(ENV) is None
+
+
+def test_a_logo_session_on_an_unpriced_model_raises_a_named_config_error_not_a_key_error():
+    provider = mock.Mock(model=UNPRICED_MODEL, raster_only=True)
+    with pytest.raises(LogoConfigError, match='no price row'):
+        SketchSession(brief=BRIEF, build_id='bld_x', provider=provider, ledger=Ledger())
+
+
+def test_the_logo_card_is_not_ready_when_commercial_use_is_off_or_the_model_is_unpriced():
+    pytest.importorskip('fastapi')
+    from omni_prod import investor_app
+    with mock.patch.object(investor_app, '_logo_ledger', return_value=object()):
+        with mock.patch.dict(os.environ, ENV):
+            assert investor_app._logo_ready() is True
+        with mock.patch.dict(os.environ, {**ENV, 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE': 'false'}):
+            assert investor_app._logo_ready() is False
+        with mock.patch.dict(os.environ, {**ENV, 'OMNI_GOOGLE_IMAGE_MODEL': UNPRICED_MODEL}):
+            assert investor_app._logo_ready() is False
+
+
+def test_a_logo_request_with_commercial_use_off_is_the_named_503_not_a_bare_500():
+    """The real route (v28_logo_offer) and the real _logo_parts -> build_provider: only the account, the repository and the
+    storage are stubbed. Before the fix the config error escaped the route's try block as an unhandled 500."""
+    pytest.importorskip('fastapi')
+    from types import SimpleNamespace
+    from omni_prod import investor_app as app
+    from tests.test_discovery_endpoints import _MemRepo
+    from tests.test_logo_picker import BRIEF_TEXT
+    repo, request = _MemRepo(), mock.MagicMock()
+    request.query_params = {}
+    env = {**ENV, 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE': 'false'}
+    v28 = mock.MagicMock()
+    v28.engine.workspace.storage = MemoryArtifactStore()
+    with mock.patch.object(app, '_discovery_account', return_value=SimpleNamespace(id='usr_1')), \
+            mock.patch.object(app, '_brief_repo', return_value=repo), mock.patch.object(app, '_rate_limiter', mock.MagicMock()), \
+            mock.patch.object(app, '_v28', v28), mock.patch.object(app, '_v28_pool', object()), \
+            mock.patch.object(app, '_logo_ledger', return_value=Ledger()), mock.patch.dict(os.environ, env):
+        view = app.v28_discovery_start('prj_1', app.V28DiscoveryStart(prompt=BRIEF_TEXT), request)
+        with pytest.raises(app.HTTPException) as caught:
+            app.v28_logo_offer('prj_1', app.V28LogoOffer(revision=view['brief']['revision']), request)
+    assert caught.value.status_code == 503 and caught.value.detail['error'] == 'LogoConfigError'
+    assert 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE' in caught.value.detail['message']
 
 
 # ---- game art (OMNI_GAME_ART=provider) ------------------------------------------------------------------------------------------
@@ -224,15 +370,31 @@ def _write_env(extra=None, worker_env_extra=None):
         return p.returncode, p.stdout + p.stderr, Path(d, '.env').read_text()
 
 
-def test_write_env_selects_nano_banana_and_declares_no_price():
+def test_write_env_selects_nano_banana_and_declares_the_owners_price():
     code, out, dotenv = _write_env({'GEMINI_API_KEY': 'g-' + 'k' * 30})
     assert code == 0, out
     assert 'OMNI_GOOGLE_IMAGE_MODEL=gemini-nano-banana-2.1' in dotenv.splitlines()
     assert 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true' in dotenv.splitlines()
-    assert 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD' not in dotenv                       # the price stays unknown
+    assert 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.0336' in dotenv.splitlines()      # the owner 2026-12-13
+    assert 'OMNI_GOOGLE_IMAGE_PRICE_SOURCE=https://ai.google.dev/gemini-api/docs/pricing' in dotenv.splitlines()
     assert 'GEMINI_API_KEY=g-' + 'k' * 30 in dotenv.splitlines()
     assert 'k' * 30 not in out                                                 # the secret is never printed
     assert 'image-provider' not in out                                         # no warning when the key is there
+
+
+def test_write_env_price_is_overridable_and_the_written_env_quotes_every_image_at_it():
+    code, out, dotenv = _write_env({'GEMINI_API_KEY': 'g-' + 'k' * 30}, worker_env_extra={'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.05'})
+    assert code == 0 and dotenv.count('OMNI_GOOGLE_IMAGE_MAXIMUM_USD=') == 1 and 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.05' in dotenv
+    code, out, dotenv = _write_env({'GEMINI_API_KEY': 'g-' + 'k' * 30})
+    written = dict(l.split('=', 1) for l in dotenv.splitlines() if '=' in l and l.split('=', 1)[0].startswith(('OMNI_GOOGLE', 'GEMINI')))
+    assert 'k' * 30 not in out
+    for count in (1, 7):          # the real quote path: one image, and the sum over N images
+        req = CapabilityRequirement('hero', 'media.image.generate', 'hero', True, quantity=count,
+                                    constraints={'prompt': 'An original blue door'})
+        quotes = build_image_quote_resolver(written)(CapabilityPlan((req,), ('media.image.generate',)))
+        quote = quotes['hero'].quote
+        assert not quote.pricing_version.startswith(UNPRICED_PREFIX)
+        assert quote.maximum_cost_usd == Decimal('0.0336') * count, quote
 
 
 def test_write_env_is_loud_when_the_key_is_missing():
