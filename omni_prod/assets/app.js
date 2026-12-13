@@ -180,7 +180,8 @@ const T = {
     tokensNotMeasured:'לא נמדד במלואו',
     iconFromUploadedLogo:'האייקון של האתר (לדפדפן ולאפליקציה) ייווצר מהלוגו שהעליתם.', iconFromBrandLogo:'האייקון של האתר ייווצר מהלוגו של העסק. הלוגו עוד לא מוכן, ולכן האייקון יחכה ללוגו.',
     logoLeftOutPre:'לא הצלחנו להכין לוגו שמתאים ל', logoLeftOutPost:', ולכן בנינו את האתר בלעדיו. אפשר לבקש אותו שוב בבקשת שינוי.',
-    imagesLeftOut:'תמונות שהושארו בחוץ', imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
+    imagesLeftOut:'תמונות שהושארו בחוץ', imageOverCapPre:'לא הוספנו תמונה ל', imageOverCapPost:' כי הגענו לתקרה של 50 תמונות באתר.', imageUnjudgeablePre:'לא יצרנו תמונה ל', imageUnjudgeablePost:' כי אי אפשר לוודא שהיא מתאימה לנושא; אפשר לנסח את הנושא בצורה ברורה יותר בבקשת שינוי.',
+    imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
     tab_req:'דרישות', tab_plan:'תוכנית ועלות', tab_build:'בנייה', tab_change:'שינוי', tab_versions:'גרסאות', tab_details:'פרטים', tab_built:'המוצר',
@@ -360,7 +361,8 @@ const T = {
     tokensNotMeasured:'Not fully measured',
     iconFromUploadedLogo:'The icon of the site (for the browser and the app) will be made from the logo you uploaded.', iconFromBrandLogo:'The icon of the site will be made from the business logo. The logo is not ready yet, so the icon waits for the logo step.',
     logoLeftOutPre:'We could not make a logo that matches ', logoLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
-    imagesLeftOut:'Pictures left out', imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
+    imagesLeftOut:'Pictures left out', imageOverCapPre:'We did not add a picture for ', imageOverCapPost:' because the site reached its cap of 50 pictures.', imageUnjudgeablePre:'We did not make a picture for ', imageUnjudgeablePost:' because there is no way to check that it fits the subject; you can word the subject more clearly in a change request.',
+    imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
     aiFallback:'This reply was built from fixed rules, without an AI model.',
@@ -683,7 +685,8 @@ const T = {
     tokensNotMeasured: "لم يُقَس بالكامل",
     iconFromUploadedLogo: "ستُصنع أيقونة الموقع (للمتصفح وللتطبيق) من الشعار الذي رفعتموه.", iconFromBrandLogo: "ستُصنع أيقونة الموقع من شعار النشاط. الشعار ليس جاهزًا بعد، لذلك ستنتظر الأيقونة مرحلة الشعار.",
     logoLeftOutPre: "لم ننجح في إنشاء شعار يطابق ", logoLeftOutPost: "، لذلك بنينا الموقع بدونه. يمكنكم طلبه مرة أخرى في طلب تغيير.",
-    imagesLeftOut: "صور تُركت خارج الموقع", imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
+    imagesLeftOut: "صور تُركت خارج الموقع", imageOverCapPre: "لم نضف صورة لـ ", imageOverCapPost: " لأن الموقع وصل إلى حد 50 صورة.", imageUnjudgeablePre: "لم ننشئ صورة لـ ", imageUnjudgeablePost: " لأنه لا يمكن التحقق من أنها تناسب الموضوع؛ يمكنكم صياغة الموضوع بوضوح أكبر في طلب تغيير.",
+    imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
     legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
     you: "أنتم",
@@ -2738,6 +2741,9 @@ function leftOutImageLines(ev) {
   const rows = ev && ev.capabilities && Array.isArray(ev.capabilities.image_match) ? ev.capabilities.image_match : [];
   return rows.filter(r => r && r.left_out === true && r.subject)
     .map(r => r.picture === 'logo' ? `${t('logoLeftOutPre')}"${r.subject}"${t('logoLeftOutPost')}`
+      // the sentence says the real reason (law 6): a picture past the cap, or one nobody can check, is not "we could not make it"
+      : r.why === 'over-cap' ? `${t('imageOverCapPre')}"${r.subject}"${t('imageOverCapPost')}`
+      : r.why === 'unjudgeable' ? `${t('imageUnjudgeablePre')}"${r.subject}"${t('imageUnjudgeablePost')}`
       : `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
 }
 // Where the app-style icon of the site comes from (the owner, 2026-11-30: a plain "אייקון" is the logo kit's icon). Said in

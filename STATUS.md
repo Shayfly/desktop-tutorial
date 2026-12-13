@@ -1,3 +1,43 @@
+# 2026-12-13 — PR #741: image subject is content (Claude Code, owner order "תעשה הכול", PR-A of the image-quality plan)
+
+- Root cause, read-only on production (Neon 148ai-db-v2, build bld_85c75f5d, tables `build_requests`, `build_capability_requirements`):
+  the hero's subject was its label "תמונה ראשית" (prompt_en "An image in cream, olive green, terracotta, and light brown."), the
+  eight gallery pictures were all "גלריה (חלל המסעדה", no style key (the Hebrew prefix of "בסגנון" was not read), the only item
+  picture was "מה שהבנת" (the answer was not a decline and the ~32-dish menu was never read), and the image review judged an empty
+  subject with no business and passed it.
+- Fixed (draft PR #741, branch `claude/image-subject-is-content`): a label is no subject (`generated_images.is_label`), the gallery's
+  bracket list is cycled, "בסגנון" is a style; "מה שהבנת" and its kin decline, `capability_planner.menu_dishes` reads the menu (bullet,
+  table, JSON) and a one-item answer never replaces a list of two or more; a dish's prompt has its name and description, its alt the
+  name; the judge is told the business, the kind and the description, and a subject under three letters is NOT_RUN.
+- Review fixes of c9b3d646 (S1-S7, B1, B2): the menu reader needs a menu context; labels are structural; a decline is the whole answer;
+  a subject under three letters counts its description; a dish whose English prompt cannot be made is dropped, not fatal; the fixture
+  holds no original phone or e-mail.
+- Second review (b7410b32, CHANGES-REQUIRED): BL1 a hand-back whose list cannot be recorded is asked at most ASK_PICTURE_AT_MOST times;
+  BL2 the business is only the catalogue category the request NAMES (`business_category`), no free-text clause; BL3 an unjudgeable
+  hero or gallery slot is left out before it is paid for (`left_out_note`, `left_out_rows`, said to the customer like a rate-limited
+  one); SF1 the menu reader needs a menu heading, ends at any other line and takes two dishes at least; SF2 a thin clause
+  that says nothing about the business was replaced by it (deleted in the third review: N1); SF3 left-out rows and ERROR logs; SF4 the label guards are pinned; the
+  owner's hard cap `MAX_IMAGES_PER_BUILD = 50` trims dishes past it with a named row; a reply that starts by handing the choice back
+  and lists nothing is a hand-back.
+- Third review (7538fca1, CHANGES-REQUIRED): N1 the SF2 replacement of a thin clause is deleted -- the customer's own words win, in
+  every case ("Hero image: croissants" stays croissants); SF-A the business is a catalogue category only when the request names
+  exactly one and it is not under a negation or a neighbour word ("not a restaurant", "above a bakery"), else none (the owner's
+  restaurant brief names three, so its judge gets no business and its hero the menu alone); SF-B the cap covers every kind: dishes
+  go first, then gallery slots past it, each a named over-cap row, the hero never; SF-C the left-out line in `omni_prod/assets/app.js`
+  says the real reason (over the cap of 50, cannot be checked, or the old "could not make it" for a failure); SF-D a subject of two
+  letters is judgeable ("תה", "ים", "עץ"), one letter is not; a reply "הכל חוץ מהשתייה" is an answer, not a hand-back.
+- The cap of 50 pictures: the owner's words in chat, 2026-12-13, "תקרה ל,50 תמונות" (the קמח וחמאה brief plans 41). It bounds the
+  plan. A retry of a mismatched slot can still exceed 50, by at most the number of retries (the existing retry limit); no redesign.
+  The 2026-11-26 "no image cap" comments in `a4/__init__.py` and `providers/google_image.py` are not changed here (a4 text is shown
+  to customers; providers are out of this PR's scope): follow-up.
+- Follow-up (one line): the unjudgeable-subject guard and the supervisor's ask bound are two rules for one question; an architect
+  should decide whether the planner or the supervisor owns "what does this picture show".
+- Evidence: see the PR body for the exact counts and control lines of the head.
+- Open owner question (not decided here): an explicit one-item answer ("רק שקשוקה") is overridden by the request's 32-dish menu
+  (31 extra paid pictures); and whether customers or only the owner's account get a picture per dish (PR-B).
+- Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
+  suite was not run (CLAUDE.md section 2 rule 8 as updated by #726, merged: the tests of every changed file, every control spec
+  touching them and the guards); CI runs the whole suite.
 # 2026-12-13 — float_overlap: a floating element that covers a control or a line of text (Claude Code, draft PR #742)
 
 - Owner order 2026-12-13 ("תעשה הכול"), brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text on every page.

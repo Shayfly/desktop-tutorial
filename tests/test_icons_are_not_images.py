@@ -556,6 +556,33 @@ class TheThirdReview(unittest.TestCase):
         self.assertIn('בלעדיו', left[0])
         self.assertIn('לא הצלחנו להכין תמונה שמתאימה ל"פיסטוק"', left[1])
 
+    def test_the_left_out_line_says_the_real_reason_under_node(self):
+        # third review of 7538fca1, SF-C (law 6): over the cap and unjudgeable are not "we could not make it, ask again"
+        self.assertTrue(NODE)
+        src = TheLeftOutLineIsWired.SRC
+        keys = ('imageLeftOutPre', 'imageLeftOutPost', 'logoLeftOutPre', 'logoLeftOutPost', 'imageOverCapPre', 'imageOverCapPost',
+                'imageUnjudgeablePre', 'imageUnjudgeablePost')
+        he = {k: re.search(rf"{k}:'([^']*)'", src).group(1) for k in keys}
+        body = TheLeftOutLineIsWired.fn(src, 'leftOutImageLines')
+        rows = [{'left_out': True, 'subject': 'פיסטוק', 'picture': 'dish', 'why': 'over-cap'},
+                {'left_out': True, 'subject': 'א', 'picture': 'hero', 'why': 'unjudgeable'},
+                {'left_out': True, 'subject': 'קפה', 'picture': 'gallery', 'why': 'mismatch'},
+                {'left_out': True, 'subject': 'לחם', 'picture': 'dish', 'why': 'prompt'}]
+        script = ('const T=%s;const t=k=>T[k]||k;%s\nconsole.log(JSON.stringify(leftOutImageLines({capabilities:{image_match:%s}})));'
+                  % (json.dumps(he, ensure_ascii=False), body, json.dumps(rows, ensure_ascii=False)))
+        out = subprocess.run([NODE, '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        cap, unjudgeable, mismatch, prompt = json.loads(out.stdout)
+        self.assertEqual(cap, 'לא הוספנו תמונה ל"פיסטוק" כי הגענו לתקרה של 50 תמונות באתר.')
+        self.assertNotIn('לבקש', cap)                                   # no "ask again": asking again changes nothing
+        self.assertIn('לא יצרנו תמונה ל"א" כי אי אפשר לוודא שהיא מתאימה לנושא', unjudgeable)
+        self.assertIn('לנסח את הנושא בצורה ברורה יותר בבקשת שינוי', unjudgeable)
+        for line in (mismatch, prompt):                                  # a real failure keeps its words
+            self.assertIn('לא הצלחנו להכין תמונה שמתאימה ל', line)
+            self.assertIn('אפשר לבקש אותה שוב', line)
+        for key in ('imageOverCapPre', 'imageOverCapPost', 'imageUnjudgeablePre', 'imageUnjudgeablePost'):
+            self.assertEqual(len(re.findall(rf'\b{key}:', src)), 3, key)      # he, en, ar
+
     def test_the_ready_message_says_where_the_icon_comes_from_in_three_languages(self):
         body = TheLeftOutLineIsWired.fn(TheLeftOutLineIsWired.SRC, 'renderTrack')
         ready = body[body.index("if (status === 'ready')"):body.index("else if (status === 'cancelled')")]

@@ -26,6 +26,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import logging
 import re
 import tokenize
@@ -129,14 +130,50 @@ def _find_term(low: str, term: str) -> int:
     return low.find(t)
 
 
-def describe(prompt: str, purpose: str) -> str | None:
-    """The clause of the approved request that describes this image, e.g. 'תמונה ראשית גדולה של כוס קפה על שולחן
-    עץ ליד חלון'. None when the request has no such clause.
+# What a clause is when nothing but these is left in it once the picture's own label terms are taken out: the label of
+# a picture, not what it shows (production 2026-12-13, bld_85c75f5d: the hero's subject was "תמונה ראשית" -- the label
+# itself -- so the image model drew fabrics, and the vision judge, asked "does it show תמונה ראשית", said yes).
+_LABEL_FILLER = frozenset((
+    # size, position, the page and the request's own verbs
+    'גדולה', 'גדול', 'גדולות', 'קטנה', 'קטן', 'רחבה', 'רחב', 'מלאה', 'מלא', 'ראשית', 'ראשי', 'אחת', 'אחד', 'של', 'את', 'כל',
+    'לכל', 'ה', 'ו', 'ב', 'ל', 'בראש', 'הדף', 'העמוד', 'באתר', 'האתר', 'בעמוד', 'בדף', 'עמוד', 'דף', 'אתר', 'תמונה',
+    'תמונות', 'ברקע', 'עם', 'על', 'מעל', 'מתחת', 'כמו', 'גם', 'לפחות', 'צור', 'תצור', 'תעשה', 'תשים', 'שים', 'יש',
+    # generic quality words: they say that the picture is good, not what it shows
+    'יפה', 'יפות', 'מרשימה', 'מרשים', 'מרשימות', 'מקצועית', 'מקצועי', 'איכותית', 'איכותי', 'איכותיות', 'מזמינה', 'מזמין',
+    'מושכת', 'מושך', 'נהדרת', 'נהדר', 'מעוצבת', 'מעוצב', 'נקייה', 'נקי', 'חדשה', 'חדש', 'מהממת', 'מהמם', 'טובה', 'טוב',
+    # what a gallery DOES (behaviour of the page), not what its pictures show
+    'הגדלה', 'הגדלת', 'להגדלה', 'בלחיצה', 'לחיצה', 'לחיצת', 'זום', 'קרוסלה', 'סליידר', 'גלילה', 'אנימציה', 'אפקט', 'מעבר',
+    'a', 'an', 'the', 'of', 'big', 'large', 'main', 'image', 'images', 'picture', 'pictures', 'photo', 'photos',
+    'at', 'top', 'page', 'site', 'website', 'for', 'with', 'one', 'our', 'your', 'my', 'and', 'on', 'in', 'to',
+    'professional', 'beautiful', 'nice', 'great', 'good', 'high', 'quality', 'stunning', 'inviting', 'attractive',
+    'amazing', 'impressive', 'full', 'wide', 'zoom', 'click', 'enlarge', 'slider', 'carousel', 'hover', 'lightbox'))
+_WORD = re.compile(r'[^\W\d_]+', re.U)
+_PREFIX = frozenset('והבלכמש')
 
-    A heading followed by a colon is a label, and the description is what comes after it (production 2026-11-13,
-    "מאפייה": "תמונה ראשית גדולה בראש הדף: כיכרות לחם מחמצת טריות על מדף עץ במאפייה, אור בוקר חם" was cut at the
-    colon, FLUX got "A large main image at the top of the page." and drew mountains). After a colon the description
-    runs to the end of its sentence or line -- commas belong to it."""
+
+def _label_word(word: str) -> bool:
+    """A filler word, with or without the Hebrew prefix letters that join it to the next word ("התמונה", "ומזמינה")."""
+    if len(word) < 2 or word in _LABEL_FILLER:
+        return True
+    return any(all(c in _PREFIX for c in word[:k]) and len(word) - k >= 2 and word[k:] in _LABEL_FILLER for k in (1, 2))
+
+
+def is_label(clause: str, kind: str | None = None) -> bool:
+    """True when `clause` says only what KIND of picture it is and nothing a picture could show: after the picture's own
+    terms (hero, gallery, icon), numbers, brackets, size and place words, generic quality words ("מרשימה", "מקצועית",
+    "beautiful") and words about the page's behaviour ("עם הגדלה בלחיצה") are taken out, nothing concrete is left.
+    "תמונה ראשית", "התמונה הראשית מרשימה ומזמינה", "8 תמונות עם הגדלה בלחיצה" are labels; "כיכרות לחם מחמצת על מדף עץ" is
+    not."""
+    if kind == 'icon':      # a logo's request is its own label ("לוגו"): the logo's subject is the product (brand_logo)
+        return False
+    text = (clause or '').lower()
+    for term in sorted(_HERO_TERMS + _ICON_TERMS + _GALLERY_TERMS, key=len, reverse=True):
+        text = text.replace(term.lower(), ' ')
+    return all(_label_word(w) for w in _WORD.findall(text))
+
+
+def _clauses(prompt: str, purpose: str):
+    """(clause, is_label) for every clause of the request that names this kind of picture, in the request's order."""
     icon = _kind(purpose) == 'icon'
     terms = _ICON_TERMS if icon else _GALLERY_TERMS if _kind(purpose) == 'gallery' else _HERO_TERMS
     for line in _request_text(prompt).splitlines():           # a line break always ends a description
@@ -148,23 +185,74 @@ def describe(prompt: str, purpose: str) -> str | None:
             # plain "אייקון" is the logo kit's app icon (badge_icons); neither describes a generated picture
             if icon and _is_icon_word(term):
                 continue
-            end = re.search(r'[,.;:!?]|\s-\s|\s—\s', text[start:])
+            # "8 תמונות גלריה (חלל המסעדה, קפה, מאפים)": what the brackets hold is what the pictures show (the commas
+            # inside them are no end of the clause)
+            bracket = re.match(r'[^,.;:!?()\n]*\(([^()]*)\)', text[start:])
+            if bracket and bracket.group(1).strip(' "\''):
+                yield bracket.group(1).strip(' "\''), is_label(bracket.group(1), _kind(purpose))
+                continue
+            end = re.search(r'[,.;:!?(]|\s-\s|\s—\s', text[start:])
             clause = text[start:start + end.start()] if end else text[start:]
             if end and end.group(0) == ':':
                 after = text[start + end.end():]
                 stop = re.search(r'[.;!?](\s|$)', after)
                 described = (after[:stop.start()] if stop else after).strip(' "\'')
                 if described:
-                    return described
+                    yield described, is_label(described, _kind(purpose))
+                    continue
             clause = clause.strip(' "\'')
             if clause:
-                return clause
-    return None
+                yield clause, is_label(clause, _kind(purpose))
+
+
+def describe(prompt: str, purpose: str) -> str | None:
+    """The clause of the approved request that describes this image, e.g. 'תמונה ראשית גדולה של כוס קפה על שולחן
+    עץ ליד חלון'. None when the request has no such clause -- and none when every clause is only a LABEL
+    (`is_label`: "תמונה ראשית"), which says what kind of picture it is and nothing it shows; the planner then goes on to
+    its other sources (capability_planner._image_subject).
+
+    A heading followed by a colon is a label, and the description is what comes after it (production 2026-11-13,
+    "מאפייה": "תמונה ראשית גדולה בראש הדף: כיכרות לחם מחמצת טריות על מדף עץ במאפייה, אור בוקר חם" was cut at the
+    colon, FLUX got "A large main image at the top of the page." and drew mountains). After a colon the description
+    runs to the end of its sentence or line -- commas belong to it."""
+    return next((clause for clause, label in _clauses(prompt, purpose) if not label), None)
+
+
+def asked_without_subject(prompt: str, purpose: str) -> bool:
+    """True when the request names this kind of picture but only as a label, never saying what it shows."""
+    found = list(_clauses(prompt, purpose))
+    return bool(found) and all(label for _, label in found)
+
+
+def label_clause(prompt: str, purpose: str) -> str | None:
+    """The first clause of the request that names this kind of picture, label or not: the slot's own label when nothing
+    better is known (the hero's "תמונה ראשית", as before the 2026-12-13 change). None when the request has no such clause."""
+    return next((clause for clause, _ in _clauses(prompt, purpose)), None)
+
+
+def gallery_subjects(prompt: str) -> tuple[str, ...]:
+    """The distinct subjects the request lists in brackets for its gallery ("8 תמונות גלריה (חלל המסעדה, קפה, מאפים)"
+    -> three), each once, in order; () when it lists fewer than two. The planner cycles them over the gallery's count,
+    so eight pictures are not eight of the same subject (production 2026-12-13, bld_85c75f5d)."""
+    for line in _request_text(prompt).splitlines():
+        text = ' '.join(line.split())
+        low = text.lower()
+        for term in _GALLERY_TERMS:
+            at = _find_term(low, term)
+            bracket = re.match(r'[^,.;:!?()\n]*\(([^()]*)\)', text[at:]) if at >= 0 else None
+            if not bracket:
+                continue
+            parts = [' '.join(p.split()).strip(' "\'') for p in re.split(r'[,،]', bracket.group(1))]
+            parts = list(dict.fromkeys(p for p in parts if p and not is_label(p)))
+            if len(parts) >= 2:
+                return tuple(parts)
+    return ()
 
 
 # The customer's own style and colour words (production 2026-11-13: "סגנון חמים וכפרי, צבעים: חום קרמל, שמנת ולבן"
 # never reached the image because the plan's "Design:" line was not in the planner's prompt).
-_STYLE_RX = re.compile(r'(?:^|[\s.,;])(?:סגנון|style)\s*:?\s*([^.;:\n,]+)', re.I)
+# a Hebrew prefix is part of the word ("בסגנון צילום אוכל אמיתי", "כסגנון", "לסגנון"): production 2026-12-13, bld_85c75f5d
+_STYLE_RX = re.compile(r'(?:^|[\s.,;(])(?:[ובכלמש]{0,2}סגנון|style)\s*:?\s*([^.;:\n,()]+)', re.I)
 _COLOURS_RX = re.compile(r'(?:^|[\s.,;])(?:צבעים|צבע|colou?rs?)\s*:\s*([^.;\n]+)', re.I)
 
 
@@ -222,6 +310,52 @@ def _subjects(plan) -> dict[str, str]:
             if r.key == IMAGE_CAPABILITY}
 
 
+def judge_context(plan, prompt: str) -> dict:
+    """What the vision judge is told besides the subject (image_match._ask): the business of the page and, per image, its kind (hero, gallery, dish, icon) and a dish's description. The business is what the customer says it
+    IS (capability_planner.business_category: the category the request names), never the brief's "Main action:" (what visitors do). A generic
+    request ("תמונה ראשית") is then judged for relevance to the business, not passed for being generic."""
+    from .a4 import ITEM_PURPOSE
+    from .capability_planner import business_category
+    images = {}
+    for r in getattr(plan, 'requirements', ()) or ():
+        if r.key != IMAGE_CAPABILITY:
+            continue
+        kind = 'dish' if r.purpose == ITEM_PURPOSE else _kind(r.purpose)
+        images[r.id] = {'kind': kind, 'detail': str((r.constraints or {}).get('detail') or '')}
+    return {'business': business_category(prompt) or '', 'images': images}
+
+
+LEFT_OUT_NOTE = 'image-left-out:'
+LEFT_OUT_UNJUDGEABLE = 'unjudgeable'      # under three letters (subject and description together): nobody can say whether it matches
+LEFT_OUT_PROMPT = 'prompt'                # its English prompt could not be made
+LEFT_OUT_OVER_CAP = 'over-cap'            # past the hard cap of pictures in one build (capability_planner.MAX_IMAGES_PER_BUILD)
+
+
+def left_out_note(*, picture: str, subject: str, why: str) -> str:
+    """The plan's note for a picture left out BEFORE anything was paid for it: what it was and why. Read back by
+    left_out_rows, which says it to the customer like a rate-limited one."""
+    return LEFT_OUT_NOTE + json.dumps({'picture': picture, 'subject': (subject or '')[:120], 'why': why}, ensure_ascii=False)
+
+
+def left_out_rows(plan) -> list[dict]:
+    """The `left_out` rows of the pictures the plan left out before paying (a subject nobody can judge, an English
+    prompt that cannot be made, the cap): the customer's evidence view says them in plain words, as it says a rate-limited
+    one (assets/app.js leftOutImageLines). `named_by` keeps them out of the checkpoint's vision replay: no question was asked."""
+    rows = []
+    for note in getattr(plan, 'notes', ()) or ():
+        if not str(note).startswith(LEFT_OUT_NOTE):
+            continue
+        try:
+            body = json.loads(str(note)[len(LEFT_OUT_NOTE):])
+        except ValueError:
+            continue
+        rows.append({'requirement_id': f"left-out-{len(rows) + 1}", 'status': 'DROPPED', 'why': body.get('why'), 'required': True,
+                     'subject': body.get('subject') or '', 'named_by': 'plan', 'left_out': True,
+                     'picture': body.get('picture') or 'picture',
+                     'reason': 'this picture was left out before it was made (' + str(body.get('why')) + '); the page is built without it'})
+    return rows
+
+
 def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
     """One image_match-style row per image requirement the provider left out because it stayed rate limited through every
     bounded retry (capability_executor.DEGRADED_RATE_LIMITED; production 2026-12-02). The page is built without it -- the
@@ -248,7 +382,7 @@ def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
         rows.append(out)
     if rows:
         _LOG.error('IMAGE_LEFT_OUT_RATE_LIMITED count=%s requirements=%s', len(rows), [r['requirement_id'] for r in rows])
-    return rows
+    return rows + left_out_rows(plan)
 
 
 def collect(*, plan, evidence: dict | None, store, prompt: str) -> list[GeneratedImage]:
@@ -489,9 +623,9 @@ def _without_icon_when_logo_uploaded(engine, prompt: str, images: list) -> list:
 def _verify_saying_retried(verify, retry_rows):
     """image_match.verify, with what a block says about the retry: both verdicts and the retry rows in its evidence, and
     its message naming the retry (the owner, 2026-11-30: a second mismatch is reported loudly)."""
-    def checked(vision, images, subjects):
+    def checked(vision, images, subjects, context=None):
         try:
-            return verify(vision, images, subjects)
+            return verify(vision, images, subjects, context)
         except Exception as exc:
             from .image_retry import annotate
             if getattr(exc, 'evidence', None) is not None:
@@ -530,21 +664,22 @@ def install(engine, *, prompt: str, plan, evidence: dict | None, store, vision=N
         # The owner, 2026-11-30 (bld_0e1609ea): only the MAIN picture the customer asked for stops the build. An icon, a
         # picture of one item or a second take is secondary: checked, and left out of the page when it does not match.
         main = _main_ids(plan)
+        context = judge_context(plan, prompt)
         retry_rows = []
         if retrier is not None:
             from .image_retry import annotate, first_pass
             images, retry_rows, vision = first_pass(vision, images, wanted=wanted, subjects=_subjects(plan),
-                                                    retrier=retrier)      # the new picture stands in its slot
+                                                    retrier=retrier, context=context)      # the new picture stands in its slot
             core.image_retry = retry_rows
         asked_for = [i for i in images if i.requirement_id in wanted and i.requirement_id in main]
         secondary = [i for i in images if i.requirement_id in wanted and i.requirement_id not in main]
         by_default = [i for i in images if i.requirement_id not in wanted]
         if retry_rows:
             verify = _verify_saying_retried(verify, retry_rows)
-        verdicts = verify(vision, asked_for, _subjects(plan))
-        kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan))
+        verdicts = verify(vision, asked_for, _subjects(plan), context)
+        kept_secondary, secondary_verdicts = check_secondary(vision, secondary, _subjects(plan), context)
         verdicts = verdicts + secondary_verdicts
-        kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan))
+        kept, optional_verdicts = check_optional(vision, by_default, _subjects(plan), context)
         if retry_rows:
             annotate(verdicts, retry_rows)
         core.image_match = verdicts + optional_verdicts

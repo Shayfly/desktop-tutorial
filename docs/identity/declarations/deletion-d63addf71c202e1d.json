@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/generated_images.py",
+ "deleted_sha256": "e68b77ebac6a2542dc960752fc1433829a98388f0a576b5d6ac3ec4db7cb0360",
+ "reason": "lines replaced in the second review of #741: judge_context takes the business from business_category, rate_limited_rows also returns the left-out rows of pictures that were never paid for",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the judge was told a greeting as the business; left-out pictures were not said to the customer"
+}
