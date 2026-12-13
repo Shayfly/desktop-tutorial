@@ -224,26 +224,46 @@ class AFixVerdictReturnsTheWorkToTheDeveloper(unittest.TestCase):
         self.assertNotIn('dd{display:none}', files[R.PAGE])
         del hide
 
-    def test_it_is_bounded_two_returns_three_looks_and_then_the_page_is_what_it_is(self):
-        first = stub.return_edit()
-        css1 = stub.all_styles()
-        css1['opening'] = css1['opening'].replace(first['edits'][0]['old'], first['edits'][0]['new'])
-        second = edit_after(css1)
-        engine, files = run(reviewer=[stub.review_fix(scores=(5, 5, 5)), stub.review_fix(scores=(5, 6, 5)),
-                                      stub.review_fix(scores=(6, 6, 5))],
-                            returns=[first, second])
+    def test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left(self):
+        """The owner, 2026-12-13: up to five fix rounds (was two). Still unhappy after the fifth: the best page ships, the build
+        does not fail, and the reviewer's last findings are recorded in the build evidence."""
+        css, returns = stub.all_styles(), []
+        for n in range(PR.MAX_RETURNS):
+            edit = stub.return_edit() if n == 0 else edit_after(css, add='.hero h2{letter-spacing:.0%dem}' % n)
+            returns.append(edit)
+            css, _ = PD.apply_edits(css, edit['edits'])
+        totals = [(5, 5, 5), (5, 5, 6), (5, 6, 6), (6, 6, 5), (6, 5, 6), (6, 6, 6)]
+        engine, files = run(reviewer=[stub.review_fix(scores=t, problem=f'Still too plain, look {i}.') for i, t in enumerate(totals, 1)],
+                            returns=returns)
         ev = review_of(engine)
-        self.assertEqual(len(Provider.review_log), PR.MAX_CALLS)                         # never a fourth look
+        self.assertEqual(len(Provider.review_log), PR.MAX_CALLS)                         # never a seventh look
         self.assertEqual(len([c for c in Provider.design_log if c['role'] == 'developer_review_return']), PR.MAX_RETURNS)
-        self.assertEqual((ev['outcome'], ev['calls'], ev['returns'], ev['final']), ('rounds_exhausted', 3, 2, 17))
-        self.assertEqual([r.get('result') for r in ev['rounds']], [None, 'accepted', 'accepted'])
-        self.assertIn('.hero h2{letter-spacing:.02em}', style_of(files))                 # the best page: the last accepted
+        self.assertEqual((ev['outcome'], ev['calls'], ev['returns'], ev['final']), ('rounds_exhausted', 6, 5, 18))
+        self.assertEqual([r.get('result') for r in ev['rounds']], [None] + ['accepted'] * 5)
+        self.assertEqual(style_of(files), PD.assemble(css))                              # the best page: the last accepted
+        self.assertEqual([f['problem'] for f in ev['leftover_findings']], ['Still too plain, look 6.'])
+        self.assertEqual(set(ev['leftover_findings'][0]), {'group', 'problem', 'change'})
+
+    def test_a_page_the_reviewer_passed_records_no_leftover_findings(self):
+        engine, _ = run(reviewer=[stub.review_fix(), stub.review_pass()], returns=[stub.return_edit()])
+        self.assertNotIn('leftover_findings', review_of(engine))
+
+    def test_a_refused_return_ships_the_best_page_with_the_findings_still_open(self):
+        hide2 = {'edits': [{'group': 'contact', 'old': '.contact-list dt{color:var(--color-muted)}',
+                            'new': '.contact-list dt{color:var(--color-muted)}.contact-list dd{display:none}'}]}
+        engine, files = run(reviewer=[stub.review_fix(group='contact', problem='The contact block is cluttered.')], returns=[hide2])
+        ev = review_of(engine)
+        self.assertEqual(ev['outcome'], 'kept_best_return_failed')
+        self.assertEqual([f['problem'] for f in ev['leftover_findings']], ['The contact block is cluttered.'])
+        self.assertIn(R.PAGE, files)                                                     # the build did not fail
 
     def test_the_bounds_are_stated(self):
-        self.assertEqual((PR.MAX_RETURNS, PR.MAX_CALLS, PR.MAX_FIXES, PD.MAX_REVIEW_RETURNS), (2, 3, 6, 2))
-        self.assertEqual(PD.REVIEW_EXTRA_CALLS, 4)
+        self.assertEqual((PR.MAX_RETURNS, PR.MAX_CALLS, PR.MAX_FIXES, PD.MAX_REVIEW_RETURNS), (5, 6, 6, 5))
+        self.assertEqual(PR.MAX_RETURNS, PD.MAX_REVIEW_RETURNS)                          # one source for the number of rounds
+        self.assertEqual((PD.REVIEW_EXTRA_CALLS, PD.REVIEW_EXTRA_COST_USD), (10, Decimal('2.50')))
+        self.assertEqual(PR.MAX_COST_USD, Decimal('1.50'))                               # the money ceilings still apply
 
-    def test_the_developer_refuses_a_third_return_by_itself(self):
+    def test_the_developer_refuses_a_return_past_its_own_bound(self):
         engine, _ = run(reviewer=[stub.review_pass()])
         developer = engine.generator.developer
         developer.review_returns = PD.MAX_REVIEW_RETURNS
@@ -267,6 +287,14 @@ class AReturnRunsOnItsOwnAllowance(unittest.TestCase):
         with self.assertRaises(PD.DesignCeiling):
             developer.revise(engine.site_design['css'], [{'acceptance_id': 'gate-APPLE', 'message': 'x'}])
         self.assertEqual(developer._allowance[0], 0)
+
+    def test_the_allowance_covers_every_one_of_the_five_returns(self):
+        engine, _ = run()
+        developer = engine.generator.developer
+        developer.calls = PD.MAX_CALLS + 9                                # four returns and their corrections used 8 of the 10 (literal on purpose)
+        developer.review_returns = PD.MAX_REVIEW_RETURNS - 1
+        Provider.script['developer_review_return'] = [stub.return_edit()]
+        self.assertEqual(len(developer.revise_review(engine.site_design['css'], stub.review_fix()['fixes'])), 1)
 
     def test_the_allowance_is_bounded_too(self):
         engine, _ = run()
@@ -384,7 +412,7 @@ class TheReviewIsMeasuredAndInTheEvidence(unittest.TestCase):
         self.assertIn('developer_review_return', [c['role'] for c in usage])
         ev = review_of(engine)
         self.assertEqual(Decimal(ev['reviewer_cost_usd']) >= 0, True)
-        self.assertEqual(ev['bound'], {'returns': 2, 'calls': 3, 'cost_usd': '1.50'})
+        self.assertEqual(ev['bound'], {'returns': 5, 'calls': 6, 'cost_usd': '1.50'})
         self.assertEqual(ev['screenshots'], 'none')
 
     def test_the_crew_record_keeps_the_review_next_to_the_brief_and_the_design(self):

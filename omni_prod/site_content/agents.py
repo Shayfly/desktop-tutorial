@@ -1105,6 +1105,11 @@ class ContentSiteGenerator:
         ev.update(outcome=outcome, calls=reviewer.calls, returns=developer.review_returns,
                   reviewer_cost_usd=str(reviewer.spent()), developer_calls=developer.calls, developer_rounds=developer.rounds,
                   final=(best['verdict'] or {}).get('total'), reviewed=best['verdict'] is not None)
+        if best['verdict'] is not None and best['verdict']['verdict'] != 'pass':
+            # the reviewer is still unhappy (rounds used up, a return refused, a failed look): the best page ships and what
+            # the reviewer still asked for is in the evidence, said as it was validated (the owner, 2026-12-13); never a build failure
+            ev['leftover_findings'] = [{'group': f['group'], 'problem': f['problem'], 'change': f['change']}
+                                       for f in best['verdict']['fixes']]
         core.site_report['crew']['design'].update(calls=developer.calls, rounds=developer.rounds, revisions=developer.revisions,
                                                   chars=len(PD.assemble(best['design']['css'])))
         _LOG.info('SITE_CREW_REVIEW outcome=%s looks=%s returns=%s', outcome, len(ev['rounds']), developer.review_returns)

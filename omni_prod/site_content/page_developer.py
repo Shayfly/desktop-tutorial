@@ -46,9 +46,11 @@ MAX_CALLS = 14                    # the ceiling per build: GROUPS (5) + one corr
 MAX_COST_USD = Decimal('4.00')    # the ceiling per build, measured (the attempt ledger's metered cost of these calls)
 # The reviewer's returns (PR 4, page_reviewer.py) are the developer's work too: MAX_REVIEW_RETURNS rounds, each at most one call
 # and one correction, with their own allowance on top of the ceilings above (so the reviewer can never use up the style calls).
-MAX_REVIEW_RETURNS = 2
-REVIEW_EXTRA_CALLS = 2 * (1 + MAX_CORRECTIONS)
-REVIEW_EXTRA_COST_USD = Decimal('1.00')
+# The owner's decision (2026-12-13): up to five fix rounds (was two). The allowance below is the cumulative one over all of them
+# (the ceiling is cumulative), so it scales with the rounds: 2 calls per round, and the same 0.50 USD per round as before.
+MAX_REVIEW_RETURNS = 5
+REVIEW_EXTRA_CALLS = MAX_REVIEW_RETURNS * (1 + MAX_CORRECTIONS)
+REVIEW_EXTRA_COST_USD = Decimal('0.50') * MAX_REVIEW_RETURNS
 HTML_BLOCK_CHARS = 5_000          # what the developer reads of one section's markup
 
 # the groups: one call each. frame is the page's own (body, headings, links, buttons, header, menu, footer, phone bar).

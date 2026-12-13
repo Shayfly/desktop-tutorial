@@ -39,7 +39,7 @@ from .agents import SiteContentInvalid, _complete
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_review/1'
 MAX_TOKENS = 3_000                 # a verdict is small; exact_cap makes the router keep it (no stage floor, no widening)
-MAX_RETURNS = 2                    # rounds the work may be returned to the developer: the owner's plan, then the build goes on
+MAX_RETURNS = PD.MAX_REVIEW_RETURNS  # rounds the work may be returned to the developer (the owner, 2026-12-13: five), then the best page ships
 MAX_CALLS = MAX_RETURNS + 1        # the first look, and one look after each return (to know whether the return helped)
 MAX_COST_USD = Decimal('1.50')     # the reviewer's own ceiling per build, measured (the attempt ledger's metered cost)
 MAX_FIXES = 6

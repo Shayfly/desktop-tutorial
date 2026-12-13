@@ -19,7 +19,7 @@
     "tests/test_site_crew_review.py"
    ],
    "expect_failed": [
-    "test_it_is_bounded_two_returns_three_looks_and_then_the_page_is_what_it_is"
+    "test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left"
    ]
   },
   {
@@ -218,6 +218,7 @@
     "tests/test_site_crew_review.py"
    ],
    "expect_failed": [
+    "test_a_refused_return_ships_the_best_page_with_the_findings_still_open",
     "test_a_return_a_reviewer_could_use_to_hide_a_fact_is_refused_by_the_guard",
     "test_the_developer_that_cannot_return_is_said_and_the_page_stands"
    ]
@@ -236,7 +237,7 @@
     "tests/test_site_crew_review.py"
    ],
    "expect_failed": [
-    "test_the_developer_refuses_a_third_return_by_itself"
+    "test_the_developer_refuses_a_return_past_its_own_bound"
    ]
   },
   {
@@ -270,7 +271,8 @@
     "tests/test_site_crew_review.py"
    ],
    "expect_failed": [
-    "test_a_return_runs_on_its_own_allowance_after_the_style_calls_spent_the_ceiling"
+    "test_a_return_runs_on_its_own_allowance_after_the_style_calls_spent_the_ceiling",
+    "test_the_allowance_covers_every_one_of_the_five_returns"
    ]
   },
   {
@@ -306,6 +308,97 @@
    ],
    "expect_failed": [
     "test_one_return_then_a_pass_and_the_page_carries_the_fix"
+   ]
+  },
+  {
+   "id": "RL-1",
+   "what": "The developer's bound on review returns goes back to two (the owner decided five).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "MAX_REVIEW_RETURNS = 5",
+     "new": "MAX_REVIEW_RETURNS = 2"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_the_bounds_are_stated"
+   ],
+   "expect_failed": [
+    "test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "test_the_bounds_are_stated"
+   ]
+  },
+  {
+   "id": "RL-2",
+   "what": "The reviewer's own bound is a second number (two) beside the developer's, not the one source.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "MAX_RETURNS = PD.MAX_REVIEW_RETURNS ",
+     "new": "MAX_RETURNS = 2 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_the_bounds_are_stated"
+   ],
+   "expect_failed": [
+    "test_the_bounds_are_stated"
+   ]
+  },
+  {
+   "id": "RL-3",
+   "what": "The review allowance stays at two rounds' worth: the fifth return hits the developer's ceiling.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "REVIEW_EXTRA_CALLS = MAX_REVIEW_RETURNS * (1 + MAX_CORRECTIONS)",
+     "new": "REVIEW_EXTRA_CALLS = 2 * (1 + MAX_CORRECTIONS)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_the_bounds_are_stated",
+    "tests/test_site_crew_review.py::AReturnRunsOnItsOwnAllowance::test_the_allowance_covers_every_one_of_the_five_returns"
+   ],
+   "expect_failed": [
+    "test_the_allowance_covers_every_one_of_the_five_returns",
+    "test_the_bounds_are_stated"
+   ]
+  },
+  {
+   "id": "RL-4",
+   "what": "The findings the reviewer still has when the best page ships are not recorded in the evidence.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if best['verdict'] is not None and best['verdict']['verdict'] != 'pass':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_a_refused_return_ships_the_best_page_with_the_findings_still_open"
+   ],
+   "expect_failed": [
+    "test_it_is_bounded_five_returns_six_looks_and_then_the_best_page_ships_with_what_is_left",
+    "test_a_refused_return_ships_the_best_page_with_the_findings_still_open"
+   ]
+  },
+  {
+   "id": "RL-5",
+   "what": "Findings are recorded even for a page the reviewer passed.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        if best['verdict'] is not None and best['verdict']['verdict'] != 'pass':",
+     "new": "        if best['verdict'] is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFixVerdictReturnsTheWorkToTheDeveloper::test_a_page_the_reviewer_passed_records_no_leftover_findings"
+   ],
+   "expect_failed": [
+    "test_a_page_the_reviewer_passed_records_no_leftover_findings"
    ]
   }
  ]

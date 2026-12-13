@@ -32,8 +32,10 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              it, at most twice (owners.DESIGN_OWNED). The stylesheet is in content/design.json.
                                              Last, a reviewer on the `review` stage (site_content/page_reviewer.py) judges the
                                              finished page against the brief and returns bounded fixes to the developer, at most
-                                             twice, with its own ceilings; the best page is kept and the evidence (crew.review)
-                                             says why. Its distinctness metric is a seam, NOT_RUN until omni_prod.distinctness lands.
+                                             five times (the owner, 2026-12-13), with its own ceilings; the best page ships even
+                                             when the reviewer is still unhappy, with what is left in the evidence (crew.review,
+                                             leftover_findings); the build does not fail. Its distinctness metric is a seam that
+                                             stays NOT_RUN (page_reviewer.measure_distinctness says why).
 
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
