@@ -1103,6 +1103,9 @@
    ],
    "expect_failed": [
     "test_the_check_sees_the_page_itself_a_mask_and_a_pseudo_element_overlay"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -1120,6 +1123,9 @@
    ],
    "expect_failed": [
     "test_the_check_sees_the_page_itself_a_mask_and_a_pseudo_element_overlay"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -1137,6 +1143,9 @@
    ],
    "expect_failed": [
     "test_the_check_sees_the_page_itself_a_mask_and_a_pseudo_element_overlay"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {

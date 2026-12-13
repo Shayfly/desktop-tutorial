@@ -110,7 +110,8 @@ jobs:
           python scripts/run_negative_controls.py library_cookie_banner; a=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
-          exit $(( a | b | c ))
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design; d=$?     # #737: GC-49..GC-51, the browser check's own controls
+          exit $(( a | b | c | d ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
         timeout-minutes: 12
