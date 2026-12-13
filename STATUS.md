@@ -3,16 +3,21 @@
 - Owner order 2026-12-13 ("תעשה הכול"), brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text on every page.
   `visual_qa` now has the rule `float_overlap` (same in-sandbox script): "/" and up to 3 pages its own links reach, scrolled in viewport steps, every fixed/sticky
   element against every control and text range (hit-tested); a header the page makes room for is not a defect. ADVISORY: not in `DEFAULT_ENFORCED`.
-- Verified locally: 11 real-browser tests and 6 policy tests in `tests/test_visual_qa.py` (28 passed in the file); controls `float_overlap.json` FO1-FO10 10/10 in
-  Chromium (53 s), FO11-FO14 4/4; fast suite 836 passed. Blocked / not done: the replay over stored products (not reachable from the session; no count exists), the
-  exact-head CI, the full local suite (rule 8's 2026-12-12 update is in unmerged #726). Promotion condition: `FLOAT_PROMOTION` in `visual_qa.py`.
-- **Known gaps of `float_overlap` (an advisory rule; false negatives found by the independent review, not fixed):** a float with `pointer-events:none`
-  (the hit test ignores it) or inside a wrapper with it; a float in a shadow root; a float that appears after the scan's wait (a delayed float);
-  a paragraph of more than 8 client rects (only the first 8 are judged); an `<img>` under the float (only text and controls are judged); a page
-  that spoofs `getComputedStyle`; layout that changes while scrolling (text positions are read at scroll 0 to pre-select, then read live);
-  interaction states (a menu or dialog opened by a click, hover) and horizontal scrolling. Text and controls inside any fixed or sticky element
-  are not judged by design. The platform's own `a[data-148ai-brand]` badge is exempt (`FLOAT_EXEMPT`). A page whose script never ends ends the
-  scan at `hard_wall_s` (PARTIAL or NOT_RUN, named), not the run.
+- Verified locally (head of this round, not yet pushed): 24 real-browser tests and 11 policy tests for float_overlap in `tests/test_visual_qa.py` (46 in the file), plus
+  `tests/test_replay_scope_matches_production.py` (6); controls `float_overlap.json` FO1-FO40: 27 browser controls 27/27 in Chromium (`NC_ENV=browser`), 13 default-env
+  controls 13/13 (FO11-14, 21, 22, 27-29, 37-40). Blocked / not done: the replay over stored products (not reachable from the session; no count exists), the exact-head
+  CI, the full local suite (rule 8's 2026-12-12 update is in unmerged #726). Promotion condition: `FLOAT_PROMOTION` in `visual_qa.py` (a version whose visual check did
+  not run counts as incomplete, never as clean).
+- **Known gaps of `float_overlap` (an advisory rule):** a float in a shadow root; a float that appears after the scan's wait (a delayed float); a paragraph of more
+  than 8 client rects (only the first 8 are judged); an `<img>` under the float (only text and controls are judged); a page that spoofs `getComputedStyle`; layout
+  that changes while scrolling; interaction states (a menu or dialog opened by a click, hover) and horizontal scrolling. Content under a `pointer-events:none`
+  ancestor, or inside a float the limits cut, is not judged (a click and the hit test pass through it). Text and controls inside a fixed or sticky element ARE judged
+  against every other float (no scroll clearance: they move with the viewport). The platform's own `a[data-148ai-brand]` badge is exempt (`FLOAT_EXEMPT`).
+  A page whose script never ends ends the scan at `hard_wall_s` (PARTIAL or NOT_RUN, named), not the run.
+- **Known limits to measure before promotion:** `max_controls` is 120 (`FLOAT_LIMITS`): a large stored product that exceeds it is PARTIAL (`limits_hit`) and a PARTIAL
+  version is incomplete in the replay, so it blocks promotion; measure the replay first, do not raise the bound blindly. Pages the scan skipped are counted in the replay
+  (`skipped_pages`). `FLOAT_LINKS` differs from FULL_SCRIPT's `LINKS` on purpose: every same-origin link (menu first, body and footer too, non-page files skipped, at most
+  `max_pages`), because a float can cover a call to action on any page, while the reviewers' capture reads the menu's five pages.
 # 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
 
 - Order: `inbox/016` (the owner's words verbatim). Docs only; no code, no test, no migration.
