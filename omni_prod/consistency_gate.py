@@ -280,6 +280,16 @@ def _carried_image(step: dict, repo: dict[str, str]) -> bool:
     return True
 
 
+def _expects_missing(step: dict) -> bool:
+    """An acceptance step that calls a path on purpose to see the server answer 404 (bld_85c75f5d, 2026-12-13: the step
+    'missing-page' called /no-such-page and this check blocked it as a route the server lacks). Only an exact 404 counts:
+    a step that expects 200 on a route the server lacks is still a defect."""
+    try:
+        return int(step.get('expect_status', 200)) == 404
+    except (TypeError, ValueError):
+        return False
+
+
 def _routes(repo: dict[str, str], out: list[Finding], report: ConsistencyReport) -> None:
     server = _server_text(repo)
     if not server.strip():
@@ -308,6 +318,8 @@ def _routes(repo: dict[str, str], out: list[Finding], report: ConsistencyReport)
         for persona in plan.get('personas') or []:
             for step in (persona or {}).get('steps') or []:
                 if _carried_image(step or {}, repo):
+                    continue
+                if _expects_missing(step or {}):
                     continue
                 prefix = _static_prefix(str((step or {}).get('path', '')))
                 if prefix and not _served(prefix, server):
