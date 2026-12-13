@@ -24,7 +24,7 @@ NEGATIVE = 'No text, no letters, no logos, no watermark, no user interface eleme
 FILENAME = 'prompt-en.txt'
 MAX_CHARS = 400
 MAX_DETAIL_SOURCE = 120       # characters of a dish's description sent to the translation (English stays under MAX_CHARS)
-DROPPED_NOTE = 'image-prompt-dropped'    # CapabilityPlan.notes: `image-prompt-dropped:<requirement id>`, one per picture left out
+# a picture left out (its English prompt cannot be made) is a plan note of generated_images.left_out_note, said to the customer
 _NON_LATIN = re.compile(r'[֐-׿؀-ۿ]')
 
 SYSTEM = ('You write prompts for an image generation model. Translate the description below into ONE line of plain '
@@ -158,7 +158,9 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
             import logging
             logging.getLogger(__name__).error('IMAGE_PROMPT_DROPPED requirement=%s subject=%r: %s', req.id,
                                               constraints.get('subject'), exc)
-            dropped.append(f'{DROPPED_NOTE}:{req.id}')
+            from .generated_images import LEFT_OUT_PROMPT, left_out_note
+            dropped.append(left_out_note(picture='dish' if req.purpose == ITEM_PURPOSE else 'gallery',
+                                         subject=str(constraints.get('subject') or ''), why=LEFT_OUT_PROMPT))
             continue
         constraints['prompt_en'] = english
         if stripped:                                    # evidence: what the translation kept and the prompt left out

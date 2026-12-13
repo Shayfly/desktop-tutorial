@@ -106,36 +106,42 @@ def _brief_business_line(full_prompt: str) -> str | None:
     return None
 
 
-_GREETING = frozenset(("שלום", "היי", "הי", "אהלן", "הלו", "בוקר", "ערב", "טוב", "לילה", "חברים", "צוות", "מנהל", "אדוני", "גברתי",
-                       "hi", "hello", "hey", "dear", "good", "morning", "evening", "team", "everyone", "all", "sir", "madam"))
-
-
-def request_business(full_prompt: str) -> str | None:
-    """What the business is, in the customer's own words: the first clause of the request that is not a greeting, not
-    the label of a form field ("אתם:", "הוראה כללית:") and not the label of a picture -- never the brief's "Main action:" line
-    (that is what the visitors do on the page, not what the business is: "שהלקוחות יזמינו תור בקלות"). The clause stops at its
-    first comma, full stop, colon or dash (a greeting before it is skipped). None when the request holds none: the caller then fails closed with a named
-    reason (the picture's subject is asked of the customer), never guesses."""
-    from .generated_images import is_label
+def business_category(full_prompt: str) -> str | None:
+    """What the business IS, read only from the structured fact the site route already reads (route-honesty,
+    2026-11-25): the catalogue category the request NAMES (`vertical_palettes.identify`, found == 'named'), in the word of
+    its own catalogue entry ("מסעדה"). Never a clause of the customer's free text: a greeting, a field label or "Main
+    action:" looked like a name there (review of b7410b32). None when the request names no category -- the caller then
+    gives the judge no business and the hero its label, exactly as before this change."""
+    from . import vertical_palettes as VP
     from .site_content.facts import request_text
-    for line in request_text(full_prompt).splitlines():
-        row = " ".join(line.split())
-        if not row or (row.endswith(":") and len(row.split()) <= 3):
-            continue
-        for clause in re.split(r"[,.;:!?—–]|\s-\s", row)[:3]:        # the first clauses of the line: a greeting may come first
-            clause = clause.strip(" \"'")
-            words = re.findall(r"[^\W\d_]+", clause.lower())
-            if len(words) < 2 or all(w in _GREETING for w in words) or is_label(clause):
-                continue
-            return clause[:MAX_SUBJECT_CHARS]
-    return None
+    who = VP.identify(request_text(full_prompt))
+    if who.get("found") != "named" or not who.get("category"):
+        return None
+    words = [str(w) for w in VP.load()["categories"][who["category"]]["words"]]
+    low = request_text(full_prompt).lower()
+    return next((w for w in words if w.lower() in low), words[0] if words else None)   # the catalogue's word the request used
+
+
+def business_facts(full_prompt: str) -> tuple[str, ...]:
+    """The words the brief itself gives about its business: every word of the named category's catalogue entry, the dish
+    names of the menu the request writes and the items it lists. A customer-written picture subject that shares none of
+    them says nothing about the business (generated_images.related)."""
+    from . import vertical_palettes as VP
+    from .site_content.facts import request_text
+    facts: list[str] = []
+    who = VP.identify(request_text(full_prompt))
+    if who.get("found") == "named" and who.get("category"):
+        facts += [str(w) for w in VP.load()["categories"][who["category"]]["words"]]
+    facts += [name for name, _ in menu_dishes(full_prompt)]
+    facts += list(request_items(full_prompt))
+    return tuple(dict.fromkeys(f for f in facts if f))
 
 
 def business_subject(full_prompt: str) -> str | None:
-    """The explicit default of a picture the customer asked for and never described: the business (request_business) and,
-    when the request writes a menu, its first dishes -- what the page is about, never the label of the picture. None when
-    the request does not say what the business is (named reason: the contract asks the customer)."""
-    head = request_business(full_prompt)
+    """The explicit default of a picture the customer asked for and never described: the business (business_category)
+    and, when the request writes a menu, its first dishes -- what the page is about, never the label of the picture.
+    None when the request does not name its business: the slot then keeps its label, as on main."""
+    head = business_category(full_prompt)
     if not head:
         return None
     dishes = tuple(name for name, _ in menu_dishes(full_prompt))[:3]
@@ -215,6 +221,14 @@ _LEFT_TO_US = re.compile(
     r"כמו\s+ש(?:את/?ה?|אתם)\s+(?:רואה|רואים|חושב\S*|מבינ\S*|מחליט\S*)|"
     r"(?:תחליט|תחליטו)(?:\s+את/ה|\s+אתם|\s+אתה)?|את/ה\s+(?:מחליט\S*|יודע\S*))"
     r"(?:\s+(?:בבקשה|תודה|לבד|אתם|אתה|את))*$")
+# A reply that STARTS by handing the choice back ("מה שהבנת מהתפריט", "כמו שכתבתי", "הכל", "מה שהבנת 🙂") and lists nothing
+# after it is a hand-back, never one item of the list. With a list separator in it ("מה שהבנתי מהתפריט: שקשוקה, חומוס") it
+# is an answer; "הבנתי" ("I understood") is no stem.
+_HAND_BACK_STEM = re.compile(
+    r"^(?:(?:כן|בבקשה|תודה|אוקיי|אוקי|טוב|ok|okay)\s+)*(?:"
+    r"מה\s+ש(?:הבנת(?:ם)?|את/?ה?|אתם|כתבתי|כתוב|בתפריט)|כמו\s+ש(?:את/?ה?|אתם|כתבתי|כתוב|בתפריט)|"
+    r"תחליט\S*|את/ה\s+(?:מחליט|יודע)\S*|הכל|כל\s+מה\s+ש\S+)(?![א-ת])")
+_LIST_SEPARATOR = re.compile(r"[,،:;]")
 _DECLINE_ALONE = re.compile(r"^\s*(?:no|none|nothing|nope|לא|אין|כלום|لا|لا\s+شيء)\s*[.!]*\s*$", re.I)
 # A change to the request, not an answer: an imperative edit verb (he / en / ar).
 _CHANGE = re.compile(
@@ -274,6 +288,7 @@ _BULLET_ANY = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+(\S.*)$')
 _DASH = re.compile(r'\s[–—-]\s')
 _TAGS = re.compile(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]+')
 MAX_DISH_NAME_WORDS = 8
+MAX_IMAGES_PER_BUILD = 50            # the owner's hard cap of pictures in one build (2026-12-13; the restaurant brief plans 41)
 MAX_DISHES = 400                     # a bound on the reader's own output, not a cap on the build's pictures
 _NAME_KEYS = ('name', 'title', 'dish', 'item', 'שם', 'מנה', 'כותרת')
 _DESC_KEYS = ('description', 'desc', 'ingredients', 'details', 'תיאור', 'מרכיבים', 'פירוט')
@@ -285,9 +300,9 @@ _PRICE_KEYS = ('price', 'cost', 'מחיר')
 # dishes"). A heading or sentence that names a menu turns the reading on; one that names one of the others turns it off,
 # and so does a numbered section marker ("6.") until a menu is named again.
 _MENU_WORDS = re.compile(r"תפריט|מנות|מנה(?![א-ת])|ארוחות|ארוחה|שתייה|משקאות|קינוחים|מוצרים|menu|dish(?:es)?\b|drinks|food|products", re.I)
-_NOT_MENU = re.compile(r"משלוח|מינימום|חבילות|חבילה|תוספות|תוספת|מחירון|מסלולים|מסלול|שירותים|שירות|אירועים|אירוע|דמי|"
+_NOT_MENU = re.compile(r"משלוח|מינימום|חבילות|חבילה|חבילת|תוספות|תוספת|מחירון|מסלולים|מסלול|שירותים|שירות|אירועים|אירוע|דמי|"
                        r"deliver|minimum|packages?|extras?|add-?ons?|price\s*list|pricing|plans?\b|services?\b|events?\b", re.I)
-_NOT_A_DISH = re.compile(r"^(?:תוספת|תוספות|משלוח|הזמנת\s+מינימום|מינימום|דמי|חבילת|extra|add-?on|delivery|minimum)|החל\s+מ|"
+_NOT_A_DISH = re.compile(r"^(?:תוספת|תוספות|משלוח|הזמנת\s+מינימום|מינימום|דמי|חבילה|חבילת|מסלול|plan\b|extra|add-?on|delivery|minimum)|החל\s+מ|"
                          r"מעל\s+\d|לאיש|לסועד|לאדם|per\s+person|\bfrom\s+[\d$€₪]", re.I)
 _SECTION_MARK = re.compile(r"^\d+[.)]?$")
 
@@ -295,6 +310,10 @@ _SECTION_MARK = re.compile(r"^\d+[.)]?$")
 def _dish(name: str, detail: str, heading: str):
     name = _TAGS.sub('', name or '')
     name = " ".join(name.split()).strip(' .,"\'-–—:|')
+    words = name.split()
+    while len(words) > 1 and len(words[-1].strip('-־')) <= 1:   # "3 טאקו ב-45 ₪": the "ב-" belongs to the price, not the name
+        words.pop()
+    name = " ".join(words).strip(' .,"\'-–—:|')
     detail = " ".join(_PRICE_TAIL.sub('', _TAGS.sub('', detail or '')).split()).strip(' .,"\'-–—:|')
     if not name or len(name.split()) > MAX_DISH_NAME_WORDS or not re.search(r'[^\W\d_]', name):
         return None
@@ -351,6 +370,16 @@ def menu_dishes(full_prompt: str) -> tuple[tuple[str, str], ...]:
     text = request_text(full_prompt)
     dishes: list[tuple[str, str]] = []
     heading, in_menu = '', False
+    group: list[tuple[str, str]] = []
+
+    def flush() -> None:
+        # a dish list is the list of a menu section: two dishes at least (one priced line under a heading is a fee, a
+        # parking place, a plan -- fail toward fewer dishes, never toward an invented one)
+        nonlocal group
+        if len(group) >= 2:
+            dishes.extend(group)
+        group = []
+
     for line in text.splitlines():
         row = " ".join(line.split())
         if not row:
@@ -358,41 +387,47 @@ def menu_dishes(full_prompt: str) -> tuple[tuple[str, str], ...]:
         bullet = _BULLET_ANY.match(row)
         table = row.startswith('|') and row.count('|') >= 3
         if not bullet and not table:
+            flush()                                    # ANY other line ends the list above it, whatever its length or price
             if _SECTION_MARK.match(row):
                 in_menu, heading = False, ''
                 continue
-            short = len(row.split()) <= 6 and not _PRICE.search(row)
-            if _MENU_WORDS.search(row):
-                in_menu = True
-            elif short and _NOT_MENU.search(row):
-                in_menu = False
-            heading = re.sub(r'\s*\([^)]*\)', '', row).strip(' :.-–—') if short else ''
+            plain = re.sub(r'\s*\([^)]*\)', '', row).strip(' :.-–—*#')
+            sub = len(plain.split()) <= 5 and not _PRICE.search(row) and not row.endswith((':', '.', '—', '-'))
+            if _NOT_MENU.search(row):
+                in_menu, heading = False, ''           # a delivery, a package, a service list: never a menu, whatever else it says
+            elif _MENU_WORDS.search(row):
+                in_menu, heading = True, (plain if sub else '')
+            elif in_menu and sub:
+                heading = plain                        # a category of the menu (a short label with no price), still the menu
+            else:
+                in_menu, heading = False, ''
             continue
         if not in_menu or not _PRICE.search(row) or (len(line) - len(line.lstrip()) > 1 and bullet):
             continue
         if table:
             cells = [c.strip() for c in row.strip('|').split('|')]
-            if len(cells) >= 2 and not set(''.join(cells)) <= set('-: '):
+            if len(cells) >= 2 and not set(''.join(cells)) <= set('-: ') and not _NOT_A_DISH.search(cells[0]):
                 dish = _dish(cells[0], ' '.join(c for c in cells[1:-1] if not _PRICE.fullmatch(c)) if len(cells) > 2 else '',
                              heading)
-                dishes += [dish] if dish else []
+                group += [dish] if dish else []
             continue
         body = bullet.group(1)
+        if _NOT_A_DISH.search(body):
+            continue
         parts = _DASH.split(body)
         if len(parts) == 1 and ' · ' in body:                     # "אספרסו 11 ₪ · הפוך 14 ₪ · ...": several to a line
             for piece in body.split(' · '):
-                dish = _dish(_PRICE_TAIL.sub('', piece), '', heading)
-                dishes += [dish] if dish else []
+                dish = _dish(_PRICE_TAIL.sub('', piece), '', heading) if _PRICE.search(piece) else None
+                group += [dish] if dish else []
             continue
         priced = _PRICE.search(parts[-1]) is not None
         detail = ' — '.join(parts[1:-1] if priced else parts[1:])
         name = parts[0]
         if _PRICE.search(name):                                  # "שם 46 ₪": the price follows the name directly
-            name = _PRICE_TAIL.sub('', name) if _PRICE_TAIL.search(name) else _PRICE.split(name)[0]
-        if _NOT_A_DISH.search(body):
-            continue
+            name = _PRICE.split(name)[0]                         # the name stops where the price starts, never mid-word
         dish = _dish(name, detail, heading)
-        dishes += [dish] if dish else []
+        group += [dish] if dish else []
+    flush()
     for name, desc in _json_dishes(text, in_menu_words=True):
         dishes.append((name, desc))
     seen, out = set(), []
@@ -436,6 +471,9 @@ def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
         return 'decline', None
     if _LEFT_TO_US.match(re.sub(r"[.,!?;:\"'״]+", " ", text).strip()):      # the WHOLE answer hands the choice back
         return 'decline', None
+    bare = " ".join(_TAGS.sub(" ", text).split())
+    if _HAND_BACK_STEM.match(bare) and not _LIST_SEPARATOR.search(bare.rstrip(".!?")) and len(bare.split()) <= 8:
+        return 'decline', None                                              # it starts by handing the choice back and lists nothing
     if _CHANGE.search(text):
         return 'unread', 'a change to the request'
     if _WITHOUT_OTHER.search(text) and not _FILLER.sub('', _WITHOUT_OTHER.sub(' ', text)):
@@ -704,6 +742,8 @@ class CapabilityPlanner:
         # approved brief keeps each line apart, as generated_images.describe reads it at install.
         from .site_content.facts import request_text
         lined = request_text(full_prompt) if full_prompt else prompt
+        left_out: tuple[str, ...] = ()               # pictures left out before anything is paid (generated_images.left_out_note)
+        from .image_match import judgeable
         if IMAGE_KEY in requested:
             for kind, (image_purpose, image_required) in tuple(image_asks.items()):
                 subject = self._image_subject(image_purpose, lined, semantic_decisions,
@@ -741,10 +781,11 @@ class CapabilityPlanner:
             item_details = dict(menu_dishes(text))        # a dish's own description, for the prompt (never the alt)
             # an item nobody can judge a picture of (under three letters, name and description together) is left out HERE,
             # before anything is paid, and said: the vision check would fail it closed after the money was spent
-            from .image_match import judgeable
             unjudgeable = tuple(i for i in item_subjects if not judgeable(i, item_details.get(i, "")))
             if unjudgeable:
+                from .generated_images import LEFT_OUT_UNJUDGEABLE, left_out_note
                 logging.getLogger(__name__).error("IMAGE_ITEM_LEFT_OUT_UNJUDGEABLE items=%s: under three letters", unjudgeable)
+                left_out += tuple(left_out_note(picture="dish", subject=i, why=LEFT_OUT_UNJUDGEABLE) for i in unjudgeable)
                 item_subjects = tuple(i for i in item_subjects if i not in unjudgeable)
             if split['own']:
                 image_notes += (IMAGE_ITEMS_UPLOADED,)
@@ -781,6 +822,7 @@ class CapabilityPlanner:
         ordered_keys = self.registry.dependency_closure(tuple(requested))
         id_by_key = {key: self._requirement_id(key) for key in ordered_keys}
         requirements = []
+        dropped: list[str] = []
         for key in ordered_keys:
             definition = self.registry.get(key)
             purpose, explicit_required = requested.get(
@@ -792,7 +834,8 @@ class CapabilityPlanner:
                                            image_subjects[kind])
                                           for kind, (asked, asked_required) in image_asks.items()
                                           if kind in image_subjects), prompt, items=item_subjects,
-                                          details=item_details, lined=lined))
+                                          details=item_details, lined=lined, left_out=dropped))
+                left_out += tuple(dropped)
                 continue
             requirements.append(
                 CapabilityRequirement(
@@ -811,7 +854,7 @@ class CapabilityPlanner:
             requirements=tuple(requirements),
             target_keys=target_keys,
             notes=("deterministic-minimum-requirements",) + (("approved-semantic-evidence",) if semantic else ())
-            + image_notes,
+            + image_notes + left_out,
         )
         self.registry.validate_plan(result)
         return result
@@ -848,9 +891,18 @@ class CapabilityPlanner:
         it shows, so it is skipped for the next source (production 2026-12-13, bld_85c75f5d: it was the hero's subject, and
         the picture was fabric). When the customer asked for the picture and every source is silent or a label, the
         subject is the explicit default `business_subject` -- the business and its menu -- never the label."""
-        from .generated_images import asked_without_subject, describe, is_label
+        from .generated_images import _kind, asked_without_subject, content_words, describe, is_label, label_clause, related
         text = full_prompt if full_prompt is not None else prompt
         clause = describe(prompt, purpose)
+        rejected = False
+        if clause and _kind(purpose) != "icon":
+            facts = business_facts(text)
+            if facts and len(content_words(clause)) <= 1 and not related(clause, facts):
+                # a hero or gallery clause with one word to show at most, none of them about what the brief says of the
+                # business ("תמונה ראשית בגודל מלא", "גלריה מגניבה"), says nothing a picture could show: the structured
+                # business takes its place. A longer clause is the customer's own description and stays (test_icons_are_not_images)
+                logging.getLogger(__name__).info("IMAGE_SUBJECT_UNRELATED purpose=%s clause=%r", purpose, clause)
+                clause, rejected = None, True
         if clause:
             return clause
         quoted = _semantic_image_words(semantic_decisions)
@@ -859,8 +911,9 @@ class CapabilityPlanner:
         answered = _brief_subject_answer(text)
         if answered and not is_label(answered):    # the customer's answer to the picture question (recorded by the supervisor)
             return answered
-        if asked_without_subject(prompt, purpose):
-            return business_subject(text)             # asked, never described: the business and its menu, or None (asked of the customer)
+        if rejected or asked_without_subject(prompt, purpose):
+            # asked, never said what it shows: the named business and its menu, else the slot keeps its label as on main
+            return business_subject(text) or label_clause(prompt, purpose)
         if default_hero:
             business = _brief_business_line(text)
             if business and not is_label(business):
@@ -903,7 +956,7 @@ class CapabilityPlanner:
 
     def _image_requirements(self, rid: str, asks: tuple[tuple[str, str, bool, str], ...], prompt: str, *,
                             items: tuple[str, ...], details: dict | None = None,
-                            lined: str | None = None) -> list[CapabilityRequirement]:
+                            lined: str | None = None, left_out: list | None = None) -> list[CapabilityRequirement]:
         """One requirement per generated picture (the owner, 2026-11-26: "אין דבר כזה תקרת תמונות"), per KIND of
         picture (2026-11-30): `asks` is (kind, purpose, required, subject) for the hero, the icon and the gallery, each
         with its own A4 count and its own subject. The hero keeps the plain capability id (the page's main picture);
@@ -915,12 +968,21 @@ class CapabilityPlanner:
         out = []
         kinds = {kind for kind, *_ in asks}
         from .generated_images import gallery_subjects
+        from .image_match import judgeable
         for kind, purpose, required, subject in asks:
             count = self._picture_count(IMAGE_KEY, purpose, prompt, gallery_asked="gallery" in kinds)["count"]
             # the gallery the request lists in brackets ("(חלל המסעדה, קפה, מאפים)") shows those, in turn -- not N takes of
             # the first (production 2026-12-13, bld_85c75f5d)
             listed = gallery_subjects(lined or prompt) if kind == "gallery" else ()
             for n in range(1, count + 1):
+                slot = listed[(n - 1) % len(listed)] if listed else subject
+                if not judgeable(slot):
+                    # a gallery slot nobody can judge ("תה") is left out before it is paid for, and said
+                    from .generated_images import LEFT_OUT_UNJUDGEABLE, left_out_note
+                    logging.getLogger(__name__).error("IMAGE_LEFT_OUT_UNJUDGEABLE kind=%s subject=%r: under three letters", kind, slot)
+                    if left_out is not None:
+                        left_out.append(left_out_note(picture=kind, subject=slot, why=LEFT_OUT_UNJUDGEABLE))
+                    continue
                 if kind == "gallery":
                     pid = f"{rid}-gallery-{n}"
                 elif kind == "icon" and "hero" in kinds:
@@ -930,7 +992,16 @@ class CapabilityPlanner:
                 out.append(CapabilityRequirement(
                     id=pid, key=IMAGE_KEY, purpose=purpose, required=required, quantity=1,
                     constraints=self._image_constraints(IMAGE_KEY, purpose, prompt,
-                                                        subject=listed[(n - 1) % len(listed)] if listed else subject)))
+                                                        subject=slot)))
+        room = max(MAX_IMAGES_PER_BUILD - len(out), 0)
+        if len(items) > room:
+            # the owner's hard cap (MAX_IMAGES_PER_BUILD pictures in one build): the dishes past it are left out, said by name
+            from .generated_images import LEFT_OUT_OVER_CAP, left_out_note
+            logging.getLogger(__name__).error("IMAGE_ITEMS_OVER_CAP planned=%d cap=%d left_out=%d", len(out) + len(items),
+                                              MAX_IMAGES_PER_BUILD, len(items) - room)
+            if left_out is not None:
+                left_out.extend(left_out_note(picture="dish", subject=i, why=LEFT_OUT_OVER_CAP) for i in items[room:])
+            items = items[:room]
         for n, item in enumerate(items, start=1):
             out.append(CapabilityRequirement(
                 id=f"{rid}-item-{n}", key=IMAGE_KEY, purpose=ITEM_PURPOSE, required=True, quantity=1,

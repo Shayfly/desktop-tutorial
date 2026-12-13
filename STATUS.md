@@ -12,11 +12,19 @@
 - Review fixes of c9b3d646 (S1-S7, B1, B2): the menu reader needs a menu context; labels are structural; a decline is the whole answer;
   a subject under three letters counts its description; a dish whose English prompt cannot be made is dropped, not fatal; the fixture
   holds no original phone or e-mail.
-- Evidence: `tests/test_image_per_item.py` 46 passed; 168 related test files (no browser, no pg) 2573 passed, 2 xdist-only failures that
-  pass alone; fast suite 836 passed; controls `image_subject_is_content.json` 32/32 PASS and the 74 specs touching the changed files all PASS
-  (five existing controls re-anchored, three expected lists extended, none weakened).
+- Second review (b7410b32, CHANGES-REQUIRED): BL1 a hand-back whose list cannot be recorded is asked at most ASK_PICTURE_AT_MOST times;
+  BL2 the business is only the catalogue category the request NAMES (`business_category`), no free-text clause; BL3 an unjudgeable
+  hero or gallery slot is left out before it is paid for (`left_out_note`, `left_out_rows`, said to the customer like a rate-limited
+  one); SF1 the menu reader needs a menu heading, ends at any other line and takes two dishes at least; SF2 a thin clause
+  that says nothing about the business is replaced by it; SF3 left-out rows and ERROR logs; SF4 the label guards are pinned; the
+  owner's hard cap `MAX_IMAGES_PER_BUILD = 50` trims dishes past it with a named row; a reply that starts by handing the choice back
+  and lists nothing is a hand-back.
+- Evidence: see the PR body for the exact counts and control lines of the head.
+- Open owner question (not decided here): an explicit one-item answer ("רק שקשוקה") is overridden by the request's 32-dish menu
+  (31 extra paid pictures); and whether customers or only the owner's account get a picture per dish (PR-B).
 - Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
-  suite was not run (CLAUDE.md section 2 rule 8 of 2026-12-12 is in PR #726, unmerged); CI runs it.
+  suite was not run (CLAUDE.md section 2 rule 8 as updated by #726, merged: the tests of every changed file, every control spec
+  touching them and the guards); CI runs the whole suite.
 
 # 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
 

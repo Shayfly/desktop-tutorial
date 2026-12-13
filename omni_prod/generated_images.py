@@ -26,6 +26,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import logging
 import re
 import tokenize
@@ -223,6 +224,29 @@ def asked_without_subject(prompt: str, purpose: str) -> bool:
     return bool(found) and all(label for _, label in found)
 
 
+def label_clause(prompt: str, purpose: str) -> str | None:
+    """The first clause of the request that names this kind of picture, label or not: the slot's own label when nothing
+    better is known (the hero's "תמונה ראשית", as before the 2026-12-13 change). None when the request has no such clause."""
+    return next((clause for clause, _ in _clauses(prompt, purpose)), None)
+
+
+def content_words(clause: str) -> list[str]:
+    """The words of a clause that are neither the picture's own terms nor filler (is_label's own rules): what is left to
+    SHOW. A clause with one such word or none ("תמונה ראשית בגודל מלא") has almost nothing to draw."""
+    text = (clause or '').lower()
+    for term in sorted(_HERO_TERMS + _ICON_TERMS + _GALLERY_TERMS, key=len, reverse=True):
+        text = text.replace(term.lower(), ' ')
+    return [w for w in _WORD.findall(text) if not _label_word(w)]
+
+
+def related(clause: str, facts) -> bool:
+    """Does a customer-written picture subject share a content word with what the brief says about the business (its
+    category's own words, its dishes, its items)? Words under three letters do not count. A subject that shares none
+    ("תמונה ראשית שמושכת את העין") says nothing a picture could show about THIS business."""
+    low = (clause or '').lower()
+    return any(len(w) >= 3 and w in low for f in facts for w in _WORD.findall(str(f).lower()))
+
+
 def gallery_subjects(prompt: str) -> tuple[str, ...]:
     """The distinct subjects the request lists in brackets for its gallery ("8 תמונות גלריה (חלל המסעדה, קפה, מאפים)"
     -> three), each once, in order; () when it lists fewer than two. The planner cycles them over the gallery's count,
@@ -305,17 +329,48 @@ def _subjects(plan) -> dict[str, str]:
 
 def judge_context(plan, prompt: str) -> dict:
     """What the vision judge is told besides the subject (image_match._ask): the business of the page and, per image, its kind (hero, gallery, dish, icon) and a dish's description. The business is what the customer says it
-    IS (capability_planner.request_business), never the brief's "Main action:" (what visitors do). A generic
+    IS (capability_planner.business_category: the category the request names), never the brief's "Main action:" (what visitors do). A generic
     request ("תמונה ראשית") is then judged for relevance to the business, not passed for being generic."""
     from .a4 import ITEM_PURPOSE
-    from .capability_planner import request_business
+    from .capability_planner import business_category
     images = {}
     for r in getattr(plan, 'requirements', ()) or ():
         if r.key != IMAGE_CAPABILITY:
             continue
         kind = 'dish' if r.purpose == ITEM_PURPOSE else _kind(r.purpose)
         images[r.id] = {'kind': kind, 'detail': str((r.constraints or {}).get('detail') or '')}
-    return {'business': request_business(prompt) or '', 'images': images}
+    return {'business': business_category(prompt) or '', 'images': images}
+
+
+LEFT_OUT_NOTE = 'image-left-out:'
+LEFT_OUT_UNJUDGEABLE = 'unjudgeable'      # under three letters (subject and description together): nobody can say whether it matches
+LEFT_OUT_PROMPT = 'prompt'                # its English prompt could not be made
+LEFT_OUT_OVER_CAP = 'over-cap'            # past the hard cap of pictures in one build (capability_planner.MAX_IMAGES_PER_BUILD)
+
+
+def left_out_note(*, picture: str, subject: str, why: str) -> str:
+    """The plan's note for a picture left out BEFORE anything was paid for it: what it was and why. Read back by
+    left_out_rows, which says it to the customer like a rate-limited one."""
+    return LEFT_OUT_NOTE + json.dumps({'picture': picture, 'subject': (subject or '')[:120], 'why': why}, ensure_ascii=False)
+
+
+def left_out_rows(plan) -> list[dict]:
+    """The `left_out` rows of the pictures the plan left out before paying (a subject nobody can judge, an English
+    prompt that cannot be made, the cap): the customer's evidence view says them in plain words, as it says a rate-limited
+    one (assets/app.js leftOutImageLines). `named_by` keeps them out of the checkpoint's vision replay: no question was asked."""
+    rows = []
+    for note in getattr(plan, 'notes', ()) or ():
+        if not str(note).startswith(LEFT_OUT_NOTE):
+            continue
+        try:
+            body = json.loads(str(note)[len(LEFT_OUT_NOTE):])
+        except ValueError:
+            continue
+        rows.append({'requirement_id': f"left-out-{len(rows) + 1}", 'status': 'DROPPED', 'why': body.get('why'), 'required': True,
+                     'subject': body.get('subject') or '', 'named_by': 'plan', 'left_out': True,
+                     'picture': body.get('picture') or 'picture',
+                     'reason': 'this picture was left out before it was made (' + str(body.get('why')) + '); the page is built without it'})
+    return rows
 
 
 def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
@@ -344,7 +399,7 @@ def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
         rows.append(out)
     if rows:
         _LOG.error('IMAGE_LEFT_OUT_RATE_LIMITED count=%s requirements=%s', len(rows), [r['requirement_id'] for r in rows])
-    return rows
+    return rows + left_out_rows(plan)
 
 
 def collect(*, plan, evidence: dict | None, store, prompt: str) -> list[GeneratedImage]:
