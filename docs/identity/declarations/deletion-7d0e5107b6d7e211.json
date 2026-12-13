@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "946379863d7320d88bd6fc9e3679f7c711332e0608d0e97c8c3c98858d425d17",
+ "reason": "Generator construction and content usage lines rewritten to add the page developer on the crew route; replacement lines are in the same commit",
+ "pr": "730",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it lets the owner's website crew's page developer write the design layer of the page, with the flag off byte-identical to main (tests/test_site_crew_design.py)."
+}

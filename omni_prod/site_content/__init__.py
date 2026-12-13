@@ -26,6 +26,10 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              (pricing.owner_account, never OMNI_FOUNDER_ACCOUNT_IDS); there is no 'all'.
                                              A brief that stays invalid after its one correction fails the build loudly:
                                              never a silent fall back to the table of palettes and directions.
+                                             Then a page developer (site_content/page_developer.py) writes the page's design layer
+                                             as CSS, one small call per group of sections, held to css_guard.py; the look's
+                                             findings (contrast, focus, the visual check, right to left, the design gate) go back to
+                                             it, at most twice (owners.DESIGN_OWNED). The stylesheet is in content/design.json.
 
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
@@ -414,8 +418,10 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     architect = A.ContentSpecArchitect(core, route)
     if crew:
         from .art_director import ArtDirector
+        from .page_developer import PageDeveloper
         generator = A.ContentSiteGenerator(core, writer, rewriter,
-                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')))
+                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')),
+                                           developer=PageDeveloper(TaskTaggedGateway(gateway, 'codegen')))
     else:
         generator = A.ContentSiteGenerator(core, writer, rewriter)
     architect.generator = generator
@@ -461,10 +467,11 @@ def _content_usage(core) -> dict | None:
     generator = getattr(core, 'generator', None)
     writer, rewriter = getattr(generator, 'agent', None), getattr(generator, 'repair_agent', None)
     director = getattr(generator, 'art_director', None)          # the website crew (OMNI_SITE_CREW=owner); None otherwise
+    developer = getattr(generator, 'developer', None)
     if writer is None and rewriter is None:
         return None
-    return usage_summary(list(getattr(director, 'usage', None) or []) + list(getattr(writer, 'usage', None) or [])
-                         + list(getattr(rewriter, 'usage', None) or []))
+    return usage_summary(list(getattr(director, 'usage', None) or []) + list(getattr(developer, 'usage', None) or [])
+                         + list(getattr(writer, 'usage', None) or []) + list(getattr(rewriter, 'usage', None) or []))
 
 
 def report(engine) -> dict | None:
