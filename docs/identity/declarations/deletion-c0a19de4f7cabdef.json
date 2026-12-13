@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/preflight_truth.json",
+ "deleted_sha256": "99ea87e7a50fdf0eef4ae1e757aac59e399ecdbc15ac2be84b2f2d63b8493866",
+ "reason": "two expect_failed lists gained the tests of this change (a trailing comma on the old last item)",
+ "pr": "740",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the build-gate fixes of the owner's build bld_85c75f5d move failures into round 0 and are covered by tests and negative controls; the replaced lines are extended, not dropped"
+}

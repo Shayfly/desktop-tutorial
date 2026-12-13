@@ -136,5 +136,38 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(out['coverage']['all_source_in_prompt'], 2)   # rights metadata is not code
 
 
+class AnAcceptanceStepThatExpectsNotFound(ConsistencyTests):
+    """bld_85c75f5d (2026-12-13): the step 'missing-page' called /no-such-page to see the 404, and the gate blocked it as a
+    route the server lacks."""
+    def manifest_with(self, **step):
+        m = json.loads(json.dumps(MANIFEST))
+        m['web_saas_acceptance']['personas'][0]['steps'].append({'id': 'missing-page', 'kind': 'data_read', 'method': 'GET',
+                                                                  'path': '/no-such-page', **step})
+        return repo(**{'.omni/project.json': json.dumps(m)})
+
+    def test_a_step_that_expects_404_is_not_a_missing_route(self):
+        self.assertEqual(checks(scan(self.manifest_with(expect_status=404))), [])
+
+    def test_a_step_that_expects_200_on_the_same_path_still_is(self):
+        r = scan(self.manifest_with(expect_status=200))
+        self.assertTrue(any('acceptance step missing-page calls /no-such-page' in f.message for f in r.blocking))
+        self.assertTrue(any('acceptance step missing-page' in f.message for f in scan(self.manifest_with()).blocking))
+
+    def test_a_write_step_on_a_missing_route_is_still_blocked(self):
+        for method, kind in (('PUT', 'data_update'), ('POST', 'data_create'), ('DELETE', 'data_delete'), ('GET', 'data_update'), ('POST', 'data_read'),
+                             ('PUT', 'api_smoke')):
+            with self.subTest(method=method, kind=kind):
+                self.assertIn('routes', checks(scan(self.manifest_with(expect_status=404, method=method, kind=kind))))
+
+    def test_an_api_smoke_get_that_expects_404_is_excused(self):
+        self.assertEqual(checks(scan(self.manifest_with(expect_status=404, kind='api_smoke'))), [])
+
+    def test_a_status_that_is_not_a_number_is_not_excused(self):
+        self.assertIn('routes', checks(scan(self.manifest_with(expect_status='not-found'))))
+
+    def test_another_error_status_is_not_excused(self):
+        self.assertIn('routes', checks(scan(self.manifest_with(expect_status=403))))
+
+
 if __name__ == '__main__':
     unittest.main()
