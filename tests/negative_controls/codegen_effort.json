@@ -198,6 +198,74 @@
    "expect_failed": [
     "test_every_code_a_failed_build_can_carry_has_a_hebrew_and_an_english_message"
    ]
+  },
+  {
+   "id": "E12",
+   "what": "a budget-refused or skipped route beside exhausted ones is ignored: the build is told as \"not a usage limit\" although a limit played a part",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        every = tuple(getattr(exc, 'route_failures', ()))",
+     "new": "        every = tuple(k for k in getattr(exc, 'route_failures', ()) if k not in ('skipped', 'budget'))"
+    }
+   ],
+   "targets": [
+    "tests/test_error_codes_tell_the_real_cause.py::TheRealCause::test_a_budget_or_skipped_route_beside_exhausted_ones_is_not_called_output_exhausted"
+   ],
+   "expect_failed": [
+    "test_a_budget_or_skipped_route_beside_exhausted_ones_is_not_called_output_exhausted"
+   ]
+  },
+  {
+   "id": "E13",
+   "what": "the continuation request of a cut answer runs without the effort",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        if self.endpoint.effort is not None:\n            # merged",
+     "new": "        if self.endpoint.effort is not None and not so_far:\n            # merged"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_json_schema.py::EffortReachesTheProvider::test_a_continuation_request_carries_the_effort_too"
+   ],
+   "expect_failed": [
+    "test_a_continuation_request_carries_the_effort_too"
+   ]
+  },
+  {
+   "id": "E14",
+   "what": "the attempt record no longer says which effort was sent",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "    return f'; effort={endpoint.effort}' if getattr(endpoint, 'effort', None) else ''",
+     "new": "    return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::TheRouting::test_the_attempt_record_names_the_effort_that_was_sent_so_the_next_build_can_show_its_effect"
+   ],
+   "expect_failed": [
+    "test_the_attempt_record_names_the_effort_that_was_sent_so_the_next_build_can_show_its_effect"
+   ]
+  },
+  {
+   "id": "E15",
+   "what": "the customer is told to try again although the same cut is likely to repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "לפני שנכתב משהו מהאתר. עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.",
+     "new": "לפני שנכתב משהו מהאתר. עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש. אפשר לנסות שוב."
+    }
+   ],
+   "targets": [
+    "tests/test_error_codes_tell_the_real_cause.py::EveryFailureIsExplained::test_the_output_exhausted_message_says_what_happened_in_plain_words_and_does_not_blame_load"
+   ],
+   "expect_failed": [
+    "test_the_output_exhausted_message_says_what_happened_in_plain_words_and_does_not_blame_load"
+   ]
   }
  ]
 }

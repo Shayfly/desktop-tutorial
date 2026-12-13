@@ -72,6 +72,24 @@ class EffortReachesTheProvider(unittest.TestCase):
         gw.complete_json(system='s', user='u')
         self.assertNotIn('output_config', sent[0])
 
+    def test_a_continuation_request_carries_the_effort_too(self):
+        # a cut answer is continued by a second request (so_far): it must not run at the model's default effort
+        sent, answers = [], iter([('{"a": ', 'max_tokens'), ('1}', 'end_turn')])
+
+        def urlopen(req, timeout=None):
+            sent.append(json.loads(req.data.decode('utf-8')))
+            text, stop = next(answers)
+            return _Resp(json.dumps({'content': [{'type': 'text', 'text': text}], 'stop_reason': stop,
+                                     'usage': {'input_tokens': 1, 'output_tokens': 1}}).encode())
+        ep = ModelEndpoint(name='m', base_url='https://example.invalid/v1', model='claude-opus-5-5', api_style='anthropic',
+                           effort='low')
+        gw = OpenAICompatibleGateway(ep, urlopen=urlopen)
+        self.assertEqual(gw.complete_json(system='s', user='u', schema=ACTION_SCHEMA), {'a': 1})
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[0]['output_config']['effort'], 'low')
+        self.assertEqual(sent[1]['output_config'], {'effort': 'low'})      # the grammar is first-request only; effort is not
+        self.assertEqual(sent[1]['messages'][1]['role'], 'assistant')      # and this really was the continuation
+
     def test_an_unknown_level_or_a_model_that_takes_no_effort_raises(self):
         with self.assertRaises(ValueError):
             _effort_gateway('claude-opus-5-5', effort='extreme')

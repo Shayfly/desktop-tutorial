@@ -50,6 +50,12 @@ class RouteEvent:
     call_id: str = ''      # the logical call this event belongs to (same id as its AttemptRecords)
 
 
+def _effort_note(endpoint) -> str:
+    """What was sent as output_config.effort, in the attempt's own selection_reason (no new column): the evidence the next
+    build needs to show whether the effort changed what the model spent. Empty when no effort was sent."""
+    return f'; effort={endpoint.effort}' if getattr(endpoint, 'effort', None) else ''
+
+
 class _ContinuationLedger:
     """Authorizes and records ONE continuation request of a cut answer, as its own attempt (owner order 2026-11-29: no
     output limit stops an agent, and every cost is measured). It is the same bookkeeping as RoutedModelGateway._attempt:
@@ -95,7 +101,8 @@ class _ContinuationLedger:
             policy_version=router.policy_version, routing_policy_version=router.routing_policy_version,
             prompt_version=content_version('prompt', system),
             price_catalog_version=router.price_catalog_version if self.option is not None else None,
-            selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit',
+            selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit'
+                             + _effort_note(route.endpoint),
             selected_candidate=route.endpoint.name, candidate_set=self.candidate_set, fallback_rank=self.rank,
             authorized_cost_usd=estimate, call_id=self.call_id)
         router.recorder.add(record)
@@ -500,7 +507,8 @@ class RoutedModelGateway:
             policy_version=self.policy_version, routing_policy_version=self.routing_policy_version,
             prompt_version=content_version('prompt', kwargs.get('system', '')),
             price_catalog_version=self.price_catalog_version if option is not None else None,
-            selection_reason=reason, selected_candidate=route.endpoint.name, candidate_set=candidate_set,
+            selection_reason=reason + _effort_note(route.endpoint), selected_candidate=route.endpoint.name,
+            candidate_set=candidate_set,
             fallback_rank=rank, authorized_cost_usd=route.max_estimated_cost_usd, call_id=call_id)
         # Write-ahead: the attempt exists (outcome 'unknown', authorized worst
         # case) before the provider is contacted, and is flushed to the ledger.

@@ -560,7 +560,10 @@ def failure_code(exc: BaseException) -> str:
         from .model_gateway import ModelJSONRejected, ModelOutputExhausted
         tried = [k for k in getattr(exc, 'route_failures', ()) if k not in ('skipped', 'budget')]
         # bld_21b7922e (2026-12-13): every route used its whole output allowance and returned no text. Not load, not format.
-        if tried and all(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in tried):
+        # Only when EVERY route failed so: a route skipped or refused by the budget is another cause, and the text says
+        # "not load or a usage limit".
+        every = tuple(getattr(exc, 'route_failures', ()))
+        if every and all(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in every):
             return 'model_output_exhausted'
         if tried and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in tried):
             return 'model_bad_output'

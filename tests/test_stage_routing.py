@@ -290,6 +290,15 @@ class TheRouting(unittest.TestCase):
         text = ' '.join(map(str, decisions)) + ' '.join(reasons)
         self.assertIn('stage routing (owner measurement) for architecture, call #1: planned model', text)
 
+    def test_the_attempt_record_names_the_effort_that_was_sent_so_the_next_build_can_show_its_effect(self):
+        # bld_21b7922e: the hypothesis (thinking used the cap) is proved or refuted by what each attempt sent and spent
+        self.call('codegen')
+        self.call('architecture')
+        reasons = [r.selection_reason for r in self.gw.recorder.records]
+        self.assertEqual(len(reasons), 2)
+        self.assertIn('; effort=low', reasons[0])
+        self.assertNotIn('effort', reasons[1])
+
     def test_images_still_go_only_to_a_model_with_vision_evidence_so_opus_review_of_a_screenshot_is_refused(self):
         from omni_prod.stage_routing import Stage, StagePlan
         self.gw.bind_stage_routing(StagePlan({'review': Stage(first=(OPUS,), max_tokens_floor=8000)}))

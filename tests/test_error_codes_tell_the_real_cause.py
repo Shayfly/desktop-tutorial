@@ -91,6 +91,18 @@ class TheRealCause(unittest.TestCase):
         exc = self.fail({'primary': [cut('primary')] * 9, 'fallback': [bad_json('fallback')] * 9})
         self.assertEqual(failure_code(exc), 'model_unavailable')
 
+    def test_a_budget_or_skipped_route_beside_exhausted_ones_is_not_called_output_exhausted(self):
+        # the customer text says "not load or a usage limit": true only when every route failed by running out of output
+        for kinds in ((ModelOutputExhausted, 'budget'), ('skipped', ModelOutputExhausted),
+                      ('budget', ModelOutputExhausted, ModelOutputExhausted)):
+            exc = ModelGatewayError('all model routes failed: x')
+            exc.route_failures = kinds
+            with self.subTest(kinds=kinds):
+                self.assertEqual(failure_code(exc), 'model_unavailable')
+        exc = ModelGatewayError('all model routes failed: x')
+        exc.route_failures = (ModelOutputExhausted, ModelOutputExhausted)
+        self.assertEqual(failure_code(exc), 'model_output_exhausted')
+
     def test_the_cause_is_read_from_the_failure_types_never_from_the_message_text(self):
         # an error whose text says "valid JSON" but carries no route record is not reclassified
         self.assertEqual(failure_code(ModelGatewayError('all model routes failed: model did not return valid JSON')),
@@ -136,6 +148,9 @@ class EveryFailureIsExplained(unittest.TestCase):
         self.assertIn('length limit of its answer', en)
         self.assertIn('not caused by high demand or a usage limit', en)
         self.assertIn('model_output_exhausted', ui_messages('ar'))
+        # the same failure is likely to repeat on a retry: no message tells the customer to try again
+        for lang, retry in (('he', 'לנסות שוב'), ('en', 'try again'), ('ar', 'المحاولة مرة أخرى')):
+            self.assertNotIn(retry, ui_messages(lang)['model_output_exhausted'], lang)
         source = APP.read_text(encoding='utf-8')
         self.assertRegex(source, r"FAIL_STEP = \{[^}]*model_output_exhausted: 3")
         self.assertRegex(source, r"backendStep\('stepGenerate', 3, \[[^\]]*'model_output_exhausted'")
