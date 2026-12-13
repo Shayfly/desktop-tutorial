@@ -1337,6 +1337,13 @@ class ContentSiteRepairer:
         edits = developer.revise(design['css'], findings, payload=payload)
         css, _ = PD.apply_edits(design['css'], edits)
         self.core.site_design = {'css': css}
+        reviewed = self.core.site_report.get('crew', {}).get('review')
+        if isinstance(reviewed, dict):
+            # the reviewer judged the CSS BEFORE this repair; no new look is paid for, so the evidence says the verdict is stale
+            # and never reports `passed` for a stylesheet nobody reviewed
+            reviewed.setdefault('reviewed_outcome', reviewed.get('outcome'))
+            reviewed['outcome'] = 'stale_after_repair'
+            reviewed['review_stale_after_repair'] = True
         crew = self.core.site_report.setdefault('crew', {}).setdefault('design', {})
         crew.update(calls=developer.calls, rounds=developer.rounds, revisions=developer.revisions,
                     chars=len(PD.assemble(css)))
