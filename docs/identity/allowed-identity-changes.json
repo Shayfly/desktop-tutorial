@@ -1028,6 +1028,22 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-06",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a correct app was failed by a false assertion the platform itself taught the planner to write, and the repair loop could not see the traceback of what it had broken; each fix has a test on the real path and a negative control."
+  },
+  {
+   "id": "float-overlap-visual-qa",
+   "from_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
+   "to_digest": "eb5e17dc988623b49cec7061186266ab26905a970d6e686078a5e2d91ba40331",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/visual_qa.py"
+   ],
+   "data_changed": [],
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13): a position:fixed WhatsApp button covered the reserve-a-table button and a line of text on every page, and nothing enforced the prompt's 'never covers text'. omni_prod/visual_qa.py (the script shipped to the browser sandbox, so it is in the gates' closure) gains the advisory rule float_overlap: it scrolls '/' and up to three linked pages and measures every fixed/sticky element against every control and text range. The rule is not in DEFAULT_ENFORCED, so no build outcome changes until a replay shows 0 false positives. Bound to the exact path set against the merge base 826974fc (PR #742).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-13",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check, advisory and bounded, for a floating element that covers a control or text, the defect that reached the owner's brief build; it removes no check and enforces nothing yet, and it has real-browser tests and negative controls."
   }
  ]
 }
