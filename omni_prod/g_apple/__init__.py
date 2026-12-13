@@ -197,6 +197,28 @@ class ContractArchitect:
         return with_contract(self._inner.create_spec(prompt, *args, **kwargs), self.contract)
 
 
+def relock(core, contract: dict, source: str) -> bool:
+    """Lock a NEW design contract on a build that already has one: the website crew's art director writes the design
+    brief before the content route writes its spec (ContentSpecArchitect.create_spec), so the contract the build locked from
+    the approved brief's Design line (install(), above) is replaced by the one the brief compiles to (site_content.
+    design_brief.compile_contract; `source` names it). One place changes the contract everything reads: the core's own, the
+    gate that judges the page against it, and the architect that carries it into the spec written right after, so the
+    spec's DESIGN-CONTRACT requirement and criterion name the contract the page is rendered with.
+    Returns False, touching nothing, when this build locked no contract and has no gate (OMNI_GATE_APPLE=off): there is then nothing to replace."""
+    gate = getattr(core, 'apple_gate', None)
+    if not isinstance(gate, AppleGateExecutor) and getattr(core, 'design_contract', None) is None:
+        return False
+    core.design_contract = contract
+    core.design_contract_source = source
+    if isinstance(gate, AppleGateExecutor):
+        gate.contract, gate.contract_source, gate.not_run = contract, source, ''
+    architect = getattr(core, 'architect', None)
+    if isinstance(architect, ContractArchitect):
+        architect.contract = contract
+    _LOG.info('APPLE_CONTRACT_RELOCKED contract=%s source=%s', contract['fingerprint'], source)
+    return True
+
+
 def _route_contract(core, contract: dict) -> dict:
     """The contract the gate holds. On the content route whose contract was locked from this same brief (source
     'brief'), it is the route's: the brief's colours with the route's font pair (warehouse 126) -- the page is checked

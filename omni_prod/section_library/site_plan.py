@@ -437,13 +437,15 @@ def page_content(content: dict, plan: dict, page: dict) -> tuple[dict, dict]:
     return c, site
 
 
-def site_pages(content: dict, contract: dict, plan: dict, windows=()) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """({file: html}, {file: what the library left out of that page and why}) of every page of the plan."""
+def site_pages(content: dict, contract: dict, plan: dict, windows=(),
+               design_css: str | None = None) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """({file: html}, {file: what the library left out of that page and why}) of every page of the plan. `design_css`: the
+    website crew's design layer (page()), the same on every page of the site."""
     from . import page as render_page
     pages, skipped = {}, {}
     for p in plan['pages']:
         c, site = page_content(content, plan, p)
-        html, left = render_page(c, contract, order=list(p['sections']), windows=windows, site=site)
+        html, left = render_page(c, contract, order=list(p['sections']), windows=windows, site=site, design_css=design_css)
         pages[p['file']] = html
         # a section that is simply on another page is not "left out": only this page's own sections and the library's notes
         skipped[p['file']] = [s for s in left if ':' in s or s in p['sections']]

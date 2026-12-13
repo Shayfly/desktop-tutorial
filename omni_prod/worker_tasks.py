@@ -557,8 +557,14 @@ def failure_code(exc: BaseException) -> str:
     if isinstance(exc, ModelGatewayError) and 'all model routes failed' in text:
         # warehouse 70 (bld_* 2026-11-17, gemini-3.8-flash: "model did not return valid JSON"): every model that was
         # tried answered, but none in the required format. That is not "load or quota", and the customer is told so.
-        from .model_gateway import ModelJSONRejected
+        from .model_gateway import ModelJSONRejected, ModelOutputExhausted
         tried = [k for k in getattr(exc, 'route_failures', ()) if k not in ('skipped', 'budget')]
+        # bld_21b7922e (2026-12-13): every route used its whole output allowance and returned no text. Not load, not format.
+        # Only when EVERY route failed so: a route skipped or refused by the budget is another cause, and the text says
+        # "not load or a usage limit".
+        every = tuple(getattr(exc, 'route_failures', ()))
+        if every and all(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in every):
+            return 'model_output_exhausted'
         if tried and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in tried):
             return 'model_bad_output'
         return 'model_unavailable'
@@ -871,6 +877,18 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         return out
     except (ValueError, ArithmeticError) as exc:
         raise PermissionError('invalid model budget authorization') from exc
+
+
+def build_control_for(jobs, build_id: str, binding: dict | None, *, clock=time.monotonic) -> BuildControl:
+    """The owner 2026-12-12: his staged build (the stage plan is bound: `stage_routing` in the budget binding, which only
+    stage_routing.bind writes, for OMNI_STAGE_ROUTING=owner and his account) has no time limit to finish, only the progress
+    window and the 90-minute ceiling (BuildControl.owner_staged, queueing.OWNER_BUILD_*). The ceiling is per BUILD (the
+    owner, 2026-12-12 evening: "2 לכל בניה"): a recovery run gets what is left since the build's first start, read from
+    the database; a failed read raises, it is never taken as a fresh 90 minutes. Every other build keeps the 1020 s stop."""
+    if (binding or {}).get('stage_routing') is not None:
+        return BuildControl.owner_staged(jobs, build_id, clock=clock,
+                                         used_seconds=jobs.seconds_since_first_start(build_id))
+    return BuildControl(jobs, build_id, clock=clock)
 
 
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
@@ -1522,7 +1540,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         model_budget_binding = bind_build_difficulty(gateway, model_budget_binding, attempt_pool, build_id)
         agentic_repair = _install_agentic_repair(engine, request)
         # Directive 2026-10-09 §10/§12: stop between steps; live log.
-        control = BuildControl(jobs, build_id)
+        control = build_control_for(jobs, build_id, model_budget_binding)
         install_build_control(engine, gateway, control)
         if attempt_pool is not None:
             control.flush = lambda: _persist_build_attempts(attempt_pool, jobs, build_id, gateway, required=True)

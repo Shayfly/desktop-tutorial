@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "093231357700b0c0a7d4a93a10c33672f836d8b29d512cce2dbb01cff3b7bfdf",
+ "reason": "The build enqueue call passes timeout=build_job_timeout(account.id), and the queueing import adds build_job_timeout; the same job and id are enqueued.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: without it the queue would kill the owner's build at 1200 s, against his order of 2026-12-12."
+}
