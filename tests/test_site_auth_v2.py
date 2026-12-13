@@ -45,7 +45,7 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-12-06 (path-keys-and-regression-evidence, declared in docs/identity/allowed-identity-changes.json, signed under the
 # owner's standing approval): expect_json_contains resolves path-shaped keys (web_saas_acceptance) and the REPAIR_REGRESSION
 # note carries evidence (autonomous_core).
-BASELINE_DIGEST = '87fdfe945d9c745e5f1f81ba15a5fea102ad4f719fbf16ec0337adab2acaa50b'
+BASELINE_DIGEST = 'fb605e60cd6dc685201d85d558e450f246164ae48314acd0751f9a9f8cb61319'
 
 
 def _digest(flag: str) -> str:

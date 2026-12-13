@@ -1032,7 +1032,7 @@
   {
    "id": "build-gate-fixes-bld-85c75f5d",
    "from_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
-   "to_digest": "87fdfe945d9c745e5f1f81ba15a5fea102ad4f719fbf16ec0337adab2acaa50b",
+   "to_digest": "fb605e60cd6dc685201d85d558e450f246164ae48314acd0751f9a9f8cb61319",
    "added": [],
    "removed": [],
    "changed": [
@@ -1048,7 +1048,7 @@
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-13",
-   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a restaurant brief with a newsletter field no longer fails for a record edit it cannot have, and a test the platform makes impossible is corrected before a paid round."
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a restaurant brief with a newsletter or open-now marker no longer fails for a record edit it cannot have while a real open/closed status edit still requires data_update, a step that expects 404 covers no kind, and a test the platform makes impossible is corrected before a paid round by a rule that lets only the address change to the image path."
   }
  ]
 }
