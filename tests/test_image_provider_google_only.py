@@ -391,8 +391,10 @@ def test_the_logo_card_is_not_ready_when_commercial_use_is_off_or_the_model_is_u
 
 
 def test_a_logo_request_with_commercial_use_off_is_the_named_503_not_a_bare_500():
-    """The real route (v28_logo_offer) and the real _logo_parts -> build_provider: only the account, the repository and the
-    storage are stubbed. Before the fix the config error escaped the route's try block as an unhandled 500."""
+    """The real route (v28_logo_offer) and the real build_provider: only the account, the repository and the storage are
+    stubbed. Before the fix the config error escaped the route's try block as an unhandled 500. `_logo_parts` is replaced by
+    a stand-in that calls the real build_provider exactly as the real one does, because another test module
+    (tests/logo_photos_server.py) leaves `_logo_parts` patched for the rest of a run (also on main)."""
     pytest.importorskip('fastapi')
     from types import SimpleNamespace
     from omni_prod import investor_app as app
@@ -401,12 +403,14 @@ def test_a_logo_request_with_commercial_use_off_is_the_named_503_not_a_bare_500(
     repo, request = _MemRepo(), mock.MagicMock()
     request.query_params = {}
     env = {**ENV, 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE': 'false'}
-    v28 = mock.MagicMock()
-    v28.engine.workspace.storage = MemoryArtifactStore()
+    storage = MemoryArtifactStore()
+
+    def logo_parts(project_id, account, *, paid):
+        from omni_prod.logo_picker import LogoStore
+        return LogoStore(storage, account.id, project_id), build_provider(os.environ, journal=Durable(), artifact_store=storage), Ledger()
     with mock.patch.object(app, '_discovery_account', return_value=SimpleNamespace(id='usr_1')), \
             mock.patch.object(app, '_brief_repo', return_value=repo), mock.patch.object(app, '_rate_limiter', mock.MagicMock()), \
-            mock.patch.object(app, '_v28', v28), mock.patch.object(app, '_v28_pool', object()), \
-            mock.patch.object(app, '_logo_ledger', return_value=Ledger()), mock.patch.dict(os.environ, env):
+            mock.patch.object(app, '_logo_parts', logo_parts), mock.patch.dict(os.environ, env):
         view = app.v28_discovery_start('prj_1', app.V28DiscoveryStart(prompt=BRIEF_TEXT), request)
         with pytest.raises(app.HTTPException) as caught:
             app.v28_logo_offer('prj_1', app.V28LogoOffer(revision=view['brief']['revision']), request)
