@@ -1028,6 +1028,43 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-06",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a correct app was failed by a false assertion the platform itself taught the planner to write, and the repair loop could not see the traceback of what it had broken; each fix has a test on the real path and a negative control."
+  },
+  {
+   "id": "build-gate-fixes-bld-85c75f5d",
+   "from_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
+   "to_digest": "0c0af1080c5f3e8feb4f3064990df024390c3dbeb686837f8b5479ee27781cee",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/asset_markers.py",
+    "omni_prod/autonomous_core.py",
+    "omni_prod/consistency_gate.py",
+    "omni_prod/round_preflight.py",
+    "omni_prod/test_edit_guard.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [],
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13, failed verification_failed): (1) a generated test that expects a 148ai-asset:// address, which the platform has already replaced, is now found in round 0 (asset_markers, round_preflight, autonomous_core) and fixed by a narrow patch judged by a test-edit rule (test_edit_guard.judge_marker_fix) instead of costing repair rounds that the guard refused; (2) the contract's minimum kinds are checked in round 0 (round_preflight, autonomous_core) and a newsletter sign-up, an open-now marker or Schema markup no longer makes data_update required (web_saas_acceptance, which is shipped to the sandbox, so the behavioural digest moves); (3) an acceptance step that deliberately expects 404 on a GET read is not a missing route (consistency_gate). Each fix has a test on the real path and a negative control (tests/negative_controls/build_gate_fixes.json). Flag-off digest measured with python -m omni_prod.pipeline_identity on main 826974fc and on this branch; the path sets are identity_declared.diff of the two source manifests.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-13",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a restaurant brief with a newsletter or open-now marker no longer fails for a record edit it cannot have while a real open/closed status edit still requires data_update, a step that expects 404 covers no kind, and a test the platform makes impossible is corrected before a paid round by a rule that lets only the address change to the image path."
+  },
+  {
+   "id": "float-overlap-visual-qa",
+   "from_digest": "0c0af1080c5f3e8feb4f3064990df024390c3dbeb686837f8b5479ee27781cee",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/visual_qa.py"
+   ],
+   "data_changed": [],
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13): a position:fixed WhatsApp button covered the reserve-a-table button and a line of text on every page, and nothing enforced the prompt's 'never covers text'. omni_prod/visual_qa.py (the script shipped to the browser sandbox, so it is in the gates' closure) gains the advisory rule float_overlap: it scrolls '/' and up to three linked pages and measures every fixed/sticky element against every control and text range. The rule is not in DEFAULT_ENFORCED, so no build outcome changes until a replay shows 0 false positives. Bound to the exact path set against the merge base 6693c0f9 (PR #742).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-13",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check, advisory and bounded, for a floating element that covers a control or text, the defect that reached the owner's brief build; it removes no check and enforces nothing yet, and it has real-browser tests and negative controls."
   }
  ]
 }

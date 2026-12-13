@@ -62,7 +62,7 @@ def syntax_errors(repository: dict[str, str]) -> list[dict]:
     return out
 
 
-def plan_coverage_gaps(repository: dict[str, str], spec) -> dict | None:
+def plan_coverage_gaps(repository: dict[str, str], spec, scope=None) -> dict | None:
     """What the behaviour plan in .omni/project.json fails to cover, read statically (None = nothing to fix here).
 
     Only gaps that are a property of the PLAN: an acceptance id no step exercises, a required kind no step has, or a
@@ -81,9 +81,18 @@ def plan_coverage_gaps(repository: dict[str, str], spec) -> dict | None:
         return None                                         # no plan at all: the behaviour check explains what to add
     steps = [s for p in plan.personas for s in (p.get('steps') or []) if isinstance(s, dict)]
     covered = {a for s in steps for a in (s.get('acceptance_ids') or [])}
-    kinds = {s.get('kind') for s in steps}
+    from .web_saas_acceptance import expects_missing
+    kinds = {s.get('kind') for s in steps if not expects_missing(s)}      # a step that expects 404 covers no kind
     missing_ids = [a for a in wanted if a not in covered]
-    missing_kinds = [k for k in plan.required_kinds if k not in kinds]
+    required = tuple(plan.required_kinds)
+    if scope:
+        # The runner's own minimum (WebSaaSAcceptanceRunner.__init__): the contract's floor plus what the plan lists, less
+        # what the contract waives. bld_85c75f5d (2026-12-13): data_update was in that floor, no step had it, and the gap
+        # showed only after the sandbox tests passed, as a paid repair round.
+        from .web_saas_acceptance import acceptance_scope
+        floor, waived = acceptance_scope(scope)
+        required = tuple(k for k in dict.fromkeys((*floor, *required)) if k not in waived)
+    missing_kinds = [k for k in required if k not in kinds]
     # The runner's OWN per-step validation (web_saas_acceptance._validate_plan), with the same acceptance ids the
     # behaviour check passes it (spec.acceptance). Paid run 39377332673: round 0 was rejected with "step S5 must
     # reference contract acceptance_ids" -- every id was covered by OTHER steps, so the coverage check above passed
@@ -114,6 +123,38 @@ def plan_failure(gaps: dict) -> dict:
             'evidence': f'Pre-flight: fix ONLY the plan in {PLAN_PATH} (web_saas_acceptance.personas[].steps) so every '
                         'acceptance id and every required kind has at least one step that exercises it over HTTP. '
                         'Do not change the application.'}
+
+
+def marker_tests(repository: dict[str, str]) -> list[dict]:
+    """Generated tests that expect a 148ai-asset:// address in the page (asset_markers.marker_expecting_tests): the
+    platform replaces every address with the image's path before any test runs, so they can never pass."""
+    from .asset_markers import marker_expecting_tests
+    return marker_expecting_tests(repository)
+
+
+def marker_fix_refusal(before: dict[str, str], after: dict[str, str], found: list[dict]) -> str:
+    """'' when the narrow patch only replaced the address on the flagged statements, else why it is refused (the existing
+    guard's own rule, test_edit_guard.judge_marker_fix: a pre-flight fix is not a way round it)."""
+    from .test_edit_guard import judge_marker_fix
+    for path in sorted({e['file'] for e in found}):
+        new = after.get(path)
+        if not isinstance(new, str):
+            return f'{path}: the test file was deleted'
+        verdict = judge_marker_fix(before.get(path, ''), new, [e for e in found if e['file'] == path])
+        if not verdict.allowed:
+            return f'{path}: {verdict.reason}'
+    return ''
+
+
+def marker_test_failure(found: list[dict]) -> dict:
+    from .asset_markers import MARKER_FORM
+    where = '; '.join(f"{e['file']}:{e['line']} `{e['text']}`" for e in found[:4])
+    return {'acceptance_id': 'CONSISTENCY',
+            'message': 'consistency (test of the platform placeholder): a generated test expects a 148ai-asset:// address '
+                       f'in the page: {where}. The platform replaces every such address with the image file path before '
+                       'any test runs, so this test can never pass.',
+            'evidence': 'Pre-flight (before any check runs): in the test files named here, match the path the page really '
+                        f'has, {MARKER_FORM}, instead of the 148ai-asset:// address, in the lines named. Change nothing else: no assert, no number, no line.'}
 
 
 # bld_c64120ec (2026-11-30, round 1): the generated `site.py` was shadowed by the standard library's own `site`, so

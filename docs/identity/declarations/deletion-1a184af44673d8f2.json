@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_prompt.py",
+ "deleted_sha256": "7fb2e9e70f964fc47dbd4bc4a0702f144e01c5d8aa0216dc7e9604586742f35d",
+ "reason": "lines replaced: the translated source holds a bounded dish description, and a dish or gallery picture whose English prompt cannot be made is dropped with a note instead of failing the whole build",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a 400-character English limit would have failed the whole build for one optional picture; test and control NC29, NC31"
+}

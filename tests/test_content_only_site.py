@@ -237,5 +237,40 @@ class SpecAndPromptTests(unittest.TestCase):
         self.assertTrue({'auth', 'role', 'data_create', 'data_update', 'data_delete', 'integration'} <= set(waived))
 
 
+# the owner's restaurant brief, bld_85c75f5d (2026-12-13), m5_build_contracts bc_6065f9077a0b89b8224870de, read-only: the lines
+# that matched the update words. Neither is an edit of a record.
+OWNER_BRIEF = ('עמוד ראשי — רק:\n- סימון "פתוח עכשיו" או "סגור עכשיו, נפתח מחר ב-08:00" לפי השעה.\n'
+               '- הרשמה לעדכונים: שדה אימייל אחד בתחתית.\n'
+               'כותרת ותיאור לכל דף לקידום בגוגל, תמונת שיתוף, סימון Schema של מסעדה (שעות, כתובת, תפריט). אתר מהיר.\n'
+               'Sign-in: NONE. Do not add login, sessions, users or roles.')
+
+
+class UpdateWordsNeedAnEditOfARecord(unittest.TestCase):
+    def scope(self, prompt):
+        return acceptance_scope({'prompt': prompt, 'user_roles': [], 'infrastructure': [], 'required_integrations': []})
+
+    def test_the_owners_brief_does_not_require_data_update(self):
+        required, waived = self.scope(OWNER_BRIEF)
+        self.assertIn('data_update', waived)
+        self.assertNotIn('data_update', required)
+
+    def test_each_of_its_words_alone_is_not_an_edit(self):
+        for text in ('הרשמה לעדכונים: שדה אימייל אחד בתחתית.', 'סימון Schema של מסעדה', 'קבלו עדכונים בטלגרם',
+                     'סימון "פתוח עכשיו" לפי השעה', 'עדכונים במייל ובוואטסאפ', 'סימון Schema',
+                     'סימון ״פתוח עכשיו״ או ״סגור עכשיו״ לפי השעה'):
+            with self.subTest(text=text):
+                self.assertIn('data_update', self.scope('Sign-in: NONE.\n' + text)[1])
+
+    def test_a_real_edit_request_still_requires_it(self):
+        for text in ('הוספת פריט עם כמות, סימון שנקנה ומחיקה', 'סימון משימות כבוצעו', 'לעדכן את סטטוס ההזמנה',
+                     'אפשר לערוך הזמנה', 'סימון הזמנה כהושלמה', 'Mark items as done',
+                     'המנהל יכול לבצע עדכונים בתפריט', 'סימון מוצרים שנקנו', 'וסימון שנקרא', 'ניהול מלאי עם עדכונים של כמויות',
+                     'הרשמה לעדכונים: אימייל. המורה מבצעת סימון נוכחות לכל תלמיד',
+                     'סימון סגור לכל מוצר שאזל', 'סימון פתוח/סגור לכל פנייה', 'סימון "סגור" לכל הזמנה שטופלה',
+                     'סימון פתוחה או סגורה לכל משימה'):
+            with self.subTest(text=text):
+                self.assertIn('data_update', self.scope('Sign-in: NONE.\n' + text)[0])
+
+
 if __name__ == '__main__':
     unittest.main()

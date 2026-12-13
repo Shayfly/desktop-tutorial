@@ -14,6 +14,154 @@
 - Review fixes (2026-12-13): B2 a Google 429 is a `ProviderRateLimited` (a degraded image, the build goes on, as with Replicate); every other Google failure (HTTP n, safety block, no or several images, timeout) is a `CapabilityExecutionError` with a named reason, reported as `capability_gate_failed` for a required image (never `worker_exception`) and kept as `failure_reason` in the evidence of an optional one (the build goes on). The journal entry is closed after a DEFINITE refusal (4xx, safety block, 429) so a retry is not refused as ambiguous, and stays open for an ambiguous outcome (5xx, timeout, unreadable answer). S1 `maxOutputTokens` removed from the request (Google: not supported by the Nano Banana image models); the rest of the request shape (`responseModalities`, `imageConfig.imageSize`, `inlineData`) is UNVERIFIED live. S2 a logo configuration error is the named 503, and `_logo_ready` is false when commercial use is off or the model has no logo price row. S3 only the two models with a logo price row run the logo; any other is a named `LogoConfigError`, not a KeyError. Known gap S4: the API on Vercel has no `OMNI_GOOGLE_IMAGE_MODEL`, so the logo card and the quote resolver there still use Replicate until the owner sets it.
 - NOT verified: live behaviour. No real Google call, no real image, no paid call was made; `readiness()` stays PARTIAL ("direct generation is not live verified"). The Google connector sends TEXT ONLY (no input image), so photo-to-cartoon needs a follow-up task. GPT-image (OpenAI) has no adapter in the repository: follow-up, not done. The logo kit manifest still lists only the Replicate rows under `licences.models` (Google rows are not added). The Google licence text is the operator's declaration (`OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true`), not a re-read of Google's terms.
 - Owner must (GitHub): confirm or add the secret `GEMINI_API_KEY` that the worker deploy uses (Settings, Secrets and variables, Actions; or the `GEMINI_API_KEY=` line in `WORKER_ENV`, where intake already reads it); then a `[release]` or dispatch of deploy-worker. The API runs elsewhere: the logo card needs `OMNI_GOOGLE_IMAGE_MODEL=gemini-nano-banana-2.1`, `OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true` and `GEMINI_API_KEY` in the API's environment too, or it keeps using Replicate there (code default unchanged when the model is unset).
+# 2026-12-13 — PR #741: image subject is content (Claude Code, owner order "תעשה הכול", PR-A of the image-quality plan)
+
+- Root cause, read-only on production (Neon 148ai-db-v2, build bld_85c75f5d, tables `build_requests`, `build_capability_requirements`):
+  the hero's subject was its label "תמונה ראשית" (prompt_en "An image in cream, olive green, terracotta, and light brown."), the
+  eight gallery pictures were all "גלריה (חלל המסעדה", no style key (the Hebrew prefix of "בסגנון" was not read), the only item
+  picture was "מה שהבנת" (the answer was not a decline and the ~32-dish menu was never read), and the image review judged an empty
+  subject with no business and passed it.
+- Fixed (draft PR #741, branch `claude/image-subject-is-content`): a label is no subject (`generated_images.is_label`), the gallery's
+  bracket list is cycled, "בסגנון" is a style; "מה שהבנת" and its kin decline, `capability_planner.menu_dishes` reads the menu (bullet,
+  table, JSON) and a one-item answer never replaces a list of two or more; a dish's prompt has its name and description, its alt the
+  name; the judge is told the business, the kind and the description, and a subject under three letters is NOT_RUN.
+- Review fixes of c9b3d646 (S1-S7, B1, B2): the menu reader needs a menu context; labels are structural; a decline is the whole answer;
+  a subject under three letters counts its description; a dish whose English prompt cannot be made is dropped, not fatal; the fixture
+  holds no original phone or e-mail.
+- Second review (b7410b32, CHANGES-REQUIRED): BL1 a hand-back whose list cannot be recorded is asked at most ASK_PICTURE_AT_MOST times;
+  BL2 the business is only the catalogue category the request NAMES (`business_category`), no free-text clause; BL3 an unjudgeable
+  hero or gallery slot is left out before it is paid for (`left_out_note`, `left_out_rows`, said to the customer like a rate-limited
+  one); SF1 the menu reader needs a menu heading, ends at any other line and takes two dishes at least; SF2 a thin clause
+  that says nothing about the business was replaced by it (deleted in the third review: N1); SF3 left-out rows and ERROR logs; SF4 the label guards are pinned; the
+  owner's hard cap `MAX_IMAGES_PER_BUILD = 50` trims dishes past it with a named row; a reply that starts by handing the choice back
+  and lists nothing is a hand-back.
+- Third review (7538fca1, CHANGES-REQUIRED): N1 the SF2 replacement of a thin clause is deleted -- the customer's own words win, in
+  every case ("Hero image: croissants" stays croissants); SF-A the business is a catalogue category only when the request names
+  exactly one and it is not under a negation or a neighbour word ("not a restaurant", "above a bakery"), else none (the owner's
+  restaurant brief names three, so its judge gets no business and its hero the menu alone); SF-B the cap covers every kind: dishes
+  go first, then gallery slots past it, each a named over-cap row, the hero never; SF-C the left-out line in `omni_prod/assets/app.js`
+  says the real reason (over the cap of 50, cannot be checked, or the old "could not make it" for a failure); SF-D a subject of two
+  letters is judgeable ("תה", "ים", "עץ"), one letter is not; a reply "הכל חוץ מהשתייה" is an answer, not a hand-back.
+- The cap of 50 pictures: the owner's words in chat, 2026-12-13, "תקרה ל,50 תמונות" (the קמח וחמאה brief plans 41). It bounds the
+  plan. A retry of a mismatched slot can still exceed 50, by at most the number of retries (the existing retry limit); no redesign.
+  The 2026-11-26 "no image cap" comments in `a4/__init__.py` and `providers/google_image.py` are not changed here (a4 text is shown
+  to customers; providers are out of this PR's scope): follow-up.
+- Follow-up (one line): the unjudgeable-subject guard and the supervisor's ask bound are two rules for one question; an architect
+  should decide whether the planner or the supervisor owns "what does this picture show".
+- Evidence: see the PR body for the exact counts and control lines of the head.
+- Open owner question (not decided here): an explicit one-item answer ("רק שקשוקה") is overridden by the request's 32-dish menu
+  (31 extra paid pictures); and whether customers or only the owner's account get a picture per dish (PR-B).
+- Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
+  suite was not run (CLAUDE.md section 2 rule 8 as updated by #726, merged: the tests of every changed file, every control spec
+  touching them and the guards); CI runs the whole suite.
+# 2026-12-13 — float_overlap: a floating element that covers a control or a line of text (Claude Code, draft PR #742)
+
+- Owner order 2026-12-13 ("תעשה הכול"), brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text on every page.
+  `visual_qa` now has the rule `float_overlap` (same in-sandbox script): "/" and up to 3 pages its own links reach, scrolled in viewport steps, every fixed/sticky
+  element against every control and text range (hit-tested); a header the page makes room for is not a defect. ADVISORY: not in `DEFAULT_ENFORCED`.
+- Verified locally (head of this round, not yet pushed): 24 real-browser tests and 11 policy tests for float_overlap in `tests/test_visual_qa.py` (46 in the file), plus
+  `tests/test_replay_scope_matches_production.py` (6); controls `float_overlap.json` FO1-FO40: 27 browser controls 27/27 in Chromium (`NC_ENV=browser`), 13 default-env
+  controls 13/13 (FO11-14, 21, 22, 27-29, 37-40). Blocked / not done: the replay over stored products (not reachable from the session; no count exists), the exact-head
+  CI, the full local suite (rule 8's 2026-12-12 update is in unmerged #726). Promotion condition: `FLOAT_PROMOTION` in `visual_qa.py` (a version whose visual check did
+  not run counts as incomplete, never as clean).
+- **Known gaps of `float_overlap` (an advisory rule):** a float in a shadow root; a float that appears after the scan's wait (a delayed float); a paragraph of more
+  than 8 client rects (only the first 8 are judged); an `<img>` under the float (only text and controls are judged); a page that spoofs `getComputedStyle`; layout
+  that changes while scrolling; interaction states (a menu or dialog opened by a click, hover) and horizontal scrolling. Content under a `pointer-events:none`
+  ancestor, or inside a float the limits cut, is not judged (a click and the hit test pass through it). Text and controls inside a fixed or sticky element ARE judged
+  against every other float (no scroll clearance: they move with the viewport). The platform's own `a[data-148ai-brand]` badge is exempt (`FLOAT_EXEMPT`).
+  A page whose script never ends ends the scan at `hard_wall_s` (PARTIAL or NOT_RUN, named), not the run.
+- **Known limits to measure before promotion:** `max_controls` is 120 (`FLOAT_LIMITS`): a large stored product that exceeds it is PARTIAL (`limits_hit`) and a PARTIAL
+  version is incomplete in the replay, so it blocks promotion; measure the replay first, do not raise the bound blindly. Pages the scan skipped are counted in the replay
+  (`skipped_pages`). `FLOAT_LINKS` differs from FULL_SCRIPT's `LINKS` on purpose: every same-origin link (menu first, body and footer too, non-page files skipped, at most
+  `max_pages`), because a float can cover a call to action on any page, while the reviewers' capture reads the menu's five pages.
+# 2026-12-13 — Dormant workflow `148ai-prototype-intake-enable.yml` removed (owner order, Claude Code)
+
+- Owner order 2026-12-13: "תסגור את 735 ותמחק את הטריגר הישן" (delete the old trigger).
+- Root cause of the risk: the workflow ran on a push to `codex/148ai-verified-intake-2026-10-12`, on the self-hosted
+  worker with the production secrets (`write-env.sh`). GitHub runs a push workflow from the pushed branch's own copy.
+  It was a one-time job and had already run.
+- What this closes and what it does not: the file is deleted from main; a recreation of the branch name from main or a
+  descendant of main no longer carries it. Copies on old branches remain: the old tip `e7c1a0e6` of the deleted branch
+  (blob 3ae02d8a), `origin/Shayfly-patch-1` (same blob), `origin/agent-upgrade/a1-gemini-haiku-20261124` (blob b21cde63;
+  its tip is also contained in the `agent-upgrade/a2...`, `a7...` and `executable-skill-evidence` branches). A branch of
+  that name recreated from one of them would run its copy (inbox/016:41 documents that path). Residual, owner action:
+  a GitHub ruleset that blocks creating `codex/148ai-verified-intake-*` (later `milestone/pre-staging-*`).
+- Residual, not changed here (owner's decision): five other one-shot workflows still trigger on the same branch name on
+  the self-hosted worker, and have no `secrets.` so the guard does not see them: `148ai-intake-runtime-readiness.yml:7`
+  (docker exec into omni-worker-intake-worker-1), `148ai-final-regression-smoke.yml:6`,
+  `148ai-rebuild-safe-rollback-images.yml:10` (frozen by the founder), `148ai-registry-refresh.yml:10` (contents: write,
+  pushes to a branch at :72), `148ai-image-rollback-readiness.yml:6`.
+- Check: `git ls-remote --heads origin codex/148ai-verified-intake-2026-10-12` returns nothing (2026-12-13).
+- Change: the workflow file is deleted; its entry in `LEGACY_BRANCH_PUSH` (`tests/test_workflow_secrets_trust.py`) and in
+  the caller list of `tests/test_write_env_dedicated_secrets.py` are removed (`internal-entitlement.yml` is untouched);
+  a new test, `test_the_deleted_intake_enable_trigger_stays_deleted`, fails if the file, its exemption or any workflow using its override compose file returns.
+- Not deleted: `infra/worker-host/docker-compose.prototype-intake.yml` (no remaining reference; left for the owner to
+  decide) and the history lines in `AUDIT_PACK.md` and `docs/identity/allowed-deletions.json`.
+- Evidence: `pytest` of the five affected test files, 50 passed; `scripts/run_negative_controls.py remove_dormant`
+  3/3 PASS, `workflow_secrets_trust_323` 34/34 PASS. Docs and CI-config change only: the whole suite was not run locally.
+# 2026-12-13 - PR #740: gates of the owner's brief build bld_85c75f5d (Claude Code)
+
+- Draft PR #740 (head in the PR). Root causes of the failed build: (1) test A24 expected the `148ai-asset://` address that the platform replaces before tests run, and the repair that fixed it was refused twice by the test-edit guard; (2) `data_update` stayed required because "הרשמה לעדכונים" and `סימון "פתוח עכשיו"` matched the update words; (3) the consistency gate blocked a step that expects 404; (4) the G3 heading_order finding on `layout.py#1` (a page shell) was never cleared: DIAGNOSED, NOT FIXED (the shell has no h1, the pages' h1 are in other modules the gate does not read).
+- Fixes: round-0 pre-flight check `preflight_marker_test` whose narrow patch is judged by `test_edit_guard.judge_marker_fix` (only the address becomes `assets/148ai-image-N`); the contract's minimum kinds are checked in round 0; non-edit phrases are cut out before the update words are read; a GET read step that expects 404 is not a missing route and covers no kind. Identity declared (`build-gate-fixes-bld-85c75f5d`).
+- Evidence: `scripts/run_negative_controls.py build_gate_fixes` 31/31 PASS; tests in existing files only. Not verified: exact-head CI; a real owner build with these fixes; the full local suite was not run (customer-result task).
+- Known and not fixed (lower risk): an `if '...' not in body: raise` presence check is read as absent; a module-level constant address is not flagged; a JS line with a trailing `// not ...` comment.
+
+# 2026-12-11 — Secrets no longer run with branch code in deployment-verify (warehouse #323, Claude Code)
+
+- Root cause: `deployment-verify.yml` ran on `deployment_status`, which GitHub runs at the deployed commit, so the
+  workflow file and `tools/preview_db_prepare.py` / `tools/deployment_verify.py` came from the deployed branch while
+  the job held `NEON_API_KEY` (main ac649483 line 56) and `VERCEL_AUTOMATION_BYPASS_SECRET` (line 70). Any branch
+  Vercel deployed could run its own code with both.
+- Fix: split in two. `deployment-verify.yml` (stage 1, at the branch) holds no secret, checks out nothing and only
+  names the deployment id in its run name. `deployment-verify-main.yml` (stage 2, `workflow_run`, run by GitHub from
+  main) checks out main, looks the deployment up through the API (`tools/deployment_verify_target.py`: same commit,
+  `vercel[bot]`, not Production, latest status success), prepares the preview database with main's code and verifies
+  with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
+- Guard: `tests/test_workflow_secrets_trust.py` fails a workflow that gives a repository secret to branch-controlled
+  code in the shapes it reads (fail closed on events and on `actions/checkout` steps, a list of patterns for `run:` commands;
+  the shapes it does not read are in the test file's docstring, review 5 of #722) (see the review bullets below). Controls `workflow_secrets_trust_323`
+  34/34, `private_repo_fetch` 1/1.
+- Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
+  the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
+  readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
+  closes that (owner action, #323). Two legacy push-branch workflows are named exceptions in the guard.
+- Review round 1 of PR #722 (F1-F7) fixed: the guard fails closed on any event not known to run from main
+  (pull_request_review, merge_group, create, release, unknown) and on artifacts of another run, and reads every
+  workflow file; the dispatch SHA is checked as 40-hex before the statuses URL.
+- Review round 2 (F1-F4): round 1 still missed a head reached through a step output, env, an input, `git checkout
+  "$SHA"` (the stage-2 shape), `git archive` or a reusable workflow. Now a secret-holding job may check out or
+  switch only to main by name; three existing non-literal refs (auto-repair agent, deploy-worker, migrate-target, all
+  on schedule/dispatch/push-main) are named exceptions with reasons. The owner approved
+  the three on 2026-12-12 (evening, relayed by the main session): "3 לאשר". Stage 2 also requires the deployment's latest
+  status to be written by `vercel[bot]` (a forged status could point the bypass header at a look-alike host).
+  Controls 23/23 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
+- Review round 3 (S1, S2, N3): the guard also reads git merge/pull/rebase/cherry-pick/am/apply, a fetch of a pull/
+  refspec, tarball/zipball/codeload, pip install git+, npm install github:, docker build of a GitHub URL, an action
+  whose ref is chosen at run time, artifacts by run_id or token, and shell line continuations; `git pull --rebase
+  origin main` (venice-snapshot) stays allowed. These are patterns, not every possible way: python/github-script
+  calls, `| xargs git`, `git show | bash`, `| patch` and docker:// actions are not read. The legacy exemption now
+  applies only to a hit whose single reason is the legacy push. Stage 2 refuses a latest status by another app in
+  any state. Controls 29/29.
+- Review round 4 (F1, N1, F3 in part): the legacy exemption is bound to the file and its exact branch list (a legacy
+  file pushing on '**' or on every branch fails); the line-continuation join has a control; git clone, gh repo clone,
+  GitHub archive URLs and raw.githubusercontent are read. Controls 34/34.
+- Declared residual of the guard (review 4, F2, F3; design decision of the main session: stop widening patterns): it
+  does not read a job that re-points the name main (`git fetch origin "$H:refs/remotes/origin/main" --force`,
+  `git branch -f main`, `git update-ref ... main`, `git remote set-url`), `pipx run --spec git+`, `npx github:`, an
+  option value after a space, python/github-script git calls, `xargs git`, `git show | bash`, `| patch`, docker://.
+  The real protection is a GitHub Environment restricted to main holding the secrets (owner action, open).
+- Residual (review 2, F3; not verified): the bypass secret is sent as `x-vercel-protection-bypass` to the preview
+  (`tools/deployment_verify.py`), and the preview serves the branch's code; whether Vercel strips that header before
+  the function, and whether this project exposes the secret to deployments as an env var, was not checked (the secret
+  was not read). "Secrets run only main's code" holds on the GitHub runner, not for the bypass secret's whole path.
+# 2026-12-13 - Negative controls: twenty-one shards, on their own PR (Claude Code; branch `claude/nc-shards-21`)
+
+- Why: `nc-shards NC10` (the headroom control) fails once the slowest of twenty shards plans within about 1.6 s of the 284 s cap. Main plans 281.06 s at twenty shards (2.94 s of room); every PR that adds controls crosses it: #741 (32 controls, 283.2 s), #734 and #722 (`negative-controls (11)` red on all three, job logs of 2026-12-13).
+- What: the commit of #741 (`3774ad76`, reviewed as a delta by a separate reviewer agent: the matrix and the `NC_SHARD` divisor agree at 21, the `nc_shards` controls keep the same mutations and expected tests, cap and timeout unchanged, `nc-shards` 28/28 PASS serially) cherry-picked onto main, so that the PRs that wait on it do not wait for #741's other review rounds. Same files, same 4 declarations.
+- Measured by the author of that commit: slowest shard 269.52 s at 21 shards against the 284 s cap (14.5 s of room). Real per-shard time is for CI to confirm; not measured here.
+- Branch protection: the new check name is `negative-controls (21)`. AGENTS.md law 5 already says the required list must contain `(1)` to `(21)`; no rule requires them today (owner action, unchanged).
+- Not verified: the 21 real CI shard jobs.
+
 # 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
 
 - Order: `inbox/016` (the owner's words verbatim). Docs only; no code, no test, no migration.

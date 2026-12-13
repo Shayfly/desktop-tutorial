@@ -142,7 +142,30 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     policy = Counter(r.get('policy') for r in results if r.get('policy'))
     agree = sum(1 for r in results if r.get('policy') and (r['policy'] == 'READY') == (r['status'] == 'PASS'))
     return {'versions': len(results), 'counts': dict(counts), 'policy': dict(policy),
-            'policy_agrees_with_chain': agree, 'results': results}
+            'policy_agrees_with_chain': agree, 'float_overlap': float_overlap_summary(results), 'results': results}
+
+
+def float_overlap_summary(results) -> dict:
+    """The promotion evidence of the advisory rule visual_qa.float_overlap (FLOAT_PROMOTION): over the replayed versions,
+    how many were scanned completely, how many carry a finding (each of those is a false positive when the version
+    worked), and how many were NOT scanned completely. A version whose visual check did not run at all (an ERROR, a
+    NOT_RUN, a chain that failed before the visual stage: no viewports) is incomplete, never skipped: nothing was
+    scanned, so it proves nothing. Promotion needs flagged 0 and incomplete 0. `replayed` is every replayed version;
+    a version is `flagged` when any viewport counts a finding, whether or not its scan finished; `skipped_pages` is the
+    sum of the pages the scans named as not scanned (an HTTP error, the time budget)."""
+    scanned = flagged = incomplete = skipped = 0
+    for r in results:
+        views = (r.get('visual') or {}).get('viewports') or {}
+        scans = [e.get('float_scan') for e in views.values()]      # _visual_summary: the scan's status
+        if views and all(x == 'OK' for x in scans):
+            scanned += 1
+        else:
+            incomplete += 1
+        skipped += sum(int(e.get('float_skipped') or 0) for e in views.values())
+        if any((e.get('counts') or {}).get('float_overlap') for e in views.values()):
+            flagged += 1
+    return {'replayed': len(results), 'scanned': scanned, 'flagged': flagged, 'incomplete': incomplete,
+            'skipped_pages': skipped}
 
 
 def apply_version_scope(target, scope: dict | None) -> None:
@@ -186,6 +209,8 @@ def _visual_summary(chain) -> dict | None:
         return None
     return {'status': v.get('status'), 'viewports': {k: {'status': e.get('status'), 'counts': e.get('counts'),
                                                        'shot': e.get('screenshot_key'), 'reason': e.get('reason'),
+                                                       'float_scan': (e.get('float_scan') or {}).get('status'),
+                                                       'float_skipped': len((e.get('float_scan') or {}).get('skipped') or []),
                                                        'examples': [f"{f['kind']} {f.get('at', '')} {f.get('detail', '')}"[:120]
                                                                     for f in (e.get('findings') or [])[:6]]}
                                                    for k, e in (v.get('viewports') or {}).items()}}

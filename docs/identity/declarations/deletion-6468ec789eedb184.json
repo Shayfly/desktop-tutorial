@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/default_hero_never_fatal.json",
+ "deleted_sha256": "d870d3257f8853615e6f07d4c828a2631021e54018246a7c397989450901a86d",
+ "reason": "NC1 and NC5 anchors re-anchored: the verify/check_* calls gain the context argument; the same mutation, the same expected tests",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the mutated line moved with the new argument; without re-anchoring the control no longer applies"
+}

@@ -48,7 +48,7 @@
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "            return _brief_business_line(full_prompt if full_prompt is not None else prompt)\n",
+          "old": "            business = _brief_business_line(text)\n            if business and not is_label(business):\n                return business\n",
           "new": "            return None\n"
         }
       ],

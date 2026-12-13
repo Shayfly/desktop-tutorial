@@ -143,7 +143,7 @@ class AllTheItemsIsNotAnItem(unittest.TestCase):
 class AllTheItemsThroughTheConversation(unittest.TestCase):
     """N4 on the real supervisor (tests.test_picture_questions_answered.Conversation: the production ConversationSupervisor,
     the real ModelInterpreter with a model double) and the compile gate 2 runs."""
-    REQUEST = ('תבנה לי אתר למסעדה שלי "השף הקטן". תפריט עם תמונה לכל מנה:\n• שקשוקה 52 ₪\n• חומוס 38 ₪\n• פלאפל 30 ₪\n'
+    REQUEST = ('תבנה לי אתר למסעדה שלי "השף הקטן". תפריט עם תמונה לכל מנה:\n• שקשוקה\n• חומוס\n• פלאפל\n'
                'אתר תוכן בלבד, לא שומרים כלום. טלפון 03-5551234')
 
     def test_all_the_dishes_is_a_picture_of_each_dish(self):

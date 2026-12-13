@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "TASKS.md",
+ "deleted_sha256": "4ca64002c0f05315990dc4e15c49de17ddf7f2d4e773becf03208bc5b2cd6438",
+ "reason": "review of #722 F5: the WH-323 row said 'Released, not started'; it now records the draft PR and its state",
+ "pr": "claude/deployment-verify-secrets-323 (#722, warehouse #323)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; a stale task row that contradicted the work is corrected"
+}
