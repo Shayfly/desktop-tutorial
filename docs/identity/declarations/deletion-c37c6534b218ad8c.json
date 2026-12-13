@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_write_env_dedicated_secrets.py",
+ "deleted_sha256": "dc854b26b849840aff9a8ae791d421ed09f72fdef6e19fd92dd2bf8a4f2207d7",
+ "reason": "owner order 2026-12-13: delete the dormant one-time intake-enable workflow (trigger branch no longer exists) and its references",
+ "pr": "none: owner order 2026-12-13, follow-up of #722 review finding S5",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-13 (\"תסגור את 735 ותמחק את הטריגר הישן\"; precedent #371, CLAUDE.md section 8): the owner ordered this trigger deleted"
+}
