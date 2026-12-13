@@ -56,6 +56,7 @@ class _Provider:
     calls: list = []
     sent: list = []        # the keyword names of every call: a routing instruction must never reach a provider
     fail: set = set()
+    efforts: list = []
 
     def __init__(self, endpoint):
         self.endpoint = endpoint
@@ -65,6 +66,7 @@ class _Provider:
 
     def complete_json(self, **kw):
         _Provider.calls.append((self.endpoint.name, kw.get('max_tokens')))
+        _Provider.efforts.append((self.endpoint.name, self.endpoint.effort))
         _Provider.sent.append(sorted(kw))
         if self.endpoint.name in _Provider.fail:
             raise ModelHTTPError('model request failed: HTTP 400: nope', status=400)
@@ -72,7 +74,7 @@ class _Provider:
 
 
 def _gw(catalog=None, **kw):
-    _Provider.calls, _Provider.sent, _Provider.fail = [], [], set()
+    _Provider.calls, _Provider.sent, _Provider.fail, _Provider.efforts = [], [], set(), []
     kw.setdefault('primary', None)
     kw.setdefault('fallback', ())
     return RoutedModelGateway(ranked=_catalog() if catalog is None else catalog,
@@ -165,6 +167,36 @@ class TheRouting(unittest.TestCase):
         for task in ('architecture', 'codegen', 'review'):
             self.call(task)
         self.assertEqual(self.names(), [FABLE, OPUS, OPUS])
+
+    def test_only_the_owners_codegen_stage_carries_effort_low_and_the_other_stages_none(self):
+        # bld_21b7922e (2026-12-13): codegen ended with 128000 output tokens and no text on Opus 5.5 and on Fable 5.2
+        for task in ('architecture', 'codegen', 'review', 'repair'):
+            self.call(task)
+        self.assertEqual(_Provider.efforts, [(FABLE, None), (OPUS, 'low'), (OPUS, None), (SONNET, None)])
+        _Provider.efforts = []
+        _Provider.fail = {OPUS}
+        self.call('codegen')                      # the planned fallback of the stage carries it too
+        self.assertEqual(_Provider.efforts, [(OPUS, 'low'), (FABLE, 'low')])
+
+    def test_the_evidence_names_the_stage_effort_and_a_normal_build_sends_none(self):
+        from omni_prod.stage_routing import MEASUREMENT_PLAN, StagePlan
+        stages = StagePlan(dict(MEASUREMENT_PLAN)).evidence()['stages']
+        self.assertEqual({t: v.get('effort') for t, v in stages.items()},
+                         {'architecture': None, 'codegen': 'low', 'review': None, 'repair': None})
+        gw = _gw()                                # no plan bound: the customer path
+        gw.complete_json(system='s', user='u', max_tokens=2000, task='codegen')
+        self.assertTrue(_Provider.efforts and all(e is None for _, e in _Provider.efforts))
+
+    def test_an_unknown_effort_or_a_model_that_takes_none_raises_before_the_first_call(self):
+        from omni_prod.stage_routing import Stage, StagePlan
+        with self.assertRaises(ValueError):
+            Stage(first=(OPUS,), max_tokens_floor=1000, effort='extreme')
+        gw = _gw()
+        plan = StagePlan({'codegen': Stage(first=(SONNET,), max_tokens_floor=1000, effort='low')})
+        with self.assertRaises(ValueError):       # Sonnet 5.5 is held on between_tools: no effort is sent to it
+            gw.bind_stage_routing(plan)
+        self.assertIsNone(gw.stage_plan)
+        self.assertEqual(_Provider.calls, [])
 
     def test_the_output_floor_lifts_a_small_request_but_not_past_the_models_maximum(self):
         self.gw.bind_budget(Decimal('2'))
@@ -299,6 +331,15 @@ class TheRouting(unittest.TestCase):
         decisions = [r for r in self.gw.recorder.records] if hasattr(self.gw.recorder, 'records') else []
         text = ' '.join(map(str, decisions)) + ' '.join(reasons)
         self.assertIn('stage routing (owner measurement) for architecture, call #1: planned model', text)
+
+    def test_the_attempt_record_names_the_effort_that_was_sent_so_the_next_build_can_show_its_effect(self):
+        # bld_21b7922e: the hypothesis (thinking used the cap) is proved or refuted by what each attempt sent and spent
+        self.call('codegen')
+        self.call('architecture')
+        reasons = [r.selection_reason for r in self.gw.recorder.records]
+        self.assertEqual(len(reasons), 2)
+        self.assertIn('; effort=low', reasons[0])
+        self.assertNotIn('effort', reasons[1])
 
     def test_images_still_go_only_to_a_model_with_vision_evidence_so_opus_review_of_a_screenshot_is_refused(self):
         from omni_prod.stage_routing import Stage, StagePlan

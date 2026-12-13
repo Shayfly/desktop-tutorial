@@ -7,7 +7,8 @@ from typing import Callable, Any
 import time
 
 from .model_gateway import (ModelEndpoint, OpenAICompatibleGateway, ModelGatewayError, ModelHTTPError,
-                            ModelStreamDeadline, ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted)
+                            ModelStreamDeadline, ProviderQuotaUnavailable, quota_exhausted, provider_quota_depleted,
+                            validate_effort)
 from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
@@ -47,6 +48,12 @@ class RouteEvent:
     max_estimated_cost_usd: str = ''
     reason: str = ''
     call_id: str = ''      # the logical call this event belongs to (same id as its AttemptRecords)
+
+
+def _effort_note(endpoint) -> str:
+    """What was sent as output_config.effort, in the attempt's own selection_reason (no new column): the evidence the next
+    build needs to show whether the effort changed what the model spent. Empty when no effort was sent."""
+    return f'; effort={endpoint.effort}' if getattr(endpoint, 'effort', None) else ''
 
 
 class _ContinuationLedger:
@@ -94,7 +101,8 @@ class _ContinuationLedger:
             policy_version=router.policy_version, routing_policy_version=router.routing_policy_version,
             prompt_version=content_version('prompt', system),
             price_catalog_version=router.price_catalog_version if self.option is not None else None,
-            selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit',
+            selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit'
+                             + _effort_note(route.endpoint),
             selected_candidate=route.endpoint.name, candidate_set=self.candidate_set, fallback_rank=self.rank,
             authorized_cost_usd=estimate, call_id=self.call_id)
         router.recorder.add(record)
@@ -309,6 +317,11 @@ class RoutedModelGateway:
         if missing:
             raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
                                     + ', '.join(missing))
+        for task, stage in plan.stages.items():
+            if stage.effort is not None:         # a model that takes no effort raises now, not in the middle of the build
+                for name in stage.all_models():
+                    ep = have[name].endpoint
+                    validate_effort(stage.effort, api_style=ep.api_style, model=ep.model)
         self.stage_plan = plan
         self.stage_calls = {}
         return plan.evidence()
@@ -340,7 +353,9 @@ class RoutedModelGateway:
             if exact:      # the call keeps the cap it stated (clamped to the model's own floor and maximum only)
                 out_tokens = _exact_output_tokens(requested, model)
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
-            out.append((ProviderRoute(model.endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
+            effort = plan.effort_for(task)
+            endpoint = dataclasses.replace(model.endpoint, effort=effort) if effort else model.endpoint
+            out.append((ProviderRoute(endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
 
     def _credit_alert(self, route_name: str, exc, call_id: str) -> None:
@@ -505,7 +520,8 @@ class RoutedModelGateway:
             policy_version=self.policy_version, routing_policy_version=self.routing_policy_version,
             prompt_version=content_version('prompt', kwargs.get('system', '')),
             price_catalog_version=self.price_catalog_version if option is not None else None,
-            selection_reason=reason, selected_candidate=route.endpoint.name, candidate_set=candidate_set,
+            selection_reason=reason + _effort_note(route.endpoint), selected_candidate=route.endpoint.name,
+            candidate_set=candidate_set,
             fallback_rank=rank, authorized_cost_usd=route.max_estimated_cost_usd, call_id=call_id)
         # Write-ahead: the attempt exists (outcome 'unknown', authorized worst
         # case) before the provider is contacted, and is flushed to the ledger.

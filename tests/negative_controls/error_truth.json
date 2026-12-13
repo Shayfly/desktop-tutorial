@@ -39,7 +39,8 @@
     "tests/test_error_codes_tell_the_real_cause.py"
    ],
    "expect_failed": [
-    "test_every_model_answering_in_a_broken_format_is_bad_output_not_load_or_quota"
+    "test_every_model_answering_in_a_broken_format_is_bad_output_not_load_or_quota",
+    "test_every_model_spending_its_whole_output_allowance_on_nothing_is_output_exhausted"
    ]
   },
   {
@@ -57,7 +58,8 @@
    ],
    "expect_failed": [
     "test_a_route_that_did_not_answer_keeps_it_unavailable",
-    "test_the_cause_is_read_from_the_failure_types_never_from_the_message_text"
+    "test_the_cause_is_read_from_the_failure_types_never_from_the_message_text",
+    "test_every_model_spending_its_whole_output_allowance_on_nothing_is_output_exhausted"
    ]
   },
   {

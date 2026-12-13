@@ -43,6 +43,13 @@ class ModelJSONRejected(ModelGatewayError):
         self.diagnostic = diagnostic
 
 
+class ModelOutputExhausted(ModelGatewayError):
+    """The model spent its whole output allowance (stop_reason=max_tokens) and returned no text at all: with adaptive
+    thinking that is thinking that used the cap (bld_21b7922e, 2026-12-13: Opus 5.5 and Fable 5.2, 128000 output tokens
+    each, no text; the cause is a hypothesis, not proved against the provider). The answer is not "load" and not a
+    broken format, so the build says so (worker_tasks.failure_code: model_output_exhausted)."""
+
+
 # Provider answers that mean "temporarily unable, nothing was done": the
 # request may be retried. Golden E2E #1 on Preview (2026-10-07) failed on
 # Gemini HTTP 503 "This model is currently experiencing high demand".
@@ -220,6 +227,22 @@ def _read_anthropic_stream(resp, *, wall_seconds: float = None, clock=time.monot
     return doc
 # Models whose default is adaptive thinking and whose documented "thinking off" is between_tools ("disabled" is a 400).
 ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5'})
+# `output_config.effort` (the only documented lever for adaptive thinking that can not be turned off): the levels the
+# Messages API takes, and the models this gateway may send it to. A model outside the set is never sent an effort:
+# Sonnet 5.5 is held on thinking between_tools above, and an effort there would change what that route does.
+ANTHROPIC_EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
+ANTHROPIC_EFFORT_MODELS = frozenset({'claude-opus-5-5', 'claude-fable-5-2'})
+
+
+def validate_effort(effort, *, api_style: str, model: str) -> None:
+    """Raise unless `effort` is a known level AND the model takes it. No silent default and no silent drop."""
+    if effort not in ANTHROPIC_EFFORT_LEVELS:
+        raise ValueError(f'effort must be one of {list(ANTHROPIC_EFFORT_LEVELS)}, not {effort!r}')
+    if api_style != 'anthropic' or str(model) not in ANTHROPIC_EFFORT_MODELS:
+        raise ValueError(f'effort is not supported for {model!r} (api {api_style}); '
+                         f'supported: {sorted(ANTHROPIC_EFFORT_MODELS)}')
+
+
 ANTHROPIC_JSON_ONLY_RULE = ('\n\nOUTPUT FORMAT (mandatory): your whole reply is ONE JSON object in the requested schema. '
                             'The first character of the reply is { and the last is }. No explanation, summary, '
                             'heading or markdown before or after it; put any notes inside the JSON fields the schema has. '
@@ -337,10 +360,14 @@ class ModelEndpoint:
     extra_body: tuple = ()
     # Review of #645 (S3): call with `stream: true` (Anthropic Messages only; ANTHROPIC_STREAM_WALL_SECONDS).
     stream: bool = False
+    # output_config.effort for this endpoint (stage_routing sets it for the owner's codegen stage); None = not sent.
+    effort: str | None = None
 
     def __post_init__(self):
         if not self.name or not self.base_url or not self.model:
             raise ValueError('name, base_url and model are required')
+        if self.effort is not None:
+            validate_effort(self.effort, api_style=self.api_style, model=self.model)
         if not isinstance(self.stream, bool) or (self.stream and self.api_style != 'anthropic'):
             raise ValueError('stream must be true or false, and true only for the anthropic api style')
         if self.api_style not in API_STYLES:
@@ -460,6 +487,9 @@ class OpenAICompatibleGateway:
             # spent the whole 16,384-token cap thinking and returned no text. Holds even when the deployed catalog
             # (OMNI_MODEL_CATALOG_JSON) predates the catalog's extra_body.
             body.setdefault('thinking', {'type': 'between_tools'})
+        if self.endpoint.effort is not None:
+            # merged into output_config, never replacing it: the JSON-schema format (repair) keeps its place beside effort
+            body['output_config'] = {**(body.get('output_config') or {}), 'effort': self.endpoint.effort}
         req = request.Request(url, data=json.dumps(body).encode('utf-8'), headers=headers, method='POST')
         self.last_usage = None
         self.last_finish_reason = None
@@ -510,7 +540,8 @@ class OpenAICompatibleGateway:
                 raise ModelGatewayError(f"model refused (stop_reason=refusal) after {len(content)} characters; "
                                         "the partial answer is not used")
             if not content.strip():
-                raise ModelGatewayError(f"empty model response (stop_reason={payload.get('stop_reason')})")
+                message = f"empty model response (stop_reason={payload.get('stop_reason')})"
+                raise (ModelOutputExhausted if payload.get('stop_reason') == 'max_tokens' else ModelGatewayError)(message)
             self.last_finish_reason = payload.get('stop_reason')
             return content
         # bld_78e26994 (2026-10-08): gemini-3.8-flash answered after 71 s with
