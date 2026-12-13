@@ -38,6 +38,51 @@
 - Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
   suite was not run (CLAUDE.md section 2 rule 8 as updated by #726, merged: the tests of every changed file, every control spec
   touching them and the guards); CI runs the whole suite.
+# 2026-12-13 — float_overlap: a floating element that covers a control or a line of text (Claude Code, draft PR #742)
+
+- Owner order 2026-12-13 ("תעשה הכול"), brief build bld_85c75f5d: a fixed WhatsApp button covered the reserve-a-table button and a line of text on every page.
+  `visual_qa` now has the rule `float_overlap` (same in-sandbox script): "/" and up to 3 pages its own links reach, scrolled in viewport steps, every fixed/sticky
+  element against every control and text range (hit-tested); a header the page makes room for is not a defect. ADVISORY: not in `DEFAULT_ENFORCED`.
+- Verified locally (head of this round, not yet pushed): 24 real-browser tests and 11 policy tests for float_overlap in `tests/test_visual_qa.py` (46 in the file), plus
+  `tests/test_replay_scope_matches_production.py` (6); controls `float_overlap.json` FO1-FO40: 27 browser controls 27/27 in Chromium (`NC_ENV=browser`), 13 default-env
+  controls 13/13 (FO11-14, 21, 22, 27-29, 37-40). Blocked / not done: the replay over stored products (not reachable from the session; no count exists), the exact-head
+  CI, the full local suite (rule 8's 2026-12-12 update is in unmerged #726). Promotion condition: `FLOAT_PROMOTION` in `visual_qa.py` (a version whose visual check did
+  not run counts as incomplete, never as clean).
+- **Known gaps of `float_overlap` (an advisory rule):** a float in a shadow root; a float that appears after the scan's wait (a delayed float); a paragraph of more
+  than 8 client rects (only the first 8 are judged); an `<img>` under the float (only text and controls are judged); a page that spoofs `getComputedStyle`; layout
+  that changes while scrolling; interaction states (a menu or dialog opened by a click, hover) and horizontal scrolling. Content under a `pointer-events:none`
+  ancestor, or inside a float the limits cut, is not judged (a click and the hit test pass through it). Text and controls inside a fixed or sticky element ARE judged
+  against every other float (no scroll clearance: they move with the viewport). The platform's own `a[data-148ai-brand]` badge is exempt (`FLOAT_EXEMPT`).
+  A page whose script never ends ends the scan at `hard_wall_s` (PARTIAL or NOT_RUN, named), not the run.
+- **Known limits to measure before promotion:** `max_controls` is 120 (`FLOAT_LIMITS`): a large stored product that exceeds it is PARTIAL (`limits_hit`) and a PARTIAL
+  version is incomplete in the replay, so it blocks promotion; measure the replay first, do not raise the bound blindly. Pages the scan skipped are counted in the replay
+  (`skipped_pages`). `FLOAT_LINKS` differs from FULL_SCRIPT's `LINKS` on purpose: every same-origin link (menu first, body and footer too, non-page files skipped, at most
+  `max_pages`), because a float can cover a call to action on any page, while the reviewers' capture reads the menu's five pages.
+# 2026-12-13 — Dormant workflow `148ai-prototype-intake-enable.yml` removed (owner order, Claude Code)
+
+- Owner order 2026-12-13: "תסגור את 735 ותמחק את הטריגר הישן" (delete the old trigger).
+- Root cause of the risk: the workflow ran on a push to `codex/148ai-verified-intake-2026-10-12`, on the self-hosted
+  worker with the production secrets (`write-env.sh`). GitHub runs a push workflow from the pushed branch's own copy.
+  It was a one-time job and had already run.
+- What this closes and what it does not: the file is deleted from main; a recreation of the branch name from main or a
+  descendant of main no longer carries it. Copies on old branches remain: the old tip `e7c1a0e6` of the deleted branch
+  (blob 3ae02d8a), `origin/Shayfly-patch-1` (same blob), `origin/agent-upgrade/a1-gemini-haiku-20261124` (blob b21cde63;
+  its tip is also contained in the `agent-upgrade/a2...`, `a7...` and `executable-skill-evidence` branches). A branch of
+  that name recreated from one of them would run its copy (inbox/016:41 documents that path). Residual, owner action:
+  a GitHub ruleset that blocks creating `codex/148ai-verified-intake-*` (later `milestone/pre-staging-*`).
+- Residual, not changed here (owner's decision): five other one-shot workflows still trigger on the same branch name on
+  the self-hosted worker, and have no `secrets.` so the guard does not see them: `148ai-intake-runtime-readiness.yml:7`
+  (docker exec into omni-worker-intake-worker-1), `148ai-final-regression-smoke.yml:6`,
+  `148ai-rebuild-safe-rollback-images.yml:10` (frozen by the founder), `148ai-registry-refresh.yml:10` (contents: write,
+  pushes to a branch at :72), `148ai-image-rollback-readiness.yml:6`.
+- Check: `git ls-remote --heads origin codex/148ai-verified-intake-2026-10-12` returns nothing (2026-12-13).
+- Change: the workflow file is deleted; its entry in `LEGACY_BRANCH_PUSH` (`tests/test_workflow_secrets_trust.py`) and in
+  the caller list of `tests/test_write_env_dedicated_secrets.py` are removed (`internal-entitlement.yml` is untouched);
+  a new test, `test_the_deleted_intake_enable_trigger_stays_deleted`, fails if the file, its exemption or any workflow using its override compose file returns.
+- Not deleted: `infra/worker-host/docker-compose.prototype-intake.yml` (no remaining reference; left for the owner to
+  decide) and the history lines in `AUDIT_PACK.md` and `docs/identity/allowed-deletions.json`.
+- Evidence: `pytest` of the five affected test files, 50 passed; `scripts/run_negative_controls.py remove_dormant`
+  3/3 PASS, `workflow_secrets_trust_323` 34/34 PASS. Docs and CI-config change only: the whole suite was not run locally.
 # 2026-12-13 - PR #740: gates of the owner's brief build bld_85c75f5d (Claude Code)
 
 - Draft PR #740 (head in the PR). Root causes of the failed build: (1) test A24 expected the `148ai-asset://` address that the platform replaces before tests run, and the repair that fixed it was refused twice by the test-edit guard; (2) `data_update` stayed required because "הרשמה לעדכונים" and `סימון "פתוח עכשיו"` matched the update words; (3) the consistency gate blocked a step that expects 404; (4) the G3 heading_order finding on `layout.py#1` (a page shell) was never cleared: DIAGNOSED, NOT FIXED (the shell has no h1, the pages' h1 are in other modules the gate does not read).

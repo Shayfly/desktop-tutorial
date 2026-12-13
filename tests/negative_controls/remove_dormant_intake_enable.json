@@ -1,0 +1,63 @@
+{
+ "pr": 744,
+ "sha256": [
+  "tests/test_workflow_secrets_trust.py",
+  "tests/test_write_env_dedicated_secrets.py",
+  ".github/workflows/internal-entitlement.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the exemption for the deleted 148ai-prototype-intake-enable.yml is added back to LEGACY_BRANCH_PUSH (an exemption for a file that is gone)",
+   "mutations": [
+    {
+     "file": "tests/test_workflow_secrets_trust.py",
+     "old": "LEGACY_BRANCH_PUSH = {\n",
+     "new": "LEGACY_BRANCH_PUSH = {\n    '148ai-prototype-intake-enable.yml': (['codex/148ai-verified-intake-2026-10-12'], 'push on a deleted branch'),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_workflow_secrets_trust.py::NoSecretMeetsBranchCode::test_the_deleted_intake_enable_trigger_stays_deleted",
+    "tests/test_workflow_secrets_trust.py::NoSecretMeetsBranchCode::test_the_legacy_exceptions_are_still_exactly_what_they_say"
+   ],
+   "expect_failed": [
+    "test_the_deleted_intake_enable_trigger_stays_deleted",
+    "test_the_legacy_exceptions_are_still_exactly_what_they_say"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the stays-deleted test looks at a file that exists (here internal-entitlement.yml) instead of the deleted one: it must fail, proving it reads the workflows directory",
+   "mutations": [
+    {
+     "file": "tests/test_workflow_secrets_trust.py",
+     "old": "self.assertFalse((WORKFLOWS / '148ai-prototype-intake-enable.yml').exists())",
+     "new": "self.assertFalse((WORKFLOWS / 'internal-entitlement.yml').exists())"
+    }
+   ],
+   "targets": [
+    "tests/test_workflow_secrets_trust.py::NoSecretMeetsBranchCode::test_the_deleted_intake_enable_trigger_stays_deleted"
+   ],
+   "expect_failed": [
+    "test_the_deleted_intake_enable_trigger_stays_deleted"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the deleted job comes back (here inside internal-entitlement.yml): a push trigger on the old branch whose paths and override name docker-compose.prototype-intake.yml; the stays-deleted test must catch it",
+   "mutations": [
+    {
+     "file": ".github/workflows/internal-entitlement.yml",
+     "old": "\non:\n  workflow_dispatch:\n",
+     "new": "\non:\n  push:\n    branches: [codex/148ai-verified-intake-2026-10-12]\n    paths:\n      - infra/worker-host/docker-compose.prototype-intake.yml\n  workflow_dispatch:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_workflow_secrets_trust.py::NoSecretMeetsBranchCode::test_the_deleted_intake_enable_trigger_stays_deleted"
+   ],
+   "expect_failed": [
+    "test_the_deleted_intake_enable_trigger_stays_deleted"
+   ]
+  }
+ ]
+}
