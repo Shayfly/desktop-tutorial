@@ -212,7 +212,7 @@ def rules(css: str, context: str = '') -> list[dict]:
             prop = prop.strip().lower()
             if prop:
                 decls.append((prop, value.strip()))
-        out.append({'selector': prelude, 'context': context, 'declarations': decls, 'nested': '{' in body})
+        out.append({'selector': prelude, 'context': context, 'declarations': decls, 'nested': '{' in _STR.sub(' ', body)})
     return out
 
 
@@ -388,6 +388,64 @@ def _covers_the_page(decls: dict) -> bool:
     return full and paints
 
 
+def _paints(decls: dict) -> bool:
+    return any(str(decls.get(k, '')).strip().lower() not in ('', 'none', 'transparent', 'initial', 'inherit')
+               for k in ('background', 'background-color', 'background-image', 'box-shadow'))
+
+
+def _size_big(value: str):
+    """True when a width or a height covers (a half of the parent, or more than 4rem), False when it is small, None for auto/unset."""
+    v = re.sub(r'\s+', ' ', str(value).strip().lower())
+    if v in ('', 'auto', 'initial'):
+        return None
+    if v.startswith('var('):
+        return False                                       # a space token: small by definition
+    for number, unit in re.findall(r'(-?\d*\.?\d+)(px|rem|em|%|vw|vh|vmin|vmax)?', v):
+        n = float(number)
+        if (unit in ('%', 'vw', 'vh', 'vmin', 'vmax') and n >= 50) or (unit in ('rem', 'em') and n > 4) or (unit in ('px', '') and n > 64):
+            return True
+    return False
+
+
+def _stretched(decls: dict) -> bool:
+    """Whether an absolutely positioned box covers its containing block: big in BOTH directions, by its size or, with no size,
+    by having both of its edges pinned (inset, inset-inline, inset-block, left and right, top and bottom)."""
+    def has(*keys):
+        return any(str(decls.get(k, '')).strip() not in ('', 'auto') for k in keys)
+    pinned_x = has('inset', 'inset-inline') or (has('left') and has('right')) or (has('inset-inline-start') and has('inset-inline-end'))
+    pinned_y = has('inset', 'inset-block') or (has('top') and has('bottom')) or (has('inset-block-start') and has('inset-block-end'))
+    out = []
+    for size_keys, pinned in ((('width', 'inline-size'), pinned_x), (('height', 'block-size'), pinned_y)):
+        sizes = [_size_big(decls[k]) for k in size_keys if k in decls]
+        sizes = [x for x in sizes if x is not None]
+        out.append(sizes[-1] if sizes else pinned)
+    return all(out)
+
+
+def _big_shadow(value: str) -> bool:
+    v = re.sub(r'#[0-9a-fA-F]{3,8}\b', ' ', value.lower())
+    while True:
+        w = re.sub(r'\([^()]*\)', ' ', v)
+        if w == v:
+            break
+        v = w
+    for one in _split_top(v, ','):
+        lengths = re.findall(r'(?<![\w.-])(-?\d*\.?\d+)(px|rem|em|vmax|vmin|vw|vh)?(?![\w.])', one)
+        if len(lengths) >= 4:
+            n, unit = float(lengths[3][0]), lengths[3][1]
+            if (unit in ('vmax', 'vmin', 'vw', 'vh') and n >= 50) or (unit in ('px', '') and n >= 2000) or (unit in ('rem', 'em') and n >= 125):
+                return True
+    return False
+
+
+def _thin_outline(value: str) -> bool:
+    """An outline under a pixel (outline-width:0.01px) is no ring."""
+    for number, unit in re.findall(r'(?<![\w.-])(\d*\.?\d+)(px|rem|em)?(?![\w.])', value.lower()):
+        if (unit in ('px', '') and float(number) < 1) or (unit in ('rem', 'em') and float(number) < 0.06):
+            return True
+    return False
+
+
 def _far(number: float, unit: str) -> bool:
     """Whether an offset of this size is off the page (a translation or a negative margin)."""
     limit = {'px': 300, '': 300, '%': 100, 'vw': 50, 'vh': 50, 'rem': 20, 'em': 20}.get(unit)
@@ -395,25 +453,24 @@ def _far(number: float, unit: str) -> bool:
 
 
 _TOKEN_VAR = re.compile(r'--(?:(?:color|text|space|weight|font|motion)-[\w-]+|radius(?:-[\w-]+)?)')
-_NO_VAR = re.compile(r'(?:opacity|display|visibility|transform|translate|scale|rotate|clip|clip-path|filter|backdrop-filter|'
-                     r'content-visibility|contain|zoom|inset|top|left|right|bottom|text-indent|z-index|animation[\w-]*|'
-                     r'(?:-webkit-)?mask[\w-]*|inset-[\w-]+)')
+_NO_VAR = re.compile(r'opacity|visibility|display|transform|translate|scale|clip|clip-path|filter|(?:-webkit-)?mask[\w-]*|z-index|'
+                     r'animation[\w-]*')           # var(--space-*) etc. stay fine in top, inset, margin, padding, gap, width, height
 _NEUTRAL = {'none', 'visible', '1', 'normal', 'auto', '100%', 'inherit', 'initial', 'unset', 'revert'}
 _PAGE_PROPS = re.compile(r'(?:opacity|visibility|content-visibility|filter|transform|zoom|clip-path|clip|(?:-webkit-)?mask[\w-]*|'
                          r'translate|scale|rotate)')
 
 
-def _check_vars(prop: str, value: str, at: str) -> list[dict]:
+def _check_vars(prop: str, value: str, at: str, path: str = 'css') -> list[dict]:
     out = []
     if prop.startswith('--'):
-        return [_problem('custom_property', f'{prop} defines a custom property: the tokens are the contract\'s, and a stylesheet adds none', at)]
+        return [_problem('custom_property', f'{prop} defines a custom property: the tokens are the contract\'s, and a stylesheet adds none', at, path)]
     for m in re.finditer(r'var\(\s*([^,)\s]*)\s*([,)]?)', value, re.I):
         name, tail = m.group(1).lower(), m.group(2)
         if not _TOKEN_VAR.fullmatch(name) or tail == ',':
             out.append(_problem('var_custom', f'var({name}{tail}) is not a contract token without a fallback; use var(--color-*), '
-                                'var(--text-*), var(--space-*), var(--weight-*), var(--radius), var(--font-*) or var(--motion-*)', at))
-        elif _NO_VAR.fullmatch(prop):
-            out.append(_problem('var_hides', f'var() in {prop}: a property that can hide an element is written with its value', at))
+                                'var(--text-*), var(--space-*), var(--weight-*), var(--radius), var(--font-*) or var(--motion-*)', at, path))
+        elif _NO_VAR.fullmatch(prop) and not (prop.startswith('animation') and prop != 'animation-name' and name.startswith('--motion-')):
+            out.append(_problem('var_hides', f'var() in {prop}: a property that can hide an element is written with its value', at, path))
     return out
 
 
@@ -524,7 +581,7 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
         problems.append(_problem('syntax', bad, path=path))
         return _finish(problems)
     families = families_of(brief)
-    for m in re.finditer(r'(?i)@import|expression\s*\(|javascript:|behavior\s*:|-moz-binding|\burl\s*\(|image-set\s*\(|\bsrc\s*\(', text):
+    for m in re.finditer(r'(?i)@import|expression\s*\(|javascript:|(?<![\w-])behavior\s*:|-moz-binding|\burl\s*\(|image-set\s*\(|\bsrc\s*\(', text):
         problems.append(_problem('external', f'{m.group(0).strip()} would load or run something nobody reviewed', text[m.start():][:60], path))
         break
     if re.search(r'!\s*important', text, re.I):
@@ -545,6 +602,15 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
             steps = {p: v for p, v in item['declarations']}
             if any(_hides(p, v, steps) for p, v in item['declarations']):
                 hiding_keyframes.add(item['keyframes_name'])
+    last_hiding = set()               # the @keyframes whose FINAL step hides: the element stays hidden (a fade-in ends visible)
+    steps_of: dict = {}
+    for item in all_rules:
+        if item.get('keyframes_name') is not None:
+            steps_of.setdefault(item['keyframes_name'], []).append(item)
+    for name, steps in steps_of.items():
+        final = next((st for st in steps if st['selector'].strip().lower() in ('to', '100%')), None)     # no `to`: it ends as the element is
+        if final and any(_hides(p, v, {q: w for q, w in final['declarations']}) for p, v in final['declarations']):
+            last_hiding.add(name)
     for item in all_rules:
         if 'at' in item:
             if item['at'] not in AT_RULES and not item['at'].endswith('keyframes'):
@@ -571,18 +637,7 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
         for prop, value in decls:
             at = f'{selector} {{ {prop}: {value} }}'
             problems.extend(_check_strings(prop, value, at))
-            problems.extend(_check_vars(prop, value, at))
-            if page and _PAGE_PROPS.fullmatch(prop) and re.sub(r'\s+', ' ', value.strip().lower()) not in _NEUTRAL:
-                problems.append(_problem('hides_page', f'{prop} on html, body or :root reaches every fact of the page', at, path))
-            if pseudo and prop == 'position' and not keyframe:
-                position = value.strip().lower()
-                if position == 'fixed':
-                    problems.append(_problem('overlay', 'a fixed pseudo-element is a layer over the page', at, path))
-                elif position == 'absolute' and base_reaches and any(
-                        str(as_dict.get(k, '')).strip().lower() not in ('', 'none', 'transparent')
-                        for k in ('background', 'background-color', 'background-image', 'box-shadow')):
-                    problems.append(_problem('overlay', 'an absolute pseudo-element with a background or a shadow on an element that holds '
-                                             'a fact can paint over it', at, path))
+            problems.extend(_check_vars(prop, value, at, path))
             problems.extend(_check_colours(prop, value, at))
             if prop == 'font-family':
                 problems.extend(_check_font(value, families, at))
@@ -591,18 +646,35 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
                                          "var(--font-display) or the brief's two) instead of the font shorthand", at))
             if prop in ('direction', 'unicode-bidi', 'writing-mode'):
                 problems.append(_problem('rtl_override', f'{prop} changes the page\'s right-to-left setting', at))
+            if page and _PAGE_PROPS.fullmatch(prop) and re.sub(r'\s+', ' ', value.strip().lower()) not in _NEUTRAL:
+                problems.append(_problem('hides_page', f'{prop} on html, body or :root reaches every fact of the page', at, path))
+            if pseudo and prop == 'position' and not keyframe:
+                position = value.strip().lower()
+                z = _num(str(as_dict.get('z-index', '')).strip().lower())
+                if z is not None and z < 0:
+                    pass                                   # behind the page's content: a glow or a wash, covers nothing
+                elif position == 'fixed':
+                    problems.append(_problem('overlay', 'a fixed pseudo-element is a layer over the page', at, path))
+                elif position == 'absolute' and _paints(as_dict) and _stretched(as_dict):
+                    problems.append(_problem('overlay', 'an absolute pseudo-element with a background or a shadow that covers its element (stretched '
+                                             'or sized over half of it both ways) paints over what the element holds; a bar or a dot is fine', at, path))
+            if prop in ('box-shadow', '-webkit-box-shadow') and _big_shadow(value):
+                problems.append(_problem('overlay', 'a box-shadow with a spread of 50vmax or 2000px paints over the whole page', at, path))
             if not keyframe and prop in ('outline', 'outline-style', 'outline-width', 'outline-color') and any(
                     not _is_pseudo(one) for one in parts_of) and set(re.split(r'[\s,]+', value.strip().lower())) & {
                         'none', 'hidden', '0', '0px', '0rem', '0em', 'transparent'}:
                 # any rule, not only a :focus one, and in a list of selectors each one: `.a, .b{outline:thin none}`
                 problems.append(_problem('focus_removed', 'a focus ring may be restyled, never removed (outline none, 0, hidden or '
                                          'transparent on any rule)', at))
+            if not keyframe and prop in ('outline', 'outline-width') and _thin_outline(value) and any(not _is_pseudo(one) for one in parts_of):
+                problems.append(_problem('focus_removed', 'an outline under a pixel is no ring', at))
             if not keyframe and prop == 'position' and value.strip().lower() == 'fixed' and _covers_the_page(as_dict):
                 problems.append(_problem('hides_fact', 'a fixed layer that covers the page with a background paints over every fact', at, path))
-            if reaches and not keyframe and prop in ('animation', 'animation-name') and hiding_keyframes & set(
-                    re.findall(r'[\w-]+', value.lower())):
-                problems.append(_problem('hides_fact', 'an animation whose @keyframes hide what they style, on an element that is, or sits '
-                                         'around, a fact: a fact is never animated away', at, path))
+            named = set(re.findall(r'[\w-]+', value.lower())) if prop in ('animation', 'animation-name') else set()
+            if reaches and not keyframe and named and (last_hiding & named or (hiding_keyframes & named and 'infinite' in (
+                    value + str(as_dict.get('animation-iteration-count', ''))).lower())):
+                problems.append(_problem('hides_fact', 'an animation whose @keyframes end hidden (or hide it for ever), on an element that is, or sits '
+                                         'around, a fact: a fact is never animated away (a fade-in that ends visible is fine)', at, path))
             if reaches and not keyframe:
                 why = _hides(prop, value, as_dict)
                 if why:
@@ -682,4 +754,4 @@ def fact_hooks(html: str, spans: list[str]) -> set[str]:
     parser = _Facts(spans)
     parser.feed(html)
     parser.close()
-    return parser.hooks
+    return parser.hooks | {'html'}          # <html> holds every fact too: a rule on it reaches them

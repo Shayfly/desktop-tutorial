@@ -249,7 +249,8 @@ class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
     def test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element(self):
         self.assertIn('hides_fact', codes('.brand::after{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:9999}'))
         self.assertEqual(codes('.site-header{position:fixed;top:0;left:0;right:0;background:var(--color-bg)}'), [])
-        self.assertIn('overlay', codes('.bg::before{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}'))   # a fixed pseudo-element is refused whatever it paints
+        self.assertIn('overlay', codes('.bg::before{content:"";position:fixed;inset:0;background:var(--color-bg)}'))   # a fixed pseudo-element is refused
+        self.assertEqual(codes('.bg::before{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}'), [])   # unless it is behind the page
         self.assertEqual(codes('.page-bg{position:fixed;inset:0;background:var(--color-bg);z-index:-1}'), [])    # behind the page
 
     def test_the_focus_ring_is_never_removed_by_any_rule(self):
@@ -283,8 +284,8 @@ class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
                     '.contact{color:var(--nonexistent)}'):
             with self.subTest(css=css):
                 self.assertIn('var_custom', codes(css))
-        for css in ('.contact{opacity:var(--space-8)}', '.contact{transform:var(--space-8)}', '.a{animation:var(--motion-slow) x}',
-                    '.a{animation-name:var(--motion-x)}', '.a{inset:var(--space-8)}'):
+        for css in ('.contact{opacity:var(--space-8)}', '.contact{transform:var(--space-8)}',
+                    '.a{animation-name:var(--motion-x)}', '.a{z-index:var(--space-8)}'):
             with self.subTest(css=css):
                 self.assertIn('var_hides', codes(css))
         self.assertEqual(codes('.a{margin:var(--space-24);font-size:var(--text-20);color:var(--color-text);border-radius:var(--radius)}'), [])
@@ -297,14 +298,14 @@ class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
         self.assertEqual(codes('.contact{overflow:hidden}.contact{border-radius:var(--radius)}'), [])
 
     def test_a_pseudo_element_overlay_is_refused(self):
-        for css in ('.brand::after{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}',
+        for css in ('.brand::after{content:"";position:fixed;inset:0;background:var(--color-bg)}',
                     '.contact::before{content:"";position:fixed;width:1px;height:1px}',
                     '.contact::before{content:"";position:absolute;inset:0;background:var(--color-bg)}',
                     '.contact::after{content:"";position:absolute;inset:0;box-shadow:0 0 0 100vmax var(--color-bg)}'):
             with self.subTest(css=css):
                 self.assertIn('overlay', codes(css))
         self.assertEqual(codes('.contact::before{content:"";position:absolute;inset:0;border:1px solid var(--color-border)}'), [])
-        self.assertEqual(codes('.nothing-here::before{content:"";position:absolute;inset:0;background:var(--color-bg)}'), [])
+        self.assertIn('overlay', codes('.nothing-here::before{content:"";position:absolute;inset:0;background:var(--color-bg)}'))   # whatever it hangs on
 
     def test_the_page_itself_is_never_hidden(self):
         for css in ('html{opacity:0}', 'body{visibility:hidden}', 'body{filter:blur(1px)}', 'html{transform:scale(0.4)}',
@@ -338,6 +339,91 @@ class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
         for css in ('.contact{transform:scale(.4)}', '.contact{transform:scale(0.3, 1)}', '.contact{scale:.4}'):
             with self.subTest(css=css):
                 self.assertIn('hides_fact', codes(css))
+
+    def test_scroll_behavior_and_the_canonical_reduced_motion_block_are_accepted(self):
+        for css in ('@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms;animation-iteration-count:1;'
+                    'transition-duration:.01ms;scroll-behavior:auto}}', 'html{scroll-behavior:smooth}', 'body{overscroll-behavior-y:none}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+        for css in ('.a{behavior:url(x.htc)}', '.a{behavior:foo}', '.a{ behavior : foo}', '.a{-moz-binding:foo}'):
+            with self.subTest(css=css):
+                self.assertIn('external', codes(css))
+
+    def test_a_space_token_in_an_offset_and_a_motion_token_in_an_animation_are_accepted(self):
+        for css in ('.site-header{position:sticky;top:var(--space-2)}',
+                    '.panel{position:relative}.panel-caption{position:absolute;inset-inline-end:var(--space-4);bottom:var(--space-4)}',
+                    '.a{inset:var(--space-2);margin:var(--space-4);padding:var(--space-4);gap:var(--space-4);width:var(--space-16);height:var(--space-16)}',
+                    '.btn{animation-timing-function:var(--motion-ease);animation-duration:var(--motion-base)}',
+                    '@keyframes rise{from{opacity:0}to{opacity:1}}.section{animation:rise var(--motion-base) var(--motion-ease) both}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+        for css in ('.a{opacity:var(--space-2)}', '.a{animation:var(--space-2)}', '.a{animation-name:var(--motion-fast)}',
+                    '.a{transform:translateY(var(--space-1))}'):
+            with self.subTest(css=css):
+                self.assertTrue({'var_hides'} & set(codes(css)), css)
+
+    def test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not(self):
+        self.assertEqual(codes('@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}'
+                               '.contact{animation:rise .6s ease-out both}'), [])
+        self.assertEqual(codes('@keyframes k{from{opacity:0}}.hero{animation:k .5s}'), [])
+        self.assertIn('hides_fact', codes('@keyframes k{from{opacity:1}to{opacity:0}}.hero{animation:k .5s forwards}'))
+        self.assertIn('hides_fact', codes('@keyframes k{0%{opacity:1}50%{opacity:0}100%{opacity:1}}.contact{animation:k 1s infinite}'))
+        self.assertIn('hides_fact', codes('@keyframes k{0%{opacity:1}50%{opacity:0}100%{opacity:1}}.contact{animation:k 1s;animation-iteration-count:infinite}'))
+
+    def test_a_pseudo_element_behind_the_content_covers_nothing(self):
+        for css in ('.hero{position:relative;isolation:isolate}.hero::before{content:"";position:absolute;inset:0;z-index:-1;'
+                    'background:radial-gradient(circle at 20% 20%,color-mix(in srgb,var(--color-primary) 20%,transparent),transparent 60%)}',
+                    '.contact::after{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+
+    def test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not(self):
+        for css in ('.eyebrow::before{content:"";position:absolute;inset-inline:0;top:0;height:100%;background:var(--color-surface)}',
+                    '.section-head::after{content:"";position:absolute;inset:0;background:var(--color-surface)}',
+                    '.panel-figure::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent,var(--color-primary))}',
+                    '.a::after{content:"";position:absolute;width:100%;height:100%;background:var(--color-bg)}',
+                    '.a::after{content:"";position:absolute;width:100px;height:100px;background:var(--color-bg)}',
+                    '.a::after{content:"";position:absolute;top:0;bottom:0;left:0;right:0;box-shadow:inset 0 0 0 100vmax var(--color-bg)}',
+                    '.a::before{content:"";position:absolute;inset-inline:0;inset-block:0;background-color:var(--color-bg)}'):
+            with self.subTest(css=css):
+                self.assertIn('overlay', codes(css))
+        for css in ('.section{position:relative}.section::before{content:"";position:absolute;inset-inline:0;top:0;height:4px;background:var(--color-primary)}',
+                    '.site-header a{position:relative}.site-header a::after{content:"";position:absolute;inset-inline:0;bottom:-4px;height:2px;background:currentColor}',
+                    '.steps--timeline li::before{content:"";position:absolute;inset-inline-start:-1.5rem;top:.4em;width:.75rem;height:.75rem;border-radius:50%;background:var(--color-primary)}',
+                    '.a::before{content:"";position:absolute;inset:0;border:2px solid var(--color-border)}',
+                    '.a::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--color-primary)}',
+                    '.section-head h2::after{content:"";display:block;width:3rem;height:2px;background:var(--color-primary)}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+
+    def test_html_is_a_fact_carrier_and_ordinary_rules_on_it_are_accepted(self):
+        for css in ('html{display:none}', 'html{font-size:0}', 'html{position:relative;left:-100vw}',
+                    'html::after{content:"";position:absolute;inset:0;background:var(--color-bg)}', 'HTML{display:none}'):
+            with self.subTest(css=css):
+                self.assertTrue(codes(css), css)
+        for css in ('html{scroll-padding-top:var(--space-16)}', 'html{font-size:100%;-webkit-text-size-adjust:100%}',
+                    'html{scroll-behavior:smooth}', 'body{display:flex;flex-direction:column;min-height:100vh}',
+                    ':root{color-scheme:light;accent-color:var(--color-primary)}', 'html{font-size:62.5%}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+
+    def test_a_shadow_that_paints_the_whole_page_is_refused_on_any_element(self):
+        for css in ('.x{box-shadow:0 0 0 100vmax var(--color-bg)}', '.x{box-shadow:0 0 0 3000px var(--color-bg)}',
+                    '.x{box-shadow:0 1px 2px var(--color-border),0 0 0 50vw var(--color-bg)}', '.x{box-shadow:inset 0 0 0 100vh var(--color-bg)}'):
+            with self.subTest(css=css):
+                self.assertIn('overlay', codes(css))
+        for css in ('.panel{box-shadow:0 1px 2px color-mix(in srgb,var(--color-text) 8%,transparent),0 8px 24px color-mix(in srgb,var(--color-text) 6%,transparent)}',
+                    '.btn:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--color-primary) 40%,transparent)}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+
+    def test_small_nits_of_the_review(self):
+        self.assertEqual(codes('.a::after{content:"{"}'), [])                                       # a brace inside a string is no nesting
+        self.assertEqual({p['path'] for p in G.check('.a{color:var(--nonexistent)}', brief=BRIEF, fact_hooks=hooks(), path='site.css')}, {'site.css'})
+        self.assertEqual({p['path'] for p in G.check('.a{--x:1}', brief=BRIEF, fact_hooks=hooks(), path='site.css')}, {'site.css'})
+        self.assertIn('focus_removed', codes('.btn{outline-width:0.01px}'))
+        self.assertIn('focus_removed', codes('.btn{outline:0.5px solid var(--color-primary)}'))
+        self.assertEqual(codes('.btn{outline:2px solid var(--color-primary)}'), [])
 
     def test_a_nul_and_the_control_characters_are_refused(self):
         self.assertIn('no_markup', codes('.a{color:var(--color-text)}\x00'))
@@ -383,6 +469,10 @@ class OneSmallCallPerGroup(unittest.TestCase):
         self.assertIn('hero', call['user']['markup'])
         self.assertIn('--color-primary', call['user']['tokens'])
         self.assertEqual(call['user']['character_limit'], G.GROUP_MAX_CHARS)
+        self.assertEqual(call['user']['fact_carriers'], sorted(hooks()))               # review of #737 (S4): the developer is told which selectors hold facts
+        self.assertIn('.contact', call['user']['fact_carriers'])
+        for system in (PD.REVISE_SYSTEM, PD.REVIEW_REVISE_SYSTEM):                     # the revisions are held to the same shape rules
+            self.assertIn(PD.SHAPE_RULES, system)
         for demand in ('a program checks every stylesheet', 'never hide', '!important', 'var(--text-*)', 'right to left'):
             self.assertIn(demand.lower(), PD.SYSTEM.lower())
 

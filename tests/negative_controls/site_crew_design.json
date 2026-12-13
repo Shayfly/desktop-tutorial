@@ -60,6 +60,7 @@
     "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
     "test_a_split_rule_is_one_rule",
     "test_each_rule_refuses_what_it_names",
+    "test_html_is_a_fact_carrier_and_ordinary_rules_on_it_are_accepted",
     "test_mask_zoom_containment_and_the_first_line_are_read_as_hiding",
     "test_ordinary_polish_is_accepted",
     "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look",
@@ -81,9 +82,11 @@
    ],
    "expect_failed": [
     "test_a_fact_animated_away_by_keyframes_is_refused",
+    "test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not",
     "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
     "test_a_split_rule_is_one_rule",
     "test_each_rule_refuses_what_it_names",
+    "test_html_is_a_fact_carrier_and_ordinary_rules_on_it_are_accepted",
     "test_mask_zoom_containment_and_the_first_line_are_read_as_hiding",
     "test_ordinary_polish_is_accepted",
     "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look",
@@ -298,7 +301,8 @@
     "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
    ],
    "expect_failed": [
-    "test_a_fact_animated_away_by_keyframes_is_refused"
+    "test_a_fact_animated_away_by_keyframes_is_refused",
+    "test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not"
    ]
   },
   {
@@ -307,15 +311,16 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
-     "old": "prop in ('animation', 'animation-name') and hiding_keyframes",
-     "new": "prop in ('animation-x',) and hiding_keyframes"
+     "old": "named = set(re.findall(r'[\\w-]+', value.lower())) if prop in ('animation', 'animation-name') else set()",
+     "new": "named = set(re.findall(r'[\\w-]+', value.lower())) if prop in ('animation-x',) else set()"
     }
    ],
    "targets": [
     "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
    ],
    "expect_failed": [
-    "test_a_fact_animated_away_by_keyframes_is_refused"
+    "test_a_fact_animated_away_by_keyframes_is_refused",
+    "test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not"
    ]
   },
   {
@@ -324,8 +329,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
-     "old": "if reaches and not keyframe and prop in ('animation', 'animation-name')",
-     "new": "if not keyframe and prop in ('animation', 'animation-name')"
+     "old": "if reaches and not keyframe and named and (",
+     "new": "if not keyframe and named and ("
     }
    ],
    "targets": [
@@ -505,7 +510,8 @@
     "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
    ],
    "expect_failed": [
-    "test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element"
+    "test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element",
+    "test_a_pseudo_element_behind_the_content_covers_nothing"
    ]
   },
   {
@@ -545,12 +551,17 @@
   },
   {
    "id": "GC-17",
-   "what": "outline:0 is not read as removed.",
+   "what": "outline:0 is not read as removed (the sub-pixel rule off as well: 0 is under a pixel).",
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
      "old": "'none', 'hidden', '0', '0px', '0rem'",
      "new": "'none', 'hidden', '0rem'"
+    },
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "_thin_outline(value) and any(not _is_pseudo(one) for one in parts_of):",
+     "new": "False and any(not _is_pseudo(one) for one in parts_of):"
     }
    ],
    "targets": [
@@ -558,6 +569,7 @@
    ],
    "expect_failed": [
     "test_a_list_of_selectors_and_every_spelling_of_no_outline_are_refused",
+    "test_small_nits_of_the_review",
     "test_the_focus_ring_is_never_removed_by_any_rule"
    ]
   },
@@ -720,7 +732,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
-     "old": "'nested': '{' in body",
+     "old": "'nested': '{' in _STR.sub(' ', body)",
      "new": "'nested': False"
     }
    ],
@@ -822,8 +834,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
-     "old": "elif _NO_VAR.fullmatch(prop):",
-     "new": "elif False:"
+     "old": "elif _NO_VAR.fullmatch(prop) and not (",
+     "new": "elif False and not ("
     }
    ],
    "targets": [
@@ -856,8 +868,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
-     "old": "if position == 'fixed':",
-     "new": "if False:"
+     "old": "elif position == 'fixed':",
+     "new": "elif False:"
     }
    ],
    "targets": [
@@ -873,8 +885,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/css_guard.py",
-     "old": "elif position == 'absolute' and base_reaches and any(",
-     "new": "elif False and any("
+     "old": "elif position == 'absolute' and _paints(as_dict) and _stretched(as_dict):",
+     "new": "elif False:"
     }
    ],
    "targets": [
@@ -1180,6 +1192,312 @@
    ],
    "expect_failed": [
     "test_a_review_that_never_ran_is_not_marked_stale"
+   ]
+  },
+  {
+   "id": "GC-54",
+   "what": "`scroll-behavior:` is read as the IE `behavior:` property and refused as external.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "(?<![\\w-])behavior\\s*:",
+     "new": "behavior\\s*:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_scroll_behavior_and_the_canonical_reduced_motion_block_are_accepted"
+   ],
+   "expect_failed": [
+    "test_scroll_behavior_and_the_canonical_reduced_motion_block_are_accepted"
+   ]
+  },
+  {
+   "id": "GC-55",
+   "what": "var() is refused in spacing offsets (top, inset, bottom...) again.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "r'animation[\\w-]*')",
+     "new": "r'animation[\\w-]*|top|bottom|inset[\\w-]*')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_space_token_in_an_offset_and_a_motion_token_in_an_animation_are_accepted"
+   ],
+   "expect_failed": [
+    "test_a_space_token_in_an_offset_and_a_motion_token_in_an_animation_are_accepted"
+   ]
+  },
+  {
+   "id": "GC-56",
+   "what": "A --motion-* token in animation-duration or animation-timing-function is refused.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": " and not (prop.startswith('animation') and prop != 'animation-name' and name.startswith('--motion-')):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_space_token_in_an_offset_and_a_motion_token_in_an_animation_are_accepted"
+   ],
+   "expect_failed": [
+    "test_a_space_token_in_an_offset_and_a_motion_token_in_an_animation_are_accepted"
+   ]
+  },
+  {
+   "id": "GC-57",
+   "what": "A pseudo-element behind the content (negative z-index) is judged an overlay.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if z is not None and z < 0:\n                    pass",
+     "new": "if False:\n                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_pseudo_element_behind_the_content_covers_nothing"
+   ],
+   "expect_failed": [
+    "test_a_pseudo_element_behind_the_content_covers_nothing"
+   ]
+  },
+  {
+   "id": "GC-58",
+   "what": "A pseudo-element is an overlay when it is big in ONE direction only (a bar is refused).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    return all(out)",
+     "new": "    return any(out)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not"
+   ],
+   "expect_failed": [
+    "test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not"
+   ]
+  },
+  {
+   "id": "GC-59",
+   "what": "An absolute pseudo-element that paints nothing is judged an overlay.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "elif position == 'absolute' and _paints(as_dict) and _stretched(as_dict):",
+     "new": "elif position == 'absolute' and _stretched(as_dict):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not"
+   ],
+   "expect_failed": [
+    "test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not"
+   ]
+  },
+  {
+   "id": "GC-60",
+   "what": "A pseudo-element of 100px by 100px is judged small.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "(unit in ('px', '') and n > 64)",
+     "new": "(unit in ('px', '') and n > 6400)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not"
+   ],
+   "expect_failed": [
+    "test_a_pseudo_element_that_covers_its_element_is_refused_and_a_bar_or_a_dot_is_not"
+   ]
+  },
+  {
+   "id": "GC-61",
+   "what": "<html> is no fact carrier.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    return parser.hooks | {'html'}",
+     "new": "    return parser.hooks"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_html_is_a_fact_carrier_and_ordinary_rules_on_it_are_accepted"
+   ],
+   "expect_failed": [
+    "test_html_is_a_fact_carrier_and_ordinary_rules_on_it_are_accepted"
+   ]
+  },
+  {
+   "id": "GC-62",
+   "what": "A box-shadow that paints the whole page is not looked at.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if prop in ('box-shadow', '-webkit-box-shadow') and _big_shadow(value):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_shadow_that_paints_the_whole_page_is_refused_on_any_element"
+   ],
+   "expect_failed": [
+    "test_a_shadow_that_paints_the_whole_page_is_refused_on_any_element"
+   ]
+  },
+  {
+   "id": "GC-63",
+   "what": "A shadow spread in px is read with a limit no page reaches.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "(unit in ('px', '') and n >= 2000)",
+     "new": "(unit in ('px', '') and n >= 2000000)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_shadow_that_paints_the_whole_page_is_refused_on_any_element"
+   ],
+   "expect_failed": [
+    "test_a_shadow_that_paints_the_whole_page_is_refused_on_any_element"
+   ]
+  },
+  {
+   "id": "GC-64",
+   "what": "A brace inside a string is read as nesting.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "'nested': '{' in _STR.sub(' ', body)})",
+     "new": "'nested': '{' in body})"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_small_nits_of_the_review"
+   ],
+   "expect_failed": [
+    "test_small_nits_of_the_review"
+   ]
+  },
+  {
+   "id": "GC-65",
+   "what": "An outline under a pixel is accepted.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "_thin_outline(value) and any(not _is_pseudo(one) for one in parts_of):",
+     "new": "False and any(not _is_pseudo(one) for one in parts_of):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_small_nits_of_the_review"
+   ],
+   "expect_failed": [
+    "test_small_nits_of_the_review"
+   ]
+  },
+  {
+   "id": "GC-66",
+   "what": "The var() problems lose the path of the stylesheet.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "problems.extend(_check_vars(prop, value, at, path))",
+     "new": "problems.extend(_check_vars(prop, value, at))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_small_nits_of_the_review"
+   ],
+   "expect_failed": [
+    "test_small_nits_of_the_review"
+   ]
+  },
+  {
+   "id": "GC-67",
+   "what": "The first revision prompt carries no shape rules.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "\"text by itself plus the new rule.\" % MAX_EDITS + \"\\nThe stylesheet is also held to these rules:\\n\" + SHAPE_RULES",
+     "new": "\"text by itself plus the new rule.\" % MAX_EDITS"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::OneSmallCallPerGroup::test_the_developer_reads_the_brief_and_the_markup_and_not_the_facts_it_is_forbidden_to_write"
+   ],
+   "expect_failed": [
+    "test_the_developer_reads_the_brief_and_the_markup_and_not_the_facts_it_is_forbidden_to_write"
+   ]
+  },
+  {
+   "id": "GC-68",
+   "what": "The reviewer-revision prompt carries no shape rules.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "\"rule.\" % MAX_EDITS + \"\\nThe stylesheet is also held to these rules:\\n\" + SHAPE_RULES",
+     "new": "\"rule.\" % MAX_EDITS"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::OneSmallCallPerGroup::test_the_developer_reads_the_brief_and_the_markup_and_not_the_facts_it_is_forbidden_to_write"
+   ],
+   "expect_failed": [
+    "test_the_developer_reads_the_brief_and_the_markup_and_not_the_facts_it_is_forbidden_to_write"
+   ]
+  },
+  {
+   "id": "GC-69",
+   "what": "The developer is not told which selectors carry facts.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "\n                'fact_carriers': sorted(self._hooks),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::OneSmallCallPerGroup::test_the_developer_reads_the_brief_and_the_markup_and_not_the_facts_it_is_forbidden_to_write"
+   ],
+   "expect_failed": [
+    "test_the_developer_reads_the_brief_and_the_markup_and_not_the_facts_it_is_forbidden_to_write"
+   ]
+  },
+  {
+   "id": "GC-70",
+   "what": "Keyframes are judged by their first step (a fade-in is refused).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "final = next((st for st in steps if st['selector'].strip().lower() in ('to', '100%')), None)",
+     "new": "final = steps[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not"
+   ],
+   "expect_failed": [
+    "test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not"
+   ]
+  },
+  {
+   "id": "GC-71",
+   "what": "Keyframes that hide mid-way are accepted even when they loop for ever.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "hiding_keyframes & named and 'infinite' in (",
+     "new": "hiding_keyframes & named and 'infinite-x' in ("
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound::test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not"
+   ],
+   "expect_failed": [
+    "test_a_fade_in_that_ends_visible_is_accepted_and_one_that_ends_hidden_is_not"
    ]
   }
  ]

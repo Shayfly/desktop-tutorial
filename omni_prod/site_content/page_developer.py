@@ -72,6 +72,22 @@ _FRAME = (('header', re.compile(r'<header\b.*?</header>', re.S)), ('footer', re.
 _SVG = re.compile(r'<svg\b.*?</svg>', re.S)
 _SCRIPT = re.compile(r'<(script|style)\b.*?</\1>', re.S)
 
+SHAPE_RULES = (
+    "- shape: flat rules only. No nesting (no `{` inside a rule body, no `&`), no backslash escapes outside a string, no "
+    "custom properties (no `--name:` declaration: the tokens are the page's, you add none). var() is only of a token "
+    "(var(--color-*), var(--text-*), var(--space-*), var(--weight-*), var(--radius), var(--font-*), var(--motion-*)), never with "
+    "a fallback, and never in opacity, visibility, display, transform, translate, scale, clip, clip-path, filter, mask, z-index "
+    "or animation-name (var(--motion-*) is fine in the other animation properties; var(--space-*) is fine in top, bottom, left, "
+    "right, inset, margin, padding, gap, width and height).\n"
+    "- the page and its layers: nothing on html, body or :root that fades, masks, filters, transforms or zooms the page, and "
+    "html is a fact carrier like any other (no display:none, tiny font-size or overlay on it). No position:fixed pseudo-element "
+    "(except behind the page with a negative z-index). A ::before or ::after with a background, a gradient or a shadow may not "
+    "cover its element (absolute, stretched or sized over half of it in both directions): build ornament on a border, or on a "
+    "small pseudo-element (a bar or a dot up to 4rem across, such as height:2px with inset-inline:0 and bottom:0), or put it "
+    "behind with z-index:-1. The selectors the call lists in `fact_carriers` hold facts (or sit around one): never stretch a "
+    "layer over them. A box-shadow with a spread of 50vmax or 2000px is refused.\n"
+)
+
 SYSTEM = (
     "You are the page developer of 148AI. An art director has decided what ONE small business's website looks like, a "
     "copywriter has written its words, and the platform has rendered the page from a library of sections and filled every "
@@ -86,12 +102,7 @@ SYSTEM = (
     "e-mail, address, hours or price -- by class, id or tag. The page is also opened in a real browser on a desktop and on a "
     "phone and every fact must be visible.\n"
     "- loading: no @import, @font-face, url(), !important, no markup, no `<`. Only @media, @supports, @keyframes, @container.\n"
-    "- shape: flat rules only. No nesting (no `{` inside a rule body, no `&`), no backslash escapes outside a string, no "
-    "custom properties (no `--name:` declaration: the tokens are the page's, you add none), and var() only of a token "
-    "(var(--color-*), var(--text-*), var(--space-*), var(--weight-*), var(--radius), var(--font-*), var(--motion-*)), never with "
-    "a fallback, and never in opacity, display, visibility, transform, translate, scale, clip, filter, mask, inset or animation.\n"
-    "- the page and its layers: nothing on html, body or :root that fades, masks, filters, transforms or zooms the page; no "
-    "position:fixed pseudo-element; a ::before or ::after on an element that holds a fact may not be absolute with a background or a shadow.\n"
+    + SHAPE_RULES +
     "- colour and type: colours are var(--color-*) and color-mix() of them (the art director's palette IS those tokens); no hex, "
     "rgb() or colour name. Sizes are var(--text-*) and var(--space-*), two weights (var(--weight-regular), var(--weight-bold)), "
     "one radius var(--radius) or 0: the design gate refuses a raw px outside the scale and a third weight. Fonts are "
@@ -111,7 +122,7 @@ REVISE_SYSTEM = (
     "the contract's colour tokens and the brief's fonts, no !important). Change only what the problems need, and keep the design the art director "
     "asked for. Answer with ONE JSON object: {\"edits\": [{\"group\": \"<group>\", \"old\": \"<text that occurs EXACTLY ONCE in "
     "that group's stylesheet>\", \"new\": \"<its replacement>\"}]}, at most %d edits. To add a rule, replace the last rule's "
-    "text by itself plus the new rule." % MAX_EDITS
+    "text by itself plus the new rule." % MAX_EDITS + "\nThe stylesheet is also held to these rules:\n" + SHAPE_RULES
 )
 
 REVIEW_REVISE_SYSTEM = (
@@ -123,7 +134,7 @@ REVIEW_REVISE_SYSTEM = (
     "skip an item you cannot do within the rules. You are given the whole stylesheet by group. Answer with ONE JSON object: "
     "{\"edits\": [{\"group\": \"<group>\", \"old\": \"<text that occurs EXACTLY ONCE in that group's stylesheet>\", "
     "\"new\": \"<its replacement>\"}]}, at most %d edits. To add a rule, replace the last rule's text by itself plus the new "
-    "rule." % MAX_EDITS
+    "rule." % MAX_EDITS + "\nThe stylesheet is also held to these rules:\n" + SHAPE_RULES
 )
 
 CORRECTION = (
@@ -275,6 +286,7 @@ class PageDeveloper:
                 'design_brief': {k: brief[k] for k in ('idea', 'quote', 'signature', 'palette', 'fonts', 'direction', 'layout',
                                                        'hero_art', 'placement', 'not') if k in brief},
                 'section_goals': goals, 'tokens': list(p['tokens']), 'markup': found[group],
+                'fact_carriers': sorted(self._hooks),
                 'shape': {'css': 'the stylesheet for this group, text'}}
         if extra:
             body.update(extra)
