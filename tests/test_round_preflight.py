@@ -280,6 +280,14 @@ class TheContractMinimumIsCheckedInRoundZero(unittest.TestCase):
         self.assertEqual(gaps['missing_kinds'], ['data_read', 'responsive'])
         self.assertIn('no step of required kinds data_read, responsive', pf.plan_failure(gaps)['message'])
 
+    def test_a_step_that_expects_404_covers_no_kind_in_round_zero(self):
+        plan = json.loads(json.dumps(PLAN_FULL))
+        for step in plan['web_saas_acceptance']['personas'][0]['steps']:
+            if step['kind'] == 'data_read':
+                step['path'], step['expect_status'] = '/api/menu', 404
+        gaps = pf.plan_coverage_gaps({'.omni/project.json': json.dumps(plan)}, SPEC, UPDATE_FREE_SCOPE)
+        self.assertEqual(gaps['missing_kinds'], ['data_read'])
+
     def test_a_kind_the_contract_waives_is_not(self):
         self.assertNotIn('data_update', pf.plan_coverage_gaps(self.PLAN, SPEC, UPDATE_FREE_SCOPE)['missing_kinds'])
         edits = {**UPDATE_FREE_SCOPE, 'prompt': UPDATE_FREE_SCOPE['prompt'] + '\nאפשר לערוך הזמנה.'}

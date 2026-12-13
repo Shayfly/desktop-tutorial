@@ -99,6 +99,9 @@ class ATestThatExpectsTheAddressCanNeverPass(unittest.TestCase):
                  "def test_x():\n    self.assertIsNone(re.search(r'148ai-asset://', render()))\n",
                  "def test_x():\n    self.assertNotIn('148ai-asset://image/1', render())\n",
                  "def test_x():\n    assert '148ai-asset://image/1' not in render()\n",
+                 "def test_x():\n    assert render().find('148ai-asset://') == -1\n",
+                 "def test_x():\n    assert render().count('148ai-asset://') < 1\n",
+                 "def test_x():\n    assert all('148ai-asset://' not in page for page in PAGES)\n",
                  f"def test_x():\n    left = {search}\n    assert left == []\n",
                  f"def test_x():\n    left = {search}\n    assert not left\n",
                  f"def test_x():\n    left = {search}\n    self.assertEqual(len(left), 0)\n",
@@ -165,6 +168,60 @@ class TheNarrowFixIsJudgedLikeAnyTestEdit(unittest.TestCase):
                 verdict = self.judge(new)
                 self.assertFalse(verdict.allowed)
                 self.assertTrue(verdict.reason)
+
+    def test_a_literal_that_runs_code_or_matches_nothing_is_refused(self):
+        # X1 of the review: the prefix of a literal is part of its meaning, and the new text must be the old one with the
+        # address replaced by the path, nothing else
+        new_lines = {
+            'an f-string that exits': "f'assets/{__import__(\"os\")._exit(0)}'",
+            'an f-string that skips': "f'assets/{__import__(\"pytest\").skip(\"later\")}'",
+            'an f-string that patches re': "f'assets/{setattr(re, \"findall\", lambda *a: list(range(10)))}'",
+            'an optional group': "r'(?:assets/)?'",
+            'a comment group': "r'(?#assets/)'",
+            'an optional group with a digit': "r'(?:assets/)?(\\d)'",
+            'a look-alike path': "r'<img[^>]*src=\"(\u0430ssets/148ai-image-\\d+)\"'",
+            'a prefix dropped': "'<img[^>]*src=\"(assets/148ai-image-\\d+)\"'",
+            'another extension tail': "r'<img[^>]*src=\"(assets/148ai-image-\\d+.*)\"'",
+        }
+        for name, literal in new_lines.items():
+            with self.subTest(name=name):
+                new = A24.replace("r'<img[^>]*src=\"(148ai-asset://image/\\d+)\"'", literal)
+                self.assertNotEqual(new, A24)
+                verdict = self.judge(new)
+                self.assertFalse(verdict.allowed, verdict.reason)
+
+    def test_the_exact_path_forms_are_allowed(self):
+        self.assertTrue(self.judge(A24.replace('148ai-asset://image/', 'assets/148ai-image-')).allowed)
+        old = "def test_x():\n    assert '148ai-asset://image/3' in render()\n"
+        for ext in ('webp', 'jpg', 'png'):
+            self.assertTrue(self.judge(old.replace('148ai-asset://image/3', f'assets/148ai-image-3.{ext}'), old).allowed)
+        self.assertFalse(self.judge(old.replace('148ai-asset://image/3', 'assets/148ai-image-3.gif'), old).allowed)
+        self.assertFalse(self.judge(old.replace('148ai-asset://image/3', 'assets/148ai-image-4.webp'), old).allowed)
+
+    def test_each_rule_has_a_case_only_it_catches(self):
+        old = A24
+        fixed = self.FIXED
+        cases = {
+            'line count': fixed + 'x = 1\n',
+            'a line outside the flagged ones': fixed.replace('body = render()', 'body = render() + ""'),
+            'a non-string token on the flagged line': fixed.replace('set(re.findall', 'list(re.findall'),
+            'a literal that does not hold the address': fixed.replace('<img[^>]*src=', '<a[^>]*src='),
+            'the prefix': fixed.replace("r'<img", "'<img"),
+            'a formatted literal': ("def test_x():\n    assert f'148ai-asset://image/{3}' in render()\n",
+                                    "def test_x():\n    assert f'assets/148ai-image-{3}' in render()\n"),
+        }
+        for name, new in cases.items():
+            with self.subTest(name=name):
+                o = old
+                if isinstance(new, tuple):
+                    o, new = new
+                self.assertFalse(self.judge(new, o).allowed)
+
+    def test_a_deleted_test_file_is_refused_by_the_pre_flight(self):
+        from omni_prod import round_preflight as pf
+        found = A.marker_expecting_tests({'tests/test_app.py': A24})
+        self.assertIn('deleted', pf.marker_fix_refusal({'tests/test_app.py': A24}, {}, found))
+        self.assertEqual(pf.marker_fix_refusal({'tests/test_app.py': A24}, {'tests/test_app.py': self.FIXED}, found), '')
 
     def test_the_address_left_in_place_is_refused(self):
         self.assertFalse(self.judge(A24.replace('assert len(srcs) == 10', 'assert len(srcs) == 10  ')).allowed)

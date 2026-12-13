@@ -111,6 +111,8 @@ def _walk_expr(node):
 
 def _emptyish(node) -> bool:
     import ast
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+        return node.operand.value == 1                   # -1: str.find found nothing
     if isinstance(node, ast.Constant):
         return node.value in (0, None, '', False, b'')
     if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
@@ -139,6 +141,9 @@ def _absent_expr(e, mentions) -> bool:
     import ast
     if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not):
         return mentions(e.operand)
+    if (isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == 'all' and len(e.args) == 1
+            and isinstance(e.args[0], (ast.GeneratorExp, ast.ListComp))):
+        return _absent_expr(e.args[0].elt, mentions)          # all('148ai-asset://' not in page for page in pages)
     if isinstance(e, ast.BoolOp):
         return all(_absent_expr(v, mentions) for v in e.values if mentions(v)) and any(mentions(v) for v in e.values)
     if isinstance(e, ast.Compare) and len(e.ops) == 1:
@@ -147,9 +152,10 @@ def _absent_expr(e, mentions) -> bool:
             return mentions(left) or mentions(right)
         if isinstance(op, (ast.Eq, ast.Is)):
             return _absent_pair(left, right, mentions)
-        if isinstance(op, ast.Lt) and _is_len(left) and mentions(left.args[0]):
+        counted = (left.args[0] if _is_len(left) else left)
+        if isinstance(op, ast.Lt) and mentions(counted):
             return isinstance(right, ast.Constant) and right.value == 1
-        if isinstance(op, ast.LtE) and _is_len(left) and mentions(left.args[0]):
+        if isinstance(op, ast.LtE) and mentions(counted):
             return isinstance(right, ast.Constant) and right.value == 0
     return False
 

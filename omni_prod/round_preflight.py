@@ -81,7 +81,8 @@ def plan_coverage_gaps(repository: dict[str, str], spec, scope=None) -> dict | N
         return None                                         # no plan at all: the behaviour check explains what to add
     steps = [s for p in plan.personas for s in (p.get('steps') or []) if isinstance(s, dict)]
     covered = {a for s in steps for a in (s.get('acceptance_ids') or [])}
-    kinds = {s.get('kind') for s in steps}
+    from .web_saas_acceptance import expects_missing
+    kinds = {s.get('kind') for s in steps if not expects_missing(s)}      # a step that expects 404 covers no kind
     missing_ids = [a for a in wanted if a not in covered]
     required = tuple(plan.required_kinds)
     if scope:

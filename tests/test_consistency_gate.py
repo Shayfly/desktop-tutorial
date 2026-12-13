@@ -154,7 +154,8 @@ class AnAcceptanceStepThatExpectsNotFound(ConsistencyTests):
         self.assertTrue(any('acceptance step missing-page' in f.message for f in scan(self.manifest_with()).blocking))
 
     def test_a_write_step_on_a_missing_route_is_still_blocked(self):
-        for method, kind in (('PUT', 'data_update'), ('POST', 'data_create'), ('DELETE', 'data_delete'), ('GET', 'data_update')):
+        for method, kind in (('PUT', 'data_update'), ('POST', 'data_create'), ('DELETE', 'data_delete'), ('GET', 'data_update'), ('POST', 'data_read'),
+                             ('PUT', 'api_smoke')):
             with self.subTest(method=method, kind=kind):
                 self.assertIn('routes', checks(scan(self.manifest_with(expect_status=404, method=method, kind=kind))))
 
