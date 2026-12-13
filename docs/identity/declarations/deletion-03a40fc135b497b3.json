@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "02db02d56264d24b61f4a4d9435515119d7d263e0ddcfd274085343081526892",
+ "reason": "Two lines rewritten: the generator construction (now one branch of 'if crew:' that adds the art director, the other branch is the old line) and the return of _content_usage (it now also counts the art director's calls); both replacement lines are in this commit",
+ "pr": "725",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it gives the owner's website crew its art director behind OMNI_SITE_CREW (off by default); with the flag off the generated repository is byte-identical to main's except content/site.json binds.renderer (the hash of render.py: f33a65b984acbac6 becomes 68cd19a613555a9b), proved by tests/test_site_crew_route.py against hashes made from main c188539b."
+}
