@@ -25,6 +25,61 @@
 - Not verified: no live build (what a model draws for the new prompts, what the judge answers about a real picture). The whole local
   suite was not run (CLAUDE.md section 2 rule 8 as updated by #726, merged: the tests of every changed file, every control spec
   touching them and the guards); CI runs the whole suite.
+# 2026-12-11 — Secrets no longer run with branch code in deployment-verify (warehouse #323, Claude Code)
+
+- Root cause: `deployment-verify.yml` ran on `deployment_status`, which GitHub runs at the deployed commit, so the
+  workflow file and `tools/preview_db_prepare.py` / `tools/deployment_verify.py` came from the deployed branch while
+  the job held `NEON_API_KEY` (main ac649483 line 56) and `VERCEL_AUTOMATION_BYPASS_SECRET` (line 70). Any branch
+  Vercel deployed could run its own code with both.
+- Fix: split in two. `deployment-verify.yml` (stage 1, at the branch) holds no secret, checks out nothing and only
+  names the deployment id in its run name. `deployment-verify-main.yml` (stage 2, `workflow_run`, run by GitHub from
+  main) checks out main, looks the deployment up through the API (`tools/deployment_verify_target.py`: same commit,
+  `vercel[bot]`, not Production, latest status success), prepares the preview database with main's code and verifies
+  with main's verifier; the verdict is the commit status `deployment-verify / verify` on the deployed commit.
+- Guard: `tests/test_workflow_secrets_trust.py` fails a workflow that gives a repository secret to branch-controlled
+  code in the shapes it reads (fail closed on events and on `actions/checkout` steps, a list of patterns for `run:` commands;
+  the shapes it does not read are in the test file's docstring, review 5 of #722) (see the review bullets below). Controls `workflow_secrets_trust_323`
+  34/34, `private_repo_fetch` 1/1.
+- Not verified: a `workflow_run` workflow takes effect only once it is on main, so stage 2 has not run on GitHub yet;
+  the first preview deployment after the merge is the live check. Not closed by any file: repository secrets stay
+  readable by a workflow a pusher adds on a branch or dispatches from one; only a GitHub Environment restricted to main
+  closes that (owner action, #323). Two legacy push-branch workflows are named exceptions in the guard.
+- Review round 1 of PR #722 (F1-F7) fixed: the guard fails closed on any event not known to run from main
+  (pull_request_review, merge_group, create, release, unknown) and on artifacts of another run, and reads every
+  workflow file; the dispatch SHA is checked as 40-hex before the statuses URL.
+- Review round 2 (F1-F4): round 1 still missed a head reached through a step output, env, an input, `git checkout
+  "$SHA"` (the stage-2 shape), `git archive` or a reusable workflow. Now a secret-holding job may check out or
+  switch only to main by name; three existing non-literal refs (auto-repair agent, deploy-worker, migrate-target, all
+  on schedule/dispatch/push-main) are named exceptions with reasons. The owner approved
+  the three on 2026-12-12 (evening, relayed by the main session): "3 לאשר". Stage 2 also requires the deployment's latest
+  status to be written by `vercel[bot]` (a forged status could point the bypass header at a look-alike host).
+  Controls 23/23 (WAREHOUSE NC1-NC4 mapped in WAREHOUSE.md).
+- Review round 3 (S1, S2, N3): the guard also reads git merge/pull/rebase/cherry-pick/am/apply, a fetch of a pull/
+  refspec, tarball/zipball/codeload, pip install git+, npm install github:, docker build of a GitHub URL, an action
+  whose ref is chosen at run time, artifacts by run_id or token, and shell line continuations; `git pull --rebase
+  origin main` (venice-snapshot) stays allowed. These are patterns, not every possible way: python/github-script
+  calls, `| xargs git`, `git show | bash`, `| patch` and docker:// actions are not read. The legacy exemption now
+  applies only to a hit whose single reason is the legacy push. Stage 2 refuses a latest status by another app in
+  any state. Controls 29/29.
+- Review round 4 (F1, N1, F3 in part): the legacy exemption is bound to the file and its exact branch list (a legacy
+  file pushing on '**' or on every branch fails); the line-continuation join has a control; git clone, gh repo clone,
+  GitHub archive URLs and raw.githubusercontent are read. Controls 34/34.
+- Declared residual of the guard (review 4, F2, F3; design decision of the main session: stop widening patterns): it
+  does not read a job that re-points the name main (`git fetch origin "$H:refs/remotes/origin/main" --force`,
+  `git branch -f main`, `git update-ref ... main`, `git remote set-url`), `pipx run --spec git+`, `npx github:`, an
+  option value after a space, python/github-script git calls, `xargs git`, `git show | bash`, `| patch`, docker://.
+  The real protection is a GitHub Environment restricted to main holding the secrets (owner action, open).
+- Residual (review 2, F3; not verified): the bypass secret is sent as `x-vercel-protection-bypass` to the preview
+  (`tools/deployment_verify.py`), and the preview serves the branch's code; whether Vercel strips that header before
+  the function, and whether this project exposes the secret to deployments as an env var, was not checked (the secret
+  was not read). "Secrets run only main's code" holds on the GitHub runner, not for the bypass secret's whole path.
+# 2026-12-13 - Negative controls: twenty-one shards, on their own PR (Claude Code; branch `claude/nc-shards-21`)
+
+- Why: `nc-shards NC10` (the headroom control) fails once the slowest of twenty shards plans within about 1.6 s of the 284 s cap. Main plans 281.06 s at twenty shards (2.94 s of room); every PR that adds controls crosses it: #741 (32 controls, 283.2 s), #734 and #722 (`negative-controls (11)` red on all three, job logs of 2026-12-13).
+- What: the commit of #741 (`3774ad76`, reviewed as a delta by a separate reviewer agent: the matrix and the `NC_SHARD` divisor agree at 21, the `nc_shards` controls keep the same mutations and expected tests, cap and timeout unchanged, `nc-shards` 28/28 PASS serially) cherry-picked onto main, so that the PRs that wait on it do not wait for #741's other review rounds. Same files, same 4 declarations.
+- Measured by the author of that commit: slowest shard 269.52 s at 21 shards against the 284 s cap (14.5 s of room). Real per-shard time is for CI to confirm; not measured here.
+- Branch protection: the new check name is `negative-controls (21)`. AGENTS.md law 5 already says the required list must contain `(1)` to `(21)`; no rule requires them today (owner action, unchanged).
+- Not verified: the 21 real CI shard jobs.
 
 # 2026-12-12 - Owner order recorded: time, money, quality bar, process (Claude Code; branch `claude/owner-order-2026-12-12`)
 

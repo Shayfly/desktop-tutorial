@@ -253,8 +253,9 @@ def latest_migration_at(repo_root: str, ref: str = 'origin/main') -> tuple[str, 
     """(file, ISO time it landed on `ref`) -- read from git, never written down (Michael 2026-11-11 fix 1)."""
     import re
     import subprocess
-    # The file list comes from `ref`'s tree, NOT the working tree: deployment-verify checks out the PREVIEW's commit,
-    # whose newest migration may be its own (not in main yet) -- probe #320, 2026-11-11.
+    # The file list comes from `ref`'s tree, NOT the working tree -- probe #320, 2026-11-11: deployment-verify then checked
+    # out the PREVIEW's commit, whose newest migration may be its own (not in main yet). Since #323 (2026-12-11) it checks
+    # out main and only fetches the preview's commit; reading `ref` keeps the rule right for any checkout.
     names = subprocess.run(['git', '-C', repo_root, 'ls-tree', '--name-only', f'{ref}:infra/postgres'],
                            capture_output=True, text=True, check=True).stdout.split()
     files = sorted(n for n in names if re.fullmatch(r'\d{3}_.+\.sql', n))
