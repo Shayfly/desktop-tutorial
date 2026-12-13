@@ -1,0 +1,311 @@
+{
+  "pr": "image-subject-is-content",
+  "sha256": [
+    "tests/test_image_per_item.py",
+    "tests/test_image_subject_after_colon.py",
+    "tests/test_badge_table_false_rules.py",
+    "tests/fixtures/image_subject_bld_85c75f5d.json",
+    "omni_prod/generated_images.py",
+    "omni_prod/capability_planner.py",
+    "omni_prod/image_match.py",
+    "omni_prod/image_prompt.py",
+    "omni_prod/image_retry.py",
+    "omni_prod/conversation/supervisor.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the label of a picture is its subject again (\"תמונה ראשית\" for the hero: bld_85c75f5d)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "    return next((clause for clause, label in _clauses(prompt, purpose) if not label), None)",
+          "new": "    return next((clause for clause, label in _clauses(prompt, purpose)), None)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py",
+        "tests/test_image_subject_after_colon.py"
+      ],
+      "expect_failed": [
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_a_label_with_nothing_after_it_is_no_subject",
+        "test_the_hero_is_not_drawn_from_its_label",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
+        "test_the_question_names_the_business_the_kind_and_the_dish",
+        "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a picture the customer asked for and never described takes no default: nothing, or the label",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if asked_without_subject(prompt, purpose):\n            return business_subject(text)\n",
+          "new": "        if asked_without_subject(prompt, purpose):\n            return None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the eight gallery pictures are eight takes of the first subject again",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "subject=listed[(n - 1) % len(listed)] if listed else subject)))",
+          "new": "subject=subject)))"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_gallery_shows_each_listed_subject_in_turn",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the Hebrew prefix of \"בסגנון\" is not a style again (the food style is lost)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "(?:[ובכלמש]{0,2}סגנון|style)",
+          "new": "(?:סגנון|style)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_hebrew_prefix_of_style_is_a_style",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "\"מה שהבנת\" is not a decline again: it is the one item of the picture list (a mountain for a dish)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "ש(?:הבנת|הבנתם|הבנתי|את/?ה?",
+          "new": "ש(?:את/?ה?"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_leaving_it_to_us_is_a_decline_in_every_wording",
+        "test_leaving_the_items_to_us_records_the_list_the_request_writes"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a one-item answer replaces the list the brief itself holds",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if answered and not (len(answered) < 2 <= len(listed)):",
+          "new": "    if answered:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_one_item_answer_never_replaces_the_list_the_brief_holds"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "the request's own menu is not read: no picture per dish",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if lines and menu:  ",
+          "new": "    if False:  "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_one_item_answer_never_replaces_the_list_the_brief_holds",
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "a dish is drawn from its name alone, its description never reaches the prompt",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "    if detail:                       # a dish",
+          "new": "    if False:                        # a dish"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the alt of a dish picture is its description, not its name (a4 locates the item by the name)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "prompt, subject=item,\n                                                    detail=(details or {}).get(item))",
+          "new": "prompt, subject=(details or {}).get(item) or item,\n                                                    detail=(details or {}).get(item))"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the vision judge is asked with no business and no kind of picture again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "        if value:\n            question[key] = value[:300]",
+          "new": "        if False:\n            question[key] = value[:300]"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_first_pass_asks_the_same_question",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the judge is no longer told that a generic request unrelated to the business does not match",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "image unrelated to the business (fabric, a landscape, an object that has nothing to do with it) does NOT match. ",
+          "new": "image is fine. "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_judge_is_told_to_refuse_a_generic_request_unrelated_to_the_business"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "a subject too short to judge is asked about and can pass",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "MIN_SUBJECT_LETTERS = 3 ",
+          "new": "MIN_SUBJECT_LETTERS = 0 "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_subject_too_short_to_judge_is_not_run_never_a_pass"
+      ]
+    },
+    {
+      "id": "NC13",
+      "what": "leaving the items to us records the stated default (no pictures) although the request lists them",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "elif kind == 'decline' and qid == 'image_items' and len(request_items(brief.prompt)) >= 2:",
+          "new": "elif False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_leaving_the_items_to_us_records_the_list_the_request_writes"
+      ]
+    },
+    {
+      "id": "NC14",
+      "what": "a bullet without a price is read as a dish",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if not _PRICE.search(row):\n            continue\n",
+          "new": "        if False:\n            continue\n"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_bullet_without_a_price_is_no_dish_and_a_table_and_json_are_read",
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_a_one_item_answer_never_replaces_the_list_the_brief_holds",
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC15",
+      "what": "the first pass asks the vision model without the business (the retry path judges differently from the check)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "_ask(memo, img, subject, _context(context, img.requirement_id))",
+          "new": "_ask(memo, img, subject)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_first_pass_asks_the_same_question"
+      ]
+    },
+    {
+      "id": "NC16",
+      "what": "with no approved brief a picture the customer never described has no default: the request's product line is not taken",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        business = re.split(r\"[,.;:!?\\n]\", request_text(full_prompt), maxsplit=1)[0].strip(\" \\\"'\")",
+          "new": "        business = \"\""
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
+      ]
+    }
+  ]
+}

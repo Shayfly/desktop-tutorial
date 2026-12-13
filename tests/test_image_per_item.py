@@ -80,9 +80,9 @@ class Vision:
         return {'matches': True, 'shows': subject, 'reason': 'matches'}
 
 
-def build_images(vision):
+def build_images(vision, prompt=PROMPT):
     """The worker's order (prepare_image_prompts -> capability_stage.prepare -> install) on the compiled contract."""
-    contract = compile_contract()
+    contract = compile_contract(prompt)
     api, store, translator = FakePredictionAPI(), Store(), Translator()
     stage = build_image_capability_stage(env=ENV, repository=MemoryCapabilityRepository(), artifact_store=store,
                                          journal=MemorySubmissionJournal(), worker_id='w1', urlopen=api,
@@ -236,6 +236,226 @@ class TheCustomersOwnPhotos(unittest.TestCase):
                                                            'תמונה תיווצר עבור: מכנסיים, שמלות.'])
         brief.assets['images'][0]['place'] = 'hero'
         self.assertEqual(_picture_notes(brief, 'he'), [])
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The owner's order 2026-12-13, PR-A of the image-quality plan: a picture's SUBJECT is its content, never its label.
+# Production build bld_85c75f5d (restaurant "קמח וחמאה", tests/fixtures/image_subject_bld_85c75f5d.json: the prompt column
+# of build_requests, phones and e-mail redacted). Its image requirements, read from build_capability_requirements:
+# hero subject "תמונה ראשית" (prompt "An image in cream, olive green, terracotta, and light brown."), eight gallery
+# pictures of "גלריה (חלל המסעדה", the only item picture "מה שהבנת" (a mountain), no style at all.
+RX = json.loads((Path(__file__).parent / 'fixtures' / 'image_subject_bld_85c75f5d.json').read_text(encoding='utf-8'))
+RESTAURANT = RX['prompt']
+LABELS = ('תמונה ראשית', 'תמונה ראשית גדולה', 'גלריה', 'גלריה (חלל המסעדה', 'מה שהבנת')
+GALLERY = ('חלל המסעדה', 'קפה', 'מאפים')
+ONE_DISH = ('שקשוקה קלאסית', 'שתי ביצים ברוטב עגבניות צלויות, פלפל אדום, שום וכמון, בפטרוזיליה, עם לחם הבית וסלט קצוץ')
+
+
+def by_kind(contract):
+    out = {'hero': [], 'gallery': [], 'dish': []}
+    for r in images(contract):
+        out['dish' if r.purpose == a4.ITEM_PURPOSE else 'gallery' if r.purpose == a4.GALLERY_PURPOSE else 'hero'].append(r)
+    return out
+
+
+class TheRestaurantFixtureIsTheProductionRow(unittest.TestCase):
+    def test_the_redacted_prompt_hashes_to_its_recorded_digest(self):
+        self.assertEqual(hashlib.sha256(RESTAURANT.encode('utf-8')).hexdigest(), RX['prompt_sha256'])
+        self.assertEqual(len(RX['production_prompt_sha256']), 64)         # the production row's own digest, recorded
+        for private in ('524-0148', '5240148', 'kemach-vehemah'):
+            self.assertNotIn(private, RESTAURANT)
+
+    def test_the_production_row_is_the_bug_we_fix(self):
+        rows = RX['production_image_requirements']
+        self.assertEqual((rows['cap-media-image-generate']['subject'], rows['cap-media-image-generate-item-1']['subject'],
+                          rows['item_requirements'], rows['style_in_constraints']),
+                         ('תמונה ראשית', 'מה שהבנת', 1, False))
+        self.assertNotIn('פנימה', rows['cap-media-image-generate']['prompt_en'])
+
+
+class TheSubjectIsNeverTheLabel(unittest.TestCase):
+    """(a) a label is no subject; the gallery's own list is cycled; the Hebrew prefix of "בסגנון" is a style."""
+
+    def test_a_label_is_not_a_subject_and_a_description_is(self):
+        for label in LABELS[:3]:
+            self.assertTrue(G.is_label(label), label)
+        for described in ('כיכרות לחם מחמצת טריות על מדף עץ', 'קפה', 'חלל המסעדה', 'תמונת רקע באתר של אחת המנות'):
+            self.assertFalse(G.is_label(described), described)
+
+    def test_the_hero_is_not_drawn_from_its_label(self):
+        (hero,) = by_kind(compile_contract(RESTAURANT))['hero']
+        self.assertEqual(hero.constraints['subject'], 'תמונת רקע באתר של אחת המנות')   # the customer's own later clause
+        for label in LABELS:
+            self.assertNotEqual(hero.constraints['subject'], label)
+
+    def test_a_label_only_request_takes_the_business_and_its_menu_never_the_label(self):
+        text = '\n'.join(l for l in RESTAURANT.split('\n') if 'תמונת רקע' not in l and 'תמונה ראשית גדולה' not in l)
+        text = text.replace('תמונה ראשית, תמונה לכל מנה, 8 תמונות גלריה (חלל המסעדה, קפה, מאפים).', 'תמונה ראשית.')
+        self.assertTrue(G.asked_without_subject(text.split('--- Approved')[0], 'hero/brand visual'))
+        (hero,) = by_kind(compile_contract(text))['hero']
+        subject = hero.constraints['subject']
+        self.assertFalse(G.is_label(subject))
+        self.assertTrue(subject.startswith('אתר למסעדה חלבית כשרה "קמח וחמאה"'), subject)
+        self.assertIn('שקשוקה קלאסית', subject)            # the business and its first dishes
+        self.assertNotIn('עמוד ראשי רזה', subject)         # the business line up to its colon, not the site's anatomy
+
+    def test_without_an_approved_brief_the_product_line_is_the_default_never_the_label(self):
+        # the request names the hero and says nothing about it: "hero image" was its own subject (tests/test_m5_economics_reconciliation)
+        contract = compile_contract('Build a barbershop booking SaaS for admin, barber and customer users, with a generated hero image.')
+        (hero,) = by_kind(contract)['hero']
+        self.assertEqual(hero.constraints['subject'], 'Build a barbershop booking SaaS for admin')
+
+    def test_the_gallery_shows_each_listed_subject_in_turn(self):
+        gallery = by_kind(compile_contract(RESTAURANT))['gallery']
+        self.assertEqual(len(gallery), 8)
+        self.assertEqual([r.constraints['subject'] for r in gallery], list(GALLERY) * 2 + list(GALLERY[:2]))
+        self.assertEqual(G.gallery_subjects(RESTAURANT), GALLERY)
+        self.assertEqual(G.gallery_subjects('אתר עם גלריה של 4 תמונות'), ())            # no list, no cycling
+
+    def test_the_hebrew_prefix_of_style_is_a_style(self):
+        self.assertEqual(G.stated_style(RESTAURANT), ('צילום אוכל אמיתי', 'שמנת, ירוק זית, טרקוטה, חום בהיר'))
+        self.assertEqual(G.stated_style('אתר, בסגנון חם וכפרי. צבעים: חום')[0], 'חם וכפרי')
+        self.assertEqual(G.stated_style('סגנון: נקי')[0], 'נקי')
+        for req in images(compile_contract(RESTAURANT)):
+            self.assertEqual(req.constraints['style'], 'צילום אוכל אמיתי', req.id)
+
+    def test_the_prompt_sent_to_the_image_model_says_what_to_draw(self):
+        translator = Translator()
+        plan = compile_contract(RESTAURANT).capability_plan
+        plan = prepare_image_prompts(plan, translate=gateway_translator(translator), store=Store(), build_id='bld_r',
+                                     project_id='prj_r')
+        sources = translator.calls
+        self.assertEqual(len([r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY]), len(sources))
+        for text in sources:
+            self.assertIn('Style: צילום אוכל אמיתי', text)
+            self.assertNotEqual(text.split('. Style')[0], 'תמונה ראשית')
+        self.assertIn('קפה. Style: צילום אוכל אמיתי. Colours: שמנת, ירוק זית, טרקוטה, חום בהיר', sources)
+
+
+class TheMenuIsRead(unittest.TestCase):
+    """(b) "a picture per dish" is every dish of the request's menu, however the customer answered the question."""
+
+    def test_leaving_it_to_us_is_a_decline_in_every_wording(self):
+        from omni_prod.capability_planner import read_picture_answer
+        for words in ('מה שהבנת', 'מה שהבנתם', 'תחליט את/ה', 'תחליטו', 'כמו שאתה רואה', 'כמו שאת/ה רואה', 'מה שאתה חושב'):
+            self.assertEqual(read_picture_answer(words, 'image_items'), ('decline', None), words)
+        self.assertEqual(read_picture_answer('שקשוקה, חומוס', 'image_items')[0], 'answer')
+
+    def test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description(self):
+        contract = compile_contract(RESTAURANT)
+        dishes = by_kind(contract)['dish']
+        self.assertEqual(len(dishes), 32)
+        first = dishes[0]
+        self.assertEqual((first.constraints['subject'], first.constraints['detail']), ONE_DISH)
+        self.assertEqual(dishes[-1].constraints['subject'], 'מיץ תפוזים סחוט')
+        self.assertEqual(dishes[-1].constraints['detail'], 'שתייה')                 # a drink with no description: its category
+        self.assertNotIn('מה שהבנת', [r.constraints['subject'] for r in dishes])
+        self.assertNotIn(IMAGE_ITEMS_UNREAD, contract.capability_plan.notes)
+        self.assertEqual(contract.status, BuildContractStatus.READY)
+
+    def test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only(self):
+        translator = Translator()
+        plan = compile_contract(RESTAURANT).capability_plan
+        plan = prepare_image_prompts(plan, translate=gateway_translator(translator), store=Store(), build_id='bld_r',
+                                     project_id='prj_r')
+        self.assertIn(f'{ONE_DISH[0]}: {ONE_DISH[1]}. Style: צילום אוכל אמיתי. Colours: שמנת, ירוק זית, טרקוטה, חום בהיר',
+                      translator.calls)
+        alt = G.alt_text(RESTAURANT, a4.ITEM_PURPOSE, subject=ONE_DISH[0])
+        self.assertEqual(alt, ONE_DISH[0])
+        rules = a4.rules([{'marker': 'm', 'source': 'generated', 'place': 'products', 'alt': alt, 'index': 1}])
+        self.assertIn(f'It shows "{ONE_DISH[0]}": put it next to that item.', rules)       # a4 locates the item by its name
+
+    def test_a_one_item_answer_never_replaces_the_list_the_brief_holds(self):
+        from omni_prod.capability_planner import _brief_items
+        one = RESTAURANT.replace("Picture items (the customer's answer): מה שהבנת", "Picture items (the customer's answer): חומוס")
+        self.assertEqual(len(_brief_items(one)), 32)
+        # and with no list anywhere, a one-item answer is still the answer
+        plain = 'אתר\n--- Approved project brief (binding; fingerprint 0123456789abcdef) ---\nPicture items (the customer\'s answer): חומוס'
+        self.assertEqual(_brief_items(plain), ('חומוס',))
+
+    def test_a_bullet_without_a_price_is_no_dish_and_a_table_and_json_are_read(self):
+        from omni_prod.capability_planner import menu_dishes
+        names = [n for n, _ in menu_dishes(RESTAURANT)]
+        for not_a_dish in ('חייג עכשיו', 'וואטסאפ', 'אירועים וקבוצות', 'גלריה'):
+            self.assertNotIn(not_a_dish, names)
+        table = 'תפריט:\n| מנה | תיאור | מחיר |\n|---|---|---|\n| חומוס | חומוס עם טחינה | 38 ₪ |\n| פלאפל | חמש כדורים | 30 ₪ |'
+        self.assertEqual(menu_dishes(table), (('חומוס', 'חומוס עם טחינה'), ('פלאפל', 'חמש כדורים')))
+        js = 'התפריט: [{"name": "מרק", "description": "מרק עדשים", "price": 28}, {"name": "סלט", "price": "30 ₪"}]'
+        self.assertEqual(menu_dishes(js), (('מרק', 'מרק עדשים'), ('סלט', '')))
+
+    def test_leaving_the_items_to_us_records_the_list_the_request_writes(self):
+        from omni_prod import conversation_rehearsal as Rh
+        from omni_prod import discovery as d
+        sup = Rh._Supervisor(None)
+        sup._contract_asked = lambda pid: 'image_items'
+        sup._times_contract_asked = lambda pid, q: 1
+        brief = d.start('אתר למסעדה. תפריט עם תמונה לכל מנה:\n• שקשוקה\n• חומוס\n• פלאפל')
+        sup._picture_answer('p', brief, 'מה שהבנת')
+        self.assertEqual(brief.assets['pictures'], {'image_items': {'answer': 'שקשוקה, חומוס, פלאפל'}})   # not "no list"
+
+
+class TheJudgeKnowsTheBusiness(unittest.TestCase):
+    """(c) the vision question carries the business and the kind of picture; a subject too short to judge is NOT_RUN."""
+
+    class Spy(Vision):
+        def complete_json(self, **kw):
+            self.asked = getattr(self, 'asked', []) + [json.loads(kw['user'])]
+            return super().complete_json(**kw)
+
+    def test_the_question_names_the_business_the_kind_and_the_dish(self):
+        spy = self.Spy()
+        run = build_images(spy, RESTAURANT)
+        self.assertIsNone(run.error)
+        asked = {q['customer_asked_to_see']: q for q in spy.asked}
+        self.assertEqual(len(spy.asked), 1 + 8 + 32)                       # every picture, once, however many
+        for q in spy.asked:
+            self.assertTrue(q['business'].startswith('אתר למסעדה חלבית כשרה'), q)
+        self.assertEqual(asked['תמונת רקע באתר של אחת המנות']['kind'], 'hero')
+        self.assertEqual(asked['קפה']['kind'], 'gallery')
+        self.assertEqual((asked[ONE_DISH[0]]['kind'], asked[ONE_DISH[0]]['detail']), ('dish', ONE_DISH[1]))
+        self.assertEqual([img.alt for img in run.core.generated_images if img.purpose == a4.ITEM_PURPOSE][0], ONE_DISH[0])
+
+    def test_the_first_pass_asks_the_same_question(self):
+        from omni_prod.image_retry import first_pass
+        spy = self.Spy()
+        img = SimpleNamespace(requirement_id='r1', sha256='0' * 64, data=b'x')
+        context = {'business': 'מסעדה חלבית', 'images': {'r1': {'kind': 'dish', 'detail': 'שתי ביצים'}}}
+        first_pass(spy, [img], wanted={'r1'}, subjects={'r1': 'שקשוקה'}, retrier=None, context=context)
+        self.assertEqual([(q['customer_asked_to_see'], q['business'], q['kind'], q['detail']) for q in spy.asked],
+                         [('שקשוקה', 'מסעדה חלבית', 'dish', 'שתי ביצים')])
+
+    def test_the_judge_is_told_to_refuse_a_generic_request_unrelated_to_the_business(self):
+        self.assertIn('does NOT match', M._SYSTEM)
+        self.assertIn('business', M._SYSTEM)
+        self.assertIn('fabric', M._SYSTEM)
+
+    def test_a_subject_too_short_to_judge_is_not_run_never_a_pass(self):
+        img = SimpleNamespace(requirement_id='r1', sha256='0' * 64, data=b'x', alt='', purpose='hero/brand visual')
+
+        class Yes:
+            """A vision model that would say yes to anything: a subject nobody can judge must not reach it."""
+            asked = 0
+
+            def complete_json(self, **kw):
+                Yes.asked += 1
+                return {'matches': True, 'shows': 'x', 'reason': 'yes'}
+
+        with self.assertRaises(M.ImageDoesNotMatch) as caught:
+            M.verify(Yes(), [img], {'r1': 'א'})
+        (row,) = caught.exception.evidence['image_match']
+        self.assertEqual(row['status'], 'NOT_RUN')
+        keep, verdicts = M.check_secondary(Yes(), [img], {'r1': 'תא'})
+        self.assertEqual((keep, verdicts[0]['status'], verdicts[0]['why']), ([], 'DROPPED', 'not_checked'))
+        self.assertTrue(verdicts[0]['left_out'])                          # loud: the customer is told it was left out
+        self.assertEqual(Yes.asked, 0)                                    # and the model was never asked
+
+    def test_a_secondary_picture_that_does_not_match_is_left_out_with_the_evidence(self):
+        keep, verdicts = M.check_secondary(Vision(wrong={'קפה'}),
+                                           [SimpleNamespace(requirement_id='g2', sha256='1' * 64, data=b'x', alt='קפה',
+                                                            purpose=a4.GALLERY_PURPOSE)], {'g2': 'קפה'})
+        self.assertEqual(keep, [])
+        self.assertEqual((verdicts[0]['status'], verdicts[0]['why'], verdicts[0]['left_out']), ('DROPPED', 'mismatch', True))
+
 
 if __name__ == '__main__':
     unittest.main()

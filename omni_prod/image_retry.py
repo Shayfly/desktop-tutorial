@@ -189,11 +189,12 @@ class ImageRetrier:
                      'ledger': self._ledger(retry_req.id)}
 
 
-def first_pass(vision, images, *, wanted: set, subjects: dict, retrier) -> tuple[list, list[dict], object]:
+def first_pass(vision, images, *, wanted: set, subjects: dict, retrier,
+               context: dict | None = None) -> tuple[list, list[dict], object]:
     """Judge every image the customer asked for once; for each mismatch make the one retry and put the new image in its
     slot. Returns (the images, the retry rows, the vision gateway to use for the normal check: it replays these
     answers). A judgement that cannot be made is not a mismatch: the image stays and the normal check fails it loudly."""
-    from .image_match import _ask
+    from .image_match import _ask, _context
     memo = _Memo(vision)
     out, rows = [], []
     for img in images:
@@ -202,7 +203,7 @@ def first_pass(vision, images, *, wanted: set, subjects: dict, retrier) -> tuple
             out.append(img)
             continue
         try:
-            verdict = _ask(memo, img, subject)
+            verdict = _ask(memo, img, subject, _context(context, img.requirement_id))
         except Exception as exc:
             _LOG.warning('IMAGE_FIRST_PASS_NOT_RUN requirement=%s: %s', img.requirement_id, exc)
             out.append(img)

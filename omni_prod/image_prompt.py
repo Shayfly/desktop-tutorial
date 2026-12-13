@@ -39,6 +39,9 @@ class ImagePromptError(RuntimeError):
 def source_text(constraints) -> str:
     """What is translated: the brief's own words for the image and the plan's style direction."""
     parts = [str(constraints.get('subject') or '').strip()]
+    detail = str(constraints.get('detail') or '').strip()
+    if detail:                       # a dish: its name, then what is in it (the menu line); the subject stays its alt
+        parts[0] = f'{parts[0]}: {detail}'
     style = str(constraints.get('style') or '').strip()
     colours = str(constraints.get('colours') or '').strip()
     if style:

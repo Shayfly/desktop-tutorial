@@ -2505,6 +2505,15 @@ class ConversationSupervisor:
                 said = listed.strip(' .')       # "תמונה לכל אחד מאלה: ..." -- the summary says the list, not the question again
             d.record_picture_answer(brief, qid, said)
             log.info('PICTURE_ANSWER_RECORDED project=%s question=%s', project_id, qid)
+        elif kind == 'decline' and qid == 'image_items' and len(request_items(brief.prompt)) >= 2:
+            # "מה שהבנת" / "תחליט" (production 2026-12-13, bld_85c75f5d): the customer left the items to us, and the request
+            # itself lists them (bullets, or a priced menu): those are the items, never "no list". A record holds 300
+            # characters; a longer list is not cut -- nothing is recorded, and the planner reads a priced menu from the request
+            listed = request_items(brief.prompt)
+            if len(', '.join(listed)) <= 300:
+                d.record_picture_answer(brief, qid, ', '.join(listed))
+            log.info('PICTURE_ANSWER_LEFT_TO_US project=%s items=%d recorded=%s: the request lists them', project_id,
+                     len(listed), len(', '.join(listed)) <= 300)
         elif kind == 'decline':
             d.record_picture_answer(brief, qid, None)
             log.info('PICTURE_QUESTION_DECLINED project=%s question=%s: the stated default', project_id, qid)
