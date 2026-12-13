@@ -49,6 +49,8 @@ from dataclasses import replace
 from ..autonomous_core import AcceptanceFailure, ExecutionReport, RepairDeclined
 from ..preview_smoke import served_cut
 from ..domain_registry import domain_by_slug
+from ..model_gateway import ModelGatewayError
+from ..model_policy import ModelPolicyViolation
 from ..repository_patch import FilePatch
 from . import facts as Fx
 from . import legal as LG
@@ -113,6 +115,7 @@ def _measured(gateway, start, role: str, max_tokens: int) -> dict:
         attempts.append({'model': r.model, 'outcome': r.outcome, 'input_tokens': r.input_tokens,
                          'output_tokens': r.output_tokens,
                          'metered_cost_usd': None if r.metered_cost_usd is None else str(r.metered_cost_usd),
+                         'authorized_cost_usd': None if getattr(r, 'authorized_cost_usd', None) is None else str(r.authorized_cost_usd),
                          'max_tokens_sent': sent, 'model_maximum': maximum, 'finish_reason': reason,
                          'truncated_at_model_maximum': at_maximum,
                          'truncated_at_budget_allowance': truncated and not at_maximum})
@@ -121,6 +124,16 @@ def _measured(gateway, start, role: str, max_tokens: int) -> dict:
                        'at=%s', role, r.model, r.output_tokens, sent, maximum,
                        'model_maximum' if at_maximum else 'budget_allowance')
     return {'role': role, 'max_tokens': max_tokens, 'measured': True, 'attempts': attempts}
+
+
+def attempt_cost(attempt: dict):
+    """What one attempt counts against a crew ceiling: its metered cost, and when the provider reported no usage (the gateway
+    then keeps the worst case reserved) the cost the gateway authorized -- never a silent 0."""
+    from decimal import Decimal
+    for key in ('metered_cost_usd', 'authorized_cost_usd'):
+        if attempt.get(key) is not None:
+            return Decimal(str(attempt[key]))
+    return Decimal('0')
 
 
 def usage_summary(calls: list[dict]) -> dict:
@@ -213,8 +226,9 @@ def rewrite_shape_guard(data) -> None:
 
 def _complete(gateway, *, system: str, user: str, max_tokens: int, guard, usage: list | None = None,
               role: str = 'content', exact_cap: bool = False) -> dict:
-    """`exact_cap`: the website crew's stages state their own output cap; the router keeps it (no stage floor, no widening)
-    and a gateway that cannot keep it is not asked silently -- the routed gateway is the only one that takes the tag."""
+    """One measured JSON call. `exact_cap`: the website crew's stages state their own output cap and the routed gateway keeps it
+    (no stage floor, no widening). A gateway without `accepts_task_tag` (a plain double) takes no routing instruction, so
+    the flag is not sent to it; the cap is then only what that gateway makes of `max_tokens`."""
     kwargs = dict(system=system, user=user, max_tokens=max_tokens)
     if getattr(gateway, 'accepts_task_tag', False):
         kwargs['validate'] = guard
@@ -1084,10 +1098,19 @@ class ContentSiteGenerator:
             if look > PR.MAX_RETURNS:
                 outcome = 'rounds_exhausted'
                 break
+            left = getattr(getattr(reviewer, 'gateway', None), 'time_left', None)       # the build's own clock (BuildControl.time_left)
+            if callable(left) and left() < PR.ROUND_SECONDS:
+                entry['time_short'] = {'left_s': int(left()), 'round_s': PR.ROUND_SECONDS}
+                _LOG.error('SITE_CREW_REVIEW look=%s %ss left, a round needs %ss: the best page ships', look, int(left()), PR.ROUND_SECONDS)
+                outcome = 'kept_best_time_short'
+                break
             try:
                 edits = developer.revise_review(best['design']['css'], verdict['fixes'])
                 css, _ = PD.apply_edits(best['design']['css'], edits)
-            except SiteContentInvalid as exc:            # PageDeveloperInvalid, DesignRoundsExhausted, DesignCeiling
+            except (SiteContentInvalid, ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:
+                # PageDeveloperInvalid, DesignRoundsExhausted, DesignCeiling, or the router failing on the return call (every
+                # route refused, the build's call/money bound, a timeout): the page the reviewer already judged ships. A stop or a
+                # deadline (BuildCancelled, BuildDeadline) is none of these and keeps propagating.
                 entry['return_failed'] = {'type': type(exc).__name__, 'why': str(exc)[:300]}
                 _LOG.error('SITE_CREW_REVIEW look=%s the developer could not make the return: %s', look, exc)
                 outcome = 'kept_best_return_failed'

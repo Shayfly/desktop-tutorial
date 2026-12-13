@@ -34,13 +34,14 @@ import re
 from decimal import Decimal
 
 from . import page_developer as PD
-from .agents import SiteContentInvalid, _complete
+from .agents import SiteContentInvalid, _complete, attempt_cost
 
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_review/1'
 MAX_TOKENS = 3_000                 # a verdict is small; exact_cap makes the router keep it (no stage floor, no widening)
 MAX_RETURNS = PD.MAX_REVIEW_RETURNS  # rounds the work may be returned to the developer (the owner, 2026-12-13: five), then the best page ships
 MAX_CALLS = MAX_RETURNS + 1        # the first look, and one look after each return (to know whether the return helped)
+ROUND_SECONDS = 600                # a round (one look and one return, both streamed) needs about this long: less left, no new round (estimate)
 MAX_COST_USD = Decimal('1.50')     # the reviewer's own ceiling per build, measured (the attempt ledger's metered cost)
 MAX_FIXES = 6
 MAX_PROBLEM_CHARS = 240
@@ -213,12 +214,7 @@ class PageReviewer:
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
 
     def spent(self) -> Decimal:
-        total = Decimal('0')
-        for call in self.usage:
-            for a in call.get('attempts') or ():
-                if a.get('metered_cost_usd') is not None:
-                    total += Decimal(str(a['metered_cost_usd']))
-        return total
+        return sum((attempt_cost(a) for call in self.usage for a in call.get('attempts') or ()), Decimal('0'))
 
     def review(self, payload: dict, *, groups, distinctness: dict | None = None) -> dict:
         """The validated verdict of one look at the page. Raises ReviewFailed (never returns an unvalidated answer)."""

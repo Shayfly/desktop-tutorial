@@ -164,6 +164,7 @@
     "tests/test_site_crew_review.py"
    ],
    "expect_failed": [
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it",
     "test_the_cost_ceiling_stops_the_reviewer_before_a_call"
    ]
   },
@@ -399,6 +400,113 @@
    ],
    "expect_failed": [
     "test_a_page_the_reviewer_passed_records_no_leftover_findings"
+   ]
+  },
+  {
+   "id": "B1-1",
+   "what": "A router failure on the developer's review return is caught only as SiteContentInvalid again: the build fails and the reviewed page is lost.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "except (SiteContentInvalid, ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:\n                # PageDeveloperInvalid",
+     "new": "except SiteContentInvalid as exc:\n                # PageDeveloperInvalid"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed"
+   ],
+   "expect_failed": [
+    "test_a_provider_refusal_on_the_return_keeps_the_best_page_and_says_so",
+    "test_a_timeout_or_an_os_error_on_the_return_does_the_same",
+    "test_the_builds_call_bound_reached_at_the_return_keeps_the_best_page"
+   ]
+  },
+  {
+   "id": "B1-2",
+   "what": "The return's catch swallows everything, the build's deadline and stop included.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "TimeoutError, OSError) as exc:\n                # PageDeveloperInvalid",
+     "new": "TimeoutError, OSError, Exception) as exc:\n                # PageDeveloperInvalid"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed"
+   ],
+   "expect_failed": [
+    "test_the_builds_deadline_and_stop_still_end_the_build"
+   ]
+  },
+  {
+   "id": "S3-T",
+   "what": "A round is opened whatever the build's time left.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "if callable(left) and left() < PR.ROUND_SECONDS:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed"
+   ],
+   "expect_failed": [
+    "test_with_too_little_time_left_no_new_round_opens_and_the_best_page_ships"
+   ]
+  },
+  {
+   "id": "S1-1",
+   "what": "A call with no reported usage counts as 0 against the crew's ceilings (the authorized worst case is ignored).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "for key in ('metered_cost_usd', 'authorized_cost_usd'):",
+     "new": "for key in ('metered_cost_usd',):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported"
+   ],
+   "expect_failed": [
+    "test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls",
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it"
+   ]
+  },
+  {
+   "id": "S1-2",
+   "what": "The reviewer's ceiling counts metered cost only.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "sum((attempt_cost(a) for call",
+     "new": "sum((Decimal(str(a['metered_cost_usd'] or 0)) for call"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported"
+   ],
+   "expect_failed": [
+    "test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls",
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it"
+   ]
+  },
+  {
+   "id": "S1-3",
+   "what": "The developer's ceiling counts metered cost only.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "sum((attempt_cost(a) for call",
+     "new": "sum((Decimal(str(a['metered_cost_usd'] or 0)) for call"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_review.py::TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported"
+   ],
+   "expect_failed": [
+    "test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls",
+    "test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it"
    ]
   }
  ]

@@ -304,6 +304,114 @@ class AReturnRunsOnItsOwnAllowance(unittest.TestCase):
             developer.revise_review(engine.site_design['css'], stub.review_fix()['fixes'])
 
 
+class AFailureOfTheRouterOnAReturnShipsThePageThatWasReviewed(unittest.TestCase):
+    """Money review of #737 (B1): the developer's return call failing in the router (every route refused, the build's call bound,
+    a timeout) must not lose a page that already passed its gates and was reviewed; a stop or a deadline still ends the build."""
+
+    def run_with(self, patch_dev=None, setup=None):
+        orig = Provider._developer
+        if patch_dev is not None:
+            Provider._developer = patch_dev
+        try:
+            return run(reviewer=[stub.review_fix()], returns=[stub.return_edit()], setup=setup)
+        finally:
+            Provider._developer = orig
+
+    def failing(self, exc):
+        orig = Provider._developer
+
+        def dev(self, **kw):
+            if kw['system'] == PD.REVIEW_REVISE_SYSTEM:
+                raise exc
+            return orig(self, **kw)
+        return dev
+
+    def test_a_provider_refusal_on_the_return_keeps_the_best_page_and_says_so(self):
+        engine, files = self.run_with(self.failing(ModelHTTPError('model request failed: HTTP 400: refused', status=400)))
+        ev = review_of(engine)
+        self.assertEqual(ev['outcome'], 'kept_best_return_failed')
+        self.assertEqual(ev['rounds'][0]['return_failed']['type'], 'ModelGatewayError')
+        self.assertEqual(style_of(files), PD.assemble(stub.all_styles()))
+        self.assertEqual(len(ev['leftover_findings']), 1)
+
+    def test_a_timeout_or_an_os_error_on_the_return_does_the_same(self):
+        for exc in (TimeoutError('slow'), OSError('connection reset')):
+            engine, files = self.run_with(self.failing(exc))
+            self.assertEqual(review_of(engine)['outcome'], 'kept_best_return_failed', repr(exc))
+            self.assertEqual(style_of(files), PD.assemble(stub.all_styles()))
+
+    def test_the_builds_call_bound_reached_at_the_return_keeps_the_best_page(self):
+        import dataclasses
+
+        def setup(engine):
+            gw = engine.gateway
+            real = gw._attempt
+
+            def attempt(route, method, kwargs, reason='', **kw):
+                if kwargs.get('system') == PD.REVIEW_REVISE_SYSTEM:
+                    gw.policy = dataclasses.replace(gw.policy, max_external_calls_per_build=gw.state.external_calls)
+                return real(route, method, kwargs, reason, **kw)
+            gw._attempt = attempt
+        engine, files = self.run_with(setup=setup)
+        self.assertEqual(review_of(engine)['outcome'], 'kept_best_return_failed')
+        self.assertEqual(style_of(files), PD.assemble(stub.all_styles()))
+
+    def test_the_builds_deadline_and_stop_still_end_the_build(self):
+        from omni_prod.build_control import BuildCancelled, BuildDeadline
+        for exc in (BuildDeadline('stop time'), BuildCancelled('stopped')):
+            def setup(engine, exc=exc):
+                def before_call(task):          # the build's own hook (BuildControl.before_call): the second codegen call after the review
+                    if task == 'codegen' and Provider.review_log:
+                        raise exc
+                engine.gateway.before_call = before_call
+            with self.assertRaises(type(exc)):
+                self.run_with(setup=setup)
+
+    def test_with_too_little_time_left_no_new_round_opens_and_the_best_page_ships(self):
+        def setup(engine):
+            engine.gateway.time_left = lambda: PR.ROUND_SECONDS - 1
+        engine, files = run(reviewer=[stub.review_fix()], returns=[stub.return_edit()], setup=setup)
+        ev = review_of(engine)
+        self.assertEqual(ev['outcome'], 'kept_best_time_short')
+        self.assertEqual(ev['rounds'][0]['time_short']['round_s'], PR.ROUND_SECONDS)
+        self.assertEqual(len([c for c in Provider.design_log if c['role'] == 'developer_review_return']), 0)
+        self.assertEqual(len(ev['leftover_findings']), 1)
+        self.assertEqual(style_of(files), PD.assemble(stub.all_styles()))
+        engine, _ = run(reviewer=[stub.review_fix(), stub.review_pass()], returns=[stub.return_edit()],
+                        setup=lambda e: setattr(e.gateway, 'time_left', lambda: PR.ROUND_SECONDS + 1))
+        self.assertEqual(review_of(engine)['outcome'], 'passed_after_return')
+
+
+class TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported(unittest.TestCase):
+    """Money review of #737 (S1): a provider answer without usage keeps the worst case reserved (metered_cost_usd None); the
+    crew's own ceilings counted it as 0. Through the real gateway, with no usage, the ceilings count the authorized cost."""
+
+    def test_reviewer_and_developer_spent_equal_the_authorized_cost_of_their_calls(self):
+        engine, _ = run(reviewer=[stub.review_fix(), stub.review_pass()], returns=[stub.return_edit()], plan=True)
+        recs = [r for r in engine.gateway.recorder.records if r.kind == 'provider_call']
+        self.assertTrue(recs and all(r.metered_cost_usd is None for r in recs), 'the double reports no usage')
+        gen = engine.generator
+        authorized = lambda task: sum((Decimal(str(r.authorized_cost_usd)) for r in recs if r.task_type == task), Decimal('0'))
+        self.assertGreater(gen.reviewer.spent(), 0)
+        self.assertEqual(gen.reviewer.spent(), authorized('review'))
+        attempts = [a for c in gen.developer.usage for a in c['attempts']]
+        self.assertTrue(attempts and all(a['metered_cost_usd'] is None and a['authorized_cost_usd'] for a in attempts))
+        self.assertEqual(gen.developer.spent(), sum((Decimal(a['authorized_cost_usd']) for a in attempts), Decimal('0')))
+        self.assertGreater(gen.developer.spent(), 0)
+
+    def test_an_authorized_worst_case_over_the_reviewers_ceiling_stops_it(self):
+        engine, _ = run()
+        reviewer = engine.generator.reviewer
+        reviewer.usage = [{'attempts': [{'metered_cost_usd': None, 'authorized_cost_usd': str(PR.MAX_COST_USD + 1)}]}]
+        with self.assertRaises(PR.ReviewFailed) as ctx:
+            reviewer.review({}, groups=GROUPS)
+        self.assertEqual(ctx.exception.reason, 'ceiling')
+        developer = engine.generator.developer
+        developer.usage = [{'attempts': [{'metered_cost_usd': None, 'authorized_cost_usd': str(PD.MAX_COST_USD + PD.REVIEW_EXTRA_COST_USD + 1)}]}]
+        with self.assertRaises(PD.DesignCeiling):
+            developer.revise_review(engine.site_design['css'], stub.review_fix()['fixes'])
+
+
 class AReturnThatMakesThePageWorseIsDropped(unittest.TestCase):
     def test_a_reviewer_that_scores_the_returned_page_lower_keeps_the_page_before(self):
         engine, files = run(reviewer=[stub.review_fix(scores=(6, 6, 6)), stub.review_fix(scores=(5, 6, 6))],

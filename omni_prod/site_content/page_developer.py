@@ -33,7 +33,7 @@ from decimal import Decimal
 
 from .. import section_library as L
 from . import css_guard as G
-from .agents import SiteContentInvalid, _complete
+from .agents import SiteContentInvalid, _complete, attempt_cost
 
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_css/1'
@@ -229,12 +229,7 @@ class PageDeveloper:
 
     # -- the ceiling
     def spent(self) -> Decimal:
-        total = Decimal('0')
-        for call in self.usage:
-            for a in call.get('attempts') or ():
-                if a.get('metered_cost_usd') is not None:
-                    total += Decimal(str(a['metered_cost_usd']))
-        return total
+        return sum((attempt_cost(a) for call in self.usage for a in call.get('attempts') or ()), Decimal('0'))
 
     def _ask(self, system: str, user: str, *, max_tokens: int, guard, role: str) -> dict:
         calls_ceiling, cost_ceiling = MAX_CALLS + self._allowance[0], MAX_COST_USD + self._allowance[1]

@@ -631,6 +631,57 @@
    "expect_failed": [
     "test_it_is_served_on_the_review_task_by_opus_on_the_owners_stage_plan"
    ]
+  },
+  {
+   "id": "MX4",
+   "what": "An exact-cap call without a stage plan is authorized at the model maximum's cost, not at the cap it keeps.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                out_tokens = _exact_output_tokens(requested, model)\n                cost = estimated_cost(option, input_tokens=input_tokens, output_tokens=out_tokens)\n",
+     "new": "                out_tokens = _exact_output_tokens(requested, model)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::ExactCapMoney::test_unstaged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses"
+   ],
+   "expect_failed": [
+    "test_unstaged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses"
+   ]
+  },
+  {
+   "id": "MX4b",
+   "what": "An exact-cap call on the stage plan is authorized at the model maximum's cost, not at the cap it keeps.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)\n            out.append(",
+     "new": "            cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=model.max_output_tokens)\n            out.append("
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::ExactCapMoney::test_staged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses"
+   ],
+   "expect_failed": [
+    "test_staged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses"
+   ]
+  },
+  {
+   "id": "N1",
+   "what": "exact_cap=None/0/'' is read as 'not exact' by the public API instead of raising.",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "            **({'exact_cap': exact_cap} if exact_cap is not False else {}),\n        }, task, call_id=call_id)",
+     "new": "            **({'exact_cap': exact_cap} if exact_cap else {}),\n        }, task, call_id=call_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_stage_routing.py::ExactCapMoney::test_a_bad_exact_cap_raises_through_the_public_api_too"
+   ],
+   "expect_failed": [
+    "test_a_bad_exact_cap_raises_through_the_public_api_too"
+   ]
   }
  ]
 }

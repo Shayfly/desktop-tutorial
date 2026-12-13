@@ -1105,7 +1105,7 @@ class RoutedModelGateway:
             'user': user,
             'temperature': temperature,
             'max_tokens': max_tokens,
-            **({'exact_cap': exact_cap} if exact_cap else {}),
+            **({'exact_cap': exact_cap} if exact_cap is not False else {}),
         }, task, call_id=call_id)
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, task: str = 'general',
@@ -1120,5 +1120,5 @@ class RoutedModelGateway:
             **({'images': tuple(images)} if images else {}),
             **({'schema': schema} if schema is not None else {}),
             **({'cache_breaks': tuple(cache_breaks)} if cache_breaks else {}),
-            **({'exact_cap': exact_cap} if exact_cap else {}),
+            **({'exact_cap': exact_cap} if exact_cap is not False else {}),
         }, task, validate=validate, call_id=call_id)

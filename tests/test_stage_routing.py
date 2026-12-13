@@ -496,6 +496,46 @@ class TheStage(unittest.TestCase):
             Stage(first=('a',), escalate_after=1, max_tokens_floor=100)      # `escalate_after` without `after`
 
 
+class ExactCapMoney(unittest.TestCase):
+    """An exact-cap call is authorized at the cost of the cap it keeps, and the build budget still refuses it when that worst
+    case does not fit -- on the owner's stage plan and without it. Only the provider is a double."""
+
+    def check(self, staged):
+        import dataclasses
+        from omni_prod.model_policy import ModelPolicyViolation
+        from omni_prod.model_router import estimated_cost
+        from omni_prod import stage_routing as S
+        gw = _gw()
+        if staged:
+            with _on():
+                S.bind(gw, OWNER, {})
+        gw.complete_json(system='s', user='u', max_tokens=3000, task='review', exact_cap=True)
+        rec = [r for r in gw.recorder.records if r.kind == 'provider_call'][-1]
+        model = {m.endpoint.name: m for m in gw.ranked}.get(rec.provider) or gw.stage_models[rec.provider]
+        want = estimated_cost(model.option, input_tokens=len('su'.encode()) + 64, output_tokens=3000)
+        self.assertEqual(Decimal(str(rec.authorized_cost_usd)), want)
+        gw2 = _gw()          # a budget that cannot cover the worst case of the stated cap: never a free pass
+        if staged:
+            with _on():
+                S.bind(gw2, OWNER, {})
+        gw2.policy = dataclasses.replace(gw2.policy, external_budget_usd=Decimal('0.000001'))
+        with self.assertRaises(ModelPolicyViolation):
+            gw2.complete_json(system='s', user='u', max_tokens=3000, task='review', exact_cap=True)
+
+    def test_staged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses(self):
+        self.check(True)
+
+    def test_unstaged_authorization_is_at_the_stated_cap_and_the_budget_still_refuses(self):
+        self.check(False)
+
+    def test_a_bad_exact_cap_raises_through_the_public_api_too(self):
+        gw = _gw()
+        for bad in (None, 0, '', 'yes', 1):
+            for call in (gw.complete_json, gw.complete):
+                with self.assertRaisesRegex(ValueError, 'exact_cap must be true or false', msg=repr(bad)):
+                    call(system='s', user='u', max_tokens=2000, task='general', exact_cap=bad)
+
+
 if __name__ == '__main__':
     unittest.main()
 
