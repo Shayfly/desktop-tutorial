@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/postdeploy-checks.yml",
+ "deleted_sha256": "7ad2337bd417a85c7887042bbf3d1b8efe57080f7dbf13967f33f64358d98cac",
+ "reason": "the verify-replay notice prints one more key, float_overlap (one line rewritten)",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic check (advisory) for a floating element covering a control or text, the defect that reached the owner's brief build, and removes nothing of any check."
+}

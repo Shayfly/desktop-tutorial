@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_visual_qa.py",
+ "deleted_sha256": "58c23c40e993956135ec746abc9a307aa980486b8b9e6e7bbe2739b4abdb358f",
+ "reason": "the import line gains build_script (one line rewritten)",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic, bounded, advisory check for a floating element covering a control or text, and these lines only carry the wiring and the import that check needs."
+}

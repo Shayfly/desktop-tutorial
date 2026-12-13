@@ -1049,6 +1049,22 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-13",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a restaurant brief with a newsletter or open-now marker no longer fails for a record edit it cannot have while a real open/closed status edit still requires data_update, a step that expects 404 covers no kind, and a test the platform makes impossible is corrected before a paid round by a rule that lets only the address change to the image path."
+  },
+  {
+   "id": "float-overlap-visual-qa",
+   "from_digest": "0c0af1080c5f3e8feb4f3064990df024390c3dbeb686837f8b5479ee27781cee",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/visual_qa.py"
+   ],
+   "data_changed": [],
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13): a position:fixed WhatsApp button covered the reserve-a-table button and a line of text on every page, and nothing enforced the prompt's 'never covers text'. omni_prod/visual_qa.py (the script shipped to the browser sandbox, so it is in the gates' closure) gains the advisory rule float_overlap: it scrolls '/' and up to three linked pages and measures every fixed/sticky element against every control and text range. The rule is not in DEFAULT_ENFORCED, so no build outcome changes until a replay shows 0 false positives. Bound to the exact path set against the merge base 6693c0f9 (PR #742).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-13",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check, advisory and bounded, for a floating element that covers a control or text, the defect that reached the owner's brief build; it removes no check and enforces nothing yet, and it has real-browser tests and negative controls."
   }
  ]
 }

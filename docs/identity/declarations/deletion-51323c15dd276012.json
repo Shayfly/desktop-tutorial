@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/gate_replay.py",
+ "deleted_sha256": "5bb3fff9e498c60641edfc4039b06d7171fc8a7227b3306ccb16367faa2a7871",
+ "reason": "the verify-replay summary dict gains the float_overlap key (one return line rewritten)",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic check (advisory) for a floating element covering a control or text, the defect that reached the owner's brief build, and removes nothing of any check."
+}
