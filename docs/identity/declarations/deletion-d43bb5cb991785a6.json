@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "e4fe0eb9fe5e64a4c385e2bb8b6a79333412e49f2e70a592c23f36a1e8032bac",
+ "reason": "RULES gains float_overlap (one tuple line rewritten) and enforced_rules() is read once before the viewport loop instead of after it; no check is removed",
+ "pr": "742",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a deterministic, bounded, advisory check for a floating element covering a control or text, and these lines only carry the wiring and the import that check needs."
+}
