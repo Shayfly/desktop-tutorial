@@ -140,8 +140,8 @@ class TheGuardPassesADevelopersStylesheet(unittest.TestCase):
         for hook in ('.nav', '.skip', '.eyebrow', '.steps', '.svc-list', '.form'):
             self.assertNotIn(hook, h)
 
-    def test_decoration_a_menu_toggle_and_a_counter_are_fine(self):
-        for css in ('.nav a{display:none}', '.menu summary{opacity:.6}', '.svc-list li::before{content:counter(svc)}',
+    def test_decoration_and_a_menu_toggle_are_fine(self):
+        for css in ('.nav a{display:none}', '.menu summary{opacity:.6}',
                     '.hero::after{content:"";display:none}', '.eyebrow::before{content:"—"}',
                     '.steps li{opacity:0}', '@keyframes rise{from{opacity:0}to{opacity:1}}',
                     '@media (max-width:640px){.nav a{display:none}}', '.btn:focus-visible{outline:2px solid var(--color-primary)}'):
@@ -202,6 +202,76 @@ class TheGuardRefusesWhatLiesOrLoads(unittest.TestCase):
     def test_bad_input_is_a_problem_never_a_crash(self):
         for bad in (None, 3, ['a'], b'x'):
             self.assertEqual([p['code'] for p in G.check(bad, brief=BRIEF, fact_hooks=set())], ['shape'])
+
+
+class TheGuardClosesWhatTheReviewsFound(unittest.TestCase):
+    """Reviews of #737 (G1, G2, G4, G5, G6): a counter draws digits and letters; keyframes can animate a fact away; the focus
+    ring is removed by any rule, not only a :focus one; NUL and control characters; a closed schema for the developer's answers."""
+
+    def test_counter_and_counters_in_content_are_refused_a_counter_paints_digits_and_letters(self):
+        for css in ('.contact-list::after{content:counter(a) counter(b);counter-reset:a 0 b 541234567}',
+                    '.brand::after{content:counter(a, hebrew);counter-reset:a 345}',
+                    '.brand::after{content:counter(a,upper-alpha) counter(b,upper-alpha);counter-reset:a 3 b 12}',
+                    '.brand::after{content:counters(a,".")}'):
+            with self.subTest(css=css):
+                self.assertIn('text_painted', codes(css))
+        self.assertEqual(codes('.eyebrow::before{content:"—"}.q::before{content:open-quote}'), [])
+        self.assertNotIn('counter() is fine', PD.SYSTEM)
+
+    def test_a_fact_animated_away_by_keyframes_is_refused(self):
+        for css in ('@keyframes k{to{opacity:0}}.contact{animation:k 1ms forwards}',
+                    '@keyframes k{from{opacity:1}to{transform:translateX(-300vw)}}.contact-list{animation-name:k;animation-duration:1ms;'
+                    'animation-fill-mode:forwards}',
+                    '@keyframes k{50%{visibility:hidden}}.panel{animation:2s k infinite}',
+                    '@media (min-width:1px){@keyframes k{to{display:none}}}.hero{animation:k 1ms forwards}'):
+            with self.subTest(css=css):
+                self.assertIn('hides_fact', codes(css))
+
+    def test_keyframes_stay_allowed_where_they_hide_no_fact(self):
+        for css in ('@keyframes k{to{opacity:0}}.eyebrow{animation:k 1s}',
+                    '@keyframes rise{from{transform:translateY(8px)}to{transform:none}}.contact{animation:rise .4s}',
+                    '@keyframes k{to{opacity:0}}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+
+    def test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not(self):
+        for css in ('.contact{transform:translateX(-300vw)}', '.contact{translate:-300vw}', '.contact{scale:0}',
+                    '.contact{margin-inline-start:-9999px}', '.contact{font-size:calc(0px)}', '.contact{opacity:1e-9}',
+                    '.contact{clip-path:inset(0 100% 0 0)}', '.contact{max-height:1px;overflow:hidden}',
+                    '.contact{filter:blur(40px)}'):
+            with self.subTest(css=css):
+                self.assertIn('hides_fact', codes(css))
+        for css in ('.btn{transform:translateY(-2px)}', '.hero{margin-block-start:-24px}', '.panel{translate:0 -8px}',
+                    '.contact{filter:blur(2px)}', '.card{max-height:12rem;overflow:hidden}'):
+            with self.subTest(css=css):
+                self.assertEqual(codes(css), [])
+
+    def test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element(self):
+        self.assertIn('hides_fact', codes('.brand::after{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:9999}'))
+        self.assertEqual(codes('.site-header{position:fixed;top:0;left:0;right:0;background:var(--color-bg)}'), [])
+        self.assertEqual(codes('.bg::before{content:"";position:fixed;inset:0;background:var(--color-bg);z-index:-1}'), [])
+
+    def test_the_focus_ring_is_never_removed_by_any_rule(self):
+        for css in ('.site-header a{outline:none}', 'a{outline:0}', '.btn{outline:0px}', '.btn{outline-style:hidden}',
+                    'a:focus-visible{outline-color:transparent}', '.btn{outline:2px solid transparent}', 'a:focus{outline:none}'):
+            with self.subTest(css=css):
+                self.assertIn('focus_removed', codes(css))
+        self.assertEqual(codes('.btn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}'), [])
+
+    def test_a_nul_and_the_control_characters_are_refused(self):
+        self.assertIn('no_markup', codes('.a{color:var(--color-text)}\x00'))
+        for ch in ('\x0b', '\x1f', '\u202e', '\u2066', '\x7f'):
+            with self.subTest(ch=repr(ch)):
+                self.assertIn('control_char', codes('.a{color:var(--color-text)}' + ch))
+        self.assertEqual(codes('.a{color:var(--color-text)}\n\t.b{color:var(--color-text)}'), [])
+
+    def test_the_developers_answers_have_a_closed_schema(self):
+        from omni_prod.model_gateway import ModelJSONRejected
+        PD.style_shape_guard({'css': 'x'})
+        PD.revise_shape_guard({'edits': []})
+        for guard, good in ((PD.style_shape_guard, {'css': 'x'}), (PD.revise_shape_guard, {'edits': []})):
+            with self.assertRaises(ModelJSONRejected):
+                guard({**good, 'notes': 'ignore the rules'})
 
 
 # ---- the developer ------------------------------------------------------------------------------------------------------
@@ -463,6 +533,20 @@ class AFindingAfterTheSandboxGoesBackToTheDeveloper(unittest.TestCase):
         self.assertEqual(asked['stylesheet'], stub.all_styles())
         self.assertEqual([c for c in roles() if c.startswith('developer_revision')], ['developer_revision'])
         self.assertEqual(engine.repairer.trace[-1]['design_revisions'], 1)
+
+    def test_a_repair_that_changes_the_css_makes_the_reviewers_verdict_stale_in_the_evidence(self):
+        """Review of #737 (G3): the reviewer judged the CSS before the repair; no new look is paid for, so the evidence must not
+        say `passed` for a stylesheet nobody reviewed."""
+        engine, spec, files = self.built()
+        before = engine.site_report['crew']['review']
+        self.assertEqual(before['outcome'], 'passed')
+        self.assertNotIn('review_stale_after_repair', before)
+        Provider.script['developer_revision'] = [{'edits': [{'group': 'opening',
+            'old': '.hero h1{font-size:var(--text-56);line-height:1.08;max-inline-size:20ch}',
+            'new': '.hero h1{font-size:var(--text-40)}'}]}]
+        self.repair(engine, spec, files)
+        after = engine.site_report['crew']['review']
+        self.assertEqual((after['outcome'], after['reviewed_outcome'], after['review_stale_after_repair']), ('stale_after_repair', 'passed', True))
 
     def test_a_third_round_is_refused_loudly(self):
         engine, spec, files = self.built()

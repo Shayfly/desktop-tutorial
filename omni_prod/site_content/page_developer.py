@@ -80,7 +80,7 @@ SYSTEM = (
     "not be mistaken for another business's. You read the design brief (idea, signature, palette, fonts, what the site will "
     "not be), the markup of your sections as rendered, and the tokens the page defines.\n"
     "You write CSS only. A program checks every stylesheet before it reaches a page, and refuses it for:\n"
-    "- text: no `content` that writes a letter or a digit (a decorative glyph or a counter() is fine), no attr(), no url(), no "
+    "- text: no `content` that writes a letter or a digit (a decorative glyph is fine; counter() and counters() are refused: they draw digits and letters), no attr(), no url(), no "
     "strings that paint words. Facts come only from the platform.\n"
     "- facts: never hide, shrink, fade, move off the page or put behind the page anything that is, or sits around, a phone, "
     "e-mail, address, hours or price -- by class, id or tag. The page is also opened in a real browser on a desktop and on a "
@@ -142,14 +142,14 @@ class DesignCeiling(SiteContentInvalid):
 
 def style_shape_guard(data) -> None:
     from ..model_gateway import ModelJSONRejected
-    if not isinstance(data, dict) or not isinstance(data.get('css'), str):
-        raise ModelJSONRejected('not a stylesheet: no "css" text', raw='', diagnostic={'reason': 'style_shape'})
+    if not isinstance(data, dict) or not isinstance(data.get('css'), str) or set(data) != {'css'}:
+        raise ModelJSONRejected('not a stylesheet: exactly one key, "css", with text', raw='', diagnostic={'reason': 'style_shape'})
 
 
 def revise_shape_guard(data) -> None:
     from ..model_gateway import ModelJSONRejected
-    if not isinstance(data, dict) or not isinstance(data.get('edits'), list):
-        raise ModelJSONRejected('not a list of edits: no "edits" list', raw='', diagnostic={'reason': 'revise_shape'})
+    if not isinstance(data, dict) or not isinstance(data.get('edits'), list) or set(data) != {'edits'}:
+        raise ModelJSONRejected('not a list of edits: exactly one key, "edits", with a list', raw='', diagnostic={'reason': 'revise_shape'})
 
 
 # ---- what the developer reads ---------------------------------------------------------------------------------------

@@ -20,6 +20,7 @@
     "tests/test_site_crew_design.py"
    ],
    "expect_failed": [
+    "test_counter_and_counters_in_content_are_refused_a_counter_paints_digits_and_letters",
     "test_each_rule_refuses_what_it_names"
    ]
   },
@@ -57,7 +58,8 @@
    "expect_failed": [
     "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
     "test_each_rule_refuses_what_it_names",
-    "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look"
+    "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look",
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
    ]
   },
   {
@@ -74,9 +76,11 @@
     "tests/test_site_crew_design.py"
    ],
    "expect_failed": [
+    "test_a_fact_animated_away_by_keyframes_is_refused",
     "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
     "test_each_rule_refuses_what_it_names",
-    "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look"
+    "test_still_refused_after_the_correction_fails_loudly_and_never_takes_the_libraries_look",
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
    ]
   },
   {
@@ -150,6 +154,7 @@
    "expect_failed": [
     "test_a_build_resumed_after_a_crash_reads_the_layer_and_the_rounds_spent_from_its_repository",
     "test_a_design_gate_finding_is_revised_in_place_and_the_page_is_clean",
+    "test_a_repair_that_changes_the_css_makes_the_reviewers_verdict_stale_in_the_evidence",
     "test_a_revision_the_guard_refuses_is_corrected_once_and_then_declined",
     "test_a_third_round_is_refused_loudly",
     "test_on_the_crews_route_the_look_is_the_developers",
@@ -246,6 +251,420 @@
    "expect_failed": [
     "test_a_design_gate_finding_is_revised_in_place_and_the_page_is_clean",
     "test_the_page_carries_the_developers_layer_and_the_repository_keeps_it"
+   ]
+  },
+  {
+   "id": "GC-1",
+   "what": "A counter() in content is allowed again (it paints digits and letters).",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "|image-set|env|counters?)\\s*\\(",
+     "new": "|image-set|env)\\s*\\("
+    },
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "(?:open-quote|close-quote|no-open-quote|no-close-quote|none|normal|\\s)*",
+     "new": "(?:counters?\\([^)]*\\)|open-quote|close-quote|no-open-quote|no-close-quote|none|normal|\\s)*"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_counter_and_counters_in_content_are_refused_a_counter_paints_digits_and_letters"
+   ]
+  },
+  {
+   "id": "GC-2",
+   "what": "@keyframes that hide what they style are not recognised.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if any(_hides(p, v, steps) for p, v in item['declarations']):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_fact_animated_away_by_keyframes_is_refused"
+   ]
+  },
+  {
+   "id": "GC-3",
+   "what": "An animation naming hiding keyframes on a fact is not looked at.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "prop in ('animation', 'animation-name') and hiding_keyframes",
+     "new": "prop in ('animation-x',) and hiding_keyframes"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_fact_animated_away_by_keyframes_is_refused"
+   ]
+  },
+  {
+   "id": "GC-4",
+   "what": "Hiding keyframes are refused on every element, facts or not.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if reaches and not keyframe and prop in ('animation', 'animation-name')",
+     "new": "if not keyframe and prop in ('animation', 'animation-name')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_keyframes_stay_allowed_where_they_hide_no_fact"
+   ]
+  },
+  {
+   "id": "GC-5",
+   "what": "A translation far off the page is not read as hiding.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    if prop in ('transform', 'translate'):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_fact_animated_away_by_keyframes_is_refused",
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-6",
+   "what": "opacity in exponent form (1e-9) is not read.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "n = float(v.rstrip('%'))",
+     "new": "n = _num(v.rstrip('%'))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-7",
+   "what": "font-size:calc(0px) is not read as nothing.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if numbers and all(x == 0 for x in numbers):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-8",
+   "what": "clip-path inset is read only by its first argument.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "inset\\([^)]*\\b(?:[5-9]\\d|100)(?:\\.\\d+)?%",
+     "new": "inset\\(\\s*(?:50|100)%"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-9",
+   "what": "overflow:hidden with a max-height of nothing is not read.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "for height in ('height', 'max-height', 'block-size', 'max-block-size'):",
+     "new": "for height in ('height',):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-10",
+   "what": "A huge negative margin is not read as moving a fact off the page.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if n is not None and prop.startswith('margin') and n < 0",
+     "new": "if False and n is not None and prop.startswith('margin') and n < 0"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-11",
+   "what": "The scale property is not read.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    if prop == 'scale':\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-12",
+   "what": "A heavy blur is not read as hiding.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "if prop in ('filter', 'backdrop-filter') and re.search(",
+     "new": "if False and re.search("
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_other_ways_to_hide_a_fact_are_refused_and_ordinary_motion_is_not"
+   ]
+  },
+  {
+   "id": "GC-13",
+   "what": "A fixed layer covering the page is not looked at.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "_covers_the_page(as_dict):",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element"
+   ]
+  },
+  {
+   "id": "GC-14",
+   "what": "A fixed layer behind the page (negative z-index) is refused too.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    if z is not None and z < 0:\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_fixed_layer_that_covers_the_page_is_refused_even_on_a_pseudo_element"
+   ]
+  },
+  {
+   "id": "GC-15",
+   "what": "outline:none is refused only on a :focus selector again.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "(prop in ('outline', 'outline-style', 'outline-width') and re.match(",
+     "new": "(prop in ('outline', 'outline-style', 'outline-width') and ':focus' in selector and re.match("
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_focus_ring_is_never_removed_by_any_rule"
+   ]
+  },
+  {
+   "id": "GC-16",
+   "what": "An outline made transparent is not read as removed.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "or (prop in ('outline', 'outline-color') and re.search(",
+     "new": "or (False and re.search("
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_focus_ring_is_never_removed_by_any_rule"
+   ]
+  },
+  {
+   "id": "GC-17",
+   "what": "outline:0 is not read as removed.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "re.match(r'\\s*(none|0|0px|hidden)\\b', value.strip().lower()))\n                    or (prop",
+     "new": "re.match(r'\\s*(none|hidden)\\b', value.strip().lower()))\n                    or (prop"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_focus_ring_is_never_removed_by_any_rule"
+   ]
+  },
+  {
+   "id": "GC-18",
+   "what": "A NUL character is not refused.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "    if '\\x00' in css:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_nul_and_the_control_characters_are_refused"
+   ]
+  },
+  {
+   "id": "GC-19",
+   "what": "Control characters are not refused.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "odd = _CONTROL.search(css)",
+     "new": "odd = None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_nul_and_the_control_characters_are_refused"
+   ]
+  },
+  {
+   "id": "GC-20",
+   "what": "The right-to-left override (U+202E) is not read as a control character.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/css_guard.py",
+     "old": "\\u202a-\\u202e",
+     "new": "\\u202a-\\u202d"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_a_nul_and_the_control_characters_are_refused"
+   ]
+  },
+  {
+   "id": "GC-21",
+   "what": "The developer's stylesheet answer may carry other keys.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": " or set(data) != {'css'}:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_developers_answers_have_a_closed_schema"
+   ]
+  },
+  {
+   "id": "GC-22",
+   "what": "The developer's edits answer may carry other keys.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": " or set(data) != {'edits'}:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_the_developers_answers_have_a_closed_schema"
+   ]
+  },
+  {
+   "id": "GC-23",
+   "what": "The developer's prompt tells it a counter() is fine.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "(a decorative glyph is fine; counter() and counters() are refused: they draw digits and letters)",
+     "new": "(a decorative glyph or a counter() is fine)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::TheGuardClosesWhatTheReviewsFound"
+   ],
+   "expect_failed": [
+    "test_counter_and_counters_in_content_are_refused_a_counter_paints_digits_and_letters"
+   ]
+  },
+  {
+   "id": "GC-24",
+   "what": "A repair that changes the CSS leaves the reviewer's verdict standing as `passed`.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "            reviewed['outcome'] = 'stale_after_repair'\n            reviewed['review_stale_after_repair'] = True\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_design.py::AFindingAfterTheSandboxGoesBackToTheDeveloper::test_a_repair_that_changes_the_css_makes_the_reviewers_verdict_stale_in_the_evidence"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_changes_the_css_makes_the_reviewers_verdict_stale_in_the_evidence"
    ]
   }
  ]

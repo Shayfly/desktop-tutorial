@@ -128,8 +128,8 @@ class EveryFactIsVisible(unittest.TestCase):
             self.assertEqual({(i['span'], i['n']) for i in crew[name]}, {(i['span'], i['n']) for i in base[name]})
 
     def test_the_check_catches_a_hiding_the_guard_cannot_read(self):
-        # a one-pixel-high clipped box: no property the guard calls hiding, and a visitor sees nothing of the price
-        sneaky = '.hero-note{block-size:1px;overflow:hidden}'
+        # a one-pixel-wide clipped box (the guard reads the one-pixel-high form since the third review): no property the guard calls hiding, and a visitor sees nothing of the price
+        sneaky = '.hero-note{width:1px;overflow:hidden;white-space:nowrap}'
         self.assertEqual([p['code'] for p in G.check(sneaky, brief=good_brief(), fact_hooks=G.fact_hooks(self.crew, self.spans))], [])
         css = {**stub.all_styles(), 'opening': stub.STYLE['opening'] + sneaky}
         doc = json.loads(self.files[R.SITE_JSON])['document']

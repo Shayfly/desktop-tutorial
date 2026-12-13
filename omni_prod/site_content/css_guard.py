@@ -22,7 +22,7 @@ A problem is {'path', 'code', 'why', 'at'}; the page developer is shown the list
                    never be written by a stylesheet
   hides_fact       a declaration that hides, shrinks to nothing, moves off the page, makes transparent, or puts behind the
                    page an element that is or contains a fact -- by its class, its id, its tag, or by none of them
-  focus_removed    `outline: none` on a focus selector
+  focus_removed    `outline` none, 0, hidden or transparent on any rule (the ring the base layer draws stays)
   rtl_override     `direction`, `unicode-bidi` or `writing-mode`: the page is right to left
   raw_colour       a colour literal (hex, rgb, hsl, a name): the page's colours are the contract's tokens, which the brief's
                    palette became (G-APPLE refuses a raw colour as well)
@@ -56,6 +56,7 @@ _STRING_FEATURE_PROPS = {'font-feature-settings', 'font-variation-settings', 'gr
                          'grid', 'grid-area', 'font-family', 'counter-reset', 'counter-increment', 'will-change',
                          'transition-property', 'animation-name', 'font-language-override'}
 _NUMBER = r'(-?\d*\.?\d+)'
+_CONTROL = re.compile('[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]')
 _STR = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', re.S)
 _WORD = re.compile(r'\w', re.U)           # any letter or digit of any script (and the underscore)
 
@@ -178,7 +179,10 @@ def rules(css: str, context: str = '') -> list[dict]:
             if name in ('media', 'supports', 'container'):
                 out.extend(rules(body, f'{context} {prelude}'.strip()))
             elif name.endswith('keyframes'):
-                out.extend(rules(body, 'keyframes'))
+                kname = re.sub(r'^@[\w-]+\s*', '', prelude).strip().strip('"\'').lower()
+                for step in rules(body, 'keyframes'):
+                    step['keyframes_name'] = kname
+                    out.append(step)
             continue
         decls = []
         for part in _split_top(body, ';'):
@@ -281,22 +285,39 @@ def _hides(prop: str, value: str, decls: dict) -> str | None:
     if prop == 'content-visibility' and v == 'hidden':
         return 'content-visibility:hidden'
     if prop == 'opacity':
-        n = _num(v.rstrip('%')) if v.endswith('%') else _num(v)
+        try:
+            n = float(v.rstrip('%'))             # float(): also 1e-9, which _num does not read
+        except ValueError:
+            n = None
         if n is not None and (n / 100 if v.endswith('%') else n) < 0.3:
             return f'opacity:{v}'
     if prop == 'font-size' and _tiny(v):
         return f'font-size:{v}'
+    if prop == 'font-size' and re.match(r'(calc|min|max|clamp)\(', v) and 'var(' not in v and '%' not in v:
+        numbers = [float(x) for x in re.findall(_NUMBER, v)]
+        if numbers and all(x == 0 for x in numbers):
+            return f'font-size:{v}'
     if prop in ('width', 'height', 'max-height', 'max-width', 'inline-size', 'block-size', 'max-inline-size',
                 'max-block-size') and _num(v, r'(px|rem|em|%)?') == 0:
         return f'{prop}:{v}'
     if prop == 'line-height' and _num(v) == 0:
         return 'line-height:0'
-    if prop in ('clip-path',) and re.search(r'inset\(\s*(50|100)%|circle\(\s*0|polygon\(\s*0', v):
+    if prop in ('clip-path',) and re.search(r'inset\([^)]*\b(?:[5-9]\d|100)(?:\.\d+)?%|circle\(\s*0|polygon\(\s*0', v):
         return f'clip-path:{v}'
     if prop == 'clip' and re.search(r'rect\(\s*0', v):
         return f'clip:{v}'
     if prop == 'transform' and re.search(r'scale[xy]?\(\s*(0(\.\d+)?|\.\d+)\s*[,)]', v):
         return f'transform:{v}'
+    if prop in ('transform', 'translate'):
+        for m in re.finditer(r'(?:translate[xyz3d]*\(|^)\s*(-?\d*\.?\d+)(px|vw|vh|%|rem|em)?', v) if prop == 'translate' else \
+                re.finditer(r'translate[xyz3d]*\(\s*(-?\d*\.?\d+)(px|vw|vh|%|rem|em)?(?:\s*,\s*(-?\d*\.?\d+)(px|vw|vh|%|rem|em)?)?', v):
+            for number, unit in ((m.group(1), m.group(2)), *(((m.group(3), m.group(4)),) if m.lastindex and m.lastindex >= 3 else ())):
+                if number and _far(float(number), unit or ''):
+                    return f'{prop}:{v}'
+    if prop == 'scale':
+        first = _num(v.split(' ')[0].rstrip('%'))
+        if first is not None and (first / 100 if v.split(' ')[0].endswith('%') else first) < 0.3:
+            return f'scale:{v}'
     if prop == 'text-indent':
         n = _num(v, r'(px|rem|em|%|vw)?')
         if n is not None and n <= -50:
@@ -306,17 +327,42 @@ def _hides(prop: str, value: str, decls: dict) -> str | None:
         n = _num(v, r'(px|rem|em|%|vw|vh)?')
         if n is not None and n <= -100 and re.match(r'(left|right|top|bottom|inset)', prop):
             return f'{prop}:{v}'
+        if n is not None and prop.startswith('margin') and n < 0 and _far(-n, (re.search(r'[a-z%]+$', v) or [''])[0]):
+            return f'{prop}:{v}'
     if prop in ('color', '-webkit-text-fill-color') and v == 'transparent':
         return f'{prop}:transparent'
+    if prop in ('filter', 'backdrop-filter') and re.search(r'blur\(\s*(?:[2-9]\d|\d{3,})|brightness\(\s*0(?:\.0*)?\s*\)', v):
+        return f'{prop}:{v}'
     if prop == 'filter' and re.search(r'opacity\(\s*0', v):
         return f'filter:{v}'
     if prop == 'z-index':
         n = _num(v)
         if n is not None and n < 0:
             return f'z-index:{v}'
-    if prop == 'overflow' and v.split(' ')[0] == 'hidden' and 'height' in decls and _tiny(decls['height']):
-        return 'overflow:hidden with a height of nothing'
+    if prop == 'overflow' and v.split(' ')[0] in ('hidden', 'clip'):
+        for height in ('height', 'max-height', 'block-size', 'max-block-size'):
+            if height in decls and _tiny(decls[height]):
+                return 'overflow:hidden with a height of nothing'
     return None
+
+
+def _covers_the_page(decls: dict) -> bool:
+    """A fixed box over the whole viewport with a background (and not behind the page): it paints over every fact."""
+    def d(key):
+        return re.sub(r'\s+', ' ', str(decls.get(key, '')).strip().lower())
+    z = _num(d('z-index'))
+    if z is not None and z < 0:
+        return False
+    full = d('inset') in ('0', '0px') or (d('top') in ('0', '0px') and d('bottom') in ('0', '0px')) or \
+        (d('width') in ('100vw', '100%') and d('height') in ('100vh', '100%', '100dvh'))
+    paints = any(d(k) and d(k) not in ('none', 'transparent') for k in ('background', 'background-color'))
+    return full and paints
+
+
+def _far(number: float, unit: str) -> bool:
+    """Whether an offset of this size is off the page (a translation or a negative margin)."""
+    limit = {'px': 300, '': 300, '%': 100, 'vw': 50, 'vh': 50, 'rem': 20, 'em': 20}.get(unit)
+    return limit is not None and abs(number) >= limit
 
 
 # ---- colours, fonts, strings ----------------------------------------------------------------------------------------
@@ -364,10 +410,10 @@ def _check_strings(prop: str, value: str, at: str) -> list[dict]:
     strings = _STR.findall(value)
     if prop == 'content':
         remaining = _STR.sub(' ', value).strip().lower()
-        if re.search(r'\b(attr|var|url|image-set|env)\s*\(', remaining):
-            out.append(_problem('text_painted', 'content may be none, a decorative string, a counter or a quote: attr(), var() '
-                                'and url() can paint what the fact sheet never held', at))
-        elif remaining and not re.fullmatch(r'(?:counters?\([^)]*\)|open-quote|close-quote|no-open-quote|no-close-quote|none|normal|\s)*',
+        if re.search(r'\b(attr|var|url|image-set|env|counters?)\s*\(', remaining):
+            out.append(_problem('text_painted', 'content may be none, a decorative string or a quote: attr(), var(), url() and '
+                                'counter() can paint what the fact sheet never held (a counter draws digits and letters)', at))
+        elif remaining and not re.fullmatch(r'(?:open-quote|close-quote|no-open-quote|no-close-quote|none|normal|\s)*',
                                             remaining):
             out.append(_problem('text_painted', f'content: {remaining[:40]!r} is not a form the guard knows', at))
     for s in strings:
@@ -396,6 +442,10 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
         problems.append(_problem('no_markup', "'<' in a stylesheet could end the <style> tag and write markup", css[css.index('<'):][:60], path))
     if '\x00' in css:
         problems.append(_problem('no_markup', 'a NUL character', path=path))
+    odd = _CONTROL.search(css)
+    if odd:
+        problems.append(_problem('control_char', f'U+{ord(odd.group(0)):04X} is a control or bidi-control character; a stylesheet is plain text',
+                                 path=path))
     text = _strip_comments(css)
     bad = _balanced(text)
     if bad:
@@ -407,7 +457,14 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
         break
     if re.search(r'!\s*important', text, re.I):
         problems.append(_problem('important', '!important defeats the base layer (focus rings, reduced motion)', path=path))
-    for item in rules(text):
+    all_rules = rules(text)
+    hiding_keyframes = set()          # the @keyframes any step of which hides what it styles (conservative: not only the last step)
+    for item in all_rules:
+        if item.get('keyframes_name') is not None:
+            steps = {p: v for p, v in item['declarations']}
+            if any(_hides(p, v, steps) for p, v in item['declarations']):
+                hiding_keyframes.add(item['keyframes_name'])
+    for item in all_rules:
         if 'at' in item:
             if item['at'] not in AT_RULES and not item['at'].endswith('keyframes'):
                 problems.append(_problem('at_rule', f"@{item['at']} is not allowed (only {', '.join('@' + a for a in AT_RULES)})",
@@ -428,9 +485,18 @@ def check(css: str, *, brief: dict, fact_hooks: set[str], max_chars: int = MAX_C
                                          "var(--font-display) or the brief's two) instead of the font shorthand", at))
             if prop in ('direction', 'unicode-bidi', 'writing-mode'):
                 problems.append(_problem('rtl_override', f'{prop} changes the page\'s right-to-left setting', at))
-            if prop in ('outline', 'outline-style', 'outline-width') and ':focus' in selector and re.match(
-                    r'\s*(none|0|0px|hidden)\b', value.strip().lower()):
-                problems.append(_problem('focus_removed', 'a focus ring may be restyled, never removed', at))
+            if not keyframe and not _parts(_compounds(selector)[-1][1] if _compounds(selector) else '')['pseudo_element'] and (
+                    (prop in ('outline', 'outline-style', 'outline-width') and re.match(r'\s*(none|0|0px|hidden)\b', value.strip().lower()))
+                    or (prop in ('outline', 'outline-color') and re.search(r'\btransparent\b', value.lower()))):
+                # any rule, not only a :focus one: `.site-header a{outline:none}` removes the ring the base layer draws
+                problems.append(_problem('focus_removed', 'a focus ring may be restyled, never removed (outline none, 0, hidden or '
+                                         'transparent on any rule)', at))
+            if not keyframe and prop == 'position' and value.strip().lower() == 'fixed' and _covers_the_page(as_dict):
+                problems.append(_problem('hides_fact', 'a fixed layer that covers the page with a background paints over every fact', at, path))
+            if reaches and not keyframe and prop in ('animation', 'animation-name') and hiding_keyframes & set(
+                    re.findall(r'[\w-]+', value.lower())):
+                problems.append(_problem('hides_fact', 'an animation whose @keyframes hide what they style, on an element that is, or sits '
+                                         'around, a fact: a fact is never animated away', at, path))
             if reaches and not keyframe:
                 why = _hides(prop, value, as_dict)
                 if why:
