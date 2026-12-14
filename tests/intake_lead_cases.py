@@ -161,12 +161,12 @@ def run(lines, interpreter_cls, *, account, flag, typed=None, turns=1, main=Fals
         return snapshot(lines, interpreter_cls(), account_id=account, typed=typed, max_turns=turns)
 
 
-# ---- main's own digests (review of #756, finding 3): N4, N5, P0 and the corpus compare with the digests that THIS
-# harness produced on main's product code (scripts/intake_lead_identity.py --root <a main checkout>), committed as a
-# fixture, as well as with the in-branch run whose switch is held False. Recorded from main 618c0b8c. When main's intake
-# changes on purpose, re-record against the new main (the script) in the same pull request that changes it.
-IDENTITY_FIXTURE = FIXTURES / 'intake_lead_identity_main_618c0b8c.json'
-IDENTITY_MAIN = '618c0b8cedefc079a2cd8c0d089f249b394621c4'
+# ---- what the permanent tests compare with (CLAUDE.md section 4; review of #756, S1) --------------------------------
+# "Main's" text is NOT pinned here: a fixture of one main's digests, read from the branch, would turn red for every later
+# pull request that changes an intake reply on purpose. The permanent tests compare each run with the same checkout's own
+# runs (the switch held False; the flag unset; the flag `owner`, `lead` removed). The one-time proof that this branch's
+# flag-off conversation equals main 618c0b8c's is docs/evidence/v2_wip0/identity_main_618c0b8c.json, recorded and checked
+# by scripts/intake_lead_identity.py (--root / --against); it is evidence of one merge, not a test.
 BRIEF_TURNS = 5             # enough for the briefs' loops to show (the restaurant's access question, the pilates list)
 OTHER = 'usr_not_the_owner'
 
@@ -190,17 +190,9 @@ def accounts():
     return (('owner', OWNER_ACCOUNT_ID), ('other', OTHER))
 
 
-def recorded() -> dict:
-    """The committed digests of main, refused loudly when they are not main 618c0b8c's or lack a case."""
-    data = json.loads(IDENTITY_FIXTURE.read_text(encoding='utf-8'))
-    if data.get('main') != IDENTITY_MAIN:
-        raise AssertionError(f"{IDENTITY_FIXTURE.name} was recorded on {data.get('main')}, not {IDENTITY_MAIN}")
-    return data['digests']
-
-
 def main_digests(flag=None) -> dict:
-    """Every identity case's digest for both accounts under this flag value (None = unset). Run on main's product
-    code by scripts/intake_lead_identity.py to record the fixture; run on a branch to compare with it."""
+    """Every identity case's digest for both accounts under this flag value (None = unset). Run on a checkout's
+    product code by scripts/intake_lead_identity.py, to record the evidence file or to compare with it."""
     import os
     from unittest import mock
     out = {}

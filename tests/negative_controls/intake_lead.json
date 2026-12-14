@@ -1,7 +1,6 @@
 {
  "pr": "v2-wip0-intake-lead",
  "sha256": [
-  "tests/fixtures/intake_lead_identity_main_618c0b8c.json",
   "tests/intake_lead_cases.py",
   "tests/test_env_example_intake.py",
   "tests/test_intake_lead.py",
@@ -340,6 +339,23 @@
    ],
    "expect_failed": [
     "test_the_meter_says_when_its_read_was_cut"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a test of the set pins one main's sha again (review of #756, S1): it would go red for every later PR that changes an intake reply on purpose",
+   "mutations": [
+    {
+     "file": "tests/intake_lead_cases.py",
+     "old": "OTHER = 'usr_not_the_owner'",
+     "new": "OTHER = 'usr_not_the_owner'\nIDENTITY_MAIN = '618c0b8cedefc079a2cd8c0d089f249b394621c4'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_no_test_of_this_set_pins_a_main"
    ]
   }
  ]

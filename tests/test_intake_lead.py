@@ -11,10 +11,12 @@ reported as a model's). No database, no network, no paid call.
   P0  the flag on for the owner's account: the same conversation plus the meter, and nothing else
 The same three over the whole corpus (107 single messages, both agent modes): tests/test_intake_lead_corpus.py.
 
-"Main's conversation" is checked twice (review of #756, finding 3):
-  - against MAIN ITSELF: the digests this harness produced on main 618c0b8c's product code, committed as
-    tests/fixtures/intake_lead_identity_main_618c0b8c.json (scripts/intake_lead_identity.py);
-  - against the branch's own run with the flag's one switch (lead.active) held False.
+"Main's conversation" is this checkout's own run with the flag's one switch (lead.active) held False, and, for the
+owner with the flag on, this checkout's run with the flag unset (the meter removed). No main's text is pinned here
+(CLAUDE.md section 4; review of #756, S1): a digest recorded on one main, read from the branch, turns red for every later
+pull request that changes an intake reply on purpose. That the flag-off conversation equals main 618c0b8c's is the
+one-time proof of this merge, docs/evidence/v2_wip0/identity_main_618c0b8c.json, checked by
+scripts/intake_lead_identity.py --against (PR body).
 A digest covers every turn, every stored message without its clock, every brief revision with its fingerprint, and the
 gate-2 plan with its price (the three rehearsal scenarios reach it).
 """
@@ -59,10 +61,25 @@ class TheFlag(unittest.TestCase):
         self.agent = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
         self.agent.start()
         self.addCleanup(self.agent.stop)
-        self.main = H.recorded()
 
-    def _same_as_main(self, key, account, got, label):
-        self.assertEqual(got['digest'], self.main[f'{key}/{ROLE[account]}'], ('main 618c0b8c', label))
+    def _same_when_unset(self, key, lines, cls, typed, turns, account, got):
+        """The flag unset, nothing held: the stored conversation `got` must equal it once the meter is taken out."""
+        unset = _run(lines, cls, account=account, flag=None, typed=typed, turns=turns)
+        self.assertEqual(unset['lead_keys'], [], key)
+        self.assertEqual(got['digest'], unset['digest'], ('flag on vs unset', key, ROLE[account]))
+
+    def test_no_test_of_this_set_pins_a_main(self):
+        # review of #756, S1 (CLAUDE.md section 4): a main's digest or sha read from the branch turns every later pull
+        # request that changes an intake reply on purpose red; the one-time proof is evidence, not a test
+        import re
+        here = os.path.dirname(__file__)
+        quoted_git_sha = re.compile('[\'"][0-9a-f]' + '{40}[\'"]')
+        recorded = 'intake_lead_' + 'identity_main'
+        for name in ('intake_lead_cases.py', 'test_intake_lead.py', 'test_intake_lead_corpus.py'):
+            text = open(os.path.join(here, name), encoding='utf-8').read()
+            self.assertIsNone(quoted_git_sha.search(text), name)
+            self.assertNotIn('fixtures/' + recorded, text, name)
+            self.assertNotIn('def ' + 'recorded(', text, name)
 
     def test_the_flag_takes_0_owner_or_unset(self):
         for raw, want in ((None, '0'), ('0', '0'), ('owner', 'owner'), (' owner ', 'owner')):
@@ -80,31 +97,25 @@ class TheFlag(unittest.TestCase):
                     self.assertEqual(sup.store.messages_for('prj_n7'), [], (raw, account))
                     self.assertIsNone(sup.briefs.latest('prj_n7'), (raw, account))
 
-    def test_the_recorded_main_covers_every_case(self):
-        want = {f'{c[0]}/{role}' for c in H.identity_cases() for role, _ in H.accounts()}
-        self.assertEqual(set(self.main), want)
-
     def test_n5_off_the_owner_gets_main_byte_for_byte(self):
         for key, lines, cls, typed, turns, _ in _cases():
             held = _held_off(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID)
             for flag in (None, '0'):
                 got = _run(lines, cls, account=OWNER_ACCOUNT_ID, flag=flag, typed=typed, turns=turns)
                 self.assertEqual(got['lead_keys'], [], (key, flag))
-                self._same_as_main(key, OWNER_ACCOUNT_ID, got, (key, flag))
                 self.assertEqual(got['digest'], held['digest'], (key, flag))
 
     def test_n4_on_another_account_gets_main_byte_for_byte(self):
         for key, lines, cls, typed, turns, _ in _cases():
             got = _run(lines, cls, account=OTHER, flag='owner', typed=typed, turns=turns)
             self.assertEqual(got['lead_keys'], [], key)
-            self._same_as_main(key, OTHER, got, key)
             self.assertEqual(got['digest'], _held_off(key, lines, cls, typed, turns, OTHER)['digest'], key)
 
     def test_p0_on_the_owner_gets_the_same_conversation_and_the_meter(self):
         priced = 0
         for key, lines, cls, typed, turns, _ in _cases():
             got = _run(lines, cls, account=OWNER_ACCOUNT_ID, flag='owner', typed=typed, turns=turns)
-            self._same_as_main(key, OWNER_ACCOUNT_ID, got, key)
+            self._same_when_unset(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID, got)
             self.assertEqual(got['digest'], _held_off(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID)['digest'], key)
             priced += got['approved']
             stored = got['state']['messages']
