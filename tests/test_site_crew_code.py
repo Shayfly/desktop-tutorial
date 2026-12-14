@@ -45,10 +45,11 @@ from omni_prod.routed_gateway import RoutedModelGateway
 from omni_prod.site_content import art_director as AD
 from omni_prod.site_content import crew_stage as CS
 from omni_prod.site_content import design_brief as DB
-from omni_prod.site_content.agents import BRIEF_REQUIREMENT
+from omni_prod.site_content.agents import BRIEF_REQUIREMENT as CONTENT_BRIEF     # the content route's (DESIGN-BRIEF)
 from tests.test_m3_preview_logic import BuildHarness
 from tests.test_stage_routing import _catalog
 
+BRIEF_REQUIREMENT = CS.REQUIREMENT        # the code crew's own id in the spec (DESIGN-BRIEF-CODE): review B1 of a76040ab
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = json.loads((ROOT / 'tests' / 'fixtures' / 'image_subject_bld_85c75f5d.json').read_text(encoding='utf-8'))
 PROMPT = FIXTURE['prompt']
@@ -309,6 +310,7 @@ class TheSpecNamesTheBriefsContract(unittest.TestCase):
         spec = engine.spec
         ids = [r.id for r in spec.requirements]
         self.assertIn(BRIEF_REQUIREMENT, ids)
+        self.assertNotIn(CONTENT_BRIEF, ids)                    # never the content route's id: its resume reads that
         self.assertIn('DESIGN-CONTRACT', ids)
         crew = SC.report(engine)['crew']
         gate_fp = engine.apple_gate.contract['fingerprint']
@@ -601,6 +603,44 @@ class AResumedBuildAsksNoDirector(unittest.TestCase):
         engine = SimpleNamespace()
         self.assertFalse(SC.resume_crew(engine, SimpleNamespace(requirements=())))
         self.assertEqual(vars(engine), {})
+
+
+class AContentRouteResumeIsNotTheCodeCrews(unittest.TestCase):
+    """Review B1 of a76040ab (the reviewer's probe, made a test): the content route writes its own brief into its spec
+    (agents.BRIEF_REQUIREMENT, DESIGN-BRIEF) and its spec checkpoint is resumable. The worker calls site_content.resume_crew
+    on EVERY resume (worker_tasks, `resume = loaded.resume`), so a content-route spec must be left to the content route:
+    False, and the engine, the core and the gate untouched -- never validated on the code profile ("unknown key
+    'hero_art'"). The content route's own S5 resume (generate(spec)) then restores its brief with no second director."""
+
+    def snapshot(self, engine):
+        core = getattr(engine, 'core', engine)
+        return ({k: id(v) for k, v in vars(engine).items()}, {k: id(v) for k, v in vars(core).items()},
+                {k: id(v) for k, v in vars(core.apple_gate).items()}, dict(core.design_contract))
+
+    def test_a_content_route_spec_resumed_as_the_worker_does(self):
+        from tests import test_site_crew_route as CR
+        other = CR.brief_for(CR.PROMPT, fonts={'display': 'Frank Ruhl Libre', 'body': 'Heebo'})
+        CR.Provider.reset(art_director=[CR.brief_for(CR.PROMPT)], content=[CR.content_for(CR.PROMPT)])
+        first, _ = CR.crew_engine(gate=True)
+        spec = first.architect.create_spec(CR.PROMPT)
+        fp = first.site_route.contract_fp
+        ids = [r.id for r in spec.requirements]
+        self.assertIn(CONTENT_BRIEF, ids)
+        self.assertNotIn(CS.REQUIREMENT, ids)
+        for env in ({}, {'OMNI_SITE_CREW_CODE': 'owner'}, {'OMNI_SITE_CREW_CODE': 'off'}):
+            with self.subTest(env=env):
+                CR.Provider.reset(art_director=[other], content=[CR.content_for(CR.PROMPT)])
+                second, _ = CR.crew_engine(gate=True, **env)
+                core = getattr(second, 'core', second)
+                before = self.snapshot(second)
+                with mock.patch.dict(os.environ, {'OMNI_SITE_LIBRARY': 'on', 'OMNI_SITE_CREW': 'owner', **env}):
+                    self.assertFalse(SC.resume_crew(second, spec, prompt=CR.PROMPT))      # as worker_tasks calls it
+                self.assertEqual(self.snapshot(second), before)
+                self.assertNotIn('site_crew_code', vars(core))
+                files = {f.path: f.content for f in second.generator.generate(spec)}     # the content route's own resume
+                self.assertEqual([c['role'] for c in CR.Provider.log], ['content'])
+                self.assertEqual((second.site_route.contract_fp, core.design_contract['fingerprint']), (fp, fp))
+                self.assertIn("'Assistant'", files[CR.R.PAGE])
 
 
 class NoContractCarriedNoRelock(unittest.TestCase):

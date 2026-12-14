@@ -15,7 +15,8 @@ same kind of brief for that build, on the `code` profile of design_brief, and th
      (g_apple.relock: the core's contract, the gate, and the ContractArchitect that writes DESIGN-CONTRACT into the spec);
   4. the contract rules block the build prompt carries (g_apple.install appended the Design line's contract) is replaced by
      the brief's, so the architect never reads two contracts;
-  5. the spec carries the brief as the non-mandatory requirement DESIGN-BRIEF (agents.BRIEF_REQUIREMENT): the generator
+  5. the spec carries the brief as the non-mandatory requirement DESIGN-BRIEF-CODE (REQUIREMENT, the code crew's own id: the
+     content route's brief is agents.BRIEF_REQUIREMENT, DESIGN-BRIEF, and is never read here): the generator
      reads the idea, the screens' jobs, the voice and the palette; a build resumed from its checkpoint restores the brief
      from that spec (resume()) and asks the director NOTHING.
 
@@ -35,6 +36,9 @@ import re
 from . import design_brief as DB
 
 BUILDER = 'code'
+# The code crew's brief in the spec. Its own id, not the content route's DESIGN-BRIEF (agents.BRIEF_REQUIREMENT): a resume
+# restores only a brief this crew wrote, never validates a content-route brief against the code profile (review B1).
+REQUIREMENT = 'DESIGN-BRIEF-CODE'
 _LOG = logging.getLogger(__name__)
 _SCREENS = re.compile(r'(?m)^Screens: (.+)$')
 _STYLE = re.compile(r'(?m)^Design: style ([\w-]+);')
@@ -114,7 +118,6 @@ class CrewSpecArchitect:
 
     def create_spec(self, prompt, *args, **kwargs):
         from ..g_apple import contract as GC
-        from .agents import BRIEF_REQUIREMENT
         if self.applied is None:
             self.applied = self._direct()
         brief, contract, before = self.applied
@@ -127,7 +130,7 @@ class CrewSpecArchitect:
                 _LOG.warning('SITE_CREW_CODE_RULES_BLOCK_NOT_FOUND contract=%s: the prompt carries no block to replace',
                              before['fingerprint'])
         spec = self._inner.create_spec(prompt, *args, **kwargs)
-        return with_brief(spec, brief, BRIEF_REQUIREMENT)
+        return with_brief(spec, brief, REQUIREMENT)
 
     def _direct(self) -> tuple:
         """The director's brief, validated, locked as the contract and the gate re-locked to it: (brief, contract, the
@@ -239,13 +242,13 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
     spec carries no brief and the crew is not installed."""
     from ..g_apple import BRIEF_MARK
     from ..g_apple import contract as GC
-    from .agents import BRIEF_REQUIREMENT, SiteRenderDefect
+    from .agents import SiteRenderDefect
     core = getattr(engine, 'core', engine)
     record = getattr(core, 'site_crew_code', None)
     director = getattr(core, 'site_crew_director', None)
     installed = isinstance(record, dict) and director is not None
     calls = director.calls if director is not None else 0
-    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]
+    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == REQUIREMENT]
     if not texts:
         if not installed:
             return False

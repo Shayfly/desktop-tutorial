@@ -109,8 +109,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_stage.py",
-     "old": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n",
-     "new": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n    installed and core.architect.create_spec(core.site_crew_prompt)\n"
+     "old": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == REQUIREMENT]\n",
+     "new": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == REQUIREMENT]\n    installed and core.architect.create_spec(core.site_crew_prompt)\n"
     }
    ],
    "targets": [
@@ -232,8 +232,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_stage.py",
-     "old": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n",
-     "new": "    if not installed:\n        return False\n    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n"
+     "old": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == REQUIREMENT]\n",
+     "new": "    if not installed:\n        return False\n    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == REQUIREMENT]\n"
     }
    ],
    "targets": [
@@ -292,6 +292,25 @@
    ],
    "expect_failed": [
     "test_a_stored_spec_without_a_design_contract_does_not_relock_the_gate"
+   ]
+  },
+  {
+   "id": "SCC17",
+   "what": "review B1 of a76040ab: the code crew writes and restores the content route's DESIGN-BRIEF, so the worker's resume of a content-route spec validates the content brief on the code profile and fails it (site_render_defect)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "REQUIREMENT = 'DESIGN-BRIEF-CODE'\n",
+     "new": "REQUIREMENT = 'DESIGN-BRIEF'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AContentRouteResumeIsNotTheCodeCrews",
+    "tests/test_site_crew_code.py::TheSpecNamesTheBriefsContract::test_the_relock_reaches_the_spec_through_every_wrapper"
+   ],
+   "expect_failed": [
+    "test_a_content_route_spec_resumed_as_the_worker_does",
+    "test_the_relock_reaches_the_spec_through_every_wrapper"
    ]
   }
  ]
