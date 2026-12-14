@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "11f126bc53b97dabd9a15fd4473bff60e61f9d36badecd2ece95a1d4547f86ee",
+ "reason": "game_engine_for: provider art also for OMNI_GAME_ART=owner on the owner's account (pricing.owner_account), 3 lines; the no-provider error names the mode it runs in (owner or provider) instead of always provider (review of #751, N4)",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "unsigned: waiting for the owner's decision. The owner's written directive of 2026-12-14 lists no signing in the owner's name among unbreakable rules, and whether it supersedes his chat order to sign is being confirmed; reviewed_at is the date this record was written, not a review"
+}

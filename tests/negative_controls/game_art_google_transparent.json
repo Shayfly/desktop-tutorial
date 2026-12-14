@@ -58,8 +58,10 @@
    ],
    "expect_failed": [
     "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others",
     "test_a_reference_changes_the_idempotency_hash_and_a_bad_one_raises_before_any_call",
     "test_a_repair_round_gets_the_stored_images_and_pays_nothing_again",
+    "test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art",
     "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
     "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
     "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[rgb_png-no alpha channel]",
@@ -204,7 +206,9 @@
    ],
    "expect_failed": [
     "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others",
     "test_a_repair_round_gets_the_stored_images_and_pays_nothing_again",
+    "test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art",
     "test_a_sprite_prompt_asks_for_an_isolated_subject_with_nothing_behind_it",
     "test_a_sprite_without_alpha_is_kept_to_be_seen_said_loudly_and_fails_the_run",
     "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
@@ -331,6 +335,7 @@
    ],
    "expect_failed": [
     "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others",
     "test_by_default_no_reference_image_is_sent",
     "test_every_role_prompt_starts_with_the_style_anchor_verbatim",
     "test_the_check_image_safety_net_still_drops_a_jpeg_sprite_from_any_source",
@@ -672,6 +677,57 @@
    ],
    "expect_failed": [
     "test_the_sheet_makes_ten_images_a_independent_and_b_anchored_with_the_player_as_reference"
+   ]
+  },
+  {
+   "id": "GT35",
+   "what": "a repair round takes the model's new art_theme although the art is paid for: every role's key is reused for a different request and the paid art drops to procedural (review of #751, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art"
+   ]
+  },
+  {
+   "id": "GT36",
+   "what": "the player becomes the reference without passing check_image (review of #751, N3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "                if role == 'player' and check_image('player', data, mime) is None:\n",
+     "new": "                if role == 'player':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others"
+   ]
+  },
+  {
+   "id": "GT37",
+   "what": "the no-provider error names OMNI_GAME_ART=provider in owner mode (review of #751, N4)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider",
+     "new": "            raise RuntimeError(f'OMNI_GAME_ART=provider but no image provider"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_owner_art_with_no_image_provider_raises_and_names_the_mode_it_runs_in"
    ]
   }
  ]

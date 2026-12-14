@@ -169,6 +169,48 @@ def test_a_repair_round_gets_the_stored_images_and_pays_nothing_again():
     assert len(transport.calls) == 5 and report.sources == {r: 'provider' for r in ART.ART_ROLES}
 
 
+
+class ScriptedModel:
+    """The builder's model (the LLM, not a boundary of this change): answers each complete_json with the next scripted
+    {definition, art_theme}. The builder, the repairer, the art layer and the Google provider are the real ones."""
+
+    def __init__(self, *themes):
+        self.themes, self.calls = list(themes), 0
+
+    def complete_json(self, *, system, user, max_tokens):
+        theme = self.themes[self.calls]
+        self.calls += 1
+        return {'definition': copy.deepcopy(SAMPLE), 'art_theme': theme}
+
+
+def test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art():
+    """Review of #751, S1: the repairer asked the model again and took its NEW art_theme. The theme is the anchor of every
+    role's prompt, the prompt is in the request hash and the key is build + role, so every role hit 'idempotency key reused
+    for a different request' and the paid art was dropped to procedural. The stored theme is kept when art is paid for."""
+    from omni_prod.game_kit.builder import GameArchitect, GameGenerator, GameRepairer, GameState
+    made, transport = provider()
+    state = GameState(build_id='bld_r1', art_source=ART.ProviderImageSource(made, build_id='bld_r1'))
+    model = ScriptedModel('green forest', 'dark crystal cave')
+    spec = GameArchitect(state).create_spec('a platformer in a forest')
+    GameGenerator(model, state).generate(spec)
+    assert state.art_report.sources == {r: 'provider' for r in ART.ART_ROLES}, state.art_report.dropped
+    GameRepairer(model, state).repair(spec=spec, repo_summary={}, failures=[{'acceptance_id': 'A1', 'message': 'stuck'}])
+    assert model.calls == 2                                                   # the repair round did ask the model again
+    assert state.art_report.dropped == [], state.art_report.dropped
+    assert state.art_report.sources == {r: 'provider' for r in ART.ART_ROLES}
+    assert state.theme == 'green forest' and len(transport.calls) == 5        # the stored images, nothing paid again
+
+
+def test_a_procedural_repair_round_still_takes_the_models_new_theme_as_on_main():
+    from omni_prod.game_kit.builder import GameArchitect, GameGenerator, GameRepairer, GameState
+    state = GameState(build_id='bld_r2')
+    model = ScriptedModel('green forest', 'dark crystal cave')
+    spec = GameArchitect(state).create_spec('a platformer in a forest')
+    GameGenerator(model, state).generate(spec)
+    GameRepairer(model, state).repair(spec=spec, repo_summary={}, failures=[{'acceptance_id': 'A1', 'message': 'stuck'}])
+    assert state.theme == 'dark crystal cave'
+    assert state.art_report.sources == {r: 'procedural' for r in ART.ART_ROLES}
+
 # ---- the answer is checked, not the parameter ------------------------------------------------------------------------
 @pytest.mark.parametrize('answer, why', [(jpeg, 'not a PNG'), (rgb_png, 'no alpha channel'),
                                          (opaque_rgba_png, 'of the image is see-through'), (backdrop_png, 'border'),
@@ -304,6 +346,19 @@ def test_an_unknown_art_mode_raises():
         _engine_for(OWNER_ACCOUNT_ID, 'owners')
 
 
+
+def test_owner_art_with_no_image_provider_raises_and_names_the_mode_it_runs_in():
+    """Review of #751, N4: the error named OMNI_GAME_ART=provider in owner mode too."""
+    from omni_prod import worker_tasks
+    jobs = mock.Mock()
+    jobs.get_request.return_value = {'user_id': OWNER_ACCOUNT_ID, 'build_contract': {'output_family': 'game'}}
+    keep = {k: v for k, v in os.environ.items() if not k.startswith(('OMNI_GOOGLE', 'OMNI_IMAGE', 'GEMINI', 'GOOGLE'))}
+    with mock.patch.dict(os.environ, {**keep, 'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_ART': 'owner'}, clear=True), \
+            mock.patch('omni_prod.investor_app._v28_pool', None), \
+            mock.patch('omni_prod.providers.image_provider.PostgresSubmissionJournal', lambda pool: Durable()):
+        with pytest.raises(RuntimeError, match=r'^OMNI_GAME_ART=owner but no image provider is configured'):
+            worker_tasks.game_engine_for(jobs, 'bld_w2', engine=object(), gateway=None)
+
 # ---- the smoke: one transparent sprite, alpha verified ----------------------------------------------------------------------
 sys.path.insert(0, str(ROOT / 'scripts'))
 import google_image_smoke as smoke  # noqa: E402
@@ -417,6 +472,19 @@ def test_with_reference_player_the_players_image_is_the_reference_of_the_other_f
         assert parts[1]['inlineData'] == {'mimeType': 'image/png', 'data': base64.b64encode(player).decode()}
     assert report.to_dict()['reference_used'] == ['background', 'enemy', 'ground', 'item']
 
+
+
+def test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others():
+    """art.py: the player becomes the reference only after check_image passes (review of #751, N3). An 8 px sprite is a
+    transparent PNG to Google's check (clear border) and below MIN_SIDE to check_image: the player is drawn procedurally,
+    and no other role is sent its refused bytes."""
+    made, transport = provider(answers={OPAQUE_MODEL: jpeg(), CLEAR_MODEL: sprite_png(8)})
+    _, _, report = attach(ART.ProviderImageSource(made, build_id='bld_c6', reference='player'), theme=ANCHOR)
+    assert report.sources['player'] == 'procedural'
+    assert any(d['role'] == 'player' and 'outside' in d['reason'] for d in report.dropped), report.dropped
+    assert len(transport.calls) == 5
+    assert all(len(c['body']['contents'][0]['parts']) == 1 for c in transport.calls)
+    assert report.to_dict()['reference_used'] == []
 
 @pytest.mark.parametrize('value', ['on', 'enemy', 'yes'])
 def test_an_unknown_reference_value_raises(value):

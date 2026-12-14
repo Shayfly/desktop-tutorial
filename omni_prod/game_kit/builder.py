@@ -239,6 +239,11 @@ class GameRepairer:
         defn, theme = _definition_from_model(self.gateway, self.state, {
             'customer_request': self.state.request, 'current_definition': self.state.definition, 'probe_findings': findings,
             'instruction': 'The game was played by a probe and failed as listed. Return the whole corrected definition.'})
+        # With an art source the stored theme is kept: it is the style anchor of every paid image prompt, the prompt is part of
+        # the request hash, and a new theme made every role's idempotency key 'reused for a different request', so a repair
+        # round dropped all the paid art to procedural (review of #751, S1). Procedural art keeps main's behaviour.
+        if self.state.art_source is not None:
+            theme = self.state.theme
         return _patch(self.state, defn, theme or self.state.theme)
 
 

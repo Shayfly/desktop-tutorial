@@ -2139,7 +2139,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                                         artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),
                                                 'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
-            raise RuntimeError('OMNI_GAME_ART=provider but no image provider is configured; refusing to fall back to procedural art')
+            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
         source = ProviderImageSource(provider, build_id=build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
