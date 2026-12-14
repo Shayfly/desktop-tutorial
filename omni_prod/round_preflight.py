@@ -317,7 +317,7 @@ def phone_pattern_misreads(repository: dict, failures, builder_tests, facts) -> 
                 not_dates = [v for v in misread if not calendar_date(v)]
                 if not_dates and refusal is None:   # F1 of the review of #755: the test may have caught a malformed phone
                     refusal = (f'the test failed on {not_dates[0]!r}, which is not a date; only a date read as a phone is '
-                               'ever fixed (a malformed phone stays caught)')
+                               'ever fixed (a malformed phone stays caught, also when it comes after a date)')
                 if refusal is None:
                     try:
                         if regex_probe([guard_phone_pattern(value)], [failing])[0][0]:

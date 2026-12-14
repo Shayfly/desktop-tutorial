@@ -171,6 +171,35 @@ class T2TheRealCheckStays(unittest.TestCase):
         self.assertIn(guard.PHONE_GUARD, result.repository['tests/test_app.py'])
 
 
+class T2bMalformedPhoneBehindTheDate(unittest.TestCase):
+    """SF1 of the second review of #755: the test reports only its first bad match (the date); the narrowed pattern must
+    still find a malformed phone that comes after it, so the build is not delivered with it."""
+
+    def test_a_malformed_phone_after_the_date_stays_caught(self):
+        for extra in ('<p>WhatsApp: 52-855-0148</p>', '<p>call 5285501480</p>'):
+            engine, result = build(flag='owner', extra=extra, rounds=3)
+            self.assertIn('A26', ids(result.report), extra)
+            self.assertNotEqual(result.status, 'ready', extra)
+            self.assertIn(extra[3:-4].split(': ')[-1].split(' ')[-1], result.repository['pages.py'])
+
+    def test_the_narrowed_pattern_loses_a_date_and_nothing_else(self):
+        new = guard.guard_phone_pattern(PROD_REGEX)
+        found = lambda t: [m for m in re.findall('(' + new + ')', t)]
+        self.assertEqual(found('2026-12-14 14-12-2026'), [])
+        self.assertEqual(found('52-855-0148'), ['52-855-0148'])
+        self.assertEqual(found('5285501480'), ['5285501480'])
+
+    def test_a_guard_that_hides_a_non_date_number_is_refused(self):
+        hiding = guard.PHONE_GUARD + r'(?=[\s(]*(?:\+|0|972))'
+        with mock.patch.object(guard, 'PHONE_GUARD', hiding):
+            facts = customer_facts(BRIEF)
+            repo = {'tests/test_app.py': TESTS}
+            found = pf.phone_pattern_misreads(repo, [failure()], frozenset(repo), facts)
+            _, events = pf.normalise_phone_patterns(repo, found, facts)
+        self.assertEqual(events[0]['outcome'], 'refused')
+        self.assertIn('not a date', events[0]['reason'])
+
+
 class T3EveryFormatOfTheBriefsPhone(unittest.TestCase):
     def test_the_narrowed_pattern_finds_what_the_old_found(self):
         facts = customer_facts(BRIEF)
@@ -213,7 +242,13 @@ class T4Refusals(unittest.TestCase):
         return found, events
 
     def test_i_a_pattern_whose_guard_loses_phones(self):
-        _, events = self.run_once(module(r"PHONE_PATTERN = r'[\d\-\+\(\) ]{9,}'"), [failure()])
+        # SF1 of the second review: the guard no longer has a lookahead that could lose a phone, so the case is a guard
+        # that would (only starting with +): the verifier must still refuse it
+        with mock.patch.object(guard, 'PHONE_GUARD', r'(?=\+)'):
+            repo = {'tests/test_app.py': module(f"PHONE_PATTERN = r'{PROD_REGEX}'")}
+            found = pf.phone_pattern_misreads(repo, [failure()], frozenset(repo), self.facts)
+            out, events = pf.normalise_phone_patterns(repo, found, self.facts)
+        self.assertEqual(out, repo)
         self.assertEqual(events[0]['outcome'], 'refused')
         self.assertIn('a phone the old pattern found is lost', events[0]['reason'])
 

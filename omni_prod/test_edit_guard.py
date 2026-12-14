@@ -21,7 +21,7 @@ normalised; the repairer was told never to touch tests, so three rounds burned. 
    precedent of judge_marker_fix, #740) The PLATFORM, never the repairer, may narrow ONE regex literal of a failing phone
    scanner in a test the builder wrote: only with OMNI_BUILD_RESCUE=owner, only when the test failed on a value that
    fact_canon.parse_phone says is not a phone, only by prefixing PHONE_GUARD, and only when judge_phone_pattern_fix
-   verifies it on a fixed corpus (every phone the old pattern found is still found, no date is found, a 5 s limit per
+   verifies it on a fixed corpus (every phone the old pattern found is still found, no calendar date is found, every other number it found is still found, a 5 s limit per
    probe). Any doubt is a refusal and the file stays as it is. Each edit is counted in the build's evidence
    (build_rescue.test_patterns). Rules 1 to 4 are unchanged.
    Narrowed after the review of #755 (F1, 2026-12-14): the literal must be EQUAL, as a value (quote style and raw prefix
@@ -346,17 +346,20 @@ class TestEditLedger:
 # ------------------------------------------------------------------ rule 5: a failing phone scanner, narrowed by the platform
 # bld_590d9bc2 (2026-12-14): the builder's test A26 scanned the page with `\+?\d[\d-]{8,}\d` and read the date 2026-12-14
 # as a phone; the repairer may not touch that line (rules 1-2), and six rounds were spent. The guard is a zero-width
-# prefix: no match starts right after a digit, at an ISO or D-M-Y date, or anywhere an Israeli phone cannot start
-# (parse_phone accepts only +, 0 or 972 there).
-PHONE_GUARD = r'(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d)|\d{2}-\d{2}-\d{4}(?!\d))(?=[\s(]*(?:\+|0|972))'
+# prefix: no match starts right after a digit or at an ISO or D-M-Y calendar date, and nothing else is excluded. SF1 of the
+# second review of #755: there was a positive lookahead for +/0/972 here; it also hid a malformed phone ('52-855-0148')
+# that came after a date, so the build was delivered with it. A number that is not a date is still found, so the test
+# fails on it in the next round, and the second narrowing of a build is refused.
+PHONE_GUARD = r'(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d)|\d{2}-\d{2}-\d{4}(?!\d))'
 PROBE_TIMEOUT_S = 5
 _INLINE_FLAGS = re.compile(r'(?:\(\?[aiLmsux]+\))*')
 _NATIONAL = ('048550148', '0528550148', '0733550148', '035551234', '026251234', '0771234567')
 _CONTEXTS = ('{p}', 'טלפון: {p}.', 'טלפון:{p}', 'טל-{p}', '<a href="tel:{p}">{p}</a>', '06:30–21:30 {p}',
              '{{"phone": "{p}"}}', '({p})', 'התקשרו {p} עכשיו')
 _DATE_VALUES = ('2026-12-14', '2026-12-14T06:30:00Z', '2026-12-14T06:30:00+02:00', '2026-12-14 06:30', '14-12-2026',
-                '05-12-2026', '1702540800000', 'id=4815162342', '1000000000')
-_DATE_LIKE = re.compile(r'\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}|\d{10,}')
+                '05-12-2026')
+_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000')   # not dates: the guard must leave them to the test
+_DATE_LIKE = re.compile(r'\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}')
 # The ONLY regex literals rule 5 may narrow (F1 of the review of #755). One member, from the production evidence:
 # - `\+?\d[\d-]{8,}\d`: bld_590d9bc2's test_a26_copy_quality, verbatim from the failure evidence (DECISION_A26 section 1;
 #   tests/fixtures/build_rescue_bld_590d9bc2.json `a26_test.production_regex`).
@@ -438,7 +441,7 @@ def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_valu
     only line `line` changed, and on it only one plain or raw string literal (never an f-string, bytes or two literals),
     whose value went from `old_value` to guard_phone_pattern(old_value); the file still compiles; the capture groups are
     the same; the line carries no customer fact (rule 1); on the corpus every phone match of the old pattern is still a
-    match of the new one, with the same text and groups; the new pattern finds no date or long number and no longer
+    match of the new one, with the same text and groups; the new pattern finds no calendar date and no longer
     finds `failing_value`. Any probe that errs or runs out of time refuses.
     And (F1 of the review of #755): `failing_value` is a calendar date; the old pattern finds a phone of the corpus (it
     is a phone scanner); `old_value` is a member of PHONE_SCANNER_ALLOWLIST; and `test` is a copy-quality test whose only
@@ -482,6 +485,7 @@ def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_valu
         old_p, new_p = regex_probe([old_value, new_value], phone_texts)
         _, new_d = regex_probe([old_value, new_value], date_texts)
         [[still]] = regex_probe([new_value], [failing_value])
+        stray_old, stray_new = regex_probe([old_value, new_value], [c.format(p=v) for v in _STRAY_VALUES for c in _CONTEXTS])
     except ProbeRefused as exc:
         return Verdict(False, str(exc))
     lost = [phone_texts[i] for i, (o, n) in enumerate(zip(old_p, new_p))
@@ -492,7 +496,13 @@ def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_valu
     if not any(parse_phone(m[0]).ok for row in old_p for m in row):
         return Verdict(False, 'the old pattern finds no phone in the corpus: it is not a phone scanner')
     if dated or still:
-        return Verdict(False, f'the new pattern still reads a date or a long number: {(dated or [still[0][0]])[0]!r}')
+        return Verdict(False, f'the new pattern still reads a date: {(dated or [still[0][0]])[0]!r}')
+    # SF1 of the second review of #755: a malformed phone or a long number is not a date; whatever the old pattern found
+    # of it, the new one finds too, so the test still fails on it
+    hidden = [1 for o, n in zip(stray_old, stray_new) if not {m[0] for m in o} <= {m[0] for m in n}]
+    if hidden:
+        return Verdict(False, 'the new pattern no longer finds a number that is not a date; a malformed phone must '
+                              'stay caught')
     if old_value not in PHONE_SCANNER_ALLOWLIST:
         return Verdict(False, 'the pattern is not one of the known phone scanners (PHONE_SCANNER_ALLOWLIST); any other '
                               'regex is never touched')

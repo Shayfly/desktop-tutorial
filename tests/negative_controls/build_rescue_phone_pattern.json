@@ -31,7 +31,7 @@
    "mutations": [
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))(?=[\\s(]*(?:\\+|0|972))'",
+     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
      "new": "PHONE_GUARD = r'(?<!\\d)'"
     }
    ],
@@ -40,11 +40,11 @@
    ],
    "expect_failed": [
     "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_guard_that_hides_a_non_date_number_is_refused",
     "test_a_phone_scanner_that_is_not_on_the_allowlist",
     "test_a_second_narrowing_in_one_build_is_refused",
     "test_a_second_pass_finds_nothing",
     "test_a_stray_phone_still_fails_a26",
-    "test_i_a_pattern_whose_guard_loses_phones",
     "test_iii_a_constant_a_passing_test_reads_too",
     "test_owner_flag_on_the_date_ban_still_fails_the_build",
     "test_p1_an_iso_date_ban_is_never_narrowed",
@@ -52,6 +52,7 @@
     "test_round1_preflight_narrows_a26_and_it_passes",
     "test_the_allowlisted_scanner_in_another_test",
     "test_the_evidence_carries_the_edit",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else",
     "test_two_patterns_in_the_test_refuse_both",
     "test_two_tests_that_qualify_are_both_refused",
     "test_vi_the_line_carries_a_customer_fact",
@@ -64,7 +65,7 @@
    "mutations": [
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))(?=[\\s(]*(?:\\+|0|972))'",
+     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
      "new": "PHONE_GUARD = r'(?=\\+)'"
     },
     {
@@ -78,6 +79,8 @@
    ],
    "expect_failed": [
     "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_guard_that_hides_a_non_date_number_is_refused",
+    "test_a_malformed_phone_after_the_date_stays_caught",
     "test_a_phone_scanner_that_is_not_on_the_allowlist",
     "test_a_stray_phone_still_fails_a26",
     "test_i_a_pattern_whose_guard_loses_phones",
@@ -86,6 +89,7 @@
     "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
     "test_the_allowlisted_scanner_in_another_test",
     "test_the_narrowed_pattern_finds_what_the_old_found",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else",
     "test_two_patterns_in_the_test_refuse_both"
    ]
   },
@@ -223,7 +227,10 @@
     "tests/test_build_rescue_phone_pattern.py"
    ],
    "expect_failed": [
-    "test_a_malformed_phone_elsewhere_in_the_failure_refuses_too"
+    "test_a_malformed_phone_elsewhere_in_the_failure_refuses_too",
+    "test_p2_a_timestamp_ban_is_never_narrowed",
+    "test_p3_the_scanner_rightly_caught_a_malformed_phone",
+    "test_p4_a_bare_number_ban_is_never_narrowed"
    ]
   },
   {
@@ -342,6 +349,56 @@
     "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
     "test_the_allowlisted_scanner_in_another_test",
     "test_two_patterns_in_the_test_refuse_both"
+   ]
+  },
+  {
+   "id": "P18",
+   "what": "SF1: PHONE_GUARD gets its +/0/972 lookahead back: a malformed phone behind the date is silenced and the build is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
+     "new": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))(?=[\\s(]*(?:\\+|0|972))'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_second_narrowing_in_one_build_is_refused",
+    "test_a_second_pass_finds_nothing",
+    "test_a_stray_phone_still_fails_a26",
+    "test_round1_preflight_narrows_a26_and_it_passes",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_evidence_carries_the_edit",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else",
+    "test_two_patterns_in_the_test_refuse_both",
+    "test_two_tests_that_qualify_are_both_refused"
+   ]
+  },
+  {
+   "id": "P19",
+   "what": "SF1: the judge no longer checks that a number that is not a date stays found",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if hidden:\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
+     "new": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))(?=[\\s(]*(?:\\+|0|972))'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_guard_that_hides_a_non_date_number_is_refused",
+    "test_a_malformed_phone_after_the_date_stays_caught",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else"
    ]
   }
  ]
