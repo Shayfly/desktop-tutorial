@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_worker_host.py",
+ "deleted_sha256": "1b64666c4bb01e77c867dd444daf6c1b851f4ce4b8fb1888cb0085c651a5687d",
+ "reason": "write-env.sh now writes OMNI_GAME_ART=owner and the transparent model: the test that asserted no OMNI_GAME_ART line and the resolved value procedural now assert owner (renamed accordingly)",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games get Google art whose sprites are verified as really transparent (before, three of five roles would always have fallen back), one shared style for all five roles, owner-only, loud on every unknown value, with tests on the real provider and worker path and 34 negative controls"
+}

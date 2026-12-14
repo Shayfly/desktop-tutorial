@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_google_image_smoke.py",
+ "deleted_sha256": "4cbac83f225d6917aaebe492b3898b1bb17fb793239957b741ee4b186fc356b9",
+ "reason": "the workflow may hold exactly one upload-artifact step, for the sample sheet only (always() and calls == sample_sheet, the sheet folder only, no env): the blanket no-upload assertion is replaced by those exact checks",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games get Google art whose sprites are verified as really transparent (before, three of five roles would always have fallen back), one shared style for all five roles, owner-only, loud on every unknown value, with tests on the real provider and worker path and 34 negative controls"
+}

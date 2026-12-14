@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "489fc23b99f6e4543ba86d356ee48e2e39c9d86aa1f27239ed80bda9b546fa52",
+ "reason": "the comment that OMNI_GAME_ART is deliberately not written is replaced: write-env.sh now writes OMNI_GAME_ART=owner (the owner 2026-12-14)",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games get Google art whose sprites are verified as really transparent (before, three of five roles would always have fallen back), one shared style for all five roles, owner-only, loud on every unknown value, with tests on the real provider and worker path and 34 negative controls"
+}

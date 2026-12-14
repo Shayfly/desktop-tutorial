@@ -1096,6 +1096,32 @@
     "omni_prod/site_content/owners.py": "8d30e193ffa8c2f7627c67d65d062a925bfda454835572267df780ce23da4467",
     "omni_prod/worker_tasks.py": "210c6bfb7502368eaadff9f0c1e9a8f0e30be6f15828c64437b3e6f1abff469d"
    }
+  },
+  {
+   "id": "game-art-google-transparent-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/art.py",
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/providers/google_image.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"\u05ea\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d2\u05d5\u05d2\u05dc, \u05d0\u05ea \u05d4\u05d2\u05e8\u05e4\u05d9\u05e7\u05ea \u05de\u05e9\u05d7\u05e7\u05d9\u05dd \u05d5\u05de\u05d4 \u05e9\u05e6\u05e8\u05d9\u05da\" and \"\u05d7\u05e9\u05d5\u05d1 \u05de\u05d0\u05d5\u05d3 \u05e9\u05d4\u05e1\u05d5\u05db\u05df \u05d9\u05d3\u05e2 \u05dc\u05d9\u05d9\u05e6\u05e8 \u05de\u05e6\u05d1 \u05e9\u05dc \u05e2\u05e7\u05d1\u05d9\u05d5\u05ea \u05d1\u05d3\u05de\u05d5\u05d9\u05d5\u05ea\". Google draws the art of the owner's 2D games: the sprites (player, enemy, item) are asked of OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL with imageConfig.background TRANSPARENT and their bytes are verified as a PNG with a see-through border (providers/google_image.py); every role prompt starts with one style anchor, the player is generated first and may be the reference image of the others behind OMNI_GAME_ART_REFERENCE (default off) (game_kit/art.py); OMNI_GAME_ART gains owner (game_kit/builder.py art_mode) and worker_tasks.game_engine_for gives provider art to the owner's account only. With the flags off an opaque Google request is byte-identical to main's and procedural art writes the same files (tests/test_game_art_google_transparent.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner's games get Google art whose sprites are verified as really transparent (before, three of five roles would always have fallen back to procedural art), in one shared style, for his account alone, removes no check, refuses every unknown value loudly, and has tests on the real provider and worker path and 34 negative controls.",
+   "content": {
+    "omni_prod/game_kit/art.py": "f6d8f6363f01edd54d2bd85fb2ae04cc094b6ee1a59d1ef4480984ae73a61ca1",
+    "omni_prod/game_kit/builder.py": "53e646a7456db7b5f06b2d3c5661d561c2ee23c78aff8dbed90f48a25f24e0a1",
+    "omni_prod/providers/google_image.py": "0ccb3587caee753cdd9360ecef1409563f545a2a1178dbca7efc25b8067df9ea",
+    "omni_prod/worker_tasks.py": "d9346fa0ba4fad81af5ed6747e4bb9968d1e8c2789c5ae691391a5301aee357e"
+   }
   }
  ]
 }
