@@ -1,0 +1,63 @@
+{
+  "pr": "payment-exclusion-loop",
+  "sha256": [
+    "omni_prod/semantic_capabilities.py",
+    "tests/test_payment_exclusion_loop.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "The explicit-request guard again treats 'do not build payment on the site' as a payment request",
+      "mutations": [
+        {
+          "file": "omni_prod/semantic_capabilities.py",
+          "old": "if not any(not _excluded_payment_match(prompt, match) for match in rule.finditer(prompt)):",
+          "new": "if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_payment_exclusion_loop.py"],
+      "expect_failed": [
+        "test_do_not_build_any_payment_is_an_exclusion",
+        "test_no_need_for_payment_is_an_exclusion",
+        "test_payment_at_the_studio_is_not_a_payment_integration"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "The guard no longer protects a real request for online payment",
+      "mutations": [
+        {
+          "file": "omni_prod/semantic_capabilities.py",
+          "old": "if not any(not _excluded_payment_match(prompt, match) for match in rule.finditer(prompt)):",
+          "new": "if True:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_payment_exclusion_loop.py"],
+      "expect_failed": [
+        "test_a_positive_request_after_a_negative_clause_still_counts",
+        "test_a_real_online_payment_request_cannot_be_silently_removed",
+        "test_double_negation_keeps_the_payment_request",
+        "test_not_only_payment_is_still_an_explicit_request",
+        "test_refusing_to_give_up_payment_keeps_the_request"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "A broad negation word falsely treats 'not only payment' as declining payment",
+      "mutations": [
+        {
+          "file": "omni_prod/semantic_capabilities.py",
+          "old": "direct = _PAYMENT_EXCLUSION_BEFORE.search(before[clause_start:])",
+          "new": "direct = re.search(r'(?P<no>לא|בלי|אל)', before[clause_start:])  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": ["tests/test_payment_exclusion_loop.py"],
+      "expect_failed": [
+        "test_no_need_for_payment_is_an_exclusion",
+        "test_double_negation_keeps_the_payment_request",
+        "test_not_only_payment_is_still_an_explicit_request",
+        "test_refusing_to_give_up_payment_keeps_the_request"
+      ]
+    }
+  ]
+}
