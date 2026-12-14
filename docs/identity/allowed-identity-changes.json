@@ -1111,14 +1111,14 @@
     "omni_prod/worker_tasks.py"
    ],
    "data_changed": [],
-   "reason": "The owner, chat 2026-12-14: integrate the design crew into the build, one route, high level (one-route PR 2, #750). The website crew's reviewer on the code builder: site_content/crew_review.py is a stage after every gate passed; a vision model judges visual QA's own screenshots against the art director's brief (DESIGN-BRIEF-CODE) and may return the product to the developer at most twice; a revision ships only when it passes every gate again. site_content/__init__.py adds the flag and installs the stage, worker_tasks.py calls site_content.review_crew after engine.build. Behind OMNI_SITE_CREW_CODE_REVIEW=off|owner (default off, any other value raises) and crew_code_on (the owner's account alone); capped at 6 calls and 1.50 USD per build. With the flag off the flag-off pipeline digest is equal before and after (b2c70d1a on origin/main 618c0b8c and on 1921065a), which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "reason": "The owner, chat 2026-12-14: integrate the design crew into the build, one route, high level (one-route PR 2, #750). The website crew's reviewer on the code builder: site_content/crew_review.py is a stage after every gate passed; a vision model judges visual QA's own screenshots against the art director's brief (DESIGN-BRIEF-CODE) and may return the product to the developer at most twice; a revision ships only when it passes every gate again. site_content/__init__.py adds the flag and installs the stage, worker_tasks.py calls site_content.review_crew after engine.build. Behind OMNI_SITE_CREW_CODE_REVIEW=off|owner (default off, any other value raises) and crew_code_on (the owner's account alone); the reviewer's own calls are capped at 6 calls and 1.50 USD of its metered cost per build (they do not bound a return: returns are bounded by at most 2 and by the build's own overall bound). With the flag off the flag-off pipeline digest is equal before and after (b2c70d1a on origin/main 618c0b8c and on 1921065a), which is why this is a source-only entry. Bound to the bytes of every changed path.",
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-14",
-   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
    "content": {
     "omni_prod/site_content/__init__.py": "b3666ff0c2602a15ef11e1722c500b822c35859449011a86ec2246582aac25ef",
-    "omni_prod/site_content/crew_review.py": "af6796deef87707439e05722786f66f522690ec19ea52c27a6598148a398b869",
+    "omni_prod/site_content/crew_review.py": "4a17cdf997ecd597eb44de49df4dcf2b23302f17cdc8896a3e08dc84887ea141",
     "omni_prod/worker_tasks.py": "9af937065ad9aeb9d8c8b8c6017c6caa74934cd91f3b19e3976efa7fafec7cdb"
    }
   }
