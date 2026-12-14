@@ -24,6 +24,11 @@ normalised; the repairer was told never to touch tests, so three rounds burned. 
    verifies it on a fixed corpus (every phone the old pattern found is still found, no date is found, a 5 s limit per
    probe). Any doubt is a refusal and the file stays as it is. Each edit is counted in the build's evidence
    (build_rescue.test_patterns). Rules 1 to 4 are unchanged.
+   Narrowed after the review of #755 (F1, 2026-12-14): the literal must be EQUAL, as a value (quote style and raw prefix
+   do not matter; nothing else is normalised), to a member of PHONE_SCANNER_ALLOWLIST; it must be the only pattern of a
+   test named test_a<N>_copy_quality; the test must have failed on a calendar date and on no other value that is not a
+   phone; and only one literal in one test is narrowed per build. Any other regex -- a date, timestamp or number ban, a
+   scanner that rightly caught a malformed phone, a test with two patterns -- is refused and stays as written.
 
 Anything else is reverted to the round's version of the file, and the repairer is told why.
 """
@@ -352,6 +357,24 @@ _CONTEXTS = ('{p}', 'טלפון: {p}.', 'טלפון:{p}', 'טל-{p}', '<a href="
 _DATE_VALUES = ('2026-12-14', '2026-12-14T06:30:00Z', '2026-12-14T06:30:00+02:00', '2026-12-14 06:30', '14-12-2026',
                 '05-12-2026', '1702540800000', 'id=4815162342', '1000000000')
 _DATE_LIKE = re.compile(r'\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}|\d{10,}')
+# The ONLY regex literals rule 5 may narrow (F1 of the review of #755). One member, from the production evidence:
+# - `\+?\d[\d-]{8,}\d`: bld_590d9bc2's test_a26_copy_quality, verbatim from the failure evidence (DECISION_A26 section 1;
+#   tests/fixtures/build_rescue_bld_590d9bc2.json `a26_test.production_regex`).
+# The A26 guidance itself (skills_runtime.COPY_QUALITY: "Never invent a phone or WhatsApp number ...") recommends no
+# literal, and fact_canon._PHONE is the platform's own scanner, which a builder test has never been seen to copy; neither
+# is a member. A new member needs its own production evidence and its own test.
+PHONE_SCANNER_ALLOWLIST = (
+    r'\+?\d[\d-]{8,}\d',
+)
+COPY_QUALITY_TEST = re.compile(r'test_a\d+_copy_quality')
+_CALENDAR_DATE = re.compile(r'\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])'
+                            r'|(?:0[1-9]|[12]\d|3[01])-(?:0[1-9]|1[0-2])-\d{4}')
+
+
+def calendar_date(value: str) -> bool:
+    """True when `value`, without the white space around it, is exactly an ISO (yyyy-mm-dd) or D-M-Y (dd-mm-yyyy)
+    calendar date."""
+    return bool(_CALENDAR_DATE.fullmatch((value or '').strip()))
 
 
 def guard_phone_pattern(value: str) -> str:
@@ -410,13 +433,17 @@ def regex_probe(patterns: list, texts: list, timeout: float = PROBE_TIMEOUT_S) -
 
 
 def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_value: str, new_value: str,
-                            failing_value: str, facts: CustomerFacts) -> Verdict:
+                            failing_value: str, facts: CustomerFacts, test: str) -> Verdict:
     """May the platform turn test file `old_file` into `new_file` by narrowing one phone pattern (rule 5)? Refused unless:
     only line `line` changed, and on it only one plain or raw string literal (never an f-string, bytes or two literals),
     whose value went from `old_value` to guard_phone_pattern(old_value); the file still compiles; the capture groups are
     the same; the line carries no customer fact (rule 1); on the corpus every phone match of the old pattern is still a
     match of the new one, with the same text and groups; the new pattern finds no date or long number and no longer
-    finds `failing_value`. Any probe that errs or runs out of time refuses."""
+    finds `failing_value`. Any probe that errs or runs out of time refuses.
+    And (F1 of the review of #755): `failing_value` is a calendar date; the old pattern finds a phone of the corpus (it
+    is a phone scanner); `old_value` is a member of PHONE_SCANNER_ALLOWLIST; and `test` is a copy-quality test whose only
+    pattern is the literal on `line`. The order puts the corpus checks before the allowlist, so each check has a case
+    that only it refuses."""
     import ast
     from .fact_canon import parse_phone
     a, b = old_file.splitlines(), new_file.splitlines()
@@ -447,6 +474,9 @@ def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_valu
         return Verdict(False, f'the new file or pattern does not compile: {exc}'[:160])
     if new_value != guard_phone_pattern(old_value) or new_value == old_value:
         return Verdict(False, 'the new pattern is not the old one with the phone guard')
+    if not calendar_date(failing_value):
+        return Verdict(False, f'the test failed on {failing_value!r}, which is not a date; only a date read as a phone '
+                              'is ever fixed (a malformed phone stays caught)')
     phone_texts, date_texts, _ = phone_corpus(facts.phones)
     try:
         old_p, new_p = regex_probe([old_value, new_value], phone_texts)
@@ -459,6 +489,34 @@ def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_valu
     if lost:
         return Verdict(False, f'a phone the old pattern found is lost ({len(lost)} corpus texts, e.g. {lost[0]!r})')
     dated = [m[0] for row in new_d for m in row if _DATE_LIKE.search(m[0]) and not parse_phone(m[0]).ok]
+    if not any(parse_phone(m[0]).ok for row in old_p for m in row):
+        return Verdict(False, 'the old pattern finds no phone in the corpus: it is not a phone scanner')
     if dated or still:
         return Verdict(False, f'the new pattern still reads a date or a long number: {(dated or [still[0][0]])[0]!r}')
+    if old_value not in PHONE_SCANNER_ALLOWLIST:
+        return Verdict(False, 'the pattern is not one of the known phone scanners (PHONE_SCANNER_ALLOWLIST); any other '
+                              'regex is never touched')
+    return _copy_quality_owner(old_file, line, test)
+
+
+def _copy_quality_owner(source: str, line: int, test: str) -> Verdict:
+    """Allowed only when `test` is a copy-quality test (test_a<N>_copy_quality) of `source` whose one and only regex
+    pattern is the literal on `line` (in the test, or a module constant it reads)."""
+    import ast
+    from .round_preflight import _module_constants, _pattern_nodes
+    if not COPY_QUALITY_TEST.fullmatch(test or ''):
+        return Verdict(False, f'{test} is not the copy-quality test (test_a<N>_copy_quality); its regexes are never '
+                              'touched')
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return Verdict(False, f'the test file does not parse: {exc}'[:160])
+    fns = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == test]
+    if len(fns) != 1:
+        return Verdict(False, f'{len(fns)} functions are named {test}')
+    nodes = _pattern_nodes(fns[0], _module_constants(tree))
+    if len(nodes) != 1:
+        return Verdict(False, f'{test} has {len(nodes)} patterns; only a test with one pattern is ever narrowed')
+    if nodes[0][0].lineno != line:
+        return Verdict(False, f'the literal on line {line} is not the pattern {test} uses')
     return Verdict(True, 'the phone pattern narrowed by the platform (rule 5)')

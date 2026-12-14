@@ -93,11 +93,11 @@ class Architect:
 
 
 class Generator:
-    def __init__(self, extra=''):
-        self.extra = extra
+    def __init__(self, extra='', tests=None):
+        self.extra, self.tests = extra, tests or TESTS
 
     def generate(self, spec):
-        return (FilePatch('pages.py', pages(self.extra)), FilePatch('tests/test_app.py', TESTS))
+        return (FilePatch('pages.py', pages(self.extra)), FilePatch('tests/test_app.py', self.tests))
 
 
 class Repairer:
@@ -114,8 +114,8 @@ class Repairer:
                                                    '"updated": ' + self.VARIANTS[(self.calls - 1) % 3])),)
 
 
-def build(*, flag: str, account: str = OWNER, extra: str = '', rounds: int = 3):
-    engine = AutonomousProductEngine(architect=Architect(), generator=Generator(extra), repairer=Repairer(),
+def build(*, flag: str, account: str = OWNER, extra: str = '', rounds: int = 3, tests: str | None = None):
+    engine = AutonomousProductEngine(architect=Architect(), generator=Generator(extra, tests), repairer=Repairer(),
                                      executor=Sandbox(), max_repair_rounds=rounds, repair_ceiling=rounds)
     engine.no_progress_retries = 1
     with mock.patch.dict(os.environ, {'OMNI_ROUND_PREFLIGHT': '1', 'OMNI_BUILD_RESCUE': flag}):
@@ -287,6 +287,142 @@ class T7Idempotent(unittest.TestCase):
 
     def test_inline_flags_stay_first(self):
         self.assertEqual(guard.guard_phone_pattern('(?i)' + PROD_REGEX), '(?i)' + guard.PHONE_GUARD + PROD_REGEX)
+
+
+# ------------------------------------------------------------------ F1 of the review of #755 (2026-12-14): only the allowlist
+# The review's probes (guard_probe.py, engine_probe.py, two_probe.py) showed rule 5 as first written rewriting ANY regex of
+# a failing builder test that matched a digit span parse_phone rejects: a date ban, a timestamp ban, a bare-number ban and
+# a test that rightly caught a malformed phone were switched off, and a failed build became ready. The rule now: only a
+# literal EQUAL to a member of test_edit_guard.PHONE_SCANNER_ALLOWLIST, in a test named test_a<N>_copy_quality that has
+# that one pattern and no other, failing on a calendar date and on nothing else that is not a phone; one literal in one
+# test per build. Everything else is refused, the file stays as it was, and the reason is recorded.
+def probe_module(const_line: str, test: str, body: str) -> str:
+    return ('import re\n\nimport pages\n\n' + const_line + '\n\n\n' + f'def {test}():\n'
+            '    html = pages.render_home()\n' + body)
+
+
+BAN_ALL = "    for found in re.findall({p}, html):\n        assert False, found\n"
+SCAN = "    for found in re.findall({p}, html):\n        assert found in ('04-855-0148', '052-855-0148'), found\n"
+
+
+class OnlyTheAllowlistedScanner(unittest.TestCase):
+    """Each case left the file byte for byte, with at least one refusal recorded and no edit."""
+
+    facts = customer_facts(BRIEF)
+
+    def refused(self, source, failures, builder=('tests/test_app.py',), *, already=0, files=None):
+        repo = files or {'tests/test_app.py': source}
+        found = pf.phone_pattern_misreads(repo, failures, frozenset(builder if files is None else repo), self.facts)
+        out, events = pf.normalise_phone_patterns(repo, found, self.facts, **({'already': already} if already else {}))
+        self.assertEqual(out, repo)
+        self.assertTrue(events, 'no refusal was recorded')
+        self.assertEqual({e['outcome'] for e in events}, {'refused'}, events)
+        return events
+
+    def test_p1_an_iso_date_ban_is_never_narrowed(self):
+        src = probe_module(r"DATE_PATTERN = r'\d{4}-\d{2}-\d{2}'", 'test_a30_no_raw_iso_date',
+                           BAN_ALL.format(p='DATE_PATTERN'))
+        self.refused(src, [failure('test_a30_no_raw_iso_date', '2026-12-14')])
+
+    def test_p2_a_timestamp_ban_is_never_narrowed(self):
+        src = probe_module(r"TS = r'\d{10,}'", 'test_a31_no_raw_timestamp', BAN_ALL.format(p='TS'))
+        self.refused(src, [failure('test_a31_no_raw_timestamp', '1702540800000')])
+
+    def test_p4_a_bare_number_ban_is_never_narrowed(self):
+        src = probe_module(r"NUM = r'\d+'", 'test_a40_no_bare_price', BAN_ALL.format(p='NUM'))
+        self.refused(src, [failure('test_a40_no_bare_price', '149')])
+
+    def test_p5_an_inline_dmy_date_ban_is_never_narrowed(self):
+        src = probe_module('X = 1', 'test_a41_dates_hebrew',
+                           "    assert not re.search(r'\\d{2}-\\d{2}-\\d{4}', html), '14-12-2026'\n")
+        self.refused(src, [failure('test_a41_dates_hebrew', '14-12-2026')])
+
+    def test_p3_the_scanner_rightly_caught_a_malformed_phone(self):
+        src = probe_module(f"PHONE_PATTERN = r'{PROD_REGEX}'", 'test_a26_copy_quality', SCAN.format(p='PHONE_PATTERN'))
+        events = self.refused(src, [failure(value='52-855-0148')])
+        self.assertIn('not a date', events[0]['reason'])
+
+    def test_a_malformed_phone_elsewhere_in_the_failure_refuses_too(self):
+        src = probe_module(f"PHONE_PATTERN = r'{PROD_REGEX}'", 'test_a26_copy_quality', SCAN.format(p='PHONE_PATTERN'))
+        events = self.refused(src, [failure(evidence="found = '52-855-0148'")])
+        self.assertIn('52-855-0148', events[0]['reason'])
+
+    def test_two_patterns_in_the_test_refuse_both(self):
+        src = ('import re\n\nimport pages\n\n\n'
+               'def test_a26_copy_quality():\n'
+               '    html = pages.render_home()\n'
+               f"    assert not re.findall(r'{PROD_REGEX}', html)\n"
+               "    assert not re.findall(r'\\d{10,}', html)\n")
+        events = self.refused(src, [failure(evidence="html = '<p>2026-12-14</p>'")])
+        self.assertTrue(any('2 patterns' in e['reason'] for e in events), events)
+
+    def test_a_phone_scanner_that_is_not_on_the_allowlist(self):
+        invented = r'\b0?\d{1,4}-\d{2,3}-\d{2,4}\b'      # the invented scanner of #755's first replay: corpus-clean
+        src = probe_module(f"PHONE_PATTERN = r'{invented}'", 'test_a26_copy_quality', SCAN.format(p='PHONE_PATTERN'))
+        events = self.refused(src, [failure()])
+        self.assertIn('not one of the known phone scanners', events[0]['reason'])
+
+    def test_a_date_ban_inside_the_copy_quality_test(self):
+        src = probe_module(r"DATE_PATTERN = r'\d{4}-\d{2}-\d{2}'", 'test_a26_copy_quality',
+                           BAN_ALL.format(p='DATE_PATTERN'))
+        events = self.refused(src, [failure()])
+        self.assertIn('finds no phone', events[0]['reason'])
+
+    def test_the_allowlisted_scanner_in_another_test(self):
+        src = probe_module(f"PHONE_PATTERN = r'{PROD_REGEX}'", 'test_a27_contact_block', SCAN.format(p='PHONE_PATTERN'))
+        events = self.refused(src, [failure('test_a27_contact_block')])
+        self.assertIn('copy-quality test', events[0]['reason'])
+
+    def test_the_allowlisted_scanner_as_part_of_a_larger_expression(self):
+        src = probe_module(f"PHONE_PATTERN = r'{PROD_REGEX}'", 'test_a26_copy_quality',
+                           SCAN.format(p="PHONE_PATTERN + r'|\\d{4}-\\d{2}-\\d{2}'"))
+        events = self.refused(src, [failure()])
+        self.assertIn('part of a larger expression', events[0]['reason'])
+
+    def test_two_tests_that_qualify_are_both_refused(self):
+        src = probe_module(f"PHONE_PATTERN = r'{PROD_REGEX}'", 'test_a26_copy_quality', SCAN.format(p='PHONE_PATTERN'))
+        events = self.refused(None, [failure()], files={'tests/test_app.py': src, 'tests/test_more.py': src})
+        self.assertEqual(len(events), 2)
+        self.assertTrue(all('more than one' in e['reason'] for e in events), events)
+
+    def test_a_second_narrowing_in_one_build_is_refused(self):
+        events = self.refused(TESTS, [failure()], already=1)
+        self.assertIn('already narrowed', events[0]['reason'])
+
+    def test_the_judge_refuses_a_failing_value_that_is_not_a_date(self):
+        line = TESTS.splitlines().index(f"PHONE_PATTERN = r'{PROD_REGEX}'") + 1
+        new = TESTS.replace(PROD_REGEX, guard.PHONE_GUARD + PROD_REGEX, 1)
+        verdict = guard.judge_phone_pattern_fix(TESTS, new, line=line, old_value=PROD_REGEX,
+                                                new_value=guard.PHONE_GUARD + PROD_REGEX, failing_value='52-855-0148',
+                                                facts=self.facts, test='test_a26_copy_quality')
+        self.assertFalse(verdict.allowed)
+        self.assertIn('not a date', verdict.reason)
+
+    def test_the_allowlist_is_production_literal(self):
+        self.assertEqual(guard.PHONE_SCANNER_ALLOWLIST, (PROD_REGEX,))
+
+
+class EngineDateBanStaysFailed(unittest.TestCase):
+    """The review's engine_probe.py: the PR's own build() with only the builder test changed to a date ban named A26.
+    Flag on, the build must still end failed on A26 with the test file untouched (on #755's first head it became ready)."""
+
+    DATE_BAN = ('import re\n\nimport pages\n\n'
+                "DATE_PATTERN = r'\\d{4}-\\d{2}-\\d{2}'\n\n\n"
+                'def test_a26_dates_are_written_for_people():\n'
+                '    html = pages.render_home()\n'
+                '    for found in re.findall(DATE_PATTERN, html):\n'
+                '        assert False, found\n\n\n'
+                'def test_a13_heading():\n'
+                "    assert '<h1>' in pages.render_home()\n")
+
+    def test_owner_flag_on_the_date_ban_still_fails_the_build(self):
+        engine, result = build(flag='owner', rounds=3, tests=self.DATE_BAN)
+        self.assertEqual(result.status, 'failed')
+        self.assertIn('A26', ids(result.report))
+        self.assertEqual(result.repository['tests/test_app.py'], self.DATE_BAN)
+        rows = engine.build_rescue.get('test_patterns') or []
+        self.assertTrue(rows and all(r['outcome'] == 'refused' for r in rows), rows)
+        self.assertIn('preflight_phone_pattern', [e['failure_type'] for e in engine._preflight_events])
 
 
 if __name__ == '__main__':

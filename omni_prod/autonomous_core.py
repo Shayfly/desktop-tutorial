@@ -321,7 +321,9 @@ class AutonomousProductEngine:
         found = pf.phone_pattern_misreads(repo, failures, ledger.builder_tests, ledger.facts)
         if not found:
             return repo
-        repo, events = pf.normalise_phone_patterns(repo, found, ledger.facts)
+        done = sum(1 for e in (self.build_rescue.get('test_patterns') or ())
+                   if e.get('outcome') == 'normalised_by_platform')         # one literal in one test per build
+        repo, events = pf.normalise_phone_patterns(repo, found, ledger.facts, already=done)
         fixed = any(e['outcome'] == 'normalised_by_platform' for e in events)
         refused = [e for e in events if e['outcome'] == 'refused']
         self._preflight_events.append({

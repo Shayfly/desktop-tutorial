@@ -587,9 +587,54 @@ def rescued_placement(repo: dict, img: GeneratedImage, helpers: dict) -> str:
 # rewrites such a template to the file path the transform writes (assets/148ai-image-{n}.<ext>), and the placement check
 # reads a helper call with a literal number as the image it returns. What cannot be rewritten safely (the images have
 # different file types, or the address is glued with +) is recorded and left to the gates, which still fail loudly.
-_RUNTIME_MARKER = re.compile(re.escape(MARKER_PREFIX) + r'(\{[^{}\'"\n]{0,60}\}|\$\{[^{}\'"`\n]{1,60}\}|%[dis])')
-_FILE_REF = re.compile(r'assets/148ai-image-(\d{1,3})\.(webp|jpe?g|png)\b')
-_TEMPLATE_REF = re.compile(r'assets/148ai-image-(?:\{\s*(\w+)[^{}]*\}|\$\{\s*(\w+)\s*\}|%[dis])\.(?:webp|jpe?g|png)')
+# F2 of the review of #755 (2026-12-14): only a template that really formats the number is rewritten or read as a helper
+# -- `{n}` in an f-string, `${n}` in a JS template literal, `%d` followed by the `%` operator, `{}`/`{n}` followed by
+# `.format(` -- and only when the template stands alone in its string (after it: the end of the string, a quote, a space,
+# `)` or `>`; before it: the start of the string, a quote, `=`, `(` or a space). So the rewritten address can hold no
+# `..`, no scheme and no slash outside the fixed prefix. Anything else ('148ai-asset://image/{n}' without the f, `%s`
+# with a slug, `{n}/../x`) stays as written, is recorded as not resolved, and the asset-marker gate fails as on main.
+_PLACEHOLDER = r'(?P<ph>\{\s*(?P<v1>\w*)\s*\}|\$\{\s*(?P<v2>\w+)\s*\}|%d)'
+_RUNTIME_MARKER = re.compile(re.escape(MARKER_PREFIX) + _PLACEHOLDER)
+_ANY_RUNTIME_MARKER = re.compile(re.escape(MARKER_PREFIX) + r'(?:\{[^{}\n]{0,60}\}|\$\{[^{}\n]{1,60}\}|%[a-z])')
+# a reference to an image file: at the start of the text or after a quote, `(`, `=` or a space, optionally ./ ../ or /
+# -- never inside another address (https://cdn.example.com/assets/148ai-image-1.png is not the image; F6 of the review)
+_FILE_REF = re.compile(r'(?<![^"\'(=\s])(?P<pre>(?:\.{1,2}/)*/?)assets/148ai-image-(\d{1,3})\.(webp|jpe?g|png)\b')
+_TEMPLATE_REF = re.compile(r'assets/148ai-image-' + _PLACEHOLDER + r'\.(?:webp|jpe?g|png)')
+_LITERAL = re.compile(r'''(?:(?<![\w])([rRbBuUfF]{1,2})|)("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')''')
+_BEFORE_OK, _AFTER_OK = frozenset('"\'=( \t'), frozenset('"\' )>\t')
+
+
+def _formatted(text: str, pattern, first: str | None = None):
+    """(match, body_start, body_end) of every match of `pattern` (with the group 'ph') inside a string literal of `text`
+    that really formats it (see _PLACEHOLDER above), standing alone in that string. `first`: the helper's first parameter;
+    when given, the template must format exactly that name."""
+    for lit in _LITERAL.finditer(text):
+        prefix, quoted = (lit.group(1) or '').lower(), lit.group(2)
+        q = quoted[:3] if quoted[:3] in ('"""', "'''") else quoted[0]
+        start, end = lit.start(2) + len(q), lit.end(2) - len(q)
+        after = text[lit.end():lit.end() + 80]
+        for m in pattern.finditer(text, start, end):
+            ph, var = m.group('ph'), m.group('v1') or m.group('v2')
+            if 'b' in prefix:
+                continue
+            if ph.startswith('${'):
+                ok = q == '`'
+            elif ph == '%d':
+                ok = 'f' not in prefix and q != '`' and re.match(r'\s*%\s*(\w+)', after) is not None
+                var = (re.match(r'\s*%\s*(\w+)', after) or [None, None])[1] if ok else None
+            elif 'f' in prefix:
+                ok = q != '`' and bool(var)
+            else:
+                fmt = re.match(r'\s*\.format\(\s*(\w+)\s*\)', after)
+                ok = q != '`' and fmt is not None and (not var or var == fmt.group(1))
+                var = fmt.group(1) if fmt else None
+            if not ok or (first is not None and var != first):
+                continue
+            if m.start() > start and text[m.start() - 1] not in _BEFORE_OK:
+                continue
+            if m.end() < end and text[m.end()] not in _AFTER_OK:
+                continue
+            yield m, start, end
 _HELPER_CALL = re.compile(r'^\$?\{\s*(\w+)\(\s*(\d+)\s*[,)]')
 _JSX_HELPER_SRC = re.compile(r'\bsrc\s*=\s*\{\s*(\w+)\(\s*(\d+)\s*[,)]')
 _DEFS = re.compile(r'^[ \t]*def[ \t]+(\w+)[ \t]*\(\s*(\w*)|\bfunction[ \t]+(\w+)[ \t]*\(\s*(\w*)|'
@@ -608,9 +653,9 @@ def _is_test(path: str) -> bool:
 
 
 def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[dict, list[dict]]:
-    """(repository, rows): every marker template in a served, non-test file rewritten to the images' file path, and every
-    reference to an image file with the wrong extension pointed at the real file. A given non-marker URL is never
-    touched. Each change is one row {'file', 'fix', ...}; a template that could not be rewritten is a row too."""
+    """(repository, rows): every marker template in a served, non-test file that really formats the image number (see
+    _formatted) rewritten to the images' file path, and every reference to an image file with the wrong extension
+    pointed at the real file. A given non-marker URL is never touched, nor a file name inside one (_FILE_REF). Each change is one row {'file', 'fix', ...}; a template that could not be rewritten is a row too."""
     from .asset_markers import SERVED
     from .repository_assets import is_envelope
     exts = sorted({img.uri.rsplit('.', 1)[-1] for img in images})
@@ -621,20 +666,27 @@ def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[d
         if not isinstance(text, str) or is_envelope(text) or not path.lower().endswith(SERVED) or _is_test(path):
             continue
         new = text
-        if _RUNTIME_MARKER.search(new):
-            if len(exts) == 1:
-                new, n = _RUNTIME_MARKER.subn(lambda m: f'assets/148ai-image-{m.group(1)}.{exts[0]}', new)
-                rows.append({'file': path, 'fix': 'runtime_marker_resolved', 'count': n})
-            else:
-                rows.append({'file': path, 'fix': 'runtime_marker_not_resolved',
-                             'why': f'the images have different file types ({", ".join(exts)})'})
+        spans = [m.span('ph') for m, _, _ in _formatted(new, _RUNTIME_MARKER)]
+        if spans and len(exts) == 1:
+            for a, b in reversed(spans):                   # the marker prefix ends where the placeholder starts
+                p0 = a - len(MARKER_PREFIX)
+                new = new[:p0] + 'assets/148ai-image-' + new[a:b] + '.' + exts[0] + new[b:]
+            rows.append({'file': path, 'fix': 'runtime_marker_resolved', 'count': len(spans)})
+        elif spans:
+            rows.append({'file': path, 'fix': 'runtime_marker_not_resolved',
+                         'why': f'the images have different file types ({", ".join(exts)})'})
+        if _ANY_RUNTIME_MARKER.search(new):                # a template that does not really format the number: kept
+            rows.append({'file': path, 'fix': 'runtime_marker_not_resolved',
+                         'why': 'the address is not formatted from the image number alone (an f-string {n}, a template '
+                                'literal ${n}, % n or .format(n)); it is left as written'})
 
         def real_file(m):
-            img = by_index.get(int(m.group(1)))
-            if img is None or m.group(0) == img.uri:
+            img = by_index.get(int(m.group(2)))
+            ref = m.group(0)[len(m.group('pre')):]
+            if img is None or ref == img.uri:
                 return m.group(0)
-            rows.append({'file': path, 'fix': 'file_extension', 'from': m.group(0), 'to': img.uri})
-            return img.uri
+            rows.append({'file': path, 'fix': 'file_extension', 'from': ref, 'to': img.uri})
+            return m.group('pre') + img.uri
         new = _FILE_REF.sub(real_file, new)
         out[path] = new
     return out, rows
@@ -653,23 +705,21 @@ def runtime_helpers(repo: dict) -> dict:
         defs = [(m.start(), next(g for g in (m.group(1), m.group(3), m.group(5)) if g),
                  next((g for g in (m.group(2), m.group(4), m.group(6)) if g is not None), ''))
                 for m in _DEFS.finditer(text)]
-        for ref in _TEMPLATE_REF.finditer(text):
-            var = ref.group(1) or ref.group(2)
-            owner = [d for d in defs if d[0] < ref.start()]
-            if not owner:
-                continue
-            _, name, first = owner[-1]
-            if var is not None and var != first:
-                continue
-            opening = text.rfind('<img', 0, ref.start())
-            in_tag = opening != -1 and '>' not in text[opening:ref.start()]
-            if not in_tag:
-                found.setdefault(name, {'kind': 'src', 'alt': False})
-                continue
-            close = text.find('>', ref.end())
-            tag = text[opening:close + 1 if close != -1 else ref.end() + 400]
-            alt = re.search(r'\balt\s*=\s*(["\'])(.*?)\1', tag, re.S)
-            found[name] = {'kind': 'tag', 'alt': bool(alt and alt.group(2).strip())}
+        for d_at, name, first in defs:
+            nxt = min([d[0] for d in defs if d[0] > d_at] + [len(text)])
+            for ref, start, end in _formatted(text[:nxt], _TEMPLATE_REF, first):
+                if ref.start() < d_at:
+                    continue
+                opening = text.rfind('<img', start, ref.start())
+                in_tag = opening != -1 and '>' not in text[opening:ref.start()]
+                if not in_tag:
+                    if (ref.start(), ref.end()) == (start, end):    # the helper's string is the path and nothing else
+                        found.setdefault(name, {'kind': 'src', 'alt': False})
+                    continue
+                close = text.find('>', ref.end())
+                tag = text[opening:close + 1 if close != -1 else ref.end() + 400]
+                alt = re.search(r'\balt\s*=\s*(["\'])(.*?)\1', tag, re.S)
+                found[name] = {'kind': 'tag', 'alt': bool(alt and alt.group(2).strip())}
     return found
 
 

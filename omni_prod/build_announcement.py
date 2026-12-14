@@ -149,7 +149,11 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
     msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'),
                       billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys,
                       resume_available=resume_available, resume_from_build_id=checkpoint_build_id)
-    rescue = _rescue_counts(account_id, witness.failed.get('error_code'), evidence, len(keys) + len(unworded), build_id)
+    # the checks that failed, each counted once (F5 of the review of #755: worded keys were de-duplicated and unworded
+    # reasons were not, so one check failing twice counted twice and the count was wrong both ways)
+    checks = len({str(f.get('acceptance_id')) for f in gate_words.verification_failures(evidence) or ()
+                  if isinstance(f, dict) and f.get('acceptance_id')})
+    rescue = _rescue_counts(account_id, witness.failed.get('error_code'), evidence, checks, build_id)
     if rescue:                                # OMNI_BUILD_RESCUE=owner: the same message, its first sentence specific
         msg['content'] = rescued_content(msg['content'], str(request.get('lang') or 'he'), rescue)
     try:

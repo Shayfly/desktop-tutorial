@@ -45,6 +45,7 @@
    ],
    "expect_failed": [
     "test_images_reach_the_page_in_round_0",
+    "test_the_genuine_forms_are_still_resolved",
     "test_the_repair_changes_target_and_fixes_the_other_gate"
    ]
   },
@@ -54,8 +55,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "(\\{[^{}\\'\"\\n]{0,60}\\}|\\$\\{[^{}\\'\"`\\n]{1,60}\\}|%[dis])",
-     "new": "(\\{[^{}\\'\"\\n]{0,60}\\}|%[dis])"
+     "old": "                ok = q == '`'\n",
+     "new": "                ok = False\n"
     }
    ],
    "targets": [
@@ -71,7 +72,7 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "            if img is None or m.group(0) == img.uri:\n",
+     "old": "            if img is None or ref == img.uri:\n",
      "new": "            if True:\n"
     }
    ],
@@ -210,6 +211,7 @@
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
+    "test_each_failed_check_is_counted_once",
     "test_owner_reads_what_was_built_and_how_many_checks_failed"
    ]
   },
@@ -249,6 +251,108 @@
    ],
    "expect_failed": [
     "test_on"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "F2: a brace template without the f prefix or .format is rewritten as if it formatted the number",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                ok = q != '`' and fmt is not None and (not var or var == fmt.group(1))\n",
+     "new": "                ok = q != '`'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_m2_braces_without_the_f_prefix"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "F2: %d without a % operator is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                ok = 'f' not in prefix and q != '`' and re.match(r'\\s*%\\s*(\\w+)', after) is not None\n",
+     "new": "                ok = 'f' not in prefix and q != '`'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_percent_d_with_no_percent_operator"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "F2: a path after the number ({n}/../..) is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            if m.end() < end and text[m.end()] not in _AFTER_OK:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_m4_a_path_after_the_number"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "F2: a scheme before the marker is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            if m.start() > start and text[m.start() - 1] not in _BEFORE_OK:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_scheme_before_the_marker"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "F2: a helper that returns more than the path counts as the image",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                    if (ref.start(), ref.end()) == (start, end):",
+     "new": "                    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_path_helper_returns_the_path_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "F6: a file name inside an external URL is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "(?<![^\"\\'(=\\s])(?P<pre>",
+     "new": "(?P<pre>"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_m5_an_external_url_with_the_same_file_name"
    ]
   }
  ]

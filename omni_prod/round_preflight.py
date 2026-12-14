@@ -261,7 +261,7 @@ def phone_pattern_misreads(repository: dict, failures, builder_tests, facts) -> 
     import ast
     from .fact_canon import parse_phone
     from .repair_contracts import _TEST_FILE
-    from .test_edit_guard import ProbeRefused, guard_phone_pattern, regex_probe
+    from .test_edit_guard import PHONE_SCANNER_ALLOWLIST, ProbeRefused, calendar_date, guard_phone_pattern, regex_probe
     texts = []
     for f in failures or ():
         msg = getattr(f, 'message', None) if not isinstance(f, dict) else f.get('message')
@@ -291,6 +291,13 @@ def phone_pattern_misreads(repository: dict, failures, builder_tests, facts) -> 
                     value = None
                     refusal = 'a formatted literal (f-string) runs code; it is never rewritten'
                 elif not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                    # F1 of the review of #755: an allowlisted scanner glued into a larger expression is never rewritten,
+                    # and the refusal is recorded (the expression's value is not read, so nothing else is known)
+                    parts = [consts.get(n.id) if isinstance(n, ast.Name) else n for n in ast.walk(node)]
+                    if any(isinstance(n, ast.Constant) and n.value in PHONE_SCANNER_ALLOWLIST for n in parts):
+                        out.append({**row, 'literal': ast.get_source_segment(source, node) or '', 'value': None,
+                                    'failing_value': '', 'refusal': 'the allowlisted phone scanner is only part of a '
+                                                                    'larger expression; it is never rewritten'})
                     continue
                 else:
                     value, refusal = node.value, None
@@ -307,6 +314,10 @@ def phone_pattern_misreads(repository: dict, failures, builder_tests, facts) -> 
                 if not misread or any(('AssertionError: ' + r) in t for r in real for t in own):
                     continue                                # the test failed on a real phone: it is right there
                 failing = misread[0]
+                not_dates = [v for v in misread if not calendar_date(v)]
+                if not_dates and refusal is None:   # F1 of the review of #755: the test may have caught a malformed phone
+                    refusal = (f'the test failed on {not_dates[0]!r}, which is not a date; only a date read as a phone is '
+                               'ever fixed (a malformed phone stays caught)')
                 if refusal is None:
                     try:
                         if regex_probe([guard_phone_pattern(value)], [failing])[0][0]:
@@ -337,13 +348,15 @@ def phone_pattern_misreads(repository: dict, failures, builder_tests, facts) -> 
 _PREFIXED_LIT = re.compile(r'''([rbufRBUF]{0,2})("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''')
 
 
-def normalise_phone_patterns(repository: dict, found: list[dict], facts) -> tuple[dict, list[dict]]:
+def normalise_phone_patterns(repository: dict, found: list[dict], facts, *, already: int = 0) -> tuple[dict, list[dict]]:
     """(repository, events): each row of phone_pattern_misreads without a refusal is rewritten -- its literal gets
     test_edit_guard.PHONE_GUARD after its inline flags, raw literals verbatim, others with the backslashes doubled -- and
-    kept only when test_edit_guard.judge_phone_pattern_fix allows it. Each row is one event, allowed or refused by name;
-    a refused file stays byte for byte as it was."""
+    judged by test_edit_guard.judge_phone_pattern_fix against the repository as it came in. ONE literal in ONE test per
+    build (F1 of the review of #755): the edit is kept only when exactly one row is allowed and `already` (the literals
+    this build has narrowed before) is 0; otherwise every allowed row is refused too. Each row is one event, allowed or
+    refused by name; a refused file stays byte for byte as it was."""
     from .test_edit_guard import PHONE_GUARD, guard_phone_pattern, judge_phone_pattern_fix, phone_corpus
-    repo, events = dict(repository), []
+    events, allowed = [], []
     corpus_sha = phone_corpus(facts.phones)[2]
     for row in found:
         event = {'file': row['file'], 'line': row['line'], 'test': row['test'], 'old': row.get('value'),
@@ -351,7 +364,7 @@ def normalise_phone_patterns(repository: dict, found: list[dict], facts) -> tupl
         if row.get('refusal'):
             events.append({**event, 'outcome': 'refused', 'reason': row['refusal']})
             continue
-        old_file = repo[row['file']]
+        old_file = repository[row['file']]
         lines = old_file.split('\n')
         text = lines[row['line'] - 1]
         raw = text.encode('utf-8')
@@ -375,10 +388,21 @@ def normalise_phone_patterns(repository: dict, found: list[dict], facts) -> tupl
         new_file = '\n'.join(lines)
         new_value = guard_phone_pattern(row['value'])
         verdict = judge_phone_pattern_fix(old_file, new_file, line=row['line'], old_value=row['value'],
-                                          new_value=new_value, failing_value=row['failing_value'], facts=facts)
+                                          new_value=new_value, failing_value=row['failing_value'], facts=facts,
+                                          test=row['test'])
         if not verdict.allowed:
             events.append({**event, 'outcome': 'refused', 'reason': verdict.reason})
             continue
-        repo[row['file']] = new_file
         events.append({**event, 'outcome': 'normalised_by_platform', 'new': new_value})
+        allowed.append((len(events) - 1, row['file'], new_file))
+    if len(allowed) > 1 or (allowed and already):
+        why = ('this build already narrowed a phone scanner; only one literal in one test is ever narrowed per build'
+               if already else f'more than one pattern ({len(allowed)}) qualified; only one literal in one test is '
+                               'ever narrowed, so none is')
+        for i, _, _ in allowed:
+            events[i] = {**{k: v for k, v in events[i].items() if k != 'new'}, 'outcome': 'refused', 'reason': why}
+        return dict(repository), events
+    repo = dict(repository)
+    for _, path, new_file in allowed:
+        repo[path] = new_file
     return repo, events

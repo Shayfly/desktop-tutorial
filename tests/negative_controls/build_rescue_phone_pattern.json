@@ -39,12 +39,21 @@
     "tests/test_build_rescue_phone_pattern.py"
    ],
    "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_second_narrowing_in_one_build_is_refused",
     "test_a_second_pass_finds_nothing",
     "test_a_stray_phone_still_fails_a26",
     "test_i_a_pattern_whose_guard_loses_phones",
     "test_iii_a_constant_a_passing_test_reads_too",
+    "test_owner_flag_on_the_date_ban_still_fails_the_build",
+    "test_p1_an_iso_date_ban_is_never_narrowed",
+    "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
     "test_round1_preflight_narrows_a26_and_it_passes",
+    "test_the_allowlisted_scanner_in_another_test",
     "test_the_evidence_carries_the_edit",
+    "test_two_patterns_in_the_test_refuse_both",
+    "test_two_tests_that_qualify_are_both_refused",
     "test_vi_the_line_carries_a_customer_fact",
     "test_vii_a_test_file_the_builder_did_not_write"
    ]
@@ -68,9 +77,16 @@
     "tests/test_build_rescue_phone_pattern.py"
    ],
    "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
     "test_a_stray_phone_still_fails_a26",
     "test_i_a_pattern_whose_guard_loses_phones",
-    "test_the_narrowed_pattern_finds_what_the_old_found"
+    "test_owner_flag_on_the_date_ban_still_fails_the_build",
+    "test_p1_an_iso_date_ban_is_never_narrowed",
+    "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_narrowed_pattern_finds_what_the_old_found",
+    "test_two_patterns_in_the_test_refuse_both"
    ]
   },
   {
@@ -140,6 +156,192 @@
    ],
    "expect_failed": [
     "test_v_the_test_failed_on_a_real_phone"
+   ]
+  },
+  {
+   "id": "P8",
+   "what": "F1 of the review of #755: the allowlist check is removed, so a corpus-clean phone scanner that is not production's literal is narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if old_value not in PHONE_SCANNER_ALLOWLIST:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_scanner_that_is_not_on_the_allowlist"
+   ]
+  },
+  {
+   "id": "P9",
+   "what": "the copy-quality test check is removed: production's literal in any other test is narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not COPY_QUALITY_TEST.fullmatch(test or ''):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_the_allowlisted_scanner_in_another_test"
+   ]
+  },
+  {
+   "id": "P10",
+   "what": "the one-pattern-per-test check is removed: a test with two patterns gets one narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(nodes) != 1:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_two_patterns_in_the_test_refuse_both"
+   ]
+  },
+  {
+   "id": "P11",
+   "what": "the trigger no longer refuses a failure that also caught a value that is not a date (a malformed phone)",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "                if not_dates and refusal is None:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_phone_elsewhere_in_the_failure_refuses_too"
+   ]
+  },
+  {
+   "id": "P12",
+   "what": "the judge no longer requires the failing value to be a calendar date",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not calendar_date(failing_value):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_the_judge_refuses_a_failing_value_that_is_not_a_date"
+   ]
+  },
+  {
+   "id": "P13",
+   "what": "the judge no longer requires the old pattern to find a corpus phone (the proof that it is a phone scanner)",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not any(parse_phone(m[0]).ok for row in old_p for m in row):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test"
+   ]
+  },
+  {
+   "id": "P14",
+   "what": "two patterns that both qualify are both narrowed in one round",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    if len(allowed) > 1 or (allowed and already):\n",
+     "new": "    if allowed and already:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_two_tests_that_qualify_are_both_refused"
+   ]
+  },
+  {
+   "id": "P15",
+   "what": "a second narrowing in the same build is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    if len(allowed) > 1 or (allowed and already):\n",
+     "new": "    if len(allowed) > 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_second_narrowing_in_one_build_is_refused"
+   ]
+  },
+  {
+   "id": "P16",
+   "what": "an allowlisted scanner glued into a larger expression is skipped in silence (no recorded refusal)",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "                    if any(isinstance(n, ast.Constant) and n.value in PHONE_SCANNER_ALLOWLIST for n in parts):\n",
+     "new": "                    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_the_allowlisted_scanner_as_part_of_a_larger_expression"
+   ]
+  },
+  {
+   "id": "P17",
+   "what": "the platform accepts any regex again (#755's first head): the phone-scanner proof, the allowlist and the copy-quality test checks are removed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not any(parse_phone(m[0]).ok for row in old_p for m in row):\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if old_value not in PHONE_SCANNER_ALLOWLIST:\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    return _copy_quality_owner(old_file, line, test)\n",
+     "new": "    return Verdict(True, 'any regex')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_owner_flag_on_the_date_ban_still_fails_the_build",
+    "test_p1_an_iso_date_ban_is_never_narrowed",
+    "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_two_patterns_in_the_test_refuse_both"
    ]
   }
  ]

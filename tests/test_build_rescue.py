@@ -6,12 +6,18 @@ f'148ai-asset://image/{n}'. The transform replaces only a LITERAL marker, so the
 static check said "Generated image 1 (hero) is not on the page", and the six repair rounds all repaired the same first
 failure -- a generated test that read the date 2026-12-14 as a phone number -- and were discarded or cycled.
 
-Real here: GeneratedImage, generated_images._Transform and GeneratedImagesExecutor, asset_markers' gate, the
-AutonomousProductEngine repair loop with production's settings (6 rounds, one second chance), pricing.build_rescue,
-build_announcement. The generated app's own tests RUN (pytest in a subprocess on the materialised repository, as the
-sandbox does). Replaced: the model (a fixed script: the draft with the runtime helper and the relative-path logo, and a
-repairer that escapes the date's hyphens every round, as production's did) and the sandbox transport (a local pytest run
-stands in for the remote runner).
+Real here: GeneratedImage, generated_images._Transform and GeneratedImagesExecutor, asset_markers' gate, three real
+gates (G3, G10, G5, skill_units.gate), the AutonomousProductEngine repair loop with production's settings (6 rounds, one
+second chance), pricing.build_rescue, build_announcement. The generated app's own tests RUN (pytest in a subprocess on the
+materialised repository, as the sandbox does). The A26 test uses production's regex, verbatim (`\\+?\\d[\\d-]{8,}\\d`).
+Round 0 fails exactly production's set (A26, asset-marker, gate-G10-copy_placeholder, gate-G3-a11y_heading_order,
+gate-G5-rights_image_source, generated-image).
+
+RECONSTRUCTED, not production's (the round-0 snapshot was not read; no production read by order): the page text and the
+three gate defects (chosen to trip the same real gates), the test file around A26, the A27 test, and the repair model
+(scripted: it escapes the date's hyphens every round, as production's notes say, and fixes a gate's defect when that is
+its first failure or, after the strategy switch, when it is told). What this proves: the rescue's mechanism on the real
+gates and loop. It does not prove what production's model would write.
 """
 from __future__ import annotations
 
@@ -35,6 +41,7 @@ from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine
 from omni_prod.product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from omni_prod.repository_assets import materialize
 from omni_prod.repository_patch import FilePatch
+from omni_prod.skill_units import gate as skill_gate
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 EVIDENCE = json.loads((FIXTURES / 'build_rescue_bld_590d9bc2.json').read_text(encoding='utf-8'))
@@ -43,11 +50,15 @@ OWNER = pricing.OWNER_ACCOUNT_ID
 
 SPEC = ProductSpec(title='נשימה', summary='Pilates studio site', stack=('python',),
                    requirements=(Requirement('R1', 'the home page shows the studio'),),
-                   acceptance=(AcceptanceCriterion('A26', 'R1', 'copy quality'),))
+                   acceptance=(AcceptanceCriterion('A26', 'R1', 'copy quality'),
+                               AcceptanceCriterion('A27', 'R1', 'hours shown')))
 
-# The model's draft, as production's: the image addresses come from a helper at run time, the header logo is a relative
-# path, the page carries the date 2026-12-14 in its inline JSON, and an h3 comes before the h1 (gate-G3 heading order).
-PAGES = '''"""Pages of the studio site."""
+# The model's draft. RECONSTRUCTED (the round-0 snapshot was not read): what production's evidence records is kept --
+# the image addresses come from a helper at run time (f'148ai-asset://image/{n}'), the header logo is a relative path, the
+# page carries the date 2026-12-14 in its inline JSON -- and the defects behind production's three gate failures, whose
+# details the evidence does not keep, are chosen to trip the same REAL gates: an h3 before the h1 (G3 heading order), a
+# template field left in the text (G10 placeholder) and a photo hotlinked from Unsplash (G5 image source).
+PAGES = '''\"\"\"Pages of the studio site.\"\"\"
 import json
 
 PAGE_I18N = {"updated": "2026-12-14", "phone": "04-855-0148", "hours": "א׳–ה׳ 06:30–21:30"}
@@ -58,45 +69,42 @@ def img(n):
 
 
 def render_home():
-    return ('<header><img src="assets/148ai-image-8.webp" alt="הלוגו של נשימה"></header>'
-            '<section class="hero"><h3>תנועה קטנה, שינוי גדול</h3>'
+    return ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>נשימה</title></head><body>'
+            '<header><img src="assets/148ai-image-8.webp" alt="הלוגו של נשימה"></header>'
+            '<main><section class="hero"><h3>תנועה קטנה, שינוי גדול</h3>'
             f'<img src="{img(1)}" alt="חלל הסטודיו באור יום"><h1>נשימה</h1></section>'
-            f'<section class="gallery"><img src="{img(2)}" alt="שיעור מט בסטודיו"></section>'
-            f'<p class="hours">{PAGE_I18N["hours"]}</p>'
-            '<script id="i18n" type="application/json">' + json.dumps(PAGE_I18N, ensure_ascii=False) + '</script>')
+            f'<section class="gallery"><img src="{img(2)}" alt="שיעור מט בסטודיו">'
+            '<img src="https://images.unsplash.com/photo-1518611012118-696072aa579a?w=800" alt="מזרן פילאטיס"></section>'
+            '<p class="note">{welcome_note}</p>'
+            f'<p class="hours">{PAGE_I18N["hours"]}</p></main>'
+            '<script id="i18n" type="application/json">' + json.dumps(PAGE_I18N, ensure_ascii=False) + '</script>'
+            '</body></html>')
 '''
 
-# The model's tests. A26 reads any d-dd-dddd run as a phone, so the ISO date fails it (production's first failure).
-TESTS = '''import os
-import re
+# The model's tests. A26 is RECONSTRUCTED around production's regex, verbatim (the fixture's a26_test.production_regex):
+# it reads the ISO date 2026-12-14 as a phone (production's first failure, every round). A27 is reconstructed too: it
+# passes in round 0, as production's round 0 had no such failure, and catches the hours line the scripted repair breaks
+# (production's discarded rounds; their new failures are not in the evidence).
+TESTS = '''import re
 
 import pages
 
 ALLOWED_PHONES = ('04-855-0148', '052-855-0148')
+PHONE_PATTERN = r'\\+?\\d[\\d-]{8,}\\d'
 
 
 def test_a26_copy_quality():
     html = pages.render_home()
-    for found in re.findall(r'\\b0?\\d{1,4}-\\d{2,3}-\\d{2,4}\\b', html):
+    for found in re.findall(PHONE_PATTERN, html):
         assert found in ALLOWED_PHONES, found
-
-
-def test_a24_images_are_served():
-    html = pages.render_home()
-    for src in re.findall(r'<img[^>]*\\bsrc="([^"]+)"', html):
-        assert os.path.isfile(src), src
 
 
 def test_a27_hours_shown():
     html = pages.render_home()
     assert '06:30–21:30' in html, re.search(r'class="hours">([^<]*)', html).group(1)
-
-
-def test_a13_heading_order():
-    html = pages.render_home()
-    assert html.index('<h1') < html.index('<h3'), 'an h3 comes before the h1'
 '''
 
+REAL_GATES = ('G3', 'G10', 'G5')           # the three gates production's round 0 failed
 NOTES = {'NO_PROGRESS', 'REPAIR_REGRESSION', 'TEST_EDIT_REVERTED', 'TEST_EDIT_REFUSED', 'REPAIR_PLAN_WEAKENED',
          'ALSO_FAILING'}
 # Production's repairs: "escape the hyphens" in the inline JSON (the date at run time stays the same), and each one
@@ -161,8 +169,15 @@ class Generator:
 
 class ScriptedRepairer:
     """The repair model, scripted from production: it works on the FIRST failure it is given. On A26 it escapes the
-    date's hyphens (and slips on the hours line); on the heading order it moves the h1 first. `stubborn`: it repairs
-    A26 whatever it is given (the stop-early case)."""
+    date's hyphens (and slips on the hours line), as production's notes say. Reconstructed: on a gate failure it fixes
+    that gate's defect (FIXES), and after the strategy switch (the NO_PROGRESS note) it fixes every other failure it is
+    given, as the note tells it. `stubborn`: it repairs A26 whatever it is given (the stop-early case)."""
+
+    FIXES = {'gate-G3-a11y_heading_order': (('<h3>תנועה קטנה, שינוי גדול</h3>', ''),
+                                            ('<h1>נשימה</h1></section>', '<h1>נשימה</h1><h2>תנועה קטנה, שינוי גדול</h2></section>')),
+             'gate-G10-copy_placeholder': (("            '<p class=\"note\">{welcome_note}</p>'\n", ''),),
+             'gate-G5-rights_image_source': (('<img src="https://images.unsplash.com/photo-1518611012118-696072aa579a'
+                                              '?w=800" alt="מזרן פילאטיס">', ''),)}
 
     def __init__(self, stubborn: bool = False):
         self.stubborn, self.calls, self.firsts = stubborn, 0, []
@@ -172,9 +187,13 @@ class ScriptedRepairer:
         first = next(f for f in failures if f.get('acceptance_id') not in NOTES)
         self.firsts.append(first['acceptance_id'])
         page = repo_summary['_repository']['pages.py']
-        if first['acceptance_id'] == 'A13' and not self.stubborn:
-            page = page.replace('<h3>תנועה קטנה, שינוי גדול</h3>', '').replace(
-                '<h1>נשימה</h1></section>', '<h1>נשימה</h1><h3>תנועה קטנה, שינוי גדול</h3></section>')
+        told = {f.get('acceptance_id') for f in failures}
+        # after the switch (the NO_PROGRESS note) the repair works through the OTHER failures it is given, as told
+        todo = (told & set(self.FIXES)) if 'NO_PROGRESS' in told else {first['acceptance_id']} & set(self.FIXES)
+        if todo and not self.stubborn:
+            for check in sorted(todo):
+                for old, new in self.FIXES[check]:
+                    page = page.replace(old, new)
         else:
             k = (self.calls - 1) % len(DATE_VARIANTS)
             page = page.replace('"2026-12-14"', DATE_VARIANTS[k]).replace('א׳–ה׳ 06:30–21:30',
@@ -195,7 +214,11 @@ def scripted_build(*, rescue: bool, stubborn: bool = False, account: str = OWNER
     engine.repository_transform = G._Transform(None, imgs)
     engine.executor = G.GeneratedImagesExecutor(engine.executor, imgs, frozenset({'cap-hero'}))
     asset_markers.install(engine)
-    with mock.patch.dict(os.environ, {'OMNI_ROUND_PREFLIGHT': '0', 'OMNI_BUILD_RESCUE': 'owner' if rescue else 'off'}):
+    env = {'OMNI_ROUND_PREFLIGHT': '0', 'OMNI_BUILD_RESCUE': 'owner' if rescue else 'off',
+           **{f'OMNI_GATE_{g}': 'block' for g in REAL_GATES}}
+    with mock.patch.dict(os.environ, env):
+        for g in REAL_GATES:                    # the real gates, in the worker's order (skill_units.gate.WORKER_GATES)
+            skill_gate.install(engine, g)
         from omni_prod import worker_tasks
         install = getattr(worker_tasks, 'install_build_rescue', None)
         if install is not None:
@@ -246,12 +269,14 @@ class ProductionReplayFlagOff(unittest.TestCase):
     def test_production_failure_reproduced(self):
         r0 = self.engine.round_failures[0]
         ids = {f.acceptance_id for f in r0}
-        self.assertTrue({'A26', 'A24', 'A13', 'generated-image', 'asset-marker'} <= ids, ids)
+        # production's round-0 failing set (the fixture's round0_failing), exactly: the A26 test is production's regex
+        # verbatim, the three gate defects are reconstructed to trip the real gates (see PAGES)
+        self.assertEqual(ids, set(EVIDENCE['round0_failing']), ids)
         messages = [f.message for f in r0 if f.acceptance_id == 'generated-image']
         self.assertEqual([m.split('.')[0] for m in messages],
                          [m.split('.')[0] for m in EVIDENCE['round0_generated_image']])
-        served = next(f.message for f in r0 if f.acceptance_id == 'A24')
-        self.assertIn('148ai-asset://image/1', served)               # the raw address was served, as visual QA saw
+        served = next(f.message for f in r0 if f.acceptance_id == 'asset-marker')
+        self.assertIn('148ai-asset://image/', served)                # the raw address was served, as visual QA saw
         self.assertEqual(self.result.status, 'failed')
         self.assertEqual(self.result.repair_rounds, EVIDENCE['repair_rounds'])
         self.assertEqual(self.result.stop_reason, EVIDENCE['stop_reason'])
@@ -280,12 +305,12 @@ class RescueOn(unittest.TestCase):
         self.assertEqual(self.engine.build_rescue['images']['images'], 3)
 
     def test_the_repair_changes_target_and_fixes_the_other_gate(self):
-        self.assertEqual(self.repairer.firsts[:3], ['A26', 'A26', 'A13'])
+        self.assertEqual(self.repairer.firsts[:3], ['A26', 'A26', 'gate-G3-a11y_heading_order'])
         events = self.engine.repair_strategy_events
         self.assertEqual(events[0]['event'], 'switched')
         self.assertEqual((events[0]['round'], events[0]['resisted']), (3, 'A26'))
         final = {f.acceptance_id for f in self.result.report.failures}
-        self.assertEqual(final, {'A26'})                              # the heading order is fixed; the wrong test stays
+        self.assertEqual(final, {'A26'})                              # the three gate defects are fixed; the wrong test stays
         self.assertEqual(self.result.status, 'failed')
 
 
@@ -395,6 +420,78 @@ class ResolveRules(unittest.TestCase):
         self.assertEqual(G.rescued_placement(other, hero, G.runtime_helpers(other)), 'missing')
 
 
+
+class OnlyFormattedTemplates(unittest.TestCase):
+    """F2 of the review of #755 (its marker_probe.py): a helper whose string never formats the image number, or formats it
+    into something other than the image path, is NOT rewritten; its marker stays, and the asset-marker gate and the
+    placement check fail as they do on main. Each case renders a hero <img> through the helper."""
+
+    def setUp(self):
+        self.imgs = images()
+
+    def still_fails(self, helper: str):
+        repo = {'pages.py': helper + "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"}
+        out, rows = G.resolve_runtime_markers(repo, self.imgs)
+        self.assertEqual(out, repo)                                       # nothing rewritten
+        self.assertTrue(asset_markers.unresolved(out), 'the asset-marker gate must still fail')
+        state = G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out))
+        self.assertNotEqual(state, 'ok')
+        self.assertEqual({r['fix'] for r in rows}, {'runtime_marker_not_resolved'}, rows)
+        return rows
+
+    def test_m2_braces_without_the_f_prefix(self):
+        self.still_fails("def img(n):\n    return '148ai-asset://image/{n}'")
+
+    def test_m3_percent_s_with_a_slug(self):
+        self.still_fails("def img(slug):\n    return '148ai-asset://image/%s' % slug")
+
+    def test_m4_a_path_after_the_number(self):
+        self.still_fails("def img(n):\n    return f'148ai-asset://image/{n}/../../../secret'")
+
+    def test_percent_d_with_no_percent_operator(self):
+        self.still_fails("def img(n):\n    return '148ai-asset://image/%d'")
+
+    def test_a_scheme_before_the_marker(self):
+        self.still_fails("def img(n):\n    return f'https://cdn.example/148ai-asset://image/{n}'")
+
+    def test_a_template_literal_is_needed_for_dollar_braces(self):
+        repo = {'app.js': "const img = (n) => '148ai-asset://image/${n}';"}
+        out, rows = G.resolve_runtime_markers(repo, self.imgs)
+        self.assertEqual(out, repo)
+        self.assertTrue(asset_markers.unresolved(out))
+
+    def test_a_helper_written_with_the_file_path_must_format_it(self):
+        repo = {'pages.py': "def img(n):\n    return 'assets/148ai-image-{n}.webp'\n\n"
+                            "def render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"}
+        self.assertEqual(G.runtime_helpers(repo), {})
+        self.assertEqual(G.rescued_placement(repo, self.imgs[0], G.runtime_helpers(repo)), 'missing')
+
+    def test_a_path_helper_returns_the_path_and_nothing_else(self):
+        repo = {'pages.py': "def img(n):\n    return f'see assets/148ai-image-{n}.webp'\n\n"
+                            "def render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"}
+        self.assertEqual(G.runtime_helpers(repo), {})
+
+    def test_the_genuine_forms_are_still_resolved(self):
+        for helper in ("def img(n):\n    return f'148ai-asset://image/{n}'",
+                       "def img(n):\n    return '148ai-asset://image/%d' % n",
+                       "def img(n):\n    return '148ai-asset://image/{}'.format(n)"):
+            repo = {'pages.py': helper + "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"}
+            out, rows = G.resolve_runtime_markers(repo, self.imgs)
+            self.assertFalse(asset_markers.unresolved(out), helper)
+            self.assertEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'ok', helper)
+            self.assertEqual(rows[0]['fix'], 'runtime_marker_resolved')
+
+
+class ExternalUrlsAreNeverTouched(unittest.TestCase):
+    """F6 of the review of #755: the docstring said a given non-marker URL is never touched, and _FILE_REF rewrote the
+    extension inside an external URL (M5)."""
+
+    def test_m5_an_external_url_with_the_same_file_name(self):
+        repo = {'index.html': '<img src="https://cdn.example.com/assets/148ai-image-1.png" alt="x">'
+                              '<img src="//cdn.example.com/assets/148ai-image-2.jpg" alt="y">'}
+        out, rows = G.resolve_runtime_markers(repo, images())
+        self.assertEqual((out, rows), (repo, []))
+
 class CustomerText(unittest.TestCase):
     EVIDENCE = {'gates': {'verification': {'failures': [
         {'acceptance_id': 'A26', 'message': EVIDENCE['first_failure_every_round']},
@@ -424,6 +521,18 @@ class CustomerText(unittest.TestCase):
                         text)
         self.assertNotIn(EVIDENCE['customer_text'], text)
         self.assertIn('תמונה שהכנו לאתר לא מופיעה בעמוד', text)
+
+    def test_each_failed_check_is_counted_once(self):
+        """F5 of the review of #755: a check that failed twice (two images, two headings) is one check, worded or not."""
+        failures = [{'acceptance_id': 'generated-image', 'message': EVIDENCE['round0_generated_image'][0]},
+                    {'acceptance_id': 'generated-image', 'message': EVIDENCE['round0_generated_image'][1]},
+                    {'acceptance_id': 'A26', 'message': EVIDENCE['first_failure_every_round']},
+                    {'acceptance_id': 'A13', 'message': 'an h3 comes before the h1'},
+                    {'acceptance_id': 'A13', 'message': 'an h4 comes before the h2'},
+                    {'acceptance_id': 'gate-G3-a11y_heading_order', 'message': 'h3 before h1'}]
+        with mock.patch.object(self, 'EVIDENCE', {**self.EVIDENCE, 'gates': {'verification': {'failures': failures}}}):
+            text = self.announce(OWNER, 'owner')
+        self.assertTrue(text.startswith('האתר נבנה, אבל לא מסרנו אותו: 4 בדיקות שלנו לא עברו.'), text)
 
     def test_off_and_other_accounts_keep_the_old_sentence(self):
         old = build_announcement.TEXT['he']['failed']
