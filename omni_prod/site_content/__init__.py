@@ -37,6 +37,13 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              leftover_findings); the build does not fail. Its distinctness metric is a seam that
                                              stays NOT_RUN (page_reviewer.measure_distinctness says why).
 
+  OMNI_SITE_CREW_CODE = off | owner        (default off; any other value raises) -- the crew on the code builder (the owner,
+                                             2026-12-14: "the design crew must be in EVERY build ... Unify the routes into ONE
+                                             route"): a web build that does not take the library route (an app, a form, a
+                                             language switch) gets the art director's brief first, on the `code` profile, and
+                                             the code builder builds from it (site_content/crew_stage.py). 'owner' also needs
+                                             crew_on() (OMNI_SITE_CREW=owner and the owner's account); there is no 'all'.
+
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
 (tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
@@ -139,6 +146,27 @@ def library_on(account_id: str | None) -> bool:
     questions of the route (the main phone) only then, so flag-off behaviour is unchanged (review I7)."""
     m = mode()
     return m == 'on' or (m == 'accounts' and bool(account_id) and str(account_id) in accounts())
+
+
+CREW_CODE_FLAG = 'OMNI_SITE_CREW_CODE'
+CREW_CODE_MODES = ('off', 'owner')
+
+
+def crew_code_mode() -> str:
+    """OMNI_SITE_CREW_CODE: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(CREW_CODE_FLAG, 'off').strip().lower()
+    if value not in CREW_CODE_MODES:
+        raise ValueError(f'{CREW_CODE_FLAG} must be one of {CREW_CODE_MODES}, not {value!r}')
+    return value
+
+
+def crew_code_on(account_id) -> bool:
+    """Whether the crew works on this account's code-builder builds: OMNI_SITE_CREW_CODE is 'owner' AND crew_on() (the
+    website crew's own flag and the owner's account). Both flags are read first, so a bad value of either raises whatever
+    the account."""
+    code = crew_code_mode()
+    crew = crew_on(account_id)
+    return code == 'owner' and crew
 
 
 def accounts() -> set[str]:
@@ -403,11 +431,17 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     if 'game_state' in vars(core):       # a game (canvas_game_v1) has no site content to write; set on the instance by game_engine, never by a double's auto attribute
         return Route(LEGACY, 'game')
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
+    crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
     if route.route != ROUTE:
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
                   route.contract_fp)
+        if crew_code:
+            # the code builder: the crew is its first stage (crew_stage.py), wrapped around the architect before any
+            # install below wraps it
+            from . import crew_stage
+            crew_stage.install(engine, prompt=prompt, gateway=gateway)
         return route
     # Everything that can raise is resolved before the engine is touched (a bad OMNI_GATE_SITE_PARITY value raises
     # here, and the engine stays exactly as it was: never a half-installed route); then all parts are set together.
@@ -465,6 +499,13 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     return route
 
 
+def resume_crew(engine, spec) -> bool:
+    """A build resumed from its checkpoint (worker_tasks): the code builder's crew restores its brief from the stored spec and
+    re-locks the gate, with no call (crew_stage.resume). False, touching nothing, when the crew is not installed."""
+    from .crew_stage import resume
+    return resume(engine, spec)
+
+
 def on_route(engine) -> bool:
     route = getattr(getattr(engine, 'core', engine), 'site_route', None)
     return isinstance(route, Route) and route.route == ROUTE
@@ -491,6 +532,11 @@ def report(engine) -> dict | None:
     if not isinstance(route, Route):
         return None
     out = route.to_dict()
+    if route.route != ROUTE:
+        from .crew_stage import report as crew_code_report
+        crew = crew_code_report(core)          # None unless the crew was installed on this code-builder build
+        if crew is not None:
+            out['crew'] = crew
     if route.route == ROUTE:
         from .render import RENDERER_VERSION
         # 2026-11-30: a logo or icon word no longer sends the build to legacy, so the customer's own word is recorded

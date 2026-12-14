@@ -1,0 +1,193 @@
+{
+ "pr": "site-crew-code",
+ "sha256": [
+  "tests/test_site_crew_code.py"
+ ],
+ "controls": [
+  {
+   "id": "SCC1",
+   "what": "the crew is not installed on the code builder: no director, the spec has no brief and the gate keeps the Design line's contract",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            crew_stage.install(engine, prompt=prompt, gateway=gateway)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::OneDirectorCallBeforeTheArchitect",
+    "tests/test_site_crew_code.py::TheSpecNamesTheBriefsContract",
+    "tests/test_site_crew_code.py::TheGeneratorReadsTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_route_is_the_code_builder_and_the_director_runs_once_first",
+    "test_the_director_was_served_on_the_architecture_stage",
+    "test_the_relock_reaches_the_spec_through_every_wrapper",
+    "test_the_wrappers_this_brief_does_not_install_carry_it_too",
+    "test_the_old_contract_is_nowhere_in_the_spec",
+    "test_the_generator_and_the_architect_read_the_brief_and_not_the_old_rules_block",
+    "test_a_second_spec_asks_the_director_nothing_more"
+   ]
+  },
+  {
+   "id": "SCC2",
+   "what": "the crew's account check reads the operator's founder list (m5_founder_account) instead of the owner's account",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    from ..pricing import owner_account\n",
+     "new": "    from ..pricing import m5_founder_account as owner_account\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::WithoutTheCrewNothingChanges::test_another_account"
+   ],
+   "expect_failed": [
+    "test_another_account"
+   ]
+  },
+  {
+   "id": "SCC3",
+   "what": "the gate is not re-locked to the brief's contract: the gate and the spec hold the Design line's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        relocked = relock(core, contract, source)\n        core.site_brief = brief\n",
+     "new": "        relocked = False\n        core.site_brief = brief\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::TheSpecNamesTheBriefsContract",
+    "tests/test_site_crew_code.py::OneDirectorCallBeforeTheArchitect::test_the_route_is_the_code_builder_and_the_director_runs_once_first"
+   ],
+   "expect_failed": [
+    "test_the_relock_reaches_the_spec_through_every_wrapper",
+    "test_the_wrappers_this_brief_does_not_install_carry_it_too",
+    "test_the_old_contract_is_nowhere_in_the_spec",
+    "test_the_route_is_the_code_builder_and_the_director_runs_once_first"
+   ]
+  },
+  {
+   "id": "SCC4",
+   "what": "the old contract's rules block stays in the architect's prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "            prompt = prompt.replace(old_block, GC.rules(contract))\n",
+     "new": "            prompt = prompt\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::TheGeneratorReadsTheBrief",
+    "tests/test_site_crew_code.py::TheSpecNamesTheBriefsContract::test_the_wrappers_this_brief_does_not_install_carry_it_too"
+   ],
+   "expect_failed": [
+    "test_the_generator_and_the_architect_read_the_brief_and_not_the_old_rules_block",
+    "test_the_wrappers_this_brief_does_not_install_carry_it_too"
+   ]
+  },
+  {
+   "id": "SCC5",
+   "what": "a brief refused twice is swallowed: the build goes on with the Design line's contract (a silent fallback)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "            raise\n        try:\n",
+     "new": "            return {}, getattr(core, 'design_contract', None), None\n        try:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::ARefusedBriefFailsTheBuild::test_a_brief_refused_twice_fails_as_site_content_invalid"
+   ],
+   "expect_failed": [
+    "test_a_brief_refused_twice_fails_as_site_content_invalid"
+   ]
+  },
+  {
+   "id": "SCC6",
+   "what": "a resumed build asks the director (and the architect) again instead of restoring the brief its spec carries",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    stored = None\n    for r in (getattr(spec, 'requirements', None) or ()):\n",
+     "new": "    stored = core.architect.create_spec(core.site_crew_prompt) and None\n    for r in ():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_the_stored_brief_is_applied_again_with_no_call"
+   ],
+   "expect_failed": [
+    "test_the_stored_brief_is_applied_again_with_no_call"
+   ]
+  },
+  {
+   "id": "SCC7",
+   "what": "OMNI_SITE_CREW_CODE defaults to owner",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    value = os.environ.get(CREW_CODE_FLAG, 'off').strip().lower()\n",
+     "new": "    value = os.environ.get(CREW_CODE_FLAG, 'owner').strip().lower()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::WithoutTheCrewNothingChanges"
+   ],
+   "expect_failed": [
+    "test_the_code_flag_off_or_unset",
+    "test_the_flag_defaults_off_and_an_unknown_value_raises_before_the_engine_is_touched"
+   ]
+  },
+  {
+   "id": "SCC8",
+   "what": "an unknown OMNI_SITE_CREW_CODE value is accepted (read as off) instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in CREW_CODE_MODES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::WithoutTheCrewNothingChanges::test_the_flag_defaults_off_and_an_unknown_value_raises_before_the_engine_is_touched"
+   ],
+   "expect_failed": [
+    "test_the_flag_defaults_off_and_an_unknown_value_raises_before_the_engine_is_touched"
+   ]
+  },
+  {
+   "id": "SCC9",
+   "what": "an approved brief the platform cannot read for the director is swallowed: the build goes on with the Design line's contract",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "            raise SiteRenderDefect(f'the approved brief cannot be read for the art director: {exc}') from exc\n",
+     "new": "            return {}, before, None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::APlatformDefectIsLoud"
+   ],
+   "expect_failed": [
+    "test_a_brief_the_platform_cannot_read_stops_as_a_render_defect_with_no_call"
+   ]
+  },
+  {
+   "id": "SCC10",
+   "what": "a brief whose contract cannot be locked is swallowed: the build goes on with the Design line's contract",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "            raise SiteRenderDefect(f'the design brief cannot be locked as a contract: {exc}') from exc\n",
+     "new": "            return brief, before, None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::APlatformDefectIsLoud"
+   ],
+   "expect_failed": [
+    "test_a_brief_whose_contract_cannot_be_locked_stops_as_a_render_defect"
+   ]
+  }
+ ]
+}

@@ -506,6 +506,59 @@
    "expect_failed": [
     "test_the_website_crew_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
    ]
+  },
+  {
+   "id": "CREW-CODE-1",
+   "what": "write-env.sh no longer writes OMNI_SITE_CREW_CODE=owner: the crew stays off the code builder on the worker.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_CREW_CODE=owner\" >> .env",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults"
+   ],
+   "expect_failed": [
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing",
+    "test_the_crew_on_the_code_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "CREW-CODE-2",
+   "what": "write-env.sh writes OMNI_SITE_CREW_CODE=all, a value the code refuses.",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_CREW_CODE=owner\" >> .env",
+     "new": "echo \"OMNI_SITE_CREW_CODE=all\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults"
+   ],
+   "expect_failed": [
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing",
+    "test_the_crew_on_the_code_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "CREW-CODE-3",
+   "what": "The crew on the code builder no longer needs the crew's own flag (and the owner's account) that crew_on() checks.",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return code == 'owner' and crew\n",
+     "new": "    return code == 'owner'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults::test_the_crew_on_the_code_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_the_crew_on_the_code_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
   }
  ]
 }

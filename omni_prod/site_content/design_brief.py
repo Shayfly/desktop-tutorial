@@ -23,6 +23,13 @@ The brief drives only what the renderer already accepts, so the renderer is unch
 
 A brief that names a fact the platform fills (a phone, an e-mail, an address, hours) is refused: the brief is read by the
 copywriter and recorded in the evidence, and facts reach a page only from the fact sheet.
+
+Two profiles (the owner, 2026-12-14: "the design crew must be in EVERY build ... ONE route"):
+  library   the section library's renderer draws the page: every key above
+  code      the code builder writes the page (site_content/crew_stage.py): the renderer's switches (layout, hero_art,
+            placement) are not part of the brief (no renderer reads them), and `sections` are the approved brief's screens
+            (its Screens line), each with the job it must do, in the approved order; with no Screens line the director
+            names the screens itself (unique names, bounded)
 """
 from __future__ import annotations
 
@@ -45,6 +52,10 @@ VOICE = (24, 400)
 NOT_ITEMS = (2, 5)
 NOT_TEXT = (6, 140)
 MAX_SECTIONS = 12
+LIBRARY, CODE = 'library', 'code'
+PROFILES = (LIBRARY, CODE)
+CODE_KEYS = tuple(k for k in KEYS if k not in ('layout', 'hero_art', 'placement'))
+SCREEN_NAME = (2, 60)          # a screen's name, when the director names the screens itself (code profile, no Screens line)
 
 _HEX = re.compile(r'#[0-9a-fA-F]{6}')
 _HEBREW = re.compile(r'[֐-׿]')
@@ -139,23 +150,29 @@ def _idea_uses_quote(idea: str, quote: str) -> bool:
     return False
 
 
-def validate(brief, *, sheet, offered: dict, script: str, fixed_order: list[str] | None = None,
-             locked: dict | None = None) -> list[dict]:
+def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: list[str] | None = None,
+             locked: dict | None = None, profile: str = LIBRARY) -> list[dict]:
     """[] when the brief is valid, else every problem found as {path, code, why}.
 
     `sheet`: the fact sheet (the quote is searched in the customer's own words, facts blanked as the model reads them).
     `offered`: {section: 'required' | 'optional'} the platform offers (schema.offered_sections). `script`: 'hebrew'.
     `fixed_order`: the customer's own outline as section keys (Route.order) -- the brief then keeps exactly that order.
-    `locked`: {palette role: colour} the customer stated and the page must keep."""
+    `locked`: {palette role: colour} the customer stated and the page must keep.
+    `profile`: LIBRARY or CODE (the module's docstring); any other value raises. On CODE, `offered` may be None: no Screens
+    line, the screens are the director's own names."""
     from ..section_library import ARTS, DIRECTIONS, LAYOUTS, PLACEMENTS
+    if profile not in PROFILES:
+        raise ValueError(f'profile must be one of {PROFILES}, not {profile!r}')
+    library = profile == LIBRARY
+    allowed_keys = KEYS if library else CODE_KEYS
     out: list[dict] = []
     if not isinstance(brief, dict):
         return [_problem('', 'SCHEMA_SHAPE', 'the brief is one JSON object')]
     if brief.get('schema') != SCHEMA:
         out.append(_problem('schema', 'SCHEMA_VERSION', f'schema must be {SCHEMA!r}'))
-    for k in sorted(set(brief) - set(KEYS)):
-        out.append(_problem(k, 'SCHEMA_SHAPE', f'unknown key {k!r} (allowed: {list(KEYS)})'))
-    for k in KEYS:
+    for k in sorted(set(brief) - set(allowed_keys)):
+        out.append(_problem(k, 'SCHEMA_SHAPE', f'unknown key {k!r} (allowed: {list(allowed_keys)})'))
+    for k in allowed_keys:
         if k not in brief:
             out.append(_problem(k, 'SCHEMA_SHAPE', f'missing {k!r}'))
     hebrew = script == 'hebrew'
@@ -219,8 +236,9 @@ def validate(brief, *, sheet, offered: dict, script: str, fixed_order: list[str]
     # ---- sections
     sections = brief.get('sections')
     keys: list[str] = []
-    if not isinstance(sections, list) or not sections or len(sections) > MAX_SECTIONS:
-        out.append(_problem('sections', 'SCHEMA_SHAPE', f'a list of 1 to {MAX_SECTIONS} {{"key", "goal"}}'))
+    most = MAX_SECTIONS if library else max(MAX_SECTIONS, len(fixed_order or ()))     # the code profile: every approved screen
+    if not isinstance(sections, list) or not sections or len(sections) > most:
+        out.append(_problem('sections', 'SCHEMA_SHAPE', f'a list of 1 to {most} {{"key", "goal"}}'))
     else:
         for i, s in enumerate(sections):
             path = f'sections[{i}]'
@@ -228,26 +246,31 @@ def validate(brief, *, sheet, offered: dict, script: str, fixed_order: list[str]
                 out.append(_problem(path, 'SCHEMA_SHAPE', 'exactly {"key", "goal"}'))
                 continue
             _text(f'{path}.goal', s['goal'], GOAL, out, hebrew=hebrew)
-            if s['key'] not in offered:
+            if offered is None and not library and not SCREEN_NAME[0] <= len(s['key'].strip()) <= SCREEN_NAME[1]:
+                out.append(_problem(f'{path}.key', 'SCHEMA_SHAPE', f'a screen name of {SCREEN_NAME[0]} to {SCREEN_NAME[1]} '
+                                                                    'characters'))
+            elif offered is not None and s['key'] not in offered:
                 out.append(_problem(f'{path}.key', 'SECTION_NOT_OFFERED',
                                     f'{s["key"]!r} is not a section this site is offered ({sorted(offered)})'))
             elif s['key'] in keys:
                 out.append(_problem(f'{path}.key', 'SECTION_REPEATED', f'{s["key"]!r} twice'))
             else:
                 keys.append(s['key'])
-        if keys and keys[0] != 'hero':
+        if library and keys and keys[0] != 'hero':
             out.append(_problem('sections[0]', 'SECTION_ORDER', 'the hero opens the page'))
-        missing = [k for k, need in offered.items() if need == 'required' and k not in keys]
+        missing = [k for k, need in (offered or {}).items() if need == 'required' and k not in keys]
         if missing:
             out.append(_problem('sections', 'SECTION_MISSING', f'required sections left out: {missing}'))
         if fixed_order is not None:
-            expect = ['hero'] + [k for k in fixed_order if k != 'hero']
+            expect = (['hero'] + [k for k in fixed_order if k != 'hero']) if library else list(fixed_order)
             if keys != expect:
                 out.append(_problem('sections', 'SECTION_ORDER', f'the customer listed the page\'s sections: {expect}, in '
                                                                  'that order'))
-    # ---- layout, hero drawing, placement
+    # ---- layout, hero drawing, placement (the library's renderer only: the code builder's brief has none of them)
     layout = brief.get('layout')
-    if not isinstance(layout, dict) or set(layout) != set(LAYOUT_AXES):
+    if not library:
+        pass
+    elif not isinstance(layout, dict) or set(layout) != set(LAYOUT_AXES):
         out.append(_problem('layout', 'SCHEMA_SHAPE', f'layout names exactly the axes {list(LAYOUT_AXES)}'))
     else:
         for axis in LAYOUT_AXES:
@@ -255,9 +278,9 @@ def validate(brief, *, sheet, offered: dict, script: str, fixed_order: list[str]
                 out.append(_problem(f'layout.{axis}', 'LAYOUT_UNKNOWN', f'{axis} is one of {list(LAYOUTS[axis])}'))
         if direction == 'elegant' and layout.get('hero') != 'split':
             out.append(_problem('layout.hero', 'LAYOUT_UNKNOWN', 'the elegant direction draws its centred hero: hero is "split"'))
-    if brief.get('hero_art') not in (*ARTS, 'none'):
+    if library and brief.get('hero_art') not in (*ARTS, 'none'):
         out.append(_problem('hero_art', 'ART_UNKNOWN', f'hero_art is one of {[*ARTS, "none"]}'))
-    if brief.get('placement') not in PLACEMENTS:
+    if library and brief.get('placement') not in PLACEMENTS:
         out.append(_problem('placement', 'PLACEMENT_UNKNOWN', f'placement is one of {list(PLACEMENTS)}'))
     # ---- the free text the copywriter reads
     _text('signature', brief.get('signature'), SIGNATURE, out, hebrew=hebrew)

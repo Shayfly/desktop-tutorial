@@ -1,0 +1,268 @@
+"""The website crew on the code builder: one pipeline, the crew as its first stage (the owner, 2026-12-14: "the design crew
+must be in EVERY build ... Unify the routes into ONE route, done properly. High level"; the chief architect's Option C,
+PR 1).
+
+Before this module the art director worked only on the section-library route (site_content.install, ROUTE). A build the
+library cannot hold -- an app: stored reservations, forms, a language switch (the owner's brief bld_85c75f5d goes
+`legacy | not_content_only`) -- went to the code builder, and the crew never saw it. Here the same director writes the
+same kind of brief for that build, on the `code` profile of design_brief, and the brief drives the code builder:
+
+  1. the art director's ONE call (+ at most one correction) on the `architecture` stage, through the build's routed gateway
+     (CrewSpecArchitect.create_spec, before the architect writes the spec);
+  2. the brief is validated (design_brief.validate, profile CODE); a brief still invalid after its correction raises
+     DesignBriefInvalid ('site_content_invalid'): the build fails with the reason, never a fall back to the old contract;
+  3. the brief is locked as a design contract (design_brief.compile_contract) and the G-APPLE gate is re-locked to it
+     (g_apple.relock: the core's contract, the gate, and the ContractArchitect that writes DESIGN-CONTRACT into the spec);
+  4. the contract rules block the build prompt carries (g_apple.install appended the Design line's contract) is replaced by
+     the brief's, so the architect never reads two contracts;
+  5. the spec carries the brief as the non-mandatory requirement DESIGN-BRIEF (agents.BRIEF_REQUIREMENT): the generator
+     reads the idea, the screens' jobs, the voice and the palette; a build resumed from its checkpoint restores the brief
+     from that spec (resume()) and asks the director NOTHING.
+
+The architect's own instructions (autonomous_agents._ARCHITECT_SYSTEM) are not touched: the brief travels as spec data.
+
+Scope (decided 2026-12-14, the owner's account alone): OMNI_SITE_CREW_CODE = off | owner (default off; any other value
+raises) AND site_content.crew_on (OMNI_SITE_CREW=owner and pricing.owner_account). With the flag off the build is
+byte-identical to one without this module. A game has no web design contract (g_apple.install applicable=False) and gets
+no crew. A raw request (no approved brief) has nothing to direct: said in the evidence, no call made.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+
+from . import design_brief as DB
+
+BUILDER = 'code'
+_LOG = logging.getLogger(__name__)
+_SCREENS = re.compile(r'(?m)^Screens: (.+)$')
+_STYLE = re.compile(r'(?m)^Design: style ([\w-]+);')
+
+
+def approved_block(prompt: str) -> str:
+    from ..g_apple import BRIEF_MARK
+    parts = (prompt or '').rsplit(BRIEF_MARK, 1)
+    return parts[1] if len(parts) == 2 else ''
+
+
+def screens(prompt: str) -> list[str] | None:
+    """The approved brief's screens, in its order (its Screens line split on ';'); None when it has no Screens line."""
+    m = _SCREENS.search(approved_block(prompt))
+    if not m:
+        return None
+    out: list[str] = []
+    for name in m.group(1).split(';'):
+        name = ' '.join(name.split()).strip(' .')
+        if name and name not in out:
+            out.append(name)
+    return out or None
+
+
+def table_contract(prompt: str) -> tuple[dict, str, str, str]:
+    """(contract, source, palette, palette_category) the content route's table would lock for this brief
+    (site_content.render.render_contract over the business category's catalogue palette): read only to know which colours
+    the customer stated (agents._stated_colours), never to build with."""
+    from .. import vertical_palettes as VP
+    from . import facts as Fx
+    from .render import render_contract
+    who = VP.identify(Fx.request_text(prompt))
+    palette, colours = VP.palette_for(who['palette_category'])
+    contract, source = render_contract(prompt, colours, variants=VP.variants_for(palette))
+    return contract, source, palette, who['palette_category']
+
+
+def stated_colours(prompt: str) -> dict:
+    """{palette role: colour} the customer stated, locked as on the content route (agents._stated_colours, the same
+    function): a whole stated palette keeps its primary, page and text as the contract uses them, a partial one the roles its
+    colour answer decided."""
+    from types import SimpleNamespace
+    from .agents import _stated_colours
+    contract, source, palette, category = table_contract(prompt)
+    return _stated_colours(SimpleNamespace(contract=contract, contract_source=source, palette=palette,
+                                           palette_category=category, prompt=prompt))
+
+
+def starting_point(contract: dict | None, prompt: str) -> dict:
+    """The Design line's colours and fonts as the director's starting point (a guess to leave, never the answer)."""
+    if contract is None:
+        contract = table_contract(prompt)[0]
+    t = contract['tokens']
+    m = _STYLE.search(approved_block(prompt))
+    return {'palette': {'primary': t['--color-primary'], 'accent': contract['dropped']['accent'],
+                        'background': t['--color-bg'], 'ink': t['--color-text']},
+            'direction': m.group(1) if m else None,
+            'fonts': {'display': t['--font-display'], 'body': t['--font-family']}}
+
+
+def _script(prompt: str) -> str:
+    from .. import typography as T
+    from ..page_locale import rtl_language
+    return T.script_for_language(rtl_language(prompt) or 'en')
+
+
+class CrewSpecArchitect:
+    """Wraps the code builder's architect: the art director writes the brief before the spec is written, the gate is
+    re-locked to the brief's contract, the prompt's contract block is the brief's, and the spec carries the brief."""
+
+    def __init__(self, inner, core, director):
+        self._inner, self.core, self.director = inner, core, director
+        self.applied = None             # (brief, contract, the contract it replaced): the director is asked once per build
+
+    def __getattr__(self, item):
+        return getattr(self._inner, item)
+
+    def create_spec(self, prompt, *args, **kwargs):
+        from ..g_apple import contract as GC
+        from .agents import BRIEF_REQUIREMENT
+        if self.applied is None:
+            self.applied = self._direct()
+        brief, contract, before = self.applied
+        if before is not None:
+            old_block = GC.rules(before)
+            replaced = old_block in prompt
+            prompt = prompt.replace(old_block, GC.rules(contract))
+            self.core.site_crew_code['replaced']['rules_block'] = replaced
+            if not replaced:
+                _LOG.warning('SITE_CREW_CODE_RULES_BLOCK_NOT_FOUND contract=%s: the prompt carries no block to replace',
+                             before['fingerprint'])
+        spec = self._inner.create_spec(prompt, *args, **kwargs)
+        return with_brief(spec, brief, BRIEF_REQUIREMENT)
+
+    def _direct(self) -> tuple:
+        """The director's brief, validated, locked as the contract and the gate re-locked to it: (brief, contract, the
+        contract it replaced or None). A refused brief raises DesignBriefInvalid; a brief whose contract cannot be locked raises
+        SiteRenderDefect (the platform's defect). Neither falls back to the Design line's contract."""
+        from ..g_apple import contract as GC
+        from ..g_apple import relock
+        from .agents import SiteRenderDefect
+        from .art_director import DesignBriefInvalid, build_code_payload
+        from . import facts as Fx
+        core, director = self.core, self.director
+        record = core.site_crew_code
+        approved = core.site_crew_prompt                       # the approved request (the build prompt carries more)
+        before = getattr(core, 'design_contract', None)
+        try:                                  # what the director reads; a brief the platform cannot read stops loudly
+            sheet = Fx.fact_sheet(approved)
+            script = _script(approved)
+            fixed = screens(approved)
+            locked = stated_colours(approved)
+            start = starting_point(before, approved)
+        except Exception as exc:
+            record.update(status='failed', calls=director.calls, defect=f'{type(exc).__name__}: {exc}'[:500])
+            raise SiteRenderDefect(f'the approved brief cannot be read for the art director: {exc}') from exc
+        offered = {name: 'required' for name in fixed} if fixed else None
+
+        def check(candidate):
+            return DB.validate(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
+                               profile=DB.CODE)
+        record.update(locked_colours=locked, screens=fixed, rounds=director.rounds)
+        payload = build_code_payload(sheet, start=start, locked=locked, script=script, screens=fixed)
+        try:
+            brief = director.direct(payload, check=check)
+        except Exception as exc:              # a refused brief, or the gateway's own error: the calls made are recorded
+            record.update(status='failed', calls=director.calls,
+                          **({'problems': exc.problems} if isinstance(exc, DesignBriefInvalid) else {'error': type(exc).__name__}))
+            _LOG.error('SITE_CREW_CODE_FAILED calls=%s %s: %s', director.calls, type(exc).__name__, str(exc)[:300])
+            raise
+        try:
+            contract, source = DB.compile_contract(brief, approved)
+        except GC.ContractError as exc:
+            record.update(status='failed', calls=director.calls, brief=brief, defect=str(exc)[:500])
+            raise SiteRenderDefect(f'the design brief cannot be locked as a contract: {exc}') from exc
+        relocked = relock(core, contract, source)
+        core.site_brief = brief
+        record.update(status='applied', calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief),
+                      contract=contract['fingerprint'], gate_relocked=relocked,
+                      replaced={'contract': before['fingerprint'] if before else None, 'rules_block': False})
+        _LOG.info('SITE_CREW builder=code brief=%s contract=%s relocked=%s', record['fingerprint'], contract['fingerprint'],
+                  relocked)
+        return brief, contract, before
+
+
+def with_brief(spec, brief: dict, requirement_id: str):
+    """The spec with the brief as a non-mandatory requirement (the content route's own shape: agents.ContentSpecArchitect)."""
+    from ..product_spec import ProductSpec
+    data = spec.to_dict()
+    if any(r['id'] == requirement_id for r in data['requirements']):
+        return spec
+    data['requirements'].append({'id': requirement_id, 'kind': 'quality', 'mandatory': False,
+                                 'text': 'The art director\'s design brief this product is built from (JSON):\n'
+                                         + json.dumps(brief, ensure_ascii=False, sort_keys=True)})
+    return ProductSpec.from_dict(data)
+
+
+def install(engine, *, prompt: str, gateway) -> bool:
+    """On a code-builder (legacy) web build of the owner's account with the flag on: wrap the architect. Called by
+    site_content.install right after components_factory(), so every wrapper installed after it (outline, facts, gate rules,
+    app states, approved criteria, the design contract) wraps this one. Returns whether it was installed; a raw request is
+    recorded as not run, with its reason."""
+    from ..attempt_ledger import TaskTaggedGateway
+    from ..g_apple import BRIEF_MARK
+    from .art_director import ArtDirector
+    core = getattr(engine, 'core', engine)
+    core.site_crew_code = record = {'builder': BUILDER, 'schema': DB.SCHEMA}
+    if BRIEF_MARK not in (prompt or ''):
+        record.update(status='not_run', reason='a raw request: no approved brief to direct')
+        _LOG.warning('SITE_CREW_CODE_NOT_RUN a raw request has no approved brief')
+        return False
+    director = ArtDirector(TaskTaggedGateway(gateway, 'architecture'), profile=DB.CODE)
+    core.site_crew_prompt = prompt
+    core.site_crew_director = director
+    holders = [core] if engine is core else [core, engine]
+    for holder in holders:
+        holder.architect = CrewSpecArchitect(holder.architect, core, director)
+    record['status'] = 'installed'
+    _LOG.info('SITE_CREW_CODE_INSTALLED builder=code')
+    return True
+
+
+def resume(engine, spec) -> bool:
+    """A build resumed from its checkpoint skips the architect: the brief the spec carries is applied again -- its contract
+    re-locked on the gate -- and the director is asked NOTHING (a second brief would make the spec name one contract and the
+    page another). Returns whether a brief was restored. Nothing happens on a build the crew is not installed on."""
+    from ..g_apple import relock
+    from .agents import BRIEF_REQUIREMENT, SiteRenderDefect
+    core = getattr(engine, 'core', engine)
+    record = getattr(core, 'site_crew_code', None)
+    director = getattr(core, 'site_crew_director', None)
+    if not isinstance(record, dict) or director is None:
+        return False
+    stored = None
+    for r in (getattr(spec, 'requirements', None) or ()):
+        if r.id == BRIEF_REQUIREMENT:
+            stored = json.loads(r.text.split('\n', 1)[1])
+    if stored is None:
+        record.update(status='resumed_without_brief', calls=director.calls, restored_from_spec=False,
+                      note='the stored spec carries no design brief: the gate keeps the contract that spec was written with')
+        _LOG.warning('SITE_CREW_CODE_RESUMED_WITHOUT_BRIEF')
+        return False
+    from . import facts as Fx
+    approved = core.site_crew_prompt
+    fixed = screens(approved)
+    problems = DB.validate(stored, sheet=Fx.fact_sheet(approved), offered={n: 'required' for n in fixed} if fixed else None,
+                           script=_script(approved), fixed_order=fixed, locked=stated_colours(approved), profile=DB.CODE)
+    if problems:
+        record.update(status='failed', problems=problems, restored_from_spec=True, calls=director.calls)
+        raise SiteRenderDefect(f'the design brief stored in the spec no longer validates: {problems[:3]}')
+    contract, source = DB.compile_contract(stored, approved)
+    relocked = relock(core, contract, source)
+    core.site_brief = stored
+    record.update(status='applied', restored_from_spec=True, calls=director.calls, brief=stored,
+                  fingerprint=DB.fingerprint(stored), contract=contract['fingerprint'], gate_relocked=relocked)
+    _LOG.info('SITE_CREW builder=code restored brief=%s contract=%s relocked=%s', record['fingerprint'],
+              contract['fingerprint'], relocked)
+    return True
+
+
+def report(core) -> dict | None:
+    """The evidence (site_route.crew on a code-builder build): None when the crew was not installed on this build."""
+    record = getattr(core, 'site_crew_code', None)
+    if not isinstance(record, dict):
+        return None
+    director = getattr(core, 'site_crew_director', None)
+    out = dict(record)
+    if director is not None:
+        out['calls'] = director.calls
+        out['usage'] = list(director.usage)
+    return out

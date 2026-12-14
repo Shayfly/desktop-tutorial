@@ -13,6 +13,11 @@ The director is a designer, not a template selector. Its instructions demand a c
 own words, a palette and two fonts chosen for THIS business, and refuse stock phrasing; design_brief.validate holds the
 same line in code (an idea with no verbatim quote is refused).
 
+The code builder (the owner, 2026-12-14: "the design crew must be in EVERY build ... ONE route"; site_content/crew_stage.py):
+the same director, the same correction and the same failure, on the `code` profile of design_brief: CODE_SYSTEM tells it
+that the code generator writes the page from the brief, its sections are the approved screens, and it names no renderer
+switch (layout, hero drawing, placement). build_code_payload is what it reads there.
+
 Money: the call goes through the build's routed gateway like every other call, so the reservation, the budget and the
 attempt ledger apply unchanged. It asks for an explicit output cap (MAX_TOKENS) and says `exact_cap`: the router keeps
 that cap on the owner's stage plan (no stage floor, no widening to the model's maximum; routed_gateway.py).
@@ -54,6 +59,34 @@ SYSTEM = (
     "`direction` one of the four art directions: each chosen for a reason that comes from the idea, not the first option.\n"
     "- `signature` is the one distinctive element of this site. `voice` is the guide the copywriter reads: how this "
     "business speaks, in Hebrew. `not` lists what this site will not be.\n"
+    "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
+    "Return only the JSON object."
+)
+
+CODE_SYSTEM = (
+    "You are the art director of 148AI, a designer for one business's website or web app. You are a designer, not a "
+    "template selector. You write the DESIGN BRIEF as ONE JSON object in the exact shape you are given; a code generator "
+    "then writes the whole product from it, and the platform locks your palette and fonts as the design contract every page "
+    "is checked against. Rules, each one checked by a program before anything is built:\n"
+    "- Read customer_text, the customer's own words. Find ONE concrete thing in it that is true of this business and of no "
+    "other -- a detail, a place, a habit, a material, a phrase the customer chose -- and build the whole design on it. "
+    "`idea` is one sentence in the customer's language saying what the product looks like and why that thing is its reason. "
+    "`quote` is the customer's words that idea rests on, copied VERBATIM from customer_text (two words or more, exactly as "
+    "written). An idea with no quote from the customer is refused.\n"
+    "- Choose a palette (primary, accent, background, ink) and two fonts for THIS business: say it in colours and letters, "
+    "not in adjectives. starting_point is only the colours the brief's Design line gave: leave what the customer's words "
+    "do not hold. locked_colours are colours the customer stated: they stay. Every pair must meet the contrast minimum; a "
+    "colour that does not is refused, not corrected for you. Fonts are two DIFFERENT families, only from allowed_fonts.\n"
+    "- Refuse stock phrasing everywhere: no 'modern and clean', 'professional and reliable', 'quality without compromise', "
+    "'tailored solutions', 'welcome', and no Hebrew equivalent (עיצוב נקי ומודרני, שירות מקצועי ואישי, איכות ללא "
+    "פשרות, פתרונות מתקדמים, ברוכים הבאים). If a sentence could sit on another business's product, rewrite it.\n"
+    "- `sections`: one entry per screen, with the one job that screen must do for this business's visitor. When "
+    "screens_fixed_order is given the customer approved those screens: use exactly those names, every one, in that order. "
+    "When it is null, name the screens yourself.\n"
+    "- `direction` is one of the four art directions, chosen for a reason that comes from the idea, not the first option.\n"
+    "- `signature` is the one distinctive element of this product. `voice` is how this business speaks, for whoever writes "
+    "its copy. `not` lists what this product will not be.\n"
+    "- You never change what the product does: no feature, screen, field or rule is added or removed by the brief.\n"
     "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
     "Return only the JSON object."
 )
@@ -104,10 +137,32 @@ def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: s
                       'not': ['what this site will not be, Hebrew'] }}
 
 
-class ArtDirector:
-    """One call, one correction, then DesignBriefInvalid."""
+def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, screens: list[str] | None) -> dict:
+    """What the director reads on the code builder: the customer's words (facts blanked), the Design line's colours and fonts
+    as a starting point to leave, the approved screens, the fonts it may choose, and the shape of the code profile."""
+    from ..section_library import DIRECTIONS
+    return {'request': sheet.for_model(), 'starting_point': dict(start), 'locked_colours': dict(locked or {}),
+            'screens_fixed_order': (list(screens) if screens else None),
+            'allowed_fonts': DB.allowed_fonts(script),
+            'choices': {'direction': list(DIRECTIONS['directions'])},
+            'shape': {'schema': DB.SCHEMA, 'idea': 'one sentence', 'quote': "the customer's words, verbatim",
+                      'direction': 'one of choices.direction',
+                      'palette': {r: '#rrggbb' for r in DB.COLOUR_ROLES},
+                      'fonts': {'display': 'family', 'body': 'family'},
+                      'sections': [{'key': 'the screen name', 'goal': 'the one job of this screen'}],
+                      'signature': 'one sentence', 'voice': 'how this business speaks',
+                      'not': ['what this product will not be']}}
 
-    def __init__(self, gateway):
+
+class ArtDirector:
+    """One call, one correction, then DesignBriefInvalid. `profile`: design_brief.LIBRARY (the section library's renderer
+    draws the page; SYSTEM) or design_brief.CODE (the code builder writes it; CODE_SYSTEM). Any other value raises."""
+
+    def __init__(self, gateway, profile: str = DB.LIBRARY):
+        if profile not in DB.PROFILES:
+            raise ValueError(f'profile must be one of {DB.PROFILES}, not {profile!r}')
+        self.profile = profile
+        self.system = SYSTEM if profile == DB.LIBRARY else CODE_SYSTEM
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
@@ -115,7 +170,7 @@ class ArtDirector:
 
     def _ask(self, user: str, role: str) -> dict:
         self.calls += 1
-        return _complete(self.gateway, system=SYSTEM, user=user, max_tokens=MAX_TOKENS, guard=brief_shape_guard,
+        return _complete(self.gateway, system=self.system, user=user, max_tokens=MAX_TOKENS, guard=brief_shape_guard,
                          usage=self.usage, role=role, exact_cap=True)
 
     def direct(self, payload: dict, *, check) -> dict:
