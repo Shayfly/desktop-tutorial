@@ -1,0 +1,65 @@
+name: blind-design-test
+# The owner's blind design test (chat 2026-12-14: "מבחן עיוור כן, צא לדרך"): the same brief to the website crew's art
+# director on three models, one page each from the same fixed developer model, screenshots under labels A/B/C
+# (scripts/blind_design_test.py says every bound and every way this differs from a production build).
+# PAID. workflow_dispatch only; the job runs only on main. The first step that runs the script is a dry run with no key:
+# it prints the worst case of every role (catalog list price x the crew's caps) and fails when it is above the script's
+# TOTAL_CAP_USD; the keys are step env vars of the one step after it. Nothing here runs on a push or a pull request.
+# Artifacts: `blind-design-test-pages` (labels, screenshots, the total cost, the sha256 commitment of the mapping) and
+# `blind-design-test-SEALED` (the mapping and every per-call record: model, tokens, cost, latency). Nobody opens the
+# sealed artifact until the owner has picked a label; the commitment in the pages artifact proves it was not changed.
+# Known residual (#323): these keys are repository secrets, so a writer can dispatch a modified copy of this file from
+# a branch and the `if` below goes with the copy. Closing it needs the keys in a GitHub Environment limited to main.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blind-design-test
+  cancel-in-progress: false
+jobs:
+  blind:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-production.txt playwright==1.63.0
+      - name: Install chromium
+        run: |
+          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          for attempt in 1 2 3; do
+            if timeout 160 python -m playwright install --with-deps chromium; then
+              echo "playwright install: ok on attempt $attempt"; exit 0
+            fi
+            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=playwright install::failed 3 times; no page can be photographed, so nothing is called"
+          exit 1
+      - name: Dry run (no key, no call)
+        run: python scripts/blind_design_test.py --mode dry-run
+      - name: Blind run
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/blind_design_test.py --mode run --out blind-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blind-design-test-pages
+          path: blind-out/public
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blind-design-test-SEALED
+          path: blind-out/sealed
+          if-no-files-found: warn

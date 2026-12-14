@@ -1,0 +1,132 @@
+{
+ "pr": "blind-design-test",
+ "sha256": [
+  "scripts/blind_design_test.py",
+  ".github/workflows/blind-design-test.yml",
+  "tests/test_blind_design_test.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the run-level cap check is gone: a worst case above TOTAL_CAP_USD starts the run",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    if total > cap:\n        raise CapExceeded",
+     "new": "    if False:\n        raise CapExceeded"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_dry_run_refuses_a_worst_case_above_the_cap",
+    "tests/test_blind_design_test.py::test_run_refuses_above_the_cap_before_any_call"
+   ],
+   "expect_failed": [
+    "test_dry_run_refuses_a_worst_case_above_the_cap",
+    "test_run_refuses_above_the_cap_before_any_call"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the per-call reservation never refuses: a call is sent past the cap",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.spent + self.reserved + amount > self.cap:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_within_the_cap_the_check_passes_and_the_ledger_refuses_a_call_past_it",
+    "tests/test_blind_design_test.py::test_a_call_whose_worst_case_passes_the_cap_is_not_sent"
+   ],
+   "expect_failed": [
+    "test_within_the_cap_the_check_passes_and_the_ledger_refuses_a_call_past_it",
+    "test_a_call_whose_worst_case_passes_the_cap_is_not_sent"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the served-model rule accepts any model: a substituted model passes as the pinned one",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    return s == pinned_model or re.fullmatch(re.escape(pinned_model) + _SNAPSHOT, s) is not None",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol-gpt-6-luna-False]",
+    "tests/test_blind_design_test.py::test_served_matches[claude-opus-5-5-claude-sonnet-5-5-False]",
+    "tests/test_blind_design_test.py::test_served_matches[gemini-3.8-flash-gemini-3.8-flash-lite-False]",
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol-gpt-6.1-sol-mini-False]",
+    "tests/test_blind_design_test.py::test_substituted_model_is_detected_loudly",
+    "tests/test_blind_design_test.py::test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ],
+   "expect_failed": [
+    "test_served_matches[gpt-6.1-sol-gpt-6-luna-False]",
+    "test_served_matches[claude-opus-5-5-claude-sonnet-5-5-False]",
+    "test_served_matches[gemini-3.8-flash-gemini-3.8-flash-lite-False]",
+    "test_served_matches[gpt-6.1-sol-gpt-6.1-sol-mini-False]",
+    "test_substituted_model_is_detected_loudly",
+    "test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the gateway never checks the served model: a substituted answer is returned as the pinned model's",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            if answered and not served_matches(self.pin.model, served):",
+     "new": "            if False and not served_matches(self.pin.model, served):"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_substituted_model_is_detected_loudly",
+    "tests/test_blind_design_test.py::test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ],
+   "expect_failed": [
+    "test_substituted_model_is_detected_loudly",
+    "test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an unreported (missing or empty) served model counts as the pinned one",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    if not isinstance(served, str) or not served.strip():\n        return False\n",
+     "new": "    if not isinstance(served, str) or not served.strip():\n        return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol-None-False]",
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol--False]",
+    "tests/test_blind_design_test.py::test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ],
+   "expect_failed": [
+    "test_served_matches[gpt-6.1-sol-None-False]",
+    "test_served_matches[gpt-6.1-sol--False]",
+    "test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the run's own key values are not scrubbed: a key without a known shape reaches the output",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            out = out.replace(value, '[REDACTED]')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_key_text_is_redacted_in_records_and_output"
+   ],
+   "expect_failed": [
+    "test_key_text_is_redacted_in_records_and_output"
+   ]
+  }
+ ]
+}
