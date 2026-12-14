@@ -1,0 +1,176 @@
+{
+ "pr": "logo-offer-named-errors",
+ "sha256": [
+  "tests/test_logo_offer_named_errors.py",
+  "omni_prod/investor_app.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the logo translation asks the live-build builder again (the switch is required for a one-line translation)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "box.append(_routed_gateway())",
+     "new": "box.append(_model_gateway_and_executor()[0])"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google0-502-CapabilityProviderFailure]",
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google1-502-CapabilityOutcomeUnknown]",
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google2-429-ProviderRateLimited]",
+    "test_a_model_that_is_unreachable_is_a_named_502",
+    "test_a_rate_limit_carries_retry_after",
+    "test_a_revision_in_hebrew_also_needs_no_live_build_switch",
+    "test_the_hebrew_offer_runs_without_the_live_build_switch_and_pays_one_bounded_translation"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the gateway is built before the first word is translated (an English offer needs a gateway again)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    box: list = []\n\n    def translate(text: str) -> str:",
+     "new": "    box: list = [_routed_gateway()]\n\n    def translate(text: str) -> str:"
+    }
+   ],
+   "expect_failed": [
+    "test_a_translation_that_cannot_run_is_a_named_error_not_a_bare_500[env0-translation_not_configured-503]",
+    "test_a_translation_that_cannot_run_is_a_named_error_not_a_bare_500[env1-translation_not_configured-503]",
+    "test_an_english_offer_builds_no_model_gateway_at_all",
+    "test_spend_switched_off_on_the_api_is_a_named_503"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a model configuration that cannot be built is a bare 500 again (not the named translation_not_configured)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # bad or missing model configuration",
+     "new": "except ZeroDivisionError as exc:     # bad or missing model configuration"
+    }
+   ],
+   "expect_failed": [
+    "test_a_translation_that_cannot_run_is_a_named_error_not_a_bare_500[env0-translation_not_configured-503]",
+    "test_a_translation_that_cannot_run_is_a_named_error_not_a_bare_500[env1-translation_not_configured-503]"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the Google failures are not in the `known` tuple of the route: they escape as a bare 500",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "             CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ImageProviderNotConfigured, ModelPolicyViolation)",
+     "new": "             )"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google0-502-CapabilityProviderFailure]",
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google1-502-CapabilityOutcomeUnknown]",
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google2-429-ProviderRateLimited]",
+    "test_a_rate_limit_carries_retry_after",
+    "test_spend_switched_off_on_the_api_is_a_named_503"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a Google rate limit is answered 502 instead of 429",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "return HTTPException(429, detail={'error': 'ProviderRateLimited'",
+     "new": "return HTTPException(502, detail={'error': 'ProviderRateLimited'"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google2-429-ProviderRateLimited]"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a rate limit loses its Retry-After header",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "}, headers={'Retry-After': str(wait)})\n    if isinstance(exc, CapabilityOutcomeUnknown)",
+     "new": "})\n    if isinstance(exc, CapabilityOutcomeUnknown)"
+    }
+   ],
+   "expect_failed": [
+    "test_a_rate_limit_carries_retry_after"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an unknown outcome (a possibly charged sketch) is reported as a definite refusal \"nothing was charged\"",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "if isinstance(exc, CapabilityOutcomeUnknown):      # a subclass",
+     "new": "if False and isinstance(exc, CapabilityOutcomeUnknown):      # a subclass"
+    }
+   ],
+   "expect_failed": [
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google1-502-CapabilityOutcomeUnknown]"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "spend switched off on the API is a 422 logo_error, not the named 503",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if isinstance(exc, ModelPolicyViolation):\n        return HTTPException(503",
+     "new": "    if False and isinstance(exc, ModelPolicyViolation):\n        return HTTPException(503"
+    }
+   ],
+   "expect_failed": [
+    "test_spend_switched_off_on_the_api_is_a_named_503"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the live-build builder no longer asks for its switch (the fix widened the switch)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "if os.getenv('OMNI_ENABLE_LIVE_BUILD')!='1': raise RuntimeError('OMNI_ENABLE_LIVE_BUILD=1 is required')\n    gateway=_routed_gateway()",
+     "new": "pass\n    gateway=_routed_gateway()"
+    }
+   ],
+   "expect_failed": [
+    "test_the_live_build_still_needs_its_own_switch"
+   ]
+  }
+ ]
+}

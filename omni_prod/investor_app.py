@@ -958,10 +958,17 @@ def _model_gateway_and_executor():
     # wiring for its own, different set of agents (ChangeClassifierAgent /
     # RepairAgent / ProductEvolutionAgent) instead of duplicating this block.
     if os.getenv('OMNI_ENABLE_LIVE_BUILD')!='1': raise RuntimeError('OMNI_ENABLE_LIVE_BUILD=1 is required')
-    cfg=ModelRuntimeConfig.from_env(); fallback_cost=Decimal(os.getenv('OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL','0.25'))
-    gateway=RoutedModelGateway(primary=ProviderRoute(cfg.primary,declared_quality=cfg.primary_quality) if cfg.primary is not None else None,fallback=tuple(ProviderRoute(ep,fallback_cost,declared_quality=(cfg.fallback_quality[i] if i<len(cfg.fallback_quality) else None)) for i,ep in enumerate(cfg.fallback)),ranked=cfg.catalog,routing_policy=cfg.routing,policy=cfg.policy,health=_provider_health())
+    gateway=_routed_gateway()
     executor=_verification_executor(gateway)
     return gateway,executor
+
+def _routed_gateway():
+    """The model gateway of this process, under its ModelUsePolicy (zero-cost mode, external-fallback switch, budget, call
+    count), and NOTHING else: no sandbox executor and no live-build switch. A paid live BUILD asks for the switch in
+    _model_gateway_and_executor; a caller that needs one short model call (the logo's one-line translation, 30 tokens) takes
+    only this, so it does not turn the API into a place that may start builds (the owner 2026-12-14)."""
+    cfg=ModelRuntimeConfig.from_env(); fallback_cost=Decimal(os.getenv('OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL','0.25'))
+    return RoutedModelGateway(primary=ProviderRoute(cfg.primary,declared_quality=cfg.primary_quality) if cfg.primary is not None else None,fallback=tuple(ProviderRoute(ep,fallback_cost,declared_quality=(cfg.fallback_quality[i] if i<len(cfg.fallback_quality) else None)) for i,ep in enumerate(cfg.fallback)),ranked=cfg.catalog,routing_policy=cfg.routing,policy=cfg.policy,health=_provider_health())
 
 def _live_components():
     gateway,executor=_model_gateway_and_executor()
@@ -2475,18 +2482,44 @@ def _logo_view(brief, lang: str):
 
 
 def _logo_error(exc) -> HTTPException:
+    """Every failure of a logo step is a NAMED status with a customer-readable message; the raw provider text is logged, not
+    returned. 429 rate limited (Retry-After), 503 not configured, 502 the provider failed or its outcome is unknown."""
     from .brand_logo.guard import ScriptToImageModel
     from .brand_logo.sketcher import LogoCapReached, LogoConfigError, SketchFailed, UploadedLogoWins
     from .brand_logo.kit import VectorFallbackRefused
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ImageProviderNotConfigured, ProviderRateLimited
     code = getattr(exc, 'code', None)
+    if isinstance(exc, (CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)):
+        logging.getLogger('omni.logo').warning('LOGO_PROVIDER_FAILURE %s :: %s', type(exc).__name__, str(exc)[:300])
     if isinstance(exc, LogoCapReached):
         return HTTPException(429, detail={'error': 'logo_cap_reached', 'message': str(exc)})
+    if isinstance(exc, ProviderRateLimited):
+        wait = max(1, int(getattr(exc, 'retry_after_seconds', None) or 60))
+        return HTTPException(429, detail={'error': 'ProviderRateLimited', 'message': 'The image service is busy right now. '
+                                          'Nothing was charged; try again in a minute.'}, headers={'Retry-After': str(wait)})
+    if isinstance(exc, CapabilityOutcomeUnknown):      # a subclass of CapabilityProviderFailure: asked first
+        return HTTPException(502, detail={'error': 'CapabilityOutcomeUnknown', 'message': 'The image service did not answer '
+                                          'clearly, so the sketch may or may not have been made and charged. It is not retried '
+                                          'automatically; contact support before asking again.'})
+    if isinstance(exc, CapabilityProviderFailure):
+        return HTTPException(502, detail={'error': 'CapabilityProviderFailure', 'message': 'The image service refused this '
+                                          'sketch. Nothing was charged; change the request or try again later.'})
+    if isinstance(exc, AmbiguousSubmission):
+        return HTTPException(409, detail={'error': 'AmbiguousSubmission', 'message': 'An earlier sketch request for this '
+                                          'project may still be in progress or its outcome is unknown; it is not paid twice.'})
+    if isinstance(exc, ModelPolicyViolation):
+        return HTTPException(503, detail={'error': 'logo_spend_disabled', 'message': 'Paid logo sketches are switched off on '
+                                          'this server.'})
+    if isinstance(exc, ImageProviderNotConfigured):
+        return HTTPException(503, detail={'error': 'ImageProviderNotConfigured', 'message': str(exc)})
     if isinstance(exc, (LogoConfigError, SketchFailed, VectorFallbackRefused)):
         return HTTPException(503 if isinstance(exc, LogoConfigError) else 502,
                              detail={'error': type(exc).__name__, 'message': str(exc)})
     if isinstance(exc, (ScriptToImageModel, UploadedLogoWins)):
         return HTTPException(422, detail={'error': type(exc).__name__, 'message': str(exc)})
-    status = 502 if (code or '').startswith('translation') or code == 'integrity' else 422
+    status = 503 if code == 'translation_not_configured' else 502 if ((code or '').startswith('translation') or code == 'integrity') else 422
     return HTTPException(status, detail={'error': code or 'logo_error', 'message': str(exc)})
 
 
@@ -2511,13 +2544,25 @@ def _logo_parts(project_id: str, account, *, paid: bool):
 
 
 def _logo_translate():
-    gateway = _model_gateway_and_executor()[0]
+    """The one-line translation of the logo words, as a LAZY callable: the model gateway is built on the first call, which
+    happens only for words that are not ASCII (logo_picker._english). It is `_routed_gateway()`, never the live-build
+    builder: the offer needs no live build and no sandbox (production 2026-12-13: `OMNI_ENABLE_LIVE_BUILD=1 is required`
+    escaped as a bare 500 here, before any image provider was reached). Each call is max_tokens=30 under the gateway's own
+    spend policy; a gateway that cannot be built is the named `translation_not_configured`."""
+    from . import logo_picker as lp
+    from .photo_picker import PickerError
+    box: list = []
 
     def translate(text: str) -> str:
-        from . import logo_picker as lp
-        from .photo_picker import PickerError
+        if not box:
+            try:
+                box.append(_routed_gateway())
+            except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # bad or missing model configuration
+                logging.getLogger('omni.logo').error('LOGO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
+                raise lp.LogoError('translation_not_configured', 'the words could not be translated: the model service '
+                                   f'is not configured here ({type(exc).__name__})') from None
         try:
-            return gateway.complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general')
+            return box[0].complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general')
         except Exception as exc:
             raise PickerError('translation_failed', f'the words could not be translated ({type(exc).__name__})') from None
     return translate
@@ -2570,8 +2615,12 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
             _rate_limiter.enforce(request, _logo_limit())
         except _RateLimited as exc:
             raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
+    from .capability_executor import CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ImageProviderNotConfigured, ProviderRateLimited
     known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
-             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused)
+             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused,
+             CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ImageProviderNotConfigured, ModelPolicyViolation)  # CapabilityOutcomeUnknown is a CapabilityProviderFailure
     try:
         store, provider, ledger = _logo_parts(project_id, account, paid=paid)   # a logo configuration error is a named 503, not a bare 500
     except sketcher.LogoConfigError as exc:
