@@ -75,7 +75,9 @@
     "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[rgb_png]",
     "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[thin_frame_png]",
     "test_the_worker_asks_google_for_the_owners_game_art_with_transparent_sprites",
-    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four"
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four",
+    "test_a_build_resumed_at_spec_keeps_the_stored_art_when_the_model_names_the_same_theme",
+    "test_a_build_resumed_at_spec_whose_model_names_a_new_theme_pays_nothing_but_loses_the_art_and_says_why"
    ]
   },
   {
@@ -227,7 +229,8 @@
     "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[thin_frame_png]",
     "test_the_worker_asks_google_for_the_owners_game_art_with_transparent_sprites",
     "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four",
-    "test_without_the_transparent_model_a_sprite_is_refused_before_any_call_never_made_opaque"
+    "test_without_the_transparent_model_a_sprite_is_refused_before_any_call_never_made_opaque",
+    "test_a_build_resumed_at_spec_keeps_the_stored_art_when_the_model_names_the_same_theme"
    ]
   },
   {
@@ -728,6 +731,40 @@
    ],
    "expect_failed": [
     "test_owner_art_with_no_image_provider_raises_and_names_the_mode_it_runs_in"
+   ]
+  },
+  {
+   "id": "GT38",
+   "what": "the art header claims again that a resumed build always gets the stored image (review of #751, S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "so a repair round or a resumed build pays nothing again; it also gets the stored image, but a resumed build only when the\nmodel names the same art theme",
+     "new": "so a repair round or a resumed build gets the stored image and pays nothing again; it also gets the stored image, but a resumed build only when the\nmodel names the same art theme"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_texts_say_a_resumed_build_keeps_the_art_only_when_the_model_names_the_same_theme"
+   ]
+  },
+  {
+   "id": "GT39",
+   "what": "a procedural repair round keeps the stored theme as well: main's behaviour changes (review of #751, N5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme\n",
+     "new": "        if True:\n            theme = self.state.theme\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_procedural_repair_round_still_takes_the_models_new_theme_as_on_main"
    ]
   }
  ]

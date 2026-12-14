@@ -211,6 +211,45 @@ def test_a_procedural_repair_round_still_takes_the_models_new_theme_as_on_main()
     assert state.theme == 'dark crystal cave'
     assert state.art_report.sources == {r: 'procedural' for r in ART.ART_ROLES}
 
+
+def _resumed_at_spec(second_theme):
+    """A build the janitor requeues from its 'spec' checkpoint: a NEW worker (fresh GameState), the SAME durable journal and
+    store, and the generator asks the model again (review of #751, S3)."""
+    from omni_prod.game_kit.builder import GameArchitect, GameGenerator, GameState
+    journal, store = Durable(), MemoryArtifactStore()
+    made, first = provider(journal=journal, store=store)
+    st = GameState(build_id='bld_rs', art_source=ART.ProviderImageSource(made, build_id='bld_rs'))
+    spec = GameArchitect(st).create_spec('a platformer in a forest')
+    GameGenerator(ScriptedModel('green forest'), st).generate(spec)
+    made2, second = provider(journal=journal, store=store)
+    st2 = GameState(build_id='bld_rs', art_source=ART.ProviderImageSource(made2, build_id='bld_rs'))
+    GameGenerator(ScriptedModel(second_theme), st2).generate(spec)
+    return len(first.calls), len(second.calls), st2.art_report
+
+
+def test_a_build_resumed_at_spec_keeps_the_stored_art_when_the_model_names_the_same_theme():
+    paid, paid_again, report = _resumed_at_spec('green forest')
+    assert paid == 5 and paid_again == 0
+    assert report.sources == {r: 'provider' for r in ART.ART_ROLES}, report.dropped
+
+
+def test_a_build_resumed_at_spec_whose_model_names_a_new_theme_pays_nothing_but_loses_the_art_and_says_why():
+    """The stored images are NOT kept here: the new theme is a new anchor, a new request hash, and the journal refuses it.
+    That is the behaviour the texts (STATUS.md, art.py) now state; it is recorded per role, never silent."""
+    paid, paid_again, report = _resumed_at_spec('dark crystal cave')
+    assert paid == 5 and paid_again == 0                                       # nothing is paid again
+    assert report.sources == {r: 'procedural' for r in ART.ART_ROLES}
+    assert len(report.dropped) == 5 and all('idempotency key reused' in d['reason'] for d in report.dropped), report.dropped
+
+
+def test_the_texts_say_a_resumed_build_keeps_the_art_only_when_the_model_names_the_same_theme():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for path in ('omni_prod/game_kit/art.py', 'STATUS.md'):
+        text = ' '.join((root / path).read_text(encoding='utf-8').split())
+        assert 'only when the model names the same art theme' in text, path
+        assert 'a repair round or a resumed build gets the stored image and pays nothing again' not in text, path
+
 # ---- the answer is checked, not the parameter ------------------------------------------------------------------------
 @pytest.mark.parametrize('answer, why', [(jpeg, 'not a PNG'), (rgb_png, 'no alpha channel'),
                                          (opaque_rgba_png, 'of the image is see-through'), (backdrop_png, 'border'),

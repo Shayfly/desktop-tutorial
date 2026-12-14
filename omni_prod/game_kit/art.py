@@ -25,7 +25,9 @@ not really transparent; check_image below stays the safety net for any provider.
 Spend. The provider path is OFF unless a caller passes a source: the worker builds one only with OMNI_GAME_ART=provider, or
 =owner for the owner's account (omni_prod/game_kit/builder.py, worker_tasks.game_engine_for), and the provider itself
 refuses when the external-spend kill switch is closed. At most one image per role (five per game): the idempotency key is
-the build and the role, so a repair round or a resumed build gets the stored image and pays nothing again. The report
+the build and the role, so a repair round or a resumed build pays nothing again; it also gets the stored image, but a resumed build only when the
+model names the same art theme (the theme is the prompt's anchor and the prompt is in the request hash: a build requeued from its
+spec checkpoint asks the model again, and a new theme draws the five roles procedurally, recorded per role). The report
 carries `quoted_usd`: the provider's quoted maximum of every image ASKED (charged or not, also one later dropped), an
 upper bound in the build's `.omni/art.json`, not a billed amount. It is not in the build's economics quote or its money
 bounds: those are counted by the provider's own journal.
