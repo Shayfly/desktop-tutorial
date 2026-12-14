@@ -334,3 +334,202 @@ def allowed_fonts(script: str) -> dict[str, list[str]]:
             if font_entry(family, role, script)[1] is None:
                 out[role].append(family)
     return out
+
+
+# ---- the 2D game (site_content/crew_game.py; the owner, 2026-12-14, of games: "צוות העיצוב יתחיל לעבוד על זה") ----------
+# The game builder (game_kit/builder.py) draws with the six palette colours of the game definition (game_kit.schema
+# PALETTE_KEYS) and pictures of five roles (schema.ART_ROLES). The game's brief is what the definition can hold today, with
+# NO schema change: no font and no interface block (the engine has neither; adding them is the owner's decision):
+#   idea, quote   as on the other profiles: one concrete idea, resting on the customer's own words, VERBATIM
+#   world         where the game happens and its mood, in the customer's language
+#   palette       bg, player, enemy, item, ground, text: the text on the background at GAME_TEXT_ON_BG (the score line and the
+#                 end screens are drawn on it), each shape at GAME_SHAPE_ON_BG on the background (WCAG 1.4.11, non-text),
+#                 six different colours (the match kind draws its gems in five of them); a colour the customer stated is
+#                 one of the six, unchanged
+#   style_anchor  the CHARACTER BIBLE's anchor (the owner, 2026-12-14: "חשוב מאוד שהסוכן ידע לייצר מצב של עקביות בדמויות"):
+#                 one English sentence -- art style, line and shading, lighting, camera angle, level of detail, palette use
+#                 -- that every picture of the game shares
+#   art           the bible's roles: for each of background, player, enemy, item, ground ONE English image prompt that
+#                 BEGINS with style_anchor verbatim and then names that role's own subject; five separate image calls then
+#                 carry the same style words (crew_game.art_prompts is what the art path reads). Each subject is distinct,
+#                 no two prompts are the same, and no prompt names a colour outside the brief's six (colour_family)
+#   voice         how the game's texts speak (start, win, lose, score), in the customer's language
+#   sound         a bool, as the definition's own `sound`
+#   signature, not   as on the other profiles
+GAME = 'game'
+GAME_KEYS = ('schema', 'idea', 'quote', 'world', 'palette', 'style_anchor', 'art', 'voice', 'sound', 'signature', 'not')
+GAME_TEXT_ON_BG = 4.5          # WCAG AA for text: the score line and the end screens are drawn on bg
+GAME_SHAPE_ON_BG = 3.0         # WCAG 1.4.11 (non-text contrast): the player, the enemies, the items and the ground on bg
+WORLD = (24, 280)
+ANCHOR = (24, 200)             # the style anchor, in characters
+SUBJECT = (8, 160)             # what one role's prompt says after the anchor: its own subject
+ART_TEXT = (ANCHOR[0] + SUBJECT[0], ANCHOR[1] + 2 + SUBJECT[1])     # one whole role prompt
+_NOT_LATIN = re.compile(r'[֐-׿؀-ۿ]')      # Hebrew or Arabic letters: an image prompt is English (game_kit/art.prompt_for)
+
+
+def validate_game(brief, *, customer: str, script: str, locked=()) -> list[dict]:
+    """[] when the game brief is valid, else every problem found as {path, code, why} (the shape validate() gives).
+
+    `customer`: the customer's own words (crew_game.customer_words): the quote is searched in them, verbatim. `script`:
+    'hebrew' holds the free text to Hebrew. `locked`: the colours the customer stated (#rrggbb): each one is one of the six."""
+    from ..game_kit.schema import ART_ROLES, PALETTE_KEYS
+    out: list[dict] = []
+    if not isinstance(brief, dict):
+        return [_problem('', 'SCHEMA_SHAPE', 'the brief is one JSON object')]
+    if brief.get('schema') != SCHEMA:
+        out.append(_problem('schema', 'SCHEMA_VERSION', f'schema must be {SCHEMA!r}'))
+    for k in sorted(set(brief) - set(GAME_KEYS)):
+        out.append(_problem(k, 'SCHEMA_SHAPE', f'unknown key {k!r} (allowed: {list(GAME_KEYS)})'))
+    for k in GAME_KEYS:
+        if k not in brief:
+            out.append(_problem(k, 'SCHEMA_SHAPE', f'missing {k!r}'))
+    hebrew = script == 'hebrew'
+    idea = _text('idea', brief.get('idea'), IDEA, out, hebrew=hebrew)
+    quote = _text('quote', brief.get('quote'), QUOTE, out, hebrew=False, stock=False) if 'quote' in brief else None
+    if quote is not None:
+        wanted = squash(quote)
+        if len(wanted.split()) < 2:
+            out.append(_problem('quote', 'IDEA_NO_QUOTE', 'the quote is at least two of the customer\'s words'))
+        elif wanted not in squash(customer):
+            out.append(_problem('quote', 'IDEA_NO_QUOTE', 'the quote is not in the customer\'s own words (verbatim, as the '
+                                                          'customer wrote it): an idea with no quote from the customer is '
+                                                          'refused'))
+        elif idea is not None and not _idea_uses_quote(idea, quote):
+            out.append(_problem('idea', 'IDEA_IGNORES_QUOTE', 'the idea does not rest on its quote: use the quote\'s words'))
+    _text('world', brief.get('world'), WORLD, out, hebrew=hebrew)
+    # ---- palette: the six colours the engine draws with
+    palette = brief.get('palette')
+    colours: dict[str, str] = {}
+    if not isinstance(palette, dict) or set(palette) != set(PALETTE_KEYS):
+        out.append(_problem('palette', 'SCHEMA_SHAPE', f'palette is exactly {list(PALETTE_KEYS)}, each a #rrggbb colour'))
+    else:
+        for role in PALETTE_KEYS:
+            value = palette[role]
+            if isinstance(value, str) and _HEX.fullmatch(value):
+                colours[role] = value.lower()
+            else:
+                out.append(_problem(f'palette.{role}', 'SCHEMA_SHAPE', 'a #rrggbb colour'))
+    if len(colours) == len(PALETTE_KEYS):
+        bg = colours['bg']
+        for role, minimum, what in (('text', GAME_TEXT_ON_BG, 'the text (score line, end screens) on the background'),
+                                    *((r, GAME_SHAPE_ON_BG, f'the {r} on the background')
+                                      for r in ('player', 'enemy', 'item', 'ground'))):
+            got = _ratio(colours[role], bg)
+            if got < minimum:
+                out.append(_problem(f'palette.{role}', 'CONTRAST', f'{what} reaches {got:.2f}:1, the minimum is {minimum}:1: '
+                                                                   'choose another colour (never corrected for you)'))
+        if len(set(colours.values())) != len(colours):
+            out.append(_problem('palette', 'PALETTE_REPEATED', 'the six colours are six different colours (the match kind '
+                                                               'draws its pieces in them)'))
+        for held in locked or ():
+            if str(held).lower() not in colours.values():
+                out.append(_problem('palette', 'CUSTOMER_COLOUR_CHANGED',
+                                    f'the customer stated {held}: it is one of the six colours, unchanged'))
+    # ---- the character bible: one style anchor, and every role's prompt built from it (consistency of the characters)
+    anchor = _art_text('style_anchor', brief.get('style_anchor'), out, ANCHOR)
+    families = {colour_family(c) for c in colours.values()} if len(colours) == len(PALETTE_KEYS) else None
+    if anchor is not None and families is not None:
+        _colours_inside('style_anchor', anchor, colours, families, out)
+    art = brief.get('art')
+    if not isinstance(art, dict) or set(art) != set(ART_ROLES):
+        out.append(_problem('art', 'SCHEMA_SHAPE', f'art is exactly {list(ART_ROLES)}, each one English image prompt that '
+                                                   'begins with style_anchor'))
+    else:
+        subjects = {}
+        for role in ART_ROLES:
+            text = _art_text(f'art.{role}', art[role], out, ART_TEXT)
+            if text is None:
+                continue
+            if families is not None:
+                _colours_inside(f'art.{role}', text, colours, families, out)
+            if anchor is None:
+                continue
+            if not text.startswith(anchor):
+                out.append(_problem(f'art.{role}', 'ART_NO_ANCHOR', 'the prompt begins with style_anchor, verbatim: five '
+                                                                    'separate pictures carry the same style words'))
+                continue
+            subject = text[len(anchor):].strip(' .,;:-–—')
+            if not SUBJECT[0] <= len(subject) <= SUBJECT[1]:
+                out.append(_problem(f'art.{role}', 'ART_NO_SUBJECT', f'after the anchor, {SUBJECT[0]} to {SUBJECT[1]} '
+                                                                     f'characters naming this {role}\'s own subject'))
+            else:
+                subjects[role] = squash(subject)
+        seen: dict[str, str] = {}
+        for role, subject in subjects.items():
+            if subject in seen:
+                out.append(_problem(f'art.{role}', 'ART_REPEATED', f'the same subject as art.{seen[subject]}: each role is '
+                                                                   'its own picture'))
+            seen.setdefault(subject, role)
+    _text('voice', brief.get('voice'), VOICE, out, hebrew=hebrew)
+    if not isinstance(brief.get('sound'), bool):
+        out.append(_problem('sound', 'SCHEMA_SHAPE', 'sound is true or false'))
+    _text('signature', brief.get('signature'), SIGNATURE, out, hebrew=hebrew)
+    nots = brief.get('not')
+    if not isinstance(nots, list) or not NOT_ITEMS[0] <= len(nots) <= NOT_ITEMS[1]:
+        out.append(_problem('not', 'SCHEMA_SHAPE', f'{NOT_ITEMS[0]} to {NOT_ITEMS[1]} sentences: what this game will not be'))
+    else:
+        for i, n in enumerate(nots):
+            _text(f'not[{i}]', n, NOT_TEXT, out, hebrew=hebrew, stock=False)
+    return out
+
+
+def _art_text(path: str, value, out: list, bounds) -> str | None:
+    """An image prompt: English (the art path writes English prompts), bounded, no fact."""
+    text = _text(path, value, bounds, out, hebrew=False, stock=False)
+    if text is not None and _NOT_LATIN.search(text):
+        out.append(_problem(path, 'ART_NOT_ENGLISH', 'an image prompt is written in English'))
+    return text
+
+
+# The colour words an image prompt may use, by family. A prompt that names a colour (a word below, or a #rrggbb) whose family
+# is not one of the brief's six colours invents a colour: refused (ART_COLOUR_OUTSIDE). A heuristic on purpose, bounded to
+# this list; a word outside it is not read as a colour.
+COLOUR_WORDS = {
+    'red': ('red', 'crimson', 'scarlet', 'maroon', 'ruby', 'cherry'),
+    'orange': ('orange', 'amber', 'peach', 'copper', 'rust', 'tangerine', 'coral'),
+    'yellow': ('yellow', 'gold', 'golden', 'lemon', 'mustard'),
+    'green': ('green', 'lime', 'olive', 'emerald', 'mint', 'jade'),
+    'cyan': ('cyan', 'teal', 'turquoise', 'aqua'),
+    'blue': ('blue', 'navy', 'azure', 'cobalt', 'sapphire', 'cerulean'),
+    'purple': ('purple', 'violet', 'lilac', 'lavender', 'indigo', 'plum', 'mauve'),
+    'pink': ('pink', 'magenta', 'fuchsia', 'rose'),
+    'brown': ('brown', 'tan', 'beige', 'chocolate', 'bronze', 'sepia'),
+    'black': ('black', 'ebony', 'charcoal', 'jet'),
+    'white': ('white', 'ivory', 'cream', 'snow'),
+    'grey': ('grey', 'gray', 'silver', 'ash'),
+}
+_COLOUR_WORD = re.compile(r'\b(' + '|'.join(w for ws in COLOUR_WORDS.values() for w in ws) + r')\b', re.I)
+_FAMILY_OF = {w: fam for fam, ws in COLOUR_WORDS.items() for w in ws}
+_HEX_ANY = re.compile(r'#[0-9a-fA-F]{6}\b')
+
+
+def colour_family(hex_colour: str) -> str:
+    """The family of a #rrggbb colour (the families of COLOUR_WORDS), from its hue, saturation and lightness."""
+    import colorsys
+    r, g, b = (int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, light, sat = colorsys.rgb_to_hls(r, g, b)
+    hue *= 360
+    if light < 0.12:
+        return 'black'
+    if light > 0.92 and sat < 0.5:
+        return 'white'
+    if sat < 0.15:
+        return 'grey'
+    if 15 <= hue < 45 and light < 0.4:
+        return 'brown'
+    for top, family in ((15, 'red'), (45, 'orange'), (75, 'yellow'), (165, 'green'), (195, 'cyan'), (255, 'blue'),
+                        (290, 'purple'), (335, 'pink'), (361, 'red')):
+        if hue < top:
+            return family
+    return 'red'
+
+
+def _colours_inside(path: str, text: str, colours: dict, families: set, out: list) -> None:
+    for code in _HEX_ANY.findall(text):
+        if code.lower() not in colours.values():
+            out.append(_problem(path, 'ART_COLOUR_OUTSIDE', f'{code} is not one of the brief\'s six colours'))
+    for word in _COLOUR_WORD.findall(text):
+        family = _FAMILY_OF[word.lower()]
+        if family not in families:
+            out.append(_problem(path, 'ART_COLOUR_OUTSIDE', f'{word!r} ({family}) is not a colour of the brief\'s palette '
+                                                            f'(its families: {sorted(families)})'))
