@@ -135,7 +135,8 @@ class GameCrew:
         """[] when the definition holds the brief's contract, else every drift, as the builder's problems (InvalidGame)."""
         problems = []
         want = self.contract['palette']
-        got = {k: str(v).lower() for k, v in (defn.get('palette') or {}).items()}
+        palette = defn.get('palette')
+        got = {k: str(v).lower() for k, v in (palette if isinstance(palette, dict) else {}).items()}
         for key in sorted(want):
             if got.get(key) != want[key]:
                 problems.append(f"palette.{key} is {got.get(key)!r}; the design brief's is {want[key]}: use the brief's "

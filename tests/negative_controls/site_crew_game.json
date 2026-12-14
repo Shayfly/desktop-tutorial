@@ -547,6 +547,23 @@
    "expect_failed": [
     "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call"
    ]
+  },
+  {
+   "id": "GC30",
+   "what": "the drift check reads a palette that is not an object and crashes instead of naming the problem",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "(palette if isinstance(palette, dict) else {})",
+     "new": "palette"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
+   ]
   }
  ]
 }

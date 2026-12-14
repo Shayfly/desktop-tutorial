@@ -402,6 +402,17 @@ class ADriftingDefinitionIsRefused(unittest.TestCase):
         self.assertTrue(any(p.startswith('kind must be one of') for p in problems), problems)
         self.assertTrue(any('palette.bg' in p and '#7c3aed' in p for p in problems), problems)
 
+    def test_a_malformed_palette_is_a_named_problem_not_a_crash(self):
+        """_checked now runs the drift check beside the schema check: a palette that is not an object must come back as
+        problems (the schema's and the drift's), never an AttributeError."""
+        bad = definition()
+        bad['palette'] = ['#7c3aed']
+        state = GB.GameState(build_id='bld_p')
+        state.crew = CG.GameCrew(game_brief())
+        with self.assertRaises(GB.InvalidGame) as raised:
+            GB._checked(answer(bad), state)
+        self.assertTrue(any('palette.bg' in p for p in raised.exception.problems), raised.exception.problems)
+
     def test_a_definition_drifting_twice_fails_the_build(self):
         drift = answer(definition(sound=False), theme='bright cartoon')
         run = run_worker(definitions=[drift], raises=ValueError)
