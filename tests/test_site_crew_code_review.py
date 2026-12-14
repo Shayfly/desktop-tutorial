@@ -886,6 +886,43 @@ class TheReturnPathInTheBuild(unittest.TestCase):
             run_worker(reviews=(review('fix', [FINDING]),), repairs=(PAGE_V2,))
         self.assertEqual(roles()[-1], 'developer')
 
+    def test_a_stop_during_the_developers_call_of_a_return_ends_the_build(self):
+        """F1 (review of #750, head f685b55a): the owner's stop (router.before_call raises BuildCancelled) during the
+        developer's paid call is never read as a failed return that ships V1 as ready."""
+        from omni_prod.autonomous_agents import RepairAgent
+        from omni_prod.build_control import BuildCancelled
+
+        def repair(self, **kw):
+            raise BuildCancelled('the owner pressed stop during the return')
+        with mock.patch.object(RepairAgent, 'repair', repair):
+            h, _, outcome, _ = run_worker(reviews=(review('fix', [FINDING]),), repairs=(PAGE_V2,))
+        self.assertEqual(outcome, 'cancelled')
+        self.assertNotEqual(h.final['evidence_json'].get('site_route', {}).get('crew', {}).get('review', {}).get('reason'),
+                            'developer_error')
+
+    def test_a_verification_error_puts_the_chains_evidence_back_to_the_version_that_ships(self):
+        """F2 (S3 on the exception path): the real ConsistencyGateExecutor sets last_consistency before it calls the
+        sandbox; the sandbox raises on the revision; the return fails and the gate's evidence is V1's again."""
+        from omni_prod.consistency_gate import ConsistencyGateExecutor
+
+        class Failing:
+            def execute(self, *, repository, spec):
+                if 'V2' in repository['index.html']:
+                    raise RuntimeError('sandbox transport lost')
+                return ExecutionReport(True, (), 'log')
+        gate = ConsistencyGateExecutor(Failing())
+        v1 = {'index.html': '<!doctype html><html lang="he" dir="rtl"><head><title>V1</title></head><body><h1>V1</h1></body></html>'}
+        gate.execute(repository=v1, spec=None)
+        before = gate.last_consistency
+        core = core_for(Developer({'index.html': v1['index.html'].replace('V1', 'V2')}))
+        core.executor = gate
+        stage = CR.ReviewStage(routed_gateway())
+        stage.record.update(returns=[])
+        with self.assertRaises(CR.ReturnFailed) as caught:
+            stage._return(core, None, v1, review('fix', [FINDING]), SimpleNamespace(repair_rounds=0))
+        self.assertEqual(caught.exception.reason, 'verification_error')
+        self.assertIs(gate.last_consistency, before)
+
     def test_a_rejected_revision_leaves_the_evidence_of_the_version_that_ships(self):
         """S3: the revision passes the sandbox but its visual QA run returns no report; V1 ships, and the build's
         evidence (visual_qa) is V1's: it passed, with V1's screenshots."""

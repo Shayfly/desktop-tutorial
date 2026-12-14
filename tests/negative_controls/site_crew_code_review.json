@@ -801,6 +801,40 @@
    "expect_failed": [
     "test_the_production_picture_path_whole_pages"
    ]
+  },
+  {
+   "id": "CCR44",
+   "what": "a stop during the developer's call of a return is swallowed as a failed return (F1 of the delta review of #750)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        except Exception as exc:\n            reraise_control(exc)\n            entry.update(spent=self._ledger_since(mark))\n            raise ReturnFailed('developer_error'",
+     "new": "        except Exception as exc:\n            entry.update(spent=self._ledger_since(mark))\n            raise ReturnFailed('developer_error'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_stop_during_the_developers_call_of_a_return_ends_the_build"
+   ]
+  },
+  {
+   "id": "CCR45",
+   "what": "a verification error leaves the refused revision's evidence in the chain (F2 of the delta review of #750)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        except Exception as exc:\n            _restore(state)\n            reraise_control(exc)\n",
+     "new": "        except Exception as exc:\n            reraise_control(exc)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_verification_error_puts_the_chains_evidence_back_to_the_version_that_ships"
+   ]
   }
  ]
 }
