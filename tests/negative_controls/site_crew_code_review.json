@@ -1,0 +1,565 @@
+{
+ "pr": "site-crew-code-review",
+ "sha256": [
+  "tests/test_site_crew_code_review.py"
+ ],
+ "controls": [
+  {
+   "id": "CCR1",
+   "what": "the worker never calls the review stage after the build (the call replaced by pass): the S1 lesson of #748",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OneLookAtTheScreenshots",
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain",
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild",
+    "tests/test_site_crew_code_review.py::TheResumedBuild",
+    "tests/test_site_crew_code_review.py::OnlyAPassedBuildIsReviewed"
+   ],
+   "expect_failed": [
+    "test_a_pass_looks_once_at_visual_qas_two_screenshots_and_ships_the_version_unchanged",
+    "test_the_reviewer_is_a_vision_model_on_the_review_stage",
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_at_most_two_returns",
+    "test_a_revision_that_fails_a_gate_is_not_adopted",
+    "test_a_review_that_quotes_text_not_on_the_product_is_corrected_once_then_fails_loudly",
+    "test_a_corrected_review_is_used",
+    "test_a_build_resumed_before_its_loop_ended_is_reviewed",
+    "test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call",
+    "test_a_build_that_failed_its_gates_is_not_reviewed"
+   ]
+  },
+  {
+   "id": "CCR2",
+   "what": "the worker does not tell the stage the build resumed (resumed_stage always None)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "resumed_stage=resume.stage if resume is not None else None)",
+     "new": "resumed_stage=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheResumedBuild"
+   ],
+   "expect_failed": [
+    "test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call"
+   ]
+  },
+  {
+   "id": "CCR3",
+   "what": "site_content.install does not install the review stage on the code builder",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "                review_stage.install(engine, gateway=gateway)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OneLookAtTheScreenshots",
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain",
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild",
+    "tests/test_site_crew_code_review.py::TheResumedBuild",
+    "tests/test_site_crew_code_review.py::OnlyAPassedBuildIsReviewed"
+   ],
+   "expect_failed": [
+    "test_a_pass_looks_once_at_visual_qas_two_screenshots_and_ships_the_version_unchanged",
+    "test_the_reviewer_is_a_vision_model_on_the_review_stage",
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_at_most_two_returns",
+    "test_a_revision_that_fails_a_gate_is_not_adopted",
+    "test_a_review_that_quotes_text_not_on_the_product_is_corrected_once_then_fails_loudly",
+    "test_a_corrected_review_is_used",
+    "test_a_build_resumed_before_its_loop_ended_is_reviewed",
+    "test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call",
+    "test_a_build_that_failed_its_gates_is_not_reviewed"
+   ]
+  },
+  {
+   "id": "CCR4",
+   "what": "the review stage is installed whatever OMNI_SITE_CREW_CODE_REVIEW says",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            if crew_review and core.site_crew_code.get('status') == 'installed':",
+     "new": "            if core.site_crew_code.get('status') == 'installed':"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::NothingWithoutTheFlag"
+   ],
+   "expect_failed": [
+    "test_the_flag_off_or_unset_changes_nothing_from_the_crew_without_its_reviewer"
+   ]
+  },
+  {
+   "id": "CCR5",
+   "what": "an unknown OMNI_SITE_CREW_CODE_REVIEW value is read as off (a silent default)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        raise ValueError(f'{CREW_CODE_REVIEW_FLAG} must be one of {CREW_CODE_REVIEW_MODES}, not {value!r}')",
+     "new": "        return 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::NothingWithoutTheFlag"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises",
+    "test_an_unknown_value_fails_the_build_before_anything_is_installed"
+   ]
+  },
+  {
+   "id": "CCR6",
+   "what": "site_content.review_crew returns the result without running the stage",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return run(engine, result, resumed_stage=resumed_stage)\n",
+     "new": "    return result\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OneLookAtTheScreenshots",
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain",
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild",
+    "tests/test_site_crew_code_review.py::OnlyAPassedBuildIsReviewed"
+   ],
+   "expect_failed": [
+    "test_a_pass_looks_once_at_visual_qas_two_screenshots_and_ships_the_version_unchanged",
+    "test_the_reviewer_is_a_vision_model_on_the_review_stage",
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_at_most_two_returns",
+    "test_a_revision_that_fails_a_gate_is_not_adopted",
+    "test_a_review_that_quotes_text_not_on_the_product_is_corrected_once_then_fails_loudly",
+    "test_a_corrected_review_is_used",
+    "test_a_build_that_failed_its_gates_is_not_reviewed"
+   ]
+  },
+  {
+   "id": "CCR7",
+   "what": "a revision that failed a gate is adopted all the same",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if not new.passed:\n            entry['rejected']",
+     "new": "        if False:\n            entry['rejected']"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain"
+   ],
+   "expect_failed": [
+    "test_a_revision_that_fails_a_gate_is_not_adopted"
+   ]
+  },
+  {
+   "id": "CCR8",
+   "what": "a revision is not run through the verification chain again (every gate skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            new = core.executor.execute(repository=candidate, spec=spec)\n",
+     "new": "            from ..autonomous_core import ExecutionReport\n            new = ExecutionReport(True)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain"
+   ],
+   "expect_failed": [
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_a_revision_that_fails_a_gate_is_not_adopted",
+    "test_at_most_two_returns"
+   ]
+  },
+  {
+   "id": "CCR9",
+   "what": "no bound on the returns: a fix after the second return is returned a third time",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "                if len(record['returns']) >= MAX_RETURNS:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain"
+   ],
+   "expect_failed": [
+    "test_at_most_two_returns"
+   ]
+  },
+  {
+   "id": "CCR10",
+   "what": "three returns instead of two",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "MAX_RETURNS = 2 ",
+     "new": "MAX_RETURNS = 3 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain",
+    "tests/test_site_crew_code_review.py::TheCeilings"
+   ],
+   "expect_failed": [
+    "test_at_most_two_returns",
+    "test_the_numbers"
+   ]
+  },
+  {
+   "id": "CCR11",
+   "what": "the reviewer has no call ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if self.calls >= MAX_CALLS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheCeilings"
+   ],
+   "expect_failed": [
+    "test_the_call_ceiling_stops_before_the_call"
+   ]
+  },
+  {
+   "id": "CCR12",
+   "what": "the reviewer has no cost ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if spent > MAX_COST_USD:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheCeilings"
+   ],
+   "expect_failed": [
+    "test_the_cost_ceiling_stops_before_the_call"
+   ]
+  },
+  {
+   "id": "CCR13",
+   "what": "the guard takes any quoted text as text of the product",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "    return f' {norm(text)} ' in source\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuard",
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild"
+   ],
+   "expect_failed": [
+    "test_text_that_is_not_on_the_product",
+    "test_a_review_that_quotes_text_not_on_the_product_is_corrected_once_then_fails_loudly",
+    "test_a_corrected_review_is_used"
+   ]
+  },
+  {
+   "id": "CCR14",
+   "what": "a review that only repeats what it was sent is taken as a reading of the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "                    read_in_picture = read_in_picture or f' {norm(q)} ' not in sent\n",
+     "new": "                    read_in_picture = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuard"
+   ],
+   "expect_failed": [
+    "test_only_what_the_request_said_is_not_a_reading_of_the_pictures"
+   ]
+  },
+  {
+   "id": "CCR15",
+   "what": "a generic finding is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        elif norm(problem) in GENERIC or len(norm(problem).split()) < MIN_PROBLEM_WORDS:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuard"
+   ],
+   "expect_failed": [
+    "test_a_generic_or_repeated_finding"
+   ]
+  },
+  {
+   "id": "CCR16",
+   "what": "the answer is accepted without checking that the model that answered reads images",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        self._read_images()\n        return data\n",
+     "new": "        return data\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheCeilings"
+   ],
+   "expect_failed": [
+    "test_an_answer_whose_model_is_not_known_is_refused"
+   ]
+  },
+  {
+   "id": "CCR17",
+   "what": "no correction: the first refused answer fails the review",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "MAX_CORRECTIONS = 1 ",
+     "new": "MAX_CORRECTIONS = 0 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_review_that_quotes_text_not_on_the_product_is_corrected_once_then_fails_loudly",
+    "test_a_corrected_review_is_used"
+   ]
+  },
+  {
+   "id": "CCR18",
+   "what": "the developer is not told what the reviewer saw (the finding's problem left out of the failure)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "[{f['brief_point']}]: {f['problem']}\",",
+     "new": "[{f['brief_point']}]\","
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain"
+   ],
+   "expect_failed": [
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result"
+   ]
+  },
+  {
+   "id": "CCR19",
+   "what": "the review is not in the build evidence (site_route.crew.review)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "                crew['review'] = review\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OneLookAtTheScreenshots",
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain",
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild",
+    "tests/test_site_crew_code_review.py::TheResumedBuild",
+    "tests/test_site_crew_code_review.py::OnlyAPassedBuildIsReviewed"
+   ],
+   "expect_failed": [
+    "test_a_pass_looks_once_at_visual_qas_two_screenshots_and_ships_the_version_unchanged",
+    "test_the_reviewer_is_a_vision_model_on_the_review_stage",
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_at_most_two_returns",
+    "test_a_revision_that_fails_a_gate_is_not_adopted",
+    "test_a_review_that_quotes_text_not_on_the_product_is_corrected_once_then_fails_loudly",
+    "test_a_corrected_review_is_used",
+    "test_a_build_resumed_before_its_loop_ended_is_reviewed",
+    "test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call",
+    "test_a_build_that_failed_its_gates_is_not_reviewed"
+   ]
+  },
+  {
+   "id": "CCR20",
+   "what": "a build resumed after its loop ended is reviewed again (the finished-stage check removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if resumed_stage == 'finished':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheResumedBuild"
+   ],
+   "expect_failed": [
+    "test_a_build_resumed_after_its_loop_ended_makes_no_reviewer_call"
+   ]
+  },
+  {
+   "id": "CCR21",
+   "what": "a build that failed its gates is reviewed (the status check removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if getattr(result, 'status', None) != 'ready' or not getattr(report, 'passed', False):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OnlyAPassedBuildIsReviewed"
+   ],
+   "expect_failed": [
+    "test_a_build_that_failed_its_gates_is_not_reviewed"
+   ]
+  },
+  {
+   "id": "CCR22",
+   "what": "the screenshots never reach the model (the images dropped from the measured call)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        kwargs['images'] = self._images\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OneLookAtTheScreenshots",
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain",
+    "tests/test_site_crew_code_review.py::TheWrongAnswerGuardInTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_pass_looks_once_at_visual_qas_two_screenshots_and_ships_the_version_unchanged",
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_a_corrected_review_is_used"
+   ]
+  },
+  {
+   "id": "CCR23",
+   "what": "the revision's round is not snapshotted: the shipped version has no round evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        core._snapshot(index, candidate, new, 'passed' if new.passed else 'discarded', observed)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain"
+   ],
+   "expect_failed": [
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result"
+   ]
+  },
+  {
+   "id": "CCR24",
+   "what": "the revision that passed every gate is not shipped (the original result returned)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if not replaced:\n            return result\n",
+     "new": "        return result\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFixIsReturnedAndEveryGateRunsAgain"
+   ],
+   "expect_failed": [
+    "test_a_fix_returns_to_the_developer_and_the_revision_that_passes_every_gate_replaces_the_result",
+    "test_at_most_two_returns"
+   ]
+  },
+  {
+   "id": "CCR25",
+   "what": "write-env.sh no longer writes OMNI_SITE_CREW_CODE_REVIEW=owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_CREW_CODE_REVIEW=owner\" >> .env",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::NothingWithoutTheFlag"
+   ],
+   "expect_failed": [
+    "test_the_worker_writes_owner"
+   ]
+  },
+  {
+   "id": "CCR26",
+   "what": "the reviewer picks its pictures from nowhere: visual QA's screenshots are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "    shots = getattr(visual, 'last_shots', None)\n",
+     "new": "    shots = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::OneLookAtTheScreenshots"
+   ],
+   "expect_failed": [
+    "test_a_pass_looks_once_at_visual_qas_two_screenshots_and_ships_the_version_unchanged",
+    "test_the_reviewer_is_a_vision_model_on_the_review_stage"
+   ]
+  },
+  {
+   "id": "CCR27",
+   "what": "a defect of the stage crashes the build that passed its gates (the stage-level handler removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        except Exception as exc:      # the stage's own defect: said, never a crash of a build that passed its gates\n",
+     "new": "        except ZeroDivisionError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFailureOfTheStageIsLoudAndAControlStopIsNeverSwallowed"
+   ],
+   "expect_failed": [
+    "test_a_defect_of_the_stage_is_recorded_and_the_version_that_passed_ships"
+   ]
+  },
+  {
+   "id": "CCR28",
+   "what": "a deadline during the review is swallowed as a failed review (reraise_control removed from the stage's handler)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            reraise_control(exc)      # a cancel, a deadline or a budget stop ends the build\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFailureOfTheStageIsLoudAndAControlStopIsNeverSwallowed"
+   ],
+   "expect_failed": [
+    "test_a_deadline_during_the_review_ends_the_build"
+   ]
+  },
+  {
+   "id": "CCR29",
+   "what": "a budget stop in the reviewer's call is read as a model error",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        except (ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:\n            reraise_control(exc)\n",
+     "new": "        except (ModelGatewayError, ModelPolicyViolation, TimeoutError, OSError) as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::AFailureOfTheStageIsLoudAndAControlStopIsNeverSwallowed"
+   ],
+   "expect_failed": [
+    "test_a_budget_stop_in_the_reviewers_call_is_not_read_as_a_model_error"
+   ]
+  }
+ ]
+}

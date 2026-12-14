@@ -1759,6 +1759,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             result = engine.build(build_prompt, resume=resume)
         else:
             result = engine.build(build_prompt)
+        # the code builder's crew (site_content/crew_review.py, OMNI_SITE_CREW_CODE_REVIEW): its reviewer looks at the
+        # product that passed every gate; a revision replaces the result only when it passes every gate again
+        result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
