@@ -24,7 +24,8 @@
    "expect_failed": [
     "test_identity_over_the_corpus",
     "test_n4_on_another_account_gets_main_byte_for_byte",
-    "test_n5_off_the_owner_gets_main_byte_for_byte"
+    "test_n5_off_the_owner_gets_main_byte_for_byte",
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
    ]
   },
   {
@@ -41,7 +42,8 @@
     "tests/test_intake_lead.py"
    ],
    "expect_failed": [
-    "test_n5_off_the_owner_gets_main_byte_for_byte"
+    "test_n5_off_the_owner_gets_main_byte_for_byte",
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
    ]
   },
   {
@@ -196,8 +198,6 @@
     "tests/test_intake_lead.py"
    ],
    "expect_failed": [
-    "test_n4_on_another_account_gets_main_byte_for_byte",
-    "test_n5_off_the_owner_gets_main_byte_for_byte",
     "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
    ]
   },
@@ -234,8 +234,6 @@
    ],
    "expect_failed": [
     "test_identity_over_the_corpus",
-    "test_n4_on_another_account_gets_main_byte_for_byte",
-    "test_n5_off_the_owner_gets_main_byte_for_byte",
     "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
    ]
   },
