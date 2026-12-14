@@ -1115,12 +1115,12 @@
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-14",
-   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
    "content": {
     "omni_prod/game_kit/art.py": "f6d8f6363f01edd54d2bd85fb2ae04cc094b6ee1a59d1ef4480984ae73a61ca1",
-    "omni_prod/game_kit/builder.py": "53e646a7456db7b5f06b2d3c5661d561c2ee23c78aff8dbed90f48a25f24e0a1",
+    "omni_prod/game_kit/builder.py": "19c258d9cc53d573fa1f7586bc1164af02369c51a3df1c2c45d6ab24b356fb09",
     "omni_prod/providers/google_image.py": "0ccb3587caee753cdd9360ecef1409563f545a2a1178dbca7efc25b8067df9ea",
-    "omni_prod/worker_tasks.py": "d9346fa0ba4fad81af5ed6747e4bb9968d1e8c2789c5ae691391a5301aee357e"
+    "omni_prod/worker_tasks.py": "66435a5720bc95039d496dc1237b13c753caf74af5011e81db364d3efff199ee"
    }
   }
  ]

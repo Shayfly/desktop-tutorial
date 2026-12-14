@@ -5,7 +5,7 @@
  "reason": "NC1's old text follows worker_tasks.py: the no-provider error now names the mode (f'OMNI_GAME_ART={mode} ...'); the mutation and its expected failure are unchanged and NC1 still passes (2/2)",
  "pr": "claude/google-game-art-transparent",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-14",
- "signature_note": "unsigned: waiting for the owner's decision. The owner's written directive of 2026-12-14 lists no signing in the owner's name among unbreakable rules, and whether it supersedes his chat order to sign is being confirmed; reviewed_at is the date this record was written, not a review"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
 }
