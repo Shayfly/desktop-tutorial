@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/design_brief.py",
+ "deleted_sha256": "4254fa3add7d80e75d000e5938423db5c6cadd44a176eb7a98376c4dac096d6d",
+ "reason": "validate() gains the 'code' profile (the owner's one-route order, 2026-12-14): the replaced lines are the same checks, now applied on the library profile exactly as before (the library route's tests and site_crew controls pass unchanged); on the code profile the renderer's switches are not part of the brief and the sections are the approved screens. No check of the library profile is removed or loosened.",
+ "pr": "one-route PR 1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it lets the art director's brief be validated for the code builder with the same contrast, colour, font, quote and stock-phrase checks, and keeps every library check as it was."
+}
