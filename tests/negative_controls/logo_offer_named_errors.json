@@ -14,7 +14,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "box.append(_routed_gateway())",
+     "old": "box.append(_routed_gateway(continuation_bound=0))",
      "new": "box.append(_model_gateway_and_executor()[0])"
     }
    ],
@@ -24,8 +24,13 @@
     "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google2-429-ProviderRateLimited]",
     "test_a_model_that_is_unreachable_is_a_named_502",
     "test_a_rate_limit_carries_retry_after",
+    "test_a_refused_second_sketch_message_is_true_too",
+    "test_a_retry_after_an_unknown_outcome_is_a_409_and_pays_no_second_image",
     "test_a_revision_in_hebrew_also_needs_no_live_build_switch",
-    "test_the_hebrew_offer_runs_without_the_live_build_switch_and_pays_one_bounded_translation"
+    "test_a_translation_cut_at_the_limit_is_never_continued",
+    "test_after_one_sketch_was_made_the_message_does_not_say_nothing_was_charged_and_a_retry_does_not_pay_it_again",
+    "test_the_hebrew_offer_runs_without_the_live_build_switch_and_pays_one_bounded_translation",
+    "test_the_translation_asks_for_30_tokens_on_the_real_catalog_not_the_models_maximum"
    ]
   },
   {
@@ -38,7 +43,7 @@
     {
      "file": "omni_prod/investor_app.py",
      "old": "    box: list = []\n\n    def translate(text: str) -> str:",
-     "new": "    box: list = [_routed_gateway()]\n\n    def translate(text: str) -> str:"
+     "new": "    box: list = [_routed_gateway(continuation_bound=0)]\n\n    def translate(text: str) -> str:"
     }
    ],
    "expect_failed": [
@@ -75,7 +80,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "             CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ImageProviderNotConfigured, ModelPolicyViolation)",
+     "old": "             CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)",
      "new": "             )"
     }
    ],
@@ -84,6 +89,9 @@
     "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google1-502-CapabilityOutcomeUnknown]",
     "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google2-429-ProviderRateLimited]",
     "test_a_rate_limit_carries_retry_after",
+    "test_a_refused_second_sketch_message_is_true_too",
+    "test_a_retry_after_an_unknown_outcome_is_a_409_and_pays_no_second_image",
+    "test_after_one_sketch_was_made_the_message_does_not_say_nothing_was_charged_and_a_retry_does_not_pay_it_again",
     "test_spend_switched_off_on_the_api_is_a_named_503"
    ]
   },
@@ -135,7 +143,8 @@
     }
    ],
    "expect_failed": [
-    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google1-502-CapabilityOutcomeUnknown]"
+    "test_a_google_logo_failure_is_a_named_status_not_a_bare_500[google1-502-CapabilityOutcomeUnknown]",
+    "test_a_retry_after_an_unknown_outcome_is_a_409_and_pays_no_second_image"
    ]
   },
   {
@@ -170,6 +179,91 @@
    ],
    "expect_failed": [
     "test_the_live_build_still_needs_its_own_switch"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the translation no longer states its exact cap: the catalog route asks the model for its own maximum (16384 tokens)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "task='general',\n                                exact_cap=True)",
+     "new": "task='general')"
+    }
+   ],
+   "expect_failed": [
+    "test_the_translation_asks_for_30_tokens_on_the_real_catalog_not_the_models_maximum"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a cut translation may be continued up to 8 more times (no continuation bound)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "box.append(_routed_gateway(continuation_bound=0))",
+     "new": "box.append(_routed_gateway())"
+    }
+   ],
+   "expect_failed": [
+    "test_a_translation_cut_at_the_limit_is_never_continued"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the rate-limit message says again \"Nothing was charged\" (false after sketch 1 was made)",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "Sketches of this request that were already made are kept and are not paid again; try again in a minute.",
+     "new": "Nothing was charged; try again in a minute."
+    }
+   ],
+   "expect_failed": [
+    "test_after_one_sketch_was_made_the_message_does_not_say_nothing_was_charged_and_a_retry_does_not_pay_it_again"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a refused sketch message says again \"Nothing was charged\"",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "Sketches of this request that were already made are kept and are not paid again; the refused one was not charged.",
+     "new": "Nothing was charged."
+    }
+   ],
+   "expect_failed": [
+    "test_a_refused_second_sketch_message_is_true_too"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an ambiguous earlier submission is a bare 422 logo_error, not the named 409",
+   "targets": [
+    "tests/test_logo_offer_named_errors.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if isinstance(exc, AmbiguousSubmission):\n        return HTTPException(409",
+     "new": "    if False and isinstance(exc, AmbiguousSubmission):\n        return HTTPException(409"
+    }
+   ],
+   "expect_failed": [
+    "test_a_retry_after_an_unknown_outcome_is_a_409_and_pays_no_second_image"
    ]
   }
  ]
