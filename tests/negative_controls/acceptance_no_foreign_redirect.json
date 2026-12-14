@@ -1,0 +1,25 @@
+{
+ "pr": "acceptance-no-foreign-redirect",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the acceptance client follows a redirect to another origin again (urllib's default handler)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "    return urlrequest.build_opener(SameOriginRedirectHandler(), *handlers)",
+     "new": "    return urlrequest.build_opener(*handlers)"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_no_foreign_redirect.py"
+   ],
+   "expect_failed": [
+    "test_redirect_to_another_host_name_is_refused",
+    "test_redirect_to_another_port_on_loopback_is_refused",
+    "test_redirect_to_link_local_and_other_scheme_is_refused",
+    "test_the_runner_never_stores_the_victim_body"
+   ]
+  }
+ ]
+}
