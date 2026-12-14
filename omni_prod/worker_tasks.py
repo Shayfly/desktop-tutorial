@@ -2126,7 +2126,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     if not output_rollout('game', request.get('user_id')):
         raise PermissionError('this build is a game and the output rollout (OMNI_OUTPUT_GAME) does not allow this account')
     source = None
-    if art_mode() == 'provider':
+    mode = art_mode()
+    from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
+    if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
         from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
         from . import investor_app
@@ -2137,7 +2139,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                                         artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),
                                                 'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
-            raise RuntimeError('OMNI_GAME_ART=provider but no image provider is configured; refusing to fall back to procedural art')
+            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
         source = ProviderImageSource(provider, build_id=build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
