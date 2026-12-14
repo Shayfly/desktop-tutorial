@@ -5,7 +5,7 @@
  "reason": "The crew on the game builder: install's game branch now installs the game crew for the owner's account when OMNI_SITE_CREW_GAME=owner (the old early return stays for everyone else), and resume_crew's docstring line and body dispatch a game to the game crew only, so a code or content-route brief is never restored on a game.",
  "pr": "site-crew-game",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-14",
- "signature_note": "unsigned: prepared by Claude Code on 2026-12-14, pending the owner's own signature (reviewed_at is the date this record was prepared: declare.py requires a date; no review has happened). The owner ordered on 2026-12-14 (chat) that Claude must not sign in his name, so the standing approval of 2026-11-28 is not used; deletions_declared.py reads this record as unreviewed until a person other than the author signs it."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
 }
