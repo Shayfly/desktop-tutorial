@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_auth_hardening.py",
+ "deleted_sha256": "94c6652a2e14171605c0cfd25d30b3eec66f47dd04f4ee8cbaea723e06f64d4e",
+ "reason": "HardenedSessionTransport's opener and the import line are replaced by same_origin_opener, so the hardened client refuses a foreign-origin redirect too",
+ "pr": "TBD-acceptance-no-foreign-redirect",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "pending: the owner ordered on 2026-12-14 that Claude must not sign in his name"
+}

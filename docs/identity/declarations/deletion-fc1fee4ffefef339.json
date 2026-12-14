@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "937e2d04955cfec22c52cc5feeacb18d34f82013400d7863be7239441a0a1681",
+ "reason": "the acceptance client's opener line is replaced by same_origin_opener (redirects leave-origin refused); behaviour inside the origin is unchanged",
+ "pr": "TBD-acceptance-no-foreign-redirect",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "pending: the owner ordered on 2026-12-14 that Claude must not sign in his name"
+}

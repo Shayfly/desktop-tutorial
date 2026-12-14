@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "f8afa7d33d942b5a5648dd33d5de16a46eda0a5e284556adc3fac63478f732fc",
+ "reason": "the pinned flag-off baseline digest moves to the digest of the change (web_saas_acceptance.py is in the gates' closure); the identity entry is prepared in the PR body, unsigned",
+ "pr": "TBD-acceptance-no-foreign-redirect",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "pending: the owner ordered on 2026-12-14 that Claude must not sign in his name"
+}
