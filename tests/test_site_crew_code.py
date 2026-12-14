@@ -140,18 +140,73 @@ class SpecEngine(AutonomousProductEngine):
 
     def build(self, prompt, resume=None):
         self.seen_prompt = prompt
-        if resume is not None:
-            raise AssertionError('not a resume test')
-        self.spec = self.architect.create_spec(prompt)
+        self.resumed = resume
+        if resume is not None:                 # the engine's own resume skips the architect (autonomous_core._build)
+            if resume.stage != 'spec':
+                raise AssertionError('only a spec checkpoint is resumed here')
+            self.spec = resume.spec
+        else:
+            self.spec = self.architect.create_spec(prompt)
         self.generator.generate(self.spec)
         report = ExecutionReport(passed=True, failures=(), build_log='log', tests_executed=1)
         return SimpleNamespace(status='ready', spec=self.spec, repository={'app.py': 'print(1)\n'}, repair_rounds=0,
                                report=report)
 
 
-def run_worker(*, account=OWNER_ID, env=CREW_ON, briefs=(code_brief(),), request=None, raises=None):
+class Store:
+    """Object storage as the worker reads it (put_bytes / get_bytes)."""
+
+    def __init__(self):
+        self.objects = {}
+
+    def put_bytes(self, key, data):
+        self.objects[key] = bytes(data)
+
+    def get_bytes(self, key):
+        return self.objects[key]
+
+
+class ClaimPool:
+    """The database as the worker's resume path reads it: the build_jobs row of a build the owner retries from a source
+    build's spec checkpoint (evidence_json.resume_from, the manual claim: build_checkpoint.read_claim). Every other query
+    (the attempt ledger, the earlier workers' cost, the execution plan) reads an empty table."""
+
+    def __init__(self, checkpoint, source='bld_src'):
+        self.row = (0, None, None, {'build_id': source, 'checkpoint': checkpoint})
+        self.queries = []
+
+    def connection(self):
+        from contextlib import nullcontext
+        return nullcontext(self)
+
+    def transaction(self):
+        from contextlib import nullcontext
+        return nullcontext(self)
+
+    def cursor(self):
+        from contextlib import nullcontext
+        return nullcontext(self)
+
+    def execute(self, sql, params=None):
+        self.queries.append(sql)
+        row = self.row if 'resume_from' in sql else None
+        return SimpleNamespace(fetchone=lambda: row, fetchall=lambda: [], rowcount=0)
+
+
+def spec_checkpoint(engine, store, source='bld_src'):
+    """The spec checkpoint the REAL writer (build_checkpoint.CheckpointWriter) records for a build that wrote its spec."""
+    from omni_prod import build_checkpoint as C
+    writer = C.CheckpointWriter(pool=None, build_id=source, epoch=0, store=store, zip_repo=None, contract_fingerprint=None,
+                                prompt=engine.seen_prompt, engine=engine, round_snapshots=[])
+    with mock.patch.object(C, 'completed_paid_calls', return_value={'count': 1, 'calls': []}):
+        return writer.record('spec', {'spec': engine.spec})
+
+
+def run_worker(*, account=OWNER_ID, env=CREW_ON, briefs=(code_brief(),), request=None, raises=None, resume_from=None,
+               prompt=None):
     """The production worker job on the owner's brief; returns (harness, engine, outcome). The build's model budget is the
-    owner's real ceiling's order (20 USD; the harness's own 1 USD does not hold a 16,000-token director reservation)."""
+    owner's real ceiling's order (20 USD; the harness's own 1 USD does not hold a 16,000-token director reservation).
+    `resume_from=(store, checkpoint)`: the worker resumes from that spec checkpoint through its own claim path."""
     Provider.reset(briefs)
     h = BuildHarness()
     gw = routed_gateway()
@@ -160,16 +215,28 @@ def run_worker(*, account=OWNER_ID, env=CREW_ON, briefs=(code_brief(),), request
                         repairer=AA.RepairAgent(TaskTaggedGateway(gw, 'repair')),
                         executor=h.engine.executor, max_repair_rounds=1, repair_ceiling=1)
     h.engine, h.gateway = engine, gw
-    h.jobs.request = {**h.jobs.request, 'user_id': account, 'prompt': PROMPT,
+    h.jobs.request = {**h.jobs.request, 'user_id': account, 'prompt': prompt or PROMPT,
                       'economics_quote': {'components': {'llm_maximum_usd': '20.00'}}, **(request or {})}
     clean = {k: v for k, v in os.environ.items() if not k.startswith(('OMNI_SITE_', 'OMNI_APPLE_', 'OMNI_GATE_'))}
-    with mock.patch.dict(os.environ, {**clean, **env}, clear=True):
+    run = h.run
+    if resume_from is not None:
+        store, checkpoint = resume_from
+        h.workspace.storage = store
+        h.pool = ClaimPool(checkpoint)
+        run = lambda: W._run_live_build_job(                                          # noqa: E731
+            'bld_1', jobs=h.jobs, platform=h.platform, workspace=h.workspace, components_factory=h.factory,
+            quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security, attempt_pool=h.pool)
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        stack.enter_context(mock.patch.dict(os.environ, {**clean, **env}, clear=True))
+        if resume_from is not None:       # the attempt ledger's tables are PostgreSQL's (test_crash_resume_pg), not this seam
+            stack.enter_context(mock.patch.object(W, '_persist_build_attempts', lambda *a, **k: None))
         if raises is None:
-            outcome = h.run()
+            outcome = run()
         else:
             outcome = None
             with unittest.TestCase().assertRaises(raises):
-                h.run()
+                run()
     return h, engine, outcome
 
 
@@ -443,13 +510,122 @@ class AResumedBuildAsksNoDirector(unittest.TestCase):
     def test_the_worker_restores_the_crew_where_it_resumes(self):
         source = (ROOT / 'omni_prod' / 'worker_tasks.py').read_text(encoding='utf-8')
         at = source.index('            resume = loaded.resume\n')
-        self.assertIn('site_content.resume_crew(engine, resume.spec)', source[at:at + 400])
+        self.assertIn('site_content.resume_crew(engine, resume.spec, prompt=prompt)', source[at:at + 400])
         self.assertLess(at, source.index('result = engine.build(build_prompt, resume=resume)'))
+
+    def resumed(self, env=CREW_ON):
+        """The owner's build wrote its spec (the crew applied), then the worker resumes it from that spec checkpoint: the
+        REAL worker job, its claim, the real checkpoint loader, then the resume step at worker_tasks' `resume = loaded.resume`."""
+        _, first, _ = run_worker()
+        store = Store()
+        checkpoint = spec_checkpoint(first, store)
+        fp = first.apple_gate.contract['fingerprint']
+        h, engine, outcome = run_worker(env=env, briefs=[code_brief(fonts={'display': 'Rubik', 'body': 'Heebo'})],
+                                        resume_from=(store, checkpoint))
+        self.assertIsNotNone(engine.resumed)                                 # the worker resumed: the engine was told
+        self.assertEqual(engine.resumed.stage, 'spec')
+        return h, engine, outcome, fp
+
+    def test_the_worker_resumes_with_no_director_call_and_the_gate_relocked(self):
+        h, engine, outcome, fp = self.resumed()
+        self.assertEqual(outcome, 'ready')
+        self.assertEqual(roles(), ['generator'])                             # no director, no architect
+        self.assertEqual((engine.apple_gate.contract['fingerprint'], engine.design_contract['fingerprint']), (fp, fp))
+        self.assertEqual(engine.apple_gate.contract_source, 'art_director')
+        crew = h.final['evidence_json']['site_route']['crew']
+        self.assertEqual((crew['status'], crew['restored_from_spec'], crew['calls'], crew['contract'], crew['gate_relocked']),
+                         ('applied', True, 0, fp, True))
+        self.assertEqual(h.final['evidence_json']['recovery']['manual'], True)
+
+    def test_the_flag_turned_off_in_between_the_spec_still_decides(self):
+        h, engine, outcome, fp = self.resumed(env={**CREW_ON, 'OMNI_SITE_CREW_CODE': 'off'})
+        self.assertEqual(outcome, 'ready')
+        self.assertEqual(roles(), ['generator'])
+        self.assertFalse(any(isinstance(n, CS.CrewSpecArchitect) for n in chain(engine)))
+        self.assertEqual(engine.apple_gate.contract['fingerprint'], fp)       # the contract the stored spec names
+        crew = h.final['evidence_json']['site_route']['crew']
+        self.assertEqual((crew['installed'], crew['restored_from_spec'], crew['calls'], crew['gate_relocked']),
+                         (False, True, 0, True))
+
+    def test_a_spec_without_a_brief_says_what_the_gate_keeps(self):
+        _, engine, _ = run_worker()
+        spec = engine.spec
+        bare = type(spec).from_dict({**spec.to_dict(), 'requirements': [
+            r for r in spec.to_dict()['requirements'] if r['id'] != BRIEF_REQUIREMENT]})
+        self.assertFalse(SC.resume_crew(engine, bare))
+        crew = SC.report(engine)['crew']
+        self.assertEqual((crew['status'], crew['restored_from_spec']), ('resumed_without_brief', False))
+        self.assertIn('the gate keeps the contract this run locked from the Design line', crew['note'])
+        self.assertIn(engine.design_contract['fingerprint'], crew['note'])
+
+    def test_a_malformed_stored_brief_fails_with_its_reason(self):
+        from omni_prod.site_content.agents import SiteRenderDefect
+        _, engine, _ = run_worker()
+        data = engine.spec.to_dict()
+        for r in data['requirements']:
+            if r['id'] == BRIEF_REQUIREMENT:
+                r['text'] = r['text'].split('\n', 1)[0] + '\n{"idea": '
+        with self.assertRaisesRegex(SiteRenderDefect, 'the design brief stored in the spec cannot be read'):
+            SC.resume_crew(engine, type(engine.spec).from_dict(data))
+        self.assertEqual(SC.report(engine)['crew']['status'], 'failed')
+
+    def test_a_spec_naming_another_contract_is_loud(self):
+        from omni_prod.site_content.agents import SiteRenderDefect
+        _, engine, _ = run_worker()
+        data = engine.spec.to_dict()
+        for r in data['requirements']:
+            if r['id'] == 'DESIGN-CONTRACT':
+                r['text'] = GC.rules(GC.build(PROMPT))
+        with self.assertRaisesRegex(SiteRenderDefect, 'names another design contract'):
+            SC.resume_crew(engine, type(engine.spec).from_dict(data))
+
+    def test_a_stored_spec_without_a_design_contract_does_not_relock_the_gate(self):
+        _, engine, _ = run_worker()
+        data = engine.spec.to_dict()
+        data['requirements'] = [r for r in data['requirements'] if r['id'] != 'DESIGN-CONTRACT']
+        data['acceptance'] = [a for a in data['acceptance'] if a['requirement_id'] != 'DESIGN-CONTRACT']
+        before = engine.apple_gate.contract
+        from omni_prod import g_apple
+        g_apple.relock(engine, GC.build(PROMPT), None)                   # as this run's g_apple.install left it
+        held = engine.apple_gate.contract
+        with mock.patch.object(CS, 'relock_gate', wraps=CS.relock_gate) as relock:
+            self.assertTrue(SC.resume_crew(engine, type(engine.spec).from_dict(data)))
+        relock.assert_not_called()
+        self.assertIs(engine.apple_gate.contract, held)
+        self.assertNotEqual(held['fingerprint'], before['fingerprint'])
+        crew = SC.report(engine)['crew']
+        self.assertEqual((crew['status'], crew['gate_relocked']), ('applied', False))
+        self.assertIn('the stored spec carries no design contract', crew['relock_skipped'])
 
     def test_a_build_without_the_crew_is_untouched(self):
         engine = SimpleNamespace()
         self.assertFalse(SC.resume_crew(engine, SimpleNamespace(requirements=())))
         self.assertEqual(vars(engine), {})
+
+
+class NoContractCarriedNoRelock(unittest.TestCase):
+    """The reviewer's S2: G-APPLE locked no contract (OMNI_APPLE_COMPLETION=off and a Design line of two colours), so no
+    ContractArchitect carries one into the spec. The crew's brief must not re-lock the gate to a contract the generator was
+    never given: the gate stays as g_apple left it, and the evidence says why."""
+
+    def test_the_gate_is_not_relocked_and_the_evidence_names_the_reason(self):
+        import re
+        prompt = re.sub(r"palette #fffdd0, #15803d, #6b4226, #dc2626, #7c3aed; requested colour description '[^']*';",
+                        'palette #fffdd0, #6b4226;', PROMPT)
+        self.assertNotEqual(prompt, PROMPT)
+        brief = code_brief(palette={'primary': '#6b4226', 'accent': '#15803d', 'background': '#fffdd0', 'ink': '#2b1a0e'})
+        with mock.patch.object(CS, 'relock_gate', wraps=CS.relock_gate) as relock:
+            h, engine, outcome = run_worker(env={**CREW_ON, 'OMNI_APPLE_COMPLETION': 'off'}, briefs=[brief], prompt=prompt)
+        self.assertEqual(outcome, 'ready')
+        self.assertEqual(roles(), ['art_director', 'architect', 'generator'])
+        self.assertFalse(engine.design_contract_carried)
+        self.assertNotIn('DESIGN-CONTRACT', [r.id for r in engine.spec.requirements])
+        relock.assert_not_called()
+        self.assertIsNone(engine.apple_gate.contract)                    # the gate judges no tokens it never gave
+        self.assertIsNone(engine.design_contract)
+        crew = h.final['evidence_json']['site_route']['crew']
+        self.assertEqual((crew['status'], crew['gate_relocked']), ('applied', False))
+        self.assertEqual(crew['relock_skipped'], CS.NOT_CARRIED)
 
 
 class AGameGetsNoCrew(unittest.TestCase):

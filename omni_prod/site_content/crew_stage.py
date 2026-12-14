@@ -134,7 +134,6 @@ class CrewSpecArchitect:
         contract it replaced or None). A refused brief raises DesignBriefInvalid; a brief whose contract cannot be locked raises
         SiteRenderDefect (the platform's defect). Neither falls back to the Design line's contract."""
         from ..g_apple import contract as GC
-        from ..g_apple import relock
         from .agents import SiteRenderDefect
         from .art_director import DesignBriefInvalid, build_code_payload
         from . import facts as Fx
@@ -170,14 +169,28 @@ class CrewSpecArchitect:
         except GC.ContractError as exc:
             record.update(status='failed', calls=director.calls, brief=brief, defect=str(exc)[:500])
             raise SiteRenderDefect(f'the design brief cannot be locked as a contract: {exc}') from exc
-        relocked = relock(core, contract, source)
+        skipped = None if getattr(core, 'design_contract_carried', False) and before is not None else NOT_CARRIED
+        relocked = False if skipped else relock_gate(core, contract, source)
         core.site_brief = brief
         record.update(status='applied', calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief),
                       contract=contract['fingerprint'], gate_relocked=relocked,
-                      replaced={'contract': before['fingerprint'] if before else None, 'rules_block': False})
+                      replaced={'contract': before['fingerprint'] if before else None, 'rules_block': False},
+                      **({'relock_skipped': skipped} if skipped else {}))
+        if skipped:
+            _LOG.warning('SITE_CREW_CODE_RELOCK_SKIPPED contract=%s: %s', contract['fingerprint'], skipped)
         _LOG.info('SITE_CREW builder=code brief=%s contract=%s relocked=%s', record['fingerprint'], contract['fingerprint'],
                   relocked)
         return brief, contract, before
+
+
+NOT_CARRIED = ('no design contract was carried into the spec on this build (g_apple locked none, or no architect carried '
+               'it): the gate is not re-locked, so it never judges tokens the generator was not given')
+
+
+def relock_gate(core, contract: dict, source: str) -> bool:
+    """g_apple.relock, the one place the contract changes (named here so a test can see it was not called)."""
+    from ..g_apple import relock
+    return relock(core, contract, source)
 
 
 def with_brief(spec, brief: dict, requirement_id: str):
@@ -217,39 +230,72 @@ def install(engine, *, prompt: str, gateway) -> bool:
     return True
 
 
-def resume(engine, spec) -> bool:
-    """A build resumed from its checkpoint skips the architect: the brief the spec carries is applied again -- its contract
-    re-locked on the gate -- and the director is asked NOTHING (a second brief would make the spec name one contract and the
-    page another). Returns whether a brief was restored. Nothing happens on a build the crew is not installed on."""
-    from ..g_apple import relock
+def resume(engine, spec, *, prompt: str | None = None) -> bool:
+    """A build resumed from its checkpoint skips the architect: the brief the stored spec carries is applied again -- its
+    contract re-locked on the gate when the spec carries that contract -- and the director is asked NOTHING (a second brief
+    would make the spec name one contract and the page another). The spec decides, not this run's flags: a spec written
+    with the brief is restored even when the crew is not installed on this run (the flag turned off in between); `prompt`
+    is then the approved request the worker installed from. Returns whether a brief was restored. Nothing happens when the
+    spec carries no brief and the crew is not installed."""
+    from ..g_apple import BRIEF_MARK
+    from ..g_apple import contract as GC
     from .agents import BRIEF_REQUIREMENT, SiteRenderDefect
     core = getattr(engine, 'core', engine)
     record = getattr(core, 'site_crew_code', None)
     director = getattr(core, 'site_crew_director', None)
-    if not isinstance(record, dict) or director is None:
-        return False
-    stored = None
-    for r in (getattr(spec, 'requirements', None) or ()):
-        if r.id == BRIEF_REQUIREMENT:
-            stored = json.loads(r.text.split('\n', 1)[1])
-    if stored is None:
-        record.update(status='resumed_without_brief', calls=director.calls, restored_from_spec=False,
-                      note='the stored spec carries no design brief: the gate keeps the contract that spec was written with')
+    installed = isinstance(record, dict) and director is not None
+    calls = director.calls if director is not None else 0
+    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]
+    if not texts:
+        if not installed:
+            return False
+        current = getattr(core, 'design_contract', None)
+        record.update(status='resumed_without_brief', calls=calls, restored_from_spec=False,
+                      note='the stored spec carries no design brief (it was written before the crew ran on this build): '
+                           'the director is not asked, and the gate keeps the contract this run locked from the Design '
+                           f"line ({current['fingerprint'] if current else 'none'})")
         _LOG.warning('SITE_CREW_CODE_RESUMED_WITHOUT_BRIEF')
         return False
+    approved = getattr(core, 'site_crew_prompt', None) or prompt
+    if not installed:
+        core.site_crew_code = record = {'builder': BUILDER, 'schema': DB.SCHEMA, 'installed': False,
+                                        'note': 'the crew is not installed on this run; the brief the stored spec '
+                                                'carries is restored all the same: the spec names its contract'}
+    if not approved or BRIEF_MARK not in approved:
+        record.update(status='failed', restored_from_spec=True, calls=calls,
+                      defect='the stored spec carries a design brief, but this run has no approved brief to check it against')
+        raise SiteRenderDefect('the design brief stored in the spec cannot be checked: this run has no approved brief')
+    try:
+        stored = json.loads(texts[0].split('\n', 1)[1])
+        if not isinstance(stored, dict):
+            raise ValueError(f'a {type(stored).__name__}, not a brief')
+    except (IndexError, ValueError) as exc:
+        record.update(status='failed', restored_from_spec=True, calls=calls, defect=f'{type(exc).__name__}: {exc}'[:500])
+        raise SiteRenderDefect(f'the design brief stored in the spec cannot be read: {exc}') from exc
     from . import facts as Fx
-    approved = core.site_crew_prompt
     fixed = screens(approved)
     problems = DB.validate(stored, sheet=Fx.fact_sheet(approved), offered={n: 'required' for n in fixed} if fixed else None,
                            script=_script(approved), fixed_order=fixed, locked=stated_colours(approved), profile=DB.CODE)
     if problems:
-        record.update(status='failed', problems=problems, restored_from_spec=True, calls=director.calls)
+        record.update(status='failed', problems=problems, restored_from_spec=True, calls=calls)
         raise SiteRenderDefect(f'the design brief stored in the spec no longer validates: {problems[:3]}')
-    contract, source = DB.compile_contract(stored, approved)
-    relocked = relock(core, contract, source)
+    try:
+        contract, source = DB.compile_contract(stored, approved)
+    except GC.ContractError as exc:
+        record.update(status='failed', restored_from_spec=True, calls=calls, defect=str(exc)[:500])
+        raise SiteRenderDefect(f'the design brief stored in the spec cannot be locked as a contract: {exc}') from exc
+    named = [r.text for r in spec.requirements if r.id == 'DESIGN-CONTRACT']
+    if named and named[0] != GC.rules(contract):
+        record.update(status='failed', restored_from_spec=True, calls=calls,
+                      defect=f"the stored spec names another design contract than its brief's {contract['fingerprint']}")
+        raise SiteRenderDefect(f"the stored spec names another design contract than its brief's {contract['fingerprint']}")
+    skipped = None if named else 'the stored spec carries no design contract: the gate is not re-locked to tokens the ' \
+                                 'generator was not given'
+    relocked = False if skipped else relock_gate(core, contract, source)
     core.site_brief = stored
-    record.update(status='applied', restored_from_spec=True, calls=director.calls, brief=stored,
-                  fingerprint=DB.fingerprint(stored), contract=contract['fingerprint'], gate_relocked=relocked)
+    record.update(status='applied', restored_from_spec=True, calls=calls, brief=stored,
+                  fingerprint=DB.fingerprint(stored), contract=contract['fingerprint'], gate_relocked=relocked,
+                  **({'relock_skipped': skipped} if skipped else {}))
     _LOG.info('SITE_CREW builder=code restored brief=%s contract=%s relocked=%s', record['fingerprint'],
               contract['fingerprint'], relocked)
     return True

@@ -52,7 +52,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_stage.py",
-     "old": "        relocked = relock(core, contract, source)\n        core.site_brief = brief\n",
+     "old": "        relocked = False if skipped else relock_gate(core, contract, source)\n        core.site_brief = brief\n",
      "new": "        relocked = False\n        core.site_brief = brief\n"
     }
    ],
@@ -109,15 +109,16 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_stage.py",
-     "old": "    stored = None\n    for r in (getattr(spec, 'requirements', None) or ()):\n",
-     "new": "    stored = core.architect.create_spec(core.site_crew_prompt) and None\n    for r in ():\n"
+     "old": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n",
+     "new": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n    installed and core.architect.create_spec(core.site_crew_prompt)\n"
     }
    ],
    "targets": [
-    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_the_stored_brief_is_applied_again_with_no_call"
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector"
    ],
    "expect_failed": [
-    "test_the_stored_brief_is_applied_again_with_no_call"
+    "test_the_stored_brief_is_applied_again_with_no_call",
+    "test_the_worker_resumes_with_no_director_call_and_the_gate_relocked"
    ]
   },
   {
@@ -187,6 +188,110 @@
    ],
    "expect_failed": [
     "test_a_brief_whose_contract_cannot_be_locked_stops_as_a_render_defect"
+   ]
+  },
+  {
+   "id": "SCC11",
+   "what": "the worker resumes without restoring the crew's brief (the reviewer's M3: the resume line is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            site_content.resume_crew(engine, resume.spec, prompt=prompt)\n",
+     "new": "            pass  # site_content.resume_crew(engine, resume.spec, prompt=prompt)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_the_worker_resumes_with_no_director_call_and_the_gate_relocked",
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_the_flag_turned_off_in_between_the_spec_still_decides"
+   ],
+   "expect_failed": [
+    "test_the_worker_resumes_with_no_director_call_and_the_gate_relocked",
+    "test_the_flag_turned_off_in_between_the_spec_still_decides"
+   ]
+  },
+  {
+   "id": "SCC12",
+   "what": "the reviewer's S2: the gate is re-locked to the brief's contract although no contract was carried into the spec (the gate judges tokens the generator never got)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        skipped = None if getattr(core, 'design_contract_carried', False) and before is not None else NOT_CARRIED\n",
+     "new": "        skipped = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::NoContractCarriedNoRelock"
+   ],
+   "expect_failed": [
+    "test_the_gate_is_not_relocked_and_the_evidence_names_the_reason"
+   ]
+  },
+  {
+   "id": "SCC13",
+   "what": "a resume restores the brief only when the crew is installed on this run (the flag turned off in between: the gate holds a contract the spec does not name)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n",
+     "new": "    if not installed:\n        return False\n    texts = [r.text for r in (getattr(spec, 'requirements', None) or ()) if r.id == BRIEF_REQUIREMENT]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_the_flag_turned_off_in_between_the_spec_still_decides"
+   ],
+   "expect_failed": [
+    "test_the_flag_turned_off_in_between_the_spec_still_decides"
+   ]
+  },
+  {
+   "id": "SCC14",
+   "what": "a malformed stored brief escapes as a bare JSONDecodeError, with no named reason",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    except (IndexError, ValueError) as exc:\n",
+     "new": "    except (IndexError,) as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_a_malformed_stored_brief_fails_with_its_reason"
+   ],
+   "expect_failed": [
+    "test_a_malformed_stored_brief_fails_with_its_reason"
+   ]
+  },
+  {
+   "id": "SCC15",
+   "what": "a stored spec naming another contract than its brief's is resumed silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    if named and named[0] != GC.rules(contract):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_a_spec_naming_another_contract_is_loud"
+   ],
+   "expect_failed": [
+    "test_a_spec_naming_another_contract_is_loud"
+   ]
+  },
+  {
+   "id": "SCC16",
+   "what": "a resume re-locks the gate although the stored spec carries no design contract",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    skipped = None if named else ",
+     "new": "    skipped = None if True else "
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code.py::AResumedBuildAsksNoDirector::test_a_stored_spec_without_a_design_contract_does_not_relock_the_gate"
+   ],
+   "expect_failed": [
+    "test_a_stored_spec_without_a_design_contract_does_not_relock_the_gate"
    ]
   }
  ]

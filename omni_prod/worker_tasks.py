@@ -1753,7 +1753,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             resume = loaded.resume
             # the code builder's crew (site_content/crew_stage.py): the brief the stored spec carries is applied again and
             # the gate re-locked to its contract; the art director is asked nothing
-            site_content.resume_crew(engine, resume.spec)
+            site_content.resume_crew(engine, resume.spec, prompt=prompt)
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)

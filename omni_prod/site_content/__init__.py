@@ -499,11 +499,12 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     return route
 
 
-def resume_crew(engine, spec) -> bool:
-    """A build resumed from its checkpoint (worker_tasks): the code builder's crew restores its brief from the stored spec and
-    re-locks the gate, with no call (crew_stage.resume). False, touching nothing, when the crew is not installed."""
+def resume_crew(engine, spec, *, prompt: str | None = None) -> bool:
+    """A build resumed from its checkpoint (worker_tasks): the brief the stored spec carries is restored and the gate
+    re-locked, with no call (crew_stage.resume), also when the crew is not installed on this run; `prompt` is the approved
+    request. False, touching nothing, when the spec carries no brief and the crew is not installed."""
     from .crew_stage import resume
-    return resume(engine, spec)
+    return resume(engine, spec, prompt=prompt)
 
 
 def on_route(engine) -> bool:
