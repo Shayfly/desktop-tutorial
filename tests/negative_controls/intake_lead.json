@@ -1,0 +1,219 @@
+{
+ "pr": "v2-wip0-intake-lead",
+ "sha256": [
+  "tests/test_intake_lead.py",
+  "tests/test_intake_lead_corpus.py",
+  "tests/intake_lead_cases.py",
+  "tests/test_env_example_intake.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the flag's gate is removed: every account gets the meter, whatever the flag says (PLAN_V2 WIP-0's mutation)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return mode() == 'owner' and owner_account(account_id)",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py",
+    "tests/test_intake_lead_corpus.py"
+   ],
+   "expect_failed": [
+    "test_identity_over_the_corpus",
+    "test_n4_on_another_account_gets_main_byte_for_byte",
+    "test_n5_off_the_owner_gets_main_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the flag check is removed: the owner's account gets the meter with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return mode() == 'owner' and owner_account(account_id)",
+     "new": "    return owner_account(account_id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n5_off_the_owner_gets_main_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the owner check is removed: every account gets the meter with the flag on",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return mode() == 'owner' and owner_account(account_id)",
+     "new": "    return mode() == 'owner'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n4_on_another_account_gets_main_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown value of the flag is accepted silently (read as off)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if raw not in VALUES:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n7_an_unknown_value_raises_on_every_turn_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the turn does not read the flag before it writes: an unknown value raises only after the customer's message is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        L.mode()\n        token = agent.for_account(account_id)",
+     "new": "        token = agent.for_account(account_id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n7_an_unknown_value_raises_on_every_turn_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the meter counts only this reply, not the conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            shown[key] = shown.get(key, 0) + 1",
+     "new": "            shown[key] = 1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_p0_the_meter_counts_every_showing_of_the_conversation"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "repeated_block ignores the plan's limit of two showings",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            'repeated_block': sum(max(0, n - SHOW_LIMIT) for n in blocks.values()), 'block_shows': blocks,",
+     "new": "            'repeated_block': 0, 'block_shows': blocks,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_blocker_past_the_limit_is_repeated"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "re_asked_settled never sees a settled field",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            if key in settled or field_ in settled:",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_question_about_a_settled_field_is_re_asked"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "excluded_in_spec never reports an exclusion the contract still carries",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            'excluded_in_spec': sorted(k for k in excluded if k in carried), 'ms_per_turn': ms}",
+     "new": "            'excluded_in_spec': [], 'ms_per_turn': ms}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_an_exclusion_the_contract_still_carries_is_in_the_spec"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "ms_per_turn is not measured",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            ms.append(round((float(m['created_at']) - float(customer_at)) * 1000))",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_question_about_a_settled_field_is_re_asked",
+    "test_run_scenario_reports_the_meter"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the harness never presses the approval, so the gate-2 plan and its price are not compared",
+   "mutations": [
+    {
+     "file": "tests/intake_lead_cases.py",
+     "old": "                     max_turns=max_turns, approve=True)",
+     "new": "                     max_turns=max_turns, approve=False)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the example turns the flag on",
+   "mutations": [
+    {
+     "file": ".env.example",
+     "old": "OMNI_INTAKE_LEAD=0\n",
+     "new": "OMNI_INTAKE_LEAD=owner\n"
+    }
+   ],
+   "targets": [
+    "tests/test_env_example_intake.py"
+   ],
+   "expect_failed": [
+    "test_the_lead_flag_is_documented_off_with_its_values"
+   ]
+  }
+ ]
+}

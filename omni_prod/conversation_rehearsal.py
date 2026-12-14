@@ -335,6 +335,8 @@ def run_scenario(name: str, interpreter) -> dict:
     result['question_with_summary'] = question_with_summary(spoken)
     result['passed'] = accepted(cards=cards, reached=reached, missing=missing, models=models,
                                 asked_again=result['asked_again'], with_summary=result['question_with_summary'])
+    # V2 WIP-0: the meter, read from what the conversation stored (not from the loop above); reported, not yet accepted on
+    result.update(measure(sup.store.messages_for(name, limit=500), sup.briefs.rows.get(name) or [], EXCLUDED.get(name) or {}))
     return result
 
 
@@ -431,6 +433,121 @@ def _before_summary(reply: str) -> str:
     """The message up to the summary's mark; the whole message when it shows no summary."""
     at = min((reply.find(m) for m in SUMMARY_MARKS if m in reply), default=-1)
     return reply if at < 0 else reply[:at]
+
+
+# ---- V2 WIP-0: the meter (PLAN_V2 section 4; the owner, 2026-12-14). Deterministic measures of one conversation, read
+# from what it stored -- the messages (the content the customer read, the stored interpretation, created_at) and every
+# brief revision -- never from the product's own verdict on itself. The same reading works on production rows
+# (intake_messages, project_briefs), which is why it takes rows and not the loop's variables.
+#   questions_asked   question sentences (ending in "?") the customer read, the summary's own lines excluded, all turns
+#   re_asked_settled  [{turn, key}]: a question asked about a field already settled when the turn began -- the customer
+#                     wrote or answered it, or delegated it, or declined the item (discovery.declined_keys), or skipped it
+#   repeated_block    the showings of a blocker beyond the plan's limit (intake/lead.SHOW_LIMIT, 2); block_shows has
+#                     the showings per blocker, and ask_shows the showings per question (detail, not a measure)
+#   excluded_in_spec  [key]: what the customer excluded (the scenario author's list, EXCLUDED, written from the brief,
+#                     never by the product's recogniser) that the requirements contract of the last brief still carries
+#   ms_per_turn       per turn, the customer message's created_at to the reply's (the production formula, PLAN_V2 §4)
+# What the customer excluded, by the contract's keys (login, or an integration kind of contract._INTEGRATION_WORDS), with
+# the customer's own words.
+EXCLUDED = {
+    'doors': {'payments': 'בלי תשלום'},
+}
+_QUESTION = re.compile(r'[?؟]')
+
+
+def _settled(brief) -> set:
+    """The fields and question ids decided in this brief, and the items the customer declined."""
+    from . import discovery as d
+    out = {k for k, f in brief.fields.items() if f.get('source') in ('message', 'answer', 'delegated')}
+    out |= {d.BY_ID[q].field for q in brief.skipped if q in d.BY_ID} | set(brief.skipped)
+    return out | set(d.declined_keys(brief))
+
+
+def _in_spec(brief) -> set:
+    """The excludable keys the requirements contract of this brief carries: login when it signs anyone in, and each
+    integration kind it lists."""
+    from .intake import contract as C
+    c = C.from_brief(brief)
+    keys = {i['kind'] for i in c.integrations}
+    return keys | ({'login'} if c.authentication_requirements.get('mode') != 'none' else set())
+
+
+def measure(messages: list[dict], rows: list, excluded: dict) -> dict:
+    """The five measures of one conversation. `messages` in their stored order; `rows` every brief revision (objects
+    with .revision and .brief); `excluded` {key: the customer's words}."""
+    from . import discovery as d
+    from .intake.lead import SHOW_LIMIT, shown_keys
+    by_rev = {r.revision: r.brief for r in rows}
+    questions, re_asked, blocks, asks, ms = 0, [], {}, {}, []
+    customer_at, start_rev, turn = None, None, 0
+    for m in messages:
+        meta = m.get('interpretation') or {}
+        if meta.get('system'):
+            continue
+        if m.get('role') == 'customer':
+            customer_at = m.get('created_at')
+            continue
+        if m.get('role') != 'assistant':
+            continue
+        turn += 1
+        if customer_at is not None and m.get('created_at') is not None:
+            ms.append(round((float(m['created_at']) - float(customer_at)) * 1000))
+        customer_at = None
+        questions += sum(1 for s in _sentences(_before_summary(str(m.get('content') or ''))) if _QUESTION.search(s))
+        settled = _settled(by_rev[start_rev]) if start_rev in by_rev else set()
+        for key in shown_keys(meta):
+            asks[key] = asks.get(key, 0) + (0 if key.startswith('blocked:') else 1)
+            if key.startswith('blocked:'):
+                blocks[key[len('blocked:'):]] = blocks.get(key[len('blocked:'):], 0) + 1
+                continue
+            field_ = d.BY_ID[key].field if key in d.BY_ID else key
+            if key in settled or field_ in settled:
+                re_asked.append({'turn': turn, 'key': key})
+        if m.get('brief_revision') is not None:
+            start_rev = m['brief_revision']
+    last = rows[-1].brief if rows else None
+    carried = _in_spec(last) if last is not None else set()
+    return {'questions_asked': questions, 're_asked_settled': re_asked,
+            'repeated_block': sum(max(0, n - SHOW_LIMIT) for n in blocks.values()), 'block_shows': blocks,
+            'ask_shows': {k: n for k, n in asks.items() if n},
+            'excluded_in_spec': sorted(k for k in excluded if k in carried), 'ms_per_turn': ms}
+
+
+def typed_from(meta: dict, fallback: str, typed: dict) -> str:
+    """typed_reply, with a scenario's own answers over TYPED (an owner's brief states some of them itself)."""
+    if meta.get('confirm'):
+        return 'כן'
+    answers = {**TYPED, **typed}
+    shown = list(meta.get('asked') or [])
+    hit = [x for x in shown if x in answers]
+    if len(shown) > 1 and hit:
+        return f'{shown.index(hit[0]) + 1} {answers[hit[0]]}'
+    return answers[hit[0]] if hit else fallback
+
+
+def converse(lines: list[str], interpreter, *, project_id: str, account_id: str, typed: dict | None = None,
+             max_turns: int = MAX_TURNS, approve: bool = False) -> dict:
+    """One scripted conversation through the real supervisor (run_scenario's customer, for any brief and any account):
+    the brief, then the answer to what was asked, else the next line, else "תחליטו אתם על השאר". Stops at the spec
+    approval; with `approve`, then presses it (gate 1 -> the plan and the price). Returns the supervisor and the turns."""
+    sup = _Supervisor(interpreter)
+    lines, turns, approved = list(lines), [], None
+    message = lines.pop(0)
+    for _ in range(max_turns):
+        t = sup.turn(project_id=project_id, account_id=account_id, message=message, lang='he')
+        turns.append(t)
+        meta = (sup.store.messages_for(project_id, limit=500)[-1].get('interpretation') or {})
+        action = next((a for a in t.actions if a['type'] == 'approve_spec'), None)
+        if action is not None:
+            if approve:
+                approved = sup.approve_spec(project_id=project_id, account_id=account_id,
+                                            brief_fingerprint=action['brief_fingerprint'], lang='he', canon_ack=True)
+            break
+        if meta.get('confirm') or [x for x in meta.get('asked') or [] if x in {**TYPED, **(typed or {})}]:
+            message = typed_from(meta, '', typed or {})
+        else:
+            message = lines.pop(0) if lines else 'תחליטו אתם על השאר'
+    return {'supervisor': sup, 'turns': turns, 'approved': approved}
 
 
 def main(argv=None) -> int:
