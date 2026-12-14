@@ -1083,7 +1083,7 @@
     "omni_prod/worker_tasks.py"
    ],
    "data_changed": [],
-   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build ... Unify the routes into ONE route\". The website crew's art director now also writes the design brief for a web build that takes the code builder (legacy route): site_content/crew_stage.py wraps the architect, the brief is validated on the new 'code' profile of design_brief, locked as the design contract and the G-APPLE gate re-locked to it; a resumed build restores it from its spec (worker_tasks calls site_content.resume_crew). Behind OMNI_SITE_CREW_CODE (default off) and crew_on (the owner's account alone): with the flag off the spec, the architect's and the generator's inputs and the evidence are byte-identical to origin/main 21c86859's (tests/test_site_crew_code.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path (one-route PR 1).",
+   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build ... Unify the routes into ONE route\". The website crew's art director now also writes the design brief for a web build that takes the code builder (legacy route): site_content/crew_stage.py wraps the architect, the brief is validated on the new 'code' profile of design_brief, locked as the design contract and the G-APPLE gate re-locked to it; a resumed build restores it from its spec (worker_tasks calls site_content.resume_crew), and only the code crew's own brief: the spec carries it as DESIGN-BRIEF-CODE, never the content route's DESIGN-BRIEF, so a content-route resume is untouched. Behind OMNI_SITE_CREW_CODE (default off) and crew_on (the owner's account alone): with the flag off the spec, the architect's and the generator's inputs and the evidence are byte-identical to origin/main 21c86859's (tests/test_site_crew_code.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path (one-route PR 1).",
    "author": "claude",
    "reviewer": "shai",
    "reviewed_at": "2026-12-14",
@@ -1091,9 +1091,9 @@
    "content": {
     "omni_prod/site_content/__init__.py": "a30f93f7bee8f2a0ed311d9513afa9e4e2a28be0b8d30c0db8f1edfc1a7e90fe",
     "omni_prod/site_content/art_director.py": "22824ff4d68070aa04eafc70791bfd60fbc2090118a92f60cd3423551e7d431a",
-    "omni_prod/site_content/crew_stage.py": "e3e4b4f80a34d6604902e04cf72b8a02bf288e59508e6b3785cdce7d009d30c3",
+    "omni_prod/site_content/crew_stage.py": "d674e0327df0fa1c734fc0b8b84abb1ae8f3cdd94c2c3eacb7ee15ba3352405b",
     "omni_prod/site_content/design_brief.py": "fb62034215f8dccf3860a1aa819782813fc263578f952f07f7057495283b23ff",
-    "omni_prod/site_content/owners.py": "8a0e113302baa183cbf9b78ea2228a9391bcb70aaaa801d922b2d7a3e86672f3",
+    "omni_prod/site_content/owners.py": "8d30e193ffa8c2f7627c67d65d062a925bfda454835572267df780ce23da4467",
     "omni_prod/worker_tasks.py": "210c6bfb7502368eaadff9f0c1e9a8f0e30be6f15828c64437b3e6f1abff469d"
    }
   }
