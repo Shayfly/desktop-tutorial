@@ -163,6 +163,9 @@ grep -q '^OMNI_SITE_CREW_CODE=.' .env || echo "OMNI_SITE_CREW_CODE=owner" >> .en
 # account alone (the code has no `all`; an unknown value raises; the code default is off). A value from WORKER_ENV or a secret
 # wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_BUILD_RESCUE=.' .env || echo "OMNI_BUILD_RESCUE=owner" >> .env
+# The owner 2026-12-14, of games ("צוות העיצוב יתחיל לעבוד על זה"): the crew's art director also briefs the 2D game builder
+# (omni_prod/site_content/crew_game.py), for the OWNER's account alone (it needs OMNI_SITE_CREW=owner too).
+grep -q '^OMNI_SITE_CREW_GAME=.' .env || echo "OMNI_SITE_CREW_GAME=owner" >> .env
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"
