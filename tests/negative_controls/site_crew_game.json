@@ -106,7 +106,8 @@
     "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
     "test_a_definition_drifting_twice_fails_the_build",
     "test_a_drifting_palette_is_corrected_once",
-    "test_a_repair_carries_the_brief_and_is_checked"
+    "test_a_repair_carries_the_brief_and_is_checked",
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
    ]
   },
   {
@@ -126,7 +127,8 @@
     "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
     "test_a_drifting_palette_is_corrected_once",
     "test_a_repair_carries_the_brief_and_is_checked",
-    "test_the_check_names_every_drift"
+    "test_the_check_names_every_drift",
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
    ]
   },
   {
@@ -545,7 +547,8 @@
     "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
    ],
    "expect_failed": [
-    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call"
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
    ]
   },
   {
