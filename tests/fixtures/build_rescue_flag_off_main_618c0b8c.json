@@ -1,0 +1,162 @@
+{
+ "final_failures": [
+  "A13",
+  "A24",
+  "A26",
+  "asset-marker",
+  "generated-image"
+ ],
+ "pages_sha256": "de8db35d5bd247961dd211eebaef1840b704aac1dae21e003596e90bd5de78cf",
+ "repair_rounds": 6,
+ "rounds": {
+  "0": [
+   "A13",
+   "A24",
+   "A26",
+   "asset-marker",
+   "generated-image"
+  ],
+  "1": [
+   "A13",
+   "A24",
+   "A26",
+   "A27",
+   "asset-marker",
+   "generated-image"
+  ],
+  "2": [
+   "A13",
+   "A24",
+   "A26",
+   "A27",
+   "asset-marker",
+   "generated-image"
+  ],
+  "3": [
+   "A13",
+   "A24",
+   "A26",
+   "A27",
+   "asset-marker",
+   "generated-image"
+  ],
+  "5": [
+   "A13",
+   "A24",
+   "A26",
+   "A27",
+   "asset-marker",
+   "generated-image"
+  ],
+  "6": [
+   "A13",
+   "A24",
+   "A26",
+   "A27",
+   "asset-marker",
+   "generated-image"
+  ]
+ },
+ "status": "failed",
+ "stop_reason": "max_repair_rounds",
+ "trace": [
+  {
+   "changed": [
+    "pages.py"
+   ],
+   "discarded": [
+    "A27: tests/test_app.py::test_a27_hours_shown - AssertionError: א׳–ה׳ 06:30-21:30"
+   ],
+   "failing": [
+    "A13",
+    "A24",
+    "A26",
+    "asset-marker",
+    "generated-image"
+   ],
+   "round": 1
+  },
+  {
+   "changed": [
+    "pages.py"
+   ],
+   "discarded": [
+    "A27: tests/test_app.py::test_a27_hours_shown - AssertionError: א׳–ה׳ 06.30–21.30"
+   ],
+   "failing": [
+    "A13",
+    "A24",
+    "A26",
+    "REPAIR_REGRESSION",
+    "asset-marker",
+    "generated-image"
+   ],
+   "round": 2
+  },
+  {
+   "changed": [
+    "pages.py"
+   ],
+   "discarded": [
+    "A27: tests/test_app.py::test_a27_hours_shown - AssertionError: א׳–ה׳ 0630–2130"
+   ],
+   "failing": [
+    "A13",
+    "A24",
+    "A26",
+    "REPAIR_REGRESSION",
+    "asset-marker",
+    "generated-image"
+   ],
+   "round": 3
+  },
+  {
+   "changed": [
+    "pages.py"
+   ],
+   "failing": [
+    "A13",
+    "A24",
+    "A26",
+    "REPAIR_REGRESSION",
+    "asset-marker",
+    "generated-image"
+   ],
+   "round": 4
+  },
+  {
+   "changed": [
+    "pages.py"
+   ],
+   "discarded": [
+    "A27: tests/test_app.py::test_a27_hours_shown - AssertionError: א׳–ה׳ 06:30 עד 21:30"
+   ],
+   "failing": [
+    "A13",
+    "A24",
+    "A26",
+    "NO_PROGRESS",
+    "asset-marker",
+    "generated-image"
+   ],
+   "round": 5
+  },
+  {
+   "changed": [
+    "pages.py"
+   ],
+   "discarded": [
+    "A27: tests/test_app.py::test_a27_hours_shown - AssertionError: א׳–ה׳ 6:30–21:30"
+   ],
+   "failing": [
+    "A13",
+    "A24",
+    "A26",
+    "REPAIR_REGRESSION",
+    "asset-marker",
+    "generated-image"
+   ],
+   "round": 6
+  }
+ ]
+}

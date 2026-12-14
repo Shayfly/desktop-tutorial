@@ -44,6 +44,20 @@ TEXT = {
            'retry_saved': 'حُفظت خطوة سابقة ويمكن متابعة البناء منها.',
            'needs_input': 'ينقص تفصيل لا يستطيع أحد غيركم أن يعطيه. أضيفوه إلى الطلب: اضغطوا على "' + EDIT_BUTTON['ar'] + '".'},
 }
+# OMNI_BUILD_RESCUE=owner (bld_590d9bc2, 2026-12-14: the owner read "לא הצלחנו לבנות את האתר הפעם" while 17 images had been
+# made and six named checks had failed): the first sentence says the site was built and not delivered, and how many checks
+# failed -- a check with no customer words is counted too, never dropped from the count -- and how many images were made.
+RESCUE_TEXT = {
+    'he': {'checks': 'האתר נבנה, אבל לא מסרנו אותו: {n} בדיקות שלנו לא עברו.',
+           'one_check': 'האתר נבנה, אבל לא מסרנו אותו: בדיקה אחת שלנו לא עברה.',
+           'images': 'התמונות לאתר הוכנו ({k}).'},
+    'en': {'checks': 'The site was built, but we did not deliver it: {n} of our checks did not pass.',
+           'one_check': 'The site was built, but we did not deliver it: one of our checks did not pass.',
+           'images': 'The images for the site were made ({k}).'},
+    'ar': {'checks': 'تم بناء الموقع، لكننا لم نسلّمه: {n} من فحوصاتنا لم تنجح.',
+           'one_check': 'تم بناء الموقع، لكننا لم نسلّمه: فحص واحد من فحوصاتنا لم ينجح.',
+           'images': 'تم إعداد صور الموقع ({k}).'},
+}
 # More findings than MAX_SHOWN: the rest are counted, not listed.
 MORE = {'he': 'ועוד {n} דברים כאלה.', 'en': 'And {n} more like these.', 'ar': 'وهناك {n} أمور أخرى مثلها.'}
 MAX_SHOWN = 3
@@ -135,6 +149,9 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
     msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'),
                       billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys,
                       resume_available=resume_available, resume_from_build_id=checkpoint_build_id)
+    rescue = _rescue_counts(account_id, witness.failed.get('error_code'), evidence, len(keys) + len(unworded), build_id)
+    if rescue:                                # OMNI_BUILD_RESCUE=owner: the same message, its first sentence specific
+        msg['content'] = rescued_content(msg['content'], str(request.get('lang') or 'he'), rescue)
     try:
         conversation.add_message(project_id=project_id, account_id=str(account_id), role='assistant',
                                  content=msg['content'], interpretation=msg['interpretation'],
@@ -143,3 +160,34 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
         _LOG.exception('BUILD_FAILED_NOT_ANNOUNCED build=%s: the conversation could not be written', build_id)
         return False
     return True
+
+
+def _rescue_counts(account_id, error_code, evidence: dict, checks: int, build_id: str) -> dict | None:
+    """{'checks', 'images'} for the first sentence, only with OMNI_BUILD_RESCUE=owner on the owner's account and a build
+    that failed its checks; None otherwise. An invalid flag value is logged as an error here (the build itself already
+    raised on it) and the general sentence is kept: the announcement is never lost to it."""
+    from .pricing import build_rescue
+    try:
+        on = build_rescue(account_id)
+    except ValueError as exc:
+        _LOG.error('BUILD_RESCUE_FLAG_INVALID build=%s: %s', build_id, exc)
+        return None
+    if not on or error_code != 'verification_failed' or checks <= 0:
+        return None
+    images = ((evidence.get('build_rescue') or {}).get('images') or {}) if isinstance(evidence, dict) else {}
+    return {'checks': checks, 'images': int(images.get('images') or 0) if isinstance(images, dict) else 0}
+
+
+def rescued_content(content: str, lang: str, rescue: dict) -> str:
+    """The message with its general first sentence (TEXT[lang]['failed']) replaced by the specific one: the site was
+    built and not delivered, how many checks failed, how many images were made. Raises when the content does not start
+    with the general sentence (never a sentence glued to the wrong place)."""
+    lang = lang if lang in TEXT else 'en'
+    general, R = TEXT[lang]['failed'], RESCUE_TEXT[lang]
+    if not content.startswith(general):
+        raise ValueError('rescued_content: the message does not start with the general sentence')
+    n = int(rescue['checks'])
+    parts = [R['one_check'] if n == 1 else R['checks'].format(n=n)]
+    if int(rescue.get('images') or 0) > 0:
+        parts.append(R['images'].format(k=int(rescue['images'])))
+    return ' '.join(parts) + content[len(general):]

@@ -1,0 +1,25 @@
+{
+  "source": "build_jobs.evidence_json of bld_590d9bc287be47a8914332945edc0924 (the owner's account, 2026-12-14), as summarised in the task brief BRIEF_IMAGE_REPAIR.md; not read from production by this change. No secret, no customer contact data.",
+  "route": {"site_route": "legacy", "reason": "not_content_only"},
+  "crew": {"status": "applied", "art_director_calls": 2, "correction_rounds": 1},
+  "asset_plan": {"hero": [1], "gallery": [2, 3, 4, 5, 6, 7], "logo": [8], "products": [9, 10, 11, 12, 13, 14, 15, 16, 17],
+                 "check_status": "pass"},
+  "error_code": "verification_failed",
+  "stop_reason": "max_repair_rounds",
+  "repair_rounds": 6,
+  "kept_round": 0,
+  "round0_failing": ["A26", "asset-marker", "gate-G10-copy_placeholder", "gate-G3-a11y_heading_order",
+                     "gate-G5-rights_image_source", "generated-image"],
+  "round0_generated_image": [
+    "Generated image 1 (hero) is not on the page. Add a visible <img src=\"148ai-asset://image/1\" ...",
+    "Generated image 2 (gallery) is not on the page. Add a visible <img src=\"148ai-asset://image/2\" ..."],
+  "visual_qa": {"broken_image": "148ai-asset://image/1", "console": "GET /148ai-asset://image/1 -> 404"},
+  "qa_review_logo": "the shared header logo is <img src=\"assets/148ai-image-8.webp\"> (a relative path); every other image uses the marker through the img() helper in pages.py",
+  "first_failure_every_round": "tests/test_app.py:484 test_a26_copy_quality: AssertionError: 2026-12-14 (assert in allowed_phones)",
+  "rounds": [
+    {"round": 1, "decision": "discarded"}, {"round": 2, "decision": "discarded"}, {"round": 3, "decision": "discarded"},
+    {"round": 4, "decision": "no_progress_repository_cycle"}, {"round": 5, "decision": "discarded"},
+    {"round": 6, "decision": "discarded"}
+  ],
+  "customer_text": "לא הצלחנו לבנות את האתר הפעם"
+}

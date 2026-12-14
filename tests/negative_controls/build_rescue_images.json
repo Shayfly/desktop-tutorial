@@ -1,0 +1,255 @@
+{
+ "pr": "build-rescue-images",
+ "sha256": [
+  "omni_prod/generated_images.py",
+  "omni_prod/autonomous_core.py",
+  "omni_prod/pricing.py",
+  "omni_prod/build_announcement.py",
+  "omni_prod/worker_tasks.py",
+  "tests/test_build_rescue.py",
+  "tests/fixtures/build_rescue_bld_590d9bc2.json",
+  "tests/fixtures/build_rescue_flag_off_main_618c0b8c.json",
+  "tests/fixtures/pilates_brief_owner_2026-12-14.txt"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A: the transform no longer resolves a marker built at run time (main's behaviour with the flag on)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "        if self.rescue:\n            repo, rows = resolve_runtime_markers(repo, self._images)\n",
+     "new": "        if False:\n            repo, rows = resolve_runtime_markers(repo, self._images)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_images_reach_the_page_in_round_0",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A: the placement check stops reading a src helper call as the image",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "helpers.get(call.group(1), {}).get('kind') == 'src'",
+     "new": "helpers.get(call.group(1), {}).get('kind') == 'tag'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_images_reach_the_page_in_round_0",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "A: the JavaScript template form ${n} is no longer resolved",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "(\\{[^{}\\'\"\\n]{0,60}\\}|\\$\\{[^{}\\'\"`\\n]{1,60}\\}|%[dis])",
+     "new": "(\\{[^{}\\'\"\\n]{0,60}\\}|%[dis])"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_template_forms"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "A: a reference with the wrong extension is left pointing at a file that does not exist",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            if img is None or m.group(0) == img.uri:\n",
+     "new": "            if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_wrong_extension_points_at_the_real_file_and_a_url_is_never_touched"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "B: the strategy never switches (main: the same first failure every round)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if strat['stuck'] >= STRATEGY_STUCK_ROUNDS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_on",
+    "test_on_stops_after_four_rounds_on_its_best_version",
+    "test_the_owner_gets_the_evidence",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "B: after the switch the repairer still gets the resisted failure first",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "    return others + resisted + [note]\n",
+     "new": "    return failures + [note]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "B: the loop never stops early after the switch (all six paid rounds)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "    if strat['idle'] >= STRATEGY_IDLE_ROUNDS:\n",
+     "new": "    if strat['idle'] >= 99:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_on",
+    "test_on_stops_after_four_rounds_on_its_best_version",
+    "test_the_owner_gets_the_evidence"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "N: the strategy runs with the flag off (flag-off identity broken)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                 if getattr(self, 'repair_strategy', False) else None)\n",
+     "new": "                 if True else None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_another_account_with_the_flag_on_builds_exactly_as_main",
+    "test_identical_to_main",
+    "test_off",
+    "test_off_pays_all_six_rounds",
+    "test_production_failure_reproduced"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "flag: an unknown value is read as off (a silent default)",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    if raw not in ('off', 'owner'):\n        raise ValueError",
+     "new": "    if False:\n        raise ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises",
+    "test_invalid_flag_keeps_the_announcement"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "flag: owner turns the rescue on for every account",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    return raw == 'owner' and owner_account(account_id)\n",
+     "new": "    return raw == 'owner'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_and_owner_is_his_account_only",
+    "test_another_account_with_the_flag_on_builds_exactly_as_main",
+    "test_off_and_other_accounts_keep_the_old_sentence"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "C: the owner still reads only the general sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "    parts = [R['one_check'] if n == 1 else R['checks'].format(n=n)]\n",
+     "new": "    parts = [general]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_owner_reads_what_was_built_and_how_many_checks_failed"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "worker: install_build_rescue no longer reads the flag: the rescue runs for every account, flag off included",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if not build_rescue((request or {}).get('user_id')):\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_another_account_with_the_flag_on_builds_exactly_as_main",
+    "test_identical_to_main",
+    "test_off",
+    "test_off_pays_all_six_rounds",
+    "test_production_failure_reproduced"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "B: the strategy is not in the checkpoint, so a resumed build starts it over",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                out['loop']['notes']['strategy'] = dict(strat)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_on"
+   ]
+  }
+ ]
+}

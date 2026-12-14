@@ -472,11 +472,18 @@ class _Transform:
     def __init__(self, inner, images: list[GeneratedImage]):
         self._inner, self._images = inner, images
         self._carried = [img.carried for img in images]       # built now: a failure is loud before any build round
+        # OMNI_BUILD_RESCUE=owner (enable_rescue): a marker built at run time is resolved too; every fix is recorded
+        self.rescue, self.rescue_rows = False, []
 
     def __call__(self, repo):
         repo = self._inner(repo) if self._inner is not None else repo
         for carried in self._carried:
             repo = carried.place(repo)
+        if self.rescue:
+            repo, rows = resolve_runtime_markers(repo, self._images)
+            for row in rows:
+                if row not in self.rescue_rows:
+                    self.rescue_rows.append(row)
         return repo
 
     def redact(self, repo):
@@ -539,6 +546,147 @@ def placement(repo: dict, img: GeneratedImage) -> str:
     return 'no_alt' if used else 'missing'
 
 
+def rescued_placement(repo: dict, img: GeneratedImage, helpers: dict) -> str:
+    """placement(), with the helpers of runtime_helpers (OMNI_BUILD_RESCUE=owner only): an <img> whose src is a call of
+    a helper that returns the image's file path, with the image's number as a literal (`src="{img(1)}"`), names the image
+    too, and so does a call `img(1, ...)` of a helper that returns the whole <img> tag."""
+    state = placement(repo, img)
+    if state == 'ok' or not helpers:
+        return state
+    used = state == 'no_alt'
+    for path, source in repo.items():
+        if not isinstance(source, str) or not path.lower().endswith(_SOURCES):
+            continue
+        for tag in _IMG_TAG.findall(_strip_comments(path, source)):
+            src = re.search(r'\bsrc\s*=\s*(?:\{\s*)?(["\'`])(.*?)\1', tag, re.I | re.S)
+            if not _helper_src_names(src, tag, img, helpers):
+                continue
+            used = True
+            alt = _ALT.search(tag)
+            if alt and alt.group(2).strip():
+                return 'ok'
+    if not used:
+        for name, helper in helpers.items():
+            if helper['kind'] != 'tag':
+                continue
+            for path, source in repo.items():
+                if not isinstance(source, str) or not path.lower().endswith(_SOURCES) or _is_test(path):
+                    continue
+                for call in re.finditer(r'(?<![\w.])(?<!def )(?<!function )' + re.escape(name) + r'\(\s*(\d+)\s*[,)]',
+                                        _strip_comments(path, source)):
+                    if int(call.group(1)) == img.index:
+                        return 'ok' if helper['alt'] else 'no_alt'
+    return 'no_alt' if used else 'missing'
+
+
+# ------------------------------------------------------------------ OMNI_BUILD_RESCUE=owner: markers built at run time
+# The owner's build bld_590d9bc2 (2026-12-14): the model built every image address in a helper of pages.py,
+# f'148ai-asset://image/{n}'. CarriedImage.place replaces only a LITERAL marker ('148ai-asset://image/1'), so the page
+# served the raw address (visual QA: GET /148ai-asset://image/1 -> 404), the static check found no <img> naming the image
+# ('Generated image 1 (hero) is not on the page'), and six repair rounds never touched it. With the flag, the platform
+# rewrites such a template to the file path the transform writes (assets/148ai-image-{n}.<ext>), and the placement check
+# reads a helper call with a literal number as the image it returns. What cannot be rewritten safely (the images have
+# different file types, or the address is glued with +) is recorded and left to the gates, which still fail loudly.
+_RUNTIME_MARKER = re.compile(re.escape(MARKER_PREFIX) + r'(\{[^{}\'"\n]{0,60}\}|\$\{[^{}\'"`\n]{1,60}\}|%[dis])')
+_FILE_REF = re.compile(r'assets/148ai-image-(\d{1,3})\.(webp|jpe?g|png)\b')
+_TEMPLATE_REF = re.compile(r'assets/148ai-image-(?:\{\s*(\w+)[^{}]*\}|\$\{\s*(\w+)\s*\}|%[dis])\.(?:webp|jpe?g|png)')
+_HELPER_CALL = re.compile(r'^\$?\{\s*(\w+)\(\s*(\d+)\s*[,)]')
+_JSX_HELPER_SRC = re.compile(r'\bsrc\s*=\s*\{\s*(\w+)\(\s*(\d+)\s*[,)]')
+_DEFS = re.compile(r'^[ \t]*def[ \t]+(\w+)[ \t]*\(\s*(\w*)|\bfunction[ \t]+(\w+)[ \t]*\(\s*(\w*)|'
+                   r'\b(?:const|let|var)[ \t]+(\w+)[ \t]*=[ \t]*(?:function[ \t]*)?\(?\s*(\w*)[^=\n]*=>', re.M)
+
+
+def _helper_src_names(src, tag: str, img: GeneratedImage, helpers: dict) -> bool:
+    """True when the <img>'s src is a call of a path helper (runtime_helpers kind 'src') with this image's number."""
+    call = (_HELPER_CALL.match(src.group(2)) if src else None) or _JSX_HELPER_SRC.search(tag)
+    return bool(call) and helpers.get(call.group(1), {}).get('kind') == 'src' and int(call.group(2)) == img.index
+
+
+def _is_test(path: str) -> bool:
+    from .asset_markers import is_test_file
+    return is_test_file(path)
+
+
+def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[dict, list[dict]]:
+    """(repository, rows): every marker template in a served, non-test file rewritten to the images' file path, and every
+    reference to an image file with the wrong extension pointed at the real file. A given non-marker URL is never
+    touched. Each change is one row {'file', 'fix', ...}; a template that could not be rewritten is a row too."""
+    from .asset_markers import SERVED
+    from .repository_assets import is_envelope
+    exts = sorted({img.uri.rsplit('.', 1)[-1] for img in images})
+    by_index = {img.index: img for img in images}
+    out, rows = dict(repo), []
+    for path in sorted(repo):
+        text = repo[path]
+        if not isinstance(text, str) or is_envelope(text) or not path.lower().endswith(SERVED) or _is_test(path):
+            continue
+        new = text
+        if _RUNTIME_MARKER.search(new):
+            if len(exts) == 1:
+                new, n = _RUNTIME_MARKER.subn(lambda m: f'assets/148ai-image-{m.group(1)}.{exts[0]}', new)
+                rows.append({'file': path, 'fix': 'runtime_marker_resolved', 'count': n})
+            else:
+                rows.append({'file': path, 'fix': 'runtime_marker_not_resolved',
+                             'why': f'the images have different file types ({", ".join(exts)})'})
+
+        def real_file(m):
+            img = by_index.get(int(m.group(1)))
+            if img is None or m.group(0) == img.uri:
+                return m.group(0)
+            rows.append({'file': path, 'fix': 'file_extension', 'from': m.group(0), 'to': img.uri})
+            return img.uri
+        new = _FILE_REF.sub(real_file, new)
+        out[path] = new
+    return out, rows
+
+
+def runtime_helpers(repo: dict) -> dict:
+    """{name: {'kind': 'src'|'tag', 'alt': bool}} of every function in a served, non-test file whose first parameter
+    fills an image file-path template: 'src' when it returns the path, 'tag' when the template is the src of an <img>
+    it writes ('alt': that tag has a non-empty alt, a literal or a placeholder)."""
+    from .asset_markers import SERVED
+    found: dict = {}
+    for path, source in repo.items():
+        if not isinstance(source, str) or not path.lower().endswith(SERVED) or _is_test(path):
+            continue
+        text = _strip_comments(path, source) or source
+        defs = [(m.start(), next(g for g in (m.group(1), m.group(3), m.group(5)) if g),
+                 next((g for g in (m.group(2), m.group(4), m.group(6)) if g is not None), ''))
+                for m in _DEFS.finditer(text)]
+        for ref in _TEMPLATE_REF.finditer(text):
+            var = ref.group(1) or ref.group(2)
+            owner = [d for d in defs if d[0] < ref.start()]
+            if not owner:
+                continue
+            _, name, first = owner[-1]
+            if var is not None and var != first:
+                continue
+            opening = text.rfind('<img', 0, ref.start())
+            in_tag = opening != -1 and '>' not in text[opening:ref.start()]
+            if not in_tag:
+                found.setdefault(name, {'kind': 'src', 'alt': False})
+                continue
+            close = text.find('>', ref.end())
+            tag = text[opening:close + 1 if close != -1 else ref.end() + 400]
+            alt = re.search(r'\balt\s*=\s*(["\'])(.*?)\1', tag, re.S)
+            found[name] = {'kind': 'tag', 'alt': bool(alt and alt.group(2).strip())}
+    return found
+
+
+def enable_rescue(engine) -> dict | None:
+    """OMNI_BUILD_RESCUE=owner: the transform resolves markers built at run time and the placement check reads helper
+    calls. None when this build has no generated images (nothing installed)."""
+    from .behavior_acceptance import find_in_chain       # both are wrapped by later installs (asset markers, gates)
+    core = getattr(engine, 'core', engine)
+    transform = find_in_chain(getattr(core, 'repository_transform', None), _Transform)
+    executor = find_in_chain(getattr(core, 'executor', None), GeneratedImagesExecutor)
+    if transform is None or executor is None:
+        return None
+    transform.rescue = True
+    executor.helpers = True
+    return {'images': len(transform._images), 'fixes': transform.rescue_rows}
+
+
 _HERO_OPEN = re.compile(r'<(?:header|section|div|figure)\b[^>]*\b(?:class|id)\s*=\s*["\'][^"\']*hero[^"\']*["\'][^>]*>',
                         re.I | re.S)
 _HERO_END = re.compile(r'</(?:section|header)\s*>|<section\b', re.I)
@@ -574,6 +722,7 @@ def hero_svg_stands_in(repo: dict) -> bool:
 class GeneratedImagesExecutor:
     def __init__(self, inner, images: list[GeneratedImage], main: frozenset = frozenset()):
         self._inner, self.images, self._main = inner, images, frozenset(main)
+        self.helpers = False          # OMNI_BUILD_RESCUE=owner (enable_rescue): helper calls name an image too
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -581,8 +730,11 @@ class GeneratedImagesExecutor:
     def execute(self, *, repository, spec):
         report = self._inner.execute(repository=repository, spec=spec)
         problems = []
+        helpers = runtime_helpers(repository) if self.helpers else None
         for img in self.images:
             state = placement(repository, img)
+            if helpers is not None and state != 'ok':     # OMNI_BUILD_RESCUE=owner (enable_rescue)
+                state = rescued_placement(repository, img, helpers)
             if state == 'missing' and img.requirement_id in self._main and hero_svg_stands_in(repository):
                 # a drawn hero in place of the planned image fails the build, never a warning (2026-11-30)
                 problems.append(AcceptanceFailure(ACCEPTANCE_ID, (
