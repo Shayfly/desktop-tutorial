@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/builder.py",
+ "deleted_sha256": "a8f3893e6e156a4560b6480e56cb904f0a710fd69cff097f2da3681a495a54e2",
+ "reason": "The crew on the game builder: _definition_from_model's two parse-and-validate calls become one _checked() (parse, the builder's validation, and with a crew the brief's drift check), and the definition call's user text carries the brief when a crew is set. With no crew the calls and the text are the same as before (tests/test_site_crew_game.py, the flag-off hashes of main 618c0b8c).",
+ "pr": "site-crew-game",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "unsigned: prepared by Claude Code on 2026-12-14, pending the owner's own signature (reviewed_at is the date this record was prepared: declare.py requires a date; no review has happened). The owner ordered on 2026-12-14 (chat) that Claude must not sign in his name, so the standing approval of 2026-11-28 is not used; deletions_declared.py reads this record as unreviewed until a person other than the author signs it."
+}

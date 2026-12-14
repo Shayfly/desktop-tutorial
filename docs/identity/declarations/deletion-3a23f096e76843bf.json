@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "e4f82960f9867f5f7b336426f28c767f72b6842ddd8602d66078b9bdfc4d7b93",
+ "reason": "The game profile of the art director: the profile check and the system prompt choice become a table (_SYSTEMS: library, code, game); the library and code profiles keep the same system prompt, refusal and behaviour (tests/test_site_crew.py, tests/test_site_crew_code.py, and their controls pass).",
+ "pr": "site-crew-game",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "unsigned: prepared by Claude Code on 2026-12-14, pending the owner's own signature (reviewed_at is the date this record was prepared: declare.py requires a date; no review has happened). The owner ordered on 2026-12-14 (chat) that Claude must not sign in his name, so the standing approval of 2026-11-28 is not used; deletions_declared.py reads this record as unreviewed until a person other than the author signs it."
+}
