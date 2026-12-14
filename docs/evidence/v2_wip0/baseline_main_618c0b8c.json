@@ -1,0 +1,213 @@
+{
+ "_about": "V2 WIP-0 baseline (the 'before', PLAN_V2 section 4), recorded 2026-12-14 by Claude Code. The product code is main 618c0b8c; the meter is conversation_rehearsal.measure() and the scripted customer conversation_rehearsal.converse() of commit 5f4134e5 (branch claude/v2-wip0-lead-flag), loaded against main's package. Deterministic interpreter, no model, no network, no database, $0. Every number is a count from the stored conversation except ms_per_turn, which is this container's wall clock (created_at to created_at) and says nothing about production. The same run on the branch with OMNI_INTAKE_LEAD unset gives the same numbers except ms_per_turn. Customers: 'the brief's own answers' answers a question the brief already answers in the brief's words and delegates the rest ('תחליטו אתם'); 'run_scenario (TYPED)' is the rehearsal's fixed customer. A 14-turn run that never reached the approval is the loop itself, not a harness limit.",
+ "product_code": "618c0b8cedefc079a2cd8c0d089f249b394621c4",
+ "interpreter": "deterministic (no model, $0)",
+ "OMNI_INTAKE_AGENT": "1",
+ "OMNI_INTAKE_LEAD": "unset",
+ "max_turns": 14,
+ "cases": {
+  "scenario:doors": {
+   "customer": "run_scenario (TYPED)",
+   "turns": 7,
+   "reached_approval": true,
+   "questions_asked": 7,
+   "re_asked_settled": [],
+   "repeated_block": 0,
+   "block_shows": {},
+   "ask_shows": {
+    "content_only": 1,
+    "personal_data": 2,
+    "address": 1,
+    "audience": 1,
+    "style": 1
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    498,
+    171,
+    110,
+    147,
+    160,
+    152,
+    232
+   ]
+  },
+  "scenario:butcher": {
+   "customer": "run_scenario (TYPED)",
+   "turns": 7,
+   "reached_approval": true,
+   "questions_asked": 7,
+   "re_asked_settled": [],
+   "repeated_block": 0,
+   "block_shows": {},
+   "ask_shows": {
+    "personal_data": 2,
+    "content_only": 2,
+    "kashrut": 1,
+    "delivery": 1,
+    "style": 1
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    55,
+    30,
+    27,
+    34,
+    47,
+    52,
+    73
+   ]
+  },
+  "scenario:bare": {
+   "customer": "run_scenario (TYPED)",
+   "turns": 7,
+   "reached_approval": true,
+   "questions_asked": 8,
+   "re_asked_settled": [],
+   "repeated_block": 0,
+   "block_shows": {},
+   "ask_shows": {
+    "subject": 1,
+    "page_type": 1,
+    "personal_data": 2,
+    "content_only": 2,
+    "address": 1,
+    "style": 1
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    10,
+    27,
+    22,
+    24,
+    29,
+    33,
+    44
+   ]
+  },
+  "brief:restaurant / customer: the brief's own answers": {
+   "customer": "the brief's own answers",
+   "sha256": "694bca915b5023249ae3c71c2e19ac26b8d440b32c74f0ccd8727fa5b923aa02",
+   "turns": 14,
+   "reached_approval": false,
+   "questions_asked": 14,
+   "re_asked_settled": [],
+   "repeated_block": 0,
+   "block_shows": {},
+   "ask_shows": {
+    "personal_data": 2,
+    "access_scope": 12
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    864,
+    795,
+    755,
+    817,
+    817,
+    638,
+    638,
+    643,
+    649,
+    658,
+    667,
+    688,
+    692,
+    706
+   ]
+  },
+  "brief:restaurant / customer: run_scenario (TYPED)": {
+   "customer": "run_scenario (TYPED)",
+   "sha256": "694bca915b5023249ae3c71c2e19ac26b8d440b32c74f0ccd8727fa5b923aa02",
+   "turns": 14,
+   "reached_approval": false,
+   "questions_asked": 9,
+   "re_asked_settled": [],
+   "repeated_block": 10,
+   "block_shows": {
+    "integration: maps": 12
+   },
+   "ask_shows": {
+    "personal_data": 2,
+    "page_type": 1,
+    "audience": 1,
+    "style": 1
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    789,
+    444,
+    497,
+    773,
+    693,
+    635,
+    583,
+    586,
+    582,
+    571,
+    584,
+    592,
+    575,
+    612
+   ]
+  },
+  "brief:pilates / customer: the brief's own answers": {
+   "customer": "the brief's own answers",
+   "sha256": "834639c4354fb6fa21f56ba944dcb45893b4d376b6ae313e554c77d96ef8f7c1",
+   "turns": 14,
+   "reached_approval": false,
+   "questions_asked": 16,
+   "re_asked_settled": [],
+   "repeated_block": 0,
+   "block_shows": {},
+   "ask_shows": {
+    "personal_data": 3,
+    "image_items": 3
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    536,
+    475,
+    470,
+    347,
+    344,
+    342,
+    355,
+    358,
+    364,
+    353,
+    365,
+    363,
+    357,
+    353
+   ]
+  },
+  "brief:pilates / customer: run_scenario (TYPED)": {
+   "customer": "run_scenario (TYPED)",
+   "sha256": "834639c4354fb6fa21f56ba944dcb45893b4d376b6ae313e554c77d96ef8f7c1",
+   "turns": 7,
+   "reached_approval": true,
+   "questions_asked": 9,
+   "re_asked_settled": [],
+   "repeated_block": 0,
+   "block_shows": {},
+   "ask_shows": {
+    "personal_data": 2,
+    "image_items": 3,
+    "page_type": 1,
+    "audience": 1,
+    "style": 1
+   },
+   "excluded_in_spec": [],
+   "ms_per_turn": [
+    468,
+    241,
+    267,
+    442,
+    410,
+    507,
+    539
+   ]
+  }
+ }
+}
