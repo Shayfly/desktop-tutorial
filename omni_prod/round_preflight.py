@@ -13,6 +13,7 @@ Every pre-flight action is a taxonomy record (layer 'preflight', failure_type 'p
 from __future__ import annotations
 
 import json
+import re
 import sys
 
 PLAN_PATH = '.omni/project.json'
@@ -208,3 +209,176 @@ def shadow_failure(found: list[dict]) -> dict:
             'evidence': 'Pre-flight (before any check runs): rename that file to a name that is not a standard module '
                         '(for example site.py -> site_page.py), change every import of it, and delete the old file. '
                         'Do not change anything else.'}
+
+
+# ------------------------------------------------------------------ OMNI_BUILD_RESCUE=owner: a phone scanner that read a date
+# bld_590d9bc2 (2026-12-14): the builder's test A26 scanned the page with a phone pattern that read the date 2026-12-14 as a
+# phone, and six repair rounds could not touch it (test_edit_guard rules 1-2). The platform narrows that one literal
+# (test_edit_guard rule 5), from a FAILURE, never from reading a passing file: only a test that already failed is changed.
+_RE_FUNCS = frozenset({'findall', 'finditer', 'search', 'match', 'fullmatch', 'compile', 'sub', 'subn', 'split'})
+_TEST_NAME = re.compile(r'\b(test_\w+)')
+
+
+def _pattern_nodes(fn, consts: dict):
+    """(literal node, constant name or None) for every pattern a call of `re.<func>` in `fn` gets as its first argument:
+    a literal in the call, a module constant holding a literal, or a module constant holding re.compile(<literal>)."""
+    import ast
+    out = []
+    for node in ast.walk(fn):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        f = node.func
+        if isinstance(f.value, ast.Name) and f.value.id == 're' and f.attr in _RE_FUNCS and node.args:
+            arg = node.args[0]
+            if isinstance(arg, ast.Name) and arg.id in consts:
+                out.append((consts[arg.id], arg.id))
+            else:
+                out.append((arg, None))
+        elif isinstance(f.value, ast.Name) and f.value.id in consts and f.attr in _RE_FUNCS:
+            out.append((consts[f.value.id], f.value.id))       # PHONE_RE.findall(...) with PHONE_RE = re.compile(r'..')
+    return out
+
+
+def _module_constants(tree) -> dict:
+    import ast
+    consts = {}
+    for st in tree.body:
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
+            v = st.value
+            if isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == 'compile' \
+                    and isinstance(v.func.value, ast.Name) and v.func.value.id == 're' and v.args:
+                v = v.args[0]
+            consts[st.targets[0].id] = v
+    return consts
+
+
+def phone_pattern_misreads(repository: dict, failures, builder_tests, facts) -> list[dict]:
+    """Every pattern literal of a FAILING builder test that reads, in that failure's own text, a span parse_phone rejects
+    and that the guarded pattern would no longer find. Each row: {file, test, line, end_line, col, end_col, literal,
+    value, failing_value}, and 'refusal' when the literal may not be narrowed (an f-string, bytes, two literals, a
+    literal over several lines, a constant another function reads, a file that is not a test the builder wrote). A real
+    phone in the failure (parse_phone accepts it) never triggers: the test is right there, and the product changes."""
+    import ast
+    from .fact_canon import parse_phone
+    from .repair_contracts import _TEST_FILE
+    from .test_edit_guard import ProbeRefused, guard_phone_pattern, regex_probe
+    texts = []
+    for f in failures or ():
+        msg = getattr(f, 'message', None) if not isinstance(f, dict) else f.get('message')
+        ev = getattr(f, 'evidence', None) if not isinstance(f, dict) else f.get('evidence')
+        texts.append(f'{msg or ""}\n{ev or ""}')
+    names = {n for t in texts for n in _TEST_NAME.findall(t)}
+    out: list[dict] = []
+    for path in sorted(repository or {}):
+        source = repository[path]
+        if not names or not isinstance(source, str) or not path.endswith('.py') or not _TEST_FILE.search(path):
+            continue
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        consts = _module_constants(tree)
+        funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        lines = source.splitlines()
+        for fn in funcs:
+            if fn.name not in names:
+                continue
+            own = [t for t in texts if re.search(r'\b' + re.escape(fn.name) + r'\b', t)]
+            for node, const in _pattern_nodes(fn, consts):
+                row = {'file': path, 'test': fn.name, 'line': node.lineno, 'end_line': node.end_lineno,
+                       'col': node.col_offset, 'end_col': node.end_col_offset}
+                if isinstance(node, ast.JoinedStr):
+                    value = None
+                    refusal = 'a formatted literal (f-string) runs code; it is never rewritten'
+                elif not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                    continue
+                else:
+                    value, refusal = node.value, None
+                try:
+                    probe_value = value if value is not None else ''
+                    if value is None:
+                        probe_value = ''.join(v.value for v in node.values if isinstance(v, ast.Constant))
+                    found = regex_probe([probe_value], own)[0] if own else []
+                except ProbeRefused as exc:
+                    out.append({**row, 'literal': '', 'value': value, 'failing_value': '', 'refusal': str(exc)})
+                    continue
+                misread = [m[0] for t in found for m in t if not parse_phone(m[0]).ok]
+                real = [m[0] for t in found for m in t if parse_phone(m[0]).ok]
+                if not misread or any(('AssertionError: ' + r) in t for r in real for t in own):
+                    continue                                # the test failed on a real phone: it is right there
+                failing = misread[0]
+                if refusal is None:
+                    try:
+                        if regex_probe([guard_phone_pattern(value)], [failing])[0][0]:
+                            continue                        # the guard would not help: nothing to do
+                    except ProbeRefused as exc:
+                        refusal = str(exc)
+                literal = '\n'.join(lines[node.lineno - 1:node.end_lineno])
+                if refusal is None and node.lineno != node.end_lineno:
+                    refusal = 'a literal written over several lines is never rewritten'
+                if refusal is None:
+                    seg = ast.get_source_segment(source, node) or ''
+                    if len(_PREFIXED_LIT.findall(seg)) != 1 or 'b' in _PREFIXED_LIT.match(seg).group(1).lower():
+                        refusal = 'two literals glued together, or a bytes literal, are never rewritten'
+                    literal = seg
+                if refusal is None and const is not None:
+                    readers = {f.name for f in funcs if any(isinstance(n, ast.Name) and n.id == const
+                                                             for n in ast.walk(f))}
+                    if readers - {fn.name}:
+                        refusal = (f'the pattern {const} is also read by {", ".join(sorted(readers - {fn.name}))}; a '
+                                   'pattern another test uses is never narrowed')
+                if refusal is None and path not in builder_tests:
+                    refusal = 'not a test the builder wrote in this build'
+                out.append({**row, 'literal': literal, 'value': value, 'failing_value': failing,
+                            **({'refusal': refusal} if refusal else {})})
+    return out
+
+
+_PREFIXED_LIT = re.compile(r'''([rbufRBUF]{0,2})("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''')
+
+
+def normalise_phone_patterns(repository: dict, found: list[dict], facts) -> tuple[dict, list[dict]]:
+    """(repository, events): each row of phone_pattern_misreads without a refusal is rewritten -- its literal gets
+    test_edit_guard.PHONE_GUARD after its inline flags, raw literals verbatim, others with the backslashes doubled -- and
+    kept only when test_edit_guard.judge_phone_pattern_fix allows it. Each row is one event, allowed or refused by name;
+    a refused file stays byte for byte as it was."""
+    from .test_edit_guard import PHONE_GUARD, guard_phone_pattern, judge_phone_pattern_fix, phone_corpus
+    repo, events = dict(repository), []
+    corpus_sha = phone_corpus(facts.phones)[2]
+    for row in found:
+        event = {'file': row['file'], 'line': row['line'], 'test': row['test'], 'old': row.get('value'),
+                 'failing_value': row.get('failing_value'), 'corpus_sha256': corpus_sha}
+        if row.get('refusal'):
+            events.append({**event, 'outcome': 'refused', 'reason': row['refusal']})
+            continue
+        old_file = repo[row['file']]
+        lines = old_file.split('\n')
+        text = lines[row['line'] - 1]
+        raw = text.encode('utf-8')
+        before, seg, after = (raw[:row['col']].decode(), raw[row['col']:row['end_col']].decode(),
+                              raw[row['end_col']:].decode())
+        m = _PREFIXED_LIT.fullmatch(seg)
+        if m is None:
+            events.append({**event, 'outcome': 'refused', 'reason': 'the literal could not be read back'})
+            continue
+        prefix, quoted = m.group(1), m.group(2)
+        q = quoted[:3] if quoted[:3] in ('"""', "'''") else quoted[0]
+        body = quoted[len(q):-len(q)]
+        at = len(re.match(r'(?:\(\?[aiLmsux]+\))*', row['value']).group(0))
+        guard = PHONE_GUARD if 'r' in prefix.lower() else PHONE_GUARD.replace('\\', '\\\\')
+        if not body.startswith(row['value'][:at]) or PHONE_GUARD in row['value']:
+            events.append({**event, 'outcome': 'refused', 'reason': 'the literal already has the guard, or its flags '
+                                                                     'could not be found'})
+            continue
+        new_seg = prefix + q + body[:at] + guard + body[at:] + q
+        lines[row['line'] - 1] = before + new_seg + after
+        new_file = '\n'.join(lines)
+        new_value = guard_phone_pattern(row['value'])
+        verdict = judge_phone_pattern_fix(old_file, new_file, line=row['line'], old_value=row['value'],
+                                          new_value=new_value, failing_value=row['failing_value'], facts=facts)
+        if not verdict.allowed:
+            events.append({**event, 'outcome': 'refused', 'reason': verdict.reason})
+            continue
+        repo[row['file']] = new_file
+        events.append({**event, 'outcome': 'normalised_by_platform', 'new': new_value})
+    return repo, events

@@ -17,12 +17,20 @@ normalised; the repairer was told never to touch tests, so three rounds burned. 
    refusal holds for the single-literal assert edit (`assert "" in t`).
 3. Every allowed edit is counted in the build report (`test_edits`).
 4. The same expected value fixed twice in one build escalates: the loop stops (`test_value_fixed_twice`).
+5. (2026-12-14, bld_590d9bc2; an extension of this rule set by the architect's decision DECISION_A26, following the
+   precedent of judge_marker_fix, #740) The PLATFORM, never the repairer, may narrow ONE regex literal of a failing phone
+   scanner in a test the builder wrote: only with OMNI_BUILD_RESCUE=owner, only when the test failed on a value that
+   fact_canon.parse_phone says is not a phone, only by prefixing PHONE_GUARD, and only when judge_phone_pattern_fix
+   verifies it on a fixed corpus (every phone the old pattern found is still found, no date is found, a 5 s limit per
+   probe). Any doubt is a refusal and the file stays as it is. Each edit is counted in the build's evidence
+   (build_rescue.test_patterns). Rules 1 to 4 are unchanged.
 
 Anything else is reverted to the round's version of the file, and the repairer is told why.
 """
 from __future__ import annotations
 
 import difflib
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -328,3 +336,129 @@ class TestEditLedger:
     def evidence(self) -> dict:
         return {'counted': len(self.counted), 'edits': self.counted[-40:], 'refused': self.refused[-40:],
                 'escalated': self.escalate or None}
+
+
+# ------------------------------------------------------------------ rule 5: a failing phone scanner, narrowed by the platform
+# bld_590d9bc2 (2026-12-14): the builder's test A26 scanned the page with `\+?\d[\d-]{8,}\d` and read the date 2026-12-14
+# as a phone; the repairer may not touch that line (rules 1-2), and six rounds were spent. The guard is a zero-width
+# prefix: no match starts right after a digit, at an ISO or D-M-Y date, or anywhere an Israeli phone cannot start
+# (parse_phone accepts only +, 0 or 972 there).
+PHONE_GUARD = r'(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d)|\d{2}-\d{2}-\d{4}(?!\d))(?=[\s(]*(?:\+|0|972))'
+PROBE_TIMEOUT_S = 5
+_INLINE_FLAGS = re.compile(r'(?:\(\?[aiLmsux]+\))*')
+_NATIONAL = ('048550148', '0528550148', '0733550148', '035551234', '026251234', '0771234567')
+_CONTEXTS = ('{p}', 'טלפון: {p}.', 'טלפון:{p}', 'טל-{p}', '<a href="tel:{p}">{p}</a>', '06:30–21:30 {p}',
+             '{{"phone": "{p}"}}', '({p})', 'התקשרו {p} עכשיו')
+_DATE_VALUES = ('2026-12-14', '2026-12-14T06:30:00Z', '2026-12-14T06:30:00+02:00', '2026-12-14 06:30', '14-12-2026',
+                '05-12-2026', '1702540800000', 'id=4815162342', '1000000000')
+_DATE_LIKE = re.compile(r'\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}|\d{10,}')
+
+
+def guard_phone_pattern(value: str) -> str:
+    """The pattern with PHONE_GUARD after its leading inline flags; a pattern that already has it is returned as is."""
+    if PHONE_GUARD in value:
+        return value
+    at = _INLINE_FLAGS.match(value).end()
+    return value[:at] + PHONE_GUARD + value[at:]
+
+
+def _formats(n: str) -> set:
+    a, rest = (n[:2], n[2:]) if len(n) == 9 else (n[:3], n[3:])
+    i = '+972-' + a[1:] + '-'
+    return {n, f'{a}-{rest}', f'{a}-{rest[:3]}-{rest[3:]}', f'{a} {rest[:3]} {rest[3:]}', f'{a}.{rest[:3]}.{rest[3:]}',
+            f'({a}) {rest}', i + rest, i + rest[:3] + '-' + rest[3:], '+972' + n[1:], '972' + n[1:],
+            f'+972 {a[1:]}-{rest}'}
+
+
+def phone_corpus(phones=()) -> tuple[list, list, str]:
+    """(phone texts, date texts, sha256 of both): national numbers (mobile, landline, VoIP) and the customer's own canon
+    phones, in every format parse_phone accepts, in every context; and dates, timestamps and long numbers in the same
+    contexts. A phone text is kept only when parse_phone accepts the number in it."""
+    import hashlib
+    from .fact_canon import parse_phone
+    numbers = sorted(set(_NATIONAL) | {p for p in phones if re.fullmatch(r'0\d{8,9}', p or '')})
+    phone_texts = sorted({c.format(p=f) for n in numbers for f in _formats(n) if parse_phone(f).ok for c in _CONTEXTS})
+    date_texts = sorted({c.format(p=d) for d in _DATE_VALUES for c in _CONTEXTS})
+    digest = hashlib.sha256(json.dumps([phone_texts, date_texts], ensure_ascii=False).encode()).hexdigest()
+    return phone_texts, date_texts, digest
+
+
+_PROBE_CHILD = r"""
+import json, re, sys
+pats, texts = json.load(sys.stdin)
+print(json.dumps([[[[m.group(0), list(m.groups())] for m in re.compile(p).finditer(t)] for t in texts] for p in pats]))
+"""
+
+
+class ProbeRefused(Exception):
+    """A pattern that could not be run to the end (an error, or longer than PROBE_TIMEOUT_S): a refusal, never a pass."""
+
+
+def regex_probe(patterns: list, texts: list, timeout: float = PROBE_TIMEOUT_S) -> list:
+    """Every match ([group(0), groups()]) of every pattern on every text, run in a separate, isolated interpreter: a
+    model-written pattern can backtrack for ever, and a pattern that does not finish in `timeout` seconds is refused."""
+    import subprocess
+    import sys
+    try:
+        run = subprocess.run([sys.executable, '-I', '-c', _PROBE_CHILD], input=json.dumps([patterns, texts]),
+                             capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise ProbeRefused(f'the pattern did not finish in {timeout:g} s') from exc
+    if run.returncode != 0:
+        raise ProbeRefused('the pattern could not run: ' + (run.stderr.strip().splitlines() or ['?'])[-1][:160])
+    return json.loads(run.stdout)
+
+
+def judge_phone_pattern_fix(old_file: str, new_file: str, *, line: int, old_value: str, new_value: str,
+                            failing_value: str, facts: CustomerFacts) -> Verdict:
+    """May the platform turn test file `old_file` into `new_file` by narrowing one phone pattern (rule 5)? Refused unless:
+    only line `line` changed, and on it only one plain or raw string literal (never an f-string, bytes or two literals),
+    whose value went from `old_value` to guard_phone_pattern(old_value); the file still compiles; the capture groups are
+    the same; the line carries no customer fact (rule 1); on the corpus every phone match of the old pattern is still a
+    match of the new one, with the same text and groups; the new pattern finds no date or long number and no longer
+    finds `failing_value`. Any probe that errs or runs out of time refuses."""
+    import ast
+    from .fact_canon import parse_phone
+    a, b = old_file.splitlines(), new_file.splitlines()
+    if len(b) != len(a):    # the order differs from judge_marker_fix's line, which a control mutates
+        return Verdict(False, 'a line of the test was added or removed; only the phone pattern may change')
+    changed = [n for n, (x, y) in enumerate(zip(a, b), 1) if x != y]
+    if changed != [line]:
+        return Verdict(False, f'lines other than the pattern changed: {changed[:5]}')
+    x, y = a[line - 1], b[line - 1]
+    if facts.found_in(x):
+        return Verdict(False, f"the pattern's line carries the customer's {facts.found_in(x)} (rule 1)")
+    lx, ly = list(_PREFIXED.finditer(x)), list(_PREFIXED.finditer(y))
+    if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):
+        return Verdict(False, 'more than one string literal changed on the line')
+    diff = [(p, q) for p, q in zip(lx, ly) if p.group(0) != q.group(0)]
+    if len(diff) != 1:
+        return Verdict(False, 'not exactly one literal changed')
+    p, q = diff[0]
+    if p.group(1).lower() != q.group(1).lower() or set(p.group(1).lower()) - {'r', 'u'}:
+        return Verdict(False, 'a formatted or bytes literal, or a changed prefix, is never rewritten')
+    try:
+        if ast.literal_eval(p.group(0)) != old_value or ast.literal_eval(q.group(0)) != new_value:
+            return Verdict(False, 'the literal is not the pattern that failed')
+        compile(new_file, '<test>', 'exec')
+        if re.compile(old_value).groups != re.compile(new_value).groups:
+            return Verdict(False, 'the capture groups changed')
+    except (SyntaxError, ValueError, re.error) as exc:
+        return Verdict(False, f'the new file or pattern does not compile: {exc}'[:160])
+    if new_value != guard_phone_pattern(old_value) or new_value == old_value:
+        return Verdict(False, 'the new pattern is not the old one with the phone guard')
+    phone_texts, date_texts, _ = phone_corpus(facts.phones)
+    try:
+        old_p, new_p = regex_probe([old_value, new_value], phone_texts)
+        _, new_d = regex_probe([old_value, new_value], date_texts)
+        [[still]] = regex_probe([new_value], [failing_value])
+    except ProbeRefused as exc:
+        return Verdict(False, str(exc))
+    lost = [phone_texts[i] for i, (o, n) in enumerate(zip(old_p, new_p))
+            if not {json.dumps(m) for m in o if parse_phone(m[0]).ok} <= {json.dumps(m) for m in n}]
+    if lost:
+        return Verdict(False, f'a phone the old pattern found is lost ({len(lost)} corpus texts, e.g. {lost[0]!r})')
+    dated = [m[0] for row in new_d for m in row if _DATE_LIKE.search(m[0]) and not parse_phone(m[0]).ok]
+    if dated or still:
+        return Verdict(False, f'the new pattern still reads a date or a long number: {(dated or [still[0][0]])[0]!r}')
+    return Verdict(True, 'the phone pattern narrowed by the platform (rule 5)')

@@ -308,6 +308,30 @@ class AutonomousProductEngine:
         target = find_in_chain(getattr(self, 'executor', None), BehaviorAcceptanceExecutor)
         return getattr(target, 'scope', None) or None
 
+    def _phone_pattern_preflight(self, repo, round_index, pf):
+        """test_edit_guard rule 5 (bld_590d9bc2, 2026-12-14): a builder test that FAILED in the previous round of this build
+        on a value parse_phone says is not a phone gets its one phone pattern narrowed by the platform, verified, with no
+        model call; a refusal leaves the file as it was. Each edit or refusal is a pre-flight event and a row of
+        build_rescue.test_patterns (the build's evidence)."""
+        ledger = getattr(self, 'test_edits', None)
+        rounds = getattr(self, 'round_failures', None) or {}
+        failures = list(rounds.get(round_index - 1) or [])    # the previous round only (DECISION_A26 plan step 4)
+        if ledger is None or not failures:
+            return repo
+        found = pf.phone_pattern_misreads(repo, failures, ledger.builder_tests, ledger.facts)
+        if not found:
+            return repo
+        repo, events = pf.normalise_phone_patterns(repo, found, ledger.facts)
+        fixed = any(e['outcome'] == 'normalised_by_platform' for e in events)
+        refused = [e for e in events if e['outcome'] == 'refused']
+        self._preflight_events.append({
+            'layer': 'preflight', 'failure_type': 'preflight_phone_pattern', 'round_index': round_index,
+            'chain_depth': 0, 'was_repaired': fixed,
+            'message': '; '.join(f"{e['test']}: {e.get('failing_value')!r}" for e in events)[:300],
+            'outcome': 'normalised_by_platform' if fixed else 'refused_by_the_test_guard: ' + refused[0]['reason'][:200]})
+        self.build_rescue.setdefault('test_patterns', []).extend({**e, 'round': round_index} for e in events)
+        return repo
+
     def _preflight(self, repo, spec, round_index):
         """Remove statically visible defects before the chain runs, WITHOUT spending a repair round (round_preflight).
         A narrow repairer call may only touch the affected files; if it does not resolve the issue the repository goes
@@ -316,6 +340,8 @@ class AutonomousProductEngine:
         if os.getenv('OMNI_ROUND_PREFLIGHT', '1') == '0' or self.repairer is None:
             return repo
         from . import round_preflight as pf
+        if self.__dict__.get('build_rescue') is not None and round_index >= 1:    # OMNI_BUILD_RESCUE=owner only
+            repo = self._phone_pattern_preflight(repo, round_index, pf)
         checks = (
             ('preflight_syntax', lambda r: pf.syntax_errors(r),
              lambda found: pf.syntax_failure(found), lambda found: {e['file'] for e in found}),
