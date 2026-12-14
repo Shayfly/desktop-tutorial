@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_turn_on_upgrades.py",
+ "deleted_sha256": "0b0bb3d9f0f6e7da39fc284fa6dfa341ead8f223a29e12d78b1dac727e952faa",
+ "reason": "OMNI_SITE_CREW_GAME joins the upgrades the worker turns on (UPGRADES line rewritten with the new key); no assertion is removed, one test is added for the game crew's flag.",
+ "pr": "site-crew-game",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

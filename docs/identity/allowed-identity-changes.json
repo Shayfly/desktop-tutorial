@@ -1096,6 +1096,37 @@
     "omni_prod/site_content/owners.py": "8d30e193ffa8c2f7627c67d65d062a925bfda454835572267df780ce23da4467",
     "omni_prod/worker_tasks.py": "210c6bfb7502368eaadff9f0c1e9a8f0e30be6f15828c64437b3e6f1abff469d"
    }
+  },
+  {
+   "id": "crew-game-builder-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [
+    "omni_prod/site_content/crew_game.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/site_content/__init__.py",
+    "omni_prod/site_content/art_director.py",
+    "omni_prod/site_content/design_brief.py",
+    "omni_prod/site_content/owners.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build\" and, of games, \"the design crew will start working on it\", and \"it is very important that the agent can produce consistency in the characters\". The website crew's art director now writes a game design brief (the new 'game' profile of design_brief: world, palette on the game's six keys with contrast checked, a character bible -- one style_anchor sentence that every role's image prompt begins with verbatim, five distinct subjects, no colour outside the palette -- voice and sound) before the game definition is written: site_content/crew_game.py wraps the game's architect, game_kit/builder.py's GameState.crew carries the brief into every definition call (generator, correction, repair) and refuses a definition whose palette, sound or art_theme drifts from it; colours the customer stated are locked. A resumed build restores it from its spec under DESIGN-BRIEF-GAME only (site_content.resume_crew dispatches a game to the game crew), with no director call. Behind OMNI_SITE_CREW_GAME (default off) and crew_on (the owner's account alone): with the flag off the spec, the definition call's system and user text, the definition and the evidence are byte-identical to origin/main 618c0b8c's (tests/test_site_crew_game.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/game_kit/builder.py": "921f70134b02a577213f81b7c21e4be2a56b827e80ff0d2d68ce934547d4981b",
+    "omni_prod/site_content/__init__.py": "1b66a8925ad39116f563bdcc04867c85cff03eac766f4ebeb9a4adb11dbee79b",
+    "omni_prod/site_content/art_director.py": "ed1c9e3e921b8427edecc6b10dd241e28aad2b0593974a8288e1f1cee4ef2f62",
+    "omni_prod/site_content/crew_game.py": "5a8c5dc47b85d9364ac52164fbb4812dd0db838b0fa50695c297fd33d48ea1c5",
+    "omni_prod/site_content/design_brief.py": "5b18cf1283a15e00f6a6d74506d2f987c006a1a49c26e5917cf747b9bb3b4191",
+    "omni_prod/site_content/owners.py": "188be332d7eaabb7e074550d85a25e74a74cd5e54774761b7500fd2cf282ff60"
+   }
   }
  ]
 }
