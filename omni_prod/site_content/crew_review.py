@@ -20,9 +20,12 @@ design critic look at it without the brief. Here the crew's reviewer does, AFTER
      result stays the version that passed) and the stage stops, saying which gate refused it. At most MAX_RETURNS (2).
 
 Bounds (CLAUDE.md section 3; every loop bounded, every failure loud): MAX_CALLS reviewer calls (6: three looks, one
-correction each) and MAX_COST_USD (1.50) of the reviewer's metered cost per build, inside the build's own budget and the
-owner's runaway bound (routed gateway; pricing.FOUNDER_SAFETY_BUILD_USD); MAX_RETURNS returns; the build's time limit
-(core.out_of_time) is read before every return. A review that fails (ceiling, model error, a malformed answer, a model with
+correction each) and MAX_COST_USD (1.50) of the reviewer's OWN metered cost per build, both checked before each reviewer
+call (so the last call may end above 1.50 by what one call costs, its route's retries included). These two bound the
+reviewer only. A return (the developer's call and the whole re-verification: G-APPLE's reviewers, the design critic,
+click flow...) is bounded by MAX_RETURNS (2) and by the build's own budget and the owner's runaway bound (routed gateway;
+pricing.FOUNDER_SAFETY_BUILD_USD), not by the reviewer's 1.50; its spend is measured (returns[].spent). The build's time
+limit (core.out_of_time) is read before every return. A review that fails (ceiling, model error, a malformed answer, a model with
 no evidence it reads images, a developer or verification error) is recorded as `failed` with its closed reason and logged
 at ERROR: it is never read as a pass, and the build ships the last version that passed every gate (as page_reviewer's
 loop keeps the best page). A cancel, a deadline or a budget stop is never swallowed (verification_verdict.reraise_control).
@@ -533,13 +536,28 @@ class ReviewStage:
 
     def _return(self, core, spec, repo: dict, verdict: dict, result):
         """One return to the developer: (adopted, candidate, its report). The candidate passes the whole chain or is not
-        adopted. Raises ReturnFailed when the developer or the chain raises (a control exception propagates)."""
+        adopted. Raises ReturnFailed when the developer or the chain raises (a control exception propagates).
+
+        A COPY of one repair round of the engine's loop, AutonomousProductEngine._build in autonomous_core.py (the round
+        after `rounds += 1`), kept in step with it by tests/test_site_crew_code_review.py::TheReturnPathGuards (the main
+        session's decision on review S1-N2 of #750: copy it, do not refactor the engine's gate code). In the engine's
+        order: the failures through the repository transform's redact_text; the developer's patch; the repository
+        transform; the test-edit guard and its escalation stop (test_edits.escalate); the plan floor; the fingerprint
+        check against every version already verified here (a cycle is not verified twice); the pre-flight; the plan floor
+        AGAIN, because the pre-flight may edit the plan (autonomous_core: `lost_in_preflight`); the whole chain. A version
+        the chain refuses is not adopted, and the chain's evidence is put back to the version that ships (_chain_state):
+        the build's evidence describes what it ships, never the revision it refused."""
         from .. import plan_floor
         from ..repository_patch import apply_patch
         from ..verification_verdict import reraise_control
         n = len(self.record['returns']) + 1
         index = int(getattr(result, 'repair_rounds', 0) or 0) + n     # the round index of its snapshot (round evidence)
+        seen = self.__dict__.setdefault('verified', set())             # fingerprints of the versions verified so far
+        seen.add(_fingerprint(repo))
         failures = [f.__dict__ for f in failures_for(verdict)]
+        transform = getattr(core, 'repository_transform', None)
+        if transform is not None and hasattr(transform, 'redact_text'):
+            failures = [{k: transform.redact_text(v) if isinstance(v, str) else v for k, v in f.items()} for f in failures]
         entry = {'return': n, 'round_index': index, 'findings_sent': len(failures), 'from_sha256': _sha(repo)}
         self.record['returns'].append(entry)
         mark = self._ledger_mark()
@@ -553,7 +571,6 @@ class ReviewStage:
             entry.update(rejected='the developer returned no change', spent=self._ledger_since(mark))
             return False, None, None
         candidate = apply_patch(repo, patch)
-        transform = getattr(core, 'repository_transform', None)
         if transform is not None:
             candidate = transform(candidate)
         ledger = getattr(core, 'test_edits', None)
@@ -561,17 +578,34 @@ class ReviewStage:
             candidate, refused = ledger.review(repo, candidate)
             if refused:
                 entry['test_edits_reverted'] = [r[:200] for r in refused[:4]]
-        candidate, lost = plan_floor.enforce(candidate, plan_floor.plan_block(repo), repo)
-        if lost:
-            entry['plan_restored'] = lost[:8]
+            if ledger.escalate:
+                entry.update(rejected=f'the test-edit guard escalated: {ledger.escalate}'[:300],
+                             escalated=ledger.escalate[:300], spent=self._ledger_since(mark))
+                return False, None, None
+        floor = plan_floor.plan_block(repo)
+        candidate, lost = plan_floor.enforce(candidate, floor, repo)
         entry['changed'] = sorted(p for p in set(candidate) | set(repo) if candidate.get(p) != repo.get(p))[:20]
         if candidate == repo:
             entry.update(rejected='the revision changed nothing once the guards ran', spent=self._ledger_since(mark))
+            if lost:
+                entry['plan_restored'] = lost[:8]
             return False, None, None
+        fingerprint = _fingerprint(candidate)
+        if fingerprint in seen:
+            entry.update(rejected='the revision is a version already verified in this build (a cycle): not verified '
+                                  'again', spent=self._ledger_since(mark))
+            return False, None, None
+        seen.add(fingerprint)
+        state = _chain_state(core.executor)
         try:
             candidate = core._preflight(candidate, spec, index)
+            candidate, lost_in_preflight = plan_floor.enforce(candidate, floor, repo)   # the pre-flight may edit the plan
+            lost = lost + [x for x in lost_in_preflight if x not in lost]
+            if lost:
+                entry['plan_restored'] = lost[:8]
             new = core.executor.execute(repository=candidate, spec=spec)
         except Exception as exc:
+            _restore(state)
             reraise_control(exc)
             entry.update(spent=self._ledger_since(mark))
             raise ReturnFailed('verification_error', f'{type(exc).__name__}: {exc}'[:300]) from exc
@@ -579,11 +613,45 @@ class ReviewStage:
         core._snapshot(index, candidate, new, 'passed' if new.passed else 'discarded', observed)
         entry.update(to_sha256=_sha(candidate), gates_passed=bool(new.passed), spent=self._ledger_since(mark))
         if not new.passed:
+            _restore(state)
             entry['rejected'] = 'the revision failed the gates: ' + '; '.join(
                 f'{f.acceptance_id}: {f.message}'[:200] for f in observed[:8])
             entry['gate_failures'] = sorted({f.acceptance_id for f in observed})
+            entry['evidence'] = 'restored to the version that ships'
             return False, None, None
         return True, candidate, new
+
+
+def _fingerprint(repo: dict) -> str:
+    """The engine's own fingerprint of a version (AutonomousProductEngine._fingerprint)."""
+    from ..autonomous_core import AutonomousProductEngine
+    return AutonomousProductEngine._fingerprint(repo)
+
+
+def _chain_state(executor) -> list:
+    """Every executor of the verification chain with its `last_*` attributes: the state the build's evidence reads
+    (worker_tasks: visual_evidence, preview_smoke_evidence, browser_check, behavior_evidence, G-APPLE's report...). Taken
+    before a revision is verified; _restore puts it back when the revision is not adopted, so that state describes the
+    version that ships (review S3 of #750). Every executor reassigns its last_* on each run, so a reference is enough."""
+    from ..behavior_acceptance import MAX_CHAIN, ChainTooLong
+    out, node = [], executor
+    for _ in range(MAX_CHAIN):
+        if node is None:
+            return out
+        attrs = getattr(node, '__dict__', {})
+        out.append((node, {k: v for k, v in attrs.items() if k.startswith('last_')}))
+        node = attrs.get('_inner')
+    if node is None:
+        return out
+    raise ChainTooLong(f'executor chain longer than {MAX_CHAIN} wrappers while saving its evidence')
+
+
+def _restore(state: list) -> None:
+    for node, saved in state:
+        for key in [k for k in vars(node) if k.startswith('last_') and k not in saved]:
+            delattr(node, key)                 # state the refused revision's run created
+        for key, value in saved.items():
+            setattr(node, key, value)
 
 
 def _sha(repo: dict) -> str:

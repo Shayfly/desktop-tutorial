@@ -647,5 +647,310 @@ class TheResumedBuild(unittest.TestCase):
         self.assertEqual(evidence(h)['status'], 'passed')
 
 
+
+# ---- the return path (review S1, S2, N2 of #750) ----------------------------------------------------------------------
+PLAN = {'product_family': 'web', 'required_kinds': ['read'], 'personas': [{'steps': [
+    {'id': 's1', 'method': 'POST', 'path': '/reserve', 'expect_status': 201},
+    {'id': 's2', 'method': 'POST', 'path': '/reserve', 'expect_status': 400}]}]}
+CUT_PLAN = {**PLAN, 'personas': [{'steps': PLAN['personas'][0]['steps'][:1]}]}     # the 400 step removed
+TEST_PATH = 'tests/test_page.py'
+TEST_V1 = 'def test_total():\n    total = 10\n    assert total == 10\n'
+
+
+def plan_json(plan) -> str:
+    return json.dumps({'web_saas_acceptance': plan})
+
+
+def plan_repo(page=PAGE_V1, **extra) -> dict:
+    return {'index.html': page, '.omni/project.json': plan_json(PLAN), **extra}
+
+
+def steps(repo) -> list:
+    return [s['id'] for s in json.loads(repo['.omni/project.json'])['web_saas_acceptance']['personas'][0]['steps']]
+
+
+class Recording(Sandbox):
+    """The stubbed sandbox, also keeping every repository the chain verified."""
+
+    def __init__(self):
+        super().__init__()
+        self.verified = []
+
+    def execute(self, *, repository, spec):
+        self.verified.append(dict(repository))
+        return super().execute(repository=repository, spec=spec)
+
+
+class Developer:
+    """The developer's answer (the model double): each call returns the next scripted {path: content}."""
+
+    def __init__(self, *changes):
+        self.changes, self.told = list(changes), []
+
+    def repair(self, *, spec, repo_summary, failures):
+        from omni_prod.repository_patch import FilePatch
+        self.told.append(failures)
+        return tuple(FilePatch(path, content) for path, content in self.changes.pop(0).items())
+
+
+class Transform:
+    """A repository transform (as repository_assets / generated_images install): it rewrites the candidate and redacts
+    what the developer is told."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, repo):
+        self.calls += 1
+        return {**repo, 'index.html': repo['index.html'].replace('</body>', '<!--transformed--></body>')}
+
+    def redact_text(self, text):
+        return text.replace('לחם מחמצת', '[redacted]')
+
+
+def return_once(core, repo, stage=None):
+    """The REAL ReviewStage._return on a REAL engine core (its fingerprint, repair summary, snapshot, failure reading) and
+    the real verification chain (VisualQAExecutor over the stubbed sandbox); real plan_floor, test-edit guard, apply_patch."""
+    if stage is None:
+        stage = CR.ReviewStage(routed_gateway())
+        stage.record.update(returns=[])
+    adopted, candidate, report = stage._return(core, None, repo, review('fix', [FINDING]), SimpleNamespace(repair_rounds=0))
+    return stage, adopted, candidate, report
+
+
+def core_for(developer, sandbox=None, *, preflight=None, transform=None, ledger=None):
+    from omni_prod.test_edit_guard import CustomerFacts, TestEditLedger
+    core = AutonomousProductEngine(architect=None, generator=None, repairer=developer,
+                                   executor=VisualQAExecutor(sandbox or Recording()))
+    core._preflight = preflight or (lambda candidate, spec, index: candidate)
+    core.test_edits = ledger if ledger is not None else TestEditLedger(frozenset(), CustomerFacts())
+    if transform is not None:
+        core.repository_transform = transform
+    return core
+
+
+class TheReturnPathGuards(unittest.TestCase):
+    """Review S1, S2 and N2 of #750: a return passes the same guards as the engine's repair round, in its order."""
+
+    def setUp(self):
+        Provider.reset()
+
+    def test_the_plan_floor_holds_after_the_pre_flight(self):
+        """S1: the pre-flight may edit the plan (round_preflight PLAN_PATH); the floor is enforced again after it."""
+        def preflight(candidate, spec, index):
+            return {**candidate, '.omni/project.json': plan_json(CUT_PLAN)}
+        sandbox = Recording()
+        core = core_for(Developer({'index.html': PAGE_V2}), sandbox, preflight=preflight)
+        stage, adopted, candidate, _ = return_once(core, plan_repo())
+        self.assertTrue(adopted)
+        self.assertEqual(steps(sandbox.verified[-1]), ['s1', 's2'])     # the chain verified the full plan
+        self.assertEqual(steps(candidate), ['s1', 's2'])
+        self.assertTrue(stage.record['returns'][0]['plan_restored'])
+
+    def test_the_plan_floor_holds_against_the_developer(self):
+        sandbox = Recording()
+        core = core_for(Developer({'index.html': PAGE_V2, '.omni/project.json': plan_json(CUT_PLAN)}), sandbox)
+        stage, adopted, _, _ = return_once(core, plan_repo())
+        self.assertTrue(adopted)
+        self.assertEqual(steps(sandbox.verified[-1]), ['s1', 's2'])
+        self.assertIn('s2', ' '.join(stage.record['returns'][0]['plan_restored']))
+
+    def test_a_revision_that_only_cuts_the_plan_is_not_verified(self):
+        """The engine enforces the floor BEFORE the fingerprint: a repair that only cut the plan is then unchanged."""
+        sandbox = Recording()
+        core = core_for(Developer({'.omni/project.json': plan_json(CUT_PLAN)}), sandbox)
+        stage, adopted, _, _ = return_once(core, plan_repo())
+        self.assertFalse(adopted)
+        self.assertEqual(sandbox.verified, [])
+        entry = stage.record['returns'][0]
+        self.assertEqual(entry['rejected'], 'the revision changed nothing once the guards ran')
+        self.assertIn('s2', ' '.join(entry['plan_restored']))
+
+    def test_the_pre_flight_runs_on_the_revision(self):
+        sandbox = Recording()
+        seen = []
+
+        def preflight(candidate, spec, index):
+            seen.append(index)
+            return {**candidate, 'index.html': candidate['index.html'].replace('</html>', '<!--preflight--></html>')}
+        core = core_for(Developer({'index.html': PAGE_V2}), sandbox, preflight=preflight)
+        return_once(core, plan_repo())
+        self.assertEqual(seen, [1])                                      # round index repair_rounds + 1
+        self.assertIn('<!--preflight-->', sandbox.verified[-1]['index.html'])
+
+    def test_the_repository_transform_runs_on_the_revision(self):
+        sandbox, transform = Recording(), Transform()
+        core = core_for(Developer({'index.html': PAGE_V2}), sandbox, transform=transform)
+        _, adopted, candidate, _ = return_once(core, plan_repo())
+        self.assertTrue(adopted)
+        self.assertEqual(transform.calls, 1)
+        self.assertIn('<!--transformed-->', sandbox.verified[-1]['index.html'])
+        self.assertIn('<!--transformed-->', candidate['index.html'])
+
+    def test_the_developer_is_told_the_findings_through_the_transforms_redaction(self):
+        """N2: the engine's repair round passes the failures through redact_text (autonomous_core, before repair())."""
+        developer = Developer({'index.html': PAGE_V2})
+        return_once(core_for(developer, transform=Transform()), plan_repo())
+        (told,) = developer.told
+        self.assertIn('[redacted]', told[0]['message'])
+        self.assertNotIn('לחם מחמצת', json.dumps(told, ensure_ascii=False))
+
+    def test_the_test_edit_guard_reverts_an_edit_to_a_test_the_builder_did_not_write(self):
+        sandbox = Recording()
+        edited = TEST_V1.replace('assert total == 10', 'assert True')
+        core = core_for(Developer({'index.html': PAGE_V2, TEST_PATH: edited}), sandbox)
+        stage, adopted, candidate, _ = return_once(core, plan_repo(**{TEST_PATH: TEST_V1}))
+        self.assertTrue(adopted)
+        self.assertEqual(sandbox.verified[-1][TEST_PATH], TEST_V1)
+        self.assertEqual(candidate[TEST_PATH], TEST_V1)
+        self.assertIn(TEST_PATH, stage.record['returns'][0]['test_edits_reverted'][0])
+
+    def test_the_same_expected_value_fixed_twice_stops_the_return(self):
+        """N2: the engine stops on test_edits.escalate (test_value_fixed_twice); so does a return, and verifies nothing."""
+        from omni_prod.test_edit_guard import CustomerFacts, TestEditLedger
+        fixed = TEST_V1.replace('assert total == 10', 'assert total == 11')
+        ledger = TestEditLedger(frozenset({TEST_PATH}), CustomerFacts())
+        ledger.review({TEST_PATH: TEST_V1}, {TEST_PATH: fixed})          # the engine's loop fixed this value once
+        self.assertEqual(ledger.escalate, '')
+        sandbox = Recording()
+        core = core_for(Developer({'index.html': PAGE_V2, TEST_PATH: fixed}), sandbox, ledger=ledger)
+        stage, adopted, _, _ = return_once(core, plan_repo(**{TEST_PATH: TEST_V1}))
+        self.assertFalse(adopted)
+        self.assertEqual(sandbox.verified, [])
+        entry = stage.record['returns'][0]
+        self.assertIn('fixed twice', entry['escalated'])
+        self.assertTrue(entry['rejected'].startswith('the test-edit guard escalated'))
+
+    def test_a_revision_that_changes_nothing_is_not_verified(self):
+        sandbox = Recording()
+        stage, adopted, _, _ = return_once(core_for(Developer({'index.html': PAGE_V1}), sandbox), plan_repo())
+        self.assertFalse(adopted)
+        self.assertEqual(sandbox.verified, [])
+        self.assertEqual(stage.record['returns'][0]['rejected'], 'the revision changed nothing once the guards ran')
+
+    def test_a_revision_back_to_a_version_already_verified_is_not_verified_again(self):
+        """N2: the engine's fingerprint check (a cycle stops: no_progress_repository_cycle)."""
+        sandbox = Recording()
+        core = core_for(Developer({'index.html': PAGE_V2}, {'index.html': PAGE_V1}), sandbox)
+        stage, adopted, v2, _ = return_once(core, plan_repo())
+        self.assertTrue(adopted)
+        _, adopted_again, _, _ = return_once(core, v2, stage)
+        self.assertFalse(adopted_again)
+        self.assertEqual(len(sandbox.verified), 1)                       # only V2 was verified
+        self.assertIn('already verified', stage.record['returns'][1]['rejected'])
+
+
+class TheReturnPathInTheBuild(unittest.TestCase):
+    """Review S2, S3 and N3 of #750, through the worker job."""
+
+    def test_no_return_when_the_builds_time_is_spent(self):
+        original = CR.run
+
+        def run(engine, result, **kw):
+            getattr(engine, 'core', engine).out_of_time = lambda: True    # the build's time limit is reached now
+            return original(engine, result, **kw)
+        with mock.patch.object(CR, 'run', run):
+            h, _, outcome, sandbox = run_worker(reviews=(review('fix', [FINDING]),), repairs=(PAGE_V2,))
+        self.assertEqual(outcome, 'ready')
+        self.assertNotIn('developer', roles())
+        self.assertEqual(len(sandbox.executions), 1)
+        ev = evidence(h)
+        self.assertEqual((ev['status'], ev['reason'], ev['returns']), ('stopped', 'time_budget', []))
+        self.assertEqual(version(committed(h)['index.html']), 'V1')
+
+    def test_the_spend_of_a_return_is_what_the_gateway_recorded_during_it(self):
+        h, engine, _, _ = run_worker(reviews=(review('fix', [FINDING]), review()), repairs=(PAGE_V2,))
+        records = [r for r in engine.site_crew_review.routed.recorder.records if r.kind == 'provider_call']
+        # G-APPLE's reviewers and the design critic share the task 'review'; the developer's call opens the return and
+        # the crew reviewer's second look (the last call of the build) closes it
+        start = next(i for i, r in enumerate(records) if r.task_type == 'repair')
+        during = records[start:-1]
+        self.assertEqual(roles()[-1], 'reviewer')
+        self.assertEqual([r.task_type for r in records].count('repair'), [r.task_type for r in during].count('repair'))
+        spent = evidence(h)['returns'][0]['spent']
+        self.assertEqual(spent['provider_calls'], len(during))
+        self.assertEqual(Decimal(spent['metered_usd']),
+                         sum((Decimal(str(r.metered_cost_usd)) for r in during if r.metered_cost_usd is not None),
+                             Decimal('0')))
+        self.assertEqual(spent['models'], sorted({str(r.model) for r in during}))
+
+    def test_a_deadline_during_a_revisions_verification_ends_the_build(self):
+        from omni_prod.build_control import BuildDeadline
+        original = Sandbox.execute
+
+        def execute(self, *, repository, spec):
+            if 'class="wood"' in repository.get('index.html', ''):
+                raise BuildDeadline('the build ran past its time during the revision')
+            return original(self, repository=repository, spec=spec)
+        with mock.patch.object(Sandbox, 'execute', execute), self.assertRaises(BuildDeadline):
+            run_worker(reviews=(review('fix', [FINDING]),), repairs=(PAGE_V2,))
+        self.assertEqual(roles()[-1], 'developer')
+
+    def test_a_rejected_revision_leaves_the_evidence_of_the_version_that_ships(self):
+        """S3: the revision passes the sandbox but its visual QA run returns no report; V1 ships, and the build's
+        evidence (visual_qa) is V1's: it passed, with V1's screenshots."""
+        original = Sandbox._run
+
+        def _run(self, staged, argv, label, profile=None):
+            if label.startswith('visual-') and 'VQFAIL' in staged.get('index.html', ''):
+                self.runs.append(label)
+                return {'returncode': 0, 'stdout': '', 'stderr': 'browser crashed'}
+            return original(self, staged, argv, label, profile)
+        with mock.patch.object(Sandbox, '_run', _run):
+            h, engine, outcome, sandbox = run_worker(
+                reviews=(review('fix', [FINDING]),),
+                repairs=(PAGE_V2.replace('<body class="wood">', '<body class="wood VQFAIL">'),))
+        self.assertEqual(outcome, 'ready')
+        ev = h.final['evidence_json']
+        r = ev['site_route']['crew']['review']
+        self.assertEqual(r['status'], 'revision_rejected')
+        self.assertTrue(any(g.startswith('VISUAL') for g in r['returns'][0]['gate_failures']))
+        self.assertEqual(r['returns'][0]['evidence'], 'restored to the version that ships')
+        self.assertEqual(version(committed(h)['index.html']), 'V1')
+        self.assertEqual(len(sandbox.executions), 2)                     # the revision did run through the chain
+        visual = ev['visual_qa']
+        self.assertEqual(visual['status'], 'PASS')
+        self.assertEqual([visual['viewports'][v]['screenshot_key'] for v in ('desktop', 'mobile')],
+                         [s['key'] for s in r['screenshots']])           # the pictures of V1, the version that ships
+        shots = find_visual(engine).last_shots
+        self.assertEqual([hashlib.sha256(shots[v]).hexdigest() for v in ('desktop', 'mobile')],
+                         shots_of(committed(h)['index.html']))
+
+    def test_the_production_picture_path_whole_pages(self):
+        """N3: production writes OMNI_REVIEW_FULL_PAGE=on (infra/worker-host/write-env.sh): the reviewer is shown visual
+        QA's whole-page pictures (last_full_shots, g_apple.reviewers.full_pictures)."""
+        original_run, original_answer = Sandbox._run, Provider.complete_json
+
+        def _run(self, staged, argv, label, profile=None):
+            if label.startswith('visual-full-'):
+                self.runs.append(label)
+                image = b'\x89PNG\r\n\x1a\n' + hashlib.sha256((label + staged.get('index.html', '')).encode()).digest() * 8
+                report = {'pages': ['index.html'], 'page': 'index.html', 'sheet': {'cut': False}}
+                return {'returncode': 0, 'stdout': 'OMNI_VISUAL_FULL ' + json.dumps(report) + '\nOMNI_VISUAL_FULL_SHOT '
+                        + base64.b64encode(image).decode() + '\n', 'stderr': ''}
+            return original_run(self, staged, argv, label, profile)
+
+        def complete_json(self, **kw):
+            if kw['system'] == CR.SYSTEM:      # a pass that reads every picture it was sent, by its label
+                labels = [p['picture'] for p in json.loads(kw['user'])['pictures']]
+                Provider.reviews = [review(seen={label: ['קמח וחמאה'] if i else ['לחם מחמצת אפוי כל בוקר']
+                                                 for i, label in enumerate(labels)})]
+            return original_answer(self, **kw)
+        with mock.patch.object(Sandbox, '_run', _run), mock.patch.object(Provider, 'complete_json', complete_json):
+            h, _, outcome, sandbox = run_worker(env={**REVIEW_ON, 'OMNI_REVIEW_FULL_PAGE': 'on'})
+        self.assertEqual(outcome, 'ready')
+        self.assertTrue([r for r in sandbox.runs if r.startswith('visual-full-')])
+        ev = evidence(h)
+        self.assertEqual((ev['status'], ev['calls']), ('passed', 1))
+        self.assertEqual([s['picture'] for s in ev['screenshots']], ['index.html desktop', 'index.html mobile'])
+        self.assertTrue(all(s['whole_page'] for s in ev['screenshots']))
+        (call,) = calls('reviewer')
+        self.assertEqual(call['images'], [s['sha256'] for s in ev['screenshots']])
+
+
+def find_visual(engine):
+    from omni_prod.behavior_acceptance import find_in_chain
+    return find_in_chain(engine.executor, VisualQAExecutor)
+
 if __name__ == '__main__':
     unittest.main()

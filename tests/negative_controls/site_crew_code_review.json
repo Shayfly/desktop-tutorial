@@ -149,8 +149,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_review.py",
-     "old": "        if not new.passed:\n            entry['rejected']",
-     "new": "        if False:\n            entry['rejected']"
+     "old": "        if not new.passed:\n            _restore(state)\n            entry['rejected']",
+     "new": "        if False:\n            _restore(state)\n            entry['rejected']"
     }
    ],
    "targets": [
@@ -559,6 +559,247 @@
    ],
    "expect_failed": [
     "test_a_budget_stop_in_the_reviewers_call_is_not_read_as_a_model_error"
+   ]
+  },
+  {
+   "id": "CCR30",
+   "what": "the build's time limit is not read before a return (review S2 M1 of #750)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "                if callable(out_of_time) and out_of_time():\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_no_return_when_the_builds_time_is_spent"
+   ]
+  },
+  {
+   "id": "CCR31",
+   "what": "the test-edit guard does not run on a revision (S2 M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            candidate, refused = ledger.review(repo, candidate)\n",
+     "new": "            refused = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_the_test_edit_guard_reverts_an_edit_to_a_test_the_builder_did_not_write",
+    "test_the_same_expected_value_fixed_twice_stops_the_return"
+   ]
+  },
+  {
+   "id": "CCR32",
+   "what": "the plan floor is not enforced on the developer's revision before the fingerprint (S2 M4)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        candidate, lost = plan_floor.enforce(candidate, floor, repo)\n",
+     "new": "        lost = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_a_revision_that_only_cuts_the_plan_is_not_verified"
+   ]
+  },
+  {
+   "id": "CCR33",
+   "what": "the plan floor is not enforced again after the pre-flight, which may edit the plan (review S1 of #750)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            candidate, lost_in_preflight = plan_floor.enforce(candidate, floor, repo)   # the pre-flight may edit the plan\n",
+     "new": "            lost_in_preflight = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_the_plan_floor_holds_after_the_pre_flight"
+   ]
+  },
+  {
+   "id": "CCR34",
+   "what": "the repository transform does not run on a revision (S2 M5)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if transform is not None:\n            candidate = transform(candidate)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_the_repository_transform_runs_on_the_revision"
+   ]
+  },
+  {
+   "id": "CCR35",
+   "what": "the pre-flight does not run on a revision (S2 M6)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            candidate = core._preflight(candidate, spec, index)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_the_plan_floor_holds_after_the_pre_flight",
+    "test_the_pre_flight_runs_on_the_revision"
+   ]
+  },
+  {
+   "id": "CCR36",
+   "what": "a revision that changed nothing is not said as such (S2 M8)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if candidate == repo:\n            entry.update(rejected='the revision changed nothing",
+     "new": "        if False:\n            entry.update(rejected='the revision changed nothing"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_a_revision_that_changes_nothing_is_not_verified",
+    "test_a_revision_that_only_cuts_the_plan_is_not_verified"
+   ]
+  },
+  {
+   "id": "CCR37",
+   "what": "the recorded spend of a return drops the developer's call (S2 M9)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        calls = [r for r in records[mark:] if getattr(r, 'kind', None) == 'provider_call']\n",
+     "new": "        calls = [r for r in records[mark + 1:] if getattr(r, 'kind', None) == 'provider_call']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_the_spend_of_a_return_is_what_the_gateway_recorded_during_it"
+   ]
+  },
+  {
+   "id": "CCR38",
+   "what": "a cancel or deadline during a revision's re-verification is swallowed as a failed review (S2 M10)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            _restore(state)\n            reraise_control(exc)\n",
+     "new": "            _restore(state)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_deadline_during_a_revisions_verification_ends_the_build"
+   ]
+  },
+  {
+   "id": "CCR39",
+   "what": "the developer is told the findings without the transform's redaction (N2)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if transform is not None and hasattr(transform, 'redact_text'):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_the_developer_is_told_the_findings_through_the_transforms_redaction"
+   ]
+  },
+  {
+   "id": "CCR40",
+   "what": "the test-edit guard's escalation does not stop a return (N2)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            if ledger.escalate:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_the_same_expected_value_fixed_twice_stops_the_return"
+   ]
+  },
+  {
+   "id": "CCR41",
+   "what": "a revision back to a version already verified is verified again (N2, the fingerprint cycle)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if fingerprint in seen:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathGuards"
+   ],
+   "expect_failed": [
+    "test_a_revision_back_to_a_version_already_verified_is_not_verified_again"
+   ]
+  },
+  {
+   "id": "CCR42",
+   "what": "a rejected revision leaves its own evidence in the chain (review S3 of #750)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if not new.passed:\n            _restore(state)\n",
+     "new": "        if not new.passed:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_rejected_revision_leaves_the_evidence_of_the_version_that_ships"
+   ]
+  },
+  {
+   "id": "CCR43",
+   "what": "the whole-page pictures production takes (OMNI_REVIEW_FULL_PAGE=on) are not used (N3)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "    if isinstance(full, list) and full:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_code_review.py::TheReturnPathInTheBuild"
+   ],
+   "expect_failed": [
+    "test_the_production_picture_path_whole_pages"
    ]
   }
  ]
