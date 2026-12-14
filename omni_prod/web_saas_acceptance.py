@@ -171,7 +171,10 @@ class ForeignRedirectRefused(RuntimeError):
 def _origin(url):
     parts = urlparse(url)
     scheme = (parts.scheme or '').lower()
-    port = parts.port
+    try:
+        port = parts.port
+    except ValueError as exc:  # a malformed port in a Location header is a refused target, not a crash
+        raise ForeignRedirectRefused(f'preview redirect refused: malformed port in {url.split("?")[0]}') from exc
     if port is None:
         port = {'http': 80, 'https': 443}.get(scheme)
     return scheme, (parts.hostname or '').lower(), port
@@ -183,7 +186,13 @@ class SameOriginRedirectHandler(urlrequest.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urljoin(req.full_url, newurl)
-        if _origin(target) != _origin(req.full_url):
+        try:
+            foreign = _origin(target) != _origin(req.full_url)
+        except ForeignRedirectRefused:
+            fp.close()
+            raise
+        if foreign:
+            fp.close()  # urllib skips its own close of the 3xx response when this raises
             raise ForeignRedirectRefused(
                 f'preview redirect refused: {req.full_url.split("?")[0]} -> {target.split("?")[0]} '
                 f'(leaves origin {_origin(req.full_url)[0]}://{_origin(req.full_url)[1]}:{_origin(req.full_url)[2]})')

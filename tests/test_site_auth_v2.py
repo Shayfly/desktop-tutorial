@@ -47,10 +47,10 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # note carries evidence (autonomous_core).
 # 2026-12-13 (float-overlap-visual-qa, declared in docs/identity/allowed-identity-changes.json, signed under the owner's
 # standing approval): visual_qa gains the advisory rule float_overlap (the script shipped to the sandbox).
-# 2026-12-14 (acceptance-no-foreign-redirect, entry prepared in the PR body, unsigned: the owner ordered on 2026-12-14
-# that Claude does not sign in his name): the acceptance client refuses a redirect that leaves the origin it asked
-# (web_saas_acceptance; the file is in the gates' closure).
-BASELINE_DIGEST = '923eeb7da8ea4ae70f8788c6142d2cbc2ffbab36e031af01085ca1ad6c6e565e'
+# 2026-12-14 (acceptance-no-foreign-redirect, declared in docs/identity/allowed-identity-changes.json, signed by Claude
+# Code on the owner's explicit order of 2026-12-14): the acceptance client and the preview health probe refuse a redirect
+# that leaves the origin they asked (web_saas_acceptance and preview_runtime; both files are in the gates' closure).
+BASELINE_DIGEST = 'a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3'
 
 
 def _digest(flag: str) -> str:

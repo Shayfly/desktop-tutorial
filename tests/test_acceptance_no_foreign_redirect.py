@@ -5,11 +5,13 @@ would otherwise read another customer's PRIVATE preview or a host-only service, 
 first 500 chars of the body it reached. Real local HTTP servers, the real transport and the real runner."""
 import threading
 import unittest
+from urllib import request as urlrequest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from omni_prod import preview_runtime
 from omni_prod.product_spec import ProductSpec
 from omni_prod.web_saas_acceptance import (
-    ForeignRedirectRefused, UrllibSessionTransport, WebSaaSAcceptanceRunner,
+    ForeignRedirectRefused, SameOriginRedirectHandler, UrllibSessionTransport, WebSaaSAcceptanceRunner,
 )
 from omni_prod.web_saas_auth_hardening import HardenedSessionTransport
 
@@ -111,6 +113,41 @@ class ForeignRedirectTests(unittest.TestCase):
         self.assertNotIn('VICTIM_PRIVATE_RECORDS', dumped)
         self.assertFalse(report.release_eligible)
         self.assertIn('redirect refused', dumped)
+
+    def test_malformed_redirect_port_is_refused_by_name_not_a_value_error(self):
+        base = self._attack(lambda p: 'http://127.0.0.1:A:V/')
+        with self.assertRaises(ForeignRedirectRefused):
+            UrllibSessionTransport().request(method='GET', url=base + '/')
+
+    def test_refusing_a_redirect_closes_the_3xx_response(self):
+        class _Fp:
+            closed = False
+
+            def close(self):
+                self.closed = True
+        fp = _Fp()
+        req = urlrequest.Request('http://127.0.0.1:1/')
+        with self.assertRaises(ForeignRedirectRefused):
+            SameOriginRedirectHandler().redirect_request(req, fp, 302, 'Found', {}, 'http://127.0.0.1:2/')
+        self.assertTrue(fp.closed)
+
+    def test_health_probe_refuses_a_foreign_redirect_and_does_not_report_its_status(self):
+        # preview_runtime._http_status runs on the worker host network; its failure text reaches the owner.
+        base = self._attack(lambda p: f'http://127.0.0.1:{self.vport}/private')
+        with self.assertRaises(ForeignRedirectRefused):
+            preview_runtime._http_status(base + '/', 3)
+        closed = self._attack(lambda p: 'http://127.0.0.1:1/')
+        with self.assertRaises(ForeignRedirectRefused):    # not "Connection refused": no open/closed oracle
+            preview_runtime._http_status(closed + '/', 3)
+        health = preview_runtime.wait_until_healthy(
+            url=base + '/', timeout_seconds=1, interval_seconds=0.2, is_alive=lambda: (True, 0))
+        self.assertFalse(health.ok)
+        self.assertIn('ForeignRedirectRefused', health.detail)
+        self.assertNotIn('HTTP 200', health.detail)
+
+    def test_health_probe_still_follows_a_same_origin_redirect(self):
+        base = self._attack(lambda p: '/landing' if p == '/' else None)
+        self.assertEqual(preview_runtime._http_status(base + '/', 3), 200)
 
 
 if __name__ == '__main__':
