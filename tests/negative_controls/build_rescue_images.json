@@ -329,8 +329,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "                    if (ref.start(), ref.end()) == (start, end):",
-     "new": "                    if True:"
+     "old": "                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text[:nxt], start, end):",
+     "new": "                    if _is_whole_return(text[:nxt], start, end):"
     }
    ],
    "targets": [

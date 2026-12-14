@@ -260,7 +260,7 @@ class FlagIsStrict(unittest.TestCase):
 
 
 class ProductionReplayFlagOff(unittest.TestCase):
-    """Flag off: production's failure, as it happened, and byte-identical to main (fixture from main 618c0b8c)."""
+    """Flag off: production's failure as reconstructed in this module (see its docstring), and byte-identical to main (fixture from main 618c0b8c)."""
 
     @classmethod
     def setUpClass(cls):
