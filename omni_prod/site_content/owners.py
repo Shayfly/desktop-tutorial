@@ -37,6 +37,10 @@ OWNER = {
     'accept-': 'platform',
     'CUSTOMER-FACTS': 'platform',
     'DESIGN-CONTRACT': 'platform',
+    # the art director's brief in the spec (agents.BRIEF_REQUIREMENT; the content route and the code builder, crew_stage.py):
+    # a non-mandatory requirement with no criterion of its own -- what is checked of it is DESIGN-CONTRACT and the gate
+    'DESIGN-BRIEF': 'platform',
+    'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)

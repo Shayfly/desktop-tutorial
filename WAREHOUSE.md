@@ -888,6 +888,8 @@
 
 **מוטציות:** קובץ אחד לכל סיבה, `tests/negative_controls/site_route_reason_<סיבה>.json`; מוטציה אחת לפחות לכל קובץ: הסיבה מנותבת שוב לישן.
 
+**הערה 2026-12-14 (הוראת הבעלים בצ'אט, ציטוט מילה במילה; Claude Code רושם, הבעלים לבדו מוציא פריטים מהמחסן):** "the design crew must be in EVERY build ... Unify the routes into ONE route, done properly. High level" ו-"do everything as fast as possible, but build everything properly". ההוראה מרחיבה את 158 למסלול הקוד: צוות העיצוב (המנהל האמנותי) עובד גם על בנייה שהולכת ל-`legacy` (PR 1, `omni_prod/site_content/crew_stage.py`, דגל `OMNI_SITE_CREW_CODE`, חשבון הבעלים בלבד). הרישום הזה מצטט את ההוראה ואינו משחרר שום פריט אחר; 130 (צינור אפליקציות נפרד) לא נגעו בו, והסתירה בינו לבין "מסלול אחד" היא שאלה לבעלים.
+
 ### 142 + 145 — מילים ללקוח (ענף `wave1-c-intake-words`, PR #599 נסגר 2026-12-11)
 
 **תנאי קבלה:**
