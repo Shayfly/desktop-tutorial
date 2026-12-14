@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "de45675ac1e63f29cb34b7bd0acebe0108f938e3b864981cd2d903d039d54595",
+ "reason": "law 5 text: twenty-one becomes twenty-two parallel negative-controls shards, with the history sentence extended (lines replaced)",
+ "pr": "748",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the text must name the shard count the workflow runs"
+}
