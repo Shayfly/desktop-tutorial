@@ -422,7 +422,9 @@ def test_a_logo_request_with_commercial_use_off_is_the_named_503_not_a_bare_500(
 def test_game_art_images_come_from_google_when_the_provider_has_its_store():
     transport = Transport()
     provider = build_image_provider(ENV, journal=Durable(), artifact_store=MemoryArtifactStore(), urlopen=transport)
-    data, mime = ProviderImageSource(provider, build_id='bld_art1').image('player', 'cartoon forest')
+    # an opaque role (background): a sprite is a transparent request of the transparent model, see
+    # tests/test_game_art_google_transparent.py
+    data, mime = ProviderImageSource(provider, build_id='bld_art1').image('background', 'cartoon forest')
     assert mime == 'image/png' and data.startswith(b'\x89PNG') and transport.urls == [GOOGLE_URL]
 
 

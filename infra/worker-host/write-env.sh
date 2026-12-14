@@ -118,8 +118,8 @@ grep -q '^OMNI_EXTERNAL_CALLS_PER_BUILD=.' .env || echo "OMNI_EXTERNAL_CALLS_PER
 # issue repo and no token. A value from WORKER_ENV or a secret wins; the code default (unset = off) is unchanged.
 grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> .env
 # The owner 2026-11-29 (games for him first): the 2D game builder is on for HIS account only (OMNI_OUTPUT_GAME=owner; the
-# code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART is deliberately
-# not written: unset = deterministic art, no model, no spend (provider art is a separate decision).
+# code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART: see the Google
+# image block below (2026-12-14, `owner`).
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
 # The owner 2026-12-12 ("תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה"): Google (Nano Banana) is the image
 # provider of the worker. The model is gemini-nano-banana-2.1 (first of DIRECT_IMAGE_MODELS in omni_prod/model_discovery.py and the
@@ -132,6 +132,15 @@ grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_MODEL=gemin
 grep -q '^OMNI_GOOGLE_IMAGE_MAXIMUM_USD=.' .env || echo "OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.0336" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_PRICE_SOURCE=.' .env || echo "OMNI_GOOGLE_IMAGE_PRICE_SOURCE=https://ai.google.dev/gemini-api/docs/pricing" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=.' .env || echo "OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true" >> .env
+# The owner 2026-12-14 ("תחבר את גוגל, את הגרפיקת משחקים ומה שצריך"): Google draws the art of HIS 2D games (OMNI_GAME_ART=owner:
+# provider art for the owner's account alone, every other account keeps the deterministic art; the code default stays
+# procedural; an unknown value raises). The sprites (player, enemy, item) are transparent PNGs from the transparent model
+# (gemini-nano-banana-3, native alpha; a game asks it only through OMNI_GAME_ART), at the owner's approved 1K price 0.0336 an
+# image (2026-12-13; Google lists the same 1K price for this model). At most 5 images a game: 5 x 0.0336 = 0.168 USD.
+# A value from WORKER_ENV or a secret wins; OMNI_GAME_ART=procedural in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_ART=.' .env || echo "OMNI_GAME_ART=owner" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL=gemini-nano-banana-3" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD=.' .env || echo "OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD=0.0336" >> .env
 # GEMINI_API_KEY may also be its own GitHub secret; when set it replaces the WORKER_ENV value, when empty the WORKER_ENV value stays.
 if [ -n "${GEMINI_API_KEY:-}" ]; then
   sed -i '/^GEMINI_API_KEY=/d' .env
