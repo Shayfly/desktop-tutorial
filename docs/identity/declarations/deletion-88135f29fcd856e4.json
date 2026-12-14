@@ -5,7 +5,7 @@
  "reason": "game_engine_for: provider art also for OMNI_GAME_ART=owner on the owner's account (pricing.owner_account), 3 lines",
  "pr": "claude/google-game-art-transparent",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-14",
- "signature_note": "unsigned: waiting for the owner's own signature. The owner ordered on 2026-12-14 that Claude does not sign in his name, so the standing approval of 2026-11-28 is not used; reviewed_at is the date this record was written, not a review"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
 }
