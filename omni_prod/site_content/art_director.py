@@ -18,6 +18,12 @@ the same director, the same correction and the same failure, on the `code` profi
 that the code generator writes the page from the brief, its sections are the approved screens, and it names no renderer
 switch (layout, hero drawing, placement). build_code_payload is what it reads there.
 
+The 2D game builder (the owner, 2026-12-14, of games: "צוות העיצוב יתחיל לעבוד על זה"; site_content/crew_game.py): the same
+director, the same correction and the same failure, on the `game` profile (design_brief.validate_game): GAME_SYSTEM tells
+it that a game designer writes the game's definition from the brief and the platform locks its six colours, its sound and
+its style anchor; build_game_payload is what it reads there. Its pictures are a CHARACTER BIBLE (the owner, 2026-12-14:
+"חשוב מאוד שהסוכן ידע לייצר מצב של עקביות בדמויות"): one style anchor, and every role's prompt begins with it. No font and no interface block: the game's schema has neither.
+
 Money: the call goes through the build's routed gateway like every other call, so the reservation, the budget and the
 attempt ledger apply unchanged. It asks for an explicit output cap (MAX_TOKENS) and says `exact_cap`: the router keeps
 that cap on the owner's stage plan (no stage floor, no widening to the model's maximum; routed_gateway.py).
@@ -91,6 +97,40 @@ CODE_SYSTEM = (
     "Return only the JSON object."
 )
 
+GAME_SYSTEM = (
+    "You are the art director of 148AI, for one small 2D browser game. You are a designer, not a template selector. You "
+    "write the DESIGN BRIEF as ONE JSON object in the exact shape you are given; a game designer then writes the game's "
+    "definition from it (its kind, levels and texts), and the platform locks your six colours, your sound and your style "
+    "anchor: a game whose colours are not yours is refused. Rules, each one checked by a program before anything is built:\n"
+    "- Read customer_text, the customer's own words. Find ONE concrete thing in it that is true of this game and of no "
+    "other -- a hero, a place, a habit, a material, a phrase the customer chose -- and build the whole look on it. `idea` is "
+    "one sentence in the customer's language saying what the game looks like and why that thing is its reason. `quote` is "
+    "the customer's words that idea rests on, copied VERBATIM from customer_text (two words or more, exactly as written). An "
+    "idea with no quote from the customer is refused.\n"
+    "- `world`: where the game happens and its mood, one sentence in the customer's language, built on the idea.\n"
+    "- `palette`: the six colours the engine draws with: bg (everything is drawn on it), player, enemy, item (what is "
+    "collected), ground, text (the score line and the end screens, drawn on bg). text on bg at least "
+    "minimum_contrast.text_on_bg; player, enemy, item and ground each at least minimum_contrast.shape_on_bg on bg; six "
+    "different colours. locked_colours are colours the customer stated: each one is one of your six, unchanged. A colour "
+    "that fails is refused, not corrected for you.\n"
+    "- The CHARACTER BIBLE: the five pictures of the game are made by five separate image calls and must look like ONE "
+    "game. `style_anchor` is one English sentence naming the art style, the line and shading, the lighting, the camera "
+    "angle, the level of detail and how your palette is used (for example 'flat 2D vector cartoon, thick clean ink outline, "
+    "soft lamplight, side view, low detail, violet and warm yellow'). `art` gives background, player, enemy, item and "
+    "ground one English image prompt each that BEGINS with style_anchor word for word and then names that role's own "
+    "subject (what it is, its shape, what it wears or holds). Five different subjects; a colour is named only if it is one "
+    "of your six. No text, letters or logos in any picture.\n"
+    "- `voice`: how the game's texts speak (start, win, lose, score), in the customer's language. `sound`: true or false, "
+    "whether the game plays sounds, chosen from the mood.\n"
+    "- `signature` is the one distinctive element of this game. `not` lists what this game will not be.\n"
+    "- Refuse stock phrasing everywhere: no 'modern and clean', 'professional and reliable', 'state of the art', 'welcome', "
+    "and no Hebrew equivalent (עיצוב נקי ומודרני, ברוכים הבאים, חוויה ייחודית). If a sentence could describe another game, "
+    "rewrite it.\n"
+    "- You never change how the game plays: its kind, levels, speed and rules are not the brief's.\n"
+    "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
+    "Return only the JSON object."
+)
+
 CORRECTION = (
     'Your design brief has problems a program found (path, code, why). Return the WHOLE corrected brief as one JSON object '
     'in the same shape, changing only what the problems require. Keep your idea; a quote is copied verbatim from '
@@ -154,15 +194,35 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
                       'not': ['what this product will not be']}}
 
 
+def build_game_payload(customer: str, *, locked, colour_words: str | None, script: str) -> dict:
+    """What the director reads on the game builder: the customer's own words, the colours they stated (locked) and how they
+    said them, the contrast minima, and the shape of the game profile."""
+    from ..game_kit.schema import ART_ROLES, PALETTE_KEYS
+    return {'customer_text': customer, 'locked_colours': list(locked or ()), 'colour_words': colour_words,
+            'language': script,
+            'minimum_contrast': {'text_on_bg': DB.GAME_TEXT_ON_BG, 'shape_on_bg': DB.GAME_SHAPE_ON_BG},
+            'shape': {'schema': DB.SCHEMA, 'idea': "one sentence, the customer's language",
+                      'quote': "the customer's words, verbatim", 'world': "one sentence, the customer's language",
+                      'palette': {k: '#rrggbb' for k in PALETTE_KEYS},
+                      'style_anchor': 'one English sentence: style, line and shading, light, camera, detail, palette use',
+                      'art': {r: 'style_anchor verbatim, then this role\'s own subject' for r in ART_ROLES},
+                      'voice': "how the texts speak, the customer's language", 'sound': 'true or false',
+                      'signature': 'one sentence', 'not': ['what this game will not be']}}
+
+
+_SYSTEMS = {DB.LIBRARY: SYSTEM, DB.CODE: CODE_SYSTEM, DB.GAME: GAME_SYSTEM}
+
+
 class ArtDirector:
     """One call, one correction, then DesignBriefInvalid. `profile`: design_brief.LIBRARY (the section library's renderer
-    draws the page; SYSTEM) or design_brief.CODE (the code builder writes it; CODE_SYSTEM). Any other value raises."""
+    draws the page; SYSTEM), design_brief.CODE (the code builder writes it; CODE_SYSTEM) or design_brief.GAME (the game
+    builder; GAME_SYSTEM). Any other value raises."""
 
     def __init__(self, gateway, profile: str = DB.LIBRARY):
-        if profile not in DB.PROFILES:
-            raise ValueError(f'profile must be one of {DB.PROFILES}, not {profile!r}')
+        if profile not in _SYSTEMS:
+            raise ValueError(f'profile must be one of {tuple(_SYSTEMS)}, not {profile!r}')
         self.profile = profile
-        self.system = SYSTEM if profile == DB.LIBRARY else CODE_SYSTEM
+        self.system = _SYSTEMS[profile]
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)

@@ -121,6 +121,7 @@ class GameState:
         self.theme = ''
         self.art_report: ART.ArtReport | None = None
         self.model_calls = 0
+        self.crew = None              # the design crew's brief (site_content/crew_game.GameCrew), set only when it is on
 
 
 # What the probe's solver can PROVE inside its 45 s wall-clock cap, measured in a real Chromium on a loaded 4-core machine (review
@@ -168,21 +169,38 @@ def _parse(data) -> tuple[dict, str]:
     return data['definition'], str(data.get('art_theme') or '')[:200]
 
 
+def _checked(data, state: GameState) -> tuple[dict, str]:
+    """The answer's definition, valid, and -- with the design crew on -- holding its brief (crew_game.GameCrew.check)."""
+    defn, theme = _parse(data)
+    problems: list[str] = []
+    try:
+        builder_validate(defn)
+    except InvalidGame as bad:
+        problems.extend(bad.problems)
+    if state.crew is not None:
+        # a drift is reported even when the schema is also invalid, so that ONE corrective call names both
+        problems.extend(state.crew.check(defn, theme))
+    if problems:
+        raise InvalidGame(problems)
+    return defn, theme
+
+
 def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict, str]:
-    """One call; an invalid answer gets ONE corrective call that names every problem; a second invalid answer raises."""
+    """One call; an invalid answer gets ONE corrective call that names every problem; a second invalid answer raises.
+    With the design crew on, every call carries its brief and a definition that drifts from it is invalid."""
+    if state.crew is not None:
+        user = state.crew.payload(user)
     state.model_calls += 1
     data = gateway.complete_json(system=_SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=8000)
     try:
-        defn, theme = _parse(data)
-        return builder_validate(defn), theme
+        return _checked(data, state)
     except InvalidGame as first:
         state.model_calls += 1
         fix = dict(user, invalid_definition=data, problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.')
         data = gateway.complete_json(system=_SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=8000)
         try:
-            defn, theme = _parse(data)
-            return builder_validate(defn), theme
+            return _checked(data, state)
         except InvalidGame as second:
             raise ValueError(f'the model returned an invalid game definition twice: {second} (first: {first})') from second
 
