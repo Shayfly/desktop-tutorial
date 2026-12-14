@@ -30,7 +30,7 @@ from .assemble import build_html
 from .schema import InvalidGame, KINDS, SCHEMA, SCHEMA_V3, validate
 
 BUILDER_CANVAS_GAME_V1 = 'canvas_game_v1'
-ART_MODES = ('procedural', 'provider')
+ART_MODES = ('procedural', 'provider', 'owner')
 DEFINITION_FILE, PAGE_FILE, ART_FILE = 'game.json', 'index.html', '.omni/art.json'
 
 _SYSTEM = (
@@ -50,11 +50,13 @@ _SYSTEM = (
 
 
 def art_mode(env=None) -> str:
-    """OMNI_GAME_ART: 'procedural' (default: deterministic art, no model, no spend) or 'provider' (the image provider asked
-    for each image, falling back per image). Any other value raises (CLAUDE.md section 3)."""
+    """OMNI_GAME_ART: 'procedural' (default: deterministic art, no model, no spend), 'provider' (the image provider asked
+    for each image, falling back per image) or 'owner' (provider art for the owner's account only, pricing.owner_account;
+    every other account procedural, as with the default; the owner 2026-12-14). Any other value raises (CLAUDE.md
+    section 3)."""
     raw = ((os.environ if env is None else env).get('OMNI_GAME_ART') or 'procedural').strip().lower()
     if raw not in ART_MODES:
-        raise ValueError(f"OMNI_GAME_ART must be 'procedural' or 'provider', not {raw!r}")
+        raise ValueError(f"OMNI_GAME_ART must be one of {list(ART_MODES)}, not {raw!r}")
     return raw
 
 

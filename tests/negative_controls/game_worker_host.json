@@ -18,8 +18,8 @@
     "tests/test_game_worker_host.py"
    ],
    "expect_failed": [
-    "test_write_env_defaults_the_game_flag_to_owner_and_leaves_art_unset",
-    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+    "test_write_env_defaults_the_game_flag_and_the_art_to_owner",
+    "test_the_value_the_worker_ends_up_with_is_owner_and_owner"
    ]
   },
   {
@@ -53,8 +53,9 @@
     "tests/test_game_worker_host.py"
    ],
    "expect_failed": [
-    "test_write_env_defaults_the_game_flag_to_owner_and_leaves_art_unset",
-    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+    "test_write_env_defaults_the_game_flag_and_the_art_to_owner",
+    "test_an_explicit_art_value_from_the_operator_is_kept",
+    "test_the_value_the_worker_ends_up_with_is_owner_and_owner"
    ]
   },
   {
@@ -72,7 +73,7 @@
    ],
    "expect_failed": [
     "test_the_worker_service_passes_both_variables_and_defaults_to_no_widening",
-    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+    "test_the_value_the_worker_ends_up_with_is_owner_and_owner"
    ]
   },
   {
@@ -89,8 +90,7 @@
     "tests/test_game_worker_host.py"
    ],
    "expect_failed": [
-    "test_the_worker_service_passes_both_variables_and_defaults_to_no_widening",
-    "test_the_value_the_worker_ends_up_with_is_owner_and_procedural"
+    "test_the_worker_service_passes_both_variables_and_defaults_to_no_widening"
    ]
   }
  ]

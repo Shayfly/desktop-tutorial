@@ -2126,7 +2126,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     if not output_rollout('game', request.get('user_id')):
         raise PermissionError('this build is a game and the output rollout (OMNI_OUTPUT_GAME) does not allow this account')
     source = None
-    if art_mode() == 'provider':
+    mode = art_mode()
+    from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
+    if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
         from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
         from . import investor_app
