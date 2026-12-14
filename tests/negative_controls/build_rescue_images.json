@@ -46,6 +46,7 @@
    ],
    "expect_failed": [
     "test_images_reach_the_page_in_round_0",
+    "test_the_allowlisted_forms_are_accepted",
     "test_the_genuine_forms_are_still_resolved",
     "test_the_genuine_forms_still_count_even_when_wrapped",
     "test_the_repair_changes_target_and_fixes_the_other_gate"
@@ -66,6 +67,7 @@
    ],
    "expect_failed": [
     "test_template_forms",
+    "test_the_allowlisted_forms_are_accepted",
     "test_the_genuine_forms_still_count_even_when_wrapped"
    ]
   },
@@ -331,8 +333,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text, start, end, path):",
-     "new": "                    if _is_whole_return(text, start, end, path):"
+     "old": "                    if (ref.start(), ref.end()) == (start, end) and _src_helper(path, text, name, first, start, end):",
+     "new": "                    if _src_helper(path, text, name, first, start, end):"
     }
    ],
    "targets": [
@@ -378,11 +380,11 @@
   },
   {
    "id": "NC21",
-   "what": "SF2: a helper counts as the image when its string is the path, whatever else it returns",
+   "what": "SF2: a helper counts as the image when its string is the path, whatever else it returns (the allowlist is off)",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "and _is_whole_return(text, start, end, path):",
+     "old": "and _src_helper(path, text, name, first, start, end):",
      "new": ":"
     }
    ],
@@ -394,7 +396,9 @@
     "test_b1_to_b8_python",
     "test_j1_j2_javascript_newline_continuations",
     "test_r1_a_helper_that_returns_more_than_the_path",
-    "test_s5_a_helper_that_appends_a_path"
+    "test_s5_a_helper_that_appends_a_path",
+    "test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   },
   {
@@ -414,6 +418,7 @@
     "test_every_served_image_src_is_a_file_of_the_repository",
     "test_images_reach_the_page_in_round_0",
     "test_template_forms",
+    "test_the_allowlisted_forms_are_accepted",
     "test_the_genuine_forms_are_still_resolved",
     "test_the_genuine_forms_still_count_even_when_wrapped",
     "test_the_repair_changes_target_and_fixes_the_other_gate"
@@ -425,7 +430,7 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "return _py_returns_exactly(text, a, end + q)",
+     "old": "return _py_src_helper(text, name, first, a, end + q)",
      "new": "return True"
     }
    ],
@@ -436,7 +441,8 @@
     "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
     "test_b1_to_b8_python",
     "test_r1_a_helper_that_returns_more_than_the_path",
-    "test_s5_a_helper_that_appends_a_path"
+    "test_s5_a_helper_that_appends_a_path",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   },
   {
@@ -445,7 +451,7 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "return _after_ends_statement(text, end + q)",
+     "old": "return _js_src_helper(text, name, first, text[start - q:end + q], start - q)",
      "new": "return True"
     }
    ],
@@ -453,7 +459,9 @@
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
-    "test_j1_j2_javascript_newline_continuations"
+    "test_j1_j2_javascript_newline_continuations",
+    "test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   },
   {
@@ -462,8 +470,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "return line[0] in ')};' or not _CONTINUES.match(line)",
-     "new": "return True"
+     "old": "if not nxt or (nxt[0] not in ')};' and not _CONTINUES.match(nxt)):",
+     "new": "if True:"
     }
    ],
    "targets": [
@@ -475,19 +483,105 @@
   },
   {
    "id": "NC26",
-   "what": "SF-A: a JS return whose text after the literal is not a statement end is read as ended",
+   "what": "SF-1: a JS block helper's tail after the closing parenthesis is not read (`) + '.png'` is accepted)",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "    elif text[i] != '\\n' and text[i] != '\\r':\n        return False\n",
-     "new": "    elif text[i] != '\\n' and text[i] != '\\r':\n        return True\n"
+     "old": "if re.match(r'\\s*\\}', after):",
+     "new": "if True:"
     }
    ],
    "targets": [
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
-    "test_j1_j2_javascript_newline_continuations"
+    "test_j1_j2_javascript_newline_continuations",
+    "test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "SF-2: the name may be bound more than once in a Python file (a second def, a rebinding, a parameter)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if bound != 1 or len(tops) != 1 or any(",
+     "new": "if len(tops) != 1 or any("
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "SF-2: a Python helper's body may hold more than the one return",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if len(body) != 1 or not isinstance(body[0], ast.Return)",
+     "new": "if len(body) < 1 or not isinstance(body[0], ast.Return)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "SF-2: a decorated Python helper is credited (a decorator can change the value)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if (top.decorator_list if isinstance(top, ast.FunctionDef) else []) or args.vararg",
+     "new": "if args.vararg"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "SF-2: a JS name bound more than once is credited",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    if binds != 1:\n",
+     "new": "    if binds < 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "SF-2: a Python parameter reassigned or a walrus in the helper is credited",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "or any(isinstance(n, ast.NamedExpr) for n in ast.walk(tops[0])):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   }
  ]

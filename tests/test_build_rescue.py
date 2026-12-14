@@ -535,7 +535,7 @@ class AReturnThatContinuesOnTheNextLine(unittest.TestCase):
     def refused(self, source: str, path: str = 'pages.py'):
         tail = self.RENDER_PY if path.endswith('.py') else self.RENDER_JS
         found, state, _ = self.helpers(path, source + tail)
-        self.assertEqual(found, {}, source)
+        self.assertNotIn('img', found, source)      # the helper the page calls; another name may be a real helper
         self.assertNotEqual(state, 'ok', source)
 
     def accepted(self, source: str, path: str = 'pages.py'):
@@ -568,6 +568,68 @@ class AReturnThatContinuesOnTheNextLine(unittest.TestCase):
                 "function img(n) {\n  return (`148ai-asset://image/${n}`) + '.png';\n}"):
             with self.subTest(src=src):
                 self.refused(src, 'static/app.js')
+
+    def test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript(self):
+        """Fourth review SF-1 (served_probe.py JP1-JP3): everything after the closing parenthesis is read."""
+        for src in (
+                "function img(n) {\n  return (\n    `148ai-asset://image/${n}`\n  ) + '.png';\n}",
+                "function img(n) {\n  return (\n    `148ai-asset://image/${n}`\n  ).replace('.webp', '.png');\n}",
+                "function img(n) {\n  return (\n    `148ai-asset://image/${n}`\n  )\n  + '.png';\n}",
+                "const img = (n) => (\n  `148ai-asset://image/${n}`\n) + '.png';",
+                "function img(n) {\n  return ((((`148ai-asset://image/${n}`))));\n}"):
+            with self.subTest(src=src):
+                self.refused(src, 'static/app.js')
+
+    def test_sf2_another_functions_return_is_never_credited_to_the_helper(self):
+        """Fourth review SF-2 (X1, X2, X9, JM1) and its N-1 list: only the helper NAMED by the call, whose whole body is one
+        return of exactly the string, is the image; a lambda, async def, nested lambda, early return, try/finally, dead
+        code, decorator, reassigned parameter or a second binding of the name is not."""
+        L = "f'148ai-asset://image/{n}'"
+        for name, src in {
+                'X1 lambda in a list': f"def img(n):\n    return 'https://evil.example/x.png'\n\nPATHS = [lambda n: {L}]",
+                'X2 async def': f"def img(n):\n    return 'https://evil.example/x.png'\n\nasync def other(n):\n    return {L}",
+                'X9 nested lambda': f"def img(n):\n    fmt = lambda n: {L}\n    return fmt(n) + '.png'",
+                'X4 early return': f"def img(n):\n    if n == 1:\n        return 'https://evil.example/x.png'\n    return {L}",
+                'X5 try/finally': f"def img(n):\n    try:\n        return {L}\n    finally:\n        return 'https://evil.example/x.png'",
+                'dead code after': f"def img(n):\n    return {L}\n    return 'https://evil.example/x.png'",
+                'walrus in a default': f"def img(n, k=(z := 1)):\n    return {L}",
+                'X10 dead code': f"def img(n):\n    return 'https://evil.example/x.png'\n    return {L}",
+                'X6 decorator': f"def plus(f):\n    return lambda n: f(n) + '.png'\n\n@plus\ndef img(n):\n    return {L}",
+                'X7 reassigned': f"def img(n):\n    n = '../../etc/x'\n    return {L}",
+                'X8 augmented': f"def img(n):\n    n += 1\n    return {L}",
+                'guard clause': f"def img(n):\n    if not n:\n        return ''\n    return {L}",
+                'second def': f"def img(n):\n    return {L}\n\ndef img(n):\n    return 'https://evil.example/x.png'",
+                'rebound': f"def img(n):\n    return {L}\n\nimg = print",
+                'method': f"class K:\n    def img(self, n):\n        return {L}",
+                'nested def': f"def outer():\n    def img(n):\n        return {L}\n    return img",
+                'async helper': f"async def img(n):\n    return {L}",
+                'other var': f"def img(n):\n    return f'148ai-asset://image/{{n}}{{n}}'"}.items():
+            with self.subTest(case=name):
+                self.refused(src)
+        for name, src in {
+                'JM1 class method': "function img(n) { return 'https://evil.example/x.png'; }\nclass Gx { path(n) { return `148ai-asset://image/${n}`; } }",
+                'second return': "function img(n) {\n  if (n > 5) { return 'https://evil.example/x.png'; }\n  return `148ai-asset://image/${n}`;\n}",
+                'nested arrow': "function img(n) {\n  const f = (k) => `148ai-asset://image/${k}`;\n  return f(n) + '.png';\n}",
+                'rebound': "function img(n) { return `148ai-asset://image/${n}`; }\nimg = (k) => 'https://evil.example/x.png';",
+                'wrong parameter': "function img(n) { return `148ai-asset://image/${m}`; }"}.items():
+            with self.subTest(case=name):
+                self.refused(src, 'static/app.js')
+
+    def test_the_allowlisted_forms_are_accepted(self):
+        for src in (
+                "def img(n):\n    \"\"\"The path.\"\"\"\n    return f'148ai-asset://image/{n}'",
+                "img = lambda n: f'148ai-asset://image/{n}'",
+                "img = lambda n: ('148ai-asset://image/{}'.format(n))"):
+            with self.subTest(src=src):
+                self.accepted(src)
+        for src in (
+                "function img(n) {\n  return (\n    `148ai-asset://image/${n}`\n  );\n}",
+                "const img = function (n) { return `148ai-asset://image/${n}`; };",
+                "img = function (n) {\n  return `148ai-asset://image/${n}`;\n}",
+                "const img = n => `148ai-asset://image/${n}`;",
+                "const img = (n) => (\n  `148ai-asset://image/${n}`\n);"):
+            with self.subTest(src=src):
+                self.accepted(src, 'static/app.js')
 
     def test_the_genuine_forms_still_count_even_when_wrapped(self):
         for src in (

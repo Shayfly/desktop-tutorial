@@ -638,7 +638,9 @@ def _formatted(text: str, pattern, first: str | None = None):
 _HELPER_CALL = re.compile(r'^\$?\{\s*(\w+)\(\s*(\d+)\s*[,)]')
 _JSX_HELPER_SRC = re.compile(r'\bsrc\s*=\s*\{\s*(\w+)\(\s*(\d+)\s*[,)]')
 _DEFS = re.compile(r'^[ \t]*def[ \t]+(\w+)[ \t]*\(\s*(\w*)|\bfunction[ \t]+(\w+)[ \t]*\(\s*(\w*)|'
-                   r'\b(?:const|let|var)[ \t]+(\w+)[ \t]*=[ \t]*(?:function[ \t]*)?\(?\s*(\w*)[^=\n]*=>', re.M)
+                   r'\b(?:const|let|var)[ \t]+(\w+)[ \t]*=[ \t]*(?:function[ \t]*)?\(?\s*(\w*)[^=\n]*=>|'
+                   r'^(\w+)[ \t]*=[ \t]*lambda[ \t]+(\w*)[ \t]*:|'
+                   r'\b(?:(?:const|let|var)[ \t]+)?(\w+)[ \t]*=[ \t]*function[ \t]*\(\s*(\w*)', re.M)
 
 
 def _helper_src_names(src, tag: str, img: GeneratedImage, helpers: dict) -> bool:
@@ -692,42 +694,81 @@ def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[d
     return out, rows
 
 
-_RETURNS = re.compile(r'(?:\breturn|=>|\blambda\b[^:\n]*:)\s*\(?\s*[rRuUfF]{0,2}$')
-_TAIL = re.compile(r'(?:[ \t]*%[ \t]*\w+|[ \t]*\.format\([ \t]*\w+[ \t]*\))?[ \t]*\)*[ \t]*')
-# the next line CONTINUES the expression when it starts with an operator, a dot, `?`, `:`, `,`, a quote (implicit
-# concatenation), a bracket that opens, or one of these words (SF-A of the third review of #755: `return (f'..{n}'` +
-# newline + `+ '.png')`). Only `)`, `}`, `;`, the end of the text, or another statement ends it.
-_CONTINUES = re.compile(r"""[-+*/%.?:,|&^=<>!~\[({"'`@]|(?:in|is|if|else|and|or|not|for|instanceof|of|as)\b""")
+# ------------------------------------------------------------------ a path helper: a fail-closed ALLOWLIST
+# The same hole (a helper whose return continues, or another function's return credited to it) came back in three reviews
+# of #755, so no heuristic remains: a helper is the image only when it is, structurally, ONE of the forms below, found by
+# its exact NAME (the one the code calls). Anything else is refused: the helper is unknown, the placement check says
+# `missing`, and the gates fail as on main.
+#   Python: a module-level `def NAME(first, ...)` with no decorator, no async, whose whole body is one `return` (after an
+#     optional docstring) of exactly the asset string, `'..{}'.format(first)` or `'..%d' % first`; or `NAME = lambda first:`
+#     with exactly that value. NAME is bound once in the whole file (no second def, assignment, import, parameter, global),
+#     no walrus in it, and the value formats only `first`.
+#   JS/JSX/HTML: `function NAME(first) {`, `[const|let|var] NAME = function (first) {` (body: exactly one return) or
+#     `[const|let|var] NAME = (first) => ` / `first =>` (a block with exactly one return, or an expression), whose value is
+#     exactly the template literal, in 0-3 balanced pairs of parentheses, then only `;` and a comment before the closing
+#     brace, or before a line that does not continue the expression. NAME is bound once in the file.
+_PY_HELPER_NODES = ('FunctionDef', 'AsyncFunctionDef', 'ClassDef')
 
 
-def _after_ends_statement(text: str, at: int) -> bool:
-    """The text after the literal (from `at`): optional `% n` / `.format(n)`, closing parentheses, then `;`, `}`, a comment,
-    the end of the text, or a newline whose next code line does not continue the expression."""
-    i = _TAIL.match(text, at).end()
-    if i >= len(text) or text[i] in ';}':
-        return True
-    if text.startswith('//', i) or text[i] == '#':
-        i = text.find('\n', i)
-        if i == -1:
-            return True
-    elif text[i] != '\n' and text[i] != '\r':
-        return False
-    for line in text[i:].splitlines():
-        line = line.strip()
-        if not line or line.startswith(('//', '#')):
-            continue
-        return line[0] in ')};' or not _CONTINUES.match(line)
-    return True
-
-
-def _py_returns_exactly(text: str, a: int, b: int) -> bool:
-    """Python: the literal text[a:b] (prefix included) is the whole value of a `return` or `lambda` -- the parsed Return
-    value is exactly the string (a JoinedStr or Constant), or `'..{}'.format(n)`, or `'..%d' % n` over exactly that string."""
+def _py_value_is(v, first: str, want: tuple, span) -> bool:
     import ast
+    if span(v) != want:
+        return False
+    if isinstance(v, ast.JoinedStr):
+        return all(isinstance(x, ast.Constant) or (isinstance(x, ast.FormattedValue) and isinstance(x.value, ast.Name)
+                                                  and x.value.id == first and x.conversion == -1 and x.format_spec is None)
+                   for x in v.values)
+    if isinstance(v, ast.Constant):
+        return isinstance(v.value, str)
+    return False
+
+
+def _py_src_helper(text: str, name: str, first: str, a: int, b: int) -> bool:
+    """Python: NAME is a module-level def or lambda assignment of exactly the form above whose value is text[a:b] (prefix
+    included)."""
+    import ast
+    if not first:
+        return False
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError, RecursionError):
         return False
+    bound = 0
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == name:
+            bound += 1
+        elif isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del)):
+            bound += 1
+        elif isinstance(n, ast.arg) and n.arg == name:
+            bound += 1
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            bound += sum(1 for al in n.names if (al.asname or al.name.split('.')[0]) == name)
+        elif isinstance(n, (ast.Global, ast.Nonlocal)) and name in n.names:
+            bound += 1
+    tops = [t for t in tree.body
+            if (isinstance(t, ast.FunctionDef) and t.name == name)
+            or (isinstance(t, ast.Assign) and len(t.targets) == 1 and isinstance(t.targets[0], ast.Name)
+                and t.targets[0].id == name and isinstance(t.value, ast.Lambda))]
+    if bound != 1 or len(tops) != 1 or any(isinstance(n, ast.NamedExpr) for n in ast.walk(tops[0])):
+        return False
+    top = tops[0]
+    fn = top if isinstance(top, ast.FunctionDef) else top.value
+    args = fn.args
+    if (top.decorator_list if isinstance(top, ast.FunctionDef) else []) or args.vararg or args.kwarg or args.kwonlyargs:
+        return False
+    params = [x.arg for x in args.posonlyargs + args.args]
+    if not params or params[0] != first:
+        return False
+    if isinstance(top, ast.FunctionDef):
+        body = list(top.body)
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                and isinstance(body[0].value.value, str):
+            body = body[1:]
+        if len(body) != 1 or not isinstance(body[0], ast.Return) or body[0].value is None:
+            return False
+        v = body[0].value
+    else:
+        v = fn.body
     data = text.encode('utf-8')
     starts, off = [0], 0
     for ln in data.split(b'\n')[:-1]:
@@ -737,37 +778,67 @@ def _py_returns_exactly(text: str, a: int, b: int) -> bool:
 
     def span(n):
         return (starts[n.lineno - 1] + n.col_offset, starts[n.end_lineno - 1] + n.end_col_offset)
-    for node in ast.walk(tree):
-        v = node.value if isinstance(node, ast.Return) else node.body if isinstance(node, ast.Lambda) else None
-        if v is None:
-            continue
-        if isinstance(v, (ast.JoinedStr, ast.Constant)) and span(v) == want:
-            return True
-        if (isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == 'format'
-                and span(v.func.value) == want and len(v.args) == 1 and not v.keywords
-                and isinstance(v.args[0], ast.Name)):
-            return True
-        if (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Mod) and span(v.left) == want
-                and isinstance(v.right, ast.Name)):
-            return True
+    if _py_value_is(v, first, want, span):
+        return True
+    if (isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == 'format'
+            and isinstance(v.func.value, ast.Constant) and span(v.func.value) == want
+            and len(v.args) == 1 and not v.keywords and isinstance(v.args[0], ast.Name) and v.args[0].id == first):
+        return True
+    return (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Mod) and isinstance(v.left, ast.Constant)
+            and span(v.left) == want and isinstance(v.right, ast.Name) and v.right.id == first)
+
+
+def _js_src_helper(text: str, name: str, first: str, lit: str, lit_at: int) -> bool:
+    """JS/JSX/HTML: NAME is bound once in the file, and text up to the template literal `lit` (at `lit_at`) is exactly one
+    of the headers above, and what follows it is exactly the allowed tail."""
+    if not first or not re.fullmatch(r'[A-Za-z_$][\w$]*', name):
+        return False
+    n, f = re.escape(name), re.escape(first)
+    binds = (len(re.findall(r'(?<![\w.$])' + n + r'\s*(?:\*\*|<<|>>>?|[-+*/%&|^])?=(?![=>])', text))
+             + len(re.findall(r'(?<![\w.$])' + n + r'\s*\([^()]*\)\s*\{', text)))
+    if binds != 1:
+        return False
+    head_block = re.compile(r'(?:function\s+' + n + r'\s*\(\s*' + f + r'\s*\)'
+                            r'|(?:(?:const|let|var)\s+)?' + n + r'\s*=\s*function\s*\(\s*' + f + r'\s*\)'
+                            r'|(?:(?:const|let|var)\s+)?' + n + r'\s*=\s*(?:\(\s*' + f + r'\s*\)|' + f + r')\s*=>)\s*\{\s*return\s*')
+    head_expr = re.compile(r'(?:(?:const|let|var)\s+)?' + n + r'\s*=\s*(?:\(\s*' + f + r'\s*\)|' + f + r')\s*=>\s*')
+    rest = text[lit_at + len(lit):]
+    for head, block in ((head_block, True), (head_expr, False)):
+        for m in head.finditer(text):
+            if m.start() > 0 and (text[m.start() - 1].isalnum() or text[m.start() - 1] in '_$.'):
+                continue
+            gap = text[m.end():lit_at]
+            for k in range(4):                       # k balanced pairs of parentheses around the literal
+                if not re.fullmatch(r'(?:\(\s*){%d}' % k, gap):
+                    continue
+                t = re.match(r'(?:\s*\)){%d}[ \t]*(;?)[ \t]*(?://[^\n]*)?' % k, rest)
+                if not t:
+                    continue
+                after = rest[t.end():]
+                if block:
+                    if re.match(r'\s*\}', after):
+                        return True
+                elif t.group(1) or not after.strip():
+                    return True
+                elif after[:1] in '\r\n':           # no `;`: the next code line must not continue the expression
+                    nxt = after.lstrip()
+                    if not nxt or (nxt[0] not in ')};' and not _CONTINUES.match(nxt)):
+                        return True
     return False
 
 
-def _is_whole_return(text: str, start: int, end: int, path: str = '') -> bool:
-    """SF2 of the second and SF-A of the third review of #755: the helper's string is not only the path, it is the whole
-    value the helper returns -- `return f'...{n}.webp'` -- never `return f'...{n}.webp' + '.png'`, `... + '/../x'`, an
-    `if n > 5 else 'https://...'`, a tuple, or an implicit concatenation, on the same line or on the next. Python is read
-    from its parse tree; anything else (JS, JSX, HTML) by the text after the literal: it must end the statement (_TAIL)
-    and the next code line must not continue it (_CONTINUES). Anything unclear is refused (the gates fail as on main)."""
+_CONTINUES = re.compile(r"""[-+*/%.?:,|&^=<>!~\[({"'`@]|(?:in|is|if|else|and|or|not|for|instanceof|of|as)\b""")
+
+
+def _src_helper(path: str, text: str, name: str, first: str, start: int, end: int) -> bool:
+    """True when `name` is a path helper of the allowlisted forms whose whole value is the string text[start-q:end+q]."""
     q = 3 if text[start - 3:start] in ('"""', "'''") else 1
-    if not _RETURNS.search(text[:start - q]):
-        return False
     if path.lower().endswith('.py'):
         a = start - q
         while a > 0 and text[a - 1] in 'rRuUfFbB':
             a -= 1
-        return _py_returns_exactly(text, a, end + q)
-    return _after_ends_statement(text, end + q)
+        return _py_src_helper(text, name, first, a, end + q)
+    return _js_src_helper(text, name, first, text[start - q:end + q], start - q)
 
 
 def runtime_helpers(repo: dict) -> dict:
@@ -780,8 +851,8 @@ def runtime_helpers(repo: dict) -> dict:
         if not isinstance(source, str) or not path.lower().endswith(SERVED) or _is_test(path):
             continue
         text = _strip_comments(path, source) or source
-        defs = [(m.start(), next(g for g in (m.group(1), m.group(3), m.group(5)) if g),
-                 next((g for g in (m.group(2), m.group(4), m.group(6)) if g is not None), ''))
+        defs = [(m.start(), next(g for g in (m.group(1), m.group(3), m.group(5), m.group(7), m.group(9)) if g),
+                 next((g for g in (m.group(2), m.group(4), m.group(6), m.group(8), m.group(10)) if g is not None), ''))
                 for m in _DEFS.finditer(text)]
         for d_at, name, first in defs:
             nxt = min([d[0] for d in defs if d[0] > d_at] + [len(text)])
@@ -791,7 +862,7 @@ def runtime_helpers(repo: dict) -> dict:
                 opening = text.rfind('<img', start, ref.start())
                 in_tag = opening != -1 and '>' not in text[opening:ref.start()]
                 if not in_tag:
-                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text, start, end, path):
+                    if (ref.start(), ref.end()) == (start, end) and _src_helper(path, text, name, first, start, end):
                         found.setdefault(name, {'kind': 'src', 'alt': False})
                     continue
                 close = text.find('>', ref.end())
