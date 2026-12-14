@@ -601,7 +601,7 @@ _ANY_RUNTIME_MARKER = re.compile(re.escape(MARKER_PREFIX) + r'(?:\{[^{}\n]{0,60}
 _FILE_REF = re.compile(r'(?<![^"\'(=\s])(?P<pre>(?:\.{1,2}/)*/?)assets/148ai-image-(\d{1,3})\.(webp|jpe?g|png)\b')
 _TEMPLATE_REF = re.compile(r'assets/148ai-image-' + _PLACEHOLDER + r'\.(?:webp|jpe?g|png)')
 _LITERAL = re.compile(r'''(?:(?<![\w])([rRbBuUfF]{1,2})|)("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')''')
-_BEFORE_OK, _AFTER_OK = frozenset('"\'=( \t'), frozenset('"\' )>\t')
+_BEFORE_OK, _AFTER_OK = frozenset('"\'=( \t'), frozenset('"\')>')   # no space after: `{n} /../x` is not the path
 
 
 def _formatted(text: str, pattern, first: str | None = None):
@@ -692,6 +692,17 @@ def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[d
     return out, rows
 
 
+_RETURNS = re.compile(r'(?:\breturn|=>|\blambda\b[^:\n]*:)\s*\(?\s*[rRuUfF]{0,2}$')
+_ENDS = re.compile(r'(?:\s*%\s*\w+|\s*\.format\(\s*\w+\s*\))?\s*\)?\s*(?:[;}]|#|//|$|\n)')
+
+
+def _is_whole_return(text: str, start: int, end: int) -> bool:
+    """SF2 of the second review of #755: the helper's string is not only the path, it is the whole value the helper
+    returns -- `return f'...{n}.webp'` -- never `return f'...{n}.webp' + '.png'` or `... + '/../x'`."""
+    q = 3 if text[start - 3:start] in ('"""', "'''") else 1
+    return bool(_RETURNS.search(text[:start - q])) and bool(_ENDS.match(text, end + q))
+
+
 def runtime_helpers(repo: dict) -> dict:
     """{name: {'kind': 'src'|'tag', 'alt': bool}} of every function in a served, non-test file whose first parameter
     fills an image file-path template: 'src' when it returns the path, 'tag' when the template is the src of an <img>
@@ -713,7 +724,7 @@ def runtime_helpers(repo: dict) -> dict:
                 opening = text.rfind('<img', start, ref.start())
                 in_tag = opening != -1 and '>' not in text[opening:ref.start()]
                 if not in_tag:
-                    if (ref.start(), ref.end()) == (start, end):    # the helper's string is the path and nothing else
+                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text[:nxt], start, end):
                         found.setdefault(name, {'kind': 'src', 'alt': False})
                     continue
                 close = text.find('>', ref.end())

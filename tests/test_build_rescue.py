@@ -304,6 +304,17 @@ class RescueOn(unittest.TestCase):
         self.assertEqual(fixes, [{'file': 'pages.py', 'fix': 'runtime_marker_resolved', 'count': 1}])
         self.assertEqual(self.engine.build_rescue['images']['images'], 3)
 
+    def test_every_served_image_src_is_a_file_of_the_repository(self):
+        """SF2 of the second review of #755 (the check the replay's A24 made, restored): render the rescued page and
+        require that each <img src> names a file the repository holds."""
+        ns: dict = {}
+        exec(compile(self.result.repository['pages.py'], 'pages.py', 'exec'), ns)
+        html = ns['render_home']()
+        srcs = re.findall(r'<img[^>]*\bsrc="([^"]+)"', html)
+        self.assertGreaterEqual(len(srcs), 3, html)
+        for src in srcs:
+            self.assertIn(src, self.result.repository, src)
+
     def test_the_repair_changes_target_and_fixes_the_other_gate(self):
         self.assertEqual(self.repairer.firsts[:3], ['A26', 'A26', 'gate-G3-a11y_heading_order'])
         events = self.engine.repair_strategy_events
@@ -480,6 +491,30 @@ class OnlyFormattedTemplates(unittest.TestCase):
             self.assertFalse(asset_markers.unresolved(out), helper)
             self.assertEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'ok', helper)
             self.assertEqual(rows[0]['fix'], 'runtime_marker_resolved')
+
+    def helper_is_not_the_image(self, helper: str):
+        repo = {'pages.py': helper + "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"}
+        out, rows = G.resolve_runtime_markers(repo, self.imgs)
+        self.assertEqual(G.runtime_helpers(out), {}, out['pages.py'])
+        self.assertNotEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'ok')
+
+    def test_r1_a_helper_that_returns_more_than_the_path(self):
+        self.helper_is_not_the_image("def img(n):\n    return f'148ai-asset://image/{n}' + '.png'")
+
+    def test_s5_a_helper_that_appends_a_path(self):
+        self.helper_is_not_the_image("def img(n):\n    return f'148ai-asset://image/{n}' + '/../x'")
+
+    def test_s1_a_space_after_the_number_in_a_tag_helper(self):
+        helper = ("def tag(n):\n    return f'<img src=\"148ai-asset://image/{n} /../../secret\" alt=\"hero\">'")
+        repo = {'pages.py': helper + "\n\ndef render():\n    return tag(1)\n"}
+        out, rows = G.resolve_runtime_markers(repo, self.imgs)
+        self.assertEqual(out, repo)
+        self.assertNotIn('..', ''.join(r.get('to', '') for r in rows))
+        self.assertTrue(asset_markers.unresolved(out))
+        self.assertNotEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'ok')
+
+    def test_a_helper_that_returns_a_conditional_value_is_not_the_path(self):
+        self.helper_is_not_the_image("def img(n):\n    return f'148ai-asset://image/{n}' if n else ''")
 
 
 class ExternalUrlsAreNeverTouched(unittest.TestCase):

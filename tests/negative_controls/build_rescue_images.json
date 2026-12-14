@@ -26,6 +26,7 @@
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
+    "test_every_served_image_src_is_a_file_of_the_repository",
     "test_images_reach_the_page_in_round_0",
     "test_the_repair_changes_target_and_fixes_the_other_gate"
    ]
@@ -301,7 +302,8 @@
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
-    "test_m4_a_path_after_the_number"
+    "test_m4_a_path_after_the_number",
+    "test_s1_a_space_after_the_number_in_a_tag_helper"
    ]
   },
   {
@@ -353,6 +355,63 @@
    ],
    "expect_failed": [
     "test_m5_an_external_url_with_the_same_file_name"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "SF2: a space is allowed again after the number: a '..' can follow the rewritten address",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "frozenset('\"\\')>')",
+     "new": "frozenset('\"\\' )>\\t')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_s1_a_space_after_the_number_in_a_tag_helper"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "SF2: a helper counts as the image when its string is the path, whatever else it returns",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "and _is_whole_return(text[:nxt], start, end):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
+    "test_r1_a_helper_that_returns_more_than_the_path",
+    "test_s5_a_helper_that_appends_a_path"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "SF2: the rewritten address names a file the repository does not hold",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "new = new[:p0] + 'assets/148ai-image-' + new[a:b] + '.' + exts[0] + new[b:]",
+     "new": "new = new[:p0] + 'assets/148ai-image-' + new[a:b] + '.gif' + new[b:]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_every_served_image_src_is_a_file_of_the_repository",
+    "test_images_reach_the_page_in_round_0",
+    "test_template_forms",
+    "test_the_genuine_forms_are_still_resolved",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
    ]
   }
  ]
