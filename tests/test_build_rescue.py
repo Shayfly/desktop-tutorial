@@ -517,6 +517,79 @@ class OnlyFormattedTemplates(unittest.TestCase):
         self.helper_is_not_the_image("def img(n):\n    return f'148ai-asset://image/{n}' if n else ''")
 
 
+class AReturnThatContinuesOnTheNextLine(unittest.TestCase):
+    """SF-A of the third review of #755 (its ret_probe.py B1-B8 and ret_js.py J1-J2): a helper whose return value goes on
+    after the literal -- on the next line, inside parentheses or after a JS newline -- is not the image. Python is decided
+    by its parse tree, JS by what follows the literal; the genuine forms, black-style wrapping included, stay accepted."""
+
+    RENDER_PY = "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"
+    RENDER_JS = "\ndocument.body.innerHTML = `<img src=\"${img(1)}\" alt=\"hero\">`;\n"
+
+    def setUp(self):
+        self.imgs = images()
+
+    def helpers(self, path: str, source: str):
+        out, _ = G.resolve_runtime_markers({path: source}, self.imgs)
+        return G.runtime_helpers(out), G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), out
+
+    def refused(self, source: str, path: str = 'pages.py'):
+        tail = self.RENDER_PY if path.endswith('.py') else self.RENDER_JS
+        found, state, _ = self.helpers(path, source + tail)
+        self.assertEqual(found, {}, source)
+        self.assertNotEqual(state, 'ok', source)
+
+    def accepted(self, source: str, path: str = 'pages.py'):
+        tail = self.RENDER_PY if path.endswith('.py') else self.RENDER_JS
+        found, state, out = self.helpers(path, source + tail)
+        self.assertEqual(found, {'img': {'kind': 'src', 'alt': False}}, source)
+        self.assertEqual(state, 'ok', source)
+        self.assertFalse(asset_markers.unresolved(out))
+
+    def test_b1_to_b8_python(self):
+        for src in (
+                "def img(n):\n    return (f'148ai-asset://image/{n}'\n            + '.png')",                    # B1
+                "def img(n):\n    return (f'148ai-asset://image/{n}'\n            + '/../x')",                   # B2
+                "def img(n):\n    return (f'148ai-asset://image/{n}'\n            if n > 5 else 'https://evil.example/x.png')",   # B3
+                "def img(n):\n    return (f'148ai-asset://image/{n}'  # path\n            + '.png')",              # B4
+                "def img(n):\n    return f'148ai-asset://image/{n}', 1",                                          # B5
+                "def img(n):\n    return (f'148ai-asset://image/{n}'\n            '.png')",                      # B6
+                "def img(n):\n    return '148ai-asset://image/{}'.format(n) + '.png'",                           # B7
+                "def img(n):\n    return '148ai-asset://image/%d' % n + '.png'"):                                 # B8
+            with self.subTest(src=src):
+                self.refused(src)
+
+    def test_j1_j2_javascript_newline_continuations(self):
+        for src in (
+                "function img(n) {\n  return `148ai-asset://image/${n}`\n    + '.png';\n}",                      # J1
+                "const img = (n) =>\n  `148ai-asset://image/${n}`\n  + '/../x';",                                # J2
+                "function img(n) {\n  return (`148ai-asset://image/${n}`\n    ? '.png' : '');\n}",
+                "function img(n) {\n  return `148ai-asset://image/${n}`\n    .concat('.png');\n}",
+                "function img(n) {\n  return `148ai-asset://image/${n}` // path\n    + '.png';\n}",
+                "function img(n) {\n  return (`148ai-asset://image/${n}`) + '.png';\n}"):
+            with self.subTest(src=src):
+                self.refused(src, 'static/app.js')
+
+    def test_the_genuine_forms_still_count_even_when_wrapped(self):
+        for src in (
+                "def img(n):\n    return f'148ai-asset://image/{n}'",
+                "def img(n):\n    return (\n        f'148ai-asset://image/{n}'\n    )",                              # black wrapping
+                "def img(n):\n    return (f'148ai-asset://image/{n}')",
+                "def img(n):\n    return f'148ai-asset://image/{n}'  # the path",
+                "def img(n):\n    return ('148ai-asset://image/{}'\n            .format(n))",
+                "def img(n):\n    return '148ai-asset://image/%d' % n"):
+            with self.subTest(src=src):
+                self.accepted(src)
+        for src in (
+                "function img(n) { return `148ai-asset://image/${n}`; }",
+                "function img(n) {\n  return `148ai-asset://image/${n}`\n}",
+                "function img(n) {\n  return (\n    `148ai-asset://image/${n}`\n  );\n}",
+                "const img = (n) => `148ai-asset://image/${n}`;",
+                "const img = (n) =>\n  `148ai-asset://image/${n}`;",
+                "const img = (n) => `148ai-asset://image/${n}` // the path\n"):
+            with self.subTest(src=src):
+                self.accepted(src, 'static/app.js')
+
+
 class ExternalUrlsAreNeverTouched(unittest.TestCase):
     """F6 of the review of #755: the docstring said a given non-marker URL is never touched, and _FILE_REF rewrote the
     extension inside an external URL (M5)."""

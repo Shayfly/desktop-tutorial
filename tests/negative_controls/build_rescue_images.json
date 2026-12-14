@@ -47,6 +47,7 @@
    "expect_failed": [
     "test_images_reach_the_page_in_round_0",
     "test_the_genuine_forms_are_still_resolved",
+    "test_the_genuine_forms_still_count_even_when_wrapped",
     "test_the_repair_changes_target_and_fixes_the_other_gate"
    ]
   },
@@ -64,7 +65,8 @@
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
-    "test_template_forms"
+    "test_template_forms",
+    "test_the_genuine_forms_still_count_even_when_wrapped"
    ]
   },
   {
@@ -329,8 +331,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text[:nxt], start, end):",
-     "new": "                    if _is_whole_return(text[:nxt], start, end):"
+     "old": "                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text, start, end, path):",
+     "new": "                    if _is_whole_return(text, start, end, path):"
     }
    ],
    "targets": [
@@ -380,7 +382,7 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "and _is_whole_return(text[:nxt], start, end):",
+     "old": "and _is_whole_return(text, start, end, path):",
      "new": ":"
     }
    ],
@@ -389,6 +391,8 @@
    ],
    "expect_failed": [
     "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
+    "test_b1_to_b8_python",
+    "test_j1_j2_javascript_newline_continuations",
     "test_r1_a_helper_that_returns_more_than_the_path",
     "test_s5_a_helper_that_appends_a_path"
    ]
@@ -411,7 +415,79 @@
     "test_images_reach_the_page_in_round_0",
     "test_template_forms",
     "test_the_genuine_forms_are_still_resolved",
+    "test_the_genuine_forms_still_count_even_when_wrapped",
     "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "SF-A: a Python helper counts as the image whatever its return continues with on the next line (the parse-tree check is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "return _py_returns_exactly(text, a, end + q)",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
+    "test_b1_to_b8_python",
+    "test_r1_a_helper_that_returns_more_than_the_path",
+    "test_s5_a_helper_that_appends_a_path"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "SF-A: a JS helper counts as the image whatever follows the literal (the end-of-statement check is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "return _after_ends_statement(text, end + q)",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_j1_j2_javascript_newline_continuations"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "SF-A: a JS return whose next line starts with an operator, a dot or a quote is read as ended",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "return line[0] in ')};' or not _CONTINUES.match(line)",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_j1_j2_javascript_newline_continuations"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "SF-A: a JS return whose text after the literal is not a statement end is read as ended",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    elif text[i] != '\\n' and text[i] != '\\r':\n        return False\n",
+     "new": "    elif text[i] != '\\n' and text[i] != '\\r':\n        return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_j1_j2_javascript_newline_continuations"
    ]
   }
  ]

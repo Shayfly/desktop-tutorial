@@ -693,14 +693,81 @@ def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[d
 
 
 _RETURNS = re.compile(r'(?:\breturn|=>|\blambda\b[^:\n]*:)\s*\(?\s*[rRuUfF]{0,2}$')
-_ENDS = re.compile(r'(?:\s*%\s*\w+|\s*\.format\(\s*\w+\s*\))?\s*\)?\s*(?:[;}]|#|//|$|\n)')
+_TAIL = re.compile(r'(?:[ \t]*%[ \t]*\w+|[ \t]*\.format\([ \t]*\w+[ \t]*\))?[ \t]*\)*[ \t]*')
+# the next line CONTINUES the expression when it starts with an operator, a dot, `?`, `:`, `,`, a quote (implicit
+# concatenation), a bracket that opens, or one of these words (SF-A of the third review of #755: `return (f'..{n}'` +
+# newline + `+ '.png')`). Only `)`, `}`, `;`, the end of the text, or another statement ends it.
+_CONTINUES = re.compile(r"""[-+*/%.?:,|&^=<>!~\[({"'`@]|(?:in|is|if|else|and|or|not|for|instanceof|of|as)\b""")
 
 
-def _is_whole_return(text: str, start: int, end: int) -> bool:
-    """SF2 of the second review of #755: the helper's string is not only the path, it is the whole value the helper
-    returns -- `return f'...{n}.webp'` -- never `return f'...{n}.webp' + '.png'` or `... + '/../x'`."""
+def _after_ends_statement(text: str, at: int) -> bool:
+    """The text after the literal (from `at`): optional `% n` / `.format(n)`, closing parentheses, then `;`, `}`, a comment,
+    the end of the text, or a newline whose next code line does not continue the expression."""
+    i = _TAIL.match(text, at).end()
+    if i >= len(text) or text[i] in ';}':
+        return True
+    if text.startswith('//', i) or text[i] == '#':
+        i = text.find('\n', i)
+        if i == -1:
+            return True
+    elif text[i] != '\n' and text[i] != '\r':
+        return False
+    for line in text[i:].splitlines():
+        line = line.strip()
+        if not line or line.startswith(('//', '#')):
+            continue
+        return line[0] in ')};' or not _CONTINUES.match(line)
+    return True
+
+
+def _py_returns_exactly(text: str, a: int, b: int) -> bool:
+    """Python: the literal text[a:b] (prefix included) is the whole value of a `return` or `lambda` -- the parsed Return
+    value is exactly the string (a JoinedStr or Constant), or `'..{}'.format(n)`, or `'..%d' % n` over exactly that string."""
+    import ast
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    data = text.encode('utf-8')
+    starts, off = [0], 0
+    for ln in data.split(b'\n')[:-1]:
+        off += len(ln) + 1
+        starts.append(off)
+    want = (len(text[:a].encode('utf-8')), len(text[:b].encode('utf-8')))
+
+    def span(n):
+        return (starts[n.lineno - 1] + n.col_offset, starts[n.end_lineno - 1] + n.end_col_offset)
+    for node in ast.walk(tree):
+        v = node.value if isinstance(node, ast.Return) else node.body if isinstance(node, ast.Lambda) else None
+        if v is None:
+            continue
+        if isinstance(v, (ast.JoinedStr, ast.Constant)) and span(v) == want:
+            return True
+        if (isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == 'format'
+                and span(v.func.value) == want and len(v.args) == 1 and not v.keywords
+                and isinstance(v.args[0], ast.Name)):
+            return True
+        if (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Mod) and span(v.left) == want
+                and isinstance(v.right, ast.Name)):
+            return True
+    return False
+
+
+def _is_whole_return(text: str, start: int, end: int, path: str = '') -> bool:
+    """SF2 of the second and SF-A of the third review of #755: the helper's string is not only the path, it is the whole
+    value the helper returns -- `return f'...{n}.webp'` -- never `return f'...{n}.webp' + '.png'`, `... + '/../x'`, an
+    `if n > 5 else 'https://...'`, a tuple, or an implicit concatenation, on the same line or on the next. Python is read
+    from its parse tree; anything else (JS, JSX, HTML) by the text after the literal: it must end the statement (_TAIL)
+    and the next code line must not continue it (_CONTINUES). Anything unclear is refused (the gates fail as on main)."""
     q = 3 if text[start - 3:start] in ('"""', "'''") else 1
-    return bool(_RETURNS.search(text[:start - q])) and bool(_ENDS.match(text, end + q))
+    if not _RETURNS.search(text[:start - q]):
+        return False
+    if path.lower().endswith('.py'):
+        a = start - q
+        while a > 0 and text[a - 1] in 'rRuUfFbB':
+            a -= 1
+        return _py_returns_exactly(text, a, end + q)
+    return _after_ends_statement(text, end + q)
 
 
 def runtime_helpers(repo: dict) -> dict:
@@ -724,7 +791,7 @@ def runtime_helpers(repo: dict) -> dict:
                 opening = text.rfind('<img', start, ref.start())
                 in_tag = opening != -1 and '>' not in text[opening:ref.start()]
                 if not in_tag:
-                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text[:nxt], start, end):
+                    if (ref.start(), ref.end()) == (start, end) and _is_whole_return(text, start, end, path):
                         found.setdefault(name, {'kind': 'src', 'alt': False})
                     continue
                 close = text.find('>', ref.end())
