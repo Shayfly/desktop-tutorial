@@ -1065,6 +1065,37 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-13",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check, advisory and bounded, for a floating element that covers a control or text, the defect that reached the owner's brief build; it removes no check and enforces nothing yet, and it has real-browser tests and negative controls."
+  },
+  {
+   "id": "crew-code-builder-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [
+    "omni_prod/site_content/crew_stage.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/site_content/__init__.py",
+    "omni_prod/site_content/art_director.py",
+    "omni_prod/site_content/design_brief.py",
+    "omni_prod/site_content/owners.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build ... Unify the routes into ONE route\". The website crew's art director now also writes the design brief for a web build that takes the code builder (legacy route): site_content/crew_stage.py wraps the architect, the brief is validated on the new 'code' profile of design_brief, locked as the design contract and the G-APPLE gate re-locked to it; a resumed build restores it from its spec (worker_tasks calls site_content.resume_crew). Behind OMNI_SITE_CREW_CODE (default off) and crew_on (the owner's account alone): with the flag off the spec, the architect's and the generator's inputs and the evidence are byte-identical to origin/main 21c86859's (tests/test_site_crew_code.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path (one-route PR 1).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it brings the design crew the owner ordered into every build to the code builder, behind a default-off flag for the owner's account alone, removes no check, fails loudly on a refused brief, and has tests on the real worker path and negative controls.",
+   "content": {
+    "omni_prod/site_content/__init__.py": "4a76d87c117fa7b588a10a9a7acd97856efa9a78f58fd858f0eff4e309406678",
+    "omni_prod/site_content/art_director.py": "22824ff4d68070aa04eafc70791bfd60fbc2090118a92f60cd3423551e7d431a",
+    "omni_prod/site_content/crew_stage.py": "6e3fe4fb8f3593294e8cf917a52473203cfb24902a419bbee22ad8c7ec9197a4",
+    "omni_prod/site_content/design_brief.py": "fb62034215f8dccf3860a1aa819782813fc263578f952f07f7057495283b23ff",
+    "omni_prod/site_content/owners.py": "8a0e113302baa183cbf9b78ea2228a9391bcb70aaaa801d922b2d7a3e86672f3",
+    "omni_prod/worker_tasks.py": "a18989cba00200f18eddf3a6ed70f9256f7a2e59ba3d521a5b115ef2a804efd6"
+   }
   }
  ]
 }
