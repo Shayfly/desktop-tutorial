@@ -159,3 +159,54 @@ def run(lines, interpreter_cls, *, account, flag, typed=None, turns=1, main=Fals
             with mock.patch.object(lead, 'active', lambda account_id: False):
                 return snapshot(lines, interpreter_cls(), account_id=account, typed=typed, max_turns=turns)
         return snapshot(lines, interpreter_cls(), account_id=account, typed=typed, max_turns=turns)
+
+
+# ---- main's own digests (review of #756, finding 3): N4, N5, P0 and the corpus compare with the digests that THIS
+# harness produced on main's product code (scripts/intake_lead_identity.py --root <a main checkout>), committed as a
+# fixture, as well as with the in-branch run whose switch is held False. Recorded from main 618c0b8c. When main's intake
+# changes on purpose, re-record against the new main (the script) in the same pull request that changes it.
+IDENTITY_FIXTURE = FIXTURES / 'intake_lead_identity_main_618c0b8c.json'
+IDENTITY_MAIN = '618c0b8cedefc079a2cd8c0d089f249b394621c4'
+BRIEF_TURNS = 5             # enough for the briefs' loops to show (the restaurant's access question, the pilates list)
+OTHER = 'usr_not_the_owner'
+
+
+def identity_cases():
+    """Every compared conversation: (key, lines, interpreter class, typed, turns, OMNI_INTAKE_AGENT). Each is run for the
+    owner's account and for another one; the key gets the account's role (`owner` / `other`) appended."""
+    from omni_prod import conversation_rehearsal as R
+    from omni_prod.intake.interpreter import DeterministicInterpreter
+    for name in BRIEFS:
+        yield f'brief/{name}', [brief_text(name)], ScriptedModel, BRIEFS[name]['typed'], BRIEF_TURNS, '1'
+    for name, spec in R.SCENARIOS.items():      # these reach gate 2: the plan and its price are in the digest
+        yield f'scenario/{name}', list(spec['lines']), ScriptedModel, None, R.MAX_TURNS, '1'
+    for agent in ('0', '1'):
+        for case, text in corpus():
+            yield f'corpus/{agent}/{case}', [text], DeterministicInterpreter, None, 1, agent
+
+
+def accounts():
+    from omni_prod.pricing import OWNER_ACCOUNT_ID
+    return (('owner', OWNER_ACCOUNT_ID), ('other', OTHER))
+
+
+def recorded() -> dict:
+    """The committed digests of main, refused loudly when they are not main 618c0b8c's or lack a case."""
+    data = json.loads(IDENTITY_FIXTURE.read_text(encoding='utf-8'))
+    if data.get('main') != IDENTITY_MAIN:
+        raise AssertionError(f"{IDENTITY_FIXTURE.name} was recorded on {data.get('main')}, not {IDENTITY_MAIN}")
+    return data['digests']
+
+
+def main_digests(flag=None) -> dict:
+    """Every identity case's digest for both accounts under this flag value (None = unset). Run on main's product
+    code by scripts/intake_lead_identity.py to record the fixture; run on a branch to compare with it."""
+    import os
+    from unittest import mock
+    out = {}
+    for key, lines, cls, typed, turns, agent in identity_cases():
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': agent}):
+            for role, account in accounts():
+                snap = run(lines, cls, account=account, flag=flag, typed=typed, turns=turns)
+                out[f'{key}/{role}'] = snap['digest']
+    return out

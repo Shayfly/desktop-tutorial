@@ -39,6 +39,7 @@ from ..intake import agent as intake_agent
 from ..intake import approval_flow as AF      # the buttons' names, said in the texts below exactly as the buttons carry them
 from ..intake import contract as C
 from ..intake import lead as L                 # V2 WIP-0: the OMNI_INTAKE_LEAD flag and the meter
+LEAD_READ_LIMIT = 500                           # the meter's read; a conversation that fills it is recorded `partial`
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
 from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env
@@ -1288,7 +1289,7 @@ class ConversationSupervisor:
                    'asked': [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ()),
                    'gap_field': ((turn.gaps or {}).get('question') or {}).get('field'),
                    'blocked': list(getattr(turn, 'blocked', None) or ())}
-        return L.record(self.store.messages_for(project_id, limit=500), current)
+        return L.record(self.store.messages_for(project_id, limit=LEAD_READ_LIMIT), current, read_limit=LEAD_READ_LIMIT)
 
     def _offer_sketch(self, turn, project_id: str, account_id: str, ctx: dict) -> None:
         """S6.3: when a direction sketch is ready and its direction is new, the reply carries the action `direction_sketch`.

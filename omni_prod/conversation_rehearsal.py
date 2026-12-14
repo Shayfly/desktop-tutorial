@@ -437,22 +437,57 @@ def _before_summary(reply: str) -> str:
 
 # ---- V2 WIP-0: the meter (PLAN_V2 section 4; the owner, 2026-12-14). Deterministic measures of one conversation, read
 # from what it stored -- the messages (the content the customer read, the stored interpretation, created_at) and every
-# brief revision -- never from the product's own verdict on itself. The same reading works on production rows
-# (intake_messages, project_briefs), which is why it takes rows and not the loop's variables.
-#   questions_asked   question sentences (ending in "?") the customer read, the summary's own lines excluded, all turns
-#   re_asked_settled  [{turn, key}]: a question asked about a field already settled when the turn began -- the customer
-#                     wrote or answered it, or delegated it, or declined the item (discovery.declined_keys), or skipped it
+# brief revision -- not from the loop's variables, so the same function can read production rows (intake_messages,
+# project_briefs) once a row carries its clock; a row without one is an error, never a turn left out.
+# Which of them lean on the product's own reading, and which do not:
+#   questions_asked   question sentences (a "?" outside quotation marks) the customer read before the summary, all turns.
+#                     A quoted "?" is a hint, not a question: 'או שאלו "מה חסר?"' (supervisor _TXT nothing / rephrase)
+#   re_asked_settled  [{turn, key}]: a question asked about a field the PRODUCT had already settled when the turn began
+#                     (brief.fields source message/answer/delegated, skipped, or declined). It reads the product's own
+#                     brief: a field the product failed to read is not "settled", so 0 does NOT mean no question was
+#                     asked twice -- see asked_after_answer and ask_shows
+#   asked_after_answer [{turn, key}]: a question asked again (in `asked` or as the detector's question; a "did you mean
+#                     X?" confirmation is not counted) after the customer answered it by its number ("1 כן ...", the
+#                     format the product itself asks for), read from the customer's words and the previous reply's
+#                     `asked` list, independent of what the product understood
 #   repeated_block    the showings of a blocker beyond the plan's limit (intake/lead.SHOW_LIMIT, 2); block_shows has
 #                     the showings per blocker, and ask_shows the showings per question (detail, not a measure)
 #   excluded_in_spec  [key]: what the customer excluded (the scenario author's list, EXCLUDED, written from the brief,
 #                     never by the product's recogniser) that the requirements contract of the last brief still carries
-#   ms_per_turn       per turn, the customer message's created_at to the reply's (the production formula, PLAN_V2 §4)
+#   ms_per_turn       per turn, the customer message's created_at to the reply's (the production formula, PLAN_V2 §4);
+#                     seconds as a number or a datetime (timestamptz); a missing clock raises MeasureError
+# A turn is one customer message and its reply; the reply to the approval button (intent approve_spec) is not a turn.
 # What the customer excluded, by the contract's keys (login, or an integration kind of contract._INTEGRATION_WORDS), with
 # the customer's own words.
 EXCLUDED = {
     'doors': {'payments': 'בלי תשלום'},
 }
 _QUESTION = re.compile(r'[?؟]')
+# A quotation: its opening mark not right after a letter and its closing mark not right before one, so the acronym mark
+# of ש"ח or צה״ל (a letter on both sides) neither opens nor closes a quotation.
+_QUOTED = re.compile(r'(?<!\w)(?:"[^"\n]*"|“[^”\n]*”|„[^“”\n]*[“”]|״[^״\n]*״)(?!\w)')
+_NUMBERED = re.compile(r'^\s*(\d{1,2})\s*[.):\-]?\s+\S', re.M)
+
+
+class MeasureError(ValueError):
+    """The rows cannot be measured as given (a missing or unreadable clock): never a silently shorter list."""
+
+
+def questions_in(reply: str) -> int:
+    """The question sentences of a reply before its summary: a question mark outside quotation marks. The quotes are
+    removed from the whole reply first, so 'שאלו "מה חסר?".' (a quoted question, asking none) is one plain sentence."""
+    return sum(1 for s in _sentences(_QUOTED.sub(' ', _before_summary(reply or ''))) if _QUESTION.search(s))
+
+
+def _seconds(value, where: str) -> float:
+    import datetime as _dt
+    if isinstance(value, _dt.datetime):
+        if value.tzinfo is None:
+            raise MeasureError(f'{where}: created_at {value!r} has no time zone (intake_messages.created_at is timestamptz)')
+        return value.timestamp()
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        raise MeasureError(f'{where}: created_at is {value!r}, not seconds or a datetime')
+    return float(value)
 
 
 def _settled(brief) -> set:
@@ -473,28 +508,39 @@ def _in_spec(brief) -> set:
 
 
 def measure(messages: list[dict], rows: list, excluded: dict) -> dict:
-    """The five measures of one conversation. `messages` in their stored order; `rows` every brief revision (objects
-    with .revision and .brief); `excluded` {key: the customer's words}."""
+    """The measures of one conversation. `messages` in their stored order, each with its created_at; `rows` every brief
+    revision (objects with .revision and .brief); `excluded` {key: the customer's words}."""
     from . import discovery as d
     from .intake.lead import SHOW_LIMIT, shown_keys
     by_rev = {r.revision: r.brief for r in rows}
-    questions, re_asked, blocks, asks, ms = 0, [], {}, {}, []
-    customer_at, start_rev, turn = None, None, 0
-    for m in messages:
+    questions, re_asked, after, blocks, asks, ms = 0, [], [], {}, {}, []
+    customer, start_rev, turn, last_asked, answered = None, None, 0, [], set()
+    for i, m in enumerate(messages):
         meta = m.get('interpretation') or {}
         if meta.get('system'):
             continue
+        if m.get('role') not in ('customer', 'assistant'):
+            continue
+        if 'created_at' not in m or m['created_at'] is None:
+            raise MeasureError(f"message {i} ({m.get('role')}) has no created_at: ms_per_turn cannot be measured")
         if m.get('role') == 'customer':
-            customer_at = m.get('created_at')
+            customer = m
+            for n in _NUMBERED.findall(str(m.get('content') or '')):
+                if 1 <= int(n) <= len(last_asked):
+                    answered.add(last_asked[int(n) - 1])
             continue
-        if m.get('role') != 'assistant':
+        if meta.get('intent') == 'approve_spec':
+            customer = None
             continue
+        if customer is None:
+            raise MeasureError(f'message {i}: a reply with no customer message before it')
         turn += 1
-        if customer_at is not None and m.get('created_at') is not None:
-            ms.append(round((float(m['created_at']) - float(customer_at)) * 1000))
-        customer_at = None
-        questions += sum(1 for s in _sentences(_before_summary(str(m.get('content') or ''))) if _QUESTION.search(s))
+        ms.append(round((_seconds(m['created_at'], f'message {i}')
+                         - _seconds(customer['created_at'], 'its customer message')) * 1000))
+        customer = None
+        questions += questions_in(str(m.get('content') or ''))
         settled = _settled(by_rev[start_rev]) if start_rev in by_rev else set()
+        asked_now = set(meta.get('asked') or ()) | ({str(meta['gap_field'])} if meta.get('gap_field') else set())
         for key in shown_keys(meta):
             asks[key] = asks.get(key, 0) + (0 if key.startswith('blocked:') else 1)
             if key.startswith('blocked:'):
@@ -503,11 +549,14 @@ def measure(messages: list[dict], rows: list, excluded: dict) -> dict:
             field_ = d.BY_ID[key].field if key in d.BY_ID else key
             if key in settled or field_ in settled:
                 re_asked.append({'turn': turn, 'key': key})
+            if key in answered and key in asked_now:      # asked again; "you meant X, right?" (confirm) is not
+                after.append({'turn': turn, 'key': key})
+        last_asked = list(meta.get('asked') or [])
         if m.get('brief_revision') is not None:
             start_rev = m['brief_revision']
     last = rows[-1].brief if rows else None
     carried = _in_spec(last) if last is not None else set()
-    return {'questions_asked': questions, 're_asked_settled': re_asked,
+    return {'questions_asked': questions, 're_asked_settled': re_asked, 'asked_after_answer': after,
             'repeated_block': sum(max(0, n - SHOW_LIMIT) for n in blocks.values()), 'block_shows': blocks,
             'ask_shows': {k: n for k, n in asks.items() if n},
             'excluded_in_spec': sorted(k for k in excluded if k in carried), 'ms_per_turn': ms}

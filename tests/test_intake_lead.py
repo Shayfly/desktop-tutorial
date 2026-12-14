@@ -4,18 +4,23 @@ Every test runs the REAL ConversationSupervisor.turn (real registries, feasibili
 gate 2) through tests/intake_lead_cases.py; only the model is replaced (the deterministic reading, or the same reading
 reported as a model's). No database, no network, no paid call.
 
-  N7  an unknown value of the flag raises on every turn, for every account, before anything is stored
+  N7  an unknown value of the flag (an empty one included) raises on every turn, for every account, before anything is
+      stored
   N5  the flag off ('0' or unset): the owner's own account gets main's conversation, byte for byte, and no meter
   N4  the flag on ('owner') for any other account: main's conversation, byte for byte, and no meter
   P0  the flag on for the owner's account: the same conversation plus the meter, and nothing else
 The same three over the whole corpus (107 single messages, both agent modes): tests/test_intake_lead_corpus.py.
 
-"Main's conversation" is the digest of the run with the flag's one switch (lead.active) held False: every turn, every
-stored message without its clock, every brief revision with its fingerprint, and the gate-2 plan with its price. That
-the switch held False is main itself was measured once against main 618c0b8c (the pull request's evidence).
+"Main's conversation" is checked twice (review of #756, finding 3):
+  - against MAIN ITSELF: the digests this harness produced on main 618c0b8c's product code, committed as
+    tests/fixtures/intake_lead_identity_main_618c0b8c.json (scripts/intake_lead_identity.py);
+  - against the branch's own run with the flag's one switch (lead.active) held False.
+A digest covers every turn, every stored message without its clock, every brief revision with its fingerprint, and the
+gate-2 plan with its price (the three rehearsal scenarios reach it).
 """
 from __future__ import annotations
 
+import datetime as dt
 import os
 import sys
 import unittest
@@ -29,33 +34,24 @@ from omni_prod.intake import lead  # noqa: E402
 from omni_prod.intake.interpreter import DeterministicInterpreter  # noqa: E402
 from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
 
-OTHER = 'usr_not_the_owner'
-TURNS = 5                   # enough for the briefs' loops to show (the restaurant's access question, the pilates list)
-
-
+OTHER = H.OTHER
+ROLE = {OWNER_ACCOUNT_ID: 'owner', OTHER: 'other'}
 _env, _run = H.env, H.run
 
 
-def _brief_cases():
-    # the model scripted (the reading reported as a model's): the briefs take the model branches here; the deterministic
-    # interpreter runs the whole corpus in tests/test_intake_lead_corpus.py
-    for name in H.BRIEFS:
-        yield name, [H.brief_text(name)], H.ScriptedModel, H.BRIEFS[name]['typed'], TURNS
-    # the rehearsal's own scenarios reach the spec approval: there the approval is pressed and the gate-2 plan and its
-    # price are compared too
-    for name, spec in R.SCENARIOS.items():
-        yield f'scenario:{name}', list(spec['lines']), H.ScriptedModel, None, R.MAX_TURNS
+def _cases():
+    """The briefs (5 turns) and the rehearsal scenarios (to the approval, then gate 2), the model scripted."""
+    return [c for c in H.identity_cases() if not c[0].startswith('corpus/')]
 
 
 _MAIN: dict = {}
 
 
-def _main(case, lines, cls, typed, turns, account):
-    """Main's conversation for this case and account, computed once per test process."""
-    key = (case, cls.__name__, account)
-    if key not in _MAIN:
-        _MAIN[key] = _run(lines, cls, account=account, flag=None, typed=typed, turns=turns, main=True)
-    return _MAIN[key]
+def _held_off(key, lines, cls, typed, turns, account):
+    """The branch's own run with the switch held False, once per test process."""
+    if (key, account) not in _MAIN:
+        _MAIN[(key, account)] = _run(lines, cls, account=account, flag=None, typed=typed, turns=turns, main=True)
+    return _MAIN[(key, account)]
 
 
 class TheFlag(unittest.TestCase):
@@ -63,14 +59,18 @@ class TheFlag(unittest.TestCase):
         self.agent = mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'})
         self.agent.start()
         self.addCleanup(self.agent.stop)
+        self.main = H.recorded()
 
-    def test_the_flag_takes_0_owner_or_nothing(self):
-        for raw, want in ((None, '0'), ('', '0'), ('0', '0'), ('owner', 'owner'), (' owner ', 'owner')):
+    def _same_as_main(self, key, account, got, label):
+        self.assertEqual(got['digest'], self.main[f'{key}/{ROLE[account]}'], ('main 618c0b8c', label))
+
+    def test_the_flag_takes_0_owner_or_unset(self):
+        for raw, want in ((None, '0'), ('0', '0'), ('owner', 'owner'), (' owner ', 'owner')):
             with _env(raw):
                 self.assertEqual(lead.mode(), want, raw)
 
     def test_n7_an_unknown_value_raises_on_every_turn_before_anything_is_stored(self):
-        for raw in ('1', 'yes', 'Owner', 'accounts', 'on', 'true'):
+        for raw in ('', ' ', '1', 'yes', 'Owner', 'accounts', 'on', 'true'):
             for account in (OWNER_ACCOUNT_ID, OTHER):
                 with _env(raw):
                     sup = R._Supervisor(DeterministicInterpreter())
@@ -80,40 +80,45 @@ class TheFlag(unittest.TestCase):
                     self.assertEqual(sup.store.messages_for('prj_n7'), [], (raw, account))
                     self.assertIsNone(sup.briefs.latest('prj_n7'), (raw, account))
 
+    def test_the_recorded_main_covers_every_case(self):
+        want = {f'{c[0]}/{role}' for c in H.identity_cases() for role, _ in H.accounts()}
+        self.assertEqual(set(self.main), want)
+
     def test_n5_off_the_owner_gets_main_byte_for_byte(self):
-        for case, lines, cls, typed, turns in _brief_cases():
-            want = _main(case, lines, cls, typed, turns, OWNER_ACCOUNT_ID)
+        for key, lines, cls, typed, turns, _ in _cases():
+            held = _held_off(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID)
             for flag in (None, '0'):
                 got = _run(lines, cls, account=OWNER_ACCOUNT_ID, flag=flag, typed=typed, turns=turns)
-                self.assertEqual(got['lead_keys'], [], (case, flag))
-                self.assertEqual(got['digest'], want['digest'], (case, flag))
+                self.assertEqual(got['lead_keys'], [], (key, flag))
+                self._same_as_main(key, OWNER_ACCOUNT_ID, got, (key, flag))
+                self.assertEqual(got['digest'], held['digest'], (key, flag))
 
     def test_n4_on_another_account_gets_main_byte_for_byte(self):
-        for case, lines, cls, typed, turns in _brief_cases():
-            want = _main(case, lines, cls, typed, turns, OTHER)
+        for key, lines, cls, typed, turns, _ in _cases():
             got = _run(lines, cls, account=OTHER, flag='owner', typed=typed, turns=turns)
-            self.assertEqual(got['lead_keys'], [], case)
-            self.assertEqual(got['digest'], want['digest'], case)
+            self.assertEqual(got['lead_keys'], [], key)
+            self._same_as_main(key, OTHER, got, key)
+            self.assertEqual(got['digest'], _held_off(key, lines, cls, typed, turns, OTHER)['digest'], key)
 
     def test_p0_on_the_owner_gets_the_same_conversation_and_the_meter(self):
         priced = 0
-        for case, lines, cls, typed, turns in _brief_cases():
-            want = _main(case, lines, cls, typed, turns, OWNER_ACCOUNT_ID)
+        for key, lines, cls, typed, turns, _ in _cases():
             got = _run(lines, cls, account=OWNER_ACCOUNT_ID, flag='owner', typed=typed, turns=turns)
-            self.assertEqual(got['digest'], want['digest'], case)
-            priced += got['approved'] and bool((got['state']['approved'] or {}).get('plan'))
+            self._same_as_main(key, OWNER_ACCOUNT_ID, got, key)
+            self.assertEqual(got['digest'], _held_off(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID)['digest'], key)
+            priced += got['approved']
             stored = got['state']['messages']
             # every reply of a conversation turn; the approval's own reply (gate 2, approve_spec) is not a turn
             replies = [i for i, m in enumerate(stored) if m['role'] == 'assistant'
                        and m['interpretation'].get('intent') != 'approve_spec']
-            self.assertEqual(got['lead_keys'], [f'/messages/{i}/interpretation' for i in replies], case)
-        self.assertEqual(priced, len(R.SCENARIOS))           # the price was compared in each scenario, not by chance
+            self.assertEqual(got['lead_keys'], [f'/messages/{i}/interpretation' for i in replies], key)
+        self.assertEqual(priced, len(R.SCENARIOS))           # the gate-2 plan and price were compared
 
     def test_p0_the_meter_counts_every_showing_of_the_conversation(self):
         name = 'restaurant'
         with _env('owner'):
             run = R.converse([H.brief_text(name)], DeterministicInterpreter(), project_id='prj_meter',
-                             account_id=OWNER_ACCOUNT_ID, typed=H.BRIEFS[name]['typed'], max_turns=TURNS)
+                             account_id=OWNER_ACCOUNT_ID, typed=H.BRIEFS[name]['typed'], max_turns=H.BRIEF_TURNS)
         stored = run['supervisor'].store.messages_for('prj_meter', limit=500)
         replies = [m for m in stored if m['role'] == 'assistant']
         counted: dict = {}
@@ -123,11 +128,27 @@ class TheFlag(unittest.TestCase):
                 counted[key] = counted.get(key, 0) + 1
             self.assertEqual(meta['lead']['shown'], counted, m['content'][:80])
             self.assertEqual(meta['lead']['over'], sorted(k for k, n in counted.items() if n > lead.SHOW_LIMIT))
+            self.assertNotIn('partial', meta['lead'])
         # the baseline's loop is what the meter sees: the access question again and again (PLAN_V2 V13)
         self.assertGreater(replies[-1]['interpretation']['lead']['shown'].get('access_scope', 0), lead.SHOW_LIMIT)
 
+    def test_the_meter_says_when_its_read_was_cut(self):
+        previous = [{'role': 'assistant', 'interpretation': {'asked': ['style']}}] * 3
+        with self.assertLogs('omni_prod.intake.lead', 'WARNING'):
+            cut = lead.record(previous, {'asked': ['style']}, read_limit=3)
+        self.assertEqual(cut['partial'], {'read': 3, 'read_limit': 3})
+        self.assertNotIn('partial', lead.record(previous, {'asked': ['style']}, read_limit=4))
+
+
+def _pair(i, customer, reply, meta=None, revision=None, at=None):
+    at = float(10 * i) if at is None else at
+    return [{'role': 'customer', 'content': customer, 'created_at': at},
+            {'role': 'assistant', 'content': reply, 'brief_revision': revision, 'created_at': at + 0.5,
+             'interpretation': meta or {}}]
+
+
 class TheMeter(unittest.TestCase):
-    """The five measures, on rows the test writes, so each is checked against a known answer."""
+    """The measures, on rows the test writes, so each is checked against a known answer."""
 
     @staticmethod
     def _rows(*briefs):
@@ -149,12 +170,37 @@ class TheMeter(unittest.TestCase):
         self.assertEqual(out['questions_asked'], 3)
         self.assertEqual(out['ms_per_turn'], [250, 1000])
 
+    def test_a_quoted_hint_is_not_a_question(self):
+        # review of #756, finding 1: the stock replies end 'או שאלו "מה חסר?".' -- a hint, not a question
+        from omni_prod.conversation.supervisor import _TXT
+        for lang in ('he', 'en'):
+            for key in ('nothing', 'rephrase'):
+                self.assertIn('?', _TXT[lang][key])
+                self.assertEqual(R.questions_in(_TXT[lang][key]), 0, (lang, key))
+                out = R.measure(_pair(1, 'תחליטו אתם על השאר', _TXT[lang][key]), [], {})
+                self.assertEqual(out['questions_asked'], 0, (lang, key))
+        self.assertEqual(R.questions_in('רק לוודא: האתר אנונימי לגמרי. נכון? (כן / לא)'), 1)
+        self.assertEqual(R.questions_in('1. האם יישמרו פרטים? (כי ...) 2. לאילו פריטים לשים תמונה? כתבו רשימה.'), 2)
+        # an acronym's mark (ש"ח) is not a quotation: it neither hides a real question nor pairs with the hint's quote
+        self.assertEqual(R.questions_in('כמה ש"ח לשיעור? או שאלו "מה חסר?".'), 1)
+        self.assertEqual(R.questions_in('המחיר 50 ש"ח. לשלוח תזכורת? או שאלו "מה חסר?".'), 1)
+
+    def test_a_question_asked_again_after_its_numbered_answer(self):
+        # the pilates brief on main (review of #756, finding 4): "1 כן, ..." answered question 1, and it came back
+        msgs = (_pair(1, 'בריף', '1. האם יישמרו פרטים? 2. לאילו פריטים תמונה?',
+                      {'asked': ['personal_data', 'image_items']})
+                + _pair(2, '1 כן, שם וטלפון', 'לא בטוח שהבנתי. 1. האם יישמרו פרטים? 2. לאילו פריטים תמונה?',
+                        {'asked': ['personal_data', 'image_items']})
+                + _pair(3, 'תחליטו אתם', 'עוד שאלה: איזה סגנון?', {'asked': ['style']}))
+        out = R.measure(msgs, [], {})
+        self.assertEqual(out['asked_after_answer'], [{'turn': 2, 'key': 'personal_data'}])
+        self.assertEqual(out['re_asked_settled'], [])            # the product never settled it: the other measure is blind
+
     def test_a_blocker_past_the_limit_is_repeated(self):
         from omni_prod import discovery as d
         msgs = []
         for i in range(5):
-            msgs += [{'role': 'customer', 'content': 'כן'},
-                     {'role': 'assistant', 'content': 'אין חיבור למפות.', 'interpretation': {'blocked': ['maps']}}]
+            msgs += _pair(i, 'כן', 'אין חיבור למפות.', {'blocked': ['maps']})
         out = R.measure(msgs, self._rows(d.Brief('אתר')), {})
         self.assertEqual(out['block_shows'], {'maps': 5})
         self.assertEqual(out['repeated_block'], 5 - lead.SHOW_LIMIT)
@@ -169,10 +215,31 @@ class TheMeter(unittest.TestCase):
         clean = d.Brief('אתר לחנות פרחים, בלי תשלום באתר.')
         self.assertEqual(R.measure([], self._rows(clean), {'payments': 'בלי תשלום באתר'})['excluded_in_spec'], [])
 
+    def test_the_clock_of_a_database_row_is_read(self):
+        # review of #756, finding 2: intake_messages.created_at is a timestamptz
+        t0 = dt.datetime(2026, 12, 14, 10, 0, 0, tzinfo=dt.timezone.utc)
+        msgs = _pair(1, 'אתר', 'מה שם העסק?', at=0)
+        msgs[0]['created_at'], msgs[1]['created_at'] = t0, t0 + dt.timedelta(milliseconds=1250)
+        self.assertEqual(R.measure(msgs, [], {})['ms_per_turn'], [1250])
+
+    def test_a_missing_or_unreadable_clock_is_an_error(self):
+        for bad in (None, 'yesterday', dt.datetime(2026, 12, 14, 10, 0, 0)):
+            for row in (0, 1):
+                msgs = _pair(1, 'אתר', 'מה שם העסק?')
+                if bad is None:
+                    del msgs[row]['created_at']
+                else:
+                    msgs[row]['created_at'] = bad
+                with self.assertRaises(R.MeasureError, msg=(bad, row)):
+                    R.measure(msgs, [], {})
+        with self.assertRaises(R.MeasureError):                 # a reply with no customer message before it
+            R.measure(_pair(1, 'אתר', 'מה?')[1:], [], {})
+
     def test_run_scenario_reports_the_meter(self):
         with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}):
             r = R.run_scenario('doors', H.ScriptedModel())
-        for key in ('questions_asked', 're_asked_settled', 'repeated_block', 'excluded_in_spec', 'ms_per_turn'):
+        for key in ('questions_asked', 're_asked_settled', 'asked_after_answer', 'repeated_block', 'excluded_in_spec',
+                    'ms_per_turn'):
             self.assertIn(key, r)
         self.assertEqual(len(r['ms_per_turn']), r['turns'])
 

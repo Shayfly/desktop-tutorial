@@ -9,7 +9,8 @@ V2 moves the decision "infer, default, ask, offer an alternative, summarise" int
                           also carries `lead`: how many times each question and each blocker has been shown in this
                           conversation, this turn included (`shown`). Nothing reads it yet; WIP-4 decides from it.
 
-Any other value raises on every turn, for every account, before anything is written: never a silent default.
+Any other value (an empty one included) raises on every turn, for every account, before anything is written: never a
+silent default.
 """
 from __future__ import annotations
 
@@ -23,11 +24,14 @@ SHOW_LIMIT = 2
 
 
 def mode() -> str:
-    """The flag's value. Unset or empty is '0'. Any value outside VALUES is an error."""
-    raw = os.environ.get(FLAG, '0').strip() or '0'
-    if raw not in VALUES:
-        raise ValueError(f'{FLAG} must be one of {VALUES}, not {raw!r}')
-    return raw
+    """The flag's value. Unset is '0'. Any value outside VALUES is an error, an empty one included: a variable set to
+    nothing is a configuration mistake, not "off" (review of #756)."""
+    raw = os.environ.get(FLAG)
+    if raw is None:
+        return '0'
+    if raw.strip() not in VALUES:
+        raise ValueError(f'{FLAG} must be one of {VALUES} (or unset), not {raw!r}')
+    return raw.strip()
 
 
 def active(account_id) -> bool:
@@ -50,11 +54,18 @@ def shown_keys(meta: dict | None) -> list[str]:
     return list(dict.fromkeys(str(k) for k in keys))
 
 
-def record(previous: list[dict], current: dict) -> dict:
+def record(previous: list[dict], current: dict, *, read_limit: int | None = None) -> dict:
     """The meter for one reply: per key, the number of replies of this conversation that showed it (the earlier stored
-    replies in `previous`, then `current`), and the keys over SHOW_LIMIT. Pure: reads its arguments only."""
+    replies in `previous`, then `current`), and the keys over SHOW_LIMIT. `read_limit`: the most messages the caller
+    could read; when `previous` fills it, earlier messages may be missing, and the record says so (`partial`) and logs
+    it -- the counts are then a lower bound, never presented as whole. Pure apart from that log line."""
     shown: dict[str, int] = {}
     for meta in [(m.get('interpretation') or {}) for m in previous if m.get('role') == 'assistant'] + [current]:
         for key in shown_keys(meta):
             shown[key] = shown.get(key, 0) + 1
-    return {'shown': shown, 'limit': SHOW_LIMIT, 'over': sorted(k for k, n in shown.items() if n > SHOW_LIMIT)}
+    out = {'shown': shown, 'limit': SHOW_LIMIT, 'over': sorted(k for k, n in shown.items() if n > SHOW_LIMIT)}
+    if read_limit is not None and len(previous) >= read_limit:
+        import logging
+        logging.getLogger(__name__).warning('LEAD_METER_PARTIAL messages=%s read_limit=%s', len(previous), read_limit)
+        out['partial'] = {'read': len(previous), 'read_limit': read_limit}
+    return out
