@@ -346,11 +346,13 @@ class TestEditLedger:
 # ------------------------------------------------------------------ rule 5: a failing phone scanner, narrowed by the platform
 # bld_590d9bc2 (2026-12-14): the builder's test A26 scanned the page with `\+?\d[\d-]{8,}\d` and read the date 2026-12-14
 # as a phone; the repairer may not touch that line (rules 1-2), and six rounds were spent. The guard is a zero-width
-# prefix: no match starts right after a digit or at an ISO or D-M-Y calendar date, and nothing else is excluded. SF1 of the
+# prefix: no match starts right after a digit or at an ISO or D-M-Y calendar date (month 01-12, day 01-31, year 19xx or
+# 20xx: N-A of the third review, '05-28-5501' is not a date), and nothing else is excluded. SF1 of the
 # second review of #755: there was a positive lookahead for +/0/972 here; it also hid a malformed phone ('52-855-0148')
 # that came after a date, so the build was delivered with it. A number that is not a date is still found, so the test
 # fails on it in the next round, and the second narrowing of a build is refused.
-PHONE_GUARD = r'(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d)|\d{2}-\d{2}-\d{4}(?!\d))'
+PHONE_GUARD = (r'(?<!\d)(?!(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)'
+               r'|(?:0[1-9]|[12]\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\d{2}(?!\d))')
 PROBE_TIMEOUT_S = 5
 _INLINE_FLAGS = re.compile(r'(?:\(\?[aiLmsux]+\))*')
 _NATIONAL = ('048550148', '0528550148', '0733550148', '035551234', '026251234', '0771234567')
@@ -358,7 +360,7 @@ _CONTEXTS = ('{p}', 'טלפון: {p}.', 'טלפון:{p}', 'טל-{p}', '<a href="
              '{{"phone": "{p}"}}', '({p})', 'התקשרו {p} עכשיו')
 _DATE_VALUES = ('2026-12-14', '2026-12-14T06:30:00Z', '2026-12-14T06:30:00+02:00', '2026-12-14 06:30', '14-12-2026',
                 '05-12-2026')
-_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000')   # not dates: the guard must leave them to the test
+_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000', '05-28-5501', '0528-55-01', '99-99-9999')   # not dates: the guard must leave them to the test
 _DATE_LIKE = re.compile(r'\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}')
 # The ONLY regex literals rule 5 may narrow (F1 of the review of #755). One member, from the production evidence:
 # - `\+?\d[\d-]{8,}\d`: bld_590d9bc2's test_a26_copy_quality, verbatim from the failure evidence (DECISION_A26 section 1;

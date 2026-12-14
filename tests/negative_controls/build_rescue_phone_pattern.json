@@ -31,7 +31,7 @@
    "mutations": [
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)'\n               r'|(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
      "new": "PHONE_GUARD = r'(?<!\\d)'"
     }
    ],
@@ -46,6 +46,7 @@
     "test_a_second_pass_finds_nothing",
     "test_a_stray_phone_still_fails_a26",
     "test_iii_a_constant_a_passing_test_reads_too",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
     "test_owner_flag_on_the_date_ban_still_fails_the_build",
     "test_p1_an_iso_date_ban_is_never_narrowed",
     "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
@@ -65,7 +66,7 @@
    "mutations": [
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)'\n               r'|(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
      "new": "PHONE_GUARD = r'(?=\\+)'"
     },
     {
@@ -84,6 +85,7 @@
     "test_a_phone_scanner_that_is_not_on_the_allowlist",
     "test_a_stray_phone_still_fails_a26",
     "test_i_a_pattern_whose_guard_loses_phones",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
     "test_owner_flag_on_the_date_ban_still_fails_the_build",
     "test_p1_an_iso_date_ban_is_never_narrowed",
     "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
@@ -357,8 +359,8 @@
    "mutations": [
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
-     "new": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))(?=[\\s(]*(?:\\+|0|972))'"
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)",
+     "new": "PHONE_GUARD = (r'(?<!\\d)(?=[\\s(]*(?:\\+|0|972))(?!(?:19|20)"
     }
    ],
    "targets": [
@@ -369,6 +371,7 @@
     "test_a_second_narrowing_in_one_build_is_refused",
     "test_a_second_pass_finds_nothing",
     "test_a_stray_phone_still_fails_a26",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
     "test_round1_preflight_narrows_a26_and_it_passes",
     "test_the_allowlisted_scanner_in_another_test",
     "test_the_evidence_carries_the_edit",
@@ -388,8 +391,8 @@
     },
     {
      "file": "omni_prod/test_edit_guard.py",
-     "old": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))'",
-     "new": "PHONE_GUARD = r'(?<!\\d)(?!\\d{4}-\\d{2}-\\d{2}(?!\\d)|\\d{2}-\\d{2}-\\d{4}(?!\\d))(?=[\\s(]*(?:\\+|0|972))'"
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)",
+     "new": "PHONE_GUARD = (r'(?<!\\d)(?=[\\s(]*(?:\\+|0|972))(?!(?:19|20)"
     }
    ],
    "targets": [
@@ -398,7 +401,66 @@
    "expect_failed": [
     "test_a_guard_that_hides_a_non_date_number_is_refused",
     "test_a_malformed_phone_after_the_date_stays_caught",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
     "test_the_narrowed_pattern_loses_a_date_and_nothing_else"
+   ]
+  },
+  {
+   "id": "P20",
+   "what": "N-A: the guard hides any number in a date's SHAPE again (no month, day or year range): '05-28-5501' is silenced",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)",
+     "new": "\\d{4}-\\d{2}-\\d{2}(?!\\d)"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
+     "new": "\\d{2}-\\d{2}-\\d{4}(?!\\d))')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_second_narrowing_in_one_build_is_refused",
+    "test_a_second_pass_finds_nothing",
+    "test_a_stray_phone_still_fails_a26",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
+    "test_round1_preflight_narrows_a26_and_it_passes",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_evidence_carries_the_edit",
+    "test_two_patterns_in_the_test_refuse_both",
+    "test_two_tests_that_qualify_are_both_refused"
+   ]
+  },
+  {
+   "id": "P21",
+   "what": "N-A: as P20, and the stray probe no longer holds a date-shaped non-date, so the judge cannot see the hiding",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)",
+     "new": "\\d{4}-\\d{2}-\\d{2}(?!\\d)"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
+     "new": "\\d{2}-\\d{2}-\\d{4}(?!\\d))')"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000', '05-28-5501', '0528-55-01', '99-99-9999')",
+     "new": "_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_n_a_a_date_shaped_non_date_stays_caught"
    ]
   }
  ]

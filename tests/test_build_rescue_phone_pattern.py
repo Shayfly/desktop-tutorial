@@ -189,6 +189,21 @@ class T2bMalformedPhoneBehindTheDate(unittest.TestCase):
         self.assertEqual(found('52-855-0148'), ['52-855-0148'])
         self.assertEqual(found('5285501480'), ['5285501480'])
 
+    def test_n_a_a_date_shaped_non_date_stays_caught(self):
+        """N-A of the third review (its dateshape_probe.py): '05-28-5501', '0528-55-01' and '99-99-9999' have a date's
+        shape, not a date's month, day or year; the guard must not hide them from the test."""
+        new = guard.guard_phone_pattern(PROD_REGEX)
+        for value in ('05-28-5501', '0528-55-01', '99-99-9999', '31-13-2026', '2026-00-10', '2026-12-32', '14-12-3026'):
+            self.assertEqual(re.findall('(' + new + ')', value), [value], value)
+        for date in ('2026-12-14', '14-12-2026', '31-01-1999', '1999-02-28'):
+            self.assertEqual(re.findall('(' + new + ')', date), [], date)
+        for extra in ('<p>WhatsApp: 05-28-5501</p>', '<p>WhatsApp: 0528-55-01</p>'):
+            engine, result = build(flag='owner', extra=extra, rounds=3)
+            self.assertIn('A26', ids(result.report), extra)
+            self.assertNotEqual(result.status, 'ready', extra)
+            self.assertIn(extra[13:-4], result.repository['pages.py'])
+        self.assertTrue({'05-28-5501', '0528-55-01', '99-99-9999'} <= set(guard._STRAY_VALUES))
+
     def test_a_guard_that_hides_a_non_date_number_is_refused(self):
         hiding = guard.PHONE_GUARD + r'(?=[\s(]*(?:\+|0|972))'
         with mock.patch.object(guard, 'PHONE_GUARD', hiding):
