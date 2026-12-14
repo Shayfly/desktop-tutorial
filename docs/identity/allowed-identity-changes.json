@@ -1089,12 +1089,12 @@
    "reviewed_at": "2026-12-14",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it brings the design crew the owner ordered into every build to the code builder, behind a default-off flag for the owner's account alone, removes no check, fails loudly on a refused brief, and has tests on the real worker path and negative controls.",
    "content": {
-    "omni_prod/site_content/__init__.py": "4a76d87c117fa7b588a10a9a7acd97856efa9a78f58fd858f0eff4e309406678",
+    "omni_prod/site_content/__init__.py": "a30f93f7bee8f2a0ed311d9513afa9e4e2a28be0b8d30c0db8f1edfc1a7e90fe",
     "omni_prod/site_content/art_director.py": "22824ff4d68070aa04eafc70791bfd60fbc2090118a92f60cd3423551e7d431a",
-    "omni_prod/site_content/crew_stage.py": "6e3fe4fb8f3593294e8cf917a52473203cfb24902a419bbee22ad8c7ec9197a4",
+    "omni_prod/site_content/crew_stage.py": "e3e4b4f80a34d6604902e04cf72b8a02bf288e59508e6b3785cdce7d009d30c3",
     "omni_prod/site_content/design_brief.py": "fb62034215f8dccf3860a1aa819782813fc263578f952f07f7057495283b23ff",
     "omni_prod/site_content/owners.py": "8a0e113302baa183cbf9b78ea2228a9391bcb70aaaa801d922b2d7a3e86672f3",
-    "omni_prod/worker_tasks.py": "a18989cba00200f18eddf3a6ed70f9256f7a2e59ba3d521a5b115ef2a804efd6"
+    "omni_prod/worker_tasks.py": "210c6bfb7502368eaadff9f0c1e9a8f0e30be6f15828c64437b3e6f1abff469d"
    }
   }
  ]
