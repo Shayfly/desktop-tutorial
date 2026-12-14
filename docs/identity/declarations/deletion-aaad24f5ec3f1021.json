@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "174fd0fbd9cf4e12dc6957eed71b76a76e248e74392199d4781406f25f7ae691",
+ "reason": "The logo route no longer builds the live-build gateway to translate one line: the 5 deleted lines of _logo_translate (eager _model_gateway_and_executor) and the old _logo_error / known tuple are replaced by the lazy _routed_gateway translation and a mapper with a named status for every logo failure (tests/test_logo_offer_named_errors.py, controls logo_offer_named_errors.json).",
+ "pr": "747",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. It upgrades it because the logo card in production answered a bare 500 (RuntimeError OMNI_ENABLE_LIVE_BUILD=1 is required) and now answers named statuses; the deleted lines are the eager translation builder and the old error mapper, replaced in the same commit."
+}
