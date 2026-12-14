@@ -95,14 +95,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "        if drift:\n",
-     "new": "        if False:\n"
+     "old": "        problems.extend(state.crew.check(defn, theme))\n",
+     "new": "        pass\n"
     }
    ],
    "targets": [
     "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
    ],
    "expect_failed": [
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
     "test_a_definition_drifting_twice_fails_the_build",
     "test_a_drifting_palette_is_corrected_once",
     "test_a_repair_carries_the_brief_and_is_checked"
@@ -122,6 +123,7 @@
     "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
    ],
    "expect_failed": [
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
     "test_a_drifting_palette_is_corrected_once",
     "test_a_repair_carries_the_brief_and_is_checked",
     "test_the_check_names_every_drift"
@@ -527,6 +529,23 @@
    ],
    "expect_failed": [
     "test_the_director_runs_once_first_and_the_game_is_built_and_played"
+   ]
+  },
+  {
+   "id": "GC29",
+   "what": "a schema-invalid answer that also drifts from the brief tells the corrective call only the schema problem",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        problems.extend(state.crew.check(defn, theme))\n",
+     "new": "        problems.extend(state.crew.check(defn, theme) if not problems else [])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call"
    ]
   }
  ]

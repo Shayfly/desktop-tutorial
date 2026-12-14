@@ -172,11 +172,16 @@ def _parse(data) -> tuple[dict, str]:
 def _checked(data, state: GameState) -> tuple[dict, str]:
     """The answer's definition, valid, and -- with the design crew on -- holding its brief (crew_game.GameCrew.check)."""
     defn, theme = _parse(data)
-    builder_validate(defn)
+    problems: list[str] = []
+    try:
+        builder_validate(defn)
+    except InvalidGame as bad:
+        problems.extend(bad.problems)
     if state.crew is not None:
-        drift = state.crew.check(defn, theme)
-        if drift:
-            raise InvalidGame(drift)
+        # a drift is reported even when the schema is also invalid, so that ONE corrective call names both
+        problems.extend(state.crew.check(defn, theme))
+    if problems:
+        raise InvalidGame(problems)
     return defn, theme
 
 

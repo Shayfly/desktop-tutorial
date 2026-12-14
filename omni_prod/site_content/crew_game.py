@@ -30,9 +30,11 @@ corrective call share one function (_definition_from_model), so one hook binds a
 Not here (the owner's decision, not this module's): fonts and an interface block. The game's schema has neither; the brief
 holds only what the definition can hold today. The pictures are a CHARACTER BIBLE (the owner, 2026-12-14: "חשוב מאוד שהסוכן
 ידע לייצר מצב של עקביות בדמויות"): `style_anchor` (validated) binds the definition's art theme, which the art layer reads
-today, and every role's prompt in `art` begins with the anchor verbatim. The art path reads art_prompts(state) -- {role:
-prompt} from GameState.crew, the same five strings as build_jobs.evidence_json.site_route.crew.art_prompts (the game-art work
-wires it; game_kit/art.py is unchanged here).
+today, and every role's prompt in `art` begins with the anchor verbatim. art_prompts(state) -- {role:
+prompt} from GameState.crew, the same five strings as build_jobs.evidence_json.site_route.crew.art_prompts -- is recorded as
+EVIDENCE ONLY: nothing reads it yet, game_kit/art.py is unchanged and still builds every image from its fixed per-role
+template plus the theme, so only style_anchor (through art_theme) reaches the images today. Wiring the five prompts into the
+image calls is the game-art work, not done here.
 
 Scope: OMNI_SITE_CREW_GAME = off | owner (default off; any other value raises) AND site_content.crew_on (OMNI_SITE_CREW=owner
 and pricing.owner_account). With the flag off the build is byte-identical to one without this module. A raw request (no
@@ -149,8 +151,8 @@ class GameCrew:
 
 
 def art_prompts(state) -> dict | None:
-    """{role: one English image prompt} the art path can read: the character bible's prompts, each beginning with the style
-    anchor verbatim (validate_game holds it); None when the crew is not on this game."""
+    """{role: one English image prompt}: the character bible's prompts, each beginning with the style
+    anchor verbatim (validate_game holds it); None when the crew is not on this game. Evidence only: no image call reads it yet."""
     crew = getattr(state, 'crew', None)
     if crew is None:
         return None

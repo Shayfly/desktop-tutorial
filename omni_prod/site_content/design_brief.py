@@ -351,7 +351,7 @@ def allowed_fonts(script: str) -> dict[str, list[str]]:
 #                 -- that every picture of the game shares
 #   art           the bible's roles: for each of background, player, enemy, item, ground ONE English image prompt that
 #                 BEGINS with style_anchor verbatim and then names that role's own subject; five separate image calls then
-#                 carry the same style words (crew_game.art_prompts is what the art path reads). Each subject is distinct,
+#                 carry the same style words (crew_game.art_prompts records them as evidence; no image call reads them yet, only style_anchor reaches the images). Each subject is distinct,
 #                 no two prompts are the same, and no prompt names a colour outside the brief's six (colour_family)
 #   voice         how the game's texts speak (start, win, lose, score), in the customer's language
 #   sound         a bool, as the definition's own `sound`

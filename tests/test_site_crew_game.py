@@ -282,7 +282,7 @@ class OneDirectorCallBeforeTheDefinition(unittest.TestCase):
         self.assertEqual(crew['contract'], CG.game_contract(game_brief())['fingerprint'])
         self.assertEqual((crew['locked_colours'], crew['colour_words']), (STATED, 'סגול, צהוב'))
         self.assertEqual(crew['palette'], PALETTE)
-        self.assertEqual(crew['art_prompts'], ART)                       # what the art path reads: anchor first, always
+        self.assertEqual(crew['art_prompts'], ART)                       # the evidence record (nothing reads it yet): anchor first, always
         self.assertEqual(crew['character_bible'], {'style_anchor': ANCHOR,
                                                    'anchor_fingerprint': DB.fingerprint({'style_anchor': ANCHOR}),
                                                    'fingerprint': DB.fingerprint({'style_anchor': ANCHOR, 'art': ART})})
@@ -378,6 +378,29 @@ class ADriftingDefinitionIsRefused(unittest.TestCase):
         self.assertEqual(fix['design_brief']['palette'], PALETTE)              # the correction carries the brief too
         self.assertEqual(played(run)['palette'], PALETTE)
         self.assertEqual(len(run.crew['definitions_refused']), 1)
+
+    def test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call(self):
+        """Review of #752 S1: a first answer that is schema-invalid AND drifting used to tell the model only the schema
+        problem; the fixed answer that kept the drift then failed the build with the model never told of it."""
+        import copy
+        drifting = copy.deepcopy(definition())
+        drifting['palette']['bg'] = '#123456'
+        both = copy.deepcopy(drifting)
+        both['kind'] = 'nonsense'
+        told = []
+
+        class Gateway:
+            answers = [answer(both), answer(definition())]
+
+            def complete_json(self, **kw):
+                told.append(json.loads(kw['user']))
+                return self.answers.pop(0)
+        state = GB.GameState(build_id='bld_p')
+        state.crew = CG.GameCrew(game_brief())
+        GB._definition_from_model(Gateway(), state, {'customer_request': 'x'})
+        problems = told[1]['problems']
+        self.assertTrue(any(p.startswith('kind must be one of') for p in problems), problems)
+        self.assertTrue(any('palette.bg' in p and '#7c3aed' in p for p in problems), problems)
 
     def test_a_definition_drifting_twice_fails_the_build(self):
         drift = answer(definition(sound=False), theme='bright cartoon')
