@@ -333,8 +333,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "                    if (ref.start(), ref.end()) == (start, end) and _src_helper(path, text, name, first, start, end):",
-     "new": "                    if _src_helper(path, text, name, first, start, end):"
+     "old": "                if not in_tag and (ref.start(), ref.end()) == (start, end) \\\n                        and _src_helper(path, text, name, first, start, end):\n",
+     "new": "                if not in_tag and _src_helper(path, text, name, first, start, end):\n"
     }
    ],
    "targets": [
@@ -384,8 +384,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "and _src_helper(path, text, name, first, start, end):",
-     "new": ":"
+     "old": "                if not in_tag and (ref.start(), ref.end()) == (start, end) \\\n                        and _src_helper(path, text, name, first, start, end):\n",
+     "new": "                if not in_tag:\n"
     }
    ],
    "targets": [
@@ -393,6 +393,7 @@
    ],
    "expect_failed": [
     "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
+    "test_a_path_helper_returns_the_path_and_nothing_else",
     "test_b1_to_b8_python",
     "test_j1_j2_javascript_newline_continuations",
     "test_r1_a_helper_that_returns_more_than_the_path",
@@ -417,6 +418,7 @@
    "expect_failed": [
     "test_every_served_image_src_is_a_file_of_the_repository",
     "test_images_reach_the_page_in_round_0",
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
     "test_template_forms",
     "test_the_allowlisted_forms_are_accepted",
     "test_the_genuine_forms_are_still_resolved",
@@ -501,12 +503,17 @@
   },
   {
    "id": "NC27",
-   "what": "SF-2: the name may be bound more than once in a Python file (a second def, a rebinding, a parameter)",
+   "what": "SF-2: the name may be bound more than once in a Python file or across files (both bound-once checks off for Python)",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
      "old": "if bound != 1 or len(tops) != 1 or any(",
      "new": "if len(tops) != 1 or any("
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                total += _py_bound_count(ast.parse(_strip_comments(path, source) or source), name)\n",
+     "new": "                total += 1\n"
     }
    ],
    "targets": [
@@ -552,18 +559,24 @@
   },
   {
    "id": "NC30",
-   "what": "SF-2: a JS name bound more than once is credited",
+   "what": "SF-2: a JS name bound more than once is credited (in-file and repo-wide JS checks off)",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "    if binds != 1:\n",
-     "new": "    if binds < 1:\n"
+     "old": "    if _js_bound_count(text, name) != 1:\n",
+     "new": "    if _js_bound_count(text, name) < 1:\n"
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            total += _js_bound_count(_strip_comments(path, source) or source, name)\n",
+     "new": "            total += 1\n"
     }
    ],
    "targets": [
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
     "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   },
@@ -582,6 +595,65 @@
    ],
    "expect_failed": [
     "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "Round 5: a helper name bound again in another file is still credited (the repo-wide bound-once check is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    return total == 1\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "Round 5: JS and HTML bindings of the name are not counted across files",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            total += _js_bound_count(_strip_comments(path, source) or source, name)\n",
+     "new": "            total += 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_the_allowlisted_forms_are_accepted",
+    "test_the_genuine_forms_still_count_even_when_wrapped"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "Round 5: a helper that returns the whole <img> tag is credited again (no structural check)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                # a template inside an <img> tag (a helper that returns the whole tag) is not credited: no structural check\n",
+     "new": "                if in_tag:\n                    found[name] = {'kind': 'tag', 'alt': True}\n"
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    return 'no_alt' if used else 'missing'\n\n\n# ------------------------------------------------------------------ OMNI_BUILD_RESCUE=owner: markers built at run time",
+     "new": "    if any(h['kind'] == 'tag' for h in helpers.values()):\n        return 'ok'\n    return 'no_alt' if used else 'missing'\n\n\n# ------------------------------------------------------------------ OMNI_BUILD_RESCUE=owner: markers built at run time"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_tag_helper_is_not_credited",
+    "test_round5_tag_helpers_are_refused"
    ]
   }
  ]

@@ -549,7 +549,7 @@ def placement(repo: dict, img: GeneratedImage) -> str:
 def rescued_placement(repo: dict, img: GeneratedImage, helpers: dict) -> str:
     """placement(), with the helpers of runtime_helpers (OMNI_BUILD_RESCUE=owner only): an <img> whose src is a call of
     a helper that returns the image's file path, with the image's number as a literal (`src="{img(1)}"`), names the image
-    too, and so does a call `img(1, ...)` of a helper that returns the whole <img> tag."""
+    too. A helper that returns the whole <img> tag is NOT credited (round 5 of #755): it behaves as with the flag off."""
     state = placement(repo, img)
     if state == 'ok' or not helpers:
         return state
@@ -565,17 +565,6 @@ def rescued_placement(repo: dict, img: GeneratedImage, helpers: dict) -> str:
             alt = _ALT.search(tag)
             if alt and alt.group(2).strip():
                 return 'ok'
-    if not used:
-        for name, helper in helpers.items():
-            if helper['kind'] != 'tag':
-                continue
-            for path, source in repo.items():
-                if not isinstance(source, str) or not path.lower().endswith(_SOURCES) or _is_test(path):
-                    continue
-                for call in re.finditer(r'(?<![\w.])(?<!def )(?<!function )' + re.escape(name) + r'\(\s*(\d+)\s*[,)]',
-                                        _strip_comments(path, source)):
-                    if int(call.group(1)) == img.index:
-                        return 'ok' if helper['alt'] else 'no_alt'
     return 'no_alt' if used else 'missing'
 
 
@@ -695,18 +684,21 @@ def resolve_runtime_markers(repo: dict, images: list[GeneratedImage]) -> tuple[d
 
 
 # ------------------------------------------------------------------ a path helper: a fail-closed ALLOWLIST
-# The same hole (a helper whose return continues, or another function's return credited to it) came back in three reviews
-# of #755, so no heuristic remains: a helper is the image only when it is, structurally, ONE of the forms below, found by
-# its exact NAME (the one the code calls). Anything else is refused: the helper is unknown, the placement check says
-# `missing`, and the gates fail as on main.
-#   Python: a module-level `def NAME(first, ...)` with no decorator, no async, whose whole body is one `return` (after an
+# The same hole (a helper whose return continues, or another function's return credited to it) came back in four reviews
+# of #755, so a SRC helper is credited only in the ALLOWLISTED structural forms below, found by its exact NAME, and only
+# when that name is bound exactly once in ALL the served files. Anything else is refused: the helper is unknown, the
+# placement check says `missing`, and the gates fail as on main. A helper that returns the whole <img> tag is not credited
+# at all. What the allowlist does NOT see (known limits, STATUS.md): a JS name shadowed by a parameter, catch, for-of or
+# destructuring; a Python rebinding the parser cannot see (star import, globals(), setattr, match-case). Visual QA
+# `broken_image` is the remaining production guard and is not verified.
+#   Python: a module-level `def NAME(first, ...)` with no decorator, no async, whose whole body is a single Return (after an
 #     optional docstring) of exactly the asset string, `'..{}'.format(first)` or `'..%d' % first`; or `NAME = lambda first:`
 #     with exactly that value. NAME is bound once in the whole file (no second def, assignment, import, parameter, global),
 #     no walrus in it, and the value formats only `first`.
 #   JS/JSX/HTML: `function NAME(first) {`, `[const|let|var] NAME = function (first) {` (body: exactly one return) or
-#     `[const|let|var] NAME = (first) => ` / `first =>` (a block with exactly one return, or an expression), whose value is
+#     `[const|let|var] NAME = (first) => ` / `first =>` (a block with exactly one return, or an expression body), whose value is
 #     exactly the template literal, in 0-3 balanced pairs of parentheses, then only `;` and a comment before the closing
-#     brace, or before a line that does not continue the expression. NAME is bound once in the file.
+#     brace, or before a line that does not continue the expression.
 _PY_HELPER_NODES = ('FunctionDef', 'AsyncFunctionDef', 'ClassDef')
 
 
@@ -723,16 +715,8 @@ def _py_value_is(v, first: str, want: tuple, span) -> bool:
     return False
 
 
-def _py_src_helper(text: str, name: str, first: str, a: int, b: int) -> bool:
-    """Python: NAME is a module-level def or lambda assignment of exactly the form above whose value is text[a:b] (prefix
-    included)."""
+def _py_bound_count(tree, name: str) -> int:
     import ast
-    if not first:
-        return False
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError):
-        return False
     bound = 0
     for n in ast.walk(tree):
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == name:
@@ -745,6 +729,47 @@ def _py_src_helper(text: str, name: str, first: str, a: int, b: int) -> bool:
             bound += sum(1 for al in n.names if (al.asname or al.name.split('.')[0]) == name)
         elif isinstance(n, (ast.Global, ast.Nonlocal)) and name in n.names:
             bound += 1
+    return bound
+
+
+def _js_bound_count(text: str, name: str) -> int:
+    n = re.escape(name)
+    return (len(re.findall(r'(?<![\w.$])' + n + r'\s*(?:\*\*|<<|>>>?|[-+*/%&|^])?=(?![=>])', text))
+            + len(re.findall(r'(?<![\w.$])' + n + r'\s*\([^()]*\)\s*\{', text)))
+
+
+def _bound_once_in_repo(repo: dict, name: str) -> bool:
+    """Round 5 of #755: the page calls the helper by its bare name, so the name must be bound exactly once in ALL the served,
+    non-test files (Python by its parse tree, JS/JSX/HTML by text); a file that does not parse, or a second binding anywhere
+    (a foreign `img` in another file), refuses the helper."""
+    import ast
+    from .asset_markers import SERVED
+    total = 0
+    for path, source in repo.items():
+        if not isinstance(source, str) or not path.lower().endswith(SERVED) or _is_test(path):
+            continue
+        low = path.lower()
+        if low.endswith('.py'):
+            try:
+                total += _py_bound_count(ast.parse(_strip_comments(path, source) or source), name)
+            except (SyntaxError, ValueError, RecursionError):
+                return False
+        elif low.endswith(('.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte', '.html', '.htm')):
+            total += _js_bound_count(_strip_comments(path, source) or source, name)
+    return total == 1
+
+
+def _py_src_helper(text: str, name: str, first: str, a: int, b: int) -> bool:
+    """Python: NAME is a module-level def or lambda assignment of exactly the form above whose value is text[a:b] (prefix
+    included)."""
+    import ast
+    if not first:
+        return False
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    bound = _py_bound_count(tree, name)
     tops = [t for t in tree.body
             if (isinstance(t, ast.FunctionDef) and t.name == name)
             or (isinstance(t, ast.Assign) and len(t.targets) == 1 and isinstance(t.targets[0], ast.Name)
@@ -794,9 +819,7 @@ def _js_src_helper(text: str, name: str, first: str, lit: str, lit_at: int) -> b
     if not first or not re.fullmatch(r'[A-Za-z_$][\w$]*', name):
         return False
     n, f = re.escape(name), re.escape(first)
-    binds = (len(re.findall(r'(?<![\w.$])' + n + r'\s*(?:\*\*|<<|>>>?|[-+*/%&|^])?=(?![=>])', text))
-             + len(re.findall(r'(?<![\w.$])' + n + r'\s*\([^()]*\)\s*\{', text)))
-    if binds != 1:
+    if _js_bound_count(text, name) != 1:
         return False
     head_block = re.compile(r'(?:function\s+' + n + r'\s*\(\s*' + f + r'\s*\)'
                             r'|(?:(?:const|let|var)\s+)?' + n + r'\s*=\s*function\s*\(\s*' + f + r'\s*\)'
@@ -861,15 +884,11 @@ def runtime_helpers(repo: dict) -> dict:
                     continue
                 opening = text.rfind('<img', start, ref.start())
                 in_tag = opening != -1 and '>' not in text[opening:ref.start()]
-                if not in_tag:
-                    if (ref.start(), ref.end()) == (start, end) and _src_helper(path, text, name, first, start, end):
-                        found.setdefault(name, {'kind': 'src', 'alt': False})
-                    continue
-                close = text.find('>', ref.end())
-                tag = text[opening:close + 1 if close != -1 else ref.end() + 400]
-                alt = re.search(r'\balt\s*=\s*(["\'])(.*?)\1', tag, re.S)
-                found[name] = {'kind': 'tag', 'alt': bool(alt and alt.group(2).strip())}
-    return found
+                if not in_tag and (ref.start(), ref.end()) == (start, end) \
+                        and _src_helper(path, text, name, first, start, end):
+                    found.setdefault(name, {'kind': 'src', 'alt': False})
+                # a template inside an <img> tag (a helper that returns the whole tag) is not credited: no structural check
+    return {name: h for name, h in found.items() if _bound_once_in_repo(repo, name)}
 
 
 def enable_rescue(engine) -> dict | None:

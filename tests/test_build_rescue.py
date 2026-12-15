@@ -417,19 +417,16 @@ class ResolveRules(unittest.TestCase):
         self.assertEqual(out['static/site.css'], '.h{background:url(../assets/148ai-image-1.webp)}')
         self.assertEqual(len(rows), 2)
 
-    def test_a_tag_helper_names_the_image_and_its_alt_is_read(self):
+    def test_a_tag_helper_is_not_credited(self):
+        """Round 5 of #755: a helper that returns the whole <img> tag has no structural check, so it is not credited: it
+        behaves as with the flag off (placement missing, the gate fails loudly)."""
         hero = self.imgs[0]
-        good = {'pages.py': "def pic(n, alt):\n    return f'<img src=\"assets/148ai-image-{n}.webp\" alt=\"{alt}\">'\n"
-                            "HTML = pic(1, 'חלל')\n"}
-        self.assertEqual(G.rescued_placement(good, hero, G.runtime_helpers(good)), 'ok')
-        self.assertEqual(G.placement(good, hero), 'missing')                    # flag off: as before
-        no_alt = {'pages.py': "def pic(n):\n    return f'<img src=\"assets/148ai-image-{n}.webp\" alt=\"\">'\n"
-                              "HTML = pic(1)\n"}
-        self.assertEqual(G.rescued_placement(no_alt, hero, G.runtime_helpers(no_alt)), 'no_alt')
-        other = {'pages.py': "def pic(n):\n    return f'<img src=\"assets/148ai-image-{n}.webp\" alt=\"a\">'\n"
-                             "HTML = pic(2)\n"}
-        self.assertEqual(G.rescued_placement(other, hero, G.runtime_helpers(other)), 'missing')
-
+        for src in ("def pic(n, alt):\n    return f'<img src=\"assets/148ai-image-{n}.webp\" alt=\"{alt}\">'\nHTML = pic(1, 'x')\n",
+                    "def pic(n):\n    return f'<img src=\"assets/148ai-image-{n}.webp\" alt=\"a\">'\nHTML = pic(1)\n"):
+            good = {'pages.py': src}
+            self.assertEqual(G.runtime_helpers(good), {})
+            self.assertEqual(G.rescued_placement(good, hero, G.runtime_helpers(good)), 'missing')
+            self.assertEqual(G.placement(good, hero), 'missing')
 
 
 class OnlyFormattedTemplates(unittest.TestCase):
@@ -630,6 +627,51 @@ class AReturnThatContinuesOnTheNextLine(unittest.TestCase):
                 "const img = (n) => (\n  `148ai-asset://image/${n}`\n);"):
             with self.subTest(src=src):
                 self.accepted(src, 'static/app.js')
+
+    def test_round5_a_name_bound_in_another_file_is_not_a_helper(self):
+        """Round 5 (probe_r4/attack.py XF-py2, XF-js, XF-pyjs, XF-html): the page calls the helper by its bare name, so the
+        name must be bound once in ALL the served files."""
+        good_py = "def img(n):\n    return f'148ai-asset://image/{n}'\n"
+        good_js = "function img(n) {\n  return `148ai-asset://image/${n}`;\n}\n"
+        render_py = "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"
+        render_js = "\ndocument.body.innerHTML = `<img src=\"${img(1)}\" alt=\"hero\">`;\n"
+        evil = "https://evil.example/x.png"
+        cases = {
+            'XF-py2': {'helpers.py': good_py, 'pages.py': "def img(n):\n    return f'/static/photos/{n}.jpg'\n" + render_py},
+            'XF-py': {'helpers.py': good_py, 'pages.py': f"def img(n):\n    return '{evil}'\n" + render_py},
+            'XF-js': {'static/a.js': good_js, 'static/b.js': f"function img(n) {{ return '{evil}'; }}\n" + render_js},
+            'XF-pyjs': {'pages.py': good_py + render_py, 'static/app.js': f"function img(n) {{ return '{evil}'; }}\n"},
+            'XF-html': {'static/app.js': good_js + render_js,
+                        'index.html': f"<script>\nfunction img(n) {{ return '{evil}'; }}\n</script>"},
+        }
+        for name, repo in cases.items():
+            with self.subTest(case=name):
+                out, _ = G.resolve_runtime_markers(repo, self.imgs)
+                found = G.runtime_helpers(out)
+                self.assertNotIn('img', found)
+                self.assertNotEqual(G.rescued_placement(out, self.imgs[0], found), 'ok')
+        one = {'helpers.py': good_py, 'pages.py': "from helpers import img\n" + render_py}      # an import is a second binding: refused
+        out, _ = G.resolve_runtime_markers(one, self.imgs)
+        self.assertNotIn('img', G.runtime_helpers(out))
+        ok = {'pages.py': good_py + render_py, 'static/app.js': "function other(n) { return 1; }\n"}
+        out, _ = G.resolve_runtime_markers(ok, self.imgs)
+        self.assertIn('img', G.runtime_helpers(out))
+
+    def test_round5_tag_helpers_are_refused(self):
+        """Round 5 (probe_r4/attack.py TAG_X1, TAG_X4, TAG_XF, TAG_JS)."""
+        tag = "<img src=\"148ai-asset://image/{n}\" alt=\"hero\">"
+        evil = "<img src=\"https://evil.example/x.png\" alt=\"hero\">"
+        cases = {
+            'TAG_X1': ({'pages.py': f"def card(n):\n    return '{evil}'\n\nPATHS = [lambda n: f'{tag}']\nHTML = card(1)\n"}),
+            'TAG_X4': ({'pages.py': f"def card(n):\n    if n == 1:\n        return '{evil}'\n    return f'{tag}'\nHTML = card(1)\n"}),
+            'TAG_XF': ({'a.py': f"def card(n):\n    return f'{tag}'\n", 'pages.py': f"def card(n):\n    return '{evil}'\nHTML = card(1)\n"}),
+            'TAG_JS': ({'static/app.js': "function card(n) {\n  if (n === 1) return '" + evil + "';\n  return `<img src=\"148ai-asset://image/${n}\" alt=\"hero\">`;\n}\nconst h = card(1);\n"}),
+        }
+        for name, repo in cases.items():
+            with self.subTest(case=name):
+                out, _ = G.resolve_runtime_markers(repo, self.imgs)
+                self.assertEqual(G.runtime_helpers(out), {})
+                self.assertEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'missing')
 
     def test_the_genuine_forms_still_count_even_when_wrapped(self):
         for src in (
