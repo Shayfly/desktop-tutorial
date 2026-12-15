@@ -37,6 +37,7 @@
    ],
    "expect_failed": [
     "test_a_generic_subject_cut_by_the_length_cap_keeps_the_finding",
+    "test_a_number_field_may_hold_numbers",
     "test_a_plain_brief_field_after_the_like_text_is_not_read",
     "test_invisible_direction_marks_do_not_change_the_answer",
     "test_other_generic_descriptions_are_clear",
@@ -171,7 +172,8 @@
    ],
    "expect_failed": [
     "test_a_name_after_an_allowed_opener_with_a_signal_still_flags",
-    "test_a_number_is_a_title"
+    "test_a_number_is_a_title",
+    "test_the_value_of_a_plain_field_is_read_for_a_name"
    ]
   },
   {
@@ -368,6 +370,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_number_field_may_hold_numbers",
     "test_a_plain_brief_field_after_the_like_text_is_not_read",
     "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
    ]
@@ -386,6 +389,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_number_field_may_hold_numbers",
     "test_a_plain_brief_field_after_the_like_text_is_not_read",
     "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
    ]
@@ -396,8 +400,8 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        if field == -1 or before and before[-1] not in '.!?':",
-     "new": "        if field == -1:"
+     "old": "        if field == -1 or before and before[-1] not in '.!?' or not _fields_clean(",
+     "new": "        if field == -1 or not _fields_clean("
     }
    ],
    "targets": [
@@ -423,8 +427,8 @@
     },
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        if field == -1 or before and before[-1] not in '.!?':",
-     "new": "        if field == -1:"
+     "old": "        if field == -1 or before and before[-1] not in '.!?' or not _fields_clean(",
+     "new": "        if field == -1 or not _fields_clean("
     }
    ],
    "targets": [
@@ -523,6 +527,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_number_field_may_hold_numbers",
     "test_a_plain_brief_field_after_the_like_text_is_not_read"
    ]
   },
@@ -540,7 +545,9 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_invisible_direction_marks_do_not_change_the_answer"
+    "test_evidence_for_a_subject_with_an_invisible_mark_still_matches",
+    "test_invisible_direction_marks_do_not_change_the_answer",
+    "test_originalize_removes_a_name_with_an_invisible_mark_in_it"
    ]
   },
   {
@@ -549,8 +556,8 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        if field == -1 or before and before[-1] not in '.!?':",
-     "new": "        if before and before[-1] not in '.!?':"
+     "old": "        if field == -1 or before and before[-1] not in '.!?' or not _fields_clean(",
+     "new": "        if before and before[-1] not in '.!?' or not _fields_clean("
     },
     {
      "file": "omni_prod/rights_ip.py",
@@ -575,6 +582,11 @@
      "file": "omni_prod/rights_ip.py",
      "old": "    if inner == -1:\n        return False",
      "new": "    if inner == -1:\n        inner = _LABEL.search(subject).start()"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        if name is None:\n            return False\n",
+     "new": "        if False:\n            return False\n"
     }
    ],
    "targets": [
@@ -582,6 +594,132 @@
    ],
    "expect_failed": [
     "test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the value of a plain field is not read (the cut hides a quoted, numbered or capitalised name)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    for i, m in enumerate(labels):",
+     "new": "    for i, m in enumerate([]):"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_value_of_a_plain_field_is_read_for_a_name"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "numbers are flagged in the number fields (ages, lives, levels, price)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "            value = _DIGIT.sub('', value)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_number_field_may_hold_numbers",
+    "test_a_plain_brief_field_after_the_like_text_is_not_read",
+    "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "originalize searches the raw prompt: a name with an invisible mark in it stays",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        redacted = ' '.join(prompt.translate(_INVISIBLE).split())",
+     "new": "        redacted = ' '.join(prompt.split())"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_originalize_removes_a_name_with_an_invisible_mark_in_it"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "evidence for a subject with an invisible mark in it no longer matches",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        es = evidence.subject.translate(_INVISIBLE).lower().strip()",
+     "new": "        es = evidence.subject.lower().strip()"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_evidence_for_a_subject_with_an_invisible_mark_still_matches"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a Latin word in a Hebrew field value (or the reverse) is not a name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": " or (hebrew and _LAT.search(value)) or (not hebrew and _HEB.search(value))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_value_of_a_plain_field_is_read_for_a_name"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a capitalised word in a field value is not a name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": " or _CAPITALISED.search(value)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_value_of_a_plain_field_is_read_for_a_name"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a trade-mark sign in a field value is not a name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": " or re.search('[\\u2122\\u00ae\\u00a9]', value)",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": " or not _CLAUSE.fullmatch(re.sub(r'[,;]', ' ', value))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_value_of_a_plain_field_is_read_for_a_name"
    ]
   }
  ]

@@ -132,6 +132,31 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
                        'look: like a kids game target audience: kids', 'מראה: כמו משחק ילדים איכותי. מוזיקה: שמחה. פלטפורמה: טלפון'):
             self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
 
+    def test_the_value_of_a_plain_field_is_read_for_a_name(self):          # review round 4, S1
+        self.flagged('like a kids game type: "Subway Surfers 2"', 'כמו משחק ילדים איכותי שם: "סאבווי סרפרס 2"', 'Look: like a cute cartoon look: Pixar',
+                     'like a kids game enemies: Goombas and Koopa Troopas', 'like a kids game. Name: Subway Surfers', 'like a kids game. Look: Pixar',
+                     'כמו משחק ילדים איכותי. שליטה: נגיעה, 2048', 'like a kids game. Type: subway\u2122', 'כמו משחק ילדים איכותי. קהל: kids',
+                     'like a kids game. Controls: tap to jump. Reference: Angry Birds')
+
+    def test_a_number_field_may_hold_numbers(self):
+        for prompt in ('מראה: כמו משחק ילדים איכותי. קהל: ילדים בני 5 עד 8', 'Look: like a kids game. Lives: 3. Price: free', 'look: like a kids game target audience: kids aged 5 to 8',
+                       'מראה: כמו משחק ילדים איכותי. גיל: 5 עד 8. שלבים: 3'):
+            self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
+
+    def test_originalize_removes_a_name_with_an_invisible_mark_in_it(self):    # review round 4, B1
+        for prompt, name in (('make it like Subway\u200f Surfers', 'Subway Surfers'), ('אני רוצה לוגו של קו\u200fקה קולה', 'קוקה קולה'),
+                             ('make a game in the style of Angry\u200b Birds', 'Angry Birds')):
+            out = self.engine.originalize(prompt)
+            self.assertIn('[ORIGINAL_ELEMENT]', out['original_brief'], prompt)
+            self.assertNotIn(name.split()[0][:3], out['original_brief'].replace('[ORIGINAL_ELEMENT]', ''), prompt)
+
+    def test_evidence_for_a_subject_with_an_invisible_mark_still_matches(self):  # review round 4, S2
+        prompt = 'אני רוצה לוגו של קו\u200fקה קולה'
+        ev = lambda subject: RightsEvidence('e1', RightKind.TRADEMARK, subject, 'licence', 'logo', 'ref', True)
+        self.assertFalse(self.engine.assess(prompt).publish_allowed)
+        self.assertTrue(self.engine.assess(prompt, evidence=(ev('קו\u200fקה קולה'),)).publish_allowed)
+        self.assertTrue(self.engine.assess(prompt, evidence=(ev('קוקה קולה'),)).publish_allowed)
+
     def test_invisible_direction_marks_do_not_change_the_answer(self):
         self.assertTrue(self.engine.assess('כמו משחק\u200f ילדים\u200e איכותי').publish_allowed)
         self.assertTrue(self.engine.assess('\u202bכמו משחק ילדים\u202c איכותי, בלי\u200b טקסט.').publish_allowed)
@@ -162,9 +187,9 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
         for prompt in ('מראה: ציור חמוד וצבעוני, כמו משחק ילדים איכותי.\nקהל ילדים בני 5 עד 8.',
                        'מראה: כמו משחק ילדים איכותי\nהדמות הראשית היא שועל כתום של יער'.replace('איכותי\n', 'איכותי.\n')):
             self.assertEqual(self.gate(prompt), (True, None, None), prompt)
-        one_line = 'שם המשחק: קפיצת השועל. מראה: ציור חמוד, כמו משחק ילדים איכותי, בלי טקסט קטן. שליטה: נגיעה במסך, 3 חיים.'
+        one_line = 'שם המשחק: קפיצת השועל. מראה: ציור חמוד, כמו משחק ילדים איכותי, בלי טקסט קטן. שליטה: נגיעה במסך. חיים: 3.'
         self.assertEqual(self.gate(one_line), (True, None, None))
-        for prompt in ('מראה: כמו משחק ילדים איכותי שליטה: נגיעה במסך', 'מראה: כמו משחק ילדים איכותי. שליטה: נגיעה במסך, 3 חיים'):
+        for prompt in ('מראה: כמו משחק ילדים איכותי שליטה: נגיעה במסך', 'מראה: כמו משחק ילדים איכותי. שליטה: נגיעה במסך. חיים: 3', 'מראה: כמו משחק ילדים איכותי. קהל: ילדים בני 5 עד 8. מחיר: חינם'):
             self.assertEqual(self.gate(prompt), (True, None, None), prompt)
 
     def test_a_subject_that_runs_over_a_line_break_keeps_the_finding(self):

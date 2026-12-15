@@ -199,11 +199,25 @@ _LABEL = re.compile(r'(?<!\S)[^\s:,.;!?]{1,15}:(?!\S)')
 # The plain fields of a brief. Only a label on this list ends what is read ("שליטה: נגיעה במסך"); any other "word:" next to the like-text
 # ("ref:", "hero:", "דמות:", "השראה:", "בסגנון:") may introduce a name, and the finding stays.
 _FIELD_ONE = frozenset({
-    'שליטה', 'מראה', 'קהל', 'מוזיקה', 'צליל', 'שם', 'סוג', 'פלטפורמה', 'שפה', 'מחיר', 'מטרה', 'שלבים', 'חיים', 'אויבים', 'כפתורים', 'בקרה', 'בקרות',
-    'controls', 'look', 'audience', 'music', 'sound', 'name', 'type', 'platform', 'language', 'price', 'goal', 'levels', 'lives', 'enemies', 'buttons', 'features',
+    'שליטה', 'מראה', 'קהל', 'גיל', 'מוזיקה', 'צליל', 'שם', 'סוג', 'פלטפורמה', 'שפה', 'מחיר', 'מטרה', 'שלבים', 'חיים', 'אויבים', 'כפתורים', 'בקרה', 'בקרות',
+    'controls', 'look', 'audience', 'age', 'music', 'sound', 'name', 'type', 'platform', 'language', 'price', 'goal', 'levels', 'lives', 'enemies', 'buttons', 'features',
 })
 _FIELD_TWO = frozenset({'קהל יעד', 'שם המשחק', 'סוג המשחק', 'target audience', 'game name'})
 _INVISIBLE = dict.fromkeys([0x200e, 0x200f, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, *range(0x202a, 0x202f), *range(0x2066, 0x206a)])
+
+
+_NUMBER_FIELDS = frozenset({'קהל', 'קהל יעד', 'audience', 'target audience', 'חיים', 'lives', 'שלבים', 'levels', 'מחיר', 'price', 'גיל', 'age'})
+
+
+def _label_of(text: str, m):
+    """(the field name, where the field starts) of a "word:" token; field name None when it is not a plain brief field."""
+    word = m.group()[:-1].lower()
+    prev = text[:m.start()].split()[-1:] or ['']
+    if f'{prev[0].lower()} {word}' in _FIELD_TWO:
+        return f'{prev[0].lower()} {word}', m.start() - len(prev[0]) - 1
+    if word in _FIELD_ONE:
+        return word, m.start()
+    return None, m.start()
 
 
 def _field_start(text: str):
@@ -211,13 +225,26 @@ def _field_start(text: str):
     m = _LABEL.search(text)
     if not m:
         return None
-    word = m.group()[:-1].lower()
-    prev = text[:m.start()].split()[-1:] or ['']
-    if f'{prev[0].lower()} {word}' in _FIELD_TWO:
-        return m.start() - len(prev[0]) - 1
-    if word in _FIELD_ONE:
-        return m.start()
-    return -1
+    name, start = _label_of(text, m)
+    return -1 if name is None else start
+
+
+def _fields_clean(tail: str, hebrew: bool) -> bool:
+    """The fields of a brief on one line, from the first label on: each is a plain brief field and its value holds no name signal (a quote, a
+    digit outside the number fields, a marker word, a hint name, a capitalised or mixed-script word, a trade-mark sign). The cut hides nothing."""
+    labels = list(_LABEL.finditer(tail))
+    for i, m in enumerate(labels):
+        name, _start = _label_of(tail, m)
+        if name is None:
+            return False
+        value = tail[m.end():labels[i + 1].start() if i + 1 < len(labels) else len(tail)]
+        value = re.split(r'[.!?]', value, maxsplit=1)[0]
+        if name in _NUMBER_FIELDS:
+            value = _DIGIT.sub('', value)
+        if (_risky(value) or _CAPITALISED.search(value) or re.search('[\u2122\u00ae\u00a9]', value)
+                or (hebrew and _LAT.search(value)) or (not hebrew and _HEB.search(value)) or not _CLAUSE.fullmatch(re.sub(r'[,;]', ' ', value))):
+            return False
+    return True
 
 
 _DIGIT = re.compile(r'\d')
@@ -267,6 +294,8 @@ def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
     if inner == -1:
         return False                                     # "ref:", "hero:", "השראה:" inside the captured text
     if inner is not None:                                # "...איכותי שליטה: נגיעה": the next field starts inside the captured text
+        if not _fields_clean(subject[inner:] + after, bool(_HEB.search(subject))):
+            return False                                 # a quoted, numbered or capitalised name inside the field is still a name
         subject, after = subject[:inner], ''
     elif len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
         return False                                     # cut by the cap, not by punctuation: the text goes on
@@ -280,8 +309,8 @@ def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
     field = _field_start(after) if ':' in after else None
     if field is not None:
         before = after[:field].rstrip() if field != -1 else ''
-        if field == -1 or before and before[-1] not in '.!?':
-            return False                                 # a label that may introduce a name, or one that follows a comma: not a new field
+        if field == -1 or before and before[-1] not in '.!?' or not _fields_clean(after[field:], bool(_HEB.search(subject))):
+            return False                                 # a label that may introduce a name, one after a comma, or a field whose value holds a name
         after = before                                   # the next field of a brief on the same line: not read
     if not _follows_benignly(after, heb or not lat, end + _AFTER < line_end):
         return False
@@ -372,7 +401,7 @@ class RightsEngine:
         if not evidence.verified or evidence.right_kind != finding.right_kind:
             return False
         fs = finding.subject.lower().strip()
-        es = evidence.subject.lower().strip()
+        es = evidence.subject.translate(_INVISIBLE).lower().strip()
         return es in {'*', 'all', 'all authorized assets'} or fs == es or (len(es) >= 4 and es in fs) or (len(fs) >= 4 and fs in es)
 
     def assess(
@@ -421,7 +450,7 @@ class RightsEngine:
         creative attributes that can be independently re-designed.
         """
         findings = self.detect(prompt)
-        redacted = ' '.join(prompt.split())
+        redacted = ' '.join(prompt.translate(_INVISIBLE).split())
         for f in sorted(findings, key=lambda x: len(x.subject), reverse=True):
             redacted = re.sub(re.escape(f.subject), '[ORIGINAL_ELEMENT]', redacted, flags=re.IGNORECASE)
         return {
