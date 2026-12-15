@@ -54,3 +54,14 @@ class TheGeneratedArt(unittest.TestCase):
 
     def test_art_that_does_not_load_is_reported(self):
         self.assertIn('art_not_loaded', kinds(run(game(USING), files={**FILES, 'assets/148ai-hero-1.png': b'not an image'})))
+
+    def test_a_hero_drawn_one_unit_tall_far_off_the_canvas_does_not_count_as_used(self):
+        """What is enforced: the hero's draw counts only when its centre is on the canvas and it is at least 5% of the canvas height; a backdrop at least half the width.
+        What is NOT: that the hero is the player or fits the story; that stays for the visual reviewer."""
+        r = run(game("Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); Studio.art.sprite(c, g.hero(), -5000, -5000, 1, { face: 1 });"))
+        self.assertIn('art_unused', kinds(r), r['findings'])
+
+    def test_a_tiny_backdrop_does_not_count_as_used_and_a_real_one_does(self):
+        r = run(game("c.drawImage(g.stage(0), 0, 0, 4, 4); Studio.art.sprite(c, g.hero(), g.W / 2, g.H * 0.8, g.H * 0.3, { face: 1 });"))
+        self.assertIn('art_unused', kinds(r), r['findings'])
+        self.assertNotIn('art_unused', kinds(run(game(USING))))

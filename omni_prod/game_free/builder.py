@@ -48,7 +48,7 @@ class InvalidFreeGame(ValueError):
 class FreeState(GameState):
     def __init__(self, *, build_id: str, photos: tuple = (), art_plan=None):
         super().__init__(build_id=build_id)
-        self.photos = tuple(photos)          # the customer's own pictures: (bytes, mime, what it shows); the game sees them as g.photo(i)
+        self.photos = tuple((p[0], p[1], p[2]) for p in photos)          # the customer's own pictures: (bytes, mime, what it shows); the game sees them as g.photo(i)
         self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.code = ''
@@ -129,12 +129,18 @@ def art_paths(repository: dict) -> dict:
     return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))}
 
 
+def _req(state: 'FreeState', text: str) -> str:
+    """The request as the model sees it. The upload binding lines are replaced by a plain note ONLY when this build is wired for customer pictures (an art plan): without
+    one the text is exactly what the customer approved, byte for byte, as before generated art existed."""
+    return GA.strip_bindings(text) if state.art_plan is not None else text
+
+
 def _ensure_art(state: 'FreeState'):
     """Make the art once (a repair round must not spend again). Any failure is recorded and said; the game then has no generated art."""
     if state.art is not None or state.art_plan is None:
         return
     try:
-        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.strip_bindings(state.request))
+        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=_req(state, state.request))
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
@@ -151,6 +157,7 @@ def _files(state: FreeState) -> dict[str, str]:
     carried, art_files = {}, {}
     hero_made = bool(state.art and state.art.hero)
     for i, (data, mime, _what) in enumerate(() if hero_made else state.photos, 1):     # the cartoon replaces the photo: the photo itself is not carried
+        data, mime = GA.strip_photo(data, mime)             # whatever picture reaches the repository (and the public game) is re-encoded: no EXIF, no GPS, at most 1024 px
         carried[asset_path('photo', i, mime)] = envelope(data, mime)
     if state.art:
         art_files = {path: envelope(data, mime) for path, (data, mime) in state.art.files.items()}
@@ -164,7 +171,7 @@ def _files(state: FreeState) -> dict[str, str]:
     return {**carried, **art_files, PAGE_FILE: build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
-                                    **({'generated_art': state.art.report} if state.art else {})}, ensure_ascii=False, indent=1) + '\n'}
+                                    **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n'}
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -183,9 +190,10 @@ def _user(state: FreeState, base: dict) -> dict:
                     art_rule='The customer\'s own picture became the hero and the stages were illustrated for this game: use them prominently; do not draw a different hero.')
     if not state.photos or (state.art and state.art.hero):
         return base
+    several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
     return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': 'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
                                          'puts it on a hero, or draw it yourself with c.drawImage' % (i, i)} for i, (_d, _m, what) in enumerate(state.photos)],
-                photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.')
+                photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)
 
 
 class FreeGenerator:
@@ -194,7 +202,7 @@ class FreeGenerator:
 
     def generate(self, spec: ProductSpec) -> tuple:
         _ensure_art(self.state)
-        return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {'customer_request': GA.strip_bindings(self.state.request or spec.summary)})))
+        return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)})))
 
 
 class FreeRepairer:
@@ -206,8 +214,21 @@ class FreeRepairer:
             raise ValueError('nothing to repair: no game was written in this build')
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
         return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {
-            'customer_request': GA.strip_bindings(self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
+            'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
             'findings': findings, 'instruction': FIX})))
+
+
+def _art_warning(state) -> str:
+    """One sentence for the build's evidence when generated art was asked for and some of it is missing, or the photo was not used; '' otherwise."""
+    art = getattr(state, 'art', None)
+    if art is None:
+        return ''
+    rep = art.report or {}
+    parts = [f"{f.get('role')}: {str(f.get('reason'))[:120]}" for f in rep.get('failed', [])]
+    photo = rep.get('photo') or {}
+    if photo.get('reason'):
+        parts.append(str(photo['reason'])[:160])
+    return ('GENERATED ART WARNING: the game was built without some of its generated art (' + '; '.join(parts) + ').') if parts else ''
 
 
 class FreeProbeExecutor(GameProbeExecutor):
@@ -256,6 +277,10 @@ class FreeProbeExecutor(GameProbeExecutor):
             # the parent's summary says the game "scores and ends": free_probe measures that and does not require it (probe.py)
             self.last_behavior = dict(row, summary='free_probe played the game on a computer and a phone both ways: no page error, the same play twice gives the same '
                                                     'picture, input changes the picture, phone controls and HUD, end screen where the bot reached an end')
+        warning = _art_warning(getattr(self, 'state', None))
+        if self.last_behavior and warning:
+            # a provider failure is in the build's evidence (the behaviour row), not only in a log line: the game shipped without that art (nothing is added without art)
+            self.last_behavior = dict(self.last_behavior, art_warning=warning, summary=str(self.last_behavior.get('summary', '')) + ' ' + warning)
         return out
 
     def _report(self, result: dict) -> ExecutionReport:
@@ -308,6 +333,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     from ..attempt_ledger import TaskTaggedGateway
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan)
     executor = FreeProbeExecutor(probe, sandbox)
+    executor.state = state
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
     chain = verification(executor.attach) if verification is not None else executor
@@ -318,6 +344,6 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
     engine.game_state = state
-    engine.handles_uploaded_photos = True        # the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
+    engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
     return engine

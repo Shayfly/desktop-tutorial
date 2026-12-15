@@ -204,9 +204,9 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         if hero['declared'] and not hero['loaded'] or stg['declared'] and stg['loaded'] < stg['declared']:
             bad('art_not_loaded', 'a picture generated for this game (the hero or a stage background) did not load: the file is missing or is not an image')
         if hero['declared'] and hero['loaded'] and hero['draws'] == 0:
-            bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it: use Studio.art.sprite(c, g.hero(), x, feetY, height)')
+            bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it visibly (on the canvas, at least 5% of its height): use Studio.art.sprite(c, g.hero(), x, feetY, height)')
         if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:
-            bad('art_unused', 'stage backgrounds were generated for this game and the game never draws one: use Studio.art.backdrop(c, g, g.stage(i))')
+            bad('art_unused', 'stage backgrounds were generated for this game and the game never draws one visibly (at least half the canvas width): use Studio.art.backdrop(c, g, g.stage(i))')
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
         if type(exc).__name__ == 'Error' and 'Page.evaluate:' in text:

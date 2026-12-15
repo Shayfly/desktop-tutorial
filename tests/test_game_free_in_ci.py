@@ -37,7 +37,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3'])
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5'])
 
     def test_the_steps_fit_inside_the_job_and_browser_pythons_cap_is_unchanged(self):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])

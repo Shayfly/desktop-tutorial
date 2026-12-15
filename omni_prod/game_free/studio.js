@@ -153,7 +153,18 @@
     g.stage = function (i) { var im = stageImgs[i]; return ready(im) ? im : null; };
     g.stageCount = stageImgs.length;
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
-    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) heroDraws += 1; else if (stageImgs.indexOf(im) >= 0) stageDraws += 1; return rawDraw.apply(c2, arguments); };
+    // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
+    // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
+    function seen(a, minH, minW) {
+      var n = a.length, dx, dy, dw, dh, m; if (n >= 9) { dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8]; } else if (n >= 5) { dx = a[1]; dy = a[2]; dw = a[3]; dh = a[4]; } else { dx = a[1]; dy = a[2]; dw = a[0].width; dh = a[0].height; }
+      if (![dx, dy, dw, dh].every(isFinite)) return false;
+      try { m = c2.getTransform(); } catch (e) { return false; }
+      var xs = [], ys = [], cs = [[dx, dy], [dx + dw, dy], [dx, dy + dh], [dx + dw, dy + dh]], i, p;
+      for (i = 0; i < 4; i++) { p = m.transformPoint({ x: cs[i][0], y: cs[i][1] }); xs.push(p.x); ys.push(p.y); }
+      var cw = c2.canvas.width, ch = c2.canvas.height;
+      var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
+      return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } return rawDraw.apply(c2, arguments); };
     var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
                   pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
     var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;

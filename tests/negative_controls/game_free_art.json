@@ -110,19 +110,19 @@
   },
   {
    "id": "A7",
-   "what": "an unpriced quote is recorded as a number",
+   "what": "an unpriced quote goes on to submit (no spend without a number)",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "note['quote'] = 'unknown' if is_unpriced(quote.pricing_version) else str(quote.maximum_cost_usd)",
-     "new": "note['quote'] = str(quote.maximum_cost_usd)"
+     "old": "note['quote'] = 'unknown'\n        raise ArtError(f'{role} refused before any request: the provider quote carries no price",
+     "new": "note['quote'] = 'unknown'\n        print(f'{role} refused before any request: the provider quote carries no price"
     }
    ],
    "targets": [
     "tests/test_game_free_art.py"
    ],
    "expect_failed": [
-    "test_the_price_is_recorded_as_unknown_not_a_number"
+    "test_an_unpriced_quote_makes_no_request_either"
    ]
   },
   {
@@ -148,8 +148,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "            rep['failed'].append({'role': role,",
-     "new": "            _ = ({'role': role,"
+     "old": "            rep['failed'].append({'role': role, 'reason'",
+     "new": "            _ = ({'role': role, 'reason'"
     }
    ],
    "targets": [
@@ -158,6 +158,16 @@
    "expect_failed": [
     "test_a_failed_background_is_recorded_and_absent_never_replaced",
     "test_a_hero_failure_after_the_request_left_says_sent_unknown",
+    "test_a_picture_over_budget_is_recorded_and_never_carried",
+    "test_a_picture_type_the_page_cannot_carry_is_recorded",
+    "test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence",
+    "test_a_provider_failure_reaches_the_build_evidence_not_only_the_log",
+    "test_a_provider_that_did_not_succeed_is_recorded_with_its_status",
+    "test_a_provider_that_returns_no_picture_is_recorded",
+    "test_a_quote_of_100_usd_makes_no_request_at_all",
+    "test_a_quote_over_the_cap_of_one_picture_but_under_the_build_cap_makes_no_request",
+    "test_an_unpriced_quote_makes_no_request_either",
+    "test_the_art_of_one_build_stops_at_its_own_cap",
     "test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
    ]
   },
@@ -215,19 +225,19 @@
   },
   {
    "id": "A12",
-   "what": "a game with its own pictures is given the website main-image step",
+   "what": "a game that carries its own pictures is not recognised as doing so",
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        if not getattr(engine, 'handles_uploaded_photos', False):",
-     "new": "        if True:"
+     "old": "    return bool(getattr(engine, 'handles_uploaded_photos', False))",
+     "new": "    return False"
     }
    ],
    "targets": [
     "tests/test_game_free_art.py"
    ],
    "expect_failed": [
-    "test_a_game_that_carries_its_own_pictures_is_not_given_the_website_main_image_step"
+    "test_only_an_engine_that_says_so_carries_its_own_pictures"
    ]
   },
   {
@@ -244,7 +254,8 @@
     "tests/test_game_free_art.py"
    ],
    "expect_failed": [
-    "test_the_worker_records_the_owners_consent_only_with_a_photo"
+    "test_the_worker_records_the_owners_consent_only_with_a_photo",
+    "test_the_worker_sends_no_photo_when_two_are_marked_as_the_person_or_none_is"
    ]
   },
   {
@@ -270,7 +281,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "**({'generated_art': state.art.report} if state.art else {})",
+     "old": "**({'generated_art': GA.public_report(state.art.report)} if state.art else {})",
      "new": "**({})"
     }
    ],
@@ -279,6 +290,7 @@
    ],
    "expect_failed": [
     "test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model",
+    "test_the_designs_public_file_has_no_account_id_and_no_photo_digest",
     "test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
    ]
   },
@@ -321,7 +333,9 @@
     "tests/test_game_free_art_browser.py::TheGeneratedArt"
    ],
    "expect_failed": [
-    "test_a_game_that_never_draws_the_generated_art_is_reported"
+    "test_a_game_that_never_draws_the_generated_art_is_reported",
+    "test_a_hero_drawn_one_unit_tall_far_off_the_canvas_does_not_count_as_used",
+    "test_a_tiny_backdrop_does_not_count_as_used_and_a_real_one_does"
    ],
    "envs": [
     "browser"
@@ -342,6 +356,321 @@
    ],
    "expect_failed": [
     "test_art_that_does_not_load_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "A17",
+   "what": "the worker wires photos and art with the flag off (flag-off must be main)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if GA.art_enabled(request.get('user_id')):\n            # ALL",
+     "new": "        if True:\n            # ALL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_real_engine_is_not_marked_as_carrying_pictures",
+    "test_the_worker_gives_the_builder_no_art_plan_when_the_flag_is_off",
+    "test_the_worker_reads_no_upload_and_passes_no_photos_and_no_plan"
+   ]
+  },
+  {
+   "id": "A18",
+   "what": "the request keeps its attachment bindings when art is on, or loses them when it is off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "return GA.strip_bindings(text) if state.art_plan is not None else text",
+     "new": "return GA.strip_bindings(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_request_reaches_the_model_byte_for_byte"
+   ]
+  },
+  {
+   "id": "A19",
+   "what": "a picture carried to the repository keeps its EXIF and GPS",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "data, mime = GA.strip_photo(data, mime)             #",
+     "new": "pass             #"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_the_builder_carries_has_no_exif_and_no_gps"
+   ]
+  },
+  {
+   "id": "A20",
+   "what": "the per-picture cost cap is not applied",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if price > MAX_IMAGE_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_quote_over_the_cap_of_one_picture_but_under_the_build_cap_makes_no_request"
+   ]
+  },
+  {
+   "id": "A21",
+   "what": "the per-build cost cap is not applied",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if spend['quoted'] + price > MAX_BUILD_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_art_of_one_build_stops_at_its_own_cap"
+   ]
+  },
+  {
+   "id": "A22",
+   "what": "the hero is not a lossless PNG within the weight",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "data, mime = _fit_png(data, role) if role == 'hero' else _fit(data, mime, label=role)",
+     "new": "data, mime = (data, mime) if role == 'hero' else _fit(data, mime, label=role)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_is_a_lossless_png_within_the_weight_and_a_hero_that_cannot_fit_is_recorded"
+   ]
+  },
+  {
+   "id": "A23",
+   "what": "a stage background is carried unfitted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "else _fit(data, mime, label=role)",
+     "new": "else (data, mime)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_over_budget_is_recorded_and_never_carried",
+    "test_a_stage_background_is_fitted_to_the_page_weight"
+   ]
+  },
+  {
+   "id": "A24",
+   "what": "an over-budget picture is carried",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if r.get('over_budget'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_over_budget_is_recorded_and_never_carried"
+   ]
+  },
+  {
+   "id": "A25",
+   "what": "a picture type the page cannot carry is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if p.mime_type not in EXT:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_type_the_page_cannot_carry_is_recorded"
+   ]
+  },
+  {
+   "id": "A26",
+   "what": "a provider status other than SUCCEEDED is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if state.status != 'SUCCEEDED':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_provider_that_did_not_succeed_is_recorded_with_its_status"
+   ]
+  },
+  {
+   "id": "A27",
+   "what": "an empty provider payload is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if not result.payloads or not result.payloads[0].data:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_provider_that_returns_no_picture_is_recorded"
+   ]
+  },
+  {
+   "id": "A28",
+   "what": "an uploaded picture whose digest changed is read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if row['sha256'] != m[3]:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_whose_digest_changed_since_the_brief_is_refused"
+   ]
+  },
+  {
+   "id": "A29",
+   "what": "a picture that is not this customers is skipped silently",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            raise ArtError(f'uploaded picture {m[1]} is not this customer",
+     "new": "            continue  # ArtError(f'uploaded picture {m[1]} is not this customer"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_is_not_this_customers_is_refused_not_skipped"
+   ]
+  },
+  {
+   "id": "A30",
+   "what": "the public design file carries the photo digest and the account id",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.public_report(state.art.report)",
+     "new": "state.art.report"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_designs_public_file_has_no_account_id_and_no_photo_digest"
+   ]
+  },
+  {
+   "id": "A31",
+   "what": "the first of several pictures is taken to be the person",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "photo = (persons[0][0], persons[0][1]) if len(persons) == 1 else None",
+     "new": "photo = (photos[0][0], photos[0][1]) if photos else None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_sends_no_photo_when_two_are_marked_as_the_person_or_none_is"
+   ]
+  },
+  {
+   "id": "A32",
+   "what": "a provider failure is not in the build evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            self.last_behavior = dict(self.last_behavior, art_warning=warning,",
+     "new": "            self.last_behavior = dict(self.last_behavior,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence"
+   ]
+  },
+  {
+   "id": "AB4",
+   "what": "a hero drawn one unit tall far off the canvas counts as used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (seen(arguments, 0.05, 0.01)) heroDraws += 1;",
+     "new": "heroDraws += 1;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_drawn_one_unit_tall_far_off_the_canvas_does_not_count_as_used"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "AB5",
+   "what": "a backdrop drawn 4 px wide counts as used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (seen(arguments, 0, 0.5)) stageDraws += 1;",
+     "new": "stageDraws += 1;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_tiny_backdrop_does_not_count_as_used_and_a_real_one_does"
    ],
    "envs": [
     "browser"
