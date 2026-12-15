@@ -249,7 +249,7 @@ def test_a_failed_call_still_counts_what_it_cost(tmp_path):
 
 
 def test_a_restart_reads_the_persisted_spend_and_does_not_reset_it(tmp_path):
-    path = tmp_path / 'public' / 'spend-ledger.json'
+    path = tmp_path / 'sealed' / 'spend-ledger.json'
     gw, ledger, _ = armed_on(path, transport([], openai_body('gpt-6.1-sol')))
     gw.complete_json(system='s', user='u', max_tokens=6000)
     gw.complete_json(system='s', user='u', max_tokens=6000)
@@ -264,7 +264,7 @@ def test_a_restart_reads_the_persisted_spend_and_does_not_reset_it(tmp_path):
     seen = []
 
     def during(req, **kw):
-        seen.append(json.loads((tmp_path / 'public' / 'spend-ledger.json').read_text())['pending_usd'])
+        seen.append(json.loads((tmp_path / 'sealed' / 'spend-ledger.json').read_text())['pending_usd'])
         return Resp(openai_body('gpt-6.1-sol'))
     gw, ledger, plan = armed_on(path, during)
     gw.complete_json(system='s', user='u', max_tokens=6000)
@@ -281,8 +281,8 @@ def test_an_unreadable_ledger_is_an_error_not_a_fresh_start(tmp_path, text):
     with pytest.raises(bdt.HarnessError) as exc:
         bdt.Ledger(bdt.TOTAL_CAP_USD, path=path)
     assert exc.value.name == 'LEDGER_UNREADABLE'
-    (tmp_path / 'public').mkdir()
-    (tmp_path / 'public' / 'spend-ledger.json').write_text(text, encoding='utf-8')
+    (tmp_path / 'sealed').mkdir()
+    (tmp_path / 'sealed' / 'spend-ledger.json').write_text(text, encoding='utf-8')
     lines = []
     monkey = bdt.run_label
     try:
@@ -321,8 +321,8 @@ def run_it(tmp_path, monkeypatch, label):
 def test_a_run_stops_loudly_at_the_cap_and_records_it(tmp_path, monkeypatch):
     plan = next(p for p in bdt.role_plans(bdt.pins(KEYS))['chatgpt'] if p.role == 'developer')
     # three calls fit (each really costs 0.007), the fourth's worst case does not: label A makes 2 calls, label B's second is refused
-    (tmp_path / 'public').mkdir()
-    seeded(tmp_path / 'public', bdt.TOTAL_CAP_USD - plan.call_worst_usd() - Decimal('0.017'))
+    (tmp_path / 'sealed').mkdir()
+    seeded(tmp_path / 'sealed', bdt.TOTAL_CAP_USD - plan.call_worst_usd() - Decimal('0.017'))
     calls = []
     rc, lines, summary = run_it(tmp_path, monkeypatch, fake_label_calling(transport(calls, openai_body('gpt-6.1-sol'))))
     assert rc == 1 and len(calls) == 3                                  # the fourth call was never sent
@@ -332,15 +332,15 @@ def test_a_run_stops_loudly_at_the_cap_and_records_it(tmp_path, monkeypatch):
     assert sorted(summary['labels'].values()) == ['NOT_RUN', 'OK', 'STOPPED']
     text = '\n'.join(lines)
     assert '::error title=blind-design-test::STOPPED at the cap' in text and 'CAP_EXCEEDED' in text
-    ledger_file = json.loads((tmp_path / 'public' / 'spend-ledger.json').read_text())
+    ledger_file = json.loads((tmp_path / 'sealed' / 'spend-ledger.json').read_text())
     assert ledger_file['stopped']['error'] == 'CAP_EXCEEDED' and ledger_file['spent_usd'] == summary['total_cost_usd']
     for word in MODEL_WORDS:
         assert word not in text.lower() and word not in json.dumps(summary).lower() and word not in json.dumps(ledger_file).lower()
 
 
 def test_a_stop_the_crew_absorbs_still_stops_the_run(tmp_path, monkeypatch):
-    (tmp_path / 'public').mkdir()
-    seeded(tmp_path / 'public', bdt.TOTAL_CAP_USD)
+    (tmp_path / 'sealed').mkdir()
+    seeded(tmp_path / 'sealed', bdt.TOTAL_CAP_USD)
 
     def absorbing(prompt, year, pinned, endpoint, plans, ledger):
         try:
@@ -447,3 +447,121 @@ def test_key_text_is_redacted_in_records_and_output():
     # a key that has no recognisable shape is still removed when it is one of the run's keys
     odd = {'OPENAI_API_KEY': 'plainvalue123456'}
     assert 'plainvalue123456' not in bdt.scrub('echo plainvalue123456', odd)
+
+
+# ---- review of #749 (S1, S2, S3, N1, N2, N5) ------------------------------------------------------------------------
+def _public_text(root, lines):
+    return '\n'.join(lines) + ''.join(p.read_text(encoding='utf-8', errors='ignore') for p in (root / 'public').rglob('*')
+                                      if p.is_file())
+
+
+@pytest.mark.parametrize('who', [who for who, _ in bdt.CONTESTANTS])
+def test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call(tmp_path, monkeypatch, who):
+    """S1. The art director's worst case per call, and the pending reservation of a call that died, are prices of the
+    contestant's model (real catalog prices): they may sit in sealed/ only, never in public/ or in the printed lines."""
+    pinned = bdt.pins(KEYS)
+    plans = bdt.role_plans(pinned)
+    ad = next(p for p in plans[who] if p.role == 'art_director')
+    prices = {str(ad.call_worst_usd()), str(ad.worst_usd()), str(ad.input_per_million), str(ad.output_per_million)}
+    prices |= {bdt.usd(ad.call_worst_usd())[1:]}
+    assert len(prices) == 5 and Decimal(str(ad.call_worst_usd())) > 0
+    (tmp_path / 'sealed').mkdir()
+    seeded(tmp_path / 'sealed', bdt.TOTAL_CAP_USD - Decimal('0.0001'))
+
+    def label(prompt, year, pinned_, endpoint, plans_, ledger):
+        ledger.reserve(ad.call_worst_usd())                                  # refused: CAP_EXCEEDED, stopped dict written
+        raise AssertionError('not reached')
+    rc, lines, summary = run_it(tmp_path, monkeypatch, label)
+    assert rc == 1 and summary['stopped']['error'] == 'CAP_EXCEEDED' and 'call_worst_usd' not in summary['stopped']
+    text = _public_text(tmp_path, lines)
+    assert not (tmp_path / 'public' / 'spend-ledger.json').exists()
+    assert json.loads((tmp_path / 'sealed' / 'spend-ledger.json').read_text())['stopped']['call_worst_usd'] == str(ad.call_worst_usd())
+    import re
+    for price in prices:                                                     # as a whole number, not inside another one
+        assert not re.search(r'(?<![\d.])' + re.escape(price) + r'(?![\d])', text), price
+    # a run that dies with a call reserved and not settled
+    other = tmp_path / 'dead'
+    dead_ledger = bdt.Ledger(bdt.TOTAL_CAP_USD, path=other / 'sealed' / 'spend-ledger.json')
+    dead_ledger.reserve(ad.call_worst_usd())
+    assert not list(other.rglob('public'))
+    assert str(ad.call_worst_usd()) in (other / 'sealed' / 'spend-ledger.json').read_text()
+
+
+def test_the_ledger_prices_differ_between_the_contestants_so_the_guard_above_is_not_vacuous():
+    plans = bdt.role_plans(bdt.pins(KEYS))
+    worst = {who: next(p for p in plans[who] if p.role == 'art_director').call_worst_usd() for who, _ in bdt.CONTESTANTS}
+    assert len(set(worst.values())) == 3
+
+
+def test_a_run_with_no_paid_call_leaves_a_ledger_the_next_run_accepts(tmp_path, monkeypatch):
+    """S2. Every label failing before its first call used to leave no spend-ledger.json, and the restore step then refused
+    every later dispatch."""
+    def failing(*a, **k):
+        raise bdt.HarnessError('BAD_BRIEF', 'fails before any call')
+    rc, lines, summary = run_it(tmp_path, monkeypatch, failing)
+    assert rc == 1 and set(summary['labels'].values()) == {'FAILED'}
+    path = tmp_path / 'sealed' / 'spend-ledger.json'
+    assert path.is_file()
+    again = bdt.Ledger(bdt.TOTAL_CAP_USD, path=path)
+    assert again.spent == 0 and again.calls == 0 and again.reserved == 0
+
+
+def test_a_ledger_whose_only_fault_is_the_schema_is_refused(tmp_path):
+    """N2. The schema string is what a restored file is checked against."""
+    path = seeded(tmp_path, '1.00')
+    assert bdt.Ledger(bdt.TOTAL_CAP_USD, path=path).spent == Decimal('1.00')
+    state = json.loads(path.read_text())
+    assert set(state) == {'schema', 'cap_usd', 'spent_usd', 'pending_usd', 'calls', 'stopped'}
+    state['schema'] = '148ai.blind_design_test.spend/2'
+    path.write_text(json.dumps(state), encoding='utf-8')
+    with pytest.raises(bdt.HarnessError) as exc:
+        bdt.Ledger(bdt.TOTAL_CAP_USD, path=path)
+    assert exc.value.name == 'LEDGER_UNREADABLE'
+
+
+@pytest.mark.parametrize('name,body', [
+    ('openai-gpt-6-1-sol', json.dumps({'model': 'gpt-6.1-sol', 'choices': [{'message': {'content': '{"ok": tru'},
+                                                                          'finish_reason': 'length'}],
+                                       'usage': {'prompt_tokens': 1000, 'completion_tokens': 500}}).encode()),
+    ('anthropic-claude-sonnet-5-5', json.dumps({'model': 'claude-sonnet-5-5', 'content': [{'type': 'text', 'text': '{"ok": tru'}],
+                                                'stop_reason': 'max_tokens',
+                                                'usage': {'input_tokens': 1000, 'output_tokens': 500}}).encode())], ids=['openai', 'anthropic'])
+def test_a_cut_answer_is_one_provider_request_per_reservation(name, body):
+    """S3. One reservation covers one provider request: the gateway must not continue a cut answer (each continuation would
+    be an unreserved paid request)."""
+    calls = []
+    gw, ledger = armed(name, urlopen=transport(calls, body))
+    with pytest.raises(Exception):
+        gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert len(calls) == 1 and gw.calls == 1 and ledger.calls == 1 and ledger.reserved == 0
+
+
+def test_the_per_role_call_count_is_bounded():
+    """N1. The role's planned number of calls is a bound of its own, apart from the cap."""
+    calls = []
+    gw, ledger = armed('openai-gpt-6-1-sol', urlopen=transport(calls, openai_body('gpt-6.1-sol')))
+    plan = gw.plan
+    for _ in range(plan.max_calls):
+        gw.complete_json(system='s', user='u', max_tokens=10)
+    with pytest.raises(bdt.RoleBoundExceeded):
+        gw.complete_json(system='s', user='u', max_tokens=10)
+    assert len(calls) == plan.max_calls and ledger.calls == plan.max_calls
+
+
+def test_the_workflow_is_dispatch_only_main_only_and_restores_the_sealed_ledger():
+    """N5. Structure the money rules lean on: no trigger but a manual one, only on main, keys in the one step that runs the
+    paid mode, the ledger restored (from the sealed artifact) before that step, retention set on both artifacts."""
+    import re
+    text = (pathlib.Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'blind-design-test.yml').read_text('utf-8')
+    on = re.search(r'^on:\n((?:  .*\n)+)', text, re.M).group(1)
+    assert on.strip() == 'workflow_dispatch:'
+    assert "if: github.ref == 'refs/heads/main'" in text and 'ref: main' in text
+    steps = re.split(r'^      - ', text, flags=re.M)[1:]
+    keyed = [s for s in steps if '_API_KEY' in s.split('run:')[0] and 'secrets.' in s]
+    assert len(keyed) == 1 and '--mode run' in keyed[0] and 'name: Blind run' in keyed[0]
+    names = [s.split('\n')[0] for s in steps]
+    restore = next(i for i, n in enumerate(names) if 'Restore the spend ledger' in n)
+    assert restore < names.index(next(n for n in names if 'Blind run' in n))
+    assert 'blind-design-test-SEALED' in steps[restore] and 'sealed/spend-ledger.json' in steps[restore]
+    assert 'blind-design-test-pages' not in steps[restore]
+    assert text.count('retention-days: 90') == 2

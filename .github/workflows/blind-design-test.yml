@@ -7,8 +7,8 @@ name: blind-design-test
 # key: it prints the worst case of every role (catalog list price x the crew's caps, information only); the keys are step
 # env vars of the one step after it. The cap is a constant of the script (TOTAL_CAP_USD, 12.00): before every call the
 # script adds the spend so far (the providers' own usage) to that call's worst case and refuses the call above the cap;
-# the spend is kept in public/spend-ledger.json, and the step before the run restores the newest one from an earlier
-# run's `blind-design-test-pages` artifact so a second dispatch does not start from zero. Nothing here runs on a push or
+# the spend is kept in sealed/spend-ledger.json (a pending reservation is a price of the contestant's model, so it is never
+# public), and the step before the run restores the newest one from an earlier run's `blind-design-test-SEALED` artifact so a second dispatch does not start from zero. Nothing here runs on a push or
 # a pull request.
 # Artifacts: `blind-design-test-pages` (labels, screenshots, the total cost, the sha256 commitment of the mapping) and
 # `blind-design-test-SEALED` (the mapping and every per-call record: model, tokens, cost, latency). Nobody opens the
@@ -56,15 +56,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p blind-out/public
-          listing=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=blind-design-test-pages&per_page=100")
+          mkdir -p blind-out/sealed
+          listing=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=blind-design-test-SEALED&per_page=100")
           id=$(jq -r '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty' <<<"$listing")
           if [ -z "$id" ]; then
             echo "::notice title=blind-design-test::no earlier spend ledger: this is the first paid run, spent so far 0"
             exit 0
           fi
           gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > ledger.zip
-          if ! unzip -p ledger.zip spend-ledger.json > blind-out/public/spend-ledger.json; then
+          if ! unzip -p ledger.zip spend-ledger.json > blind-out/sealed/spend-ledger.json; then
             echo "::error title=blind-design-test::the newest earlier run has no spend-ledger.json: the spend so far is unknown; nothing is called"
             exit 1
           fi
@@ -81,9 +81,11 @@ jobs:
           name: blind-design-test-pages
           path: blind-out/public
           if-no-files-found: warn
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: blind-design-test-SEALED
           path: blind-out/sealed
           if-no-files-found: warn
+          retention-days: 90   # an expired ledger restarts the spend from 0: keep it longer than the test lasts

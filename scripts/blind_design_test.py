@@ -28,10 +28,10 @@ What this harness does that production does not, said here and in every run's ou
     owner-reviewed PR, raises it; no environment variable or flag sets it (any BLIND_DESIGN_TEST_* variable is an error,
     a cap above the constant is an error). Before EVERY paid call the Ledger adds the spend so far (the provider's own
     usage of every earlier call, priced from the catalog by metered_cost; a call that reported no usage counts its full
-    worst case, never 0) to that call's worst case (max output tokens x output price + request bytes x input price) and
+    worst case, never 0) to that call's worst case (max output tokens x output price + the role's input-byte bound x input price) and
     refuses to send the call when the sum is above the cap: the run is then STOPPED, loudly (CAP_EXCEEDED, the exit code,
-    spent and limit in summary.json and the ledger). A failed call counts what it cost. The spend is persisted before a call
-    is sent and after it is settled (public/spend-ledger.json), so a restart reads it and does not reset it; a call that was
+    spent and limit in summary.json; the per-call worst case only in the sealed ledger). A failed call counts what it cost. The spend is persisted before a call
+    is sent and after it is settled (sealed/spend-ledger.json: a per-call worst case or a pending reservation is a price of the contestant's model, so the ledger is never public), so a restart reads it and does not reset it; a call that was
     sent and never settled counts as its worst case. plan() still prices every role's worst case from the catalog and prints
     it; that total is information (it is above the cap on purpose), the stop is per call. A call whose request is bigger
     than its role's input bound, asks more output than its role's bound, or is past its role's call count is refused
@@ -243,6 +243,8 @@ class Ledger:
         self.path = pathlib.Path(path) if path is not None else None
         if self.path is not None and self.path.exists():
             self._load()
+        else:
+            self._write()                     # a run with no paid call still leaves a ledger the next run can restore
 
     def _load(self) -> None:
         try:
@@ -277,7 +279,7 @@ class Ledger:
             detail = (f'a call whose worst case is {usd(amount)} would pass the cap {usd(self.cap)} '
                       f'(spent {usd(self.spent)}, reserved {usd(self.reserved)})')
             self.stopped = {'error': 'CAP_EXCEEDED', 'spent_usd': str(self.spent), 'limit_usd': str(self.cap),
-                            'call_worst_usd': str(amount)}
+                            'call_worst_usd': str(amount)}   # sealed only: for the art director it is a price fingerprint
             self._write()
             raise CapExceeded(detail, spent=self.spent, limit=self.cap)
         self.reserved += amount
@@ -585,7 +587,7 @@ def _run_labels(prompt, year, pinned, plans, public: pathlib.Path, sealed: pathl
     (public / 'commitment.txt').write_text(f'sha256 {digest}  sealed/mapping.json\n', encoding='utf-8')
     say(f'::notice title={TITLE}::sealed mapping sha256 {digest}')
     try:
-        ledger = Ledger(TOTAL_CAP_USD, path=public / 'spend-ledger.json')
+        ledger = Ledger(TOTAL_CAP_USD, path=sealed / 'spend-ledger.json')
     except HarnessError as exc:
         say(f'::error title={TITLE}::{exc.name}: {exc.detail}')
         return 1
@@ -614,8 +616,9 @@ def _run_labels(prompt, year, pinned, plans, public: pathlib.Path, sealed: pathl
                                      'evidence': _sealed_json(getattr(exc, 'evidence', {}), env)}
             say(f'::error title={TITLE}::label {label} {statuses[label]}: {name}')
             if isinstance(exc, CapExceeded):
-                stopped = dict(ledger.stopped or {'error': 'CAP_EXCEEDED', 'spent_usd': str(ledger.spent),
-                                                  'limit_usd': str(ledger.cap)})
+                stopped = {k: v for k, v in (ledger.stopped or {'error': 'CAP_EXCEEDED', 'spent_usd': str(ledger.spent),
+                                                                'limit_usd': str(ledger.cap)}).items()
+                           if k != 'call_worst_usd'}      # a per-call price would name the contestant's model
                 break                           # the cap is the run's: no further label may start
             continue
         statuses[label] = 'OK'

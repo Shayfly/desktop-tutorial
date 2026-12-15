@@ -283,6 +283,135 @@
    "expect_failed": [
     "test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
    ]
+  },
+  {
+   "id": "NC15",
+   "what": "the stop's per-call worst case is copied into the public summary: it prices (and so names) the contestant's model",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "                           if k != 'call_worst_usd'}",
+     "new": "                           if True}"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ],
+   "expect_failed": [
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the spend ledger is written under public/: its pending reservation and per-call worst case ship in the open artifact",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "path=sealed / 'spend-ledger.json')",
+     "new": "path=public / 'spend-ledger.json')"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ],
+   "expect_failed": [
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a Ledger with a path writes no file until a call: a run with no paid call leaves no ledger and blocks the next dispatch",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        else:\n            self._write()",
+     "new": "        else:\n            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_run_with_no_paid_call_leaves_a_ledger_the_next_run_accepts"
+   ],
+   "expect_failed": [
+    "test_a_run_with_no_paid_call_leaves_a_ledger_the_next_run_accepts"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the gateway may continue a cut answer: one reservation pays for several provider requests",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        gw.continuation_bound = 0 ",
+     "new": "        pass "
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_cut_answer_is_one_provider_request_per_reservation[openai]",
+    "tests/test_blind_design_test.py::test_a_cut_answer_is_one_provider_request_per_reservation[anthropic]"
+   ],
+   "expect_failed": [
+    "test_a_cut_answer_is_one_provider_request_per_reservation[openai]",
+    "test_a_cut_answer_is_one_provider_request_per_reservation[anthropic]"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the role's call count is not bounded",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.calls >= self.plan.max_calls:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_per_role_call_count_is_bounded"
+   ],
+   "expect_failed": [
+    "test_the_per_role_call_count_is_bounded"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a ledger of another schema is accepted",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            if data['schema'] != LEDGER_SCHEMA:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_ledger_whose_only_fault_is_the_schema_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_ledger_whose_only_fault_is_the_schema_is_refused"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the restore step of the workflow is gone (the next dispatch would start the spend from 0)",
+   "mutations": [
+    {
+     "file": ".github/workflows/blind-design-test.yml",
+     "old": "      - name: Restore the spend ledger of earlier runs",
+     "new": "      - name: Skip"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_workflow_is_dispatch_only_main_only_and_restores_the_sealed_ledger"
+   ],
+   "expect_failed": [
+    "test_the_workflow_is_dispatch_only_main_only_and_restores_the_sealed_ledger"
+   ]
   }
  ]
 }
