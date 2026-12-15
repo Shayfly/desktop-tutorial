@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from enum import Enum
+import bisect
 import json
 import re
 from typing import Iterable
@@ -158,14 +159,16 @@ _BRAND_CHARACTER_HINTS = ('mario', 'pokemon', 'pokémon', 'disney', 'marvel', 'n
 
 # A reference is a NAMED work. "like a quality children's game" names a category, not a work (2026-12-15: the owner's brief said
 # "כמו משחק ילדים איכותי" and the build stopped at REVIEW). A style/"like" match is dropped only when ALL of this holds, else the
-# finding stays (fail closed, when in doubt keep it):
-#   - every word of its subject is a generic category noun or a plain descriptor, and at least one is a category noun (an unknown word,
-#     a "של"/"of"/"by"/"called", a hint-list name: the finding stays);
-#   - the subject has no quote mark, no digit, no capitalised word (English titles are capitalised) and does not mix Hebrew and Latin letters;
-#   - the subject was not cut by the length cap in the middle of the text;
-#   - the next _REST characters after the subject hold no name marker ("e.g.", "למשל", "namely", "called", "של", ":"), no quote, no digit,
-#     no hint-list name, no letters of the other script (a Latin word inside Hebrew text), and no capitalised word that does not start
-#     a sentence. A name placed after a comma or a full stop is a name of the reference.
+# finding stays (fail closed, when in doubt keep it). No list of words that mark a name can be closed in Hebrew or in lower-case English,
+# so what may FOLLOW the subject is an allow-list, and only on the same line:
+#   - every word of the subject is a generic category noun or a plain descriptor, and at least one is a category noun; the subject sits on
+#     one line, has no quote, digit, capitalised word or marker word ("של", "of", "by", "called", ...) and no letter that is neither Hebrew
+#     nor Latin and does not mix the two scripts; it was not cut by the 80-character cap;
+#   - what follows the subject on that line (cut at the next "label:" and at the end of the line, never read across a line) is empty, or a
+#     comma / full stop and then one of the benign openers _OPENERS ("בלי", "עם", "ללא", "without", "with", ...) and one clause up to the
+#     end of that sentence with no quote, digit, hint-list name, marker word, comma, other script, or capitalised word in the middle.
+#     ANY other word right after the subject (a name, "לדוגמה", "for example", a lower-case Latin name) keeps the finding.
+# Not closed, said plainly: a name written after an allowed opener ("עם סאבווי סרפרס", "with subway surfers") has no sign that it is a name.
 # "משחק ילדים" is also the Hebrew title of a film; it is treated as generic here, a judgement call for the owner.
 _GENERIC_NOUNS = frozenset({
     'משחק', 'משחקים', 'אתר', 'אתרים', 'אפליקציה', 'אפליקציות', 'ציור', 'ציורים', 'עיצוב', 'איור', 'איורים',
@@ -175,39 +178,91 @@ _GENERIC_FILLER = frozenset({
     'ילדים', 'ילד', 'איכותי', 'איכותית', 'חמוד', 'חמודה', 'צבעוני', 'צבעונית', 'פשוט', 'פשוטה', 'נקי', 'נקייה', 'יפה', 'מצויר', 'מצוירת',
     'מקצועי', 'מקצועית', 'מודרני', 'מודרנית', 'קלאסי', 'a', 'an', 'the', 'quality', 'cute', 'kids', "kid's", 'children', "children's",
     'simple', 'clean', 'modern', 'professional', 'classic', 'nice', 'colorful', 'colourful', 'good', 'great', 'fun',
+    'ריצה', 'פאזל', 'לילדים', 'runner', 'puzzle', 'for',            # genre words of a game (not names): "משחק ריצה", "a puzzle game for kids"
 })
-_REST = 120
 _CAP = 80                                     # the {2,80} of the style patterns
+_AFTER = 200                                  # how far after the subject the line is read (the work stays linear)
 # a quote mark of any kind; a straight or curly apostrophe counts only when it is not inside a word (children's)
 _QUOTE = re.compile("[\"`\u00b4\u201c\u201d\u201e\u201f\u2018\u201a\u201b\u05f4\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f\u301d\u301e]"
                     "|(?<![^\\W\\d_])['\u2019]|['\u2019](?![^\\W\\d_])")
 _MARKER = re.compile(
-    r'(?<![א-ת])ו?(?:למשל|כגון|כלומר|בשם|השם|שם|של|מאת)(?![א-ת])|(?<![a-z])(?:e\.?\s?g|i\.?\s?e|such as|namely|called|named|by|of|from|based on|titled)(?![a-z])|:',
+    r'(?<![א-ת])ו?(?:למשל|כגון|כלומר|בשם|השם|שם|של|מאת|לדוגמה|לדוגמא|דוגמה|דוגמא|דוגמת|נגיד|מבית)(?![א-ת])'
+    r'|(?<![a-z])(?:e\.?\s?g|i\.?\s?e|such as|namely|called|named|by|of|from|based on|titled|for example|for instance|example|examples|name|names|ex|aka|say|think)(?![a-z])|:',
     re.I)
 _HEB, _LAT = re.compile('[\u05d0-\u05ea]'), re.compile('[A-Za-z]')
 _CAPITALISED = re.compile(r'(?<![^\W\d_])[A-Z]')
+_LETTERS = re.compile(r"[A-Za-z\u05d0-\u05ea\s'\u2019-]*")      # a subject: Hebrew and Latin letters, spaces, a hyphen, an apostrophe
+_CLAUSE = re.compile(r"[A-Za-z\u05d0-\u05ea\s'\u2019-]*")
+# the benign words that may open what follows the subject (after a comma or a full stop)
+_OPENERS = re.compile(r'(?:ו?(?:בלי|עם|ללא|שיהיה|שיהיו|שקל|שלא|גם|לילדים|לכולם)|וגם|and|with|without|that|so|but|which|for kids|for everyone)(?![A-Za-z\u05d0-\u05ea])', re.I)
+_LABEL = re.compile(r'(?<!\S)[^\s:,.;!?]{1,15}:(?!\S)')
+
+
+_DIGIT = re.compile(r'\d')
+_HINTS = re.compile('|'.join(re.escape(h) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS))
 
 
 def _words(low: str) -> list[str]:
     return re.findall(r"[^\W\d_](?:[^\W\d_]|['\u2019](?=[^\W\d_]))*", low)
 
 
-def _is_generic_reference(clean: str, match) -> bool:
-    subject, end = match.group(1), match.end(1)
-    rest = clean[end:end + _REST]
-    if len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
-        return False                                     # cut by the cap, not by punctuation: the text goes on
-    for text in (subject, rest):
-        low = text.lower()
-        if _QUOTE.search(text) or re.search(r'\d', text) or any(h in low for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS):
+def _risky(text: str) -> bool:
+    low = text.lower()
+    return bool(_QUOTE.search(text) or _DIGIT.search(text) or _MARKER.search(text) or _HINTS.search(low))
+
+
+def _follows_benignly(after: str, hebrew: bool, cut: bool = False) -> bool:
+    """What stands on the line after the subject: nothing, or a comma / full stop and a benign opener and one clause without a name signal."""
+    after = after.strip()
+    if not after:
+        return True
+    if after[0] not in ',.;':
+        return False
+    text = after[1:].strip()
+    if not text:
+        return True
+    if not _OPENERS.match(text):
+        return False
+    sentence = re.split(r'[.!?]', text, maxsplit=1)[0]
+    if cut and len(sentence) == len(text):
+        return False                                     # the sentence goes on past what is read: not shown to be benign
+    if _risky(sentence) or re.search(r'[,;:()\u2013\u2014]', sentence) or not _CLAUSE.fullmatch(sentence):
+        return False
+    if hebrew and _LAT.search(sentence) or not hebrew and _HEB.search(sentence):
+        return False                                     # a Latin word inside Hebrew text (or the reverse) is a name until shown otherwise
+    return not re.search(r'(?<=[\s-])[A-Z]', sentence)
+
+
+def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
+    """`breaks`: the positions in `clean` where a line of the prompt starts (the prompt's lines were joined with spaces)."""
+    subject, start, end = match.group(1), match.start(1), match.end(1)
+    k = bisect.bisect_right(breaks, start)
+    line_end = breaks[k] - 1 if k < len(breaks) else len(clean)
+    if end > line_end:
+        return False                                     # the subject runs over a line break
+    after = clean[end:min(line_end, end + _AFTER)]
+    inner = _LABEL.search(subject) if ':' in subject else None
+    if inner:                                            # "...איכותי שליטה: נגיעה": the next field starts inside the captured text
+        if _MARKER.search(inner.group()[:-1]):
             return False
-    if _MARKER.search(rest) or _MARKER.search(subject):
+        subject, after = subject[:inner.start()], ''
+    elif len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
+        return False                                     # cut by the cap, not by punctuation: the text goes on
+    if _risky(subject) or not _LETTERS.fullmatch(subject):
         return False
     heb, lat = bool(_HEB.search(subject)), bool(_LAT.search(subject))
-    if heb and lat or (heb and _LAT.search(rest)) or (lat and _HEB.search(rest)):
-        return False                                     # a Latin word inside Hebrew text (or the reverse) is a name until shown otherwise
-    if _CAPITALISED.search(subject) or any(rest[:m.start()].rstrip()[-1:] not in ('.', '!', '?') for m in _CAPITALISED.finditer(rest)):
-        return False                                     # a capitalised word that does not open a sentence is a title
+    if heb and lat:
+        return False                                     # a Latin word inside Hebrew text is a name until shown otherwise
+    if _CAPITALISED.search(subject):
+        return False                                     # a capitalised word is a title
+    label = _LABEL.search(after) if ':' in after else None
+    if label:
+        before = after[:label.start()].rstrip()
+        if _MARKER.search(label.group()[:-1]) or before and before[-1] not in '.!?':
+            return False                                 # a label that introduces a name ("השם:", "הדמות:" after a comma), not a new field
+        after = before                                   # the next field of a brief on the same line: not read
+    if not _follows_benignly(after, heb or not lat, end + _AFTER < line_end):
+        return False
     words = _words(subject.lower())
     if not words:
         return False
@@ -238,6 +293,13 @@ class RightsEngine:
 
     def detect(self, prompt: str) -> tuple[RightsFinding, ...]:
         clean = ' '.join(prompt.split())
+        breaks, pos = [], 0                      # where each line of the prompt starts in `clean`
+        for line in (' '.join(l.split()) for l in prompt.splitlines()):
+            if line:
+                if pos:
+                    breaks.append(pos)
+                pos += len(line) + 1
+        breaks = tuple(breaks)
         findings: list[RightsFinding] = []
         seen: set[tuple[str, str]] = set()
 
@@ -254,7 +316,7 @@ class RightsEngine:
 
         for kind, risk, pattern, safe in _EXPLICIT_PATTERNS:
             for match in re.finditer(pattern, clean):
-                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference(clean, match):
+                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference(clean, match, breaks):
                     continue
                 add(kind, match.group(1), safe, risk, safe)
 

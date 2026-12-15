@@ -28,7 +28,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "and _is_generic_reference(clean, match):",
+     "old": "and _is_generic_reference(clean, match, breaks):",
      "new": "and False:"
     }
    ],
@@ -36,8 +36,11 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_generic_subject_cut_by_the_length_cap_keeps_the_finding",
     "test_other_generic_descriptions_are_clear",
-    "test_the_owners_sentence_and_a_plain_continuation_stay_clear",
+    "test_the_fields_of_the_brief_on_other_lines_do_not_matter",
+    "test_the_owners_real_brief_is_clear_through_the_worker_gate",
+    "test_the_owners_sentence_and_benign_continuations_stay_clear",
     "test_the_owners_sentence_is_clear_and_the_gate_lets_the_build_through"
    ]
   },
@@ -60,12 +63,22 @@
   },
   {
    "id": "NC4",
-   "what": "the quote check is reduced to one ASCII mark (other quote marks no longer name a work)",
+   "what": "the quote check is reduced to one ASCII mark and the letter-only checks are relaxed (other quote marks no longer name a work)",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
      "old": "_QUOTE.search(text)",
      "new": "'\"' in text"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_LETTERS = re.compile(r\"[A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")",
+     "new": "_LETTERS = re.compile(r\".*\")"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_CLAUSE = re.compile(r\"[A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")",
+     "new": "_CLAUSE = re.compile(r\".*\")"
     }
    ],
    "targets": [
@@ -76,40 +89,25 @@
    ]
   },
   {
-   "id": "NC5",
-   "what": "the rest of the sentence after the subject is not read",
-   "mutations": [
-    {
-     "file": "omni_prod/rights_ip.py",
-     "old": "    rest = clean[end:end + _REST]",
-     "new": "    rest = ''"
-    }
-   ],
-   "targets": [
-    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
-   ],
-   "expect_failed": [
-    "test_a_capitalised_word_after_the_subject_is_a_title",
-    "test_a_latin_word_inside_hebrew_text_is_a_name",
-    "test_a_name_after_a_clause_marker_still_flags",
-    "test_a_name_after_the_subject_without_a_marker_still_flags"
-   ]
-  },
-  {
    "id": "NC6",
-   "what": "a subject cut by the length cap is exempt",
+   "what": "a subject cut by the length cap is exempt (the terminator requirement is relaxed too)",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "if len(subject) >= _CAP and",
-     "new": "if False and"
+     "old": "    elif len(subject) >= _CAP and",
+     "new": "    elif False and"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if after[0] not in ',.;':\n        return False\n    text = after[1:].strip()",
+     "new": "    text = after.lstrip(',.; ').strip()"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_padding_past_the_length_cap_still_flags"
+    "test_a_generic_subject_cut_by_the_length_cap_keeps_the_finding"
    ]
   },
   {
@@ -148,19 +146,29 @@
   },
   {
    "id": "NC9",
-   "what": "the digit check is removed",
+   "what": "digits are accepted (the digit check and both letter-only checks are removed)",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "re.search(r'\\d', text)",
-     "new": "False"
+     "old": "_DIGIT = re.compile(r'\\d')",
+     "new": "_DIGIT = re.compile(r'(?!)')"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_LETTERS = re.compile(r\"[A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")",
+     "new": "_LETTERS = re.compile(r\"[0-9A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_CLAUSE = re.compile(r\"[A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")",
+     "new": "_CLAUSE = re.compile(r\"[0-9A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_name_after_the_subject_without_a_marker_still_flags",
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags",
     "test_a_number_is_a_title"
    ]
   },
@@ -170,8 +178,8 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "if _CAPITALISED.search(subject) or any(",
-     "new": "if any("
+     "old": "    if _CAPITALISED.search(subject):",
+     "new": "    if False:"
     }
    ],
    "targets": [
@@ -183,30 +191,28 @@
   },
   {
    "id": "NC11",
-   "what": "a capitalised word after the subject is not a title",
+   "what": "a capitalised word after an allowed opener is not a title",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": " or any(rest[:m.start()].rstrip()[-1:] not in ('.', '!', '?') for m in _CAPITALISED.finditer(rest))",
-     "new": ""
+     "old": "    return not re.search(r'(?<=[\\s-])[A-Z]', sentence)",
+     "new": "    return True"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_capitalised_word_after_the_subject_is_a_title",
-    "test_a_name_after_a_clause_marker_still_flags",
-    "test_a_name_after_the_subject_without_a_marker_still_flags"
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
    ]
   },
   {
    "id": "NC12",
-   "what": "a Latin word inside Hebrew text is not a name",
+   "what": "a Latin word inside Hebrew text after an opener is not a name",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    if heb and lat or (heb and _LAT.search(rest)) or (lat and _HEB.search(rest)):",
+     "old": "    if hebrew and _LAT.search(sentence) or not hebrew and _HEB.search(sentence):",
      "new": "    if False:"
     }
    ],
@@ -214,17 +220,16 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_latin_word_inside_hebrew_text_is_a_name",
-    "test_a_name_after_the_subject_without_a_marker_still_flags"
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
    ]
   },
   {
    "id": "NC13",
-   "what": "the name markers (למשל, e.g., namely, של, by, ':') are not read",
+   "what": "a Latin word inside a Hebrew subject is not a name",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    if _MARKER.search(rest) or _MARKER.search(subject):",
+     "old": "    if heb and lat:",
      "new": "    if False:"
     }
    ],
@@ -232,12 +237,29 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_name_after_a_clause_marker_still_flags"
+    "test_a_latin_word_inside_hebrew_text_is_a_name"
    ]
   },
   {
    "id": "NC14",
-   "what": "of/by/של become filler words (and the marker check on the subject is gone)",
+   "what": "the name markers (דוגמה, example, של, by, ...) are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "or _MARKER.search(text) or _HINTS",
+     "new": "or _HINTS"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "of/by/של become filler words (and the marker check is gone)",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
@@ -246,19 +268,20 @@
     },
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "or _MARKER.search(subject):",
-     "new": ":"
+     "old": "or _MARKER.search(text) or _HINTS",
+     "new": "or _HINTS"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags",
     "test_of_and_by_are_not_filler"
    ]
   },
   {
-   "id": "NC15",
+   "id": "NC16",
    "what": "any first letter is stripped as a prefix, not only ה and ו",
    "mutations": [
     {
@@ -275,7 +298,7 @@
    ]
   },
   {
-   "id": "NC16",
+   "id": "NC17",
    "what": "the Hebrew pattern has no lookbehind: a word that ends in the letters matches",
    "mutations": [
     {
@@ -292,20 +315,177 @@
    ]
   },
   {
-   "id": "NC17",
-   "what": "only the subject is read for quotes, digits and hint names (the rest is not)",
+   "id": "NC18",
+   "what": "the allow-list of openers is removed: anything after a comma is benign",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    for text in (subject, rest):",
-     "new": "    for text in (subject,):"
+     "old": "    if not _OPENERS.match(text):\n        return False",
+     "new": "    if False:\n        return False"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_name_after_the_subject_without_a_marker_still_flags"
+    "test_a_capitalised_word_after_the_subject_is_a_title",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_any_word_right_after_the_subject_that_is_not_an_allowed_opener_keeps_the_finding"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the line bound is removed: the exemption reads across lines",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    k = bisect.bisect_right(breaks, start)",
+     "new": "    k = len(breaks)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a field label inside the captured text is not cut",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        subject, after = subject[:inner.start()], ''",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the text before the next field label is not cut",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        after = before   ",
+     "new": "        after = after    "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a label that introduces a name is cut like a field label",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        if _MARKER.search(label.group()[:-1]) or before and before[-1] not in '.!?':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_label_that_introduces_a_name_keeps_the_finding",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the ':' marker, the colon in the clause check and the label rule are removed",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "|:',\n    re.I)",
+     "new": "',\n    re.I)"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "[,;:()\\u2013\\u2014]",
+     "new": "[,;()\\u2013\\u2014]"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        if _MARKER.search(label.group()[:-1]) or before and before[-1] not in '.!?':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_label_that_introduces_a_name_keeps_the_finding",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "an opener sentence that runs past what is read is benign",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if cut and len(sentence) == len(text):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the genre words (ריצה, פאזל, runner, puzzle, for kids) are not generic",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    'ריצה', 'פאזל', 'לילדים', 'runner', 'puzzle', 'for', ",
+     "new": "    "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_owners_sentence_and_benign_continuations_stay_clear"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a comma or a semicolon inside the opener sentence is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "re.search(r'[,;:()\\u2013\\u2014]', sentence) or ",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_CLAUSE = re.compile(r\"[A-Za-z\\u05d0-\\u05ea\\s'\\u2019-]*\")",
+     "new": "_CLAUSE = re.compile(r\"[A-Za-z,;\\u05d0-\\u05ea\\s'\\u2019-]*\")"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
    ]
   }
  ]

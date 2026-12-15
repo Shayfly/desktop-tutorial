@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import types
 import unittest
+from pathlib import Path
 
 from omni_prod.rights_ip import GateStatus, RightKind, RightsEngine, RightsEvidence
 from omni_prod.worker_tasks import evaluate_release_gates
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class HebrewLikeIsAWordNotALetterRun(unittest.TestCase):
@@ -73,13 +76,19 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
             self.assertFalse(a.publish_allowed, prompt)
             self.assertTrue(a.findings, prompt)
 
+    def gate(self, prompt):
+        ok = types.SimpleNamespace(status='ready', report=types.SimpleNamespace(passed=True, failures=()))
+        quality = types.SimpleNamespace(passed=True, score=100, minimum_score=70, blockers=())
+        security = types.SimpleNamespace(passed=True, findings=())
+        return evaluate_release_gates(result=ok, quality=quality, security=security, rights=self.engine.assess(prompt))
+
     def flagged(self, *prompts):
         for prompt in prompts:
             a = self.engine.assess(prompt)
             self.assertFalse(a.publish_allowed, prompt)
             self.assertTrue(a.findings, prompt)
 
-    # review 2026-12-15, B1: a name after the subject (the subject ends at , . ; so the generic words alone looked clean)
+    # review rounds 1 and 2: a name AFTER the subject. What may follow is an allow-list, on the same line.
     def test_a_name_after_a_clause_marker_still_flags(self):
         self.flagged('like a quality kids game, e.g. Subway Surfers', 'like a quality kids game, namely Subway Surfers',
                      'כמו משחק ילדים איכותי, למשל סאבווי סרפרס', 'כמו משחק ילדים איכותי. השם: סאבווי סרפרס',
@@ -89,13 +98,67 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
         self.flagged('like a quality kids game, Subway Surfers', 'כמו משחק ילדים איכותי, subway', 'כמו משחק ילדים איכותי, 2048',
                      'כמו משחק ילדים איכותי, "נחשול"')
 
-    def test_the_owners_sentence_and_a_plain_continuation_stay_clear(self):
-        for prompt in (OWNER_BRIEF, 'like a quality kids game. Make it fun and clean.', 'כמו משחק ילדים איכותי. הכפתורים גדולים ופשוטים.'):
+    def test_any_word_right_after_the_subject_that_is_not_an_allowed_opener_keeps_the_finding(self):
+        self.flagged('כמו משחק ילדים איכותי, סאבווי סרפרס', 'כמו משחק ילדים איכותי; סאבווי סרפרס', 'כמו משחק ילדים איכותי. סאבווי סרפרס זה הכיוון',
+                     'כמו משחק ילדים איכותי, לדוגמה סאבווי סרפרס', 'כמו משחק ילדים איכותי, נגיד סאבווי סרפרס', 'כמו משחק ילדים איכותי, דוגמת סאבווי סרפרס',
+                     'כמו משחק ילדים איכותי, מבית נינטנדו', 'כמו משחק ילדים איכותי, כמובן סאבווי סרפרס', 'כמו משחק ילדים איכותי, שלנינטנדו',
+                     'like a quality kids game, for example subway surfers', 'like a quality kids game, for instance subway surfers',
+                     'like a quality kids game, ex. subway surfers', 'like a quality kids game, aka subway surfers', 'like a quality kids game, say subway surfers',
+                     'like a quality kids game, subway surfers', 'like a quality kids game. subway surfers vibes', 'like a quality kids game, z.b. subway surfers',
+                     'like a quality kids game, par exemple subway surfers', 'like a quality kids game, \u0405ubway \u0405urfers',
+                     'כמו משחק ילדים איכותי, סאבווי סרפרס\u2122', 'כמו משחק ילדים איכותי, סאבווי\u05be סרפרס',
+                     'כמו משחק ילדים איכותי,\n\u2022 סאבווי סרפרס'.replace('\n', ' '))
+
+    def test_a_name_after_an_allowed_opener_with_a_signal_still_flags(self):
+        self.flagged('כמו משחק ילדים איכותי, בלי טקסט, סאבווי סרפרס', 'כמו משחק ילדים איכותי, עם subway surfers', 'כמו משחק ילדים איכותי, עם 2048',
+                     'like a quality kids game, with Subway Surfers', 'like a quality kids game, with big buttons, e.g. subway surfers',
+                     'like a quality kids game, with a "name"', 'כמו משחק ילדים איכותי, בלי טקסט: סאבווי סרפרס',
+                     'כמו משחק ילדים איכותי, עם דוגמה סאבווי סרפרס', 'like a quality kids game, with an example subway surfers',
+                     'like a quality kids game, with Subway Surfers', 'like a quality kids game, with ' + 'big bright buttons and ' * 12)
+
+    def test_a_label_that_introduces_a_name_keeps_the_finding(self):       # the ':' marker (review round 2, S1)
+        self.flagged('כמו משחק ילדים איכותי, הדמות: סאבווי סרפרס', 'like a quality kids game, hero: subway surfer',
+                     'כמו משחק ילדים איכותי. דוגמה: סאבווי סרפרס', 'like a quality kids game. name: subway surfer')
+
+    def test_the_owners_sentence_and_benign_continuations_stay_clear(self):
+        for prompt in (OWNER_BRIEF, 'like a quality kids game, without text that is hard to read.', 'כמו משחק ילדים איכותי, עם כפתורים גדולים.',
+                       'like a quality kids game, with big buttons and bright colours.', 'כמו משחק ריצה פשוט', 'כמו משחק פאזל לילדים',
+                       'like a runner game for kids', 'like a puzzle game', 'כמו משחק ילדים איכותי ופשוט', 'כמו אפליקציה פשוטה, שלא צריך להסביר'):
             self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
+
+    def test_the_owners_real_brief_is_clear_through_the_worker_gate(self):
+        brief = (ROOT / 'tests/fixtures/owner_brief_nachshol.txt').read_text(encoding='utf-8')
+        self.assertIn('כמו משחק ילדים איכותי', brief)
+        self.assertEqual(self.gate(brief), (True, None, None))
+        a = self.engine.assess(brief)
+        self.assertEqual((a.status, a.findings), (GateStatus.CLEAR, ()))
+
+    def test_the_fields_of_the_brief_on_other_lines_do_not_matter(self):
+        brief = (ROOT / 'tests/fixtures/owner_brief_nachshol.txt').read_text(encoding='utf-8')
+        for tail in ('\nשליטה: נגיעה במסך.', '\nשליטה: נגיעה במסך, 3 חיים בכל שלב.', '\nקהל: ילדים בני 5 עד 8.', '\n3 חיים', '\niPhone',
+                     '\nהדמות הראשית היא שועל כתום של יער.', '\nהמשחק צריך לעבוד על iPhone ועל אנדרואיד.', '\nמוזיקה: שמחה, בלי מילים.'):
+            self.assertEqual(self.gate(brief + tail), (True, None, None), tail)
+        # the sentence ends its line: the next line is another field even without a colon
+        for prompt in ('מראה: ציור חמוד וצבעוני, כמו משחק ילדים איכותי.\nקהל ילדים בני 5 עד 8.',
+                       'מראה: כמו משחק ילדים איכותי\nהדמות הראשית היא שועל כתום של יער'.replace('איכותי\n', 'איכותי.\n')):
+            self.assertEqual(self.gate(prompt), (True, None, None), prompt)
+        one_line = 'שם המשחק: קפיצת השועל. מראה: ציור חמוד, כמו משחק ילדים איכותי, בלי טקסט קטן. שליטה: נגיעה במסך, 3 חיים.'
+        self.assertEqual(self.gate(one_line), (True, None, None))
+        for prompt in ('מראה: כמו משחק ילדים איכותי שליטה: נגיעה במסך', 'מראה: כמו משחק ילדים איכותי. שליטה: נגיעה במסך, 3 חיים'):
+            self.assertEqual(self.gate(prompt), (True, None, None), prompt)
+
+    def test_a_subject_that_runs_over_a_line_break_keeps_the_finding(self):
+        self.flagged('כמו משחק ילדים איכותי\nסאבווי סרפרס', 'like a quality kids game\nSubway Surfers')
 
     def test_padding_past_the_length_cap_still_flags(self):         # S1
         self.flagged('make it like a quality kids game the simple the great modern modern clean good clean the good Subway Surfers clone',
                      'כמו משחק ילדים איכותי נקי נקי איכותי נקי איכותי צבעוני פשוט יפה יפה חמוד צבעוני פשוט סאבווי סרפרס')
+
+    def test_a_generic_subject_cut_by_the_length_cap_keeps_the_finding(self):
+        subject = 'a ' + ' '.join(['cute'] * 7 + ['game'] + ['cute'] * 7 + ['fun'])        # exactly 80 characters, all generic words
+        self.assertEqual(len(subject), 80)
+        self.assertTrue(self.engine.assess('like ' + subject).publish_allowed)
+        self.flagged('like ' + subject + ' with big buttons.', 'like ' + subject + ' without text.')
 
     def test_a_subject_of_descriptors_only_is_not_a_category(self):   # M1
         self.flagged('like kids', 'like the classic', 'כמו ילד חמוד')
