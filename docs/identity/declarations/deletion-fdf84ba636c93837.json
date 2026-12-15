@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/builder.py",
+ "deleted_sha256": "d8ea8f960e59c02c4924406f4a22fb06455ff38d90d48ecd57b6f6772d72f6eb",
+ "reason": "design contract wired into the builder, and the review fixes of #728: the constructor, _files signature, _patch and _definition_from_model are extended; _checked is split into _checked and _hard; the old try/except of the corrective call is the same call with the same errors when the contract is off, and with the contract off the behaviour is identical (test_with_the_contract_off_the_builder_is_what_it_was)",
+ "pr": "728",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a tested design contract and a legible phone HUD for games, behind a flag that is off by default; a contract finding never fails a build and the customer's brief owns the palette; every rewritten line is rewritten in place and a test and a negative control cover it (tests/test_game_quality*.py, tests/negative_controls/game_quality.json 17/17). Rebound after the review fixes of 2026-12-15; this PR's own record."
+}

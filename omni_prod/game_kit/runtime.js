@@ -548,6 +548,21 @@
     for (var r = 0; r < w.rows; r++) for (var c = Math.max(0, Math.floor(cam / TS)); c < Math.min(w.cols, Math.ceil((cam + W) / TS) + 1); c++)
       if (w.tiles[r][c]) sprite('ground', c * TS - cam, w.top + r * TS, TS, TS);
   };
+  var flatRunnerDraw = runner.draw;
+  if (DEF.polish === true) runner.draw = function () {      // the runner's own obstacle and ground images (they were made and never drawn)
+    var w = G.world, p = w.p;
+    if (!ART.enemy && !ART.ground) { flatRunnerDraw.call(runner); return; }
+    ctx.fillStyle = P.ground; ctx.fillRect(0, GROUND, W, H - GROUND);
+    if (ART.ground) { var tile = 45, off = -(w.scroll % tile);
+      for (var gx = off; gx < W; gx += tile) for (var gy = GROUND; gy < H; gy += tile) sprite('ground', gx, gy, tile, tile); }
+    else { ctx.fillStyle = shade(P.ground, 0.25); for (var x = -(w.scroll % 48); x < W; x += 48) ctx.fillRect(x, GROUND, 24, 6); }
+    w.obs.forEach(function (o) {
+      if (!ART.enemy) { ctx.fillStyle = P.enemy; rr(o.x, o.y, o.w, o.h, 5); ctx.fill(); return; }
+      var n = Math.max(1, Math.round(o.h / o.w)), th = o.h / n;     // a tall obstacle is a stack of squares, not one stretched picture
+      for (var i = 0; i < n; i++) sprite('enemy', o.x, o.y + i * th, o.w, th, false); });
+    w.coins.forEach(function (o) { coin(o.x + 10, o.y + 10); });
+    if (!(p.inv > 0 && Math.floor(p.inv * 10) % 2)) creature(p.x, p.y, p.w, p.h, P.player, 1);
+  };
   if (!KIND) throw new Error('game: unknown kind ' + DEF.kind);
 
   // ---- drawing helpers ----
@@ -581,15 +596,21 @@
     else if (DEF.kind !== 'match') { ctx.fillStyle = shade(P.bg, -0.12);
       for (var k = -1; k < 6; k++) { var hx = k * 240 - (cam * 0.3) % 240; ctx.beginPath(); ctx.arc(hx + 120, H - 40, 150, Math.PI, 0); ctx.fill(); } }
   }
+  // DEF.polish (OMNI_GAME_QUALITY, 2026-12-12): the HUD is drawn at least HUD_MIN_PX physical pixels tall in its words. A phone held upright
+  // shows the 960x540 world at 0.41x, so a fixed 22-unit HUD was 8.9 px there (docs/work/game-quality-audit.md, finding 1). Drawing only: the
+  // simulation and the state hash never read it. Without polish the factor is 1 and the HUD is what it was.
+  var HUD_MIN_PX = 14, HUD_MAX_K = 2;
+  function hudK() { return DEF.polish === true ? Math.min(HUD_MAX_K, Math.max(1, HUD_MIN_PX / (22 * view.s))) : 1; }
   function hud() {
-    ctx.save(); ctx.direction = DEF.dir; ctx.font = '600 22px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; rr(10, 10, W - 20, 40, 12); ctx.fill(); ctx.fillStyle = P.text; ctx.textBaseline = 'middle';
+    var k = hudK();
+    ctx.save(); ctx.direction = DEF.dir; ctx.font = '600 ' + (22 * k) + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; rr(10, 10, W - 20, 40 * k, 12); ctx.fill(); ctx.fillStyle = P.text; ctx.textBaseline = 'middle';
     var parts = [T.score + ': ' + G.score];
     if (DEF.kind === 'match') parts.push(L.moves + ': ' + G.world.moves);
     else parts.push(L.lives + ': ' + G.lives);
     parts.push(L.time + ': ' + Math.max(0, Math.ceil(DEF.time_limit_s - G.time)));
     var line = parts.join('   ·   ');
-    if (DEF.dir === 'rtl') { ctx.textAlign = 'right'; ctx.fillText(line, W - 26, 30); } else { ctx.textAlign = 'left'; ctx.fillText(line, 26, 30); }
+    if (DEF.dir === 'rtl') { ctx.textAlign = 'right'; ctx.fillText(line, W - 26, 10 + 20 * k); } else { ctx.textAlign = 'left'; ctx.fillText(line, 26, 10 + 20 * k); }
     ctx.restore();
   }
 
@@ -653,6 +674,7 @@
       for (var i = 0; i < n && G.status === 'playing'; i++) step(STEP); return G.status; },
     sense: function () { return G.status === 'playing' ? KIND.sense() : {}; },
     layer: KIND.api || null,
+    hudScale: hudK,                  // read-only: how much larger than 22 units the HUD is drawn (1 unless DEF.polish)
     art: function () { return { declared: Object.keys(DEF.art || {}), loaded: Object.keys(ART), drawn: artDrawn }; },
     hint: function () { return DEF.kind === 'match' ? match.hint() : null; },
     cellCenter: function (c, r) { var w = G.world; if (DEF.kind !== 'match') return null;
