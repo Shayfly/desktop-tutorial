@@ -128,9 +128,9 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         self.assertIn('no_touch_controls', kinds(P.probe_html(small, passes=('phone',))))
 
     def test_a_slow_game_is_slow(self):
-        # the cost is in draw(), which runs once per frame and not once per replayed step: software rasterising 260 large shadowed rectangles is ~16 fps
-        heavy = ("c.shadowColor = '#ffffff'; c.shadowBlur = 40; for (var i = 0; i < 260; i++) { c.fillStyle = i % 2 ? g.theme.accent : '#ff3366'; "
-                 "c.fillRect(20 + (i % 9) * 40 + g.state.x, 40 + (i % 7) * 50, 520, 360); } c.shadowBlur = 0;")
+        # the cost is in draw(), which runs once per frame: each draw takes 60 ms of wall-clock time whatever the machine (a fixed amount of rasterising was
+        # ~16 fps here and over 30 fps on a faster CI runner, 2026-12-15, run 49601322511), so at most ~16 frames a second
+        heavy = "var t0 = performance.now(); while (performance.now() - t0 < 60) {} c.fillRect(0, 0, 10, 10);"
         r = self.probe(game(update='g.state.x = 5 + (g.steps % 7); input.x;', draw=heavy))
         self.assertIn('slow', kinds(r))
 
