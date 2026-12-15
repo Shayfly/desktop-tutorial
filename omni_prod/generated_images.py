@@ -733,9 +733,14 @@ def _py_bound_count(tree, name: str) -> int:
 
 
 def _js_bound_count(text: str, name: str) -> int:
+    """Bindings of `name` in JS/TS text, each counted once by the position of the name: `NAME =` (any assignment),
+    `function NAME` followed by anything (generics, typed parameters, default parameters with calls), and a method
+    `NAME<..>(..): T {`. A `-` before the name (an HTML attribute `data-img=`) is not a binding."""
     n = re.escape(name)
-    return (len(re.findall(r'(?<![\w.$])' + n + r'\s*(?:\*\*|<<|>>>?|[-+*/%&|^])?=(?![=>])', text))
-            + len(re.findall(r'(?<![\w.$])' + n + r'\s*\([^()]*\)\s*\{', text)))
+    at = {m.start() for m in re.finditer(r'(?<![\w.$-])' + n + r'\s*(?:\*\*|<<|>>>?|[-+*/%&|^])?=(?![=>])', text)}
+    at |= {m.start(1) for m in re.finditer(r'\bfunction\s*\*?\s*(' + n + r')(?![\w$])', text)}
+    at |= {m.start() for m in re.finditer(r'(?<![\w.$-])' + n + r'\s*(?:<[^>\n]*>)?\s*\((?:[^()]|\([^()]*\))*\)\s*(?::[^{;=\n]*)?\{', text)}
+    return len(at)
 
 
 def _bound_once_in_repo(repo: dict, name: str) -> bool:
@@ -751,11 +756,11 @@ def _bound_once_in_repo(repo: dict, name: str) -> bool:
         low = path.lower()
         if low.endswith('.py'):
             try:
-                total += _py_bound_count(ast.parse(_strip_comments(path, source) or source), name)
+                total += _py_bound_count(ast.parse(source), name)         # the RAW source: a comment strip must not hide a def
             except (SyntaxError, ValueError, RecursionError):
                 return False
         elif low.endswith(('.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte', '.html', '.htm')):
-            total += _js_bound_count(_strip_comments(path, source) or source, name)
+            total += _js_bound_count(source, name)                    # the RAW text: a commented-out binding refuses (fail closed)
     return total == 1
 
 

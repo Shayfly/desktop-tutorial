@@ -419,6 +419,7 @@
     "test_every_served_image_src_is_a_file_of_the_repository",
     "test_images_reach_the_page_in_round_0",
     "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted",
     "test_template_forms",
     "test_the_allowlisted_forms_are_accepted",
     "test_the_genuine_forms_are_still_resolved",
@@ -503,7 +504,7 @@
   },
   {
    "id": "NC27",
-   "what": "SF-2: the name may be bound more than once in a Python file or across files (both bound-once checks off for Python)",
+   "what": "SF-2: the Python bound-once check inside the helper's file is off (`bound != 1`), and the repo-wide count adds 1 per .py file instead of its bindings; the cross-file Python case alone is NC32",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
@@ -512,14 +513,15 @@
     },
     {
      "file": "omni_prod/generated_images.py",
-     "old": "                total += _py_bound_count(ast.parse(_strip_comments(path, source) or source), name)\n",
-     "new": "                total += 1\n"
+     "old": "total += _py_bound_count(ast.parse(source), name)",
+     "new": "total += 1"
     }
    ],
    "targets": [
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
+    "test_round6_the_comment_stripper_does_not_hide_a_binding",
     "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   },
@@ -568,8 +570,8 @@
     },
     {
      "file": "omni_prod/generated_images.py",
-     "old": "            total += _js_bound_count(_strip_comments(path, source) or source, name)\n",
-     "new": "            total += 1\n"
+     "old": "total += _js_bound_count(source, name)",
+     "new": "total += 1"
     }
    ],
    "targets": [
@@ -577,6 +579,7 @@
    ],
    "expect_failed": [
     "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted",
     "test_sf2_another_functions_return_is_never_credited_to_the_helper"
    ]
   },
@@ -611,7 +614,9 @@
     "tests/test_build_rescue.py"
    ],
    "expect_failed": [
-    "test_round5_a_name_bound_in_another_file_is_not_a_helper"
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_the_comment_stripper_does_not_hide_a_binding",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted"
    ]
   },
   {
@@ -620,8 +625,8 @@
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "            total += _js_bound_count(_strip_comments(path, source) or source, name)\n",
-     "new": "            total += 0\n"
+     "old": "total += _js_bound_count(source, name)",
+     "new": "total += 0"
     }
    ],
    "targets": [
@@ -629,6 +634,8 @@
    ],
    "expect_failed": [
     "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_the_comment_stripper_does_not_hide_a_binding",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted",
     "test_the_allowlisted_forms_are_accepted",
     "test_the_genuine_forms_still_count_even_when_wrapped"
    ]
@@ -654,6 +661,62 @@
    "expect_failed": [
     "test_a_tag_helper_is_not_credited",
     "test_round5_tag_helpers_are_refused"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "Round 6: a function declaration is not counted as a JS binding (TypeScript return type, generics, default parameter with a call)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    at |= {m.start(1) for m in re.finditer(r'\\bfunction\\s*\\*?\\s*(' + n + r')(?![\\w$])', text)}\n",
+     "new": "    at |= set()\n"
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "(?:<[^>\\n]*>)?\\s*\\((?:[^()]|\\([^()]*\\))*\\)\\s*(?::[^{;=\\n]*)?\\{', text)}",
+     "new": "\\s*\\([^()]*\\)\\s*\\{', text)}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_typescript_and_default_parameter_bindings_are_counted"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "Round 6: Python bindings are counted on the comment-stripped text again",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "_py_bound_count(ast.parse(source), name)",
+     "new": "_py_bound_count(ast.parse(_strip_comments(path, source) or source), name)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_the_comment_stripper_does_not_hide_a_binding"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "Round 6: JS bindings are counted on the comment-stripped text again",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "total += _js_bound_count(source, name) ",
+     "new": "total += _js_bound_count(_strip_comments(path, source) or source, name) "
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_the_comment_stripper_does_not_hide_a_binding"
    ]
   }
  ]

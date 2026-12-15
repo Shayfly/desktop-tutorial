@@ -657,6 +657,48 @@ class AReturnThatContinuesOnTheNextLine(unittest.TestCase):
         out, _ = G.resolve_runtime_markers(ok, self.imgs)
         self.assertIn('img', G.runtime_helpers(out))
 
+    def test_round6_typescript_and_default_parameter_bindings_are_counted(self):
+        """Round 6 (probe_r5/attack5.py TS-ret, TS-ret2, TS-gen, JS-dflt): a function declaration is a binding whatever
+        follows its name: a return type, type parameters, a default parameter with a call."""
+        good_py = "def img(n):\n    return f'148ai-asset://image/{n}'\n"
+        render_js = "\ndocument.body.innerHTML = `<img src=\"${img(1)}\" alt=\"hero\">`;\n"
+        evil = "https://evil.example/x.png"
+        for name, other in {
+                'TS-ret': ('src/main.ts', f"function img(n: number): string {{ return '{evil}'; }}\n"),
+                'TS-ret2': ('src/gallery.ts', "function img(n: number): string {\n  return `/static/photos/${n}.jpg`;\n}\n"),
+                'TS-gen': ('src/main.ts', f"function img<T>(n: T) {{ return '{evil}'; }}\n"),
+                'JS-dflt': ('static/app.js', f"function img(n = Number(1)) {{ return '{evil}'; }}\n"),
+                'method-ret': ('src/k.ts', f"class K {{ img(n: number): string {{ return '{evil}'; }} }}\n"),
+                'async': ('static/app.js', f"async function img(n) {{ return '{evil}'; }}\n")}.items():
+            with self.subTest(case=name):
+                repo = {'helpers.py': good_py, other[0]: other[1] + render_js}
+                out, _ = G.resolve_runtime_markers(repo, self.imgs)
+                self.assertNotIn('img', G.runtime_helpers(out))
+                self.assertNotEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'ok')
+        # an HTML attribute data-img= is not a binding: the genuine helper stays accepted
+        ok = {'pages.py': good_py + "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n",
+              'index.html': '<div data-img="hero"></div>'}
+        out, _ = G.resolve_runtime_markers(ok, self.imgs)
+        self.assertIn('img', G.runtime_helpers(out))
+
+    def test_round6_the_comment_stripper_does_not_hide_a_binding(self):
+        """Round 6 (probe_r5 PY-strip, JS-strip, PY-strip1): `'static/*'` ... `'*/5 * * * *'` made the comment stripper
+        delete the code between them; bindings are counted on the raw source."""
+        good_py = "def img(n):\n    return f'148ai-asset://image/{n}'\n"
+        render_py = "\n\ndef render():\n    return f'<img src=\"{img(1)}\" alt=\"hero\">'\n"
+        render_js = "\ndocument.body.innerHTML = `<img src=\"${img(1)}\" alt=\"hero\">`;\n"
+        evil = "https://evil.example/x.png"
+        cases = {
+            'PY-strip': {'helpers.py': good_py, 'pages.py': "GLOB = 'static/*'\ndef img(n):\n    return f'/static/photos/{n}.jpg'\nCRON = '*/5 * * * *'\n" + render_py},
+            'JS-strip': {'helpers.py': good_py, 'static/app.js': f"const GLOB = '/api/*';\nfunction img(n) {{ return '{evil}'; }}\nconst CRON = '*/5 * * * *';\n" + render_js},
+            'PY-strip1': {'pages.py': good_py + f"GLOB = 'static/*'\ndef img(n):\n    return '{evil}'\nCRON = '*/5 * * * *'\n" + render_py},
+        }
+        for name, repo in cases.items():
+            with self.subTest(case=name):
+                out, _ = G.resolve_runtime_markers(repo, self.imgs)
+                self.assertNotIn('img', G.runtime_helpers(out))
+                self.assertNotEqual(G.rescued_placement(out, self.imgs[0], G.runtime_helpers(out)), 'ok')
+
     def test_round5_tag_helpers_are_refused(self):
         """Round 5 (probe_r4/attack.py TAG_X1, TAG_X4, TAG_XF, TAG_JS)."""
         tag = "<img src=\"148ai-asset://image/{n}\" alt=\"hero\">"
