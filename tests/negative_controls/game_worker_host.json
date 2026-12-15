@@ -92,6 +92,57 @@
    "expect_failed": [
     "test_the_worker_service_passes_both_variables_and_defaults_to_no_widening"
    ]
+  },
+  {
+   "id": "NC7",
+   "what": "write-env.sh no longer turns OMNI_GAME_FREE on for the owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_FREE=.' .env || echo \"OMNI_GAME_FREE=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_free_game_studio_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "write-env.sh sets OMNI_GAME_FREE=off instead of owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_FREE=.' .env || echo \"OMNI_GAME_FREE=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_GAME_FREE=.' .env || echo \"OMNI_GAME_FREE=off\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_free_game_studio_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "write-env.sh overwrites an explicit OMNI_GAME_FREE=off with owner (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_FREE=.' .env || echo \"OMNI_GAME_FREE=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_GAME_FREE=/d' .env; echo \"OMNI_GAME_FREE=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_free_game_studio_on_for_the_owner_only"
+   ]
   }
  ]
 }
