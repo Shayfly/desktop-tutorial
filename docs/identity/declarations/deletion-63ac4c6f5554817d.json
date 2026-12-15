@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/schema.py",
+ "deleted_sha256": "c9d80636e764019001ca5e962732ec4a985fd16c3e850e1e5071bd7b55240f5b",
+ "reason": "version 2 definitions may carry the optional polish key: the one line that stripped only art before validating as version 1 now strips art and polish; the validate branch for art is reshaped so polish is checked in the same block",
+ "pr": "728",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a tested design contract and a legible phone HUD for games, behind a flag that is off by default; every rewritten line is rewritten in place and a test and a negative control cover it (tests/test_game_quality*.py, tests/negative_controls/game_quality.json 13/13)."
+}

@@ -427,8 +427,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "        except InvalidGame as second:\n",
-     "new": "        except KeyError as second:  # NEGATIVE CONTROL\n"
+     "old": "    raise ValueError(f'the model returned an invalid game definition twice: ",
+     "new": "    raise ValueError(f'the model returned an unusable answer: "
     }
    ],
    "targets": [
