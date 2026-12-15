@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game2d.json",
+ "deleted_sha256": "cd9e54e00f158861f7d0985d43b6307d80cf32059a0209cc35e3be86d37d5f3f",
+ "reason": "control NC23 of game2d keeps its meaning against the rewritten corrective call: its mutation target (the line 'except InvalidGame as second:', removed by the review fix S1 of #728) becomes the message of the final raise; the test it names still asserts 'invalid game definition twice' and the mutant removes that text",
+ "pr": "728",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the control is retargeted, not weakened; it still fails exactly the test it names (the mutant rewrites the reported message; checked by applying it and reading the message), and it applies (tests/test_negative_controls_apply.py). This PR's own record."
+}
