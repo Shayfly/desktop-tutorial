@@ -49,6 +49,7 @@
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_p1_the_pilates_brief",
     "test_p1_the_studio_brief",
+    "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation",
     "test_the_owners_pasted_answers_are_answers"
    ]
   },
@@ -272,7 +273,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief"
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation"
    ]
   },
   {
@@ -289,7 +291,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief"
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation"
    ]
   },
   {
@@ -375,6 +378,23 @@
    ],
    "expect_failed": [
     "test_a_turn_with_questions_never_says_there_is_nothing_more_to_ask"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "WIP-5 (owner request): the flag upgrades only a brief created after it was turned on: a conversation that started with the flag off keeps asking",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if L.scoped() and message and not d.is_game(new_brief):",
+     "new": "        if L.scoped() and message and row is None and not d.is_game(new_brief):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation"
    ]
   }
  ]

@@ -357,6 +357,43 @@ class OwnerScreenshots(unittest.TestCase):
         self.assertIn('access_scope', brief.assets[lead.KEY]['closed'])
 
 
+class FlipMidConversation(unittest.TestCase):
+    """The owner's conversation started with the flag OFF; the flag is turned on afterwards (the env is read per request, each
+    request is a new supervisor object over the same stored conversation): its next turn upgrades, nothing is restarted."""
+
+    @staticmethod
+    def _resume(old):
+        from omni_prod.pricing import OWNER_ACCOUNT_ID as OWNER
+        new = R._Supervisor(H.ScriptedModel())
+        new.briefs, new.store = old.briefs, old.store              # what the database holds; nothing else survives a request
+        return new, OWNER
+
+    def test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation(self):
+        from omni_prod import logo_picker as lp, photo_picker as pp
+        off = converse(OFEK, flag=None, lines=['סטודיו אופק'], turns=3, approve=False)
+        before = off['supervisor'].briefs.latest('prj_w5').brief
+        self.assertNotIn(lead.KEY, before.assets)
+        self.assertEqual(pp.pending(before), ['hero', 'gallery'])            # the cards are open, as on his phone
+        self.assertEqual(lp.view(before)['state'], 'available')
+        self.assertTrue(off['turns'][-1].gate is None)
+        # the same resumed turn with the flag still off is main's: nothing is upgraded (run first: the stores are shared)
+        sup2, owner = self._resume(off['supervisor'])
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}), H.env(None):
+            sup2.turn(project_id='prj_w5', account_id=owner, message='סטודיו אופק', lang='he')
+        self.assertNotIn(lead.KEY, sup2.briefs.latest('prj_w5').brief.assets)
+        sup, owner = self._resume(off['supervisor'])
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}), H.env('owner'):
+            turn = sup.turn(project_id='prj_w5', account_id=owner, message='סטודיו אופק', lang='he')
+        after = sup.briefs.latest('prj_w5').brief
+        self.assertEqual(turn.gate, 'spec')                                  # the summary, no further question
+        self.assertEqual([k for k in shown(sup.store.messages_for('prj_w5', limit=500)[-1]['interpretation']) if k in TOPICS], [])
+        self.assertEqual(pp.pending(after), [])
+        self.assertEqual(lp.view(after)['state'], 'declined')
+        self.assertEqual(after.assets[lead.KEY]['fields']['photos']['quote'], 'את כל התמונות צור בעצמך')
+        self.assertIn('מתוך הבקשה שלכם: התמונות (', turn.reply)
+        self.assertEqual(after.fields['personal_data']['source'], 'answer')   # what he answered while the flag was off stays
+
+
 class OneListEverywhere(unittest.TestCase):
     """The limit of #762: the worker and persistence.strong_cues read main's list. The approved request now says which list."""
     TEXT = 'אתר לסטודיו. אל תבנו תשלום באשראי באתר. אל תבנו התחברות.'
