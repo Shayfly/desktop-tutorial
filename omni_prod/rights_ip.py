@@ -196,6 +196,28 @@ _CLAUSE = re.compile(r"[A-Za-z\u05d0-\u05ea\s'\u2019-]*")
 # the benign words that may open what follows the subject (after a comma or a full stop)
 _OPENERS = re.compile(r'(?:ו?(?:בלי|עם|ללא|שיהיה|שיהיו|שקל|שלא|גם|לילדים|לכולם)|וגם|and|with|without|that|so|but|which|for kids|for everyone)(?![A-Za-z\u05d0-\u05ea])', re.I)
 _LABEL = re.compile(r'(?<!\S)[^\s:,.;!?]{1,15}:(?!\S)')
+# The plain fields of a brief. Only a label on this list ends what is read ("שליטה: נגיעה במסך"); any other "word:" next to the like-text
+# ("ref:", "hero:", "דמות:", "השראה:", "בסגנון:") may introduce a name, and the finding stays.
+_FIELD_ONE = frozenset({
+    'שליטה', 'מראה', 'קהל', 'מוזיקה', 'צליל', 'שם', 'סוג', 'פלטפורמה', 'שפה', 'מחיר', 'מטרה', 'שלבים', 'חיים', 'אויבים', 'כפתורים', 'בקרה', 'בקרות',
+    'controls', 'look', 'audience', 'music', 'sound', 'name', 'type', 'platform', 'language', 'price', 'goal', 'levels', 'lives', 'enemies', 'buttons', 'features',
+})
+_FIELD_TWO = frozenset({'קהל יעד', 'שם המשחק', 'סוג המשחק', 'target audience', 'game name'})
+_INVISIBLE = dict.fromkeys([0x200e, 0x200f, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, *range(0x202a, 0x202f), *range(0x2066, 0x206a)])
+
+
+def _field_start(text: str):
+    """None: no label in the text. -1: a label that is not a plain brief field (it may introduce a name). Else: where the field starts."""
+    m = _LABEL.search(text)
+    if not m:
+        return None
+    word = m.group()[:-1].lower()
+    prev = text[:m.start()].split()[-1:] or ['']
+    if f'{prev[0].lower()} {word}' in _FIELD_TWO:
+        return m.start() - len(prev[0]) - 1
+    if word in _FIELD_ONE:
+        return m.start()
+    return -1
 
 
 _DIGIT = re.compile(r'\d')
@@ -230,7 +252,7 @@ def _follows_benignly(after: str, hebrew: bool, cut: bool = False) -> bool:
         return False
     if hebrew and _LAT.search(sentence) or not hebrew and _HEB.search(sentence):
         return False                                     # a Latin word inside Hebrew text (or the reverse) is a name until shown otherwise
-    return not re.search(r'(?<=[\s-])[A-Z]', sentence)
+    return not any(m.start() > 0 for m in _CAPITALISED.finditer(sentence))
 
 
 def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
@@ -241,11 +263,11 @@ def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
     if end > line_end:
         return False                                     # the subject runs over a line break
     after = clean[end:min(line_end, end + _AFTER)]
-    inner = _LABEL.search(subject) if ':' in subject else None
-    if inner:                                            # "...איכותי שליטה: נגיעה": the next field starts inside the captured text
-        if _MARKER.search(inner.group()[:-1]):
-            return False
-        subject, after = subject[:inner.start()], ''
+    inner = _field_start(subject) if ':' in subject else None
+    if inner == -1:
+        return False                                     # "ref:", "hero:", "השראה:" inside the captured text
+    if inner is not None:                                # "...איכותי שליטה: נגיעה": the next field starts inside the captured text
+        subject, after = subject[:inner], ''
     elif len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
         return False                                     # cut by the cap, not by punctuation: the text goes on
     if _risky(subject) or not _LETTERS.fullmatch(subject):
@@ -255,11 +277,11 @@ def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
         return False                                     # a Latin word inside Hebrew text is a name until shown otherwise
     if _CAPITALISED.search(subject):
         return False                                     # a capitalised word is a title
-    label = _LABEL.search(after) if ':' in after else None
-    if label:
-        before = after[:label.start()].rstrip()
-        if _MARKER.search(label.group()[:-1]) or before and before[-1] not in '.!?':
-            return False                                 # a label that introduces a name ("השם:", "הדמות:" after a comma), not a new field
+    field = _field_start(after) if ':' in after else None
+    if field is not None:
+        before = after[:field].rstrip() if field != -1 else ''
+        if field == -1 or before and before[-1] not in '.!?':
+            return False                                 # a label that may introduce a name, or one that follows a comma: not a new field
         after = before                                   # the next field of a brief on the same line: not read
     if not _follows_benignly(after, heb or not lat, end + _AFTER < line_end):
         return False
@@ -292,6 +314,7 @@ class RightsEngine:
     )
 
     def detect(self, prompt: str) -> tuple[RightsFinding, ...]:
+        prompt = prompt.translate(_INVISIBLE)    # direction and zero-width marks (copied from a chat or a document) are not part of a word
         clean = ' '.join(prompt.split())
         breaks, pos = [], 0                      # where each line of the prompt starts in `clean`
         for line in (' '.join(l.split()) for l in prompt.splitlines()):

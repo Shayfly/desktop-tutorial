@@ -37,6 +37,8 @@
    ],
    "expect_failed": [
     "test_a_generic_subject_cut_by_the_length_cap_keeps_the_finding",
+    "test_a_plain_brief_field_after_the_like_text_is_not_read",
+    "test_invisible_direction_marks_do_not_change_the_answer",
     "test_other_generic_descriptions_are_clear",
     "test_the_fields_of_the_brief_on_other_lines_do_not_matter",
     "test_the_owners_real_brief_is_clear_through_the_worker_gate",
@@ -195,7 +197,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    return not re.search(r'(?<=[\\s-])[A-Z]', sentence)",
+     "old": "    return not any(m.start() > 0 for m in _CAPITALISED.finditer(sentence))",
      "new": "    return True"
     }
    ],
@@ -203,6 +205,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_capitalised_word_inside_an_opener_clause_is_a_title",
     "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
    ]
   },
@@ -330,7 +333,8 @@
    "expect_failed": [
     "test_a_capitalised_word_after_the_subject_is_a_title",
     "test_a_name_after_a_clause_marker_still_flags",
-    "test_any_word_right_after_the_subject_that_is_not_an_allowed_opener_keeps_the_finding"
+    "test_any_word_right_after_the_subject_that_is_not_an_allowed_opener_keeps_the_finding",
+    "test_invisible_direction_marks_do_not_change_the_answer"
    ]
   },
   {
@@ -356,7 +360,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        subject, after = subject[:inner.start()], ''",
+     "old": "        subject, after = subject[:inner], ''",
      "new": "        pass"
     }
    ],
@@ -364,6 +368,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_plain_brief_field_after_the_like_text_is_not_read",
     "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
    ]
   },
@@ -381,6 +386,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_plain_brief_field_after_the_like_text_is_not_read",
     "test_the_fields_of_the_brief_on_other_lines_do_not_matter"
    ]
   },
@@ -390,17 +396,15 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        if _MARKER.search(label.group()[:-1]) or before and before[-1] not in '.!?':",
-     "new": "        if False:"
+     "old": "        if field == -1 or before and before[-1] not in '.!?':",
+     "new": "        if field == -1:"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_label_that_introduces_a_name_keeps_the_finding",
-    "test_a_name_after_a_clause_marker_still_flags",
-    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+    "test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field"
    ]
   },
   {
@@ -419,17 +423,15 @@
     },
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "        if _MARKER.search(label.group()[:-1]) or before and before[-1] not in '.!?':",
-     "new": "        if False:"
+     "old": "        if field == -1 or before and before[-1] not in '.!?':",
+     "new": "        if field == -1:"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_label_that_introduces_a_name_keeps_the_finding",
-    "test_a_name_after_a_clause_marker_still_flags",
-    "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+    "test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field"
    ]
   },
   {
@@ -486,6 +488,100 @@
    ],
    "expect_failed": [
     "test_a_name_after_an_allowed_opener_with_a_signal_still_flags"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "any 'word:' is a field label: the allow-list of brief fields is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if word in _FIELD_ONE:",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_label_that_introduces_a_name_keeps_the_finding",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "two-word fields (קהל יעד, שם המשחק, target audience) are not recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if f'{prev[0].lower()} {word}' in _FIELD_TWO:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_plain_brief_field_after_the_like_text_is_not_read"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "invisible direction marks are not stripped",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        prompt = prompt.translate(_INVISIBLE)",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_invisible_direction_marks_do_not_change_the_answer"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a label that is not a plain brief field after a full stop is cut like a field",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        if field == -1 or before and before[-1] not in '.!?':",
+     "new": "        if before and before[-1] not in '.!?':"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        before = after[:field].rstrip() if field != -1 else ''",
+     "new": "        before = after[:field].rstrip() if field != -1 else after[:_LABEL.search(after).start()].rstrip()"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_label_that_introduces_a_name_keeps_the_finding",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "an unlisted label inside the captured text is cut like a field",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if inner == -1:\n        return False",
+     "new": "    if inner == -1:\n        inner = _LABEL.search(subject).start()"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field"
    ]
   }
  ]

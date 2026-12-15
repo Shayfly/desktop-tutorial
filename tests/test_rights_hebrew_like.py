@@ -118,7 +118,27 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
 
     def test_a_label_that_introduces_a_name_keeps_the_finding(self):       # the ':' marker (review round 2, S1)
         self.flagged('כמו משחק ילדים איכותי, הדמות: סאבווי סרפרס', 'like a quality kids game, hero: subway surfer',
-                     'כמו משחק ילדים איכותי. דוגמה: סאבווי סרפרס', 'like a quality kids game. name: subway surfer')
+                     'כמו משחק ילדים איכותי. דוגמה: סאבווי סרפרס')
+
+    def test_a_word_and_a_colon_is_a_field_only_when_it_is_a_plain_brief_field(self):     # review round 3, B1/S1
+        self.flagged('like a kids game ref: Subway Surfers', 'Look: like a kids game vibe: "Subway Surfers 2" exactly',
+                     'like a kids game hero: Sonic the Hedgehog', 'כמו משחק ילדים איכותי השראה: סאבווי סרפרס', 'כמו משחק ילדים איכותי דמות: סוניק הקיפוד',
+                     'כמו משחק ילדים איכותי בסגנון: סאבווי סרפרס', 'Look: like a kids game. Reference: Angry Birds', 'מראה: כמו משחק ילדים איכותי. הדמות: סוניק הקיפוד',
+                     'like a kids game character: sonic', 'like a kids game inspiration: sonic', 'כמו משחק ילדים איכותי. דמות: סוניק',
+                     'like a quality kids game, name: subway surfer', 'כמו משחק ילדים איכותי, שם: סאבווי סרפרס', 'like a kids game, look: subway surfers')
+
+    def test_a_plain_brief_field_after_the_like_text_is_not_read(self):
+        for prompt in ('Look: like a kids game. Controls: tap to jump', 'מראה: כמו משחק ילדים איכותי. קהל יעד: ילדים בני 5', 'מראה: כמו משחק ילדים איכותי שם המשחק: קפיצה',
+                       'look: like a kids game target audience: kids', 'מראה: כמו משחק ילדים איכותי. מוזיקה: שמחה. פלטפורמה: טלפון'):
+            self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
+
+    def test_invisible_direction_marks_do_not_change_the_answer(self):
+        self.assertTrue(self.engine.assess('כמו משחק\u200f ילדים\u200e איכותי').publish_allowed)
+        self.assertTrue(self.engine.assess('\u202bכמו משחק ילדים\u202c איכותי, בלי\u200b טקסט.').publish_allowed)
+        self.flagged('כמו משחק ילדים איכותי,\u200f סאבווי סרפרס')
+
+    def test_a_capitalised_word_inside_an_opener_clause_is_a_title(self):
+        self.flagged("like a cute look, with l'Oreal colors", 'like a kids game, with Angry colors')
 
     def test_the_owners_sentence_and_benign_continuations_stay_clear(self):
         for prompt in (OWNER_BRIEF, 'like a quality kids game, without text that is hard to read.', 'כמו משחק ילדים איכותי, עם כפתורים גדולים.',
