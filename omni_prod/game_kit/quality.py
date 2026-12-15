@@ -9,7 +9,9 @@ Honest limits, said here and in the audit: it measures structure (levels that ge
 contrast, the language of the words), not fun. A runner has no difficulty ramp in the engine (runtime.js: one speed and one
 spacing for the whole run), so for a runner the contract can only refuse a trivially empty run.
 
-The switch is `OMNI_GAME_QUALITY`: `off` (the default: the builder is byte for byte what it was) or `owner` (the owner's account
+The switch is `OMNI_GAME_QUALITY`: `off` (the default: the builder's behaviour is what it was: same calls, same prompts, same
+checks; the delivered page is NOT the same bytes, because runtime.js now carries the HUD scale code: `build_html` of
+samples/runner.json is 55389 bytes on main and 57309 bytes on this branch, same behaviour at scale 1) or `owner` (the owner's account
 only, as `OMNI_OUTPUT_GAME=owner`). Any other value raises (CLAUDE.md section 3).
 """
 from __future__ import annotations
@@ -193,10 +195,16 @@ def _match_findings(defn) -> list[str]:
 _BY_KIND = {'platformer': _platformer_findings, 'shooter': _shooter_findings, 'runner': _runner_findings, 'match': _match_findings}
 
 
-def design_findings(defn: dict, theme: str = '') -> list[str]:
+def palette_findings(defn: dict) -> list[str]:
+    """The colour findings alone (contrast, player against enemy). With the design crew on the customer's brief owns the palette
+    (crew_game.GameCrew.check), so the builder keeps these as open findings and does not send them to the model."""
+    return _palette_findings(defn)
+
+
+def design_findings(defn: dict, theme: str = '', *, palette: bool = True) -> list[str]:
     """Every design problem of a VALID version 1 definition (and its art theme), as sentences for the model; [] when it passes.
     A definition that is not valid is the schema's to refuse: this function does not look at one."""
-    out = _palette_findings(defn) + _text_findings(defn) + _BY_KIND[defn['kind']](defn)
+    out = (_palette_findings(defn) if palette else []) + _text_findings(defn) + _BY_KIND[defn['kind']](defn)
     if len((theme or '').strip()) < MIN_THEME:
         out.append(f'art_theme is {len((theme or "").strip())} characters; write at least {MIN_THEME}: a concrete setting, '
                    'a mood and a material (for example "a night market on a Tel Aviv roof, neon, wet stone"), never just "a game"')

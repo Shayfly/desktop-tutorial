@@ -28,7 +28,7 @@ from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import art as ART
 from .assemble import build_html
-from .quality import DESIGN_BRIEF, design_findings
+from .quality import DESIGN_BRIEF, design_findings, palette_findings
 from .schema import InvalidGame, KINDS, SCHEMA, SCHEMA_V3, validate
 
 _LOG = logging.getLogger(__name__)
@@ -181,7 +181,18 @@ def _parse(data) -> tuple[dict, str]:
 
 def _checked(data, state: GameState) -> tuple[dict, str]:
     """The answer's definition, valid, and -- with the design crew on -- holding its brief (crew_game.GameCrew.check)."""
-    defn, theme = _parse(data)
+    defn, theme, problems = _hard(data, state)
+    if problems:
+        raise InvalidGame(problems)
+    return defn, theme
+
+
+def _hard(data, state: GameState) -> tuple[dict | None, str, list[str]]:
+    """(definition, theme, problems): the schema problems and, with the design crew on, its drifts. [] = the answer can be taken."""
+    try:
+        defn, theme = _parse(data)
+    except InvalidGame as bad:
+        return None, '', list(bad.problems)
     problems: list[str] = []
     try:
         builder_validate(defn)
@@ -190,18 +201,20 @@ def _checked(data, state: GameState) -> tuple[dict, str]:
     if state.crew is not None:
         # a drift is reported even when the schema is also invalid, so that ONE corrective call names both
         problems.extend(state.crew.check(defn, theme))
-    if problems:
-        raise InvalidGame(problems)
-    return defn, theme
+    return defn, theme, problems
 
 
 def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict, str]:
     """One call; an invalid answer gets ONE corrective call that names every problem; a second invalid answer raises.
     With the design crew on, every call carries its brief and a definition that drifts from it is invalid.
     With the design contract on (state.quality, OMNI_GAME_QUALITY), the brief is added to the system prompt and a VALID answer
-    that fails the contract (quality.design_findings) gets the same one corrective call, with the findings as its problems.
+    that fails the contract (quality.design_findings) gets the same one corrective call, with the findings as its problems;
+    when the crew check fails too, the crew's problems and the findings go in that same single call.
     A contract finding never fails a build: what is still found in the answer taken is kept in state.design_open and in the
-    repository (.omni/design.json), said out loud. A schema problem still raises as it always did."""
+    repository (.omni/design.json), said out loud. When the corrective answer is invalid but the first answer was valid (and
+    held the crew's brief), the first answer is taken, as it is with the contract off. With a crew the customer's brief owns the
+    palette: the colour findings are kept as open findings and are not sent to the model (they would contradict the crew's
+    check). A schema problem in both answers still raises as it always did."""
     if state.crew is not None:
         user = state.crew.payload(user)
     system = _SYSTEM + (DESIGN_BRIEF if state.quality else '')
@@ -209,32 +222,46 @@ def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict,
     data = gateway.complete_json(system=system, user=json.dumps(user, ensure_ascii=False), max_tokens=8000)
     state.design_found = []
 
-    def taken(data):
-        defn, theme = _checked(data, state)
-        found = design_findings(defn, theme) if state.quality else []
-        return defn, theme, found
-
-    try:
-        defn, theme, found = taken(data)
-        if found:
-            state.design_found = found
-            raise InvalidGame(found)        # a contract finding is sent back exactly as a schema problem is
-        state.design_open = []
-        return defn, theme
-    except InvalidGame as first:
-        state.model_calls += 1
-        fix = dict(user, invalid_definition=data, problems=first.problems[:40],
-                   instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.')
-        data = gateway.complete_json(system=system, user=json.dumps(fix, ensure_ascii=False), max_tokens=8000)
+    def look(data):
+        """(defn, theme, hard, found, advisory): found goes to the model, advisory (the crew-owned palette) is only recorded."""
+        defn, theme, hard = _hard(data, state)
+        if not state.quality or defn is None:
+            return defn, theme, hard, [], []
         try:
-            defn, theme, found = taken(data)
-        except InvalidGame as second:
-            raise ValueError(f'the model returned an invalid game definition twice: {second} (first: {first})') from second
-        state.design_open = found
-        if found:
-            _LOG.warning('GAME_DESIGN_OPEN build=%s: the contract still finds %d problem(s) after the corrective call: %s',
-                         state.build_id, len(found), '; '.join(found)[:600])
+            builder_validate(defn)               # the contract reads a valid definition only
+        except InvalidGame:
+            return defn, theme, hard, [], []
+        crewed = state.crew is not None
+        return (defn, theme, hard, design_findings(defn, theme, palette=not crewed),
+                palette_findings(defn) if crewed else [])
+
+    def open_(found, advisory, why=''):
+        state.design_open = found + advisory
+        if state.design_open:
+            _LOG.warning('GAME_DESIGN_OPEN build=%s: the contract still finds %d problem(s)%s: %s',
+                         state.build_id, len(state.design_open), why, '; '.join(state.design_open)[:600])
+
+    defn, theme, hard, found, advisory = look(data)
+    state.design_found = found
+    if not hard and not found:
+        open_([], advisory, ' (the brief owns the palette)')
         return defn, theme
+    first = (defn, theme, found, advisory) if not hard else None       # a first answer that can be taken as it is
+    state.model_calls += 1
+    fix = dict(user, invalid_definition=data, problems=(hard + found)[:40],
+               instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.')
+    data = gateway.complete_json(system=system, user=json.dumps(fix, ensure_ascii=False), max_tokens=8000)
+    defn2, theme2, hard2, found2, advisory2 = look(data)
+    if not hard2:
+        open_(found2, advisory2, ' after the corrective call')
+        return defn2, theme2
+    if first is not None:                          # the first answer was valid: a contract finding never fails a build
+        defn, theme, found, advisory = first
+        _LOG.warning('GAME_DESIGN_KEPT_FIRST build=%s: the corrective answer was invalid (%s); the first, valid answer is taken',
+                     state.build_id, '; '.join(hard2)[:300])
+        open_(found, advisory, ' in the first answer, which is taken')
+        return defn, theme
+    raise ValueError(f'the model returned an invalid game definition twice: {InvalidGame(hard2)} (first: {InvalidGame(hard)})')
 
 
 def _patch(state: GameState, defn: dict, theme: str):

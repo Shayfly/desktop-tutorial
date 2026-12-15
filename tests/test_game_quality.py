@@ -259,6 +259,123 @@ class TheBuilder(unittest.TestCase):
         self.assertNotIn('definition is missing or invalid', report.failures[0].message if report.failures else '')
 
 
+class TheCorrectiveAnswerNeverCostsAValidGame(unittest.TestCase):
+    """Review of #728, S1: the first answer was valid and only weak; the corrective answer broke the schema and the build failed."""
+
+    def test_a_schema_invalid_corrective_answer_keeps_the_valid_first_answer_and_its_findings(self):
+        first = copy.deepcopy(SAMPLES['platformer'])
+        broken = copy.deepcopy(first)
+        broken['time_limit_s'] = 99999
+        gw = _Gateway(answer(first, 'x'), answer(broken, 'x'))
+        state = B.GameState(build_id='b6', quality=True)
+        with self.assertLogs('omni_prod.game_kit.builder', level='WARNING') as log:
+            defn, theme = B._definition_from_model(gw, state, {'customer_request': 'a game'})
+        self.assertEqual(len(gw.systems), 2, 'still ONE corrective call')
+        self.assertIs(defn, first)
+        self.assertEqual(theme, 'x')
+        self.assertTrue(state.design_open)
+        self.assertEqual(state.design_open, state.design_found)
+        self.assertTrue(any('GAME_DESIGN_KEPT_FIRST' in line for line in log.output))
+
+    def test_a_first_answer_that_is_not_valid_still_raises_when_the_second_is_not_either(self):
+        bad = copy.deepcopy(SAMPLES['runner'])
+        bad['levels'][0]['length_s'] = 5000
+        with self.assertRaises(ValueError) as e:
+            B._definition_from_model(_Gateway(answer(bad), answer(bad)), B.GameState(build_id='b7', quality=True), {'customer_request': 'a game'})
+        self.assertIn('invalid game definition twice', str(e.exception))
+
+
+class TheContractAndTheDesignCrew(unittest.TestCase):
+    """Review of #728, S2 and N1: the customer's brief owns the palette; the crew and the contract must not give contradictory orders."""
+
+    def setUp(self):
+        from omni_prod.site_content import crew_game as CG
+        from tests.test_site_crew_game import ANCHOR, PALETTE, definition, game_brief
+        self.anchor = ANCHOR
+        self.palette = {**PALETTE, 'bg': '#f4f1de', 'text': '#ffffff'}      # the brief's own colours: white text on a pale bg (2.2:1)
+        self.brief = game_brief(palette=self.palette)
+        self.crew = CG.GameCrew(self.brief)
+        self.definition = definition
+        self.state = B.GameState(build_id='b8', quality=True)
+        self.state.crew = self.crew
+
+    def good_for_the_brief(self):
+        return self.definition(palette=dict(self.palette))
+
+    def test_the_brief_palette_is_a_known_contract_finding(self):
+        self.assertTrue(Q.palette_findings(self.good_for_the_brief()))
+        self.assertEqual(self.crew.check(self.good_for_the_brief(), self.anchor), [])
+
+    def test_an_answer_that_obeys_the_crew_is_taken_with_no_corrective_call_and_the_colour_findings_stay_open(self):
+        gw = _Gateway(answer(self.good_for_the_brief(), self.anchor))
+        with self.assertLogs('omni_prod.game_kit.builder', level='WARNING'):
+            defn, _ = B._definition_from_model(gw, self.state, {'customer_request': 'a game'})
+        self.assertEqual(len(gw.systems), 1, 'the contract must not send back the brief\'s own colours')
+        self.assertEqual(defn['palette'], self.palette)
+        self.assertTrue(any(f.startswith('palette.text') for f in self.state.design_open))
+        self.assertEqual(self.state.design_found, [])
+
+    def test_an_answer_that_disobeys_the_crew_is_sent_back_with_the_crew_problems_and_no_colour_finding(self):
+        drift = answer(self.definition(palette={**self.palette, 'bg': '#14213d', 'text': '#222222'}), self.anchor)
+        gw = _Gateway(drift, answer(self.good_for_the_brief(), self.anchor))
+        with self.assertLogs('omni_prod.game_kit.builder', level='WARNING'):
+            defn, _ = B._definition_from_model(gw, self.state, {'customer_request': 'a game'})
+        self.assertEqual(len(gw.systems), 2)
+        told = json.loads(gw.users[1])['problems']
+        self.assertTrue(any(p.startswith('palette.bg') and '#f4f1de' in p for p in told), told)
+        self.assertFalse(any('contrast' in p for p in told), told)
+        self.assertEqual(defn['palette'], self.palette)
+
+    def test_a_crew_drift_and_a_design_finding_go_in_the_same_single_corrective_call(self):
+        weak = self.definition(palette=dict(self.palette), texts={'start': 'Go', 'win': 'Go', 'lose': 'Go', 'score': 'x'})
+        drift = answer({**weak, 'sound': not self.crew.contract['sound']}, self.anchor)
+        fixed = answer(self.good_for_the_brief(), self.anchor)
+        gw = _Gateway(drift, fixed)
+        with self.assertLogs('omni_prod.game_kit.builder', level='WARNING'):
+            B._definition_from_model(gw, self.state, {'customer_request': 'a game'})
+        self.assertEqual(len(gw.systems), 2, 'one corrective call')
+        told = json.loads(gw.users[1])['problems']
+        self.assertTrue(any(p.startswith('sound is') for p in told), told)
+        self.assertTrue(any('start' in p for p in told if not p.startswith('sound')), told)
+        self.assertTrue(self.state.design_found, 'the findings were computed although the crew check failed')
+
+    def test_with_the_contract_off_a_crew_build_is_what_it_was(self):
+        state = B.GameState(build_id='b9')
+        state.crew = self.crew
+        gw = _Gateway(answer(self.good_for_the_brief(), self.anchor))
+        B._definition_from_model(gw, state, {'customer_request': 'a game'})
+        self.assertEqual(len(gw.systems), 1)
+        self.assertEqual(gw.systems[0], B._SYSTEM)
+        self.assertEqual(state.design_open, [])
+
+
+class TheWorkerSwitchesTheContractOn(unittest.TestCase):
+    """Review of #728, N2: worker_tasks.game_engine_for passes quality_enabled(user) to game_engine. Lost, the flag does nothing."""
+
+    def quality_for(self, user_id, flag='owner'):
+        import os
+        from unittest import mock
+        from omni_prod import worker_tasks
+        seen = {}
+
+        def fake_game_engine(gateway, **kw):
+            seen.update(kw)
+            return 'engine'
+        jobs = mock.Mock()
+        jobs.get_request.return_value = {'user_id': user_id, 'build_contract': {'output_family': 'game'}}
+        env = {'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_QUALITY': flag, 'OMNI_GAME_ART': 'procedural'}
+        with mock.patch.dict(os.environ, env), mock.patch('omni_prod.game_kit.builder.game_engine', fake_game_engine), \
+                mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', lambda: None):
+            self.assertEqual(worker_tasks.game_engine_for(jobs, 'bld_q', engine=object(), gateway=None), 'engine')
+        return seen['quality']
+
+    def test_the_owner_gets_the_contract_and_another_account_does_not(self):
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        self.assertIs(self.quality_for(OWNER_ACCOUNT_ID), True)
+        self.assertIs(self.quality_for('usr_someone_else'), False)
+        self.assertIs(self.quality_for(OWNER_ACCOUNT_ID, flag='off'), False)
+
+
 class ThePolishKey(unittest.TestCase):
     def v2(self, **extra):
         d = good('runner')

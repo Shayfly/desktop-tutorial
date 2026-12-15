@@ -99,8 +99,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "        found = design_findings(defn, theme) if state.quality else []",
-     "new": "        found = []  # NEGATIVE CONTROL"
+     "old": "        crewed = state.crew is not None",
+     "new": "        return defn, theme, hard, [], []  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -239,6 +239,75 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a schema-invalid corrective answer fails the build although the first answer was valid",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    if first is not None:                          # the first answer was valid",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheCorrectiveAnswerNeverCostsAValidGame"
+   ],
+   "expect_failed": [
+    "test_a_schema_invalid_corrective_answer_keeps_the_valid_first_answer_and_its_findings"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "with a design crew the contract asks the model for colours that contradict the customer's brief",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "design_findings(defn, theme, palette=not crewed)",
+     "new": "design_findings(defn, theme)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractAndTheDesignCrew"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_obeys_the_crew_is_taken_with_no_corrective_call_and_the_colour_findings_stay_open",
+    "test_an_answer_that_disobeys_the_crew_is_sent_back_with_the_crew_problems_and_no_colour_finding"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the design findings are not computed when the crew check fails",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if not state.quality or defn is None:",
+     "new": "        if not state.quality or defn is None or hard:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractAndTheDesignCrew"
+   ],
+   "expect_failed": [
+    "test_a_crew_drift_and_a_design_finding_go_in_the_same_single_corrective_call"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the worker no longer passes the owner's switch to the game builder",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "quality=quality_enabled(request.get('user_id')),",
+     "new": "quality=False,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheWorkerSwitchesTheContractOn"
+   ],
+   "expect_failed": [
+    "test_the_owner_gets_the_contract_and_another_account_does_not"
    ]
   }
  ]
