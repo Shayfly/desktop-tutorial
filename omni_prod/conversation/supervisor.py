@@ -235,13 +235,13 @@ _LEAD_LINES = {
            'access_scope': 'רק המנהל נכנס לאתר עם סיסמה, והמבקרים רק ממלאים טופס',
            'image_items': 'כל התמונות נוצרות על ידינו, לפי הרשימה: {value}',
            'photos': 'התמונות ({value}) נוצרות על ידינו, בלי לבחור תמונה מספרייה',
-           'logo': 'הלוגו הוא שם העסק "{value}" בכתב יפה; לוגו מעוצב לא נוצר בשלב הזה'},
+           'logo': 'לוגו: ננסה ליצור לוגו מינימליסטי; אם לא יצלח, נשאיר את השם בפונט יפה ונדווח'},
     'en': {'from': 'From your request: {what} ("{quote}").',
            'personal_data': 'the site keeps what visitors fill in the form',
            'access_scope': 'only the manager signs in with a password; visitors only fill a form',
            'image_items': 'all the pictures are made by us, from the list: {value}',
            'photos': 'the pictures ({value}) are made by us, no library photo to pick',
-           'logo': 'the logo is the business name "{value}" in a nice font; a designed logo is not made at this step'}}
+           'logo': 'logo: we will try to make a minimal logo; if that fails, we keep the name in a nice font and tell you'}}
 
 
 def _lead_lines(brief, lang: str) -> list[str]:
@@ -1157,6 +1157,7 @@ class ConversationSupervisor:
             import logging
             logging.getLogger(__name__).warning('MESSAGE_TOO_LONG project=%s chars=%s limit=%s', project_id, len(message), limit)
             return Turn('too_long', lang, _TXT[_L(lang)]['too_long'].format(n=len(message), limit=limit))
+        message = L.clean(message)      # the server's own marker line, typed by a customer, is nothing (review of #767, S2)
         ctx = self.context(project_id) or {}
         row = self._collected(project_id, account_id, self.briefs.latest(project_id))
         site_before = (row.brief.fields.get('languages') or {}).get('value') if row is not None else None
@@ -2484,13 +2485,31 @@ class ConversationSupervisor:
     @staticmethod
     def _lead_consistent(turn) -> str:
         """V2 WIP-5 (owner screenshots): one message never says "nothing more to ask, moving to the summary" and asks. When the
-        turn shows questions, the sentences that claim there are none are dropped (logged), never the questions."""
+        turn shows questions, only the CLAIM is removed: the claim clause of a sentence (cut at a comma, a dash or "but"), or a
+        whole sentence that is only the claim. A question is never deleted: a sentence that has a "?" keeps its question part."""
         reply = turn.reply or ''
         if not turn.questions or not L.DONE_CLAIM.search(reply):
             return reply
-        kept = [part for part in re.split(r'(?<=[.!])\s+|\n', reply) if part and not L.DONE_CLAIM.search(part)]
+        out = []
+        for line in reply.split('\n'):
+            if not L.DONE_CLAIM.search(line):
+                out.append(line)
+                continue
+            kept = []
+            for sentence in re.split(r'(?<=[.!])\s+', line):
+                if not L.DONE_CLAIM.search(sentence):
+                    kept.append(sentence)
+                    continue
+                # the clauses of the sentence: drop those that hold the claim, keep the rest (a question in the sentence stays)
+                clauses = re.split(r'(?<=[,،—–;])\s+|\s+(?=(?:אבל|אך|but)\b)', sentence)
+                rest = [c for c in clauses if not L.DONE_CLAIM.search(c)]
+                if rest:
+                    tail = ' '.join(rest).strip(' ,;—–')
+                    if tail:
+                        kept.append(tail[0].upper() + tail[1:] if tail[0].isascii() else tail)
+            out.append(' '.join(kept))
         logging.getLogger(__name__).error('LEAD_CONTRADICTION_DROPPED questions=%s', [q.id for q in turn.questions])
-        return '\n'.join(kept) if kept else reply
+        return '\n'.join(line for line in out if line.strip()) or reply
 
     def _times_asked(self, project_id, qid: str) -> int:
         """How many assistant turns of this conversation asked `qid` (their stored `asked`), within the last 60 messages."""
@@ -2834,11 +2853,10 @@ class ConversationSupervisor:
                 changed = True
         fallback = L.logo_fallback(said)
         if fallback and 'logo' not in fields:
-            from .. import logo_picker as lp
-            if lp.needed(brief) and lp.business_name(brief) and not brief.assets.get(lp.KEY):
-                lp.decline(brief)              # the logo card comes pre-resolved: the text logo the customer named as the fallback
-                fields['logo'] = {'value': lp.business_name(brief), 'quote': fallback}
-                changed = True
+            # the customer asked for a made logo and named the fallback. The card stays as on main (the offer is open: nothing is
+            # recorded as "the customer chose no thanks"); the summary says the order of the two, in the customer's own terms
+            fields['logo'] = {'value': 'try', 'quote': fallback}
+            changed = True
         if L.uses_new_forms(text) and entry.get('reading') != 'v2':
             entry['reading'] = 'v2'                 # later readers of the approved text use this turn's exclusion list
             changed = True

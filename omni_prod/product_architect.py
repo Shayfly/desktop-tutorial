@@ -386,11 +386,11 @@ class ProductArchitect:
         from .intake import lead
         if lead.READING_LINE not in (prompt or ""):
             return self._compile(prompt, **kw)
-        token = lead._SCOPE.set(True)
+        token = lead._EXCL.set(True)       # the exclusion list only: no other reader of the owner's scope is switched on here
         try:
             return self._compile(prompt, **kw)
         finally:
-            lead._SCOPE.reset(token)
+            lead._EXCL.reset(token)
 
     def _compile(
         self,

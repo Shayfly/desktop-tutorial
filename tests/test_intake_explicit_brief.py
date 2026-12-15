@@ -283,10 +283,11 @@ class OwnerScreenshots(unittest.TestCase):
         brief = on['supervisor'].briefs.latest('prj_w5').brief
         self.assertEqual(pp.pending(brief), [])
         self.assertEqual([s['state'] for s in pp.view(brief)['slots']], ['generate', 'generate'])
-        self.assertEqual(lp.view(brief)['state'], 'declined')
+        self.assertEqual(lp.view(brief)['state'], 'available')         # the offer stays open: nothing records "no thanks"
+        self.assertNotIn('logo_design', brief.assets)
         reply = on['turns'][0].reply
         self.assertIn('מתוך הבקשה שלכם: התמונות (', reply)
-        self.assertIn('מתוך הבקשה שלכם: הלוגו הוא שם העסק "אופק"', reply)
+        self.assertIn('לוגו: ננסה ליצור לוגו מינימליסטי; אם לא יצלח, נשאיר את השם בפונט יפה ונדווח', reply)
         off = converse(OFEK, flag=None, turns=1, approve=False)['supervisor'].briefs.latest('prj_w5').brief
         self.assertEqual(pp.pending(off), ['hero', 'gallery'])           # main: the cards wait for a tap
         self.assertEqual(lp.view(off)['state'], 'available')
@@ -306,23 +307,25 @@ class OwnerScreenshots(unittest.TestCase):
         self.assertIsNone(lead.picture_answer_message('צרו בעצמכם תמונה לכל אחד'))
         self.assertIsNone(lead.sees_the_list('כל אחד רואה את הפניות'))
 
-    def test_the_models_reading_answers_only_with_the_customers_own_quote(self):
+    def test_the_models_reading_answers_only_when_its_quote_passes_the_reader(self):
+        """B2 of the review of #767: a verbatim quote is not enough; the quote itself must pass the positive reader of that field
+        and value. The model alone never sets a sensitive field."""
         from types import SimpleNamespace as NS
         from omni_prod.conversation.supervisor import ConversationSupervisor as CS
-        said = 'אתר לעסק. כל מי שיפנה אלינו דרך האתר יירשם אצלנו בטבלה ואנחנו נחזור אליו.'
 
-        def read(value, evidence, origin='model', confidence='high'):
+        def read(field, value, evidence, said, origin='model', confidence='high'):
             brief = d.start(said, d.GUIDED)
-            interp = NS(proposals=[NS(field='personal_data', value=value, confidence=confidence, evidence=evidence, origin=origin)])
+            interp = NS(proposals=[NS(field=field, value=value, confidence=confidence, evidence=evidence, origin=origin)])
             CS._lead_explicit(brief, '', interp)
-            return (brief.fields.get('personal_data') or {}).get('value')
-        self.assertIsNone(lead.explicit_personal_data(said))                       # no regex reads it
-        self.assertEqual(read('yes', 'יפנה אלינו דרך האתר יירשם אצלנו בטבלה'), 'yes')
-        self.assertIsNone(read('yes', 'המבקרים משאירים את הפרטים שלהם'))            # a quote that is not in the words
-        self.assertIsNone(read('yes', 'יירשם'))                                    # too short to be a quote
-        self.assertIsNone(read('yes', 'יפנה אלינו דרך האתר יירשם אצלנו בטבלה', origin='deterministic'))
-        self.assertIsNone(read('yes', 'יפנה אלינו דרך האתר יירשם אצלנו בטבלה', confidence='medium'))
-        self.assertIsNone(read('maybe', 'יפנה אלינו דרך האתר יירשם אצלנו בטבלה'))   # not one of the question's options
+            return (brief.fields.get(field) or {}).get('value')
+        saved = 'אתר לעסק. ההרשמה נשמרת במסד נתונים, ואחר כך נחזור לכל נרשם.'
+        self.assertEqual(read('personal_data', 'yes', 'ההרשמה נשמרת במסד נתונים', saved), 'yes')
+        # the review's probes: a quote that does not state the value, or states the opposite
+        self.assertIsNone(read('personal_data', 'yes', 'אתר תדמית לחנות פרחים', 'אתר תדמית לחנות פרחים בחיפה'))
+        self.assertIsNone(read('personal_data', 'yes', 'אנחנו לא רוצים שום טופס באתר', 'אנחנו לא רוצים שום טופס באתר'))
+        self.assertIsNone(read('access_scope', 'add_login', 'אין צורך בסיסמת מנהל', 'אתר לעסק. אין צורך בסיסמת מנהל.'))
+        self.assertIsNone(read('access_scope', 'add_login', 'הלקוחות מתקשרים אלינו', 'אתר. הלקוחות מתקשרים אלינו.'))
+        self.assertIsNone(read('personal_data', 'no', 'לא נשמור שום פרט', 'אתר. לא נשמור שום פרט.'))     # a model never sets "no"
 
     def test_a_turn_with_questions_never_says_there_is_nothing_more_to_ask(self):
         from types import SimpleNamespace as NS
@@ -388,7 +391,7 @@ class FlipMidConversation(unittest.TestCase):
         self.assertEqual(turn.gate, 'spec')                                  # the summary, no further question
         self.assertEqual([k for k in shown(sup.store.messages_for('prj_w5', limit=500)[-1]['interpretation']) if k in TOPICS], [])
         self.assertEqual(pp.pending(after), [])
-        self.assertEqual(lp.view(after)['state'], 'declined')
+        self.assertEqual(lp.view(after)['state'], 'available')
         self.assertEqual(after.assets[lead.KEY]['fields']['photos']['quote'], 'את כל התמונות צור בעצמך')
         self.assertIn('מתוך הבקשה שלכם: התמונות (', turn.reply)
         self.assertEqual(after.fields['personal_data']['source'], 'answer')   # what he answered while the flag was off stays
@@ -409,8 +412,9 @@ class OneListEverywhere(unittest.TestCase):
         brief.assets[lead.KEY] = {'reading': 'v2'}
         self.assertIn(lead.READING_LINE, d.requirements_text(brief))
         with lead.for_brief(brief):
-            self.assertTrue(lead.scoped())
-        self.assertFalse(lead.scoped())
+            self.assertTrue(lead.reads(''))                 # the exclusion list ...
+            self.assertFalse(lead.scoped())                 # ... and nothing else of the owner's scope (review of #767, S6)
+        self.assertFalse(lead.reads(''))
 
     def test_w_an_unstamped_brief_is_main_byte_for_byte(self):
         brief = d.start(self.TEXT, d.GUIDED)
@@ -438,3 +442,220 @@ class OneListEverywhere(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ---- the review of #767 ----------------------------------------------------------------------------------------------------
+NOT_PERSONAL = (
+    'צור קשר: טלפון בלבד, בלי טפסים.', 'המתחרה שלנו מציע באתר טופס עם שם וטלפון בלבד, אנחנו לא עושים את זה',
+    'האם צריך טופס עם שם וטלפון בלבד?', 'אם תחליט שצריך טופס עם שם וטלפון בלבד תגיד לי', 'בעתיד נוסיף טופס עם שם וטלפון, כרגע לא',
+    'אנחנו לא רוצים טופס. עם שם וטלפון בלבד אין טעם', 'בלי טופס, בלי הרשמה, שם וטלפון בלבד מוצגים בכותרת',
+    'Customers reach us by phone only', 'A form with name and phone? Not for us.', 'Our competitor has a form with name and phone only. We are different.',
+    'אנחנו לא רוצים טופס עם שם וטלפון בלבד', 'We do NOT want a form with name and phone.', 'טופס עם שם וטלפון בלבד, אבל לא נשמרים אצלנו',
+    'ההרשמות לא נשמרות במסד נתונים', 'בלי טופס חוץ מטופס עם שם וטלפון', 'טלפון בלבד', 'הדבר האחרון שאנחנו רוצים: טופס עם שם וטלפון',
+    'באתר של המתחרה יש טופס עם שם וטלפון, אנחנו לא עושים את זה')
+PERSONAL = ('הרשמה לשיעור היא טופס עם שם וטלפון בלבד', 'טופס עם שם ומייל', 'שם מלא וטלפון בלבד', 'ההרשמה נשמרת במסד נתונים',
+            'בלי כניסה ובלי חשבון משתמש: הרשמה לשיעור היא טופס עם שם וטלפון בלבד', 'The sign-up is a form with name and phone only')
+NOT_ADMIN = ('מה עם סיסמת מנהל?', 'סיסמת מנהל? לא צריך', 'האם רק אני רואה את הפניות?', 'אם רק אני רואה את הפניות אז צריך סיסמה',
+             'באתר של המתחרה רק המנהל נכנס ורק אני רואה את הפניות אצלם, אנחנו רוצים משהו אחר',
+             'הלקוחות לא נכנסים לאתר, אבל מנויי VIP מתחברים עם סיסמה ורואים את השיעורים שלהם',
+             'הלקוחות לא נכנסים. מנויי VIP מתחברים עם סיסמה.', 'בלי כניסה למנהל', 'אל תבנו כניסה למנהל', 'אין צורך בסיסמת מנהל',
+             'כניסה למנהל בלבד? לא, אולי בהמשך')
+
+
+class ReviewOfTheStamp(unittest.TestCase):
+    """B1/B3: the readers are positive-only. A wrong "מתוך הבקשה שלכם" on a sensitive field is the worst failure; one more
+    question is cheap."""
+
+    def test_b1_no_negation_question_condition_or_competitor_is_read_as_personal_data(self):
+        for text in NOT_PERSONAL:
+            self.assertIsNone(lead.explicit_personal_data(text), text)
+        for text in PERSONAL:
+            self.assertEqual(lead.explicit_personal_data(text)[0], 'yes', text)
+
+    def test_b1_end_to_end_the_brief_that_says_no_forms_is_not_stamped(self):
+        for text in ('בנה לי אתר לחנות פרחים בחיפה. צור קשר: טלפון בלבד, בלי טפסים.',
+                     'בנה לי אתר לחנות פרחים בחיפה. המתחרה שלנו מציע באתר טופס עם שם וטלפון בלבד, אנחנו לא עושים את זה.'):
+            brief = converse(text, turns=1, approve=False)['supervisor'].briefs.latest('prj_w5').brief
+            self.assertNotEqual((brief.fields.get('personal_data') or {}).get('source'), 'message', text)
+            self.assertNotIn('personal_data', (brief.assets.get(lead.KEY) or {}).get('fields', {}), text)
+
+    def test_b3_no_question_condition_competitor_or_exception_is_read_as_admin_only(self):
+        for text in NOT_ADMIN:
+            self.assertIsNone(lead.explicit_admin_login(text), text)
+            self.assertIsNone(lead.sees_the_list(text), text)
+        self.assertIsNotNone(lead.explicit_admin_login('כניסה למנהל בלבד, הלקוחות לא נכנסים.'))
+        self.assertIsNotNone(lead.explicit_admin_login(ANSWER_ADMIN))
+        self.assertIsNotNone(lead.sees_the_list('רק אני רואה את הפניות באתר.'))
+
+    def test_b3_end_to_end_vip_members_who_sign_in_are_not_admin_only(self):
+        text = (OFEK + '\nהלקוחות לא נכנסים לאתר, אבל מנויי VIP מתחברים עם סיסמה ורואים את השיעורים שלהם.').replace('\\\n', '\n')
+        brief = converse(text, turns=1, approve=False)['supervisor'].briefs.latest('prj_w5').brief
+        self.assertNotEqual((brief.fields.get('access_scope') or {}).get('value'), 'add_login')
+
+    def test_a_pasted_marker_line_is_nothing(self):
+        """S2: the server's reading marker typed by a customer switches no list on, with the flag off or on."""
+        from omni_prod.product_architect import ProductArchitect
+        text = 'אתר לסטודיו. אל תבנו תשלום באשראי באתר.'
+        spoof = text + '\n' + lead.READING_LINE
+        keys = lambda t: {r.key for r in ProductArchitect().compile(d.build_prompt(d.start(t, d.GUIDED))[0], project_id='w',
+                                                                      contract_version=1).capability_plan.requirements}
+        self.assertEqual(lead.clean(text), text)                       # identity for a text without the line
+        self.assertEqual(lead.clean(spoof), text + '\n')
+        brief = d.start(spoof, d.GUIDED)
+        self.assertNotIn(lead.READING_LINE, brief.prompt)
+        self.assertNotIn(lead.READING_LINE, d.build_prompt(brief)[0])
+        self.assertEqual(keys(spoof), keys(text))                      # the same contract with and without the typed line
+        self.assertIn('integration.payment', keys(spoof))              # main's list: the exclusion is not read
+        run = converse(spoof, flag=None, turns=1, approve=False)
+        plain = converse(text, flag=None, turns=1, approve=False)
+        self.assertEqual(run['turns'][0].reply, plain['turns'][0].reply)
+        self.assertNotIn(lead.KEY, run['supervisor'].briefs.latest('prj_w5').brief.assets)
+
+    def test_s3_the_contradiction_guard_removes_only_the_claim(self):
+        from types import SimpleNamespace as NS
+        from omni_prod.conversation.supervisor import ConversationSupervisor as CS
+        q = [NS(id='address')]
+        cases = (('מעולה. אין עוד מה לשאול, אבל מה הכתובת? ומה שם העסק?', ('מה הכתובת?', 'מה שם העסק?')),
+                 ('אין לי שאלות נוספות. מה הכתובת?', ('מה הכתובת?',)), ('אין שאלות נוספות\nמה הכתובת?', ('מה הכתובת?',)),
+                 ('הכול ברור, אני עובר לסכם. מה הכתובת?', ('מה הכתובת?',)), ('Ready to summarize. What is the address?', ('What is the address?',)),
+                 ('No further questions, but what is the address?', ('what is the address?',)), ('אין עוד שאלות. לאילו פריטים לשים תמונה?', ('לאילו פריטים',)))
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}), H.env('owner'):
+            token = lead.enter(OWNER_ACCOUNT_ID)
+            try:
+                for reply, must in cases:
+                    with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+                        said = CS._lead_consistent(NS(reply=reply, questions=q))
+                    for piece in must:
+                        self.assertIn(piece, said, reply)
+                    self.assertIsNone(lead.DONE_CLAIM.search(said), (reply, said))
+            finally:
+                lead.leave(token)
+
+    def test_s4_pictures_and_logo_respect_negation_and_the_full_stop(self):
+        for text in ('Do not generate all the images, I will upload mine', 'לא את כל התמונות תיצור בעצמך, את תמונות הצוות אעלה אני',
+                     'אל תיצרו את כל התמונות בעצמכם'):
+            self.assertIsNone(lead.all_pictures_ours(text), text)
+        self.assertIsNone(lead.picture_answer_message('אל תצרו בעצמכם תמונה לכל אחד: כל סוג שירות (ייעוץ, תכנון)'))
+        self.assertIsNone(lead.logo_fallback('לא צריך לוגו. אם אי אפשר, השאר את השם בפונט'))
+        self.assertIsNone(lead.logo_fallback('אל תיצרו לוגו. אם אי אפשר, השאר את השם בפונט'))
+        self.assertIsNone(lead.logo_fallback('לוגו: ננסה בעתיד. אחר כך. אם אי אפשר, השאר את השם בפונט'))
+        self.assertIsNotNone(lead.all_pictures_ours('את כל התמונות צור בעצמך'))
+        self.assertIsNotNone(lead.logo_fallback('צור לוגו מינימליסטי עם השם "אופק". אם אי אפשר, השאר את השם בפונט יפה וכתוב לי'))
+        # end to end: the customer said they upload their own pictures: the photo cards wait for a choice
+        from omni_prod import photo_picker as pp
+        brief = converse(OFEK.replace('את כל התמונות צור בעצמך', 'אל תיצרו את כל התמונות בעצמכם'), turns=1,
+                         approve=False)['supervisor'].briefs.latest('prj_w5').brief
+        self.assertEqual(pp.pending(brief), ['hero', 'gallery'])
+
+    def test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order(self):
+        from omni_prod import logo_picker as lp
+        run = converse(OFEK, turns=1, approve=False)
+        brief = run['supervisor'].briefs.latest('prj_w5').brief
+        self.assertEqual(lp.view(brief)['state'], 'available')
+        self.assertNotIn(lp.KEY, brief.assets)                        # no record of "the customer chose no thanks"
+        self.assertIn('לוגו: ננסה ליצור לוגו מינימליסטי; אם לא יצלח, נשאיר את השם בפונט יפה ונדווח', run['turns'][0].reply)
+
+    def test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list(self):
+        """The functions the worker and the build route call, on the text a flagged turn approved: compile, strong_cues,
+        strip_negated. They read the owner's exclusion list; no other reader of the owner's scope is switched on."""
+        from omni_prod.intake.contract import strip_negated
+        from omni_prod.product_architect import ProductArchitect
+        text = 'בנה לי אתר לסטודיו. אל תבנו תשלום באשראי באתר. אל תבנו התחברות. טופס עם שם וטלפון בלבד.'
+        brief = converse(text, turns=1, approve=False)['supervisor'].briefs.latest('prj_w5').brief
+        approved = d.build_prompt(brief)[0]
+        self.assertIn(lead.READING_LINE, approved)
+        self.assertFalse(lead.scoped())
+        self.assertNotIn('תשלום', strip_negated(approved))
+        keys = lambda t: {r.key for r in ProductArchitect().compile(t, project_id='w', contract_version=1).capability_plan.requirements}
+        self.assertNotIn('integration.payment', keys(approved))
+        self.assertIn('integration.payment', keys(approved.replace(lead.READING_LINE, '')))
+        inside = []
+        real = ProductArchitect._compile
+        def spy(self_, prompt, **kw):
+            inside.append((lead.reads(''), lead.scoped()))
+            return real(self_, prompt, **kw)
+        with mock.patch.object(ProductArchitect, '_compile', spy):
+            ProductArchitect().compile(approved, project_id='w', contract_version=1)
+        self.assertEqual(inside, [(True, False)])                      # the list yes, the rest of the owner's scope no
+
+    def test_s7_the_repeat_bound_through_the_real_store_and_its_window(self):
+        brief = ('בנה לי אתר לסטודיו לפילאטיס בתל אביב עם הרשמה לשיעורים וגלריה ושלוש מאמנות. את כל התמונות צור בעצמך: '
+                 'תמונה לכל סוג שיעור ותמונה לכל מאמנת.')
+        with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1'}), H.env('owner'):
+            with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+                run = R.converse([brief], H.ScriptedModel(), project_id='prj_s7', account_id=OWNER_ACCOUNT_ID, typed={}, max_turns=7,
+                                 approve=False)
+        sup = run['supervisor']
+        self.assertTrue(any('LEAD_QUESTION_CLOSED' in line and 'personal_data' in line for line in logs.output))
+        self.assertEqual(sup.briefs.latest('prj_s7').brief.assets[lead.KEY]['closed'], {'personal_data': lead.SHOW_LIMIT})
+        asked = sup._times_asked('prj_s7', 'personal_data')
+        self.assertGreaterEqual(asked, lead.SHOW_LIMIT)
+        # the window: the count reads the last 60 stored messages, so a conversation past 60 messages forgets older showings
+        for i in range(61):
+            sup.store.add_message(project_id='prj_s7', account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'filler {i}', interpretation={})
+        self.assertEqual(sup._times_asked('prj_s7', 'personal_data'), 0)
+
+
+class Linear(unittest.TestCase):
+    """S1 of the review of #767: every regex the change added runs in linear time (the message cap is 20,000 characters, the
+    owner's flagged turn reads it whole). Each case has a hard 5 s alarm, so a quadratic form fails fast, never hangs."""
+    N = 100_000
+    CASES = {
+        'person list': lambda n: lead.explicit_personal_data('שם, ' * (n // 4)),
+        'only repeated': lambda n: lead.explicit_personal_data('שם וטלפון ' * (n // 10) + 'בלבד'),
+        'logo repeated': lambda n: lead.logo_fallback('לוגו אם אי אפשר ' * (n // 16)),
+        'logo word': lambda n: lead.logo_fallback('לוגו ' * (n // 5)),
+        'gallery digits': lambda n: lead._GALLERY.search('1' * n),
+        'plain address spaces': lambda n: lead.plain_address('כתובת: 1' + ' ' * n + 'x\n'),
+        'item cut spaces': lambda n: lead._ITEM_CUT.split(' ' * n + 'x', 1),
+        'picture items': lambda n: lead.picture_items('את כל התמונות צור בעצמך\n' + ''.join(f'תמונה לכל מאמן{i}\n' for i in range(n // 20))
+                                                      + ''.join(f'{i}. סוגים{i}\n' for i in range(n // 20))),
+        'admin spaces': lambda n: lead.explicit_admin_login('כניסה' + ' ' * n + 'x'),
+        'generate all': lambda n: lead.all_pictures_ours('כל התמונות צור' * (n // 14)),
+        'picture answer': lambda n: lead.picture_answer_message('צרו ' * (n // 4)),
+    }
+
+    def test_each_runs_within_a_bound_on_adversarial_input(self):
+        import signal
+        import time
+
+        def stop(*_):
+            raise TimeoutError
+
+        signal.signal(signal.SIGALRM, stop)
+        for name, case in self.CASES.items():
+            signal.setitimer(signal.ITIMER_REAL, 5)
+            started = time.perf_counter()
+            try:
+                case(self.N)
+            except TimeoutError:
+                self.fail(f'{name}: more than 5 s on {self.N} characters')
+            finally:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+            self.assertLess(time.perf_counter() - started, 1.5, name)
+
+    def test_the_linear_forms_read_what_the_old_ones_read(self):
+        """Differential test on normal text: the old regexes (the first commit of #767) against the linear forms."""
+        import glob
+        old_gallery = re.compile(r'\d+\s+תמונות\s+ה?גלריה')
+        old_address = re.compile(r'(?:^|\n)[ \t]*כתובת[ \t]*:[ \t]*([^\n]*?\d[^\n]*?)[ \t]*\.?[ \t]*(?=\n|$)')
+        old_cut = re.compile(r'\s*(?::|\(|,|\.|\s[–—-]\s|\d|₪)')
+        old_logo = re.compile(r'לוגו[^\n]*?אם\s+(?:אי\s+אפשר|לא\s+(?:ניתן|אפשרי)|אין\s+אפשרות|לא\s+מצליח)[^\n]*?(?:את\s+)?השם[^\n]*?(?:בפונט|בגופן|בכתב)')
+        corpus = [OFEK, PILATES, H.brief_text('restaurant'), 'כתובת: הרצל 41, קומה 2, רחובות.\nכתובת: ללא\nכתובת:  רחוב 5  \n',
+                  'לוגו: צור לוגו עם השם "א". אם אי אפשר, השאר את השם בפונט יפה', 'צור לוגו מינימליסטי, אם לא ניתן השם בגופן יפה',
+                  '8 תמונות הגלריה, 12  תמונות גלריה, 3 תמונות בגלריה', ' מט בסיסי: 5 שיעורים (בוקר), ריפורמר – ערב']
+        corpus += [open(f, encoding='utf-8').read() for f in glob.glob('tests/fixtures/*.txt')]
+        differences, compared = 0, 0
+        for text in corpus:
+            compared += 1
+            differences += bool(old_gallery.search(text)) != bool(lead._GALLERY.search(text))
+            old = old_address.search(text)
+            differences += (' '.join(old.group(1).split()) if old else None) != (lead.plain_address(text) if lead.plain_address(text) else None) \
+                if old and any(ch.isdigit() for ch in old.group(1)) else 0
+            for line in text.splitlines():
+                differences += old_cut.split(line, 1)[0].split() != lead._ITEM_CUT.split(line, 1)[0].split()
+            if old_logo.search(text) and 'לוגו' in text:
+                # the old regex reads across a full stop; the new one asks the condition to open the next sentence: same on normal text
+                differences += (lead.logo_fallback(text) is None) and not re.search(r'לא\s+צריך|אל\s+ת', text) and '.' not in text.split('לוגו', 1)[1][:60]
+        self.assertGreater(compared, 8)
+        self.assertEqual(differences, 0)
