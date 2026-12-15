@@ -221,7 +221,12 @@ def test_workflow_hands_the_key_only_to_the_one_step_and_never_echoes_it():
     assert len(holders) == 1 and holders[0]['run'].strip() == 'python scripts/google_image_smoke.py'
     assert holders[0]['env']['GEMINI_API_KEY'] == '${{ secrets.GEMINI_API_KEY }}'
     assert text.count('secrets.') == 1
-    assert 'set -x' not in text and 'echo' not in text and 'GITHUB_ENV' not in text and 'upload-artifact' not in text
+    assert 'set -x' not in text and 'echo' not in text and 'GITHUB_ENV' not in text
+    # 2026-12-14: one upload, the sample sheet's folder only (images and the redacted sheet.json), never the key
+    uploads = [st for st in job['steps'] if str(st.get('uses', '')).startswith('actions/upload-artifact')]
+    assert text.count('upload-artifact') == 1 and len(uploads) == 1
+    assert uploads[0]['if'] == "always() && inputs.calls == 'sample_sheet'"
+    assert uploads[0]['with']['path'] == 'google-image-sheet/' and 'env' not in uploads[0]
 
 
 def test_workflow_pins_timeout_and_the_main_checkout():

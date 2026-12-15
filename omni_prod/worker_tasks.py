@@ -1380,6 +1380,29 @@ class BuildNotFound(RuntimeError):
 BUILD_NOT_FOUND = 'build_not_found'
 
 
+def install_build_rescue(engine, request) -> bool:
+    """OMNI_BUILD_RESCUE=owner (the owner's build bld_590d9bc2, 2026-12-14), for his account only; 'off' (the default)
+    installs nothing and an unknown value raises (pricing.build_rescue). Images whose marker the model built at run time
+    reach the page (generated_images.enable_rescue), and the repair loop changes target (autonomous_core)."""
+    from .pricing import build_rescue
+    if not build_rescue((request or {}).get('user_id')):
+        return False
+    from .generated_images import enable_rescue
+    core = getattr(engine, 'core', engine)
+    core.repair_strategy = True
+    core.build_rescue = {'flag': 'owner', 'images': enable_rescue(engine)}
+    return True
+
+
+def build_rescue_evidence(engine) -> dict | None:
+    """The build's `build_rescue` evidence (install_build_rescue), or None when it was not installed."""
+    own = getattr(getattr(engine, 'core', engine), '__dict__', {})      # set by install_build_rescue, never delegated
+    rescue = own.get('build_rescue')
+    if rescue is None:
+        return None
+    return {**rescue, 'repair_strategy': list(own.get('repair_strategy_events') or [])}
+
+
 def _fail_build_not_found(jobs, platform, build_id: str, exc: Exception) -> bool:
     """Log the miss; if the build's job row exists (its request or reservation row is what is missing), mark it
     FAILED with build_not_found and release its credits. Returns whether a row was marked."""
@@ -1731,6 +1754,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
             lambda messages: needs_customer_input(messages, build_prompt))
+        install_build_rescue(engine, request)
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
@@ -2099,6 +2123,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
     if dropped_icons:
         evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
+    rescue = build_rescue_evidence(engine)
+    if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
+        evidence['build_rescue'] = rescue
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED
@@ -2126,7 +2153,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     if not output_rollout('game', request.get('user_id')):
         raise PermissionError('this build is a game and the output rollout (OMNI_OUTPUT_GAME) does not allow this account')
     source = None
-    if art_mode() == 'provider':
+    mode = art_mode()
+    from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
+    if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
         from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
         from . import investor_app
@@ -2137,7 +2166,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                                         artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),
                                                 'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
-            raise RuntimeError('OMNI_GAME_ART=provider but no image provider is configured; refusing to fall back to procedural art')
+            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
         source = ProviderImageSource(provider, build_id=build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)

@@ -348,8 +348,12 @@ def wait_until_healthy(*, url: str, is_alive: Callable[[], tuple[bool, int | Non
 
 def _http_status(url: str, timeout: float) -> int:
     req = urlrequest.Request(url, method='GET', headers={'User-Agent': '148ai-preview-probe'})
+    # Runs on the worker host network: a product's health path must not steer it to host-local services
+    # (the redirect target's status would reach the owner through the failure text), so one shared
+    # same-origin opener, not urlopen. A foreign redirect raises ForeignRedirectRefused.
+    from .web_saas_acceptance import same_origin_opener
     try:
-        with urlrequest.urlopen(req, timeout=timeout) as resp:
+        with same_origin_opener().open(req, timeout=timeout) as resp:
             return int(resp.status)
     except urlerror.HTTPError as exc:  # 4xx/5xx still means "something answered"
         return int(exc.code)

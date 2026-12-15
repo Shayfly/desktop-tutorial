@@ -41,6 +41,7 @@ OWNER = {
     # a non-mandatory requirement with no criterion of its own -- what is checked of it is DESIGN-CONTRACT and the gate
     'DESIGN-BRIEF': 'platform',
     'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
+    'DESIGN-BRIEF-GAME': 'platform',               # the game builder's own (crew_game.REQUIREMENT)
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)

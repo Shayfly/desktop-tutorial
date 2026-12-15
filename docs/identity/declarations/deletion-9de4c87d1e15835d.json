@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/google_image.py",
+ "deleted_sha256": "2c618e3cf559a05369250c33ade7498f7000d4f47836f6d0c4d6f3794abbfccc",
+ "reason": "the request builder, quote, digest and collect gain the transparent model, the background parameter and an optional reference image; an opaque request is byte-identical to main's (tested)",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}
