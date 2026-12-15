@@ -498,16 +498,22 @@ def _settled(brief) -> set:
     return out | set(d.declined_keys(brief))
 
 
-def _in_spec(brief) -> set:
+def _in_spec(brief, account_id=None) -> set:
     """The excludable keys the requirements contract of this brief carries: login when it signs anyone in, and each
-    integration kind it lists."""
-    from .intake import contract as C
-    c = C.from_brief(brief)
+    integration kind it lists. `account_id`: the account whose turns made the brief; the contract is read in that
+    account's V2 scope (intake/lead.enter), as the supervisor reads it. None: main's reading."""
+    from .intake import contract as C, lead
+    token = lead.enter(account_id) if account_id is not None else None
+    try:
+        c = C.from_brief(brief)
+    finally:
+        if token is not None:
+            lead.leave(token)
     keys = {i['kind'] for i in c.integrations}
     return keys | ({'login'} if c.authentication_requirements.get('mode') != 'none' else set())
 
 
-def measure(messages: list[dict], rows: list, excluded: dict) -> dict:
+def measure(messages: list[dict], rows: list, excluded: dict, account_id=None) -> dict:
     """The measures of one conversation. `messages` in their stored order, each with its created_at; `rows` every brief
     revision (objects with .revision and .brief); `excluded` {key: the customer's words}."""
     from . import discovery as d
@@ -555,7 +561,7 @@ def measure(messages: list[dict], rows: list, excluded: dict) -> dict:
         if m.get('brief_revision') is not None:
             start_rev = m['brief_revision']
     last = rows[-1].brief if rows else None
-    carried = _in_spec(last) if last is not None else set()
+    carried = _in_spec(last, account_id) if last is not None else set()
     return {'questions_asked': questions, 're_asked_settled': re_asked, 'asked_after_answer': after,
             'repeated_block': sum(max(0, n - SHOW_LIMIT) for n in blocks.values()), 'block_shows': blocks,
             'ask_shows': {k: n for k, n in asks.items() if n},

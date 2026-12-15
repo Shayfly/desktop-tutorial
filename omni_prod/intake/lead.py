@@ -9,11 +9,18 @@ V2 moves the decision "infer, default, ask, offer an alternative, summarise" int
                           also carries `lead`: how many times each question and each blocker has been shown in this
                           conversation, this turn included (`shown`). Nothing reads it yet; WIP-4 decides from it.
 
+WIP-1 (negation): with the flag on for the owner's account, what the customer excludes in the imperative or the plural
+("אל תבנו תשלום", "לא נצטרך התחברות", "אין צורך בטופס") counts as an exclusion, like "בלי" always did (EXCLUDE below, read by
+intake/contract.strip_negated, the interpreter's login rule and the semantic guard), and a negation stops at the end of its
+line and at the next numbered item. The account is not an argument of those functions; `scope` (set once per turn by the
+supervisor, next to the flag's own check) carries it, and everything outside a turn reads the flag as off.
+
 Any other value (an empty one included) raises on every turn, for every account, before anything is written: never a
 silent default.
 """
 from __future__ import annotations
 
+import contextvars
 import os
 
 FLAG = 'OMNI_INTAKE_LEAD'
@@ -38,6 +45,32 @@ def active(account_id) -> bool:
     """On for this turn: the flag is `owner` and the account is the owner's. Reads (and so checks) the flag every time."""
     from ..pricing import owner_account
     return mode() == 'owner' and owner_account(account_id)
+
+
+# WIP-1: the words of an exclusion that main does not read. The prefix ו ("ואל תבנו") is allowed before the first word;
+# no other prefix is ("שלא נצטרך" is not read).
+# `אל` + an imperative (singular and plural, masculine) and `לא נצטרך` / `לא צריכים` / `לא צריכות` / `אין צורך`.
+EXCLUDE_VERBS = (r'אל\s+(?:תבנה|תבנו|תוסיף|תוסיפו|תשים|תשימו|תכלול|תכללו|תעשה|תעשו)'
+                 r'|לא\s+(?:נצטרך|נזדקק|צריכים|צריכות)|אין\s+צורך')
+
+_SCOPE: contextvars.ContextVar[bool] = contextvars.ContextVar('intake_lead_scope', default=False)
+
+
+def enter(account_id) -> contextvars.Token:
+    """Called once at the start of a turn, after the turn's own mode() has checked the flag (and raised on a bad value):
+    this turn is in V2's scope or not. The flag is read here again without raising, so that the turn's first line stays
+    the one place that refuses a bad value (the control that removes it must still fail)."""
+    from ..pricing import owner_account
+    return _SCOPE.set(os.environ.get(FLAG, '0').strip() == 'owner' and bool(owner_account(account_id)))
+
+
+def leave(handle: contextvars.Token) -> None:
+    _SCOPE.reset(handle)
+
+
+def scoped() -> bool:
+    """True only inside a turn of the owner's account with the flag on. False everywhere else (main's behaviour)."""
+    return _SCOPE.get()
 
 
 def shown_keys(meta: dict | None) -> list[str]:

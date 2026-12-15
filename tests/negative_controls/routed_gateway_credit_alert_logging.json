@@ -1,0 +1,25 @@
+{
+ "pr": "routed-gateway-credit-alert-logging",
+ "sha256": [
+  "tests/test_routed_gateway_credit_alert_logging.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the module-level logging import is removed, so the credit alert's failure path raises NameError",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "import json\nimport logging\nimport dataclasses\n",
+     "new": "import json\nimport dataclasses\n"
+    }
+   ],
+   "targets": [
+    "tests/test_routed_gateway_credit_alert_logging.py"
+   ],
+   "expect_failed": [
+    "test_a_credit_alert_that_cannot_be_recorded_is_logged_and_never_raised"
+   ]
+  }
+ ]
+}
