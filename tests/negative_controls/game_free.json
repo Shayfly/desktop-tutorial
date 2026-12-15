@@ -123,6 +123,7 @@
     "tests/test_game_free.py::TheBuilder"
    ],
    "expect_failed": [
+    "test_every_model_call_asks_for_exactly_16000_tokens",
     "test_refused_code_gets_one_corrective_call_naming_the_problems",
     "test_refused_twice_fails_out_loud_and_never_loops"
    ]
