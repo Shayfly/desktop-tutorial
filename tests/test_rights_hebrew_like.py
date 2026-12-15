@@ -73,9 +73,64 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
             self.assertFalse(a.publish_allowed, prompt)
             self.assertTrue(a.findings, prompt)
 
-    def test_a_quoted_name_is_a_name_even_when_its_words_are_generic(self):
-        self.assertFalse(self.engine.assess('כמו "משחק" ילדים').publish_allowed)
-        self.assertFalse(self.engine.assess('like the game "Game"').publish_allowed)
+    def flagged(self, *prompts):
+        for prompt in prompts:
+            a = self.engine.assess(prompt)
+            self.assertFalse(a.publish_allowed, prompt)
+            self.assertTrue(a.findings, prompt)
+
+    # review 2026-12-15, B1: a name after the subject (the subject ends at , . ; so the generic words alone looked clean)
+    def test_a_name_after_a_clause_marker_still_flags(self):
+        self.flagged('like a quality kids game, e.g. Subway Surfers', 'like a quality kids game, namely Subway Surfers',
+                     'כמו משחק ילדים איכותי, למשל סאבווי סרפרס', 'כמו משחק ילדים איכותי. השם: סאבווי סרפרס',
+                     'in the style of a game; Pac-Man vibes', 'בסגנון של ציור, צבעוני של פיקסאר')
+
+    def test_a_name_after_the_subject_without_a_marker_still_flags(self):
+        self.flagged('like a quality kids game, Subway Surfers', 'כמו משחק ילדים איכותי, subway', 'כמו משחק ילדים איכותי, 2048',
+                     'כמו משחק ילדים איכותי, "נחשול"')
+
+    def test_the_owners_sentence_and_a_plain_continuation_stay_clear(self):
+        for prompt in (OWNER_BRIEF, 'like a quality kids game. Make it fun and clean.', 'כמו משחק ילדים איכותי. הכפתורים גדולים ופשוטים.'):
+            self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
+
+    def test_padding_past_the_length_cap_still_flags(self):         # S1
+        self.flagged('make it like a quality kids game the simple the great modern modern clean good clean the good Subway Surfers clone',
+                     'כמו משחק ילדים איכותי נקי נקי איכותי נקי איכותי צבעוני פשוט יפה יפה חמוד צבעוני פשוט סאבווי סרפרס')
+
+    def test_a_subject_of_descriptors_only_is_not_a_category(self):   # M1
+        self.flagged('like kids', 'like the classic', 'כמו ילד חמוד')
+
+    def test_other_risk_kinds_are_never_dropped(self):               # M2
+        for prompt, status in (('copy a quality kids game', 'LEGAL_REVIEW_REQUIRED'), ('logo of a game', 'LEGAL_REVIEW_REQUIRED'),
+                               ('שייראה בדיוק כמו משחק ילדים איכותי', 'LEGAL_REVIEW_REQUIRED')):
+            a = self.engine.assess(prompt)
+            self.assertEqual(a.status.value, status, prompt)
+            self.assertTrue(a.findings, prompt)
+
+    def test_a_number_is_a_title(self):                             # M4
+        self.flagged('like the 2048 game', 'כמו משחק 2048')
+
+    def test_a_name_in_any_quote_mark_is_a_name(self):               # M8, N2
+        for mark in ('\u05f4\u05f4', '\u201c\u201d', '\u00ab\u00bb', '\u300c\u300d', '\u2039\u203a', '\u201e\u201f', '\u2018\u2019', "''", '""', '``'):
+            self.flagged('like the game ' + mark[0] + 'game' + mark[1], 'כמו ' + mark[0] + 'משחק' + mark[1] + ' ילדים')
+
+    def test_a_capitalised_word_is_a_title(self):                    # N1
+        self.flagged('like the game Kids', 'in the style of Cartoon', 'like Design')
+
+    def test_a_capitalised_word_after_the_subject_is_a_title(self):  # N1
+        self.flagged('in the style of a cartoon, Pixar')
+
+    def test_a_latin_word_inside_hebrew_text_is_a_name(self):        # N3
+        self.flagged('כמו משחק kids', 'כמו game ילדים', 'כמו משחק ילדים איכותי, subway')
+
+    def test_of_and_by_are_not_filler(self):                         # M3
+        self.flagged('כמו משחק של ילדים', 'like a game by kids', 'like a game of kids', 'like a kids game from kids')
+
+    def test_a_letter_in_front_of_a_noun_is_not_a_prefix(self):      # M5
+        self.flagged('כמו גמשחק', 'כמו ממשחק')
+
+    def test_a_word_that_ends_in_the_letters_is_not_the_pattern(self):   # M6
+        self.assertTrue(self.engine.assess('סכמו את הנקודות בסוף').publish_allowed)
 
 
 if __name__ == '__main__':

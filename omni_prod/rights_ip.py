@@ -157,27 +157,59 @@ _BRAND_CHARACTER_HINTS = ('mario', 'pokemon', 'pokémon', 'disney', 'marvel', 'n
 
 
 # A reference is a NAMED work. "like a quality children's game" names a category, not a work (2026-12-15: the owner's brief said
-# "כמו משחק ילדים איכותי" and the build stopped at REVIEW). A style/"like" match is dropped only when EVERY word of its subject is a
-# generic category noun or a plain descriptor (and at least one is a category noun), and nothing in it is a name signal. Anything else,
-# a Latin word in a Hebrew subject, a quote, "של"/"of"/"called"/"by", a hint-list name, an unknown word: the finding stays (fail closed).
+# "כמו משחק ילדים איכותי" and the build stopped at REVIEW). A style/"like" match is dropped only when ALL of this holds, else the
+# finding stays (fail closed, when in doubt keep it):
+#   - every word of its subject is a generic category noun or a plain descriptor, and at least one is a category noun (an unknown word,
+#     a "של"/"of"/"by"/"called", a hint-list name: the finding stays);
+#   - the subject has no quote mark, no digit, no capitalised word (English titles are capitalised) and does not mix Hebrew and Latin letters;
+#   - the subject was not cut by the length cap in the middle of the text;
+#   - the next _REST characters after the subject hold no name marker ("e.g.", "למשל", "namely", "called", "של", ":"), no quote, no digit,
+#     no hint-list name, no letters of the other script (a Latin word inside Hebrew text), and no capitalised word that does not start
+#     a sentence. A name placed after a comma or a full stop is a name of the reference.
+# "משחק ילדים" is also the Hebrew title of a film; it is treated as generic here, a judgement call for the owner.
 _GENERIC_NOUNS = frozenset({
     'משחק', 'משחקים', 'אתר', 'אתרים', 'אפליקציה', 'אפליקציות', 'ציור', 'ציורים', 'עיצוב', 'איור', 'איורים',
     'game', 'games', 'site', 'website', 'app', 'cartoon', 'drawing', 'drawings', 'design', 'illustration', 'style', 'look',
 })
 _GENERIC_FILLER = frozenset({
     'ילדים', 'ילד', 'איכותי', 'איכותית', 'חמוד', 'חמודה', 'צבעוני', 'צבעונית', 'פשוט', 'פשוטה', 'נקי', 'נקייה', 'יפה', 'מצויר', 'מצוירת',
-    'מקצועי', 'מקצועית', 'מודרני', 'מודרנית', 'קלאסי', 'a', 'an', 'the', 'quality', 'cute', 'kids', "kid's", "kids'", 'children', "children's",
+    'מקצועי', 'מקצועית', 'מודרני', 'מודרנית', 'קלאסי', 'a', 'an', 'the', 'quality', 'cute', 'kids', "kid's", 'children', "children's",
     'simple', 'clean', 'modern', 'professional', 'classic', 'nice', 'colorful', 'colourful', 'good', 'great', 'fun',
 })
-_NAME_SIGNAL = re.compile(r'["\u201c\u201d\u05f4\u00ab\u00bb`]')
+_REST = 120
+_CAP = 80                                     # the {2,80} of the style patterns
+# a quote mark of any kind; a straight or curly apostrophe counts only when it is not inside a word (children's)
+_QUOTE = re.compile("[\"`\u00b4\u201c\u201d\u201e\u201f\u2018\u201a\u201b\u05f4\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f\u301d\u301e]"
+                    "|(?<![^\\W\\d_])['\u2019]|['\u2019](?![^\\W\\d_])")
+_MARKER = re.compile(
+    r'(?<![א-ת])ו?(?:למשל|כגון|כלומר|בשם|השם|שם|של|מאת)(?![א-ת])|(?<![a-z])(?:e\.?\s?g|i\.?\s?e|such as|namely|called|named|by|of|from|based on|titled)(?![a-z])|:',
+    re.I)
+_HEB, _LAT = re.compile('[\u05d0-\u05ea]'), re.compile('[A-Za-z]')
+_CAPITALISED = re.compile(r'(?<![^\W\d_])[A-Z]')
 
 
-def _is_generic_reference(subject: str) -> bool:
-    low = subject.lower()
-    if _NAME_SIGNAL.search(subject) or any(h in low for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS):
+def _words(low: str) -> list[str]:
+    return re.findall(r"[^\W\d_](?:[^\W\d_]|['\u2019](?=[^\W\d_]))*", low)
+
+
+def _is_generic_reference(clean: str, match) -> bool:
+    subject, end = match.group(1), match.end(1)
+    rest = clean[end:end + _REST]
+    if len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
+        return False                                     # cut by the cap, not by punctuation: the text goes on
+    for text in (subject, rest):
+        low = text.lower()
+        if _QUOTE.search(text) or re.search(r'\d', text) or any(h in low for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS):
+            return False
+    if _MARKER.search(rest) or _MARKER.search(subject):
         return False
-    words = re.findall(r"[^\W\d_](?:[^\W\d_]|['\u2019])*", low)
-    if not words or re.search(r'\d', subject):
+    heb, lat = bool(_HEB.search(subject)), bool(_LAT.search(subject))
+    if heb and lat or (heb and _LAT.search(rest)) or (lat and _HEB.search(rest)):
+        return False                                     # a Latin word inside Hebrew text (or the reverse) is a name until shown otherwise
+    if _CAPITALISED.search(subject) or any(rest[:m.start()].rstrip()[-1:] not in ('.', '!', '?') for m in _CAPITALISED.finditer(rest)):
+        return False                                     # a capitalised word that does not open a sentence is a title
+    words = _words(subject.lower())
+    if not words:
         return False
     nouns = 0
     for w in words:
@@ -222,7 +254,7 @@ class RightsEngine:
 
         for kind, risk, pattern, safe in _EXPLICIT_PATTERNS:
             for match in re.finditer(pattern, clean):
-                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference(match.group(1)):
+                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference(clean, match):
                     continue
                 add(kind, match.group(1), safe, risk, safe)
 

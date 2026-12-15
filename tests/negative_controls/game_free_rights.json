@@ -28,7 +28,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "and _is_generic_reference(match.group(1)):",
+     "old": "and _is_generic_reference(clean, match):",
      "new": "and False:"
     }
    ],
@@ -36,13 +36,14 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_the_owners_sentence_is_clear_and_the_gate_lets_the_build_through",
-    "test_other_generic_descriptions_are_clear"
+    "test_other_generic_descriptions_are_clear",
+    "test_the_owners_sentence_and_a_plain_continuation_stay_clear",
+    "test_the_owners_sentence_is_clear_and_the_gate_lets_the_build_through"
    ]
   },
   {
    "id": "NC3",
-   "what": "an unknown word no longer keeps the finding (fail closed removed): a named work is exempt",
+   "what": "an unknown word no longer keeps the finding (fail closed removed)",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
@@ -59,19 +60,252 @@
   },
   {
    "id": "NC4",
-   "what": "the name-signal override is removed: a quoted name made of generic words is exempt",
+   "what": "the quote check is reduced to one ASCII mark (other quote marks no longer name a work)",
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "    if _NAME_SIGNAL.search(subject) or any(h in low for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS):\n        return False",
-     "new": "    if False:\n        return False"
+     "old": "_QUOTE.search(text)",
+     "new": "'\"' in text"
     }
    ],
    "targets": [
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
-    "test_a_quoted_name_is_a_name_even_when_its_words_are_generic"
+    "test_a_name_in_any_quote_mark_is_a_name"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the rest of the sentence after the subject is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    rest = clean[end:end + _REST]",
+     "new": "    rest = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_capitalised_word_after_the_subject_is_a_title",
+    "test_a_latin_word_inside_hebrew_text_is_a_name",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_a_name_after_the_subject_without_a_marker_still_flags"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a subject cut by the length cap is exempt",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "if len(subject) >= _CAP and",
+     "new": "if False and"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_padding_past_the_length_cap_still_flags"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "'at least one category noun' is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    return nouns > 0",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_subject_of_descriptors_only_is_not_a_category"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the kind and risk restriction is removed: HIGH findings of any kind can be dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference",
+     "new": "if _is_generic_reference"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_other_risk_kinds_are_never_dropped"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the digit check is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "re.search(r'\\d', text)",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_name_after_the_subject_without_a_marker_still_flags",
+    "test_a_number_is_a_title"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a capitalised word in the subject is not a title",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "if _CAPITALISED.search(subject) or any(",
+     "new": "if any("
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_capitalised_word_is_a_title"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a capitalised word after the subject is not a title",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": " or any(rest[:m.start()].rstrip()[-1:] not in ('.', '!', '?') for m in _CAPITALISED.finditer(rest))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_capitalised_word_after_the_subject_is_a_title",
+    "test_a_name_after_a_clause_marker_still_flags",
+    "test_a_name_after_the_subject_without_a_marker_still_flags"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a Latin word inside Hebrew text is not a name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if heb and lat or (heb and _LAT.search(rest)) or (lat and _HEB.search(rest)):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_latin_word_inside_hebrew_text_is_a_name",
+    "test_a_name_after_the_subject_without_a_marker_still_flags"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the name markers (למשל, e.g., namely, של, by, ':') are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if _MARKER.search(rest) or _MARKER.search(subject):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_name_after_a_clause_marker_still_flags"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "of/by/של become filler words (and the marker check on the subject is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "'simple', 'clean',",
+     "new": "'של', 'by', 'of', 'from', 'simple', 'clean',"
+    },
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "or _MARKER.search(subject):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_of_and_by_are_not_filler"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "any first letter is stripped as a prefix, not only ה and ו",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "w[0] in 'הו' and",
+     "new": "True and"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_letter_in_front_of_a_noun_is_not_a_prefix"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the Hebrew pattern has no lookbehind: a word that ends in the letters matches",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "(?<![א-ת])[וש]?כמו",
+     "new": "[וש]?כמו"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_word_that_ends_in_the_letters_is_not_the_pattern"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "only the subject is read for quotes, digits and hint names (the rest is not)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    for text in (subject, rest):",
+     "new": "    for text in (subject,):"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_name_after_the_subject_without_a_marker_still_flags"
    ]
   }
  ]
