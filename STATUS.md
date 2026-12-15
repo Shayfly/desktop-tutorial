@@ -1,3 +1,10 @@
+# 2026-12-15 - Games: the free game studio is turned on for the owner's account (Claude Code; branch `claude/game-free-owner-on`)
+
+- Order: the owner, chat 2026-12-15 (verbatim): "מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום".
+- Change: `infra/worker-host/write-env.sh` writes `OMNI_GAME_FREE=owner` unless WORKER_ENV or a secret sets it (`off` in WORKER_ENV_OVERRIDES and a redeploy reverts it). The flag is hard-wired to the owner account (`pricing.owner_account`, usr_GCWlMxENgr9vpwph) in `omni_prod/game_free/flag.py`; there is no `all`, an unknown value raises. `OMNI_GAME_FREE_ART` is not touched here (separate PR).
+- Scope limit: ON FOR THE OWNER ACCOUNT ONLY. S1 (guard bypass through top navigation: serve games in a sandboxed iframe) and S2 (customer photo EXIF and consent) of #732 must be fixed before any wider flag. The owner's standing flag approval does NOT cover widening this flag.
+- Verified: `tests/test_game_worker_host.py` (new test), negative controls `game_worker_host` NC7-NC9. Not deployed by this change until the next `[release]`; no paid call made.
+
 # 2026-12-12 - Games: the free-form Studio (Claude Code; branch `claude/game-free-studio`)
 
 - Order: the owner's, 2026-12-12 (chat): no templates, the model writes the game; a professional studio of our own; the customer's photo of a child as the hero. Docs: `docs/work/game-free-studio.md`.
