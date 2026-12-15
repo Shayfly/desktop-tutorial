@@ -4,6 +4,19 @@
 - Verified locally: `tests/test_game_free_art.py` 22 passed; related suites (game_free, in_ci, google connector, apply test, T4, uploaded main image, CI shape) 248 passed; controls `game_free_art` 16/16 without a browser; browser tests and AB1-AB3 see the PR.
 - Privacy: a photo leaves only with a recorded consent, for the owner's account, re-encoded without metadata; the report says sent true/false/unknown with digests, never bytes.
 - NOT verified: a real Google call (no key, no paid call); the full local suite (CLAUDE.md section 2 rule 8, update of 2026-12-12); CI on the exact head SHA pending.
+# 2026-12-15 - Negative controls: twenty-seven shards and a refreshed cost table (Claude Code; branch `claude/nc-shard-18-balance`; task: none: CI capacity; owner approved the count change the same day)
+
+- Why: `negative-controls (18)` timed out at 18 min on #728, #729, #765 and #767. Root cause: `scripts/nc_spec_costs.json` was stale. `a2_live_search` was listed at 1 s for 3 controls (27 now, measured 340 s), `auto_repair` (127 controls) was unlisted so planned 1.41 s a control (179 s against 364 s measured), and 77 specs had no line. The plan said 273.7 s at 23 shards while shard 18 held about 940 s of real work.
+- Measured (`nc.plan`, default units): refreshed table from main run 49632759259 (head 7154a7e0, 23 shards green): 421 specs, 7,228 s, 4,536 controls. 23 shards plan 314.83 s (over the 284 s cap), 26 plan 278.5 s, 27 plan 268.0 s.
+- What: table refreshed with `scripts/nc_spec_costs_refresh.py 49632759259 --write`; matrix, `NC_SHARD` divisor, the `nc_shards` anchors, the shard test and AGENTS.md law 5 go to 27. Cap and timeout unchanged. Not 50: jobs beyond GitHub's concurrent-job limit only queue and each adds set-up time.
+- Not verified: the 27 real CI shard jobs.
+
+# 2026-12-15 - Games: the free game studio is turned on for the owner's account (Claude Code; branch `claude/game-free-owner-on`)
+
+- Order: the owner, chat 2026-12-15 (verbatim): "מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום".
+- Change: `infra/worker-host/write-env.sh` writes `OMNI_GAME_FREE=owner` unless WORKER_ENV or a secret sets it (`off` in WORKER_ENV_OVERRIDES and a redeploy reverts it). The flag is hard-wired to the owner account (`pricing.owner_account`, usr_GCWlMxENgr9vpwph) in `omni_prod/game_free/flag.py`; there is no `all`, an unknown value raises. `OMNI_GAME_FREE_ART` is not touched here (separate PR).
+- Scope limit: ON FOR THE OWNER ACCOUNT ONLY. S1 (guard bypass through top navigation: serve games in a sandboxed iframe) and S2 (customer photo EXIF and consent) of #732 must be fixed before any wider flag. The owner's standing flag approval does NOT cover widening this flag.
+- Verified: `tests/test_game_worker_host.py` (new test), negative controls `game_worker_host` NC7-NC9. Not deployed by this change until the next `[release]`; no paid call made.
 
 # 2026-12-12 - Games: the free-form Studio (Claude Code; branch `claude/game-free-studio`)
 
