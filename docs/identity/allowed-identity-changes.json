@@ -1098,6 +1098,80 @@
    }
   },
   {
+   "id": "crew-game-builder-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [
+    "omni_prod/site_content/crew_game.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/site_content/__init__.py",
+    "omni_prod/site_content/art_director.py",
+    "omni_prod/site_content/design_brief.py",
+    "omni_prod/site_content/owners.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build\" and, of games, \"the design crew will start working on it\", and \"it is very important that the agent can produce consistency in the characters\". The website crew's art director now writes a game design brief (the new 'game' profile of design_brief: world, palette on the game's six keys with contrast checked, a character bible -- one style_anchor sentence that every role's image prompt begins with verbatim, five distinct subjects, no colour outside the palette -- voice and sound) before the game definition is written: site_content/crew_game.py wraps the game's architect, game_kit/builder.py's GameState.crew carries the brief into every definition call (generator, correction, repair) and refuses a definition whose palette, sound or art_theme drifts from it; colours the customer stated are locked. A resumed build restores it from its spec under DESIGN-BRIEF-GAME only (site_content.resume_crew dispatches a game to the game crew), with no director call. Behind OMNI_SITE_CREW_GAME (default off) and crew_on (the owner's account alone): with the flag off the spec, the definition call's system and user text, the definition and the evidence are byte-identical to origin/main 618c0b8c's (tests/test_site_crew_game.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/game_kit/builder.py": "921f70134b02a577213f81b7c21e4be2a56b827e80ff0d2d68ce934547d4981b",
+    "omni_prod/site_content/__init__.py": "1b66a8925ad39116f563bdcc04867c85cff03eac766f4ebeb9a4adb11dbee79b",
+    "omni_prod/site_content/art_director.py": "ed1c9e3e921b8427edecc6b10dd241e28aad2b0593974a8288e1f1cee4ef2f62",
+    "omni_prod/site_content/crew_game.py": "5a8c5dc47b85d9364ac52164fbb4812dd0db838b0fa50695c297fd33d48ea1c5",
+    "omni_prod/site_content/design_brief.py": "5b18cf1283a15e00f6a6d74506d2f987c006a1a49c26e5917cf747b9bb3b4191",
+    "omni_prod/site_content/owners.py": "188be332d7eaabb7e074550d85a25e74a74cd5e54774761b7500fd2cf282ff60"
+   }
+  },
+  {
+   "id": "game-art-google-transparent-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/art.py",
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/providers/google_image.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"תחבר את גוגל, את הגרפיקת משחקים ומה שצריך\" and \"חשוב מאוד שהסוכן ידע לייצר מצב של עקביות בדמויות\". Google draws the art of the owner's 2D games: the sprites (player, enemy, item) are asked of OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL with imageConfig.background TRANSPARENT and their bytes are verified as a PNG with a see-through border (providers/google_image.py); every role prompt starts with one style anchor, the player is generated first and may be the reference image of the others behind OMNI_GAME_ART_REFERENCE (default off) (game_kit/art.py); OMNI_GAME_ART gains owner (game_kit/builder.py art_mode) and worker_tasks.game_engine_for gives provider art to the owner's account only. With the flags off an opaque Google request is byte-identical to main's and procedural art writes the same files (tests/test_game_art_google_transparent.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/game_kit/art.py": "a69cf6ac8a2bcf1d61958d4147b79a321c1312e43a32a63df4c541970a8dcead",
+    "omni_prod/game_kit/builder.py": "cb3f3d68fbd8ee571dccc02e346aec5d643cb5fd5c28aa40c9f7cf5a04f39753",
+    "omni_prod/providers/google_image.py": "0ccb3587caee753cdd9360ecef1409563f545a2a1178dbca7efc25b8067df9ea",
+    "omni_prod/worker_tasks.py": "66435a5720bc95039d496dc1237b13c753caf74af5011e81db364d3efff199ee"
+   }
+  },
+  {
+   "id": "acceptance-no-foreign-redirect",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/preview_runtime.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [],
+   "reason": "Security review of 2026-12-14 (finding 1, read-only, verified by a probe on real local servers): the host-side acceptance client followed redirects to any host or port, so a generated product could redirect it to 127.0.0.1 and read another customer's PRIVATE preview or the host's admin API through the stored failure excerpt. The client now refuses a redirect that leaves the product's own origin (scheme, host, port) with a named error; a redirect inside the origin works as before. The preview health probe (preview_runtime._http_status, host network) uses the same opener, so it refuses it too and its failure text no longer carries the status of a foreign port (review of the PR, should-fix 1). It removes no check. The flag-off pipeline digest changes only because web_saas_acceptance.py and preview_runtime.py are in the gates' closure.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+  },
+  {
    "id": "crew-code-review-source-only",
    "kind": "source_only",
    "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
@@ -1117,9 +1191,9 @@
    "reviewed_at": "2026-12-14",
    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
    "content": {
-    "omni_prod/site_content/__init__.py": "b3666ff0c2602a15ef11e1722c500b822c35859449011a86ec2246582aac25ef",
+    "omni_prod/site_content/__init__.py": "02c6fb2e670545ac47f6b878409745982dbcff4e8a5003ba7afcb7caab4de883",
     "omni_prod/site_content/crew_review.py": "4a17cdf997ecd597eb44de49df4dcf2b23302f17cdc8896a3e08dc84887ea141",
-    "omni_prod/worker_tasks.py": "9af937065ad9aeb9d8c8b8c6017c6caa74934cd91f3b19e3976efa7fafec7cdb"
+    "omni_prod/worker_tasks.py": "02d1f4c31999882803d6448b2c9095b84bcf585846339373ed184c63e0bfa2e2"
    }
   }
  ]

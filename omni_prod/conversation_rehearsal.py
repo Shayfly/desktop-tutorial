@@ -335,6 +335,8 @@ def run_scenario(name: str, interpreter) -> dict:
     result['question_with_summary'] = question_with_summary(spoken)
     result['passed'] = accepted(cards=cards, reached=reached, missing=missing, models=models,
                                 asked_again=result['asked_again'], with_summary=result['question_with_summary'])
+    # V2 WIP-0: the meter, read from what the conversation stored (not from the loop above); reported, not yet accepted on
+    result.update(measure(sup.store.messages_for(name, limit=500), sup.briefs.rows.get(name) or [], EXCLUDED.get(name) or {}))
     return result
 
 
@@ -431,6 +433,170 @@ def _before_summary(reply: str) -> str:
     """The message up to the summary's mark; the whole message when it shows no summary."""
     at = min((reply.find(m) for m in SUMMARY_MARKS if m in reply), default=-1)
     return reply if at < 0 else reply[:at]
+
+
+# ---- V2 WIP-0: the meter (PLAN_V2 section 4; the owner, 2026-12-14). Deterministic measures of one conversation, read
+# from what it stored -- the messages (the content the customer read, the stored interpretation, created_at) and every
+# brief revision -- not from the loop's variables, so the same function can read production rows (intake_messages,
+# project_briefs) once a row carries its clock; a row without one is an error, never a turn left out.
+# Which of them lean on the product's own reading, and which do not:
+#   questions_asked   question sentences (a "?" outside quotation marks) the customer read before the summary, all turns.
+#                     A quoted "?" is a hint, not a question: 'או שאלו "מה חסר?"' (supervisor _TXT nothing / rephrase)
+#   re_asked_settled  [{turn, key}]: a question asked about a field the PRODUCT had already settled when the turn began
+#                     (brief.fields source message/answer/delegated, skipped, or declined). It reads the product's own
+#                     brief: a field the product failed to read is not "settled", so 0 does NOT mean no question was
+#                     asked twice -- see asked_after_answer and ask_shows
+#   asked_after_answer [{turn, key}]: a question asked again (in `asked` or as the detector's question; a "did you mean
+#                     X?" confirmation is not counted) after the customer answered it by its number ("1 כן ...", the
+#                     format the product itself asks for), read from the customer's words and the previous reply's
+#                     `asked` list, independent of what the product understood
+#   repeated_block    the showings of a blocker beyond the plan's limit (intake/lead.SHOW_LIMIT, 2); block_shows has
+#                     the showings per blocker, and ask_shows the showings per question (detail, not a measure)
+#   excluded_in_spec  [key]: what the customer excluded (the scenario author's list, EXCLUDED, written from the brief,
+#                     never by the product's recogniser) that the requirements contract of the last brief still carries
+#   ms_per_turn       per turn, the customer message's created_at to the reply's (the production formula, PLAN_V2 §4);
+#                     seconds as a number or a datetime (timestamptz); a missing clock raises MeasureError
+# A turn is one customer message and its reply; the reply to the approval button (intent approve_spec) is not a turn.
+# What the customer excluded, by the contract's keys (login, or an integration kind of contract._INTEGRATION_WORDS), with
+# the customer's own words.
+EXCLUDED = {
+    'doors': {'payments': 'בלי תשלום'},
+}
+_QUESTION = re.compile(r'[?؟]')
+# A quotation: its opening mark not right after a letter and its closing mark not right before one, so the acronym mark
+# of ש"ח or צה״ל (a letter on both sides) neither opens nor closes a quotation.
+_QUOTED = re.compile(r'(?<!\w)(?:"[^"\n]*"|“[^”\n]*”|„[^“”\n]*[“”]|״[^״\n]*״)(?!\w)')
+_NUMBERED = re.compile(r'^\s*(\d{1,2})\s*[.):\-]?\s+\S', re.M)
+
+
+class MeasureError(ValueError):
+    """The rows cannot be measured as given (a missing or unreadable clock): never a silently shorter list."""
+
+
+def questions_in(reply: str) -> int:
+    """The question sentences of a reply before its summary: a question mark outside quotation marks. The quotes are
+    removed from the whole reply first, so 'שאלו "מה חסר?".' (a quoted question, asking none) is one plain sentence."""
+    return sum(1 for s in _sentences(_QUOTED.sub(' ', _before_summary(reply or ''))) if _QUESTION.search(s))
+
+
+def _seconds(value, where: str) -> float:
+    import datetime as _dt
+    if isinstance(value, _dt.datetime):
+        if value.tzinfo is None:
+            raise MeasureError(f'{where}: created_at {value!r} has no time zone (intake_messages.created_at is timestamptz)')
+        return value.timestamp()
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        raise MeasureError(f'{where}: created_at is {value!r}, not seconds or a datetime')
+    return float(value)
+
+
+def _settled(brief) -> set:
+    """The fields and question ids decided in this brief, and the items the customer declined."""
+    from . import discovery as d
+    out = {k for k, f in brief.fields.items() if f.get('source') in ('message', 'answer', 'delegated')}
+    out |= {d.BY_ID[q].field for q in brief.skipped if q in d.BY_ID} | set(brief.skipped)
+    return out | set(d.declined_keys(brief))
+
+
+def _in_spec(brief) -> set:
+    """The excludable keys the requirements contract of this brief carries: login when it signs anyone in, and each
+    integration kind it lists."""
+    from .intake import contract as C
+    c = C.from_brief(brief)
+    keys = {i['kind'] for i in c.integrations}
+    return keys | ({'login'} if c.authentication_requirements.get('mode') != 'none' else set())
+
+
+def measure(messages: list[dict], rows: list, excluded: dict) -> dict:
+    """The measures of one conversation. `messages` in their stored order, each with its created_at; `rows` every brief
+    revision (objects with .revision and .brief); `excluded` {key: the customer's words}."""
+    from . import discovery as d
+    from .intake.lead import SHOW_LIMIT, shown_keys
+    by_rev = {r.revision: r.brief for r in rows}
+    questions, re_asked, after, blocks, asks, ms = 0, [], [], {}, {}, []
+    customer, start_rev, turn, last_asked, answered = None, None, 0, [], set()
+    for i, m in enumerate(messages):
+        meta = m.get('interpretation') or {}
+        if meta.get('system'):
+            continue
+        if m.get('role') not in ('customer', 'assistant'):
+            continue
+        if 'created_at' not in m or m['created_at'] is None:
+            raise MeasureError(f"message {i} ({m.get('role')}) has no created_at: ms_per_turn cannot be measured")
+        if m.get('role') == 'customer':
+            customer = m
+            for n in _NUMBERED.findall(str(m.get('content') or '')):
+                if 1 <= int(n) <= len(last_asked):
+                    answered.add(last_asked[int(n) - 1])
+            continue
+        if meta.get('intent') == 'approve_spec':
+            customer = None
+            continue
+        if customer is None:
+            raise MeasureError(f'message {i}: a reply with no customer message before it')
+        turn += 1
+        ms.append(round((_seconds(m['created_at'], f'message {i}')
+                         - _seconds(customer['created_at'], 'its customer message')) * 1000))
+        customer = None
+        questions += questions_in(str(m.get('content') or ''))
+        settled = _settled(by_rev[start_rev]) if start_rev in by_rev else set()
+        asked_now = set(meta.get('asked') or ()) | ({str(meta['gap_field'])} if meta.get('gap_field') else set())
+        for key in shown_keys(meta):
+            asks[key] = asks.get(key, 0) + (0 if key.startswith('blocked:') else 1)
+            if key.startswith('blocked:'):
+                blocks[key[len('blocked:'):]] = blocks.get(key[len('blocked:'):], 0) + 1
+                continue
+            field_ = d.BY_ID[key].field if key in d.BY_ID else key
+            if key in settled or field_ in settled:
+                re_asked.append({'turn': turn, 'key': key})
+            if key in answered and key in asked_now:      # asked again; "you meant X, right?" (confirm) is not
+                after.append({'turn': turn, 'key': key})
+        last_asked = list(meta.get('asked') or [])
+        if m.get('brief_revision') is not None:
+            start_rev = m['brief_revision']
+    last = rows[-1].brief if rows else None
+    carried = _in_spec(last) if last is not None else set()
+    return {'questions_asked': questions, 're_asked_settled': re_asked, 'asked_after_answer': after,
+            'repeated_block': sum(max(0, n - SHOW_LIMIT) for n in blocks.values()), 'block_shows': blocks,
+            'ask_shows': {k: n for k, n in asks.items() if n},
+            'excluded_in_spec': sorted(k for k in excluded if k in carried), 'ms_per_turn': ms}
+
+
+def typed_from(meta: dict, fallback: str, typed: dict) -> str:
+    """typed_reply, with a scenario's own answers over TYPED (an owner's brief states some of them itself)."""
+    if meta.get('confirm'):
+        return 'כן'
+    answers = {**TYPED, **typed}
+    shown = list(meta.get('asked') or [])
+    hit = [x for x in shown if x in answers]
+    if len(shown) > 1 and hit:
+        return f'{shown.index(hit[0]) + 1} {answers[hit[0]]}'
+    return answers[hit[0]] if hit else fallback
+
+
+def converse(lines: list[str], interpreter, *, project_id: str, account_id: str, typed: dict | None = None,
+             max_turns: int = MAX_TURNS, approve: bool = False) -> dict:
+    """One scripted conversation through the real supervisor (run_scenario's customer, for any brief and any account):
+    the brief, then the answer to what was asked, else the next line, else "תחליטו אתם על השאר". Stops at the spec
+    approval; with `approve`, then presses it (gate 1 -> the plan and the price). Returns the supervisor and the turns."""
+    sup = _Supervisor(interpreter)
+    lines, turns, approved = list(lines), [], None
+    message = lines.pop(0)
+    for _ in range(max_turns):
+        t = sup.turn(project_id=project_id, account_id=account_id, message=message, lang='he')
+        turns.append(t)
+        meta = (sup.store.messages_for(project_id, limit=500)[-1].get('interpretation') or {})
+        action = next((a for a in t.actions if a['type'] == 'approve_spec'), None)
+        if action is not None:
+            if approve:
+                approved = sup.approve_spec(project_id=project_id, account_id=account_id,
+                                            brief_fingerprint=action['brief_fingerprint'], lang='he', canon_ack=True)
+            break
+        if meta.get('confirm') or [x for x in meta.get('asked') or [] if x in {**TYPED, **(typed or {})}]:
+            message = typed_from(meta, '', typed or {})
+        else:
+            message = lines.pop(0) if lines else 'תחליטו אתם על השאר'
+    return {'supervisor': sup, 'turns': turns, 'approved': approved}
 
 
 def main(argv=None) -> int:

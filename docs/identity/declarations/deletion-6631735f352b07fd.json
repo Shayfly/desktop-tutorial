@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "489fc23b99f6e4543ba86d356ee48e2e39c9d86aa1f27239ed80bda9b546fa52",
+ "reason": "the comment that OMNI_GAME_ART is deliberately not written is replaced: write-env.sh now writes OMNI_GAME_ART=owner (the owner 2026-12-14)",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

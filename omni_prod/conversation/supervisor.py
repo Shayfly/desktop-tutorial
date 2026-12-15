@@ -38,6 +38,8 @@ from .. import discovery as d
 from ..intake import agent as intake_agent
 from ..intake import approval_flow as AF      # the buttons' names, said in the texts below exactly as the buttons carry them
 from ..intake import contract as C
+from ..intake import lead as L                 # V2 WIP-0: the OMNI_INTAKE_LEAD flag and the meter
+LEAD_READ_LIMIT = 500                           # the meter's read; a conversation that fills it is recorded `partial`
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
 from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env
@@ -1069,6 +1071,9 @@ class ConversationSupervisor:
         # the conversation agent is decided per account (OMNI_INTAKE_AGENT=accounts): every check of this turn --
         # here, in the interpreter's context, in the card limit -- reads the account set for this turn
         from ..intake import conversation_agent as agent
+        # V2 WIP-0: OMNI_INTAKE_LEAD is read on every turn, for every account, before anything is written -- an unknown
+        # value raises here, never a silent default
+        L.mode()
         token = agent.for_account(account_id)
         try:
             return self._turn(project_id=project_id, account_id=account_id, message=message, answers=answers,
@@ -1266,6 +1271,9 @@ class ConversationSupervisor:
                                                **({'blocked': turn.blocked} if getattr(turn, 'blocked', None) else {}),
                                                **({'unsupported': turn.unsupported} if turn.unsupported else {}),
                                                **({'venice': turn.venice} if getattr(turn, 'venice', None) else {}),
+                                               # V2 WIP-0 (OMNI_INTAKE_LEAD=owner, the owner's account only): the meter;
+                                               # off, the stored message is exactly main's
+                                               **({'lead': self._lead_meter(project_id, turn)} if L.active(account_id) else {}),
                                                # owner 2026-11-18: tokens and cost per conversation, stored with the
                                                # message (server side; Turn.to_dict does not send it to the browser)
                                                **({'usage': usage} if usage else {})},
@@ -1273,6 +1281,15 @@ class ConversationSupervisor:
                                cost_usd=turn.cost_usd, request_key=request_key,
                                cost_state=turn.cost_state if paid else None, reservation_id=turn.reservation_id)
         return turn
+
+    def _lead_meter(self, project_id: str, turn) -> dict:
+        """V2 WIP-0: what this reply shows (the same keys the stored message gets), counted with every earlier reply of
+        the conversation (intake/lead.record). Measures only; the reply is already final."""
+        current = {**(turn.interpretation or {}),
+                   'asked': [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ()),
+                   'gap_field': ((turn.gaps or {}).get('question') or {}).get('field'),
+                   'blocked': list(getattr(turn, 'blocked', None) or ())}
+        return L.record(self.store.messages_for(project_id, limit=LEAD_READ_LIMIT), current, read_limit=LEAD_READ_LIMIT)
 
     def _offer_sketch(self, turn, project_id: str, account_id: str, ctx: dict) -> None:
         """S6.3: when a direction sketch is ready and its direction is new, the reply carries the action `direction_sketch`.
