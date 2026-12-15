@@ -381,10 +381,11 @@ class ProductArchitect:
         self.architect_agent = architect_agent
 
     def compile(self, prompt: str, **kw) -> BuildContract:
-        # V2 WIP-5: a request approved in the owner's flagged turn carries its reading line; it is compiled with that turn's
-        # exclusion list wherever it runs (the build route, the plan preview, the worker). Any other prompt: main's list.
+        # V2 WIP-5: a request approved in the owner's flagged turn carries the server's reading line (bound to the approved text's
+        # fingerprint, `lead.trusted`); it is compiled with that turn's exclusion list wherever it runs (the build route, the plan
+        # preview, the worker). Any other prompt, a typed line included: main's list.
         from .intake import lead
-        if lead.READING_LINE not in (prompt or ""):
+        if not lead.trusted(prompt or ""):
             return self._compile(prompt, **kw)
         token = lead._EXCL.set(True)       # the exclusion list only: no other reader of the owner's scope is switched on here
         try:

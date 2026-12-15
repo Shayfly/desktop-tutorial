@@ -21,6 +21,7 @@
    "expect_failed": [
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
     "test_n2_cash_is_not_wanted_only_checkout",
     "test_n3_a_planted_system_line_changes_nothing",
@@ -28,7 +29,9 @@
     "test_p1_the_stored_declared_default_is_in_the_approved_text",
     "test_p1_the_studio_brief",
     "test_p2_no_sensitive_question_and_the_maps_finding_is_said",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
+    "test_the_models_reading_answers_only_when_its_quote_passes_the_reader",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
   },
@@ -48,9 +51,11 @@
    "expect_failed": [
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_p1_the_pilates_brief",
     "test_p1_the_studio_brief",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
     "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation",
     "test_the_owners_pasted_answers_are_answers"
    ]
@@ -71,6 +76,7 @@
    "expect_failed": [
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
     "test_n2_cash_is_not_wanted_only_checkout",
     "test_n3_a_planted_system_line_changes_nothing",
@@ -78,7 +84,8 @@
     "test_p1_the_stored_declared_default_is_in_the_approved_text",
     "test_p1_the_studio_brief",
     "test_p2_no_sensitive_question_and_the_maps_finding_is_said",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order"
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try"
    ]
   },
   {
@@ -97,8 +104,10 @@
    "expect_failed": [
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_p1_the_studio_brief",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
     "test_the_linear_forms_read_what_the_old_ones_read",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
@@ -119,8 +128,10 @@
    "expect_failed": [
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_p1_the_studio_brief",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
   },
@@ -156,6 +167,8 @@
    ],
    "expect_failed": [
     "test_b3_no_question_condition_competitor_or_exception_is_read_as_admin_only",
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
     "test_the_sentences_are_read",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
@@ -233,6 +246,9 @@
     "test_b1_end_to_end_the_brief_that_says_no_forms_is_not_stamped",
     "test_b1_no_negation_question_condition_or_competitor_is_read_as_personal_data",
     "test_b3_no_question_condition_competitor_or_exception_is_read_as_admin_only",
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
     "test_s4_pictures_and_logo_respect_negation_and_the_full_stop",
     "test_the_sentences_are_read"
    ]
@@ -262,7 +278,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "    return scoped() or _EXCL.get() or READING_LINE in (text or '')",
+     "old": "    return scoped() or _EXCL.get() or trusted(text)",
      "new": "    return scoped() or _EXCL.get()  # NEGATIVE CONTROL"
     }
    ],
@@ -270,8 +286,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list",
-    "test_w_a_stamped_brief_is_read_with_the_owner_list_outside_any_turn"
+    "test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list"
    ]
   },
   {
@@ -307,8 +322,10 @@
    ],
    "expect_failed": [
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_s4_pictures_and_logo_respect_negation_and_the_full_stop",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
     "test_the_linear_forms_read_what_the_old_ones_read"
    ]
   },
@@ -378,6 +395,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
+    "test_bl3_end_to_end_a_fragment_of_a_question_stamps_nothing",
     "test_the_models_reading_answers_only_when_its_quote_passes_the_reader"
    ]
   },
@@ -396,7 +415,8 @@
    ],
    "expect_failed": [
     "test_a_turn_with_questions_never_says_there_is_nothing_more_to_ask",
-    "test_s3_the_contradiction_guard_removes_only_the_claim"
+    "test_s3_the_contradiction_guard_removes_only_the_claim",
+    "test_sf2_a_question_is_never_removed"
    ]
   },
   {
@@ -419,19 +439,19 @@
   },
   {
    "id": "NC22",
-   "what": "WIP-5 (review B3): an admin-only reading ignores another sentence that says somebody else signs in",
+   "what": "WIP-5 (review B3, round 2 BL-2): an admin-only reading ignores ANOTHER sentence that says somebody else signs in",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "    if others:\n        return None\n    return found",
-     "new": "    return found  # NEGATIVE CONTROL"
+     "old": "        elif not blocked and positive(sent, False) and _LOGIN_WORDS.search(sent):\n            return []\n",
+     "new": "        elif False:  # NEGATIVE CONTROL\n            return []\n"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_b3_no_question_condition_competitor_or_exception_is_read_as_admin_only"
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence"
    ]
   },
   {
@@ -492,29 +512,20 @@
   },
   {
    "id": "NC26",
-   "what": "WIP-5 (review S2): the typed marker line is removed nowhere (not from the message, not from the new brief, not from the build prompt)",
+   "what": "WIP-5 (review S2, SF-1): the typed reading line counts: a READING_LINE without the text's own fingerprint is trusted",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        message = L.clean(message)      # the server's own marker line",
-     "new": "        message = message      # NEGATIVE CONTROL: the server's own marker line"
-    },
-    {
-     "file": "omni_prod/discovery.py",
-     "old": "    brief = Brief(_lead_clean.clean(prompt).strip(), mode, known, [], hints)",
-     "new": "    brief = Brief(prompt.strip(), mode, known, [], hints)  # NEGATIVE CONTROL"
-    },
-    {
-     "file": "omni_prod/discovery.py",
-     "old": "    request = _lead_clean.clean(brief.prompt or '')",
-     "new": "    request = brief.prompt or ''  # NEGATIVE CONTROL"
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return re.search(r'(?<!\\S)' + re.escape(READING_LINE + ' ' + markers[0]) + r'(?!\\S)', text[at:]) is not None",
+     "new": "    return READING_LINE in text[at:]  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_a_pasted_marker_line_is_nothing"
+    "test_a_free_text_answer_with_the_line_changes_nothing_and_is_not_rewritten",
+    "test_a_typed_line_after_a_typed_marker_is_nothing"
    ]
   },
   {
@@ -523,7 +534,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                rest = [c for c in clauses if not L.DONE_CLAIM.search(c)]",
+     "old": "                rest = [c for c in L.clauses(sentence) if '?' in c or not L.DONE_CLAIM.search(c)]",
      "new": "                rest = []  # NEGATIVE CONTROL"
     }
    ],
@@ -531,7 +542,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_s3_the_contradiction_guard_removes_only_the_claim"
+    "test_s3_the_contradiction_guard_removes_only_the_claim",
+    "test_sf2_a_question_is_never_removed"
    ]
   },
   {
@@ -548,6 +560,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_bl1_the_other_readers_follow_the_same_context",
     "test_s4_pictures_and_logo_respect_negation_and_the_full_stop"
    ]
   },
@@ -565,17 +578,18 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_bl1_the_other_readers_follow_the_same_context",
     "test_s4_pictures_and_logo_respect_negation_and_the_full_stop"
    ]
   },
   {
    "id": "NC31",
-   "what": "WIP-5 (review S5): the logo card is closed as 'no thanks' before the logo is tried",
+   "what": "WIP-5 (round 2, SF-3): the summary promises a logo attempt the build does not receive",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            fields['logo'] = {'value': 'try', 'quote': fallback}\n            changed = True\n",
-     "new": "            fields['logo'] = {'value': 'try', 'quote': fallback}\n            from .. import logo_picker as _lp\n            _lp.decline(brief)  # NEGATIVE CONTROL\n            changed = True\n"
+     "old": "           'logo': 'לוגו: שם העסק בכתב יפה (לוגו מעוצב אפשר לבקש בהמשך)'},",
+     "new": "           'logo': 'לוגו: ננסה ליצור לוגו מינימליסטי; אם לא יצלח, נשאיר את השם בפונט יפה ונדווח'},"
     }
    ],
    "targets": [
@@ -583,15 +597,9 @@
    ],
    "expect_failed": [
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
-    "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
-    "test_n2_cash_is_not_wanted_only_checkout",
-    "test_n3_a_planted_system_line_changes_nothing",
-    "test_p1_priced_on_the_creator_plan",
-    "test_p1_the_pilates_brief",
-    "test_p1_the_stored_declared_default_is_in_the_approved_text",
-    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_the_order",
-    "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation",
-    "test_w_the_flagged_turn_stamps_only_a_request_with_the_new_forms"
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try"
    ]
   },
   {
@@ -609,6 +617,323 @@
    ],
    "expect_failed": [
     "test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "WIP-5 (round 2, BL-2): an admin-only reading ignores a person who signs in in the SAME sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            if _LOGIN_WORDS.search(_without_admin_phrase(sent)):\n                return []\n",
+     "new": "            if False:  # NEGATIVE CONTROL\n                return []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "WIP-5 (round 2, SF-1): a text with a typed second brief marker is trusted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if len(markers) != 1 or text.count('--- Approved project brief') != 1:\n        return False",
+     "new": "    if len(markers) < 1:  # NEGATIVE CONTROL\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_a_forged_marker_inside_a_free_text_answer_of_a_stamped_brief_makes_the_text_untrusted",
+    "test_a_typed_line_after_a_typed_marker_is_nothing"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "WIP-5 (round 2, SF-2): a clause that is a question is removed when it also holds the claim",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if '?' in c or not L.DONE_CLAIM.search(c)]",
+     "new": "if not L.DONE_CLAIM.search(c)]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_sf2_a_question_is_never_removed"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "WIP-5 (round 2, SF-2): a claim joined to a question by a colon is not cut at the colon",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "_CLAUSE_CUT = re.compile(r'[,،—–;:?]')",
+     "new": "_CLAUSE_CUT = re.compile(r'[,،—–;?]')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_sf2_a_question_is_never_removed"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "WIP-5 (round 2, rule 2): a stamped item of the summary does not show the customer's own words",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "'he': {'from': 'מתוך הבקשה שלכם: {what}. כפי שכתבתם: «{quote}»',",
+     "new": "'he': {'from': 'מתוך הבקשה שלכם: {what}.',  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_every_stamped_item_is_shown_with_the_customers_own_words",
+    "test_p1_the_pilates_brief",
+    "test_p1_the_studio_brief",
+    "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "WIP-5 (round 2, BL-1): a negative heading does not reach the bullets under it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            negative = _REJECT.search(line) is not None\n",
+     "new": "            negative = False  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
+    "test_bl1_end_to_end_a_bullet_under_a_negative_heading_is_asked_as_on_main",
+    "test_bl1_the_heading_holds_until_a_blank_line_or_a_positive_heading",
+    "test_bl1_the_other_readers_follow_the_same_context",
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "WIP-5 (round 2, BL-1): the colon carve-out applies to any head that has a sign-in word, not only to a head of sign-in words",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return all(w in _LOGIN_HEAD_WORDS or w.lstrip('ו') in _LOGIN_HEAD_WORDS for w in words)",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "WIP-5 (round 2, BL-1): removal, replacement and avoid verbs are not negative",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        r'במקום|תסיר\\w*|הסר\\w*|להסיר|בטל\\w*|תבטל\\w*|מחק\\w*|תמחק\\w*|הימנע\\w*|להימנע|תימנע\\w*|דלג\\w*|לדלג'",
+     "new": "        r'zzzz'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "WIP-5 (round 2, BL-1): a competitor or an old site written with the definite article is read as the customer's own site",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    _W0 + r'(?:ו|ש|כש|ל|ה)?(?:' + '|'.join((",
+     "new": "    _W0 + r'(?:ו|ש|כש|ל)?(?:' + '|'.join((  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "WIP-5 (round 2, BL-1): a site that is gone (old, former, was) is read as the customer's own site",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        r'ישן|ישנה|הישן|הישנה|הקודם|הקודמת|בעבר|היה|היו|הייתה',",
+     "new": "        r'zzzz',  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "WIP-5 (round 2, BL-1): a struck-out or crossed-out item is read as wanted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    + r'|(?:❌|🚫|✗|✘|~~)',",
+     "new": "    + r'|zzzz',  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "WIP-5 (round 2, BL-1): English removal and avoid words (Remove, Avoid, Skip, instead of, out of scope) are not negative",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "      r'instead|remov\\w*|avoid\\w*|skip\\w*|drop\\w*|delet\\w*|cancel\\w*|hide|hidden|exclud\\w*|out\\s+of\\s+scope|old|previous\\w*|former\\w*|was|were|used\\s+to)' + _W1",
+     "new": "      r'zzzz)' + _W1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "WIP-5 (round 2, BL-2): customers who 'do not enter' anything (the kitchen) are read as 'do not sign in'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "לא\\s+(?:מתחברים|נכנסים\\s+(?:למערכת|לחשבון|עם\\s+סיסמ\\w*))'",
+     "new": "לא\\s+(?:מתחברים|נכנסים)'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "tests.test_intake_explicit_brief"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "WIP-5 (round 2, BL-2): a bare 'only I enter' (no login noun) is read as an admin-only sign-in",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "נכנס(?:ת|ים)?\\s+(?:עם\\s+סיסמ\\w*|ל' + _ADMIN_NOUN + r'))',",
+     "new": "נכנס(?:ת|ים)?)',  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
+    "test_the_sentences_are_read"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "WIP-5 (round 2, BL-3): a model quote that is a fragment of an accepted sentence is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return any(quote.lower() == q.lower() for q in accepted)",
+     "new": "    return any(quote.lower() in q.lower() for q in accepted)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "WIP-5 (round 2, BL-3): a model quote of an admin login is judged on the quote alone, not in the full text",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        accepted = _admin_quotes(said)\n",
+     "new": "        accepted = _admin_quotes(quote)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "WIP-5 (round 2, N-1): the claim split before 'but' is a regex that backtracks over runs of spaces",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "_CLAUSE_WORD = re.compile(r'(?<=\\s)(?:אבל|אך|but)\\b')",
+     "new": "_CLAUSE_WORD = re.compile(r'(?<=\\s)(?:\\s*)(?:אבל|אך|but)\\b')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_each_runs_within_a_bound_on_adversarial_input"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "WIP-5 (round 2, N-4): a store error in the repeat bound is silent",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            logging.getLogger(__name__).error('LEAD_BOUND_STORE_ERROR project=%s question=%s', project_id, qid, exc_info=True)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_n4_a_store_error_is_logged_loudly_and_the_question_is_asked"
    ]
   }
  ]

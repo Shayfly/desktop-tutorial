@@ -565,8 +565,7 @@ def start(prompt: str, mode: str = GUIDED) -> Brief:
     if mode not in (GUIDED, RECOMMEND):
         raise ValueError('mode must be guided or recommend')
     known, hints = extract_from_message(prompt)
-    from .intake import lead as _lead_clean
-    brief = Brief(_lead_clean.clean(prompt).strip(), mode, known, [], hints)
+    brief = Brief(prompt.strip(), mode, known, [], hints)
     if mode == RECOMMEND:
         # The system recommends and chooses (a hint from the request beats the
         # generic default); the user reviews it all in the summary.
@@ -1539,7 +1538,7 @@ def requirements_text(brief: Brief) -> str:
             lines.append(f'{label}: {_label(BY_ID[fld], v[fld], "en")}')
     from .intake import lead as _lead
     if _lead.stamped(brief):
-        lines.append(_lead.READING_LINE)       # V2 WIP-5: later readers of the approved text use the same exclusion list
+        lines.append(_lead.reading_line(brief.fingerprint()))       # V2 WIP-5: later readers of the approved text use the same exclusion list
     lines.extend(picture_lines(brief))       # S1: the customer's answer to a picture question, where the planner reads
     lang = v.get('languages', 'he')
     lines.append('Language: ' + {'he': 'Hebrew, right-to-left', 'he_en': 'Hebrew (RTL) with an English switch',
@@ -1635,9 +1634,8 @@ def build_prompt(brief: Brief) -> tuple[str, dict | None]:
     the decisions block says how much (so the cut is bound into the contract, its fingerprint and the approval), and
     the cut is returned: {'dropped_chars', 'kept_chars', 'request_chars', 'bound'}. A decisions block that alone fills
     the bound raises ValueError: no request would be left to build."""
-    from .intake import lead as _lead_clean
     decisions = requirements_text(brief)
-    request = _lead_clean.clean(brief.prompt or '')
+    request = brief.prompt or ''
     whole = request + '\n' + decisions
     if len(whole) <= BUILD_PROMPT_MAX:
         return whole, None
