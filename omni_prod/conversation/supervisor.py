@@ -90,6 +90,19 @@ def _for_account(fn):
             _TURN_ACCOUNT.reset(token)
     return run
 
+def _in_lead_scope(fn):
+    """V2 WIP-1 (review of #762, F3): gate 1 (`turn`) and gate 2 (`approve_spec`) must read the same exclusion list. The
+    scope is the owner's, with the flag on (lead.enter); outside it, main's list."""
+    @functools.wraps(fn)
+    def run(self, *args, **kw):
+        scope = L.enter(kw.get('account_id'))
+        try:
+            return fn(self, *args, **kw)
+        finally:
+            L.leave(scope)
+    return run
+
+
 # #330 (Michael 2026-11-12 19:45) set a limit on how often the customer-only question was written out; since
 # Michael 2026-11-13 it is never written out (the card asks), so there is no count to keep.
 # Michael 2026-11-13 (#339 condition): a limit on how often the SAME card (question + buttons) is shown unanswered.
@@ -1075,10 +1088,14 @@ class ConversationSupervisor:
         # value raises here, never a silent default
         L.mode()
         token = agent.for_account(account_id)
+        scope = None
         try:
+            scope = L.enter(account_id)  # V2 WIP-1: the negation rules below read this turn's scope, not an account argument
             return self._turn(project_id=project_id, account_id=account_id, message=message, answers=answers,
                               request_key=request_key, lang=lang, attachments=attachments, reading=reading)
         finally:
+            if scope is not None:
+                L.leave(scope)
             agent.release(token)
 
     def _turn(self, **kw) -> Turn:
@@ -1312,6 +1329,7 @@ class ConversationSupervisor:
 
     # ------------------------------------------------------------- gate 1 -> plan -> verifier -> gate 2
     @_for_account
+    @_in_lead_scope
     def approve_spec(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
                      lang: str | None = None, canon_ack: bool = False, windows: dict | None = None) -> Turn:
         """Gate 1: the customer approves THIS spec (by fingerprint). Only now is a plan made; the separate verifier
