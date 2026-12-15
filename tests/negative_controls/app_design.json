@@ -380,6 +380,40 @@
    "expect_failed": [
     "test_a_value_from_worker_env_or_a_secret_wins_over_the_default_owner"
    ]
+  },
+  {
+   "id": "NC22",
+   "what": "the <style> scan is the quadratic regex again, so a repeated unclosed <style> in a 100k page stalls the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "' '.join(_style_blocks(html))",
+     "new": "' '.join(re.findall(r'<style\\b[^>]*>(.*?)</style\\s*>', html, re.S | re.I))"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_repeated_unclosed_style_tag_is_checked_fast"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the scan of one <input> tag is unbounded again, so a repeated unclosed <input in a 100k page stalls the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "MAX_TAG_CHARS = 2000      #",
+     "new": "MAX_TAG_CHARS = 10**9      #"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_repeated_unclosed_input_tag_is_checked_fast"
+   ]
   }
  ]
 }

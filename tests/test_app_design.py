@@ -217,6 +217,23 @@ class TheCheckIsLinearInTheStylesheet(unittest.TestCase):
     def test_an_unterminated_comment_is_checked_fast(self):
         self.assertLess(self.timed({'static/index.html': GOOD, 'static/a.css': '/*a' * 34_000})[1], 2)
 
+    def test_a_repeated_unclosed_style_tag_is_checked_fast(self):
+        html = '<html><body><main><button>x</button>' + '<style>' * 14_000
+        self.assertGreaterEqual(len(html), 98_000)
+        self.assertLess(self.timed({'static/index.html': html})[1], 2)
+
+    def test_a_repeated_unclosed_input_tag_is_checked_fast(self):
+        html = '<html><body><main><button>x</button>' + '<input ' * 14_000
+        self.assertGreaterEqual(len(html), 98_000)
+        self.assertLess(self.timed({'static/index.html': html})[1], 2)
+
+    def test_the_html_scans_read_what_the_regexes_read(self):
+        self.assertEqual(A._style_blocks('<style a>x</style ><p><STYLE>y</STYLE><style>z'), ['x', 'y'])
+        self.assertEqual(A._style_blocks('<styles>a</style><style>b</style>'), ['b'])
+        self.assertEqual([m.group(1) for m in A._INPUT.finditer('<input a="1"><INPUT\nb>')], [' a="1"', '\nb'])
+        self.assertTrue(A._BUTTON.search('<input name=x type = "submit">'))
+        self.assertFalse(A._BUTTON.search('<input type="text">'))
+
     def test_the_scans_read_what_the_regexes_read(self):
         self.assertEqual(A._strip_comments('a/* b */c/*/d*/e/* open'), 'ace/* open')
         self.assertEqual(A._blocks('x{a:b} y{c:d} z{ {e:f} }} g}'), [('x', 'a:b'), (' y', 'c:d'), (' ', 'e:f')])

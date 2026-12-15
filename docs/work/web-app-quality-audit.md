@@ -73,7 +73,7 @@ One deterministic, tool-checked gate, **APP_DESIGN** (`omni_prod/app_design.py`)
 | `APPD_FILE_TOO_LARGE` | a source file over 600 lines or 25,000 characters (the limit `skill.code_structure` states) |
 
 - It reads the page as served (as APP_STATES does), the stylesheets of the repository and the source files; no model, no network, bounded (400,000 characters per file, 40 findings).
-- **Flag:** `OMNI_WEBAPP_QUALITY=off|owner|all` (`omni_prod/feature_flags.py`), **off by default**; any other value raises. `owner` is the owner's account only. Off: nothing is installed, the spec and the build evidence are as they were (tested through the worker harness). The worker host passes the variable with `:-off` and `write-env.sh` does not write it: turning it on is the owner's step.
+- **Flag:** `OMNI_WEBAPP_QUALITY=off|owner|all` (`omni_prod/feature_flags.py`), **off by default**; any other value raises. `owner` is the owner's account only. Off: nothing is installed, the spec and the build evidence are as they were (tested through the worker harness). The worker host passes the variable with `:-off` and `write-env.sh` DOES write `OMNI_WEBAPP_QUALITY=owner` unless WORKER_ENV or a secret sets it (the owner approved the flag on, chat 2026-12-15); `all` is a separate decision.
 - **Mode:** the gate is in `CALIBRATING`, so even when on it warns; the findings go to the build evidence under `app_design`. It also tells the generator the contract (a spec requirement, `APP-DESIGN`), as APP_STATES does.
 - **Proof it is not empty:** 39 tests, and 18 negative controls (`tests/negative_controls/app_design.json`), each a mutation that must fail an exact set of tests; run with `scripts/run_negative_controls.py app_design`: 18/18 PASS.
 

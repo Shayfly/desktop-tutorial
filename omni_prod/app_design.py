@@ -69,12 +69,14 @@ _FIX = {
 }
 
 _BRACE = re.compile(r'[{}]')
-_STYLE = re.compile(r'<style\b[^>]*>(.*?)</style\s*>', re.S | re.I)
+_STYLE_OPEN = re.compile(r'<style\b', re.I)
+_STYLE_CLOSE = re.compile(r'</style\s*>', re.I)
+MAX_TAG_CHARS = 2000      # an <input ...> longer than this is not read: the scan of one tag is bounded (a repeated unclosed tag was quadratic)
 _LITERAL = re.compile(r'#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\s*\(', re.I)
 _NEUTRAL = re.compile(r'#(?:fff|ffffff|000|000000)\b|\brgba?\(\s*(?:0\s*[, ]\s*0\s*[, ]\s*0|255\s*[, ]\s*255\s*[, ]\s*255)', re.I)
 _INTERACTIVE = re.compile(r'<(?:form|table|button|input|select|textarea)\b', re.I)
-_BUTTON = re.compile(r'<button\b|<input\b[^>]*\btype\s*=\s*["\']?(?:submit|button)\b', re.I)
-_INPUT = re.compile(r'<input\b([^>]*)>', re.I | re.S)
+_BUTTON = re.compile(r'<button\b|<input\b[^>]{0,%d}\btype\s*=\s*["\']?(?:submit|button)\b' % MAX_TAG_CHARS, re.I)
+_INPUT = re.compile(r'<input\b([^>]{0,%d})>' % MAX_TAG_CHARS, re.I | re.S)
 _ATTR = re.compile(r'([\w:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))')
 _EMAILISH = re.compile(r'e-?mail|מייל|אימייל|דוא"?ל', re.I)
 _PHONEISH = re.compile(r'phone|\btel\b|mobile|טלפון|נייד|סלולר', re.I)
@@ -86,6 +88,25 @@ def _finding(code: str, where: str, why: str) -> dict:
     if code not in CODES:
         raise ValueError(f'unknown APP_DESIGN code {code!r}')
     return {'code': code, 'where': where, 'why': why, 'fix': _FIX[code]}
+
+
+def _style_blocks(html: str) -> list[str]:
+    """The text of every <style ...>...</style> block, in one pass (what findall of <style\\b[^>]*>(.*?)</style\\s*> returned; that
+    regex was quadratic on a repeated unclosed <style>). Once an opening tag has no '>' or no closing tag after it, no later one has."""
+    out, pos = [], 0
+    while True:
+        opened = _STYLE_OPEN.search(html, pos)
+        if not opened:
+            break
+        gt = html.find('>', opened.end())
+        if gt < 0:
+            break
+        closed = _STYLE_CLOSE.search(html, gt + 1)
+        if not closed:
+            break
+        out.append(html[gt + 1:closed.start()])
+        pos = closed.end()
+    return out
 
 
 def _strip_comments(css: str) -> str:
@@ -220,7 +241,7 @@ def check(repository: dict, rendered=None) -> dict:
         if not _INTERACTIVE.search(html):
             continue                                     # a page with nothing to operate is not an app screen
         screens += 1
-        css = ' '.join(_STYLE.findall(html)) + ' ' + sheets
+        css = ' '.join(_style_blocks(html)) + ' ' + sheets
         findings += markup_findings(html, path) + css_findings(css, html, path)
     findings += file_findings(repository)
     seen: set[tuple] = set()
