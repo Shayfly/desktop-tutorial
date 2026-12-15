@@ -24,6 +24,20 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(values(dotenv, 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL'), ['gemini-nano-banana-3'])
         self.assertEqual(values(dotenv, 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD'), ['0.0336'])
 
+    def test_write_env_turns_the_free_game_studio_on_for_the_owner_only(self):
+        # The owner 2026-12-15: OMNI_GAME_FREE=owner (never `all`: the code has none and raises on it); WORKER_ENV wins, `off` reverts.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE'), ['owner'])
+        from omni_prod.game_free.flag import free_enabled
+        env = {'OMNI_GAME_FREE': values(dotenv, 'OMNI_GAME_FREE')[0]}
+        self.assertTrue(free_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(free_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_GAME_FREE=off')
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE'), ['off'])
+        code, out, dotenv = run(OMNI_GAME_FREE='off')
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE'), ['off'])
+
     def test_an_explicit_art_value_from_the_operator_is_kept(self):
         code, out, dotenv = run(overrides='OMNI_GAME_ART=procedural')
         self.assertEqual(code, 0, out)
