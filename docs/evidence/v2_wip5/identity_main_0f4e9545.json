@@ -1,5 +1,5 @@
 {
- "_about": "V2 identity harness digests of main (review of #756, finding 3): tests/intake_lead_cases.main_digests() run on the product code of 7154a7e0842d7d4db80f625d5b2553d1f399d85a with OMNI_INTAKE_LEAD unset, by scripts/intake_lead_identity.py. Each digest covers every Turn, every stored message without its clock, every brief revision with its fingerprint, and the gate-2 plan and price where the conversation reaches it.",
+ "_about": "V2 identity harness digests of main (review of #756, finding 3): tests/intake_lead_cases.main_digests() run on the product code of 0f4e9545180cc5489ebe04c37a44ed10332b021f with OMNI_INTAKE_LEAD unset, by scripts/intake_lead_identity.py. Each digest covers every Turn, every stored message without its clock, every brief revision with its fingerprint, and the gate-2 plan and price where the conversation reaches it.",
  "digests": {
   "brief/pilates/other": "46c32dbbfb3126c2668da119d3dfe0b2dfd9790e387f76e130700bc56360fd33",
   "brief/pilates/owner": "8c6ff454eac39b38279c09ba4e6d18b714cc4636eb18738bbeb51b7fe8f7181d",
@@ -446,5 +446,5 @@
   "scenario/doors/other": "6fe646e0f72ed4b97a2c86f05c9ddac53a2a35d968bdc11d3dddf6e6a2b9b9d2",
   "scenario/doors/owner": "14bdf54cae8f5d26ca7185b38cf4d6d2e9cfed6fba50b0b1457101f40b90af2a"
  },
- "main": "7154a7e0842d7d4db80f625d5b2553d1f399d85a"
+ "main": "0f4e9545180cc5489ebe04c37a44ed10332b021f"
 }

@@ -747,7 +747,7 @@ class RoundTwoMarker(unittest.TestCase):
 
     def test_flag_off_the_crafted_conversations_are_the_switch_held_false_and_other_accounts_are_main(self):
         """The identity harness's crafted cases (a typed line, a typed marker, a typed answer): flag unset == main's switch held False,
-        and the flag `owner` for another account is the same; recorded main digests: docs/evidence/v2_wip5/identity_main_7154a7e0.json."""
+        and the flag `owner` for another account is the same; recorded main digests: docs/evidence/v2_wip5/identity_main_0f4e9545.json."""
         for key, lines, cls, typed, turns, agent in H.crafted_cases():
             with mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': agent}):
                 for role, account in H.accounts():
