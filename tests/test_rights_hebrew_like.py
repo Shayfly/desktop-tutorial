@@ -143,6 +143,9 @@ class AGenericCategoryIsNotANamedWork(unittest.TestCase):
                        'מראה: כמו משחק ילדים איכותי. גיל: 5 עד 8. שלבים: 3'):
             self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
 
+    def test_a_number_field_holds_a_short_number_not_a_title(self):
+        self.flagged('Look: like a kids game. Levels: 2048', 'מראה: כמו משחק ילדים איכותי. שלבים: 2048', 'look: like a kids game. Price: 1999', 'like a kids game lives: 12345')
+
     def test_originalize_removes_a_name_with_an_invisible_mark_in_it(self):    # review round 4, B1
         for prompt, name in (('make it like Subway\u200f Surfers', 'Subway Surfers'), ('אני רוצה לוגו של קו\u200fקה קולה', 'קוקה קולה'),
                              ('make a game in the style of Angry\u200b Birds', 'Angry Birds')):

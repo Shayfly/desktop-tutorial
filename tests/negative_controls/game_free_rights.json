@@ -610,6 +610,7 @@
     "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
    ],
    "expect_failed": [
+    "test_a_number_field_holds_a_short_number_not_a_title",
     "test_the_value_of_a_plain_field_is_read_for_a_name"
    ]
   },
@@ -720,6 +721,23 @@
    ],
    "expect_failed": [
     "test_the_value_of_a_plain_field_is_read_for_a_name"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a number field may hold a 4-digit number (a title such as 2048)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "            if re.search(r'\\d{4,}', value):\n                return False ",
+     "new": "            if False:\n                return False "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_number_field_holds_a_short_number_not_a_title"
    ]
   }
  ]

@@ -240,6 +240,8 @@ def _fields_clean(tail: str, hebrew: bool) -> bool:
         value = tail[m.end():labels[i + 1].start() if i + 1 < len(labels) else len(tail)]
         value = re.split(r'[.!?]', value, maxsplit=1)[0]
         if name in _NUMBER_FIELDS:
+            if re.search(r'\d{4,}', value):
+                return False                                 # a number field holds a short number or a range: "2048" is a title
             value = _DIGIT.sub('', value)
         if (_risky(value) or _CAPITALISED.search(value) or re.search('[\u2122\u00ae\u00a9]', value)
                 or (hebrew and _LAT.search(value)) or (not hebrew and _HEB.search(value)) or not _CLAUSE.fullmatch(re.sub(r'[,;]', ' ', value))):
