@@ -125,35 +125,44 @@ def test_plan_reads_the_crew_constants_and_prices():
     assert roles['art_director'].worst_usd() == 2 * (Decimal(16000) * 20 + Decimal(96000) * 4) / Decimal(1_000_000)
 
 
-def test_dry_run_refuses_a_worst_case_above_the_cap():
-    lines = []
-    rc = bdt.main(['--mode', 'dry-run'], env={}, out=lines.append)
-    text = '\n'.join(lines)
-    assert rc == 1
-    assert '::error title=blind-design-test::CAP_EXCEEDED' in text and 'nothing is called' in text
-    assert 'plan run total worst_case=$24.4800 cap=$8.0000' in text
-
-
-def test_run_refuses_above_the_cap_before_any_call(monkeypatch):
+def test_dry_run_prints_the_worst_case_as_information_and_spends_nothing(tmp_path, monkeypatch):
     def no_http(*a, **k):
         raise AssertionError('a request was sent')
     monkeypatch.setattr('urllib.request.urlopen', no_http)
-    monkeypatch.setattr(bdt, 'run', lambda *a, **k: pytest.fail('the run started above the cap'))
+    monkeypatch.chdir(tmp_path)
     lines = []
-    assert bdt.main(['--mode', 'run', '--out', '/nonexistent'], env=KEYS, out=lines.append) == 1
-    assert any('CAP_EXCEEDED' in line for line in lines)
+    rc = bdt.main(['--mode', 'dry-run'], env={}, out=lines.append)
+    text = '\n'.join(lines)
+    assert rc == 0 and list(tmp_path.iterdir()) == []                  # no call, no file: $0 spent
+    assert 'plan run total worst_case=$24.4800 cap=$12.0000' in text
+    assert 'dry run: no call made, $0 spent' in text and 'the cap is on ACTUAL spend' in text
 
 
-def test_within_the_cap_the_check_passes_and_the_ledger_refuses_a_call_past_it():
-    plans = bdt.role_plans(bdt.pins({}))
-    assert bdt.check_cap(plans, cap=Decimal('100')) == bdt.worst_case(plans)
+def test_the_cap_is_a_constant_and_an_unknown_value_is_an_error():
+    assert bdt.TOTAL_CAP_USD == Decimal('12.00')
+    for bad in (Decimal('12.01'), 12, '12.00', 12.0, Decimal('0'), Decimal('-1'), Decimal('NaN'), Decimal('Infinity'), None):
+        with pytest.raises(bdt.HarnessError) as exc:
+            bdt.Ledger(bad)
+        assert exc.value.name == 'BAD_CAP', bad
+    assert bdt.Ledger(Decimal('12.00')).cap == Decimal('12.00')
+    for name in ('BLIND_DESIGN_TEST_CAP_USD', 'blind_design_test_cap', 'BLIND_DESIGN_TEST_ANYTHING'):
+        lines = []
+        assert bdt.main(['--mode', 'dry-run'], env={name: '100'}, out=lines.append) == 1
+        assert any('UNKNOWN_SETTING' in line and 'nothing is called' in line for line in lines)
+
+
+def test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost():
     ledger = bdt.Ledger(Decimal('1.00'))
     r = ledger.reserve(Decimal('0.60'))
-    with pytest.raises(bdt.CapExceeded):
+    with pytest.raises(bdt.CapExceeded) as exc:
         ledger.reserve(Decimal('0.50'))
+    assert exc.value.spent == Decimal('0') and exc.value.limit == Decimal('1.00')
     assert ledger.settle(r, None) == Decimal('0.60')         # no usage reported: the reservation is charged, never 0
     with pytest.raises(bdt.CapExceeded):
         ledger.reserve(Decimal('0.41'))
+    assert ledger.stopped['error'] == 'CAP_EXCEEDED'
+    r = ledger.reserve(Decimal('0.40'))                       # exactly the cap is allowed
+    assert ledger.settle(r, Decimal('0.01')) == Decimal('0.01') and ledger.spent == Decimal('0.61')
 
 
 def test_a_call_whose_worst_case_passes_the_cap_is_not_sent():
@@ -163,6 +172,193 @@ def test_a_call_whose_worst_case_passes_the_cap_is_not_sent():
     with pytest.raises(bdt.CapExceeded):
         gw.complete_json(system='s', user='u', max_tokens=6000)
     assert calls == [] and ledger.spent == 0
+
+
+def seeded(tmp_path, spent, pending='0'):
+    path = tmp_path / 'spend-ledger.json'
+    path.write_text(json.dumps({'schema': bdt.LEDGER_SCHEMA, 'cap_usd': '12.00', 'spent_usd': str(spent),
+                                'pending_usd': str(pending), 'calls': 3, 'stopped': None}), encoding='utf-8')
+    return path
+
+
+def armed_on(path, urlopen, name='openai-gpt-6-1-sol', role='developer'):
+    pinned = bdt.pins(KEYS)
+    plan = next(p for p in bdt.role_plans(pinned)['chatgpt'] if p.role == role)
+    ledger = bdt.Ledger(bdt.TOTAL_CAP_USD, path=path)
+    return bdt.PinnedGateway(pinned[name], role=role, ledger=ledger, plan=plan, urlopen=urlopen), ledger, plan
+
+
+def test_the_stop_is_exactly_at_the_boundary(tmp_path):
+    plan = next(p for p in bdt.role_plans(bdt.pins(KEYS))['chatgpt'] if p.role == 'developer')
+    worst = plan.call_worst_usd()
+    calls = []
+    # spent + worst == the cap: the call is allowed (the cap is a ceiling, not a wall one cent below it)
+    gw, ledger, _ = armed_on(seeded(tmp_path, bdt.TOTAL_CAP_USD - worst), transport(calls, openai_body('gpt-6.1-sol')))
+    assert gw.complete_json(system='s', user='u', max_tokens=6000) == {'ok': True} and len(calls) == 1
+    assert ledger.spent == bdt.TOTAL_CAP_USD - worst + Decimal('0.007')
+    # one millionth of a dollar more spent: the call is refused before it is sent
+    calls2 = []
+    sub = tmp_path / 'b'
+    sub.mkdir()
+    gw, ledger, _ = armed_on(seeded(sub, bdt.TOTAL_CAP_USD - worst + Decimal('0.000001')),
+                             transport(calls2, openai_body('gpt-6.1-sol')))
+    with pytest.raises(bdt.CapExceeded) as exc:
+        gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert calls2 == [] and exc.value.name == 'CAP_EXCEEDED' and exc.value.limit == Decimal('12.00')
+    assert ledger.spent == bdt.TOTAL_CAP_USD - worst + Decimal('0.000001')
+
+
+def test_worst_case_rule_a_call_that_would_cost_little_is_still_refused_when_it_could_cost_too_much(tmp_path):
+    """The next call really costs $0.007, and spent + $0.007 fits; its WORST case does not, so it is not sent."""
+    calls = []
+    gw, ledger, plan = armed_on(seeded(tmp_path, bdt.TOTAL_CAP_USD - Decimal('0.10')),
+                                transport(calls, openai_body('gpt-6.1-sol')))
+    assert plan.call_worst_usd() > Decimal('0.10')
+    with pytest.raises(bdt.CapExceeded):
+        gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert calls == []
+
+
+def test_the_stop_reads_actual_cost_not_the_estimate(tmp_path):
+    """Two real calls cost $0.014 together; their worst cases are $0.252 each. The cap allows the second call because the
+    first one's spend is its metered cost: an estimate (the reservation) would have left no room for it."""
+    plan = next(p for p in bdt.role_plans(bdt.pins(KEYS))['chatgpt'] if p.role == 'developer')
+    worst = plan.call_worst_usd()
+    calls = []
+    gw, ledger, _ = armed_on(seeded(tmp_path, bdt.TOTAL_CAP_USD - 2 * worst + Decimal('0.01')),
+                             transport(calls, openai_body('gpt-6.1-sol')))
+    gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert ledger.spent == bdt.TOTAL_CAP_USD - 2 * worst + Decimal('0.01') + Decimal('0.007')
+    gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert len(calls) == 2 and Decimal(gw.records[1]['cost_usd']) == Decimal('0.007') and gw.records[1]['cost_metered']
+
+
+def test_a_failed_call_still_counts_what_it_cost(tmp_path):
+    # the provider answered with usage and the answer is not JSON: the call fails and its metered cost is spent
+    calls = []
+    gw, ledger, _ = armed_on(tmp_path / 'a.json', transport(calls, openai_body('gpt-6.1-sol', content='not json at all')))
+    with pytest.raises(Exception):
+        gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert len(calls) == 1 and ledger.spent == Decimal('0.007') and gw.records[0]['error']
+    assert json.loads((tmp_path / 'a.json').read_text())['spent_usd'] == '0.007'
+    # no usage came back at all: unknown is not zero, the worst case is counted
+    gw, ledger, plan = armed_on(tmp_path / 'b.json', transport([], http_error=500))
+    with pytest.raises(Exception):
+        gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert ledger.spent == plan.call_worst_usd() and gw.records[0]['cost_metered'] is False
+
+
+def test_a_restart_reads_the_persisted_spend_and_does_not_reset_it(tmp_path):
+    path = tmp_path / 'public' / 'spend-ledger.json'
+    gw, ledger, _ = armed_on(path, transport([], openai_body('gpt-6.1-sol')))
+    gw.complete_json(system='s', user='u', max_tokens=6000)
+    gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert ledger.spent == Decimal('0.014')
+    again = bdt.Ledger(bdt.TOTAL_CAP_USD, path=path)                     # a new process, the same file
+    assert again.spent == Decimal('0.014') and again.calls == 2 and again.reserved == 0
+    # a call sent and never settled (the process died): counted at its worst case, not forgotten
+    crashed = seeded(tmp_path, '5.00', pending='0.252')
+    assert bdt.Ledger(bdt.TOTAL_CAP_USD, path=crashed).spent == Decimal('5.252')
+    assert bdt.Ledger(bdt.TOTAL_CAP_USD, path=crashed).spent == Decimal('5.252')   # and it stays after the next load
+    # the pending reservation is on disk while the call is in flight
+    seen = []
+
+    def during(req, **kw):
+        seen.append(json.loads((tmp_path / 'public' / 'spend-ledger.json').read_text())['pending_usd'])
+        return Resp(openai_body('gpt-6.1-sol'))
+    gw, ledger, plan = armed_on(path, during)
+    gw.complete_json(system='s', user='u', max_tokens=6000)
+    assert Decimal(seen[0]) == plan.call_worst_usd()
+
+
+@pytest.mark.parametrize('text', ['{not json', '{"schema": "other"}', '{"schema": "148ai.blind_design_test.spend/1", '
+                                  '"spent_usd": "x", "pending_usd": "0", "calls": 1}',
+                                  '{"schema": "148ai.blind_design_test.spend/1", "spent_usd": "-1", "pending_usd": "0", '
+                                  '"calls": 1}'])
+def test_an_unreadable_ledger_is_an_error_not_a_fresh_start(tmp_path, text):
+    path = tmp_path / 'spend-ledger.json'
+    path.write_text(text, encoding='utf-8')
+    with pytest.raises(bdt.HarnessError) as exc:
+        bdt.Ledger(bdt.TOTAL_CAP_USD, path=path)
+    assert exc.value.name == 'LEDGER_UNREADABLE'
+    (tmp_path / 'public').mkdir()
+    (tmp_path / 'public' / 'spend-ledger.json').write_text(text, encoding='utf-8')
+    lines = []
+    monkey = bdt.run_label
+    try:
+        bdt.run_label = lambda *a, **k: pytest.fail('a label started on an unreadable ledger')
+        assert bdt.run('p', '2026', bdt.pins(KEYS), bdt.role_plans(bdt.pins(KEYS)), tmp_path, KEYS, lines.append) == 1
+    finally:
+        bdt.run_label = monkey
+    assert any('LEDGER_UNREADABLE' in line for line in lines)
+
+
+def fake_label_calling(urlopen, calls_per_label=2):
+    """A stand-in for the crew that makes REAL gateway calls (real Ledger, real PinnedGateway, doubled transport)."""
+    def label(prompt, year, pinned, endpoint, plans, ledger):
+        plan = next(p for p in plans if p.role == 'developer')
+        gw = bdt.PinnedGateway(pinned['openai-gpt-6-1-sol'], role='developer', ledger=ledger, plan=plan, urlopen=urlopen)
+        try:
+            for _ in range(calls_per_label):
+                gw.calls = 0
+                gw.complete_json(system='s', user='u', max_tokens=6000)
+        except Exception as exc:
+            exc.records = gw.records
+            raise
+        return '<html><body>page</body></html>', gw.records, {}
+    return label
+
+
+def run_it(tmp_path, monkeypatch, label):
+    monkeypatch.setattr(bdt, 'run_label', label)
+    monkeypatch.setattr(bdt, 'screenshot', lambda page, out, lab: [out / f'{lab}-desktop-1440.png'])
+    lines = []
+    pinned = bdt.pins(KEYS)
+    rc = bdt.run('p', '2026', pinned, bdt.role_plans(pinned), tmp_path, KEYS, lines.append)
+    return rc, lines, json.loads((tmp_path / 'public' / 'summary.json').read_text())
+
+
+def test_a_run_stops_loudly_at_the_cap_and_records_it(tmp_path, monkeypatch):
+    plan = next(p for p in bdt.role_plans(bdt.pins(KEYS))['chatgpt'] if p.role == 'developer')
+    # three calls fit (each really costs 0.007), the fourth's worst case does not: label A makes 2 calls, label B's second is refused
+    (tmp_path / 'public').mkdir()
+    seeded(tmp_path / 'public', bdt.TOTAL_CAP_USD - plan.call_worst_usd() - Decimal('0.017'))
+    calls = []
+    rc, lines, summary = run_it(tmp_path, monkeypatch, fake_label_calling(transport(calls, openai_body('gpt-6.1-sol'))))
+    assert rc == 1 and len(calls) == 3                                  # the fourth call was never sent
+    assert summary['run_status'] == 'STOPPED' and summary['cap_usd'] == '12.00'
+    assert summary['stopped']['error'] == 'CAP_EXCEEDED' and summary['stopped']['limit_usd'] == '12.00'
+    assert Decimal(summary['stopped']['spent_usd']) == Decimal(summary['total_cost_usd'])
+    assert sorted(summary['labels'].values()) == ['NOT_RUN', 'OK', 'STOPPED']
+    text = '\n'.join(lines)
+    assert '::error title=blind-design-test::STOPPED at the cap' in text and 'CAP_EXCEEDED' in text
+    ledger_file = json.loads((tmp_path / 'public' / 'spend-ledger.json').read_text())
+    assert ledger_file['stopped']['error'] == 'CAP_EXCEEDED' and ledger_file['spent_usd'] == summary['total_cost_usd']
+    for word in MODEL_WORDS:
+        assert word not in text.lower() and word not in json.dumps(summary).lower() and word not in json.dumps(ledger_file).lower()
+
+
+def test_a_stop_the_crew_absorbs_still_stops_the_run(tmp_path, monkeypatch):
+    (tmp_path / 'public').mkdir()
+    seeded(tmp_path / 'public', bdt.TOTAL_CAP_USD)
+
+    def absorbing(prompt, year, pinned, endpoint, plans, ledger):
+        try:
+            ledger.reserve(Decimal('0.01'))
+        except bdt.CapExceeded:
+            pass                                                       # the crew's own handler swallows it
+        return '<html><body>a degraded page</body></html>', [], {}
+    rc, lines, summary = run_it(tmp_path, monkeypatch, absorbing)
+    assert rc == 1 and summary['run_status'] == 'STOPPED' and 'STOPPED' in summary['labels'].values()
+    assert 'OK' not in summary['labels'].values()
+
+
+def test_the_zero_spend_path_is_unchanged(tmp_path, monkeypatch):
+    calls = []
+    rc, lines, summary = run_it(tmp_path, monkeypatch, lambda *a, **k: ('<html>x</html>', [], {}))
+    assert rc == 0 and summary['run_status'] == 'COMPLETE' and summary['total_cost_usd'] == '0' and summary['stopped'] is None
+    assert set(summary['labels'].values()) == {'OK'} and calls == []
+    assert 'total cost $0.0000 of the cap $12.0000' in '\n'.join(lines)
 
 
 def test_unknown_mode_is_refused():

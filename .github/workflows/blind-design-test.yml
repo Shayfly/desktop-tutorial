@@ -2,9 +2,14 @@ name: blind-design-test
 # The owner's blind design test (chat 2026-12-14: "מבחן עיוור כן, צא לדרך"): the same brief to the website crew's art
 # director on three models, one page each from the same fixed developer model, screenshots under labels A/B/C
 # (scripts/blind_design_test.py says every bound and every way this differs from a production build).
-# PAID. workflow_dispatch only; the job runs only on main. The first step that runs the script is a dry run with no key:
-# it prints the worst case of every role (catalog list price x the crew's caps) and fails when it is above the script's
-# TOTAL_CAP_USD; the keys are step env vars of the one step after it. Nothing here runs on a push or a pull request.
+# PAID. workflow_dispatch only; the job runs only on main. NOT dispatched until the owner approves the dispatch itself
+# (the owner's 12 USD cap on ACTUAL spend is not that approval). The first step that runs the script is a dry run with no
+# key: it prints the worst case of every role (catalog list price x the crew's caps, information only); the keys are step
+# env vars of the one step after it. The cap is a constant of the script (TOTAL_CAP_USD, 12.00): before every call the
+# script adds the spend so far (the providers' own usage) to that call's worst case and refuses the call above the cap;
+# the spend is kept in public/spend-ledger.json, and the step before the run restores the newest one from an earlier
+# run's `blind-design-test-pages` artifact so a second dispatch does not start from zero. Nothing here runs on a push or
+# a pull request.
 # Artifacts: `blind-design-test-pages` (labels, screenshots, the total cost, the sha256 commitment of the mapping) and
 # `blind-design-test-SEALED` (the mapping and every per-call record: model, tokens, cost, latency). Nobody opens the
 # sealed artifact until the owner has picked a label; the commitment in the pages artifact proves it was not changed.
@@ -14,6 +19,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read          # the step that restores the spend ledger reads earlier runs' artifacts
 concurrency:
   group: blind-design-test
   cancel-in-progress: false
@@ -45,6 +51,24 @@ jobs:
           exit 1
       - name: Dry run (no key, no call)
         run: python scripts/blind_design_test.py --mode dry-run
+      - name: Restore the spend ledger of earlier runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p blind-out/public
+          listing=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=blind-design-test-pages&per_page=100")
+          id=$(jq -r '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty' <<<"$listing")
+          if [ -z "$id" ]; then
+            echo "::notice title=blind-design-test::no earlier spend ledger: this is the first paid run, spent so far 0"
+            exit 0
+          fi
+          gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > ledger.zip
+          if ! unzip -p ledger.zip spend-ledger.json > blind-out/public/spend-ledger.json; then
+            echo "::error title=blind-design-test::the newest earlier run has no spend-ledger.json: the spend so far is unknown; nothing is called"
+            exit 1
+          fi
+          echo "::notice title=blind-design-test::spend ledger restored from artifact $id"
       - name: Blind run
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

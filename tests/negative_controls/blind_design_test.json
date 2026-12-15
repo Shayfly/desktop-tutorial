@@ -8,26 +8,24 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the run-level cap check is gone: a worst case above TOTAL_CAP_USD starts the run",
+   "what": "the cap is not validated: a Ledger above the constant (an override) is accepted",
    "mutations": [
     {
      "file": "scripts/blind_design_test.py",
-     "old": "    if total > cap:\n        raise CapExceeded",
-     "new": "    if False:\n        raise CapExceeded"
+     "old": "    if not isinstance(cap, Decimal) or not cap.is_finite() or cap <= 0 or cap > TOTAL_CAP_USD:",
+     "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_blind_design_test.py::test_dry_run_refuses_a_worst_case_above_the_cap",
-    "tests/test_blind_design_test.py::test_run_refuses_above_the_cap_before_any_call"
+    "tests/test_blind_design_test.py::test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
    ],
    "expect_failed": [
-    "test_dry_run_refuses_a_worst_case_above_the_cap",
-    "test_run_refuses_above_the_cap_before_any_call"
+    "test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
    ]
   },
   {
    "id": "NC2",
-   "what": "the per-call reservation never refuses: a call is sent past the cap",
+   "what": "the per-call check never refuses: a call is sent past the cap",
    "mutations": [
     {
      "file": "scripts/blind_design_test.py",
@@ -36,12 +34,16 @@
     }
    ],
    "targets": [
-    "tests/test_blind_design_test.py::test_within_the_cap_the_check_passes_and_the_ledger_refuses_a_call_past_it",
-    "tests/test_blind_design_test.py::test_a_call_whose_worst_case_passes_the_cap_is_not_sent"
+    "tests/test_blind_design_test.py::test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "tests/test_blind_design_test.py::test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "tests/test_blind_design_test.py::test_the_stop_is_exactly_at_the_boundary",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
    ],
    "expect_failed": [
-    "test_within_the_cap_the_check_passes_and_the_ledger_refuses_a_call_past_it",
-    "test_a_call_whose_worst_case_passes_the_cap_is_not_sent"
+    "test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "test_the_stop_is_exactly_at_the_boundary",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
    ]
   },
   {
@@ -126,6 +128,160 @@
    ],
    "expect_failed": [
     "test_key_text_is_redacted_in_records_and_output"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the check ignores the call's own worst case: it compares only the spend so far with the cap",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.spent + self.reserved + amount > self.cap:\n",
+     "new": "        if self.spent + self.reserved > self.cap:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "tests/test_blind_design_test.py::test_worst_case_rule_a_call_that_would_cost_little_is_still_refused_when_it_could_cost_too_much",
+    "tests/test_blind_design_test.py::test_the_stop_is_exactly_at_the_boundary",
+    "tests/test_blind_design_test.py::test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "test_worst_case_rule_a_call_that_would_cost_little_is_still_refused_when_it_could_cost_too_much",
+    "test_the_stop_is_exactly_at_the_boundary",
+    "test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the spend is the ESTIMATE (the reservation), not the provider's metered cost",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        charged = reserved if actual is None else Decimal(actual)",
+     "new": "        charged = reserved"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_stop_reads_actual_cost_not_the_estimate",
+    "tests/test_blind_design_test.py::test_pinned_call_returns_and_records_on_the_served_model",
+    "tests/test_blind_design_test.py::test_a_failed_call_still_counts_what_it_cost",
+    "tests/test_blind_design_test.py::test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_the_stop_reads_actual_cost_not_the_estimate",
+    "test_pinned_call_returns_and_records_on_the_served_model",
+    "test_a_failed_call_still_counts_what_it_cost",
+    "test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a failed call counts nothing",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "charged = self.ledger.settle(reserved, actual)",
+     "new": "charged = self.ledger.settle(reserved, Decimal('0') if error is not None else actual)"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_failed_call_still_counts_what_it_cost"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_still_counts_what_it_cost"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the spend is never written: a restart starts from zero",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.path is None:\n            return\n        state",
+     "new": "        if True:\n            return\n        state"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a call sent and never settled is forgotten at load",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "self.spent, self.calls, self.recovered = spent + pending, calls, pending",
+     "new": "self.spent, self.calls, self.recovered = spent, calls, pending"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_restart_reads_the_persisted_spend_and_does_not_reset_it"
+   ],
+   "expect_failed": [
+    "test_a_restart_reads_the_persisted_spend_and_does_not_reset_it"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a stop the crew absorbed is not noticed: the run goes on and calls the label OK",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            if ledger.stopped:                  # a stop",
+     "new": "            if False:                  # a stop"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_stop_the_crew_absorbs_still_stops_the_run"
+   ],
+   "expect_failed": [
+    "test_a_stop_the_crew_absorbs_still_stops_the_run"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the stop leaves no evidence: spent and limit are missing from summary.json",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "'stopped': stopped, 'commitment_sha256'",
+     "new": "'stopped': None, 'commitment_sha256'"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an environment variable can set the cap: BLIND_DESIGN_TEST_* is not refused",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    if stray:  ",
+     "new": "    if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
+   ],
+   "expect_failed": [
+    "test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
    ]
   }
  ]

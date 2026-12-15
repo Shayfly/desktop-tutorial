@@ -24,11 +24,18 @@ What this harness does that production does not, said here and in every run's ou
     (continuation_bound 0), so one call is exactly one provider request. After every call the model the provider says it
     served is compared with the pinned one (served_matches); any other answer -- or none -- marks the label INVALID, loudly,
     and stops it.
-  * MONEY. TOTAL_CAP_USD is a hard cap. plan() prices every role's worst case from the catalog (max calls x (max output
-    tokens x output price + max input bytes x input price)); --mode run refuses to start when the worst case is above the
-    cap. Every call also RESERVES its own worst case in the Ledger before it is sent (refused when spent + reserved would
-    pass the cap) and is settled at its metered cost; a call whose request is bigger than its role's input bound, asks
-    more output than its role's bound, or is past its role's call count is refused before it is sent.
+  * MONEY. TOTAL_CAP_USD (12.00, the owner's approved cap on ACTUAL spend) is a constant: only a change to this file, in the
+    owner-reviewed PR, raises it; no environment variable or flag sets it (any BLIND_DESIGN_TEST_* variable is an error,
+    a cap above the constant is an error). Before EVERY paid call the Ledger adds the spend so far (the provider's own
+    usage of every earlier call, priced from the catalog by metered_cost; a call that reported no usage counts its full
+    worst case, never 0) to that call's worst case (max output tokens x output price + request bytes x input price) and
+    refuses to send the call when the sum is above the cap: the run is then STOPPED, loudly (CAP_EXCEEDED, the exit code,
+    spent and limit in summary.json and the ledger). A failed call counts what it cost. The spend is persisted before a call
+    is sent and after it is settled (public/spend-ledger.json), so a restart reads it and does not reset it; a call that was
+    sent and never settled counts as its worst case. plan() still prices every role's worst case from the catalog and prints
+    it; that total is information (it is above the cap on purpose), the stop is per call. A call whose request is bigger
+    than its role's input bound, asks more output than its role's bound, or is past its role's call count is refused
+    before it is sent.
   * BLINDING. Labels are a random permutation (secrets.SystemRandom). The mapping, with a random nonce, is written only
     to <out>/sealed/mapping.json; its sha256 is printed and written to <out>/public/commitment.txt. Everything that could
     name a model (per-call records, per-label cost, the omni_prod log, error details) goes to <out>/sealed/; stdout and
@@ -73,7 +80,7 @@ CONTESTANTS = (('claude', 'anthropic-claude-opus-5-5'), ('chatgpt', 'openai-gpt-
 # production's page developer and copywriter calls ('codegen' / 'repair') are routed to first.
 FIXED_MODEL = 'anthropic-claude-sonnet-5-5'
 LABELS = ('A', 'B', 'C')
-TOTAL_CAP_USD = Decimal('8.00')
+TOTAL_CAP_USD = Decimal('12.00')   # the owner's cap on ACTUAL spend (2026-12-14); a code change in the reviewed PR is the only way up
 # The largest request (system + user, UTF-8 bytes) each role may send; a byte bounds a token from above (every token
 # covers at least one byte), so these are the input side of the worst case. Enforced per call (InputTooLarge).
 INPUT_BYTES = {'art_director': 96_000, 'copywriter': 160_000, 'developer': 96_000}
@@ -92,8 +99,9 @@ class HarnessError(Exception):
 
 
 class CapExceeded(HarnessError):
-    def __init__(self, detail: str) -> None:
+    def __init__(self, detail: str, spent: Decimal | None = None, limit: Decimal | None = None) -> None:
         super().__init__('CAP_EXCEEDED', detail)
+        self.spent, self.limit = spent, limit
 
 
 class PinnedModelSubstituted(HarnessError):
@@ -204,36 +212,84 @@ def worst_case(plans: dict[str, list[RolePlan]]) -> Decimal:
     return sum((p.worst_usd() for ps in plans.values() for p in ps), Decimal('0'))
 
 
-def check_cap(plans: dict[str, list[RolePlan]], cap: Decimal = TOTAL_CAP_USD) -> Decimal:
-    """The run's worst case, or CapExceeded when it is above the cap (nothing is called)."""
-    total = worst_case(plans)
-    if total > cap:
-        raise CapExceeded(f'the worst case {usd(total)} is above the cap {usd(cap)}')
-    return total
-
-
 def usd(value: Decimal) -> str:
     return '$' + str(Decimal(value).quantize(Decimal('0.0001'), rounding=ROUND_UP))
 
 
-class Ledger:
-    """Money of one run: a call reserves its worst case before it is sent and is settled at its metered cost (at its
-    reservation when the provider reported no usage: never a silent zero)."""
+LEDGER_SCHEMA = '148ai.blind_design_test.spend/1'
 
-    def __init__(self, cap: Decimal = TOTAL_CAP_USD) -> None:
-        self.cap, self.spent, self.reserved = Decimal(cap), Decimal('0'), Decimal('0')
+
+def valid_cap(cap) -> Decimal:
+    """The cap a Ledger may carry: a finite Decimal above 0 and not above TOTAL_CAP_USD. Anything else is an error, never a
+    default (a larger cap cannot be built here; a smaller one is for tests)."""
+    if not isinstance(cap, Decimal) or not cap.is_finite() or cap <= 0 or cap > TOTAL_CAP_USD:
+        raise HarnessError('BAD_CAP', f'cap {cap!r} is not a Decimal in (0, {TOTAL_CAP_USD}]')
+    return cap
+
+
+class Ledger:
+    """Money of one run. Before every call: spent (actual, settled) + reserved + this call's worst case must not pass the cap,
+    else CapExceeded and the call is not sent. A call is settled at its metered cost (at its reservation when the provider
+    reported no usage: never a silent zero). With a `path` the state survives a restart: it is written before a call is sent
+    (pending = the reservation) and after it is settled; a pending reservation found at load was sent and never settled, so it
+    counts as spent at its worst case."""
+
+    def __init__(self, cap: Decimal = TOTAL_CAP_USD, path: pathlib.Path | None = None) -> None:
+        self.cap = valid_cap(cap)
+        self.spent, self.reserved, self.calls = Decimal('0'), Decimal('0'), 0
+        self.stopped: dict | None = None
+        self.last_stop: dict | None = None
+        self.recovered = Decimal('0')
+        self.path = pathlib.Path(path) if path is not None else None
+        if self.path is not None and self.path.exists():
+            self._load()
+
+    def _load(self) -> None:
+        try:
+            data = json.loads(self.path.read_text(encoding='utf-8'))
+            if data['schema'] != LEDGER_SCHEMA:
+                raise ValueError('schema')
+            spent, pending = Decimal(data['spent_usd']), Decimal(data['pending_usd'])
+            calls = int(data['calls'])
+            if not (spent.is_finite() and pending.is_finite()) or spent < 0 or pending < 0 or calls < 0:
+                raise ValueError('value')
+        except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
+            raise HarnessError('LEDGER_UNREADABLE', f'{self.path.name}: {type(exc).__name__}; nothing is called') from exc
+        self.spent, self.calls, self.recovered = spent + pending, calls, pending
+        self.last_stop = data.get('stopped')      # evidence of an earlier stop; this session starts running
+        self._write()
+
+    def _write(self) -> None:
+        if self.path is None:
+            return
+        state = {'schema': LEDGER_SCHEMA, 'cap_usd': str(self.cap), 'spent_usd': str(self.spent),
+                 'pending_usd': str(self.reserved), 'calls': self.calls, 'stopped': self.stopped or self.last_stop}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + '.tmp')
+        with open(tmp, 'w', encoding='utf-8') as handle:
+            handle.write(json.dumps(state, indent=1))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, self.path)
 
     def reserve(self, amount: Decimal) -> Decimal:
         if self.spent + self.reserved + amount > self.cap:
-            raise CapExceeded(f'a call reserving {usd(amount)} would pass the cap {usd(self.cap)} '
-                              f'(spent {usd(self.spent)}, reserved {usd(self.reserved)})')
+            detail = (f'a call whose worst case is {usd(amount)} would pass the cap {usd(self.cap)} '
+                      f'(spent {usd(self.spent)}, reserved {usd(self.reserved)})')
+            self.stopped = {'error': 'CAP_EXCEEDED', 'spent_usd': str(self.spent), 'limit_usd': str(self.cap),
+                            'call_worst_usd': str(amount)}
+            self._write()
+            raise CapExceeded(detail, spent=self.spent, limit=self.cap)
         self.reserved += amount
+        self.calls += 1
+        self._write()
         return amount
 
     def settle(self, reserved: Decimal, actual: Decimal | None) -> Decimal:
         self.reserved -= reserved
         charged = reserved if actual is None else Decimal(actual)
         self.spent += charged
+        self._write()
         return charged
 
 
@@ -449,6 +505,10 @@ def plan_lines(plans: dict[str, list[RolePlan]], cap: Decimal) -> list[str]:
 
 def main(argv=None, env=None, out=print) -> int:
     env = os.environ if env is None else env
+    stray = sorted(k for k in env if k.upper().startswith('BLIND_DESIGN_TEST_'))
+    if stray:                                   # the cap has no setting: an unknown one is an error, never ignored
+        out(f'::error title={TITLE}::UNKNOWN_SETTING: {", ".join(stray)}; the cap is a constant of this file; nothing is called')
+        return 1
     parser = argparse.ArgumentParser(prog=TITLE)
     parser.add_argument('--mode', required=True, choices=MODES)
     parser.add_argument('--out', default='blind-design-test-out')
@@ -468,13 +528,12 @@ def main(argv=None, env=None, out=print) -> int:
         return 1
     for line in plan_lines(plans, TOTAL_CAP_USD):
         say(line)
-    try:
-        total = check_cap(plans)
-    except CapExceeded as exc:
-        say(f'::error title={TITLE}::{exc.name}: {exc.detail}; nothing is called')
-        return 1
+    total = worst_case(plans)
+    say(f'the cap is on ACTUAL spend: every call is refused when spent + its own worst case would pass {usd(TOTAL_CAP_USD)}; '
+        f'the run total above is information, not a spend')
     if args.mode == 'dry-run':
-        say(f'::notice title={TITLE}::dry run: worst case {usd(total)} within the cap {usd(TOTAL_CAP_USD)}; no call made')
+        say(f'::notice title={TITLE}::dry run: no call made, $0 spent; worst case {usd(total)} (estimate), cap on actual spend '
+            f'{usd(TOTAL_CAP_USD)}')
         return 0
     missing = sorted(n for n, p in pinned.items() if p.endpoint is None)
     if missing:
@@ -525,12 +584,22 @@ def _run_labels(prompt, year, pinned, plans, public: pathlib.Path, sealed: pathl
     (sealed / 'mapping.json').write_bytes(sealed_bytes)
     (public / 'commitment.txt').write_text(f'sha256 {digest}  sealed/mapping.json\n', encoding='utf-8')
     say(f'::notice title={TITLE}::sealed mapping sha256 {digest}')
-    ledger = Ledger(TOTAL_CAP_USD)
+    try:
+        ledger = Ledger(TOTAL_CAP_USD, path=public / 'spend-ledger.json')
+    except HarnessError as exc:
+        say(f'::error title={TITLE}::{exc.name}: {exc.detail}')
+        return 1
+    if ledger.spent or ledger.recovered:
+        say(f'::notice title={TITLE}::spend read from the ledger: {usd(ledger.spent)} of {usd(TOTAL_CAP_USD)} '
+            f'(of it never settled, counted at its worst case: {usd(ledger.recovered)})')
     statuses, sealed_records = {}, {}
+    stopped = None
     for label in LABELS:
         who, endpoint = mapping[label]['contestant'], mapping[label]['endpoint']
         try:
             html, records, evidence = run_label(prompt, year, pinned, endpoint, plans[who], ledger)
+            if ledger.stopped:                  # a stop the crew absorbed (its own handler) still stops the run
+                raise CapExceeded('a call was refused at the cap during this label', ledger.spent, ledger.cap)
             site = public / label
             site.mkdir(exist_ok=True)
             page = site / 'index.html'
@@ -538,12 +607,15 @@ def _run_labels(prompt, year, pinned, plans, public: pathlib.Path, sealed: pathl
             shots = screenshot(page, public, label)
         except Exception as exc:
             name = exc.name if isinstance(exc, HarnessError) else type(exc).__name__
-            statuses[label] = 'INVALID' if isinstance(exc, PinnedModelSubstituted) else 'FAILED'
+            statuses[label] = ('INVALID' if isinstance(exc, PinnedModelSubstituted)
+                               else 'STOPPED' if isinstance(exc, CapExceeded) else 'FAILED')
             sealed_records[label] = {'status': statuses[label], 'error': scrub(f'{name}: {exc}', env)[:2000],
                                      'calls': _sealed_json(getattr(exc, 'records', []), env),
                                      'evidence': _sealed_json(getattr(exc, 'evidence', {}), env)}
             say(f'::error title={TITLE}::label {label} {statuses[label]}: {name}')
             if isinstance(exc, CapExceeded):
+                stopped = dict(ledger.stopped or {'error': 'CAP_EXCEEDED', 'spent_usd': str(ledger.spent),
+                                                  'limit_usd': str(ledger.cap)})
                 break                           # the cap is the run's: no further label may start
             continue
         statuses[label] = 'OK'
@@ -556,8 +628,12 @@ def _run_labels(prompt, year, pinned, plans, public: pathlib.Path, sealed: pathl
     (sealed / 'records.json').write_text(scrub(json.dumps(sealed_records, ensure_ascii=False, indent=1, default=str), env),
                                          encoding='utf-8')
     (public / 'summary.json').write_text(json.dumps({'labels': statuses, 'total_cost_usd': str(ledger.spent),
-                                                     'cap_usd': str(TOTAL_CAP_USD), 'commitment_sha256': digest},
+                                                     'cap_usd': str(TOTAL_CAP_USD), 'run_status': 'STOPPED' if stopped else 'COMPLETE',
+                                                     'stopped': stopped, 'commitment_sha256': digest},
                                                     indent=1), encoding='utf-8')
+    if stopped:
+        say(f'::error title={TITLE}::STOPPED at the cap: spent {usd(ledger.spent)} of {usd(TOTAL_CAP_USD)}; '
+            f'no further call was sent')
     say(f'::notice title={TITLE}::total cost {usd(ledger.spent)} of the cap {usd(TOTAL_CAP_USD)}')
     return 0 if all(statuses[label] == 'OK' for label in LABELS) else 1
 
