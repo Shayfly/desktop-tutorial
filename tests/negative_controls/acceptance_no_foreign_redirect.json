@@ -1,0 +1,95 @@
+{
+ "pr": "acceptance-no-foreign-redirect",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the acceptance client follows a redirect to another origin again (urllib's default handler)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "    return urlrequest.build_opener(SameOriginRedirectHandler(), *handlers)",
+     "new": "    return urlrequest.build_opener(*handlers)"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_no_foreign_redirect.py"
+   ],
+   "expect_failed": [
+    "test_health_probe_refuses_a_foreign_redirect_and_does_not_report_its_status",
+    "test_malformed_redirect_port_is_refused_by_name_not_a_value_error",
+    "test_redirect_to_another_host_name_is_refused",
+    "test_redirect_to_another_port_on_loopback_is_refused",
+    "test_redirect_to_link_local_and_other_scheme_is_refused",
+    "test_the_runner_never_stores_the_victim_body"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "only HardenedSessionTransport follows a foreign redirect again (build_opener); the shared opener stays intact",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_auth_hardening.py",
+     "old": "        self._opener = same_origin_opener(urlrequest.HTTPCookieProcessor(",
+     "new": "        self._opener = urlrequest.build_opener(urlrequest.HTTPCookieProcessor("
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_no_foreign_redirect.py"
+   ],
+   "expect_failed": [
+    "test_redirect_to_another_port_on_loopback_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the health probe (preview_runtime._http_status) follows a foreign redirect again (plain urlopen)",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_runtime.py",
+     "old": "        with same_origin_opener().open(req, timeout=timeout) as resp:",
+     "new": "        with urlrequest.urlopen(req, timeout=timeout) as resp:"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_no_foreign_redirect.py"
+   ],
+   "expect_failed": [
+    "test_health_probe_refuses_a_foreign_redirect_and_does_not_report_its_status"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a malformed redirect port raises ValueError again instead of ForeignRedirectRefused",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "    try:\n        port = parts.port\n    except ValueError as exc:  # a malformed port in a Location header is a refused target, not a crash\n        raise ForeignRedirectRefused(f'preview redirect refused: malformed port in {url.split(\"?\")[0]}') from exc\n",
+     "new": "    port = parts.port\n"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_no_foreign_redirect.py"
+   ],
+   "expect_failed": [
+    "test_malformed_redirect_port_is_refused_by_name_not_a_value_error"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a refused redirect leaves the 3xx response open (no close before raising)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "            fp.close()  # urllib skips its own close of the 3xx response when this raises\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_no_foreign_redirect.py"
+   ],
+   "expect_failed": [
+    "test_refusing_a_redirect_closes_the_3xx_response"
+   ]
+  }
+ ]
+}

@@ -157,6 +157,57 @@ def _regression_evidence(introduced) -> str:
     return '\n---\n'.join(parts)[:REGRESSION_EVIDENCE_TOTAL]
 
 
+STRATEGY_STUCK_ROUNDS = 2      # rounds the kept version's failing set and first failure stay the same before a switch
+STRATEGY_IDLE_ROUNDS = 2       # rounds after the switch with no new best version before the loop stops
+_IMAGE_IDS = ('generated-image', 'asset-marker')
+
+
+def _strategy_step(engine, strat: dict, rounds: int, best_failures, report) -> bool:
+    """Update the repair strategy at the top of a round (OMNI_BUILD_RESCUE=owner); True = stop the loop now."""
+    best = sorted([str(f.acceptance_id), str(f.message)] for f in best_failures)
+    head = [str(report.failures[0].acceptance_id), str(report.failures[0].message)] if report.failures else None
+    events = engine.__dict__.setdefault('repair_strategy_events', [])
+    if rounds == 0 or strat['last'] is None:
+        strat['last'], strat['head'] = best, head
+        return False
+    if best != strat['last']:                 # a new best version: progress, the strategy starts over
+        strat.update(stuck=0, idle=0, switched=None, last=best, head=head)
+        return False
+    if strat['switched'] is None:
+        strat['stuck'] = strat['stuck'] + 1 if head == strat['head'] else 0
+        strat['head'] = head
+        if strat['stuck'] >= STRATEGY_STUCK_ROUNDS:
+            strat['switched'] = rounds + 1
+            events.append({'round': rounds + 1, 'event': 'switched', 'resisted': (head or [''])[0],
+                           'why': f'the same first failure and the same failing set for {strat["stuck"]} repair rounds'})
+        return False
+    strat['idle'] += 1
+    if strat['idle'] >= STRATEGY_IDLE_ROUNDS:
+        events.append({'round': rounds, 'event': 'stopped', 'resisted': (strat['head'] or [''])[0],
+                       'why': f'{strat["idle"]} repair rounds after the switch made no version better; the build ends '
+                              'on its best version'})
+        if engine.trace:
+            engine.trace[-1]['stopped'] = events[-1]['why']
+        return True
+    return False
+
+
+def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
+    """The round's failures with the resisted one last and the images first, and a note that says why."""
+    head = strat['head'] or ['', '']
+    resisted = [f for f in failures if [str(f.get('acceptance_id')), str(f.get('message'))] == head]
+    others = [f for f in failures if f not in resisted]
+    others = [f for f in others if f.get('acceptance_id') in _IMAGE_IDS] + \
+             [f for f in others if f.get('acceptance_id') not in _IMAGE_IDS]
+    if not others:
+        return failures
+    note = {'acceptance_id': 'NO_PROGRESS', 'evidence': '',
+            'message': (f'The check {head[0]} has failed in the same way after every repair since round '
+                        f'{strat["switched"] - STRATEGY_STUCK_ROUNDS}, and those repairs were discarded. In this round '
+                        'leave it, and fix the OTHER failing checks, in the order listed (the images first).')}
+    return others + resisted + [note]
+
+
 class AutonomousProductEngine:
     def __init__(self, *, architect, generator, repairer, executor: Executor,
                  max_repair_rounds: int = 3, repair_ceiling: int = 3):
@@ -257,6 +308,32 @@ class AutonomousProductEngine:
         target = find_in_chain(getattr(self, 'executor', None), BehaviorAcceptanceExecutor)
         return getattr(target, 'scope', None) or None
 
+    def _phone_pattern_preflight(self, repo, round_index, pf):
+        """test_edit_guard rule 5 (bld_590d9bc2, 2026-12-14): a builder test that FAILED in the previous round of this build
+        on a value parse_phone says is not a phone gets its one phone pattern narrowed by the platform, verified, with no
+        model call; a refusal leaves the file as it was. Each edit or refusal is a pre-flight event and a row of
+        build_rescue.test_patterns (the build's evidence)."""
+        ledger = getattr(self, 'test_edits', None)
+        rounds = getattr(self, 'round_failures', None) or {}
+        failures = list(rounds.get(round_index - 1) or [])    # the previous round only (DECISION_A26 plan step 4)
+        if ledger is None or not failures:
+            return repo
+        found = pf.phone_pattern_misreads(repo, failures, ledger.builder_tests, ledger.facts)
+        if not found:
+            return repo
+        done = sum(1 for e in (self.build_rescue.get('test_patterns') or ())
+                   if e.get('outcome') == 'normalised_by_platform')         # one literal in one test per build
+        repo, events = pf.normalise_phone_patterns(repo, found, ledger.facts, already=done)
+        fixed = any(e['outcome'] == 'normalised_by_platform' for e in events)
+        refused = [e for e in events if e['outcome'] == 'refused']
+        self._preflight_events.append({
+            'layer': 'preflight', 'failure_type': 'preflight_phone_pattern', 'round_index': round_index,
+            'chain_depth': 0, 'was_repaired': fixed,
+            'message': '; '.join(f"{e['test']}: {e.get('failing_value')!r}" for e in events)[:300],
+            'outcome': 'normalised_by_platform' if fixed else 'refused_by_the_test_guard: ' + refused[0]['reason'][:200]})
+        self.build_rescue.setdefault('test_patterns', []).extend({**e, 'round': round_index} for e in events)
+        return repo
+
     def _preflight(self, repo, spec, round_index):
         """Remove statically visible defects before the chain runs, WITHOUT spending a repair round (round_preflight).
         A narrow repairer call may only touch the affected files; if it does not resolve the issue the repository goes
@@ -265,6 +342,8 @@ class AutonomousProductEngine:
         if os.getenv('OMNI_ROUND_PREFLIGHT', '1') == '0' or self.repairer is None:
             return repo
         from . import round_preflight as pf
+        if self.__dict__.get('build_rescue') is not None and round_index >= 1:    # OMNI_BUILD_RESCUE=owner only
+            repo = self._phone_pattern_preflight(repo, round_index, pf)
         checks = (
             ('preflight_syntax', lambda r: pf.syntax_errors(r),
              lambda found: pf.syntax_failure(found), lambda found: {e['file'] for e in found}),
@@ -522,6 +601,15 @@ class AutonomousProductEngine:
         chances = int(getattr(self, 'no_progress_retries', 0) or 0) if loop is None else int(loop['chances'])
         progress_note = notes.get('progress')
         test_refusals = int(notes.get('test_refusals') or 0)      # bld_c64120ec: one more round after a refused test edit
+        # OMNI_BUILD_RESCUE=owner (bld_590d9bc2, 2026-12-14): six rounds repaired the same first failure (a test that read
+        # a date as a phone) and never touched the images or the other gates. `repair_strategy` (set by the worker for
+        # the owner's account only): when the kept version's failing set and its first failure stay the same for
+        # STRATEGY_STUCK_ROUNDS rounds, the next rounds put the OTHER failures first (images first) and say why; after
+        # STRATEGY_IDLE_ROUNDS more rounds with no new best version the loop stops on its best version. Off: no state.
+        strat = (dict(notes.get('strategy') or {'stuck': 0, 'idle': 0, 'switched': None, 'last': None, 'head': None})
+                 if getattr(self, 'repair_strategy', False) else None)
+        if strat is not None and loop is None:
+            self.repair_strategy_events = []
         plan_refusals = int(notes.get('plan_refusals') or 0)      # one more round after a refused plan-only edit
 
         def loop_state() -> dict:
@@ -548,6 +636,8 @@ class AutonomousProductEngine:
 
         def payload() -> dict:
             out = {'spec': spec, 'repository': repo, 'loop': loop_state()}
+            if strat is not None:                         # OMNI_BUILD_RESCUE=owner: the strategy continues after a resume
+                out['loop']['notes']['strategy'] = dict(strat)
             if not out['loop']['best']['same_as_current']:
                 out['best_repository'] = best_repo        # stored and checked like the current version
             return out
@@ -595,8 +685,13 @@ class AutonomousProductEngine:
                 if self.needs_input:
                     stop_reason = 'needs_customer_input'
                     break
+            if strat is not None and _strategy_step(self, strat, rounds, best_failures, report):
+                stop_reason = 'no_progress_same_failure'      # the customer's line: the same failure, round after round
+                break
             rounds += 1
             failures = [f.__dict__ for f in report.failures]
+            if strat is not None and strat['switched'] is not None:
+                failures = _other_failures_first(failures, strat)
             if discarded_note:
                 failures = failures + [discarded_note]
                 discarded_note = None

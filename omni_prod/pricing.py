@@ -378,6 +378,19 @@ def owner_account(account_id) -> bool:
     return bool(account_id) and str(account_id) == OWNER_ACCOUNT_ID
 
 
+def build_rescue(account_id) -> bool:
+    """OMNI_BUILD_RESCUE (the owner's build bld_590d9bc2, 2026-12-14; brief "image repair"): 'off' (the default) or
+    'owner'. 'owner' turns on, for the owner's account only (owner_account), three things on the legacy code builder:
+    generated images whose marker the model built at run time are resolved to their files (generated_images), the repair
+    loop changes target when one failure resists two rounds and stops after two more without progress
+    (autonomous_core), and a failed build says how many checks failed (build_announcement). Any other value raises:
+    no silent default. With 'off' nothing of the three runs."""
+    raw = os.getenv('OMNI_BUILD_RESCUE', 'off').strip()
+    if raw not in ('off', 'owner'):
+        raise ValueError(f"OMNI_BUILD_RESCUE must be 'off' or 'owner', not {raw!r}")
+    return raw == 'owner' and owner_account(account_id)
+
+
 def founder_no_build_limit(account_id) -> bool:
     """True for the owner's account while the owner's rule of 2026-11-26 is on (see FOUNDER_SAFETY_BUILD_USD)."""
     return founder_no_build_limit_enabled() and owner_account(account_id)
