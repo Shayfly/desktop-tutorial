@@ -7,6 +7,13 @@
 - Not verified: any real model answer under the contract (no paid call was made); fun; a real phone; sound. The contract measures structure, not enjoyment. Portrait play area (26%) is unchanged.
 - Review fixes (S1: a schema-invalid corrective answer keeps the valid first answer; S2: with a design crew the brief owns the palette; N1: crew problems and findings in one corrective call; N2: worker wiring test; N3: flag off = same behaviour, NOT the same bytes: runner sample page 55389 bytes on main, 57309 on the branch).
 - Not deployed. `OMNI_GAME_QUALITY` is not set anywhere; nothing changes until the owner sets it on the worker.
+# 2026-12-15 - Negative controls: twenty-seven shards and a refreshed cost table (Claude Code; branch `claude/nc-shard-18-balance`; task: none: CI capacity; owner approved the count change the same day)
+
+- Why: `negative-controls (18)` timed out at 18 min on #728, #729, #765 and #767. Root cause: `scripts/nc_spec_costs.json` was stale. `a2_live_search` was listed at 1 s for 3 controls (27 now, measured 340 s), `auto_repair` (127 controls) was unlisted so planned 1.41 s a control (179 s against 364 s measured), and 77 specs had no line. The plan said 273.7 s at 23 shards while shard 18 held about 940 s of real work.
+- Measured (`nc.plan`, default units): refreshed table from main run 49632759259 (head 7154a7e0, 23 shards green): 421 specs, 7,228 s, 4,536 controls. 23 shards plan 314.83 s (over the 284 s cap), 26 plan 278.5 s, 27 plan 268.0 s.
+- What: table refreshed with `scripts/nc_spec_costs_refresh.py 49632759259 --write`; matrix, `NC_SHARD` divisor, the `nc_shards` anchors, the shard test and AGENTS.md law 5 go to 27. Cap and timeout unchanged. Not 50: jobs beyond GitHub's concurrent-job limit only queue and each adds set-up time.
+- Not verified: the 27 real CI shard jobs.
+
 # 2026-12-15 - Games: the free game studio is turned on for the owner's account (Claude Code; branch `claude/game-free-owner-on`)
 
 - Order: the owner, chat 2026-12-15 (verbatim): "מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום".
