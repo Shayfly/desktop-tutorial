@@ -2,7 +2,7 @@
 
 - Order: the owner's, 2026-12-12 (chat): no templates, the model writes the game; a professional studio of our own; the customer's photo of a child as the hero. Docs: `docs/work/game-free-studio.md`.
 - Implemented behind `OMNI_GAME_FREE=off|owner` (default `off`): `omni_prod/game_free/` (kit, art library, physics, guard, page assembler, browser probe, prompt, builder `free_game_v1`), three reference games, a worker branch in `game_engine_for` (3 lines of logic).
-- Verified locally: `tests/test_game_free.py` 37 passed; `tests/test_game_free_in_ci.py` 3 passed; browser `tests/test_game_free_browser.py` (see the PR for the final count); negative controls `game_free` NC1-NC11 caught without a browser.
+- Verified locally (2026-12-15): `tests/test_game_free.py` 45 passed; `tests/test_game_free_in_ci.py` 3 passed; browser `tests/test_game_free_browser.py` 16 passed (CI run 49601322511 failed `test_a_slow_game_is_slow` on a faster runner; the test now costs 60 ms of wall-clock per draw); negative controls `game_free` 26 (NC1-NC18 without a browser, NCB1-NCB8 in browser-python's `game-free` job; NCB5 targets its two stable tests, the third was timing-sensitive).
 - Not verified: any real model answer (no paid call was made); the upload flow from a conversation to `g.photo` (not wired); sound; a real phone; the visual reviewer (not wired).
 - Not deployed. `OMNI_GAME_FREE` is not set anywhere.
 # 2026-12-14 - Blind design test, phase 1: harness, dry run, no model call (Claude Code; branch `claude/blind-design-test`)

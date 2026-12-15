@@ -363,7 +363,7 @@ jobs:
 
   # Free-form games (2026-12-12): the Studio kit and its probe in real Chromium -- three reference games written against the kit, every planted fault
   # the probe exists to catch, and the customer's picture on a hero (tests/test_game_free_browser.py) -- and the browser-only controls
-  # (tests/negative_controls/game_free.json, NCB1-NCB7). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
+  # (tests/negative_controls/game_free.json, NCB1-NCB8). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
   game-free:
     runs-on: ubuntu-latest
     timeout-minutes: 25

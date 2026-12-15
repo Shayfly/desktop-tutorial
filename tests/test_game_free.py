@@ -15,7 +15,7 @@ from omni_prod.game_free import builder as B
 from omni_prod.game_free import prompt as PR
 from omni_prod.game_free.assemble import STUDIO, build_page
 from omni_prod.game_free.flag import free_enabled, free_mode
-from omni_prod.game_free.guard import MAX_CODE_CHARS, check_code
+from omni_prod.game_free.guard import check_code
 from tests.fake_modules import fake_modules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,7 +80,7 @@ class TheGuard(unittest.TestCase):
         self.assertTrue(any('exactly once' in p for p in check_code(MINIMAL + '\n' + MINIMAL)))
 
     def test_size_is_bounded_and_empty_is_refused(self):
-        self.assertTrue(any('at most' in p for p in check_code(MINIMAL + '\n// ' + 'x' * MAX_CODE_CHARS)))
+        self.assertTrue(any('at most' in p for p in check_code(MINIMAL + '\n// ' + 'x' * 60_000)))
         for empty in ('', '   ', None):
             self.assertEqual(check_code(empty), ['the game code is empty'])
 
@@ -211,6 +211,12 @@ class TheBuilder(unittest.TestCase):
         self.assertEqual(len(gw.calls), 2)
         self.assertIn('Math.random', gw.calls[1]['user'])
         self.assertIn('line 2', gw.calls[1]['user'])
+
+    def test_every_model_call_asks_for_exactly_16000_tokens(self):
+        # a model's answer is a whole game: 16000 tokens fits it; a typo to 1600000 would be refused by the provider or bill for it
+        gw = _Gateway(answer(with_line('var r = Math.random();')), answer())
+        B.FreeGenerator(gw, self.state()).generate(None)
+        self.assertEqual([c['max_tokens'] for c in gw.calls], [16000, 16000])      # the first call and the corrective one
 
     def test_refused_twice_fails_out_loud_and_never_loops(self):
         gw = _Gateway(answer(with_line('fetch("x")')))

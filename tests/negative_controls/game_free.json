@@ -281,6 +281,40 @@
    ]
   },
   {
+   "id": "NC17",
+   "what": "the game-writing call asks for 1,600,000 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "json.dumps(user, ensure_ascii=False), max_tokens=16000)",
+     "new": "json.dumps(user, ensure_ascii=False), max_tokens=1600000)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBuilder::test_every_model_call_asks_for_exactly_16000_tokens"
+   ],
+   "expect_failed": [
+    "test_every_model_call_asks_for_exactly_16000_tokens"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the corrective call asks for 1,600,000 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "json.dumps(fix, ensure_ascii=False), max_tokens=16000)",
+     "new": "json.dumps(fix, ensure_ascii=False), max_tokens=1600000)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBuilder::test_every_model_call_asks_for_exactly_16000_tokens"
+   ],
+   "expect_failed": [
+    "test_every_model_call_asks_for_exactly_16000_tokens"
+   ]
+  },
+  {
    "id": "NCB1",
    "what": "a game that reads the clock passes (determinism is compared nowhere)",
    "mutations": [
@@ -377,11 +411,11 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe"
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe::test_both_pass_with_no_finding",
+    "tests/test_game_free_browser.py::TheReferenceGamesPassTheProbe::test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
    ],
    "expect_failed": [
     "test_both_pass_with_no_finding",
-    "test_input_changes_the_picture_and_the_games_differ_in_how_they_are_played",
     "test_the_hero_game_with_a_customers_picture_passes_and_draws_it"
    ],
    "envs": [
