@@ -64,8 +64,8 @@ def enter(account_id) -> contextvars.Token:
     return _SCOPE.set(os.environ.get(FLAG, '0').strip() == 'owner' and bool(owner_account(account_id)))
 
 
-def leave(token: contextvars.Token) -> None:
-    _SCOPE.reset(token)
+def leave(handle: contextvars.Token) -> None:
+    _SCOPE.reset(handle)
 
 
 def scoped() -> bool:
