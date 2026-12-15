@@ -149,7 +149,9 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
 # ("אל תבנו התחברות" and "לא נצטרך התחברות" were read as a request for a login, PLAN_V2 V2).
 from .lead import EXCLUDE_VERBS as _EXCLUDE  # noqa: E402
 RULES_LEAD: tuple[tuple[str, str, str, str], ...] = (
-    (r'(?:' + _EXCLUDE + r')\s+(?:את\s+|גם\s+|צורך\s+ב)?-?(?:ה|ב|ל)?(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)',
+    # review of #762, F2: not when the rest of the message asks for a login ("אל תבנו הרשמה לגולשים אבל תוסיפו התחברות לצוות")
+    (r'(?:' + _EXCLUDE + r')\s+(?:את\s+|גם\s+|צורך\s+ב)?-?(?:ה|ב|ל)?(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)'
+     r'(?![^\n]*?(?<!אל )(?<!לא )(?<![\u0590-\u05FF])ו?(?:תוסיפ\w*|תבנ\w*|נרצה|רוצים|נצטרך)\s+(?:\S+\s+){0,2}?(?:התחברות|להתחבר|לוגין|סיסמה))',
      'login', 'none', HIGH),
 ) + RULES
 DELEGATE_RX = r'(תחליט(ו)? (אתה|אתם|בשבילי)|תבחר(ו)? (אתה|אתם|בשבילי)|לא משנה לי|מה שנראה לך|you decide|up to you|whatever you think|your call|choose for me)'

@@ -47,7 +47,8 @@ def active(account_id) -> bool:
     return mode() == 'owner' and owner_account(account_id)
 
 
-# WIP-1: the words of an exclusion that main does not read. Hebrew prefixes ו and ש are allowed before the first word.
+# WIP-1: the words of an exclusion that main does not read. The prefix ו ("ואל תבנו") is allowed before the first word;
+# no other prefix is ("שלא נצטרך" is not read).
 # `אל` + an imperative (singular and plural, masculine) and `לא נצטרך` / `לא צריכים` / `לא צריכות` / `אין צורך`.
 EXCLUDE_VERBS = (r'אל\s+(?:תבנה|תבנו|תוסיף|תוסיפו|תשים|תשימו|תכלול|תכללו|תעשה|תעשו)'
                  r'|לא\s+(?:נצטרך|נזדקק|צריכים|צריכות)|אין\s+צורך')

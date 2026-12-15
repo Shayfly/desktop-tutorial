@@ -469,8 +469,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/contract.py",
-     "old": "|\\d+\\s*[.)]|(?:אלא|אבל|רק)(?![\\w\\u0590-\\u05FF]))",
-     "new": "|\\d+\\s*[.)])"
+     "old": "|(?:אלא|אבל|רק)(?![\\w\\u0590-\\u05FF])|'",
+     "new": "|'"
     }
    ],
    "targets": [
@@ -523,7 +523,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            L.leave(scope)\n",
+     "old": "            if scope is not None:\n                L.leave(scope)\n",
      "new": "            pass\n"
     }
    ],
@@ -532,6 +532,93 @@
    ],
    "expect_failed": [
     "test_the_scope_ends_with_the_turn"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "V2 WIP-1 (review of #762, F1): the stop list for an affirmative clause is empty: \"אל תבנו גלריה ותוסיפו סליקה\" excludes the checkout",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "ו?(?:תוסיפו?|תבנה|תבנו|תכלול|תכללו|תשימו?|תעשו|נוסיף|נרצה|נצטרך|רוצים)(?![\\u0590-\\u05FF])",
+     "new": "(?!)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f1_an_affirmative_clause_joined_by_vav_is_not_excluded",
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f1_the_guard_does_not_accept_not_required_for_a_payment_the_customer_asked_for"
+   ],
+   "expect_failed": [
+    "test_f1_an_affirmative_clause_joined_by_vav_is_not_excluded",
+    "test_f1_the_guard_does_not_accept_not_required_for_a_payment_the_customer_asked_for"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "V2 WIP-1 (review of #762, F2): the login rule no longer reads what follows the excluded word",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "(?<![\\u0590-\\u05FF])ו?(?:תוסיפ\\w*|",
+     "new": "(?<![\\u0590-\\u05FF])ו?(?:ZZZ\\w*|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f2_the_login_rule_reads_what_follows_the_excluded_word"
+   ],
+   "expect_failed": [
+    "test_f2_the_login_rule_reads_what_follows_the_excluded_word"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "V2 WIP-1 (review of #762, F3): approve_spec is not in the turn scope: gate 2 reads main's list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    @_in_lead_scope\n    def approve_spec(",
+     "new": "    def approve_spec("
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f3_approval_reads_the_same_list_as_the_turn"
+   ],
+   "expect_failed": [
+    "test_f3_approval_reads_the_same_list_as_the_turn"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "V2 WIP-1 (review of #762, nit): \"תכלול / תכללו / תעשה / תעשו\" are deleted from the exclusion list",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|תכלול|תכללו|תעשה|תעשו)",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus::test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "V2 WIP-1 (review of #762, nit): \"נזדקק\" is deleted from the exclusion list",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:נצטרך|נזדקק|",
+     "new": "(?:נצטרך|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus::test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
    ]
   }
  ]

@@ -148,12 +148,17 @@ _NEGATION = re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|ל�
 # ..."), and a negation that ends where its line ends (a blank or a tab joins, a newline never) and where the next numbered
 # item ("2." / "2)") or an alternative ("אלא", "אבל", "רק") begins. The list is one place (lead.EXCLUDE_VERBS) for the
 # interpreter and the semantic guard too.
+# review of #762, F1: an affirmative clause joined by "ו" ("אל תבנו גלריה ותוסיפו סליקה") is not part of the exclusion. A verb
+# of asking (not the one of a new "אל" / "לא" exclusion that follows) ends it.
+_AFFIRM = (r'(?<!אל )(?<!לא )(?<![\u0590-\u05FF])ו?(?:תוסיפו?|תבנה|תבנו|תכלול|תכללו|תשימו?|תעשו|נוסיף|נרצה|נצטרך|רוצים)(?![\u0590-\u05FF])')
+
+
 def _lead_negation():
     from .lead import EXCLUDE_VERBS
     return re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|לא צריך|לא רוצה|לא יהיה|לא כולל|לא נדרש|לא נדרשת|'
                       + EXCLUDE_VERBS + r')|\b(?:without|no))'
                       r'(?:[ \t]+|[ \t]*[-–][ \t]*)'
-                      r'(?:(?!צריך|רוצה|חייב|need|want|\d+\s*[.)]|(?:אלא|אבל|רק)(?![\w\u0590-\u05FF]))[^.,;:\n]){0,60}', re.I)
+                      r'(?:(?!צריך|רוצה|חייב|need|want|\d+\s*[.)]|(?:אלא|אבל|רק)(?![\w\u0590-\u05FF])|' + _AFFIRM + r')[^.,;:\n]){0,60}', re.I)
 
 
 _LEAD_NEGATION = None

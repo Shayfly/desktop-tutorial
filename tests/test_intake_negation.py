@@ -65,6 +65,12 @@ CORPUS = [
     ('לא נצטרך שליחת מייל', 'email'),
     ('אין צורך בשליחת אימייל', 'email'),
     ('אל תוסיפו newsletter', 'email'),
+    ('אל תכלול סליקה', 'payments'),
+    ('אל תכללו תשלום באתר', 'payments'),
+    ('אל תעשה תשלום באתר', 'payments'),
+    ('אל תעשו סליקה', 'payments'),
+    ('לא נזדקק לסליקה', 'payments'),
+    ('לא נזדקק לתשלום באתר', 'payments'),
     ('אל תבנו שליחת הודעות', 'sms'),
     ('לא נצטרך שליחת הודעות', 'sms'),
     ('אל תוסיף sms', 'sms'),
@@ -212,6 +218,67 @@ class TheNegatives(unittest.TestCase):
             self.assertEqual(overrides(decision, prompt=asked), {})
             self.assertEqual(overrides(decision, prompt=excluded), {'integration.payment': 'not_required'})
         self.assertEqual(overrides(decision, prompt=excluded), {})        # main: the raw text is read
+
+
+class TheAffirmativeThatFollows(unittest.TestCase):
+    """Review of #762, F1-F3."""
+
+    def test_f1_an_affirmative_clause_joined_by_vav_is_not_excluded(self):
+        for text, kept, gone in (('אל תבנו גלריה ותוסיפו סליקה באתר', ['payments'], []),
+                                 ('לא צריכים להגיד לנו אנחנו רוצים תשלום באשראי באתר', ['payments'], []),
+                                 ('לא נצטרך מפה ונרצה תשלום באתר', ['payments'], ['maps']),
+                                 ('אל תוסיפו מפה ואל תבנו סליקה', [], ['maps', 'payments']),
+                                 ('לא נצטרך מפה ואל תבנו תשלום באתר', [], ['maps', 'payments'])):
+            got = _turn(BASE + text + '.')['kinds']
+            for kind in kept:
+                self.assertIn(kind, got, text)
+            for kind in gone:
+                self.assertNotIn(kind, got, text)
+
+    def test_f1_the_guard_does_not_accept_not_required_for_a_payment_the_customer_asked_for(self):
+        from omni_prod.semantic_capabilities import overrides
+        decision = [{'key': 'integration.payment', 'decision': 'not_required'}]
+        with lead_scope():
+            self.assertEqual(overrides(decision, prompt='אל תבנו גלריה ותוסיפו תשלום באשראי באתר'), {})
+            self.assertEqual(overrides(decision, prompt='אל תבנו גלריה ואל תבנו תשלום באשראי באתר'),
+                             {'integration.payment': 'not_required'})
+
+    def test_f2_the_login_rule_reads_what_follows_the_excluded_word(self):
+        for text in ('אל תבנו הרשמה לגולשים אבל תוסיפו התחברות לצוות.', 'אל תבנו הרשמה לגולשים. תוסיפו התחברות לצוות.'):
+            on = _turn(BASE + text)
+            main = _turn(BASE + text, flag=None)
+            self.assertNotEqual(on['brief'].fields.get('login', {}).get('source'), 'message', text)
+            self.assertEqual(on['brief'].to_dict(), main['brief'].to_dict(), text)           # no V2 reading at all
+            self.assertEqual(_turn(BASE + text, account=OTHER)['brief'].to_dict(), main['brief'].to_dict(), text)
+        # and an exclusion followed by another exclusion is still one
+        self.assertEqual(_turn(BASE + 'אל תבנו התחברות ואל תוסיפו הרשמה.')['login'], 'none')
+
+    def test_f3_approval_reads_the_same_list_as_the_turn(self):
+        from omni_prod.conversation.supervisor import ConversationSupervisor
+        seen = []
+        real = ConversationSupervisor._collected     # the first call approve_spec makes, complete brief or not
+
+        def spy(self, *a, **kw):
+            seen.append(lead.scoped())
+            return real(self, *a, **kw)
+        text = H.brief_text('restaurant').replace('בלי תשלום באתר', 'לא נצטרך תשלום באתר')
+        for account, flag, want in ((OWNER_ACCOUNT_ID, 'owner', True), (OWNER_ACCOUNT_ID, None, False), (OTHER, 'owner', False)):
+            run = _turn(text, account=account, flag=flag, typed=H.BRIEFS['restaurant']['typed'])
+            sup, row = run['sup'], run['sup'].briefs.latest('prj_neg')
+            seen.clear()
+            with H.env(flag), mock.patch.object(ConversationSupervisor, '_collected', spy):
+                sup.approve_spec(project_id='prj_neg', account_id=account, brief_fingerprint=row.fingerprint, lang='he')
+            self.assertTrue(seen, (account, flag))
+            self.assertEqual(set(seen), {want}, (account, flag))
+            self.assertFalse(lead.scoped())                                            # and it ends with the call
+
+    def test_f3_the_architect_compiles_the_same_contract_in_the_scope_as_the_turn_reads(self):
+        from omni_prod.product_architect import ProductArchitect
+        prompt = 'אל תבנו התחברות ואל תבנו הרשמה למשתמשים. אל תבנו תשלום באתר.'
+        kw = dict(project_id='prj_x', contract_version=1)
+        self.assertIn('payments', ProductArchitect().compile(prompt, **kw).data_requirements)
+        with lead_scope():
+            self.assertNotIn('payments', ProductArchitect().compile(prompt, **kw).data_requirements)
 
 
 class TheLines(unittest.TestCase):
