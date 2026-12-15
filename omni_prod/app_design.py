@@ -68,8 +68,7 @@ _FIX = {
     'APPD_FILE_TOO_LARGE': f'Split the file by responsibility so every file stays under {MAX_FILE_LINES} lines and {MAX_FILE_CHARS} characters.',
 }
 
-_COMMENT = re.compile(r'/\*.*?\*/', re.S)
-_RULE = re.compile(r'([^{}]*)\{([^{}]*)\}')
+_BRACE = re.compile(r'[{}]')
 _STYLE = re.compile(r'<style\b[^>]*>(.*?)</style\s*>', re.S | re.I)
 _LITERAL = re.compile(r'#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\s*\(', re.I)
 _NEUTRAL = re.compile(r'#(?:fff|ffffff|000|000000)\b|\brgba?\(\s*(?:0\s*[, ]\s*0\s*[, ]\s*0|255\s*[, ]\s*255\s*[, ]\s*255)', re.I)
@@ -89,10 +88,44 @@ def _finding(code: str, where: str, why: str) -> dict:
     return {'code': code, 'where': where, 'why': why, 'fix': _FIX[code]}
 
 
+def _strip_comments(css: str) -> str:
+    """css without its /* ... */ comments, in one pass. An unterminated /* is left as it is (what the regex /\\*.*?\\*/ did)."""
+    out, pos = [], 0
+    while True:
+        start = css.find('/*', pos)
+        if start < 0:
+            break
+        end = css.find('*/', start + 2)
+        if end < 0:
+            break
+        out.append(css[pos:start])
+        pos = end + 2
+    out.append(css[pos:])
+    return ''.join(out)
+
+
+def _blocks(css: str) -> list[tuple[str, str]]:
+    """(selector, body) of every innermost block `text { text }`, in one pass over the braces (linear in the length of css).
+    The same blocks as findall of ([^{}]*)\\{([^{}]*)\\}, which is quadratic on a long stretch without a brace."""
+    braces = [m.start() for m in _BRACE.finditer(css)]
+    out: list[tuple[str, str]] = []
+    pos = i = 0
+    while i < len(braces):
+        b = braces[i]
+        if css[b] == '{' and i + 1 < len(braces) and css[braces[i + 1]] == '}':
+            out.append((css[pos:b], css[b + 1:braces[i + 1]]))
+            pos = braces[i + 1] + 1
+            i += 2
+        else:
+            pos = b + 1
+            i += 1
+    return out
+
+
 def _rules(css: str) -> list[tuple[str, list[tuple[str, str]]]]:
     """(selector, [(property, value)]) of every innermost rule block; comments removed first."""
     out = []
-    for sel, body in _RULE.findall(_COMMENT.sub('', css)):
+    for sel, body in _blocks(_strip_comments(css)):
         decls = []
         for part in body.split(';'):
             if ':' in part:
@@ -110,7 +143,7 @@ def _is_root(selector: str) -> bool:
 def css_findings(css: str, markup: str, where: str) -> list[dict]:
     """The stylesheet checks of one page (its own <style> blocks and the repository's stylesheets, joined)."""
     rules = _rules(css)
-    plain = _COMMENT.sub('', css)
+    plain = _strip_comments(css)
     out: list[dict] = []
     tokens = sum(1 for sel, decls in rules if _is_root(sel) for prop, _ in decls if prop.startswith('--'))
     var_uses = literals = 0

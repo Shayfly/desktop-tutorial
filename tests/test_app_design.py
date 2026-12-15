@@ -17,6 +17,8 @@ from __future__ import annotations
 import inspect
 import json
 import os
+import signal
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -179,6 +181,44 @@ class TheFileSizeRule(unittest.TestCase):
     def test_an_unknown_code_raises(self):
         with self.assertRaises(ValueError):
             A._finding('APPD_SOMETHING', 'x', 'y')
+
+
+class TheCheckIsLinearInTheStylesheet(unittest.TestCase):
+    """The check runs on every build round inside the worker: a long brace-free or truncated stylesheet must not stall it."""
+    LIMIT_SECONDS = 5      # a linear scan of 100k characters takes milliseconds; the quadratic regex took 95 s
+
+    def timed(self, repo):
+        if not hasattr(signal, 'SIGALRM'):
+            self.skipTest('no SIGALRM on this platform')
+
+        def too_slow(*_):
+            raise AssertionError(f'check() ran over {self.LIMIT_SECONDS} s on a 100k-character stylesheet')
+        old = signal.signal(signal.SIGALRM, too_slow)
+        signal.setitimer(signal.ITIMER_REAL, self.LIMIT_SECONDS)
+        try:
+            started = time.monotonic()
+            result = A.check(repo)
+            return result, time.monotonic() - started
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, old)
+
+    def test_a_brace_free_stylesheet_of_100k_characters_is_checked_fast(self):
+        result, seconds = self.timed({'static/index.html': GOOD, 'static/a.css': 'x' * 100_000})
+        self.assertLess(seconds, 2)
+        self.assertIn(result['status'], ('pass', 'fail'))
+
+    def test_a_truncated_stylesheet_is_checked_fast(self):
+        truncated = '.a{color:red}\n' * 50 + '.b{' + 'color:red;' * 10_000
+        self.assertGreaterEqual(len(truncated), 100_000)
+        self.timed({'static/index.html': GOOD, 'static/a.css': truncated})
+
+    def test_an_unterminated_comment_is_checked_fast(self):
+        self.timed({'static/index.html': GOOD, 'static/a.css': '/*a' * 34_000})
+
+    def test_the_scans_read_what_the_regexes_read(self):
+        self.assertEqual(A._strip_comments('a/* b */c/*/d*/e/* open'), 'ace/* open')
+        self.assertEqual(A._blocks('x{a:b} y{c:d} z{ {e:f} }} g}'), [('x', 'a:b'), (' y', 'c:d'), (' ', 'e:f')])
 
 
 class _Arch:
@@ -354,8 +394,18 @@ class TheWorkerRecordsTheGate(unittest.TestCase):
         compose = (ROOT / 'infra' / 'worker-host' / 'docker-compose.yml').read_text(encoding='utf-8')
         self.assertIn('OMNI_WEBAPP_QUALITY: ${OMNI_WEBAPP_QUALITY:-off}', compose)           # unset on the host = the code default
         script = (ROOT / 'infra' / 'worker-host' / 'write-env.sh').read_text(encoding='utf-8')
-        self.assertIn('echo "OMNI_WEBAPP_QUALITY=owner" >> .env', script)                  # the owner, 2026-12-12
+        self.assertIn('echo "OMNI_WEBAPP_QUALITY=owner" >> .env', script)                  # the owner, 2026-12-15
         self.assertNotIn('OMNI_WEBAPP_QUALITY=all', script)
+
+    def test_a_value_from_worker_env_or_a_secret_wins_over_the_default_owner(self):
+        from tests.test_write_env_dedicated_secrets import run, values
+        for label, kwargs, expected in (('nothing set', {}, ['owner']),
+                                        ('WORKER_ENV off', {'OMNI_WEBAPP_QUALITY': 'off'}, ['off']),
+                                        ('override all', {'overrides': 'OMNI_WEBAPP_QUALITY=all'}, ['all'])):
+            with self.subTest(label):
+                code, out, dotenv = run(**kwargs)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(values(dotenv, 'OMNI_WEBAPP_QUALITY'), expected)    # exactly one line: never two
 
 
 if __name__ == '__main__':

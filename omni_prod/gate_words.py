@@ -77,7 +77,7 @@ _APP_STATES = _r(
      'people using it are left with a screen that explains nothing'))
 _APP_DESIGN = _r(
     ('העיצוב והבנייה של האפליקציה לא עומדים בחוזה שקבענו', 'התוצאה תיראה ותרגיש פחות מקצועית ממה שהיא יכולה להיות'),
-    ('تصميم التطبيق وبناؤه لا يلتزمان بالعقد الذي حددناه', 'ستبدو النتيجة وتبدو أقل احترافية مما يمكن أن تكون'),
+    ('تصميم التطبيق وبناؤه لا يلتزمان بالعقد الذي حددناه', 'ستبدو النتيجة أقل احترافية مما يمكن أن تكون'),
     ("The app's design and build do not meet the contract we set", 'the result will look and feel less professional than it can'))
 _FLOW = _r(
     ('חלק מהכפתורים והקישורים בעמוד לא עושים מה שהם אמורים לעשות', 'מי שילחץ עליהם יחשוב שהאתר תקול'),
@@ -463,7 +463,7 @@ WORDS: dict[str, Entry] = {
         ('The place to type an e-mail or phone number in the app is set up as ordinary typing', 'on a phone the right keyboard will not open and autofill will not work')),
     'gate-APP_DESIGN-APPD_FILE_TOO_LARGE': _r(
         ('אחד מהקבצים של האפליקציה גדול מדי', 'קובץ כזה קשה לבדוק ולתקן, ותיקונים בעתיד ייקרו יותר'),
-        ('أحد ملفات التطبيق كبير جدا', 'ملف كهذا يصعب فحصه وإصلاحها وستكون الإصلاحات المستقبلية أغلى'),
+        ('أحد ملفات التطبيق كبير جدا', 'ملف كهذا يصعب فحصه وإصلاحه وستكون الإصلاحات المستقبلية أغلى'),
         ("One of the app's files is too large", 'a file like that is hard to check and fix, and future fixes will cost more')),
     # ---- warehouse 148, FLOW (omni_prod/click_flow.py): every action of the page is clicked in a browser; the failure id
     # is ACCEPTANCE_PREFIX + its code. The generated page is ours, so: retry.

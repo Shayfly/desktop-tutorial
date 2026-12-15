@@ -327,6 +327,59 @@
     "test_flag_all_records_the_decision_and_carries_the_rule",
     "test_it_warns_by_default_and_the_evidence_keeps_the_findings"
    ]
+  },
+  {
+   "id": "NC19",
+   "what": "the block scan is the quadratic regex again, so a brace-free 100k stylesheet stalls the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    for sel, body in _blocks(_strip_comments(css)):",
+     "new": "    for sel, body in re.findall(r'([^{}]*)\\{([^{}]*)\\}', _strip_comments(css)):"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_brace_free_stylesheet_of_100k_characters_is_checked_fast",
+    "test_a_truncated_stylesheet_is_checked_fast",
+    "test_an_unterminated_comment_is_checked_fast"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the comment strip is the lazy regex again, so an unterminated /* in a 100k stylesheet stalls the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "    out, pos = [], 0\n    while True:\n        start = css.find('/*', pos)",
+     "new": "    return re.sub(r'/\\*.*?\\*/', '', css, flags=re.S)\n    out, pos = [], 0\n    while True:\n        start = css.find('/*', pos)"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_an_unterminated_comment_is_checked_fast"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "write-env.sh writes OMNI_WEBAPP_QUALITY=owner even when WORKER_ENV or a secret already set it",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo \"OMNI_WEBAPP_QUALITY=owner\" >> .env",
+     "new": "echo \"OMNI_WEBAPP_QUALITY=owner\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_value_from_worker_env_or_a_secret_wins_over_the_default_owner"
+   ]
   }
  ]
 }
