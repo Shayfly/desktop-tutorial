@@ -144,9 +144,30 @@ _NEGATION = re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|ל�
                        r'(?:\s+|\s*[-–]\s*)(?:(?!צריך|רוצה|חייב|need|want)[^.,;:\n]){0,60}', re.I)
 
 
+# V2 WIP-1 (the owner's flag, lead.scoped()): the same list with the exclusions main does not read ("אל תבנו ...", "לא נצטרך
+# ..."), and a negation that ends where its line ends (a blank or a tab joins, a newline never) and where the next numbered
+# item ("2." / "2)") or an alternative ("אלא", "אבל", "רק") begins. The list is one place (lead.EXCLUDE_VERBS) for the
+# interpreter and the semantic guard too.
+def _lead_negation():
+    from .lead import EXCLUDE_VERBS
+    return re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|לא צריך|לא רוצה|לא יהיה|לא כולל|לא נדרש|לא נדרשת|'
+                      + EXCLUDE_VERBS + r')|\b(?:without|no))'
+                      r'(?:[ \t]+|[ \t]*[-–][ \t]*)'
+                      r'(?:(?!צריך|רוצה|חייב|need|want|\d+\s*[.)]|(?:אלא|אבל|רק)(?![\w\u0590-\u05FF]))[^.,;:\n]){0,60}', re.I)
+
+
+_LEAD_NEGATION = None
+
+
 def strip_negated(text: str) -> str:
     """2026-11-09 ("בלי הרשמה, בלי התחברות ובלי תשלום" became a payments integration that blocked the build):
     what the customer explicitly excludes is not a requirement."""
+    from . import lead
+    if lead.scoped():
+        global _LEAD_NEGATION
+        if _LEAD_NEGATION is None:
+            _LEAD_NEGATION = _lead_negation()
+        return _LEAD_NEGATION.sub(' ', text or '')
     return _NEGATION.sub(' ', text or '')
 
 

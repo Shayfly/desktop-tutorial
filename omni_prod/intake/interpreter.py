@@ -145,6 +145,13 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
     (_terms(*_BOOKING), 'dates', 'future_year', MEDIUM),
     (r'(למנוע כפילויות|בלי כפילויות|לא לאפשר כפילויות|no duplicates|prevent (double|duplicate)|לא (יהיו )?שתי הזמנות)', 'duplicates', 'block', HIGH),
 )
+# V2 WIP-1 (lead.scoped()): the login rule with the same exclusion verbs as intake/contract.strip_negated, first in the list
+# ("אל תבנו התחברות" and "לא נצטרך התחברות" were read as a request for a login, PLAN_V2 V2).
+from .lead import EXCLUDE_VERBS as _EXCLUDE  # noqa: E402
+RULES_LEAD: tuple[tuple[str, str, str, str], ...] = (
+    (r'(?:' + _EXCLUDE + r')\s+(?:את\s+|גם\s+|צורך\s+ב)?-?(?:ה|ב|ל)?(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)',
+     'login', 'none', HIGH),
+) + RULES
 DELEGATE_RX = r'(תחליט(ו)? (אתה|אתם|בשבילי)|תבחר(ו)? (אתה|אתם|בשבילי)|לא משנה לי|מה שנראה לך|you decide|up to you|whatever you think|your call|choose for me)'
 
 
@@ -157,7 +164,8 @@ class DeterministicInterpreter:
     def interpret(self, message: str, brief: d.Brief | None = None) -> Interpretation:
         text = _norm(message)
         best: dict[str, Proposal] = {}
-        for pattern, fld, value, conf in RULES:
+        from . import lead
+        for pattern, fld, value, conf in (RULES_LEAD if lead.scoped() else RULES):
             m = re.search(pattern, text, re.I)
             if not m:
                 continue

@@ -1075,10 +1075,12 @@ class ConversationSupervisor:
         # value raises here, never a silent default
         L.mode()
         token = agent.for_account(account_id)
+        scope = L.enter(account_id)      # V2 WIP-1: the negation rules below read this turn's scope, not an account argument
         try:
             return self._turn(project_id=project_id, account_id=account_id, message=message, answers=answers,
                               request_key=request_key, lang=lang, attachments=attachments, reading=reading)
         finally:
+            L.leave(scope)
             agent.release(token)
 
     def _turn(self, **kw) -> Turn:
