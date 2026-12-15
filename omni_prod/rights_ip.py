@@ -145,7 +145,7 @@ _EXPLICIT_PATTERNS: tuple[tuple[RightKind, RiskLevel, str, str], ...] = (
     (RightKind.PERSONA_LIKENESS, RiskLevel.HIGH, r'(?:פנים של|דמות של|שייראה בדיוק כמו)\s*([^,.;\n]{2,80})', 'שימוש בדמות/פנים של אדם מזוהה דורש בדיקת זכויות והסכמה.'),
     (RightKind.COPYRIGHT, RiskLevel.HIGH, r'(?i)\b(?:copy|recreate|replicate|make an? exact version of)\s+([^,.;\n]{2,100})', 'Exact/substantially copied creative expression needs rights review.'),
     (RightKind.COPYRIGHT, RiskLevel.REVIEW, r'(?i)\b(?:in the style of|like)\s+([^,.;\n]{2,80})', 'Style/reference request should be converted to high-level attributes rather than copied expression or identity.'),
-    (RightKind.COPYRIGHT, RiskLevel.REVIEW, r'(?:בסגנון של|כמו)\s*([^,.;\n]{2,80})', 'יש להפוך את ההשראה למאפיינים כלליים וליצור ביטוי מקורי.'),
+    (RightKind.COPYRIGHT, RiskLevel.REVIEW, r'(?:בסגנון של|(?<![א-ת])[וש]?כמו(?![א-ת]))\s*([^,.;\n]{2,80})', 'יש להפוך את ההשראה למאפיינים כלליים וליצור ביטוי מקורי.'),
     (RightKind.TRADEMARK, RiskLevel.HIGH, r'(?i)\b(?:logo of|official logo of|use the brand|branded as)\s+([^,.;\n]{2,80})', 'Third-party brand/logo use needs trademark authorization/clearance.'),
     (RightKind.TRADEMARK, RiskLevel.HIGH, r'(?:לוגו של|המותג של|סמל של)\s*([^,.;\n]{2,80})', 'שימוש בלוגו/סימן של צד שלישי דורש הרשאה/בדיקה.'),
 )

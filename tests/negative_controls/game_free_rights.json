@@ -1,0 +1,26 @@
+{
+ "pr": "game-free-rights",
+ "sha256": [
+  "tests/test_rights_hebrew_like.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the Hebrew like-pattern matches the letters inside other words again (כמות, כמובן)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "(?<![א-ת])[וש]?כמו(?![א-ת])",
+     "new": "כמו"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::HebrewLikeIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_words_that_only_contain_the_letters_are_clear",
+    "test_the_worker_gate_lets_the_clear_build_through_and_stops_the_reference"
+   ]
+  }
+ ]
+}
