@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/preview_runtime.py",
+ "deleted_sha256": "03fdd8399773d42f4862dca1b71566ca7383c5946908cf2dbb92fb3281576744",
+ "reason": "the health probe's plain urlopen call is replaced by the shared same_origin_opener (a foreign redirect is refused with ForeignRedirectRefused); a same-origin redirect and every status answer behave as before",
+ "pr": "757",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}
