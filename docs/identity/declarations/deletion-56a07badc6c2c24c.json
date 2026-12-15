@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/art.js",
+ "deleted_sha256": "1addcb71c38138d20ef6ac1df5232446b2fb771772d01754b8b49b69b8b14717",
+ "reason": "Owner request 2026-12-15 (visual quality of free-studio games; an owner's first build had mountain layers over the play area and a stage 3 / 2 end card): lines replaced in place to bound Studio.art.hills, tell the model two rules, and add the new browser controls to the list the CI test pins; no check is removed.",
+ "pr": "game-free-visual-guards",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it keeps hills out of the play area, finds an end card whose step counter passes its total, and tells the model both rules, none of it weakens a check."
+}

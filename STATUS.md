@@ -1,3 +1,10 @@
+# 2026-12-15 - Games: hills are backdrop, a step counter never passes its total (Claude Code; branch `claude/game-free-visual-guards`, base main 0f4e9545)
+
+- Order: the merging session, 2026-12-15: the owner's first free-studio build had stage 2's mountain layers covering the play area and "stage 3 / 2" on the end card; look, logic and visual quality first. Prevention, NOT a verified fix of that build: it was not read (a production read needs the owner's approval), the kit and the probe were scoped and tested alone.
+- `Studio.art.hills` keeps its crest in the upper part of the screen (14%-58% of the height, amplitude at most 12%) and fades out below it; `probe.counter_out_of_range` finds an "N / M" with N past M on the end card; two prompt rules (hills are backdrop and the play area stays clear; a stage counter is one variable, N never passes M).
+- Verified locally: `tests/test_game_free.py` + apply test + `test_game_free_in_ci` 54 passed; browser `tests/test_game_free_browser.py` 20 passed (one at a time under the lock); controls `game_free` NC19-NC21 without a browser (21/21) and NCB9-NCB11 in the browser (11/11).
+- NOT verified: the owner's real build, a real model writing a game with these rules; the full local suite (CLAUDE.md section 2 rule 8, update of 2026-12-12); CI on the exact head SHA pending. Part 4 (the repair loop looks at stage screenshots) is a proposal, not built.
+
 # 2026-12-15 - Negative controls: twenty-seven shards and a refreshed cost table (Claude Code; branch `claude/nc-shard-18-balance`; task: none: CI capacity; owner approved the count change the same day)
 
 - Why: `negative-controls (18)` timed out at 18 min on #728, #729, #765 and #767. Root cause: `scripts/nc_spec_costs.json` was stale. `a2_live_search` was listed at 1 s for 3 controls (27 now, measured 340 s), `auto_repair` (127 controls) was unlisted so planned 1.41 s a control (179 s against 364 s measured), and 77 specs had no line. The plan said 273.7 s at 23 shards while shard 18 held about 940 s of real work.

@@ -142,6 +142,26 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
         self.assertIn('photo_not_loaded', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': b'not an image'}, passes=('computer',), bot=False)))
 
+    def test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen(self):
+        for name, m in hills_seen().items():
+            if m['first'] is None:
+                continue                                                    # nothing drawn: the next test says so
+            self.assertGreaterEqual(m['first'], 0.10, (name, m))            # never a wall from the top edge
+            self.assertLessEqual(m['last'], 0.62, (name, m))                # nothing opaque in the lower part, where the player plays
+
+    def test_the_hills_are_really_drawn_and_never_a_wall(self):
+        for name, m in hills_seen().items():
+            self.assertGreater(m['share'], 0.03, (name, 'the layer is drawn'))
+            self.assertLess(m['share'], 0.30, (name, 'and it is not a wall'))
+
+    def test_an_end_card_that_says_stage_3_of_2_is_found(self):
+        r = ending_probe('שלב 3 / 2')
+        self.assertIn('counter_out_of_range', kinds(r))
+        self.assertEqual(r['measures']['computer']['bot']['status'], 'lost')
+
+    def test_an_honest_counter_is_not_a_finding(self):
+        self.assertNotIn('counter_out_of_range', kinds(ending_probe('שלב 2 / 3')))
+
     def test_a_page_with_no_game_is_no_studio(self):
         r = self.probe(game().replace('Studio.game(', 'var unused = (').replace('});', '});'))
         self.assertIn('no_studio', kinds(r))
@@ -161,12 +181,15 @@ def hills_page(base, amp):
                f"Studio.art.hills(c, g, 1, '#ff0000', {base}, {amp}, 0, g.time); }} }});")
 
 
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class TheHillsAreBackdrop(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
+
+
+_HILLS_SEEN: dict = {}
+
+
+def hills_seen():
+    """What a player sees of one red hill layer on a green screen, for three hostile asks (cached: one browser, three pages)."""
+    if not _HILLS_SEEN:
         from playwright.sync_api import sync_playwright
-        cls.seen = {}
         with sync_playwright() as p:
             browser = P._launch(p)
             page = browser.new_page(viewport={'width': 960, 'height': 540})
@@ -175,38 +198,17 @@ class TheHillsAreBackdrop(unittest.TestCase):
                 page.wait_for_function('() => window.__studio')
                 page.evaluate('() => window.__studio.start()')
                 page.wait_for_timeout(300)
-                cls.seen[name] = page.evaluate(HILLS_JS)
+                _HILLS_SEEN[name] = page.evaluate(HILLS_JS)
             browser.close()
-
-    def test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen(self):
-        for name, m in self.seen.items():
-            if m['first'] is None:
-                continue                                                    # nothing drawn: the next test says so
-            self.assertGreaterEqual(m['first'], 0.10, (name, m))            # never a wall from the top edge
-            self.assertLessEqual(m['last'], 0.62, (name, m))                # nothing opaque in the lower part, where the player plays
-
-    def test_the_hills_are_really_drawn_and_never_a_wall(self):
-        for name, m in self.seen.items():
-            self.assertGreater(m['share'], 0.03, (name, 'the layer is drawn'))
-            self.assertLess(m['share'], 0.30, (name, 'and it is not a wall'))
+    return _HILLS_SEEN
 
 
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class TheEndCardCounts(unittest.TestCase):
-    def ending(self, lose_text):
-        code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
-                "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) g.lose(); }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
-        with mock.patch.object(assemble, 'check_code', lambda c: []):
-            page = assemble.build_page(code, title='t', lang='he')
-        return P.probe_html(page, passes=('computer',))
-
-    def test_an_end_card_that_says_stage_3_of_2_is_found(self):
-        r = self.ending('שלב 3 / 2')
-        self.assertIn('counter_out_of_range', kinds(r))
-        self.assertEqual(r['measures']['computer']['bot']['status'], 'lost')
-
-    def test_an_honest_counter_is_not_a_finding(self):
-        self.assertNotIn('counter_out_of_range', kinds(self.ending('שלב 2 / 3')))
+def ending_probe(lose_text):
+    code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
+            "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) g.lose(); }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page = assemble.build_page(code, title='t', lang='he')
+    return P.probe_html(page, passes=('computer',))
 
 
 if __name__ == '__main__':
