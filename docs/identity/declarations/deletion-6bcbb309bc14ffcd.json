@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "e9c2f6e7721c339ec31c2c67bba633893745011193efa73551021526c59be5d4",
+ "reason": "Owner order 2026-12-12 (game art with Google image models, PR on main after #732/#734/#751): lines replaced in place to add generated hero/stage art to the free-form game (page art map, null-safe sprite/backdrop, person-photo consent gate in the connector, CI step and counts); no check is removed and no file deleted.",
+ "pr": "game-art-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it lets the owner's own free-form game get a cartoon hero from a consented photo and illustrated stages on the existing Google image path, with the consent, spend and metadata gates kept."
+}

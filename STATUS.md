@@ -1,3 +1,10 @@
+# 2026-12-15 - Games: generated hero and stage art for the free-form studio (Claude Code; branch `claude/game-art-google-v2`, base main b5be55bc)
+
+- Order: the owner's, 2026-12-12 (via the coordinating session; decided 2026-12-15: one PR on main, reuse #751's reference image, add only the consent gate, EXIF strip, report, stage backgrounds and the wiring). Docs: `docs/work/game-free-studio.md`. Supersedes #736 and the local wiring branch.
+- Verified locally: `tests/test_game_free_art.py` 22 passed; related suites (game_free, in_ci, google connector, apply test, T4, uploaded main image, CI shape) 248 passed; controls `game_free_art` 16/16 without a browser; browser tests and AB1-AB3 see the PR.
+- Privacy: a photo leaves only with a recorded consent, for the owner's account, re-encoded without metadata; the report says sent true/false/unknown with digests, never bytes.
+- NOT verified: a real Google call (no key, no paid call); the full local suite (CLAUDE.md section 2 rule 8, update of 2026-12-12); CI on the exact head SHA pending.
+
 # 2026-12-12 - Games: the free-form Studio (Claude Code; branch `claude/game-free-studio`)
 
 - Order: the owner's, 2026-12-12 (chat): no templates, the model writes the game; a professional studio of our own; the customer's photo of a child as the hero. Docs: `docs/work/game-free-studio.md`.
