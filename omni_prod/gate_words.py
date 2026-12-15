@@ -75,6 +75,10 @@ _APP_STATES = _r(
     ('شاشات التطبيق لا تُظهر ما يحدث عندما يُحمَّل شيء أو يكون فارغا أو يفشل', 'من يستخدمه يبقى أمام شاشة لا تشرح شيئا'),
     ("The app's screens do not show what is happening when something is loading, empty or failing",
      'people using it are left with a screen that explains nothing'))
+_APP_DESIGN = _r(
+    ('העיצוב והבנייה של האפליקציה לא עומדים בחוזה שקבענו', 'התוצאה תיראה ותרגיש פחות מקצועית ממה שהיא יכולה להיות'),
+    ('تصميم التطبيق وبناؤه لا يلتزمان بالعقد الذي حددناه', 'ستبدو النتيجة أقل احترافية مما يمكن أن تكون'),
+    ("The app's design and build do not meet the contract we set", 'the result will look and feel less professional than it can'))
 _FLOW = _r(
     ('חלק מהכפתורים והקישורים בעמוד לא עושים מה שהם אמורים לעשות', 'מי שילחץ עליהם יחשוב שהאתר תקול'),
     ('بعض الأزرار والروابط في الصفحة لا تفعل ما يفترض أن تفعله', 'من سيضغط عليها سيظن أن الموقع معطل'),
@@ -429,6 +433,38 @@ WORDS: dict[str, Entry] = {
         ('عند حدوث خلل، يتلقى التطبيق صفحة خطأ بدل رسالة يعرف كيف يعرضها', 'لن تستطيع الشاشة أن تشرح للناس ما حدث'),
         ('When something breaks, the app gets a broken page instead of a message it can show',
          'the screen cannot tell people what happened')),
+    # ---- 2026-12-12, APP_DESIGN (omni_prod/app_design.py): the failure id is ACCEPTANCE_PREFIX + its code; the requirement
+    # APP-DESIGN and the bare prefix have the family's words. The generated code is ours, so: retry.
+    'APP-DESIGN': _APP_DESIGN,
+    'gate-APP_DESIGN-': _APP_DESIGN,
+    'gate-APP_DESIGN-APPD_TOKENS_DECORATIVE': _r(
+        ('צבעי האפליקציה כתובים בנפרד בכל מקום במקום להישען על מערכת עיצוב אחת', 'שינוי צבע בהמשך ידרוש תיקון בעשרות מקומות'),
+        ('ألوان التطبيق مكتوبة منفصلة في كل مكان بدل الاعتماد على نظام تصميم واحد', 'أي تغيير لاحق في اللون سيتطلب تعديلا في عشرات الأماكن'),
+        ("The app's colours are written separately everywhere instead of relying on one design system", 'changing a colour later will need a fix in dozens of places')),
+    'gate-APP_DESIGN-APPD_NO_CONTROL_STATES': _r(
+        ('הכפתורים באפליקציה לא נראים אחרת כשמעבירים עליהם עכבר או כשהם כבויים', 'אנשים לא מבינים אם אפשר ללחוץ'),
+        ('الأزرار في التطبيق لا تبدو مختلفة عند تمرير الفأرة أو عند تعطيلها', 'لا يفهم الناس إن كان بالإمكان الضغط'),
+        ("The app's buttons look the same when hovered or disabled", 'people cannot tell whether they can press them')),
+    'gate-APP_DESIGN-APPD_MOTION_UNGUARDED': _r(
+        ('באפליקציה יש תנועה בלי אפשרות לכבות אותה', 'אנשים שמרגישים לא טוב מתנועה במסך לא יוכלו להשתמש בה בנוחות'),
+        ('في التطبيق حركة دون إمكانية إيقافها', 'من يتضايقون من الحركة على الشاشة لن يستطيعوا استخدامه بارتياح'),
+        ('The app has motion with no way to turn it off', 'people who are bothered by motion on screen will not be able to use it comfortably')),
+    'gate-APP_DESIGN-APPD_TABLE_NOT_SCROLLABLE': _r(
+        ('טבלה באפליקציה לא נגללת בטלפון', 'בטלפון כל הדף יזוז הצידה במקום הטבלה'),
+        ('جدول في التطبيق لا يمكن تمريره على الهاتف', 'على الهاتف ستتحرك الصفحة كلها جانبا بدل الجدول'),
+        ('A table in the app does not scroll on a phone', 'on a phone the whole page slides sideways instead of the table')),
+    'gate-APP_DESIGN-APPD_NO_MAIN_LANDMARK': _r(
+        ('במסך באפליקציה לא מסומן איפה התוכן הראשי', 'מי שמשתמש בקורא מסך לא יוכל לקפוץ אליו'),
+        ('في شاشة التطبيق لا يوجد تحديد لمكان المحتوى الرئيسي', 'من يستخدم قارئ الشاشة لن يستطيع القفز إليه'),
+        ('A screen of the app does not mark where its main content is', 'people using a screen reader cannot jump to it')),
+    'gate-APP_DESIGN-APPD_FIELD_TYPE': _r(
+        ('המקום להקלדת אימייל או טלפון באפליקציה מוגדר כהקלדה רגילה', 'בטלפון לא תיפתח המקלדת הנכונה והמילוי האוטומטי לא יעבוד'),
+        ('مكان كتابة البريد الإلكتروني أو الهاتف في التطبيق معرّف ككتابة عادية', 'على الهاتف لن تظهر لوحة المفاتيح الصحيحة ولن يعمل الملء التلقائي'),
+        ('The place to type an e-mail or phone number in the app is set up as ordinary typing', 'on a phone the right keyboard will not open and autofill will not work')),
+    'gate-APP_DESIGN-APPD_FILE_TOO_LARGE': _r(
+        ('אחד מהקבצים של האפליקציה גדול מדי', 'קובץ כזה קשה לבדוק ולתקן, ותיקונים בעתיד ייקרו יותר'),
+        ('أحد ملفات التطبيق كبير جدا', 'ملف كهذا يصعب فحصه وإصلاحه وستكون الإصلاحات المستقبلية أغلى'),
+        ("One of the app's files is too large", 'a file like that is hard to check and fix, and future fixes will cost more')),
     # ---- warehouse 148, FLOW (omni_prod/click_flow.py): every action of the page is clicked in a browser; the failure id
     # is ACCEPTANCE_PREFIX + its code. The generated page is ours, so: retry.
     'gate-FLOW-': _FLOW,

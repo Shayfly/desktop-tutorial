@@ -97,9 +97,11 @@ OWNER = {
     'gate-SITE_STRUCTURE': 'platform',        # a multi-page site's pages, menu and links against its plan (site_plan.check_site)
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
+    'gate-APP_DESIGN-': 'platform',           # app builds only (omni_prod/app_design, flag OMNI_WEBAPP_QUALITY): never on this route
     # warehouse 148 (omni_prod/click_flow): every action of a built page is clicked in a browser
     'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
+    'APP-DESIGN': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',
