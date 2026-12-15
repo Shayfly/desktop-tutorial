@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_intake_lead_corpus.py",
  "deleted_sha256": "dfd71db496d26783c4c0ca2a3820b8dcc80ada2ad64be8995d0330d9a8e31c4e",
- "reason": "V2 WIP-5: the line is rewritten to read the owner's exclusion list through lead.reads/for_brief (one list for the turn and the worker), or the test is adapted to the stamp and to the briefs that no longer loop; behaviour of every other account and of the flag off is unchanged (pipeline identity a7d60fc5, 438 cases 0 differ)",
+ "reason": "V2 WIP-5: the held-off equality assert is re-indented (same assertion, deeper level, now after a branch) and a new STAMPED_ONLY branch handles the two florist_nodetails corpus entries that the flagged turn stamps; the branch still asserts the same turns as main and the exact stamp, and every other case, and every flag-off case, keeps the digest equality to main's",
  "pr": "v2-wip5-explicit-brief",
  "author": "Claude Code",
  "reviewer": "shai",

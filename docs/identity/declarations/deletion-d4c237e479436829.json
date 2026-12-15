@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/product_architect.py",
  "deleted_sha256": "3d939f8c9adfd124552653e36fb3dc3bb09f8d1e6195e1ec945c131bd2c8f5a0",
- "reason": "V2 WIP-5: the line is rewritten to read the owner's exclusion list through lead.reads/for_brief (one list for the turn and the worker), or the test is adapted to the stamp and to the briefs that no longer loop; behaviour of every other account and of the flag off is unchanged (pipeline identity a7d60fc5, 438 cases 0 differ)",
+ "reason": "V2 WIP-5 review: the 'def compile(' header line is replaced by a wrapper that switches on only the exclusion list (lead._EXCL, not the whole owner scope) when the prompt carries the reading line, and delegates to the renamed _compile unchanged; any other prompt takes main's path",
  "pr": "v2-wip5-explicit-brief",
  "author": "Claude Code",
  "reviewer": "shai",

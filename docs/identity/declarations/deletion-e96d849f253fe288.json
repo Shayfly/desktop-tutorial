@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_intake_lead.py",
  "deleted_sha256": "2b5f4d1e05ffe75c4154dfb88aa62050add663731c5cd5900fe16fab6d67fbdf",
- "reason": "V2 WIP-5: the line is rewritten to read the owner's exclusion list through lead.reads/for_brief (one list for the turn and the worker), or the test is adapted to the stamp and to the briefs that no longer loop; behaviour of every other account and of the flag off is unchanged (pipeline identity a7d60fc5, 438 cases 0 differ)",
+ "reason": "V2 WIP-5 (D1): the restaurant brief says in words that orders are saved in the database, so the owner's flagged conversation no longer loops on the access question; the removed assertGreater (shown > SHOW_LIMIT, PLAN_V2 V13) and its comment become assertLessEqual (shown <= SHOW_LIMIT) with a new comment; the meter still counts every showing, and the two changed briefs (restaurant, pilates) are asserted to differ from the unset flag while the rest of the set stays equal to main",
  "pr": "v2-wip5-explicit-brief",
  "author": "Claude Code",
  "reviewer": "shai",

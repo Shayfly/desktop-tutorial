@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_intake_negation.py",
  "deleted_sha256": "5e9e91badc96a13128f2e6627d23192f9ad974a2d27b2a026cc4eafb72f77c0c",
- "reason": "V2 WIP-5: the line is rewritten to read the owner's exclusion list through lead.reads/for_brief (one list for the turn and the worker), or the test is adapted to the stamp and to the briefs that no longer loop; behaviour of every other account and of the flag off is unchanged (pipeline identity a7d60fc5, 438 cases 0 differ)",
+ "reason": "V2 WIP-5: 'on brief equals main brief' compares through _unstamped(on['brief']), which removes only the lead_explicit stamp asset the flagged turn adds; everything else of the brief must still equal main's, so the assertion is the same check minus one new asset",
  "pr": "v2-wip5-explicit-brief",
  "author": "Claude Code",
  "reviewer": "shai",
