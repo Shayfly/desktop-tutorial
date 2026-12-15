@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "tests/negative_controls/game_free.json",
- "deleted_sha256": "0514ee9874f8a305c58d39f82adbbc86f3266dc6ee1cbd7b92345fa7bd17504f",
- "reason": "Owner order 2026-12-12 (game art with Google image models, PR on main after #732/#734/#751): lines replaced in place to add generated hero/stage art to the free-form game (page art map, null-safe sprite/backdrop, person-photo consent gate in the connector, CI step and counts); no check is removed and no file deleted.",
+ "deleted_sha256": "f1936f9bc97b5948162b688da269854440319b5b6292a07a7068077048d6a673",
+ "reason": "Owner order 2026-12-12 (game art with Google image models): lines of the free-game controls replaced in place (the NCB6 mutant keeps the else-chain after the art counters were added; NC9's anchor follows the builder); no check is removed.",
  "pr": "game-art-v2",
  "author": "claude",
  "reviewer": "shai",
