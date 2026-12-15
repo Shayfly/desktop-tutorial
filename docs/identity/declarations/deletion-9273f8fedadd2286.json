@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free.py",
+ "deleted_sha256": "45b1af416bedb3c7950b8b64cdd3801b5243021a19f1438c4c8cd66d6eeaa529",
+ "reason": "#732 review fix 2026-12-15 (run 49601322511): lines replaced in place: the slow-game test costs wall-clock time instead of fixed rasterising, NCB5 targets its two stable tests, the size test uses a literal, counts and a comment corrected; no check is removed.",
+ "pr": "732",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes a machine-dependent test and a timing-sensitive control deterministic, pins a token limit, and corrects stale counts, none of it weakens a check."
+}
