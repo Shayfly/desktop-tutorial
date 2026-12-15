@@ -247,3 +247,4 @@
 | V2-STAGE-A-SYNTHESIS | Claude Code | Draft PR `claude/v2-stage-a-synthesis`, docs only, HOLD (owner decisions listed in the document); exact-head CI pending | `docs/audit/v2-stage-a/SYNTHESIS.md`; `STATUS.md` 2026-12-15 |
 | NC-SHARDS-23 | Claude Code | Draft PR `claude/nc-shards-23` (task: none: CI capacity; unblocks #750); exact-head CI pending | `STATUS.md` 2026-12-15; `tests/negative_controls/nc_shards.json` |
 | AUDIT-QUICK-DEFECTS | Claude Code | Draft PR `claude/audit-quick-defects`, exact-head CI pending | owner V2 audit 2026-12-15; routed_gateway missing `import logging`; control routed_gateway_credit_alert_logging 1/1 PASS; PROVIDER_MATRIX.json not stale on main |
+| RELEASE-2026-12-15 | Claude Code | PR `claude/release-2026-12-15` (title ends with [release]; owner order 2026-12-15): production release of main a4e2b964, docs only; deployment to be verified after the merge | `STATUS.md` 2026-12-15 (release) |
