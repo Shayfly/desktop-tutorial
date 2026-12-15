@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/brand_logo/sketcher.py",
+ "deleted_sha256": "11f39a495e734c0d08a4efff124a6da9bc5728d3ce57f5b21d1d78f7edcecfab",
+ "reason": "Review rounds of #734 (2026-12-13): lines of omni_prod/brand_logo/sketcher.py replaced in place (named Google failures and their error types, 429 backoff, one configured price, an unknown paid outcome stays RUNNING); the existing Google direct tests now expect the named CapabilityExecutionError for a lost response and 'expected exactly one' for two images, with the same strength (one HTTP call, no replacement provider); no file deleted",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it keeps a Google image refusal a named failure, bounds the 429 retry and keeps one price for the logo and the capability image"
+}

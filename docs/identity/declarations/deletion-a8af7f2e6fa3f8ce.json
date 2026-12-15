@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/image_provider.py",
+ "deleted_sha256": "f19fe66b02f4cca6ba9c4d9221fc5004ac0b66bf263d1b469119e8fdb569121c",
+ "reason": "Owner order 2026-12-12 (Nano Banana instead of Replicate): lines of omni_prod/providers/image_provider.py replaced in place by the Google routing; no behaviour of the Replicate path is removed, no file deleted.",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns three silent failures (image provider None, game art dropped for lack of a store, logo on a provider the owner dropped) into named errors, on the owner's own order of 2026-12-12."
+}

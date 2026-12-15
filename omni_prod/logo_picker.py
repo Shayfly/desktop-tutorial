@@ -298,8 +298,10 @@ def choose(brief, sketch_id: str, *, project_id: str, provider, ledger, store: L
     if sketch_id not in s.sketches:
         raise LogoError('unknown_sketch', f'there is no option {sketch_id!r}')
     from .brand_logo import kit as kit_mod, vector_fallback
+    # a raster provider (Google) has no vector model to ask: no fallback is wired, and a trace that misses its criterion is
+    # refused loudly by kit.finalize (VectorFallbackRefused) -- never a second provider, never a raster image read as SVG
     fallback = (vector_fallback.make_fallback(provider, brief=lb, build_id=s.build_id, ledger=ledger)
-                if provider is not None else None)
+                if provider is not None and not getattr(provider, 'raster_only', False) else None)
     kit = kit_mod.finalize_from_session(s, sketch_id, brief=lb, vector_fallback=fallback)
     data = pack(kit)
     store.put_kit(data)

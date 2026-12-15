@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "3513eb83edc887449431c75cd4b34a8e6b300eb6521068c06aea2abf934996ba",
+ "reason": "the update-words check reads the text with the non-edit phrases removed (words unchanged) and a step that expects 404 no longer adds its kind to passed_kinds",
+ "pr": "740",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the build-gate fixes of the owner's build bld_85c75f5d move failures into round 0 and are covered by tests and negative controls; the replaced lines are extended, not dropped"
+}

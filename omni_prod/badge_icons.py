@@ -366,7 +366,7 @@ def brief_items(source: str) -> tuple[str, ...]:
     """The items the approved brief lists (capability_planner._brief_items, the same reader the per-item pictures use).
     () when the brief lists none."""
     from .capability_planner import _brief_items
-    return tuple(_brief_items(source or ''))
+    return tuple(_brief_items(source or '', menu=False))     # the labelled lists only: the badge table's universe
 
 
 def badge_table(text: str, items: tuple[str, ...] | None = None) -> dict:

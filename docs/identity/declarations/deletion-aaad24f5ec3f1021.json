@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "174fd0fbd9cf4e12dc6957eed71b76a76e248e74392199d4781406f25f7ae691",
+ "reason": "8 lines of omni_prod/investor_app.py deleted: 2 moved verbatim from _model_gateway_and_executor into the new _routed_gateway (cfg/fallback_cost line and the RoutedModelGateway line, now with an optional gateway_factory); 4 of the old _logo_translate (the eager _model_gateway_and_executor() call, its two imports moved inside the new lazy translate, and the complete() call now with exact_cap=True); 1 status line of _logo_error (replaced by one that also maps translation_not_configured to 503); 1 line of the route's known tuple (extended with the Google and policy failures). tests/test_logo_offer_named_errors.py, controls logo_offer_named_errors.json.",
+ "pr": "747",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the logo card in production answered a bare 500 (RuntimeError OMNI_ENABLE_LIVE_BUILD=1 is required); it now translates with one bounded model request (exact 30-token cap, no continuation, both proved by controls NC10 and NC11 on a real catalog) and answers named statuses. The 8 deleted lines are replaced or moved verbatim in the same commit; no test or check is weakened. The signature is the author's own and was reviewed only by a separate reviewer agent (CHANGES-REQUIRED on the first head, fixed here); the owner may re-sign."
+}

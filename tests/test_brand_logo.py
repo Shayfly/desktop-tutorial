@@ -212,7 +212,7 @@ class SpendAndCap(unittest.TestCase):
         self.assertEqual(len(fake.posts), 3)
 
     def test_a_model_without_a_sourced_price_does_not_run(self):
-        with self.assertRaises(KeyError):
+        with self.assertRaises(LogoConfigError):
             session(model='some/unpriced-model')
 
     def test_an_input_outside_the_closed_list_never_reaches_a_paid_request(self):

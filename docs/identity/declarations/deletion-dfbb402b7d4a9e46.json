@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "5304cc75fc27711e12b0285b3c387022e6e40e9a5c6ce6c707b0caa4fd932b81",
+ "reason": "ArtDirector gains a profile (library: SYSTEM, unchanged; code: CODE_SYSTEM for the code builder); the replaced lines are its class docstring, its constructor signature and the system prompt it sends, now self.system, which is SYSTEM on the library profile.",
+ "pr": "one-route PR 1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the same director, correction bound and failure now serve the code builder; the library profile sends the identical prompt."
+}

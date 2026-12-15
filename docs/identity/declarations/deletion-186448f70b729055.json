@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "a45e5d4012c6811a8bec408718df7576b7ee4f8cc5c43ddc37c7eb26b02f7b43",
+ "reason": "lines replaced: three i18n lines gain the over-cap and unjudgeable sentences (cap of 50 pictures, the owner's chat 2026-12-13) and leftOutImageLines says the row's real reason",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a customer is told the real reason a picture is missing (over the cap of 50, cannot be checked) instead of 'we could not make it, ask again' (law 6)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/picture_questions_answered.json",
+ "deleted_sha256": "b7985269b8ff99d46b60120be7dae35b577d3fcf29a962bfa592d7f0e90c9057",
+ "reason": "NC1, NC8 and NC13 expected lists extended with the one new test of #741 that fails under the same mutation; no expected test removed",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the mutation still fails every original test"
+}

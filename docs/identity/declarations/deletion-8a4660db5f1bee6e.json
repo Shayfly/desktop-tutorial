@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/semantic_capabilities.py",
+ "deleted_sha256": "1e24df119000b12aa3b70cd03c6ab105a039b36fc241a8c97e7b297fdb19c044",
+ "reason": "V2 WIP-1: one line of overrides() changed in place: the guard reads _asked(prompt) (the prompt without the customer exclusions, only in the owner flagged turn) instead of the raw prompt; main behaviour is unchanged when the flag is off.",
+ "pr": "v2-wip1-negation",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

@@ -66,18 +66,37 @@ def clarified_prompt(constraints, purpose: str, shows: str = '') -> str:
     return CLARIFIED.format(english=english, not_this=not_this, purpose=purpose, negative=NEGATIVE)
 
 
+def _paid_but_malformed(exc) -> bool:
+    """True only for a failure that was billed and answered with something that is not JSON (every route rejected its
+    answer): asking again would pay again for the same prose. A transport or HTTP error (529, 503, a timeout) is not
+    kept: the final check asks again, as it did before the memo kept failures."""
+    from .model_gateway import ModelJSONRejected
+    if isinstance(exc, ModelJSONRejected):
+        return True
+    kinds = getattr(exc, 'route_failures', None)
+    return bool(kinds) and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in kinds)
+
+
 class _Memo:
-    """The vision gateway with its answers kept by (question, image bytes): the retry's first pass judges every image once
-    and the normal check after it reuses those answers, so no picture is asked about twice. Failures are never kept."""
+    """Keep vision answers and failures by request and image bytes so the first pass and normal check do not bill twice."""
 
     def __init__(self, inner):
-        self._inner, self._answers = inner, {}
+        self._inner, self._answers, self._errors = inner, {}, {}
 
     def complete_json(self, **kwargs):
-        key = (kwargs.get('user'), tuple(hashlib.sha256(bytes(b)).hexdigest() for b in kwargs.get('images') or ()))
+        key = (kwargs.get('task'), kwargs.get('system'), kwargs.get('user'),
+               tuple(hashlib.sha256(bytes(b)).hexdigest() for b in kwargs.get('images') or ()))
+        if key in self._errors:
+            raise self._errors[key]
         if key not in self._answers:
-            self._answers[key] = self._inner.complete_json(**kwargs)
-        return dict(self._answers[key])
+            try:
+                self._answers[key] = self._inner.complete_json(**kwargs)
+            except Exception as exc:
+                if _paid_but_malformed(exc):
+                    self._errors[key] = exc
+                raise
+        answer = self._answers[key]
+        return dict(answer) if isinstance(answer, dict) else answer
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -170,11 +189,12 @@ class ImageRetrier:
                      'ledger': self._ledger(retry_req.id)}
 
 
-def first_pass(vision, images, *, wanted: set, subjects: dict, retrier) -> tuple[list, list[dict], object]:
+def first_pass(vision, images, *, wanted: set, subjects: dict, retrier,
+               context: dict | None = None) -> tuple[list, list[dict], object]:
     """Judge every image the customer asked for once; for each mismatch make the one retry and put the new image in its
     slot. Returns (the images, the retry rows, the vision gateway to use for the normal check: it replays these
     answers). A judgement that cannot be made is not a mismatch: the image stays and the normal check fails it loudly."""
-    from .image_match import _ask
+    from .image_match import _ask, _context
     memo = _Memo(vision)
     out, rows = [], []
     for img in images:
@@ -183,7 +203,7 @@ def first_pass(vision, images, *, wanted: set, subjects: dict, retrier) -> tuple
             out.append(img)
             continue
         try:
-            verdict = _ask(memo, img, subject)
+            verdict = _ask(memo, img, subject, _context(context, img.requirement_id))
         except Exception as exc:
             _LOG.warning('IMAGE_FIRST_PASS_NOT_RUN requirement=%s: %s', img.requirement_id, exc)
             out.append(img)

@@ -11,7 +11,7 @@ try:
     WebSaaSAcceptanceRunner  # noqa: B018 -- defined when appended to the runner source
 except NameError:  # pragma: no cover - normal import
     from .web_saas_acceptance import (AcceptanceCheckResult, HttpResponse, Mapping, UrllibSessionTransport,  # noqa: F401
-                                      WebSaaSAcceptanceRunner, _resolve, http, re, replace, urlerror, urlrequest)
+                                      WebSaaSAcceptanceRunner, _resolve, http, re, replace, same_origin_opener, urlerror, urlrequest)
 
 
 class _LoopbackSecurePolicy(http.cookiejar.DefaultCookiePolicy):
@@ -32,7 +32,7 @@ class HardenedSessionTransport(UrllibSessionTransport):
     """Loopback-secure cookies, and every Set-Cookie line kept for inspection."""
 
     def __init__(self):
-        self._opener = urlrequest.build_opener(urlrequest.HTTPCookieProcessor(
+        self._opener = same_origin_opener(urlrequest.HTTPCookieProcessor(
             http.cookiejar.CookieJar(policy=_LoopbackSecurePolicy())))
 
     def request(self, *, method, url, headers=None, json_body=None, timeout_seconds=10.0):

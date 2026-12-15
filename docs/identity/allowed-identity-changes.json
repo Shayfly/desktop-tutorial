@@ -1057,6 +1057,173 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-12",
    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check of a generated web app's design and code (seven defects every existing gate passes) that is off for every account until the owner turns it on, so the flag-off pipeline is unchanged."
+  },
+  {
+   "id": "build-gate-fixes-bld-85c75f5d",
+   "from_digest": "4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8",
+   "to_digest": "0c0af1080c5f3e8feb4f3064990df024390c3dbeb686837f8b5479ee27781cee",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/asset_markers.py",
+    "omni_prod/autonomous_core.py",
+    "omni_prod/consistency_gate.py",
+    "omni_prod/round_preflight.py",
+    "omni_prod/test_edit_guard.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [],
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13, failed verification_failed): (1) a generated test that expects a 148ai-asset:// address, which the platform has already replaced, is now found in round 0 (asset_markers, round_preflight, autonomous_core) and fixed by a narrow patch judged by a test-edit rule (test_edit_guard.judge_marker_fix) instead of costing repair rounds that the guard refused; (2) the contract's minimum kinds are checked in round 0 (round_preflight, autonomous_core) and a newsletter sign-up, an open-now marker or Schema markup no longer makes data_update required (web_saas_acceptance, which is shipped to the sandbox, so the behavioural digest moves); (3) an acceptance step that deliberately expects 404 on a GET read is not a missing route (consistency_gate). Each fix has a test on the real path and a negative control (tests/negative_controls/build_gate_fixes.json). Flag-off digest measured with python -m omni_prod.pipeline_identity on main 826974fc and on this branch; the path sets are identity_declared.diff of the two source manifests.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-13",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a restaurant brief with a newsletter or open-now marker no longer fails for a record edit it cannot have while a real open/closed status edit still requires data_update, a step that expects 404 covers no kind, and a test the platform makes impossible is corrected before a paid round by a rule that lets only the address change to the image path."
+  },
+  {
+   "id": "float-overlap-visual-qa",
+   "from_digest": "0c0af1080c5f3e8feb4f3064990df024390c3dbeb686837f8b5479ee27781cee",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/visual_qa.py"
+   ],
+   "data_changed": [],
+   "reason": "Owner's brief build bld_85c75f5d (2026-12-13): a position:fixed WhatsApp button covered the reserve-a-table button and a line of text on every page, and nothing enforced the prompt's 'never covers text'. omni_prod/visual_qa.py (the script shipped to the browser sandbox, so it is in the gates' closure) gains the advisory rule float_overlap: it scrolls '/' and up to three linked pages and measures every fixed/sticky element against every control and text range. The rule is not in DEFAULT_ENFORCED, so no build outcome changes until a replay shows 0 false positives. Bound to the exact path set against the merge base 6693c0f9 (PR #742).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-13",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds a deterministic check, advisory and bounded, for a floating element that covers a control or text, the defect that reached the owner's brief build; it removes no check and enforces nothing yet, and it has real-browser tests and negative controls."
+  },
+  {
+   "id": "crew-code-builder-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [
+    "omni_prod/site_content/crew_stage.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/site_content/__init__.py",
+    "omni_prod/site_content/art_director.py",
+    "omni_prod/site_content/design_brief.py",
+    "omni_prod/site_content/owners.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build ... Unify the routes into ONE route\". The website crew's art director now also writes the design brief for a web build that takes the code builder (legacy route): site_content/crew_stage.py wraps the architect, the brief is validated on the new 'code' profile of design_brief, locked as the design contract and the G-APPLE gate re-locked to it; a resumed build restores it from its spec (worker_tasks calls site_content.resume_crew), and only the code crew's own brief: the spec carries it as DESIGN-BRIEF-CODE, never the content route's DESIGN-BRIEF, so a content-route resume is untouched. Behind OMNI_SITE_CREW_CODE (default off) and crew_on (the owner's account alone): with the flag off the spec, the architect's and the generator's inputs and the evidence are byte-identical to origin/main 21c86859's (tests/test_site_crew_code.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path (one-route PR 1).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it brings the design crew the owner ordered into every build to the code builder, behind a default-off flag for the owner's account alone, removes no check, fails loudly on a refused brief, and has tests on the real worker path and negative controls.",
+   "content": {
+    "omni_prod/site_content/__init__.py": "a30f93f7bee8f2a0ed311d9513afa9e4e2a28be0b8d30c0db8f1edfc1a7e90fe",
+    "omni_prod/site_content/art_director.py": "22824ff4d68070aa04eafc70791bfd60fbc2090118a92f60cd3423551e7d431a",
+    "omni_prod/site_content/crew_stage.py": "d674e0327df0fa1c734fc0b8b84abb1ae8f3cdd94c2c3eacb7ee15ba3352405b",
+    "omni_prod/site_content/design_brief.py": "fb62034215f8dccf3860a1aa819782813fc263578f952f07f7057495283b23ff",
+    "omni_prod/site_content/owners.py": "8d30e193ffa8c2f7627c67d65d062a925bfda454835572267df780ce23da4467",
+    "omni_prod/worker_tasks.py": "210c6bfb7502368eaadff9f0c1e9a8f0e30be6f15828c64437b3e6f1abff469d"
+   }
+  },
+  {
+   "id": "crew-game-builder-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [
+    "omni_prod/site_content/crew_game.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/site_content/__init__.py",
+    "omni_prod/site_content/art_director.py",
+    "omni_prod/site_content/design_brief.py",
+    "omni_prod/site_content/owners.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"the design crew must be in EVERY build\" and, of games, \"the design crew will start working on it\", and \"it is very important that the agent can produce consistency in the characters\". The website crew's art director now writes a game design brief (the new 'game' profile of design_brief: world, palette on the game's six keys with contrast checked, a character bible -- one style_anchor sentence that every role's image prompt begins with verbatim, five distinct subjects, no colour outside the palette -- voice and sound) before the game definition is written: site_content/crew_game.py wraps the game's architect, game_kit/builder.py's GameState.crew carries the brief into every definition call (generator, correction, repair) and refuses a definition whose palette, sound or art_theme drifts from it; colours the customer stated are locked. A resumed build restores it from its spec under DESIGN-BRIEF-GAME only (site_content.resume_crew dispatches a game to the game crew), with no director call. Behind OMNI_SITE_CREW_GAME (default off) and crew_on (the owner's account alone): with the flag off the spec, the definition call's system and user text, the definition and the evidence are byte-identical to origin/main 618c0b8c's (tests/test_site_crew_game.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/game_kit/builder.py": "921f70134b02a577213f81b7c21e4be2a56b827e80ff0d2d68ce934547d4981b",
+    "omni_prod/site_content/__init__.py": "1b66a8925ad39116f563bdcc04867c85cff03eac766f4ebeb9a4adb11dbee79b",
+    "omni_prod/site_content/art_director.py": "ed1c9e3e921b8427edecc6b10dd241e28aad2b0593974a8288e1f1cee4ef2f62",
+    "omni_prod/site_content/crew_game.py": "5a8c5dc47b85d9364ac52164fbb4812dd0db838b0fa50695c297fd33d48ea1c5",
+    "omni_prod/site_content/design_brief.py": "5b18cf1283a15e00f6a6d74506d2f987c006a1a49c26e5917cf747b9bb3b4191",
+    "omni_prod/site_content/owners.py": "188be332d7eaabb7e074550d85a25e74a74cd5e54774761b7500fd2cf282ff60"
+   }
+  },
+  {
+   "id": "game-art-google-transparent-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/art.py",
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/providers/google_image.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"תחבר את גוגל, את הגרפיקת משחקים ומה שצריך\" and \"חשוב מאוד שהסוכן ידע לייצר מצב של עקביות בדמויות\". Google draws the art of the owner's 2D games: the sprites (player, enemy, item) are asked of OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL with imageConfig.background TRANSPARENT and their bytes are verified as a PNG with a see-through border (providers/google_image.py); every role prompt starts with one style anchor, the player is generated first and may be the reference image of the others behind OMNI_GAME_ART_REFERENCE (default off) (game_kit/art.py); OMNI_GAME_ART gains owner (game_kit/builder.py art_mode) and worker_tasks.game_engine_for gives provider art to the owner's account only. With the flags off an opaque Google request is byte-identical to main's and procedural art writes the same files (tests/test_game_art_google_transparent.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/game_kit/art.py": "a69cf6ac8a2bcf1d61958d4147b79a321c1312e43a32a63df4c541970a8dcead",
+    "omni_prod/game_kit/builder.py": "cb3f3d68fbd8ee571dccc02e346aec5d643cb5fd5c28aa40c9f7cf5a04f39753",
+    "omni_prod/providers/google_image.py": "0ccb3587caee753cdd9360ecef1409563f545a2a1178dbca7efc25b8067df9ea",
+    "omni_prod/worker_tasks.py": "66435a5720bc95039d496dc1237b13c753caf74af5011e81db364d3efff199ee"
+   }
+  },
+  {
+   "id": "acceptance-no-foreign-redirect",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/preview_runtime.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [],
+   "reason": "Security review of 2026-12-14 (finding 1, read-only, verified by a probe on real local servers): the host-side acceptance client followed redirects to any host or port, so a generated product could redirect it to 127.0.0.1 and read another customer's PRIVATE preview or the host's admin API through the stored failure excerpt. The client now refuses a redirect that leaves the product's own origin (scheme, host, port) with a named error; a redirect inside the origin works as before. The preview health probe (preview_runtime._http_status, host network) uses the same opener, so it refuses it too and its failure text no longer carries the status of a foreign port (review of the PR, should-fix 1). It removes no check. The flag-off pipeline digest changes only because web_saas_acceptance.py and preview_runtime.py are in the gates' closure.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+  },
+  {
+   "id": "crew-code-review-source-only",
+   "kind": "source_only",
+   "from_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
+   "to_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
+   "added": [
+    "omni_prod/site_content/crew_review.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/site_content/__init__.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: integrate the design crew into the build, one route, high level (one-route PR 2, #750). The website crew's reviewer on the code builder: site_content/crew_review.py is a stage after every gate passed; a vision model judges visual QA's own screenshots against the art director's brief (DESIGN-BRIEF-CODE) and may return the product to the developer at most twice; a revision ships only when it passes every gate again. site_content/__init__.py adds the flag and installs the stage, worker_tasks.py calls site_content.review_crew after engine.build. Behind OMNI_SITE_CREW_CODE_REVIEW=off|owner (default off, any other value raises) and crew_code_on (the owner's account alone); the reviewer's own calls are capped at 6 calls and 1.50 USD of its metered cost per build (they do not bound a return: returns are bounded by at most 2 and by the build's own overall bound). With the flag off the flag-off pipeline digest is equal before and after (b2c70d1a on origin/main 618c0b8c and on 1921065a), which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/site_content/__init__.py": "02c6fb2e670545ac47f6b878409745982dbcff4e8a5003ba7afcb7caab4de883",
+    "omni_prod/site_content/crew_review.py": "4a17cdf997ecd597eb44de49df4dcf2b23302f17cdc8896a3e08dc84887ea141",
+    "omni_prod/worker_tasks.py": "02d1f4c31999882803d6448b2c9095b84bcf585846339373ed184c63e0bfa2e2"
+   }
   }
  ]
 }

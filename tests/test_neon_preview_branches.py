@@ -73,7 +73,8 @@ class ResetRule(unittest.TestCase):
         self.assertEqual(latest, newest)
         self.assertTrue(at, 'git gave no time for the newest migration')
         for f in ('tools/neon_preview_branches.py', 'tools/preview_db_prepare.py',
-                  '.github/workflows/neon-preview-branches.yml', '.github/workflows/deployment-verify.yml'):
+                  '.github/workflows/neon-preview-branches.yml', '.github/workflows/deployment-verify.yml',
+                  '.github/workflows/deployment-verify-main.yml'):
             self.assertNotRegex((root / f).read_text(), r'\b0[0-9]{2}_[a-z_]+\.sql', f)   # no migration named in code
 
     def test_a_pr_with_its_own_newer_migration_still_reads_mains_latest(self):
@@ -116,13 +117,13 @@ class Workflow(unittest.TestCase):
         self.assertIn('--reset-before latest', wf)
 
     def test_verify_prepares_the_database_first(self):
-        wf = (pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/deployment-verify.yml').read_text()
+        wf = (pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/deployment-verify-main.yml').read_text()
         self.assertLess(wf.index('python tools/preview_db_prepare.py'), wf.index('python tools/deployment_verify.py'))
-        self.assertIn("if: github.event_name == 'deployment_status'", wf)
+        self.assertIn("if: github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true'", wf)
 
     def test_the_fetch_authenticates_on_the_private_repository_without_persisting_it(self):
         # 2026-11-30: the repository became private; an anonymous `git fetch` failed with exit 128 (job 141915391133).
-        wf = (pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/deployment-verify.yml').read_text()
+        wf = (pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/deployment-verify-main.yml').read_text()
         fetch = wf[wf.index('extraheader'):wf.index('python tools/preview_db_prepare.py')]
         self.assertIn("x-access-token:%s", fetch)
         self.assertIn('"$GH_TOKEN"', fetch)

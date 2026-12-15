@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/art.py",
+ "deleted_sha256": "05d7eea1d6e150c1f0762640b963de8b6931dfff237dceb4f8a6bafa5c1ba773",
+ "reason": "the art prompts, the source's request and the attach loop are rewritten: sprites asked transparent, every prompt prefixed by the style anchor, the player generated first; the spend paragraph of the header now states the per-game bound and the quoted cost",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

@@ -23,6 +23,8 @@ IMAGE_CAPABILITY = 'media.image.generate'
 NEGATIVE = 'No text, no letters, no logos, no watermark, no user interface elements.'
 FILENAME = 'prompt-en.txt'
 MAX_CHARS = 400
+MAX_DETAIL_SOURCE = 120       # characters of a dish's description sent to the translation (English stays under MAX_CHARS)
+# a picture left out (its English prompt cannot be made) is a plan note of generated_images.left_out_note, said to the customer
 _NON_LATIN = re.compile(r'[֐-׿؀-ۿ]')
 
 SYSTEM = ('You write prompts for an image generation model. Translate the description below into ONE line of plain '
@@ -39,6 +41,11 @@ class ImagePromptError(RuntimeError):
 def source_text(constraints) -> str:
     """What is translated: the brief's own words for the image and the plan's style direction."""
     parts = [str(constraints.get('subject') or '').strip()]
+    detail = str(constraints.get('detail') or '').strip()
+    if len(detail) > MAX_DETAIL_SOURCE:          # the English line is bounded (MAX_CHARS): a long description is cut at a word
+        detail = detail[:MAX_DETAIL_SOURCE].rsplit(' ', 1)[0]
+    if detail:                       # a dish: its name, then what is in it (the menu line); the subject stays its alt
+        parts[0] = f'{parts[0]}: {detail}'
     style = str(constraints.get('style') or '').strip()
     colours = str(constraints.get('colours') or '').strip()
     if style:
@@ -130,7 +137,8 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
     generated (a NOT_CONFIGURED one blocks the build without a translation call)."""
     if plan is None:
         return plan
-    changed = []
+    from .a4 import GALLERY_PURPOSE, ITEM_PURPOSE
+    changed, dropped = [], []
     for req in plan.requirements:
         constraints = dict(req.constraints or {})
         if (req.key != IMAGE_CAPABILITY or not constraints.get('subject') or constraints.get('prompt')
@@ -140,13 +148,26 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
         key = build_capability_artifact_key(project_id=project_id, build_id=build_id, requirement_id=req.id,
                                             filename=FILENAME)
         stripped: list[str] = []
-        english = english_for(constraints, translate=translate, store=store, key=key, stripped=stripped)
+        try:
+            english = english_for(constraints, translate=translate, store=store, key=key, stripped=stripped)
+        except ImagePromptError as exc:
+            if req.purpose not in (ITEM_PURPOSE, GALLERY_PURPOSE):
+                raise                    # the main picture, an icon: the build stops, as before
+            # a dish or a gallery picture whose English prompt cannot be made is left out, said, and the build goes on
+            # (a 200-character dish description made a translation over MAX_CHARS and failed the WHOLE build)
+            import logging
+            logging.getLogger(__name__).error('IMAGE_PROMPT_DROPPED requirement=%s subject=%r: %s', req.id,
+                                              constraints.get('subject'), exc)
+            from .generated_images import LEFT_OUT_PROMPT, left_out_note
+            dropped.append(left_out_note(picture='dish' if req.purpose == ITEM_PURPOSE else 'gallery',
+                                         subject=str(constraints.get('subject') or ''), why=LEFT_OUT_PROMPT))
+            continue
         constraints['prompt_en'] = english
         if stripped:                                    # evidence: what the translation kept and the prompt left out
             constraints['prompt_stripped'] = stripped
         constraints['prompt'] = final_prompt(english, req.purpose)
         changed.append(replace(req, constraints=constraints))
-    return replace(plan, requirements=tuple(changed))
+    return replace(plan, requirements=tuple(changed), notes=tuple(plan.notes) + tuple(dropped))
 
 
 def gateway_translator(gateway):

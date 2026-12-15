@@ -536,6 +536,9 @@ def failure_code(exc: BaseException) -> str:
     from .site_content.agents import SiteContentInvalid, SiteRenderDefect
     from .build_checkpoint import CheckpointUnusable
     text = str(exc)
+    from .capability_executor import CapabilityProviderFailure
+    if isinstance(exc, CapabilityProviderFailure):  # a required image the provider refused (quota, safety block, HTTP n): named, not "internal error"
+        return 'capability_gate_failed'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
@@ -557,8 +560,14 @@ def failure_code(exc: BaseException) -> str:
     if isinstance(exc, ModelGatewayError) and 'all model routes failed' in text:
         # warehouse 70 (bld_* 2026-11-17, gemini-3.8-flash: "model did not return valid JSON"): every model that was
         # tried answered, but none in the required format. That is not "load or quota", and the customer is told so.
-        from .model_gateway import ModelJSONRejected
+        from .model_gateway import ModelJSONRejected, ModelOutputExhausted
         tried = [k for k in getattr(exc, 'route_failures', ()) if k not in ('skipped', 'budget')]
+        # bld_21b7922e (2026-12-13): every route used its whole output allowance and returned no text. Not load, not format.
+        # Only when EVERY route failed so: a route skipped or refused by the budget is another cause, and the text says
+        # "not load or a usage limit".
+        every = tuple(getattr(exc, 'route_failures', ()))
+        if every and all(isinstance(k, type) and issubclass(k, ModelOutputExhausted) for k in every):
+            return 'model_output_exhausted'
         if tried and all(isinstance(k, type) and issubclass(k, ModelJSONRejected) for k in tried):
             return 'model_bad_output'
         return 'model_unavailable'
@@ -871,6 +880,18 @@ def bind_model_budget_to_reservation(gateway, request: dict) -> dict:
         return out
     except (ValueError, ArithmeticError) as exc:
         raise PermissionError('invalid model budget authorization') from exc
+
+
+def build_control_for(jobs, build_id: str, binding: dict | None, *, clock=time.monotonic) -> BuildControl:
+    """The owner 2026-12-12: his staged build (the stage plan is bound: `stage_routing` in the budget binding, which only
+    stage_routing.bind writes, for OMNI_STAGE_ROUTING=owner and his account) has no time limit to finish, only the progress
+    window and the 90-minute ceiling (BuildControl.owner_staged, queueing.OWNER_BUILD_*). The ceiling is per BUILD (the
+    owner, 2026-12-12 evening: "2 לכל בניה"): a recovery run gets what is left since the build's first start, read from
+    the database; a failed read raises, it is never taken as a fresh 90 minutes. Every other build keeps the 1020 s stop."""
+    if (binding or {}).get('stage_routing') is not None:
+        return BuildControl.owner_staged(jobs, build_id, clock=clock,
+                                         used_seconds=jobs.seconds_since_first_start(build_id))
+    return BuildControl(jobs, build_id, clock=clock)
 
 
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
@@ -1359,6 +1380,29 @@ class BuildNotFound(RuntimeError):
 BUILD_NOT_FOUND = 'build_not_found'
 
 
+def install_build_rescue(engine, request) -> bool:
+    """OMNI_BUILD_RESCUE=owner (the owner's build bld_590d9bc2, 2026-12-14), for his account only; 'off' (the default)
+    installs nothing and an unknown value raises (pricing.build_rescue). Images whose marker the model built at run time
+    reach the page (generated_images.enable_rescue), and the repair loop changes target (autonomous_core)."""
+    from .pricing import build_rescue
+    if not build_rescue((request or {}).get('user_id')):
+        return False
+    from .generated_images import enable_rescue
+    core = getattr(engine, 'core', engine)
+    core.repair_strategy = True
+    core.build_rescue = {'flag': 'owner', 'images': enable_rescue(engine)}
+    return True
+
+
+def build_rescue_evidence(engine) -> dict | None:
+    """The build's `build_rescue` evidence (install_build_rescue), or None when it was not installed."""
+    own = getattr(getattr(engine, 'core', engine), '__dict__', {})      # set by install_build_rescue, never delegated
+    rescue = own.get('build_rescue')
+    if rescue is None:
+        return None
+    return {**rescue, 'repair_strategy': list(own.get('repair_strategy_events') or [])}
+
+
 def _fail_build_not_found(jobs, platform, build_id: str, exc: Exception) -> bool:
     """Log the miss; if the build's job row exists (its request or reservation row is what is missing), mark it
     FAILED with build_not_found and release its credits. Returns whether a row was marked."""
@@ -1522,7 +1566,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         model_budget_binding = bind_build_difficulty(gateway, model_budget_binding, attempt_pool, build_id)
         agentic_repair = _install_agentic_repair(engine, request)
         # Directive 2026-10-09 §10/§12: stop between steps; live log.
-        control = BuildControl(jobs, build_id)
+        control = build_control_for(jobs, build_id, model_budget_binding)
         install_build_control(engine, gateway, control)
         if attempt_pool is not None:
             control.flush = lambda: _persist_build_attempts(attempt_pool, jobs, build_id, gateway, required=True)
@@ -1716,6 +1760,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
             lambda messages: needs_customer_input(messages, build_prompt))
+        install_build_rescue(engine, request)
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
@@ -1736,11 +1781,17 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             recovery_evidence = {**(recovery_evidence or {}), 'resumed_from': loaded.resumed_from(
                 carried_budget=carried_budget, history_not_restored=not_restored)}
             resume = loaded.resume
+            # the code builder's crew (site_content/crew_stage.py): the brief the stored spec carries is applied again and
+            # the gate re-locked to its contract; the art director is asked nothing
+            site_content.resume_crew(engine, resume.spec, prompt=prompt)
             logging.getLogger(__name__).info('BUILD_RESUMED build=%s from %s', build_id, build_checkpoint.label(recorded))
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
             result = engine.build(build_prompt)
+        # the code builder's crew (site_content/crew_review.py, OMNI_SITE_CREW_CODE_REVIEW): its reviewer looks at the
+        # product that passed every gate; a revision replaces the result only when it passes every gate again
+        result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2085,6 +2136,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
     if dropped_icons:
         evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
+    rescue = build_rescue_evidence(engine)
+    if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
+        evidence['build_rescue'] = rescue
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED
@@ -2112,13 +2166,20 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     if not output_rollout('game', request.get('user_id')):
         raise PermissionError('this build is a game and the output rollout (OMNI_OUTPUT_GAME) does not allow this account')
     source = None
-    if art_mode() == 'provider':
+    mode = art_mode()
+    from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
+    if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
         from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
-        from .investor_app import _v28_pool
-        provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool))
+        from . import investor_app
+        _v28_pool = investor_app._v28_pool
+        # artifact_store: the Google provider keeps every image in durable storage and refuses without it (that refusal
+        # would be dropped per role by art.attach and the game would silently play procedurally)
+        provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool),
+                                        artifact_store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None),
+                                                'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
-            raise RuntimeError('OMNI_GAME_ART=provider but no image provider is configured; refusing to fall back to procedural art')
+            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
         source = ProviderImageSource(provider, build_id=build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)

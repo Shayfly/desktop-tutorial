@@ -1,98 +1,33 @@
 name: deployment-verify
 
-# Continuous Verification P0.4. Vercel reports each deployment to GitHub; when a
-# deployment becomes ready this job runs tools/deployment_verify.py against
-# that exact URL and commit: deployment identity (SHA), database schema
-# compatibility, register -> project -> conversation -> persistence -> memory,
-# anonymous denial and cross-user isolation. Synthetic users only, no build, no
-# model call ($0). The job fails (red check on the commit) unless the canonical
-# verdict is promotable, so "Vercel READY" alone never counts as verified.
-# A protected deployment needs the repository secret
-# VERCEL_AUTOMATION_BYPASS_SECRET (Vercel "Protection Bypass for Automation");
-# without it the verdict is BLOCKED, never VERIFIED. The token is never printed.
-# Security: only deployments created by the Vercel GitHub app are verified,
-# the target host must match the team's preview suffix, redirects are never
-# followed (secrets stay on that host), Production is skipped (synthetic
-# writes there need a founder-approved run with --allow-production-writes).
+# Continuous Verification P0.4, stage 1 of 2 (warehouse #323, released by the owner 2026-12-11).
+# Vercel reports each deployment to GitHub. GitHub runs a `deployment_status` workflow AT THE DEPLOYMENT'S COMMIT: this
+# file and every script it would call come from the branch that was deployed, not from main. So this stage holds NO
+# secret, checks out nothing and runs no repository code. It only names the deployment in its run name; when it
+# completes, `deployment-verify-main.yml` (a `workflow_run` workflow, which GitHub always runs from main) looks the
+# deployment up through the GitHub API, prepares the preview database and runs tools/deployment_verify.py from main's
+# checkout, with NEON_API_KEY and VERCEL_AUTOMATION_BYPASS_SECRET. The verdict is posted on the deployed commit as the
+# status `deployment-verify / verify`. tests/test_workflow_secrets_trust.py keeps secrets out of this file.
+# Security: only deployments created by the Vercel GitHub app are requested, Production is skipped (synthetic writes
+# there need a founder-approved run with --allow-production-writes); stage 2 checks both again from the API.
+run-name: deployment-verify request ${{ github.event.deployment.id }}
 on:
   deployment_status:
-  workflow_dispatch:
-    inputs:
-      url:
-        description: deployment URL (https://...)
-        required: true
-      sha:
-        description: commit SHA the deployment must be running
-        required: true
 
-permissions:
-  contents: read
-
-concurrency:
-  group: deployment-verify-${{ github.event.deployment_status.target_url || inputs.url }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  verify:
+  request:
+    name: request (verification runs from main)
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.deployment_status.state == 'success' &&
-       github.event.deployment.creator.login == 'vercel[bot]' &&
-       !startsWith(github.event.deployment.environment, 'Production'))
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.creator.login == 'vercel[bot]' &&
+      !startsWith(github.event.deployment.environment, 'Production')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false   # no GITHUB_TOKEN left in .git/config while the verifier runs
-          fetch-depth: 0               # the reset rule reads when the latest migration landed in main
-      - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
-      # Michael 2026-11-11 (319): the preview's own database is reset if it predates the latest migration in main,
-      # then the PR's OWN migrations run on it -- before verify, which never ran migrations itself.
-      - name: Prepare the preview database (reset if stale, then this commit's migrations)
-        if: github.event_name == 'deployment_status'
+      - name: Hand the deployment to deployment-verify-main (runs from main, holds the secrets)
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SHA: ${{ github.event.deployment.sha }}
-        run: |
-          # The repository is private since 2026-11-30: the fetch authenticates with this job's token, passed for this one
-          # command only, so no credential is left in .git/config while the verifier runs.
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
-            fetch --no-tags --quiet origin main "$SHA"
-          pip install --quiet 'psycopg[binary]==3.3.6'
-          python tools/preview_db_prepare.py --project aged-tree-68103298 --repo "$GITHUB_REPOSITORY" --sha "$SHA"
-      - name: Verify deployment
-        env:
-          TARGET_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url || inputs.url }}
-          EXPECT_SHA: ${{ github.event.deployment.sha || inputs.sha }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          ALLOWED_SUFFIX: -shayflys-projects.vercel.app
-        run: |
-          python tools/deployment_verify.py "$TARGET_URL" --expect-sha "$EXPECT_SHA" \
-            --allowed-host-suffix="$ALLOWED_SUFFIX" \
-            --bypass-token-env VERCEL_AUTOMATION_BYPASS_SECRET --out deployment-verification.json
-      - name: Publish verdict
-        if: always()
-        run: |
-          python - <<'PY'
-          import json, os
-          try:
-              r = json.load(open('deployment-verification.json'))
-          except Exception as exc:
-              print(f'::error title=deployment-verify::no result ({type(exc).__name__})'); raise SystemExit(0)
-          print(f"::notice title=verdict {r['verdict']}::{r['reason']} (commit {r.get('commit_sha')}, env {r.get('environment')})")
-          for c in r['checks']:
-              if c['status'] != 'PASS':
-                  print(f"::error title={c['check']} {c['status']}::{json.dumps(c.get('evidence') or c.get('reason'))[:300]}")
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-              f.write(f"## Deployment verification: {r['verdict']}\n\n{r['reason']}\n\n| check | status |\n|---|---|\n")
-              f.writelines(f"| {c['check']} | {c['status']} |\n" for c in r['checks'])
-          PY
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: deployment-verification
-          path: deployment-verification.json
-          if-no-files-found: ignore
+          DEPLOYMENT_ID: ${{ github.event.deployment.id }}
+          DEPLOYMENT_SHA: ${{ github.event.deployment.sha }}
+        run: echo "::notice title=deployment-verify request::deployment $DEPLOYMENT_ID at $DEPLOYMENT_SHA; the verdict is the status 'deployment-verify / verify' posted by deployment-verify-main"

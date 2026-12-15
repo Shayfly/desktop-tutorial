@@ -125,8 +125,13 @@ class Sketch:
     provenance: Mapping = field(default_factory=dict)
 
 
-def build_provider(env: Mapping[str, str], *, journal, urlopen=None, fetcher=None, sleep=None, model: str = prices.SKETCH_MODEL):
-    """The existing Replicate image provider, configured for `model` from the logo price table, behind the ASCII guard."""
+def build_provider(env: Mapping[str, str], *, journal, urlopen=None, fetcher=None, sleep=None, model: str = prices.SKETCH_MODEL,
+                   artifact_store=None):
+    """The image provider of the logo sketches, behind the ASCII guard: Google when OMNI_GOOGLE_IMAGE_MODEL is set (owner
+    2026-12-12; Replicate is then never built, and a Google configuration that cannot run raises), else the existing Replicate
+    provider configured for `model` from the logo price table."""
+    if str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip():
+        return _build_google_provider(env, journal=journal, urlopen=urlopen, model=model, artifact_store=artifact_store)
     row = prices.ROWS[model]
     values = dict(env)
     values['OMNI_IMAGE_PROVIDER_MODEL'] = model
@@ -151,12 +156,50 @@ def build_provider(env: Mapping[str, str], *, journal, urlopen=None, fetcher=Non
                                    sleep=sleep, spend_env=values)
 
 
+def google_logo_problem(env: Mapping[str, str]) -> str | None:
+    """Why the logo cannot run on Google with this environment, or None. One check for the readiness card and the builder:
+    the provider is ready, the logo is sold so commercial use is declared, and the model has a sourced logo price row."""
+    from ..providers.google_image import readiness
+    state = readiness(env)
+    if state['status'] != 'PARTIAL':
+        return (f"the image provider for logo sketches is Google {state['status']}: {state['reason']} "
+                '(OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')
+    if str(env.get('OMNI_GOOGLE_IMAGE_COMMERCIAL_USE', '')).strip().lower() != 'true':
+        return 'the logo is sold: OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is required for Google logo sketches'
+    google = str(env['OMNI_GOOGLE_IMAGE_MODEL']).strip()
+    if google not in prices.GOOGLE_ROWS:
+        return (f'the logo has no sourced price row for the Google model {google!r} (priced: '
+                f'{", ".join(sorted(prices.GOOGLE_ROWS))}); it does not run in the logo flow')
+    return None
+
+
+def _build_google_provider(env, *, journal, urlopen, model, artifact_store):
+    from ..model_discovery import NoRedirect
+    from ..providers.google_image import GoogleImageProvider
+    from urllib import request as urlrequest
+    if model == prices.VECTOR_FALLBACK_MODEL:
+        raise LogoConfigError('Google makes raster images only; there is no vector model to ask for the logo vector fallback '
+                              '(OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')
+    problem = google_logo_problem(env)
+    if problem:
+        raise LogoConfigError(problem)
+    if artifact_store is None:
+        raise LogoConfigError('Google logo sketches need durable object storage (the provider keeps every image)')
+    return GoogleImageProvider(env, journal=journal, artifact_store=artifact_store,
+                               urlopen=guarded_urlopen(urlopen or urlrequest.build_opener(NoRedirect()).open))
+
+
 class SketchSession:
     def __init__(self, *, brief: LogoBrief, build_id: str, provider, ledger, cap: SketchCap | None = None,
-                 model: str = prices.SKETCH_MODEL, uploaded_logo: bool = False):
+                 model: str | None = None, uploaded_logo: bool = False):
         if not build_id.strip():
             raise ValueError('build_id is required: every call is ledgered against a build')
-        prices.unit_usd(model)                                   # a model without a sourced price does not run
+        # the provider decides: a Google provider (raster_only) sketches with its own model, else the Replicate default
+        model = model or (provider.model if getattr(provider, 'raster_only', False) else prices.SKETCH_MODEL)
+        try:
+            prices.unit_usd(model)                               # a model without a sourced price does not run
+        except KeyError as exc:
+            raise LogoConfigError(exc.args[0]) from None
         self.brief, self.build_id, self.provider, self.ledger = brief, build_id, provider, ledger
         self.cap, self.model = cap or SketchCap(), model
         self.sketches: dict[str, Sketch] = {}
@@ -180,9 +223,20 @@ class SketchSession:
             raise LogoCapReached(f'LOGO CAP REACHED: {used} of {limit} {what} are used for build {self.build_id}; '
                                  'no further image is requested. Choose one of the existing sketches.')
 
+    def _row(self) -> dict:
+        """The price row of this session's model. A Google provider carries the operator's configured per-image price
+        (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, the one price of capability images too): that price wins over the table figure, so
+        the logo ledger and the capability quote never disagree (law 9). Without it, the table row (not live verified)."""
+        row = dict(prices.row(self.model))
+        configured = getattr(self.provider, 'maximum', None) if getattr(self.provider, 'raster_only', False) else None
+        if configured is not None:
+            row.update(unit_usd=Decimal(configured), verified=False,
+                       source=f"{getattr(self.provider, 'price_source', '')} -- OMNI_GOOGLE_IMAGE_MAXIMUM_USD (operator config)")
+        return row
+
     @property
     def spent_usd(self) -> Decimal:
-        return prices.unit_usd(self.model) * self.calls
+        return self._row()['unit_usd'] * self.calls
 
     # -- one paid call ---------------------------------------------------------------------------------------------
     def _call(self, direction: str, change_en: str, revision_of: str | None) -> Sketch:
@@ -208,8 +262,8 @@ class SketchSession:
         payload = result.payloads[0]
         if payload.mime_type != 'image/png' and payload.mime_type not in ('image/jpeg', 'image/webp'):
             raise SketchFailed(f'sketch {n} is {payload.mime_type}')
-        price = prices.unit_usd(self.model)
-        row = prices.ROWS[self.model]
+        row = self._row()
+        price = row['unit_usd']
         self.ledger.record_usage_event(
             event_key=f'logo-sketch:{self.build_id}:{n}', build_id=self.build_id, requirement_id=req.id,
             provider=self.provider.name, pricing_version=f"operator-config:{row['source'].split(' -- ')[0]}#{row['read_on']}",
@@ -249,7 +303,7 @@ class SketchSession:
         return self._call(base.direction, change_en.strip(), base.id)
 
     def evidence(self) -> dict:
-        row = prices.ROWS[self.model]
+        row = self._row()
         return {'stage': 'brand_logo.sketch', 'model': self.model, 'calls': self.calls,
                 'first_round_calls': self.first_round_calls, 'revision_calls': self.revision_calls,
                 'cap': {'sketches': self.cap.sketches, 'revisions': self.cap.revisions}, 'cap_hit': self.cap_hit,
