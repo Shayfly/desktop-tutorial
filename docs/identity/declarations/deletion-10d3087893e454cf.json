@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free.py",
+ "deleted_sha256": "d8388a4f32884f537fbfdc2464c0b3fe41f17cc25e2a4d2ca7392d155ed72aaa",
+ "reason": "Owner order 2026-12-12 (game art with Google image models), review fixes of 2026-12-15: the byte placeholder PNG fixture became a real PNG (the carried photo is now re-encoded, so a fake header no longer decodes) and its assertion compares the re-encoded bytes; no check is removed.",
+ "pr": "game-art-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it keeps flag-off behaviour identical to main and adds the visible-hero check, the cost caps and the photo re-encoding of the generated-art feature"
+}
