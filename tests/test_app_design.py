@@ -17,6 +17,8 @@ from __future__ import annotations
 import inspect
 import json
 import os
+import random
+import re
 import signal
 import time
 import unittest
@@ -226,6 +228,33 @@ class TheCheckIsLinearInTheStylesheet(unittest.TestCase):
         html = '<html><body><main><button>x</button>' + '<input ' * 14_000
         self.assertGreaterEqual(len(html), 98_000)
         self.assertLess(self.timed({'static/index.html': html})[1], 2)
+
+    def test_a_long_run_of_spaces_inside_a_colour_function_is_checked_fast(self):
+        for opener in ('rgb(0', 'rgba(0 0', 'rgb(255 255'):
+            with self.subTest(opener=opener):
+                result, seconds = self.timed({'static/index.html': GOOD, 'static/a.css': 'a{color:' + opener + ' ' * 100_000 + 'x}'})
+                self.assertLess(seconds, 2)
+                self.assertIn(result['status'], ('pass', 'fail'))
+
+    def test_the_neutral_colour_scan_reads_what_the_old_regex_read(self):
+        old = re.compile(r'#(?:fff|ffffff|000|000000)\b|\brgba?\(\s*(?:0\s*[, ]\s*0\s*[, ]\s*0|255\s*[, ]\s*255\s*[, ]\s*255)', re.I)
+        pieces = ['rgb(', 'RGBA(', '0', '255', ' ', '  ', ',', '\t', '\n', '\u00a0', ', ', '#fff', '#000', '#FFFFFF', 'x', '1', ')']
+        rng = random.Random(7)
+        for _ in range(20_000):
+            value = ''.join(rng.choice(pieces) for _ in range(rng.randint(1, 12)))
+            self.assertEqual(A._NEUTRAL.sub('', value), old.sub('', value), repr(value))
+        for value in ('rgb(0,0,0)', 'rgba(0 0 0 / .5)', 'rgb( 255 , 255 , 255 )', 'rgb(0\t0 ,0)', 'rgb(0,,0,0)', 'rgb(0\t0\t0)', 'rgb(0 , , 0 0)'):
+            self.assertEqual(A._NEUTRAL.sub('', value), old.sub('', value), value)
+
+    def test_an_input_tag_the_scan_cannot_read_is_logged_and_does_not_add_a_finding(self):
+        html = '<html><body><main><button>x</button><input name="email" data-x="' + 'a' * 2500   # no ">" within the bound: not read
+        with self.assertLogs(A._LOG, level='WARNING') as logged:
+            findings = A.markup_findings(html, 'p')
+        self.assertIn('APP_DESIGN_INPUT_NOT_READ', logged.output[0])
+        self.assertIn('count=1', logged.output[0])
+        self.assertEqual(findings, [])
+        with self.assertNoLogs(A._LOG, level='WARNING'):
+            A.markup_findings('<main><input name="email" type="email"></main>', 'p')
 
     def test_the_html_scans_read_what_the_regexes_read(self):
         self.assertEqual(A._style_blocks('<style a>x</style ><p><STYLE>y</STYLE><style>z'), ['x', 'y'])

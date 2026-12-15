@@ -73,10 +73,12 @@ _STYLE_OPEN = re.compile(r'<style\b', re.I)
 _STYLE_CLOSE = re.compile(r'</style\s*>', re.I)
 MAX_TAG_CHARS = 2000      # an <input ...> longer than this is not read: the scan of one tag is bounded (a repeated unclosed tag was quadratic)
 _LITERAL = re.compile(r'#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\s*\(', re.I)
-_NEUTRAL = re.compile(r'#(?:fff|ffffff|000|000000)\b|\brgba?\(\s*(?:0\s*[, ]\s*0\s*[, ]\s*0|255\s*[, ]\s*255\s*[, ]\s*255)', re.I)
+_SEP = r'(?:\s*,\s*|[^\S ]*\ \s*)'   # = \s*[, ]\s* with one way to split a run of spaces (the old form was quadratic on 'rgb(0' + many spaces)
+_NEUTRAL = re.compile(r'#(?:fff|ffffff|000|000000)\b|\brgba?\(\s*(?:0%s0%s0|255%s255%s255)' % ((_SEP,) * 4), re.I)
 _INTERACTIVE = re.compile(r'<(?:form|table|button|input|select|textarea)\b', re.I)
 _BUTTON = re.compile(r'<button\b|<input\b[^>]{0,%d}\btype\s*=\s*["\']?(?:submit|button)\b' % MAX_TAG_CHARS, re.I)
 _INPUT = re.compile(r'<input\b([^>]{0,%d})>' % MAX_TAG_CHARS, re.I | re.S)
+_INPUT_OPEN = re.compile(r'<input\b', re.I)
 _ATTR = re.compile(r'([\w:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))')
 _EMAILISH = re.compile(r'e-?mail|מייל|אימייל|דוא"?ל', re.I)
 _PHONEISH = re.compile(r'phone|\btel\b|mobile|טלפון|נייד|סלולר', re.I)
@@ -198,7 +200,9 @@ def markup_findings(markup: str, where: str) -> list[dict]:
     out: list[dict] = []
     if re.search(r'<body\b', markup, re.I) and not re.search(r'<main\b|\brole\s*=\s*["\']main["\']', markup, re.I):
         out.append(_finding('APPD_NO_MAIN_LANDMARK', where, 'no <main> element'))
+    read = 0
     for m in _INPUT.finditer(markup):
+        read += 1
         attrs = {k.lower(): (a or b or c) for k, a, b, c in _ATTR.findall(m.group(1))}
         kind = (attrs.get('type') or 'text').lower()
         label = ' '.join(attrs.get(k, '') for k in ('name', 'id', 'placeholder', 'aria-label', 'autocomplete'))
@@ -207,6 +211,9 @@ def markup_findings(markup: str, where: str) -> list[dict]:
             out.append(_finding('APPD_FIELD_TYPE', f'{where} <input {name}>', f'an e-mail field is type="{kind}"'))
         elif kind in ('text', 'search', 'number') and _PHONEISH.search(label):
             out.append(_finding('APPD_FIELD_TYPE', f'{where} <input {name}>', f'a phone field is type="{kind}"'))
+    unread = len(_INPUT_OPEN.findall(markup)) - read
+    if unread:
+        _LOG.warning('APP_DESIGN_INPUT_NOT_READ where=%s count=%s: an <input> with no ">" within %s characters is not checked', where, unread, MAX_TAG_CHARS)
     return out
 
 

@@ -414,6 +414,23 @@
    "expect_failed": [
     "test_a_repeated_unclosed_input_tag_is_checked_fast"
    ]
+  },
+  {
+   "id": "NC24",
+   "what": "the neutral-colour scan is the ambiguous regex again (\\s*[, ]\\s*), so rgb(0 followed by 100k spaces in one declaration stalls the worker",
+   "mutations": [
+    {
+     "file": "omni_prod/app_design.py",
+     "old": "_NEUTRAL = re.compile(r'#(?:fff|ffffff|000|000000)\\b|\\brgba?\\(\\s*(?:0%s0%s0|255%s255%s255)' % ((_SEP,) * 4), re.I)",
+     "new": "_NEUTRAL = re.compile(r'#(?:fff|ffffff|000|000000)\\b|\\brgba?\\(\\s*(?:0\\s*[, ]\\s*0\\s*[, ]\\s*0|255\\s*[, ]\\s*255\\s*[, ]\\s*255)', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_app_design.py"
+   ],
+   "expect_failed": [
+    "test_a_long_run_of_spaces_inside_a_colour_function_is_checked_fast"
+   ]
   }
  ]
 }
