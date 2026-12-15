@@ -1,0 +1,351 @@
+{
+ "pr": "game-google-art",
+ "sha256": [
+  "tests/test_game_free_art.py",
+  "tests/test_game_free_art_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "A1",
+   "what": "the connector sends a person's photo with no recorded consent",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            if not str(requirement.constraints.get('reference_consent') or '').strip():\n                raise PermissionError",
+     "new": "            if False:\n                raise PermissionError"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_google_connector_itself_refuses_a_persons_reference_image_without_a_consent"
+   ]
+  },
+  {
+   "id": "A2",
+   "what": "the connector accepts a reference image that is not the type it says",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        if mime != ref['mime'] or len(data) > MAX_REFERENCE_BYTES:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_connector_refuses_a_reference_image_that_is_not_the_type_it_says"
+   ]
+  },
+  {
+   "id": "A3",
+   "what": "the photo is not attached to the request body",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            parts.append({'inlineData': {'mimeType': reference[1], 'data': reference[0]}})",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_request_carries_the_photo_and_the_backgrounds_carry_none",
+    "test_the_photos_metadata_never_leaves_exif_and_gps_are_stripped"
+   ]
+  },
+  {
+   "id": "A4",
+   "what": "the studio asks for a hero from a photo that has no consent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if photo is not None and (consent or '').strip():\n        jobs.append",
+     "new": "    if photo is not None:\n        jobs.append"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_photo_without_a_consent_is_not_sent_and_no_hero_is_made"
+   ]
+  },
+  {
+   "id": "A5",
+   "what": "an unknown OMNI_GAME_FREE_ART value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if raw not in ART_MODES:\n        raise ValueError",
+     "new": "    if raw not in ART_MODES:\n        return 'off'\n        raise ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_flag_has_two_values_and_an_unknown_one_raises"
+   ]
+  },
+  {
+   "id": "A6",
+   "what": "any account may get generated art once the flag is on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_only_the_owner_account_with_the_flag_on_may"
+   ]
+  },
+  {
+   "id": "A7",
+   "what": "an unpriced quote is recorded as a number",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "note['quote'] = 'unknown' if is_unpriced(quote.pricing_version) else str(quote.maximum_cost_usd)",
+     "new": "note['quote'] = str(quote.maximum_cost_usd)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_price_is_recorded_as_unknown_not_a_number"
+   ]
+  },
+  {
+   "id": "A8",
+   "what": "a hero request that failed after it left is reported as not sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "rep['photo']['sent'] = 'unknown'",
+     "new": "rep['photo']['sent'] = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_failure_after_the_request_left_says_sent_unknown"
+   ]
+  },
+  {
+   "id": "A9",
+   "what": "a failed background is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            rep['failed'].append({'role': role,",
+     "new": "            _ = ({'role': role,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_background_is_recorded_and_absent_never_replaced",
+    "test_a_hero_failure_after_the_request_left_says_sent_unknown",
+    "test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
+   ]
+  },
+  {
+   "id": "A16",
+   "what": "the photo is sent with its metadata (not re-encoded)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        photo = strip_photo(*photo)",
+     "new": "        photo = photo"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_photo_that_is_not_an_image_is_refused_and_nothing_is_sent",
+    "test_the_photos_metadata_never_leaves_exif_and_gps_are_stripped"
+   ]
+  },
+  {
+   "id": "A10",
+   "what": "the raw photo is carried next to the cartoon that replaced it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "enumerate(() if hero_made else state.photos, 1)",
+     "new": "enumerate(state.photos, 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model"
+   ]
+  },
+  {
+   "id": "A11",
+   "what": "a repair round makes the art again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.art is not None or state.art_plan is None:",
+     "new": "    if state.art_plan is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_reuses_the_art_and_makes_no_second_call"
+   ]
+  },
+  {
+   "id": "A12",
+   "what": "a game with its own pictures is given the website main-image step",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not getattr(engine, 'handles_uploaded_photos', False):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_carries_its_own_pictures_is_not_given_the_website_main_image_step"
+   ]
+  },
+  {
+   "id": "A13",
+   "what": "the owner's consent is recorded for a build with no photo",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "consent=GA.consent_text(request.get('user_id')) if photo else None",
+     "new": "consent=GA.consent_text(request.get('user_id'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_records_the_owners_consent_only_with_a_photo"
+   ]
+  },
+  {
+   "id": "A14",
+   "what": "with no image provider the build falls back silently",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            if provider is None:\n                raise RuntimeError(",
+     "new": "            if provider is None:\n                print("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_stops_when_art_is_on_and_no_image_provider_is_configured"
+   ]
+  },
+  {
+   "id": "A15",
+   "what": "a build that is down for the provider hides it in the design record",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "**({'generated_art': state.art.report} if state.art else {})",
+     "new": "**({})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art.py"
+   ],
+   "expect_failed": [
+    "test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model",
+    "test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
+   ]
+  },
+  {
+   "id": "AB1",
+   "what": "the sprite helper dereferences a null hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "    if (!img) return;      // g.hero() is null while the picture loads (or when it could not): draw nothing, the game goes on\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py::TheGeneratedArt"
+   ],
+   "expect_failed": [
+    "test_art_that_does_not_load_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "AB2",
+   "what": "a game that never draws its generated hero or backdrop passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if hero['declared'] and hero['loaded'] and hero['draws'] == 0:\n            bad('art_unused'",
+     "new": "        if False:\n            bad('art_unused'"
+    },
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:\n            bad('art_unused'",
+     "new": "        if False:\n            bad('art_unused'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py::TheGeneratedArt"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_draws_the_generated_art_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "AB3",
+   "what": "art that does not load is not reported",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if hero['declared'] and not hero['loaded'] or",
+     "new": "        if False and hero['declared'] and not hero['loaded'] or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py::TheGeneratedArt"
+   ],
+   "expect_failed": [
+    "test_art_that_does_not_load_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

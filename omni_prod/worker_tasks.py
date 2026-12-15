@@ -1712,9 +1712,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # never did: 0 of 5 production specs carried them, and SHARE failed all five (2026-11-19). The same list.
         from .skill_units.gate import WORKER_GATES, carry_rules
         carry_rules(engine, WORKER_GATES)
-        build_prompt = install_main_image(engine, prompt=build_prompt, pool=attempt_pool,
-                                          store=getattr(workspace, 'storage', None),
-                                          project_id=request.get('public_project_id'), account_id=str(request['user_id']))
+        if not getattr(engine, 'handles_uploaded_photos', False):       # a free-form game carries the customer's picture itself (game_free.builder)
+            build_prompt = install_main_image(engine, prompt=build_prompt, pool=attempt_pool,
+                                              store=getattr(workspace, 'storage', None),
+                                              project_id=request.get('public_project_id'), account_id=str(request['user_id']))
         # G8 (stage F): the product keeps answering under load; warns until it is calibrated
         from .runtime_load import install as install_runtime_load
         install_runtime_load(engine)
@@ -2165,7 +2166,26 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         recorder = getattr(gateway, 'recorder', None)
         def free_chain(stage):              # the production chain around the free stage, as the four-kind builder's below
             return _verification_executor(None, game_stage=stage)
+        from . import investor_app
+        pool = getattr(investor_app, '_v28_pool', None)
+        store = getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None)
+        from . import game_studio_art as GA
+        photos, art_plan = [], None
+        if request.get('prompt') and GA.strip_bindings(request['prompt']) != request['prompt']:      # the approved request binds the customer's own picture(s)
+            photos = GA.photos_from_request(request, pool=pool, store=store)
+        if GA.art_enabled(request.get('user_id')):
+            # OMNI_GAME_FREE_ART=owner and the owner's account: a cartoon hero from the photo and illustrated stage backgrounds, made through the one image seam.
+            # The photo goes to the provider with the owner's own consent recorded (game_studio_art.consent_text); with no provider configured the build stops here.
+            from .image_prompt import gateway_translator
+            from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
+            provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(pool), artifact_store=store)
+            if provider is None:
+                raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
+            photo = (photos[0][0], photos[0][1]) if photos else None
+            art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
+                                  consent=GA.consent_text(request.get('user_id')) if photo else None)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
+                                photos=tuple(photos), art_plan=art_plan,
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None

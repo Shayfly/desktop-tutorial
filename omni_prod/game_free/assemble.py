@@ -52,9 +52,18 @@ CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline
 PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
 
 
-def build_page(code: str, *, title: str, lang: str, photos: tuple = ()) -> str:
+ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
+
+
+def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
+    art = art or {}
+    if set(art) - {'hero', 'stages'}:
+        raise ValueError(f'art has only hero and stages, not {sorted(set(art) - {"hero", "stages"})}')
+    for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
+        if not ART_PATH.match(p):
+            raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
     for p in photos:
         if not PHOTO_PATH.match(p):
             raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
@@ -76,7 +85,8 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = ()) -> str:
         '<button id="screen-btn" type="button"></button></div>\n'
         '<button id="mute" class="chip" type="button">🔊</button><button id="pausebtn" class="chip" type="button">⏸</button>\n'
         '<div id="touch" hidden></div>\n'
-        + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '') +
+        + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
+        + (f'<script>window.__art = {json.dumps({k: v for k, v in art.items() if v})};</script>\n' if any(art.values()) else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
 
 

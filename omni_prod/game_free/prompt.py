@@ -56,6 +56,9 @@ PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):
   body = {x, y, w, h, vx, vy} (top-left corner): each step: var ev = Studio.platformer(body, input, dt, {maxSpeed, jump, ...}); Studio.stepBody(body, dt, map, ev);  ev = {jumped, landed, bumped: {x, y, ch}}.
         It gives acceleration and friction, a jump whose height follows how long the button is held, coyote time, a jump buffer, separate rise and fall gravity. body.onGround, body.face, body.hitWall.
   Studio.moveBody(box, dx, dy, map) moves any box (an enemy) through the map: sets box.onGround, box.hitWall (-1|0|1). Studio.overlap(a, b) on {x,y,w,h}. Studio.ball(ball, dt, {floor, gravity, bounce, roll, left, right}) for {x, y, vx, vy, r}.
+GENERATED ART (only when the request says generated_art): g.hero() is a CARTOON of the customer's person (made from their photo) on a transparent background: an offscreen canvas, or null while it loads. Studio.art.sprite(c, g.hero(), x, feetY, heightInUnits, {face: 1|-1, sx, sy, rot}) draws it
+  standing at (x, feetY) with a soft shadow: animate it yourself (a bob while running, squash on landing, lean, a spin when it wins). g.stage(i) is the illustrated background of stage i (0-based, an Image or null while loading) and g.stageCount their number:
+  Studio.art.backdrop(c, g, g.stage(i), {parallax: 0.2}) draws it covering the screen, panning with the camera: draw it first, then your world on top. Use stage i in level i. Never draw a different hero when g.hero() is given.
 THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer gave (a child, a pet, a logo), or null while it loads or when there is none. When the request came with pictures, they are the point of the game:
   put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.
 

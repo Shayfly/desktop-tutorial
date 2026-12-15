@@ -17,6 +17,7 @@ builder runs exactly as before.
 from __future__ import annotations
 
 import json
+import logging
 import re
 
 from ..autonomous_core import AutonomousProductEngine, AcceptanceFailure, ExecutionReport
@@ -24,6 +25,7 @@ from ..game_kit.builder import GAME_PROBE_FAILURE_ID, GameArchitect, GameProbeEx
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import probe as P
+from .. import game_studio_art as GA
 from .assemble import build_page, core
 from .guard import check_code
 from .prompt import FIX, SYSTEM
@@ -44,9 +46,11 @@ class InvalidFreeGame(ValueError):
 
 
 class FreeState(GameState):
-    def __init__(self, *, build_id: str, photos: tuple = ()):
+    def __init__(self, *, build_id: str, photos: tuple = (), art_plan=None):
         super().__init__(build_id=build_id)
         self.photos = tuple(photos)          # the customer's own pictures: (bytes, mime, what it shows); the game sees them as g.photo(i)
+        self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
+        self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.code = ''
         self.title = ''
         self.lang = 'he'
@@ -118,6 +122,24 @@ if __name__ == '__main__':
 '''
 
 
+def art_paths(repository: dict) -> dict:
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order]}."""
+    hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
+    stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
+    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))}
+
+
+def _ensure_art(state: 'FreeState'):
+    """Make the art once (a repair round must not spend again). Any failure is recorded and said; the game then has no generated art."""
+    if state.art is not None or state.art_plan is None:
+        return
+    try:
+        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.strip_bindings(state.request))
+    except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
+        logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
+        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
+
+
 def photo_paths(repository: dict) -> tuple[str, ...]:
     """The customer's pictures a repository carries, in order: assets/148ai-photo-<n>.<ext>."""
     found = [p for p in repository if re.match(r'^assets/148ai-photo-[0-9]+\.(png|jpg|webp)$', p)]
@@ -126,18 +148,23 @@ def photo_paths(repository: dict) -> tuple[str, ...]:
 
 def _files(state: FreeState) -> dict[str, str]:
     from ..repository_assets import asset_path, envelope
-    carried = {}
-    for i, (data, mime, _what) in enumerate(state.photos, 1):
+    carried, art_files = {}, {}
+    hero_made = bool(state.art and state.art.hero)
+    for i, (data, mime, _what) in enumerate(() if hero_made else state.photos, 1):     # the cartoon replaces the photo: the photo itself is not carried
         carried[asset_path('photo', i, mime)] = envelope(data, mime)
+    if state.art:
+        art_files = {path: envelope(data, mime) for path, (data, mime) in state.art.files.items()}
     server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
               '    def log_message(self, *a):\n        pass\n\n\n'
               'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
               "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
-    return {**carried, PAGE_FILE: build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried)), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
+    art = {'hero': state.art.hero, 'stages': list(state.art.stages)} if state.art else None
+    return {**carried, **art_files, PAGE_FILE: build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
-            NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes}, ensure_ascii=False, indent=1) + '\n'}
+            NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
+                                    **({'generated_art': state.art.report} if state.art else {})}, ensure_ascii=False, indent=1) + '\n'}
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -147,7 +174,14 @@ def _patch(state: FreeState, got: tuple[str, str, str, str]):
 
 def _user(state: FreeState, base: dict) -> dict:
     """The model's input: the request, and (when the customer gave pictures) what each one is, so the game uses them where the request asks."""
-    if not state.photos:
+    if state.art and (state.art.hero or state.art.stages):
+        base = dict(base, generated_art={'hero': bool(state.art.hero), 'stages': len(state.art.stages),
+                                         'use': 'g.hero() is a cartoon of the customer\'s person on transparent background (an offscreen canvas, or null while it loads): '
+                                                'Studio.art.sprite(c, g.hero(), x, feetY, height, {face}) draws it, and animate it with squash, lean and bob. '
+                                                'g.stage(i) is the illustrated background of stage i (0-based, an Image or null): Studio.art.backdrop(c, g, g.stage(i), {parallax}) '
+                                                'draws it behind the world. Use each stage in its own level, in order. Keep the game playable while a picture has not loaded.'},
+                    art_rule='The customer\'s own picture became the hero and the stages were illustrated for this game: use them prominently; do not draw a different hero.')
+    if not state.photos or (state.art and state.art.hero):
         return base
     return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': 'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
                                          'puts it on a hero, or draw it yourself with c.drawImage' % (i, i)} for i, (_d, _m, what) in enumerate(state.photos)],
@@ -159,7 +193,8 @@ class FreeGenerator:
         self.gateway, self.state = gateway, state
 
     def generate(self, spec: ProductSpec) -> tuple:
-        return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {'customer_request': self.state.request or spec.summary})))
+        _ensure_art(self.state)
+        return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {'customer_request': GA.strip_bindings(self.state.request or spec.summary)})))
 
 
 class FreeRepairer:
@@ -171,7 +206,7 @@ class FreeRepairer:
             raise ValueError('nothing to repair: no game was written in this build')
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
         return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {
-            'customer_request': self.state.request, 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
+            'customer_request': GA.strip_bindings(self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
             'findings': findings, 'instruction': FIX})))
 
 
@@ -185,15 +220,16 @@ class FreeProbeExecutor(GameProbeExecutor):
         code, page_in_repo = repository.get(CODE_FILE) or '', repository.get(PAGE_FILE) or ''
         try:
             notes = json.loads(repository[NOTES_FILE])
-            photos = photo_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos)
+            photos, art = photo_paths(repository), art_paths(repository)
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art)
+            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'])
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
-            return self._play_in_sandbox(page, {p: repository[p] for p in photos})
+            return self._play_in_sandbox(page, {p: repository[p] for p in assets})
         if probe is None:
             try:
                 probe = P.probe_html
@@ -204,7 +240,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             from ..repository_assets import AssetCarryError, decode
             try:
-                files = {p: decode(p, repository[p]) for p in photos}
+                files = {p: decode(p, repository[p]) for p in assets}
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
             result = probe(page, files=files) if files else probe(page)
@@ -266,11 +302,11 @@ class FreeProbeExecutor(GameProbeExecutor):
 
 
 def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repair_rounds: int = 3, probe=None, sandbox=None,
-                     verification=None, photos: tuple = ()) -> AutonomousProductEngine:
+                     verification=None, photos: tuple = (), art_plan=None) -> AutonomousProductEngine:
     """The engine of a free-form game build; the same shape as game_kit.builder.game_engine. A game with a sandbox and no verification chain
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
-    state = FreeState(build_id=build_id, photos=photos)
+    state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan)
     executor = FreeProbeExecutor(probe, sandbox)
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
@@ -282,5 +318,6 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
         max_repair_rounds=max_repair_rounds, repair_ceiling=max(3, max_repair_rounds))
     engine.no_progress_retries = 1
     engine.game_state = state
+    engine.handles_uploaded_photos = True        # the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
     return engine

@@ -132,8 +132,28 @@
     // the customer's own pictures (a photo of a child, a pet, a logo), carried as files next to the page: g.photo(i) is an Image once loaded, else null
     g.photos = (window.__photos || []).map(function (src) { var im = new Image(); im.src = src; return im; });
     g.photo = function (i) { var im = g.photos[i]; return im && im.complete && im.naturalWidth ? im : null; };
-    var photoDraws = 0, rawDraw = c2.drawImage;      // counted so the probe can tell a picture the customer gave from one the game never shows
-    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; return rawDraw.apply(c2, arguments); };
+    // generated art (omni_prod/game_studio_art.py): a cartoon hero on a flat green that is keyed out here, and illustrated stage backgrounds
+    var ART = window.__art || {}, stageImgs = (ART.stages || []).map(function (src) { var im = new Image(); im.src = src; return im; });
+    var heroImg = ART.hero ? (function () { var im = new Image(); im.src = ART.hero; return im; })() : null, heroKeyed = null;
+    function ready(im) { return !!im && im.complete && im.naturalWidth > 0; }
+    function keyOut(img) {       // chroma key: green out, a soft edge, the green spill taken off the edge, and the tight box of what is left
+      var s = Math.min(1, 720 / img.naturalHeight), w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var x = cv.getContext('2d'); x.drawImage(img, 0, 0, w, h);
+      var d = x.getImageData(0, 0, w, h), p = d.data, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      for (var i = 0; i < p.length; i += 4) {
+        var r = p[i], gr = p[i + 1], b = p[i + 2], dom = gr - Math.max(r, b), a = 255;
+        if (gr > 90 && dom > 36) a = Math.round(255 * clamp(1 - (dom - 36) / 70, 0, 1));
+        if (a > 0 && a < 255 || dom > 14) p[i + 1] = Math.min(gr, Math.max(r, b) + 8);      // despill
+        p[i + 3] = a;
+        if (a > 40) { var px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+      }
+      x.putImageData(d, 0, 0); cv.bbox = x1 > x0 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : { x: 0, y: 0, w: w, h: h };
+      return cv; }
+    g.hero = function () { if (heroKeyed) return heroKeyed; if (!ready(heroImg)) return null; try { heroKeyed = keyOut(heroImg); } catch (e) { heroKeyed = null; } return heroKeyed; };
+    g.stage = function (i) { var im = stageImgs[i]; return ready(im) ? im : null; };
+    g.stageCount = stageImgs.length;
+    var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) heroDraws += 1; else if (stageImgs.indexOf(im) >= 0) stageDraws += 1; return rawDraw.apply(c2, arguments); };
     var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
                   pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
     var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;
@@ -336,7 +356,8 @@
     window.__studio = Object.freeze({
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
-                                    touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
+                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
