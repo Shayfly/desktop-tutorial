@@ -1727,6 +1727,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
         install_app_states(engine, prompt=prompt)
         carry_app_states_rule(engine)
+        # The owner 2026-12-12: the design-and-code contract of a web app, checked by a tool (flag OMNI_WEBAPP_QUALITY, off by
+        # default: then nothing is installed and the spec is unchanged). Warns until calibrated.
+        from .app_design import install as install_app_design, carry_rule as carry_app_design_rule
+        from .game_kit.builder import is_game_build as _is_game_build
+        install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
+        carry_app_design_rule(engine)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
@@ -2119,6 +2125,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['rtl_verify'] = rtl_verify_report(engine)        # warehouse 150: the right-to-left measurement (or NOT_RUN, and why)
     from .app_states import report as app_states_report
     evidence['app_states'] = app_states_report(engine)        # warehouse 130: app or not (and why), the three states
+    from .app_design import report as app_design_report
+    _app_design = app_design_report(engine)                   # 2026-12-12: only when OMNI_WEBAPP_QUALITY let the build through
+    if _app_design is not None:
+        evidence['app_design'] = _app_design
     from .click_flow import report as click_flow_report
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report

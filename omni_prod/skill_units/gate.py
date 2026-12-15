@@ -75,6 +75,7 @@ CALIBRATING = (
     'SITE_PARITY',   # content route: the served page is the rendered page, and the only page (omni_prod/site_content)
     'FLOW',      # click-through: every promised action is clicked in Chromium and does something (omni_prod/click_flow)
     'APP_STATES',    # an app's data screens: loading, empty, error; no stack trace to the customer (omni_prod/app_states)
+    'APP_DESIGN',    # an app's design-and-code contract: tokens used, control states, reduced motion, file size (omni_prod/app_design)
     'RTL',       # a Hebrew or Arabic page measured in Chromium: direction, forms, numbers, arrows (omni_prod/rtl_verify; warehouse 150)
 )
 # Calibrated 2026-11-19 on the five builds that carry gate evidence (bld_a875456f, bld_77899122, bld_a9643012,

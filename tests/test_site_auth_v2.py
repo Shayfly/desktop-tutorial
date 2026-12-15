@@ -501,7 +501,8 @@ class SourceIdentity(unittest.TestCase):
         self.assertEqual(set(self.BASE['stripped']), {'omni_prod/skills_runtime.py', 'omni_prod/behavior_acceptance.py',
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
-                                                      'omni_prod/discovery.py'})      # the approved prompt's Output type line, one line
+                                                      'omni_prod/discovery.py',      # the approved prompt's Output type line, one line
+                                                      'omni_prod/app_design.py'})    # 2026-12-12: OMNI_WEBAPP_QUALITY, read once, in install()
         for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py', 'omni_prod/discovery.py'):
             self.assertEqual(self.BASE['stripped'][one_line], {'blocks': 1, 'lines': 1, 'names': 0}, one_line)
 

@@ -121,6 +121,10 @@ grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> 
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART: see the Google
 # image block below (2026-12-14, `owner`).
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
+# The owner 2026-12-15 ("מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום"): the web-app design-and-code contract (omni_prod/app_design) is on for
+# HIS account only (OMNI_WEBAPP_QUALITY=owner; the code default is off, `all` is a separate decision). A value from WORKER_ENV or a
+# secret wins. The gate warns (CALIBRATING); the generator is told the contract.
+grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo "OMNI_WEBAPP_QUALITY=owner" >> .env
 # The owner 2026-12-15 ("מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום"): the free game studio
 # (omni_prod/game_free, #732) is on for HIS account only (OMNI_GAME_FREE=owner: pricing.owner_account, never a list; the code
 # default is off, there is no `all`, an unknown value raises). A value from WORKER_ENV or a secret wins; `off` in
