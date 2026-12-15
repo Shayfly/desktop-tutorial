@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "83318320ae9857bad47f92d013fae9a5b9c679c5453f0d7a27866ae78d9c53ee",
+ "reason": "the matrix assertion expects 23 shards and the cap docstring names this PR (two lines replaced)",
+ "pr": "nc-shards-23",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

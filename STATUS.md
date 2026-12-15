@@ -1,3 +1,11 @@
+# 2026-12-15 - Negative controls: twenty-three shards, on their own PR (Claude Code; branch `claude/nc-shards-23`; task: none: CI capacity, unblocks #750)
+
+- Why: on #750 (head a7088282, +45 controls) `negative-controls (14)` failed: NC10 of nc_shards runs the planner with its mutant and the slowest shard plan was 284.27 s, above the 284 s cap.
+- Measured here (`nc.plan`, default units, same planner as `test_the_slowest_shard_fits_the_step_with_room`): main f6aa9cff plans 279.56 s at 22 shards, 267.30 s at 23, 256.34 s at 24; the merge of origin/claude/site-crew-code-review into main f6aa9cff (clean, uncommitted temp worktree) plans 282.447 s at 22, 270.24 s at 23, 259.13 s at 24. The 23rd shard leaves 13.8 s under the cap for the merged tree; the NC10 mutant adds about 1.6 s.
+- What: the matrix and the `NC_SHARD` divisor go to 23, the shard-count anchors of `nc_shards` NC6, NC7, NC8, NC12, NC13, NC28 follow, AGENTS.md law 5 and the shard test's count and docstring. Cap and timeout unchanged. Check names `negative-controls (1)` to `(22)` stay; `(23)` is new.
+- Branch protection: nothing requires the shard checks (owner action, unchanged).
+- Not verified: the 23 real CI shard jobs; the plan of #750 after later pushes to it.
+
 # 2026-12-14 - Conversational Intelligence V2, WIP-0: the meter and the flag (Claude Code; branch `claude/v2-wip0-lead-flag`)
 
 - Order: the owner, chat 2026-12-14: "שום דבר לא מוקפא. V2 ... אתה מפעיל את הקוד כמו שכתבתי" (start V2 now). Executing PLAN_V2 section 4, part A, WIP-0 only. Not done here: WIP-1 and later, decision D1, any schema, pricing or spend change, any production read.
