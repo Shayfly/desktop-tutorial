@@ -6774,3 +6774,9 @@ Owner order: the standing order of inbox/010-012 (keep building toward world-cla
 - Merged: #738, merge commit 98f5c787, head fda3bc66, CI 66 checks green. Earlier in the day: SITE-CREW-ASSEMBLED merged in #737 (merge commit bd0b12bc) and deployed, deploy run 49110041478: storage, sandbox, browser, preview-edge, preview-data and worker-queue probes PASS; the `OMNI_SITE_CREW` name is in the worker env, its value is not shown in the log.
 - The deploy of main (which contains #738) to the worker was started by manual dispatch on the owner's order (the owner answered "כן" to deploying #738). This pull request carries no `[release]` title and is docs only; no code or test changed.
 - Category: awaiting external live verification. NOT proven: that the provider accepts `output_config.effort` with `format` for Opus 5.5 / Fable 5.2; that low effort is enough to finish a site (a real build is the proof).
+
+# 2026-12-15 - V2 stage A synthesis: capability map, duplicate registries, broken parts, plan B..J (Claude Code; branch `claude/v2-stage-a-synthesis`, docs only)
+
+- Adds `docs/audit/v2-stage-a/SYNTHESIS.md` (plain-Hebrew owner summary first) and the seven raw audit files it is built from. No code, test, workflow, schema or flag changed. Category: not implemented (a plan and an audit, no capability added).
+- Coverage was partial and the document says so: the audit read code at `618c0b8c`, main is now `f6aa9cff`; no production query, no environment value and no test run was part of it. Every number without a source is labelled "estimate"; the plan has no durations or costs.
+- Owner-approval gates are marked in the plan (schema, spend, new provider, pricing, merges). Nothing was signed; no independent review exists, this is the author's own check.
