@@ -1050,7 +1050,7 @@
     "omni_prod/gate_words.py": "f255e10650f2315613dd508ee10595557a8ca03e2d13575245ffa061db2073a2",
     "omni_prod/site_content/owners.py": "8034d6ea89ac444baac7b1476d277f40dd57799576f26986be56a2251ed6c67d",
     "omni_prod/skill_units/gate.py": "4ced00194e2471d8b83dc0dead0e55b3c591c3c1e8ad3db5fac115ffdc3a037b",
-    "omni_prod/worker_tasks.py": "4cd6b15b4421abfe9fd51738bc255fd90ded44bfe563764e24a8a5458f45631a"
+    "omni_prod/worker_tasks.py": "5db9c08c2147022056bd16a5fa7eac14645caf9a621a41bc1a00f7ce326a1e16"
    },
    "reason": "PR #729: gate APP_DESIGN (omni_prod/app_design.py) is installed from worker_tasks.py only when OMNI_WEBAPP_QUALITY (off by default) lets the account through, and warns (skill_units/gate.py CALIBRATING). The flag-off behavioural digest is equal (4324448f -> 4324448f, measured with pipeline_identity on origin/main c188539 and on the branch); the source moved because the new module and three wiring lines and the customer words of the gate (gate_words.py) and two owner lines (site_content/owners.py, approved by the coordinating session) are in the gates' closure. Bound to the bytes of the five files at the signed commit.",
    "author": "claude",
