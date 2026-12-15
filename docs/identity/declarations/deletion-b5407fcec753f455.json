@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "c2c803bcd4b0a526dea6638112aa182ffc707c32f70a722588ef2e6041f39769",
+ "reason": "twenty-three becomes twenty-seven negative-controls shards and the stale cost table is refreshed from main run 49632759259 (lines replaced; none: CI capacity)",
+ "pr": "nc-shard-18-balance",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code on the owner's chat order of 2026-12-15 (\"תעשה מה שצריך, אני מאשר לך. מאשר מה שצריך לעלות\"), relayed by the coordinator; precedent #371 and #760; the owner approved the shard count and the table refresh, and this declaration only records the lines that change replaced"
+}
