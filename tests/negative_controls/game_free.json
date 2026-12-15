@@ -430,7 +430,7 @@
     {
      "file": "omni_prod/game_free/studio.js",
      "old": "if (g.photos.indexOf(im) >= 0) photoDraws += 1; ",
-     "new": ""
+     "new": "if (false) photoDraws += 1; "
     }
    ],
    "targets": [
