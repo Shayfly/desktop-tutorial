@@ -229,6 +229,40 @@ def _picture_notes(brief, lang: str) -> list[str]:
     return out
 
 
+_LEAD_LINES = {
+    'he': {'from': 'מתוך הבקשה שלכם: {what} (\u200f"{quote}").',
+           'personal_data': 'האתר שומר את מה שהמבקרים ממלאים בטופס',
+           'access_scope': 'רק המנהל נכנס לאתר עם סיסמה, והמבקרים רק ממלאים טופס',
+           'image_items': 'כל התמונות נוצרות על ידינו, לפי הרשימה: {value}',
+           'photos': 'התמונות ({value}) נוצרות על ידינו, בלי לבחור תמונה מספרייה',
+           'logo': 'הלוגו הוא שם העסק "{value}" בכתב יפה; לוגו מעוצב לא נוצר בשלב הזה'},
+    'en': {'from': 'From your request: {what} ("{quote}").',
+           'personal_data': 'the site keeps what visitors fill in the form',
+           'access_scope': 'only the manager signs in with a password; visitors only fill a form',
+           'image_items': 'all the pictures are made by us, from the list: {value}',
+           'photos': 'the pictures ({value}) are made by us, no library photo to pick',
+           'logo': 'the logo is the business name "{value}" in a nice font; a designed logo is not made at this step'}}
+
+
+def _lead_lines(brief, lang: str) -> list[str]:
+    """V2 WIP-5 (D1): the lines of the summary that come from the customer's own request, marked as such, and D11's declared
+    default. Empty unless the owner's flagged turn recorded them (brief.assets[lead.KEY]); then main's summary is unchanged."""
+    entry = brief.assets.get(L.KEY) or {}
+    if not entry:
+        return []
+    words = _LEAD_LINES['he' if lang == 'he' else 'en']
+    out = []
+    for field_, rec in (entry.get('fields') or {}).items():
+        if field_ in words:
+            out.append(words['from'].format(what=words[field_].format(value=rec.get('value')), quote=rec.get('quote', '')))
+    for qid in (entry.get('closed') or {}):
+        out.append(('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
+                    else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=qid))
+    for _key, said in (entry.get('defaults') or {}).items():
+        out.append(said['he' if lang == 'he' else 'en'] + '.')
+    return out
+
+
 class _ContractAsk:
     """A question of the build contract (the pictures' items) as one line of the numbered list: the same few fields a
     catalog question has for that, so the list does not care where a question came from."""
@@ -1040,6 +1074,7 @@ class ConversationSupervisor:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
+        excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
         # paragraph; the message below stays the record (spec_card.py)
         from .spec_card import card as spec_card
@@ -1259,6 +1294,8 @@ class ConversationSupervisor:
         self._offer_sketch(turn, project_id, account_id, ctx)
         self._label_carries_its_question(turn, lang)
         turn.reply = self._not_repeated(project_id, turn, T)
+        if L.scoped():
+            turn.reply = self._lead_consistent(turn)
         # S2d: decided here, on the final value against the value before the pick: a pick together with words that set the site language
         # (the same message) must not announce a language the site does not have
         final = self.briefs.latest(project_id)
@@ -1851,9 +1888,16 @@ class ConversationSupervisor:
         for qid, value in answers.items():
             brief = intake_agent.answer_question(brief, qid, value)
         sensitive = bool(lane and lane.get('requires_explicit_confirmation'))
+        if L.scoped() and interp is not None and message and re.search(L.NO_QUESTIONS_RX, message, re.I):
+            interp.delegate_rest = True     # V2 WIP-5: "אל תשאל" / "תחליט בעצמך" hands the delegable choices to us (a sensitive one it never covers)
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
+        if L.scoped() and message and not d.is_game(new_brief):
+            changed = self._lead_explicit(new_brief, message, interp)
+            changed = self._lead_bound(project_id, new_brief, res) or changed     # no question is asked a third time
+            if changed:
+                res.asked = [q for q in res.asked if q.field not in new_brief.fields and q.id not in new_brief.skipped]
         # not on a turn the sensitive path already asks about (res.conflicts); a doubt or any other mixed signal is refused by the reader itself (conversation_agent.mixed_signal); a
         # reply to a question about a sensitive field obeys may_propose, the rule of every other reading of free text
         if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)
@@ -2437,6 +2481,17 @@ class ConversationSupervisor:
         alt = T['rephrase_q'] if turn.questions else T['rephrase']
         return alt if alt.strip() != (last.get('content') or '').strip() else alt + ' (' + T['ask_one'].rstrip(':') + ')'
 
+    @staticmethod
+    def _lead_consistent(turn) -> str:
+        """V2 WIP-5 (owner screenshots): one message never says "nothing more to ask, moving to the summary" and asks. When the
+        turn shows questions, the sentences that claim there are none are dropped (logged), never the questions."""
+        reply = turn.reply or ''
+        if not turn.questions or not L.DONE_CLAIM.search(reply):
+            return reply
+        kept = [part for part in re.split(r'(?<=[.!])\s+|\n', reply) if part and not L.DONE_CLAIM.search(part)]
+        logging.getLogger(__name__).error('LEAD_CONTRADICTION_DROPPED questions=%s', [q.id for q in turn.questions])
+        return '\n'.join(kept) if kept else reply
+
     def _times_asked(self, project_id, qid: str) -> int:
         """How many assistant turns of this conversation asked `qid` (their stored `asked`), within the last 60 messages."""
         try:
@@ -2687,6 +2742,109 @@ class ConversationSupervisor:
             if isinstance(c, dict) and c.get('field') and c.get('value'):
                 out.update(f for f, _ in self._confirm_pairs(c))
         return out
+
+    def _lead_bound(self, project_id, brief, res) -> bool:
+        """V2 WIP-5: a hard bound on repeats (the owner, 2026-12-15: a build stuck asking the same thing). A question already asked
+        L.SHOW_LIMIT times in this conversation is not asked again: it is CLOSED, loudly -- logged as an error, and said in the
+        summary the customer approves. who-sees-the-list (access_scope) gets the declared default of D11; any other question is
+        left without a value (skipped) and the summary says it was not answered. Never a silent default."""
+        entry = dict(brief.assets.get(L.KEY) or {})
+        closed, defaults = dict(entry.get('closed') or {}), dict(entry.get('defaults') or {})
+        changed = False
+        for q in list(res.asked):
+            if q.id in brief.fields or q.id in brief.skipped or self._times_asked(project_id, q.id) < L.SHOW_LIMIT:
+                continue
+            logging.getLogger(__name__).error('LEAD_QUESTION_CLOSED project=%s question=%s asked=%s', project_id, q.id, L.SHOW_LIMIT)
+            if q.id == 'access_scope':
+                brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
+                                                'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
+                defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}
+            else:
+                brief.skipped.append(q.id)
+            closed[q.id] = L.SHOW_LIMIT
+            changed = True
+        if changed:
+            brief.assets[L.KEY] = {**entry, 'closed': closed, 'defaults': defaults}
+        return changed
+
+    @staticmethod
+    def _lead_explicit(brief, message: str = '', interp=None) -> bool:
+        """V2 WIP-5 (D1 = yes, the owner 2026-12-15; only inside the owner's flagged turn): what the customer's own request already
+        says is the answer, not a question. A sentence that says the site keeps what a visitor fills in sets `personal_data`
+        (source "message", with the quote; the summary marks it "מתוך הבקשה שלכם"); a public sign-up form with no sign-in gets D11's
+        declared default for who sees the list, said in the summary; "make all the pictures yourself" with the items listed in the
+        request records those items as the picture answer. Nothing is overwritten and nothing is guessed. True when the brief changed."""
+        from .. import capability_planner as CP
+        entry = dict(brief.assets.get(L.KEY) or {})
+        fields, defaults = dict(entry.get('fields') or {}), dict(entry.get('defaults') or {})
+        text, changed = brief.prompt or '', False
+        said = '\n'.join(t for t in (text, message or '') if t)      # the request and this turn's reply: both are the customer's own words
+        found = L.explicit_personal_data(said)
+        if found and 'personal_data' not in brief.fields:
+            brief.fields['personal_data'] = {'value': found[0], 'source': 'message', 'question_id': 'personal_data',
+                                             'confidence': 'stated', 'explicit': found[1]}
+            fields['personal_data'] = {'value': found[0], 'quote': found[1]}
+            changed = True
+        # the model's own reading counts as the answer when it QUOTES the customer's words (verbatim, in the request or this
+        # reply) and those words do not also say the opposite: the same rule as the regex readers, with the model's reach
+        for p in (getattr(interp, 'proposals', None) or ()):
+            if (p.field in L.MODEL_READ and getattr(p, 'origin', '') == 'model' and p.confidence == 'high'
+                    and p.field not in brief.fields and L.model_quote(p, said, brief)):
+                brief.fields[p.field] = {'value': p.value, 'source': 'message', 'question_id': p.field, 'confidence': 'stated',
+                                         'explicit': p.evidence}
+                fields[p.field] = {'value': p.value, 'quote': p.evidence}
+                changed = True
+        sees = L.sees_the_list(said)
+        if sees and 'personal_data' not in brief.fields:
+            brief.fields['personal_data'] = {'value': 'yes', 'source': 'message', 'question_id': 'personal_data',
+                                             'confidence': 'stated', 'explicit': sees}
+            fields['personal_data'] = {'value': 'yes', 'quote': sees}
+            changed = True
+        admin = L.explicit_admin_login(said)
+        if admin and 'access_scope' not in brief.fields and (brief.fields.get('personal_data') or {}).get('value') == 'yes':
+            # "כניסה למנהל בלבד": the catalog's own option add_login ("you sign in, visitors only fill a form") IS this sentence
+            brief.fields['access_scope'] = {'value': 'add_login', 'source': 'message', 'question_id': 'access_scope',
+                                            'confidence': 'stated', 'explicit': admin}
+            fields['access_scope'] = {'value': 'add_login', 'quote': admin}
+            changed = True
+        mine = brief.fields.get('personal_data') or {}
+        v = brief.values()
+        if (mine.get('explicit') and mine.get('value') == 'yes' and v.get('login') == 'none' and v.get('audience') in ('public', 'both')
+                and 'access_scope' not in brief.fields):
+            # D11: a declared default, not a question. A value outside the catalog's three options on purpose: none of them is
+            # true here (add_login builds a sign-in that does not exist, internal_link and no_personal say the opposite)
+            brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
+                                            'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
+            defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}
+            changed = True
+        if ('image_items' not in (brief.assets.get('pictures') or {}) and 'image_items' not in fields
+                and (CP._picture_per_item(text) or L.picture_answer_message(message))):
+            line = L.picture_answer(text) or L.picture_answer_message(message)
+            if line and d.record_picture_answer(brief, 'image_items', line):
+                fields['image_items'] = {'value': line, 'quote': 'כל התמונות צור בעצמך'}
+                changed = True
+        ours = L.all_pictures_ours(said)
+        if ours and 'photos' not in fields:
+            from .. import photo_picker as pp
+            places = [p for p in pp.pending(brief)]
+            for place in places:
+                pp.generate(brief, place)      # the card of that place comes pre-resolved: the customer said they are all ours
+            if places:
+                fields['photos'] = {'value': ', '.join(places), 'quote': ours}
+                changed = True
+        fallback = L.logo_fallback(said)
+        if fallback and 'logo' not in fields:
+            from .. import logo_picker as lp
+            if lp.needed(brief) and lp.business_name(brief) and not brief.assets.get(lp.KEY):
+                lp.decline(brief)              # the logo card comes pre-resolved: the text logo the customer named as the fallback
+                fields['logo'] = {'value': lp.business_name(brief), 'quote': fallback}
+                changed = True
+        if L.uses_new_forms(text) and entry.get('reading') != 'v2':
+            entry['reading'] = 'v2'                 # later readers of the approved text use this turn's exclusion list
+            changed = True
+        if changed:
+            brief.assets[L.KEY] = {**entry, 'fields': fields, 'defaults': defaults}
+        return changed
 
     def _volunteered(self, project_id, brief, message: str, lang: str) -> list[tuple[str, str]]:
         """Warehouse 122: the sensitive fields still open that the customer's WHOLE text already states, read clause by clause

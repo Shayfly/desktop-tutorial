@@ -380,7 +380,19 @@ class ProductArchitect:
         self.brain = brain or OmniUniversalBrain()
         self.architect_agent = architect_agent
 
-    def compile(
+    def compile(self, prompt: str, **kw) -> BuildContract:
+        # V2 WIP-5: a request approved in the owner's flagged turn carries its reading line; it is compiled with that turn's
+        # exclusion list wherever it runs (the build route, the plan preview, the worker). Any other prompt: main's list.
+        from .intake import lead
+        if lead.READING_LINE not in (prompt or ""):
+            return self._compile(prompt, **kw)
+        token = lead._SCOPE.set(True)
+        try:
+            return self._compile(prompt, **kw)
+        finally:
+            lead._SCOPE.reset(token)
+
+    def _compile(
         self,
         prompt: str,
         *,

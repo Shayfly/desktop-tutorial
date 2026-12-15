@@ -610,7 +610,9 @@ def _ctx(brief: 'Brief') -> dict:
     v['_family'] = 'website' if is_website(brief) else 'other'
     v['_game'] = is_game(brief)                                # a game asks game questions, none of a site's
     from .persistence import strong_cues
-    v['_strong'] = bool(strong_cues(brief.prompt))           # R1/8.1, read by the persistence question
+    from .intake import lead as _lead
+    with _lead.for_brief(brief):
+        v['_strong'] = bool(strong_cues(brief.prompt))           # R1/8.1, read by the persistence question
     v['_stale'] = brief.hints.get('persistence_stale') == 'yes'
     v['_unpriced'] = unpriced_keys(brief)                     # 77, read by the "unavailable" question
     v['_image'] = bool(brief.assets.get('image'))             # an uploaded image waits for its role
@@ -827,7 +829,9 @@ def _expire_stale_persistence(brief: Brief) -> None:
         return
     from .persistence import strong_cues
     v = brief.values()
-    now = set(strong_cues(' '.join([brief.prompt] + [str(v.get(k) or '') for k in ('goal', 'screens', 'content')])))
+    from .intake import lead as _lead
+    with _lead.for_brief(brief):
+        now = set(strong_cues(' '.join([brief.prompt] + [str(v.get(k) or '') for k in ('goal', 'screens', 'content')])))
     if 'cues_at_answer' not in f:
         f['cues_at_answer'] = sorted(now)
         return
@@ -1508,6 +1512,8 @@ def requirements_text(brief: Brief) -> str:
                                 'roles': 'users with different roles (e.g. admin and staff).'}.get(login, login))
     if scope == 'internal_link':
         lines.append('Access: internal tool; only the owner gets the link (no public pages).')
+    if scope == 'declared_default' and (brief.assets.get('lead_explicit') or {}).get('defaults', {}).get('access_scope'):
+        lines.append('Access (declared default, said in the approved summary): ' + brief.assets['lead_explicit']['defaults']['access_scope']['en'][len('declared default: '):] + '.')
     if scope == 'no_personal' or v.get('personal_data') == 'no':
         lines.append('Do not store personal or contact details of people.')
     if _content_only(v, login):
@@ -1530,6 +1536,9 @@ def requirements_text(brief: Brief) -> str:
                        ('references', 'Visual references (inspiration only)')):
         if v.get(fld):
             lines.append(f'{label}: {_label(BY_ID[fld], v[fld], "en")}')
+    from .intake import lead as _lead
+    if _lead.stamped(brief):
+        lines.append(_lead.READING_LINE)       # V2 WIP-5: later readers of the approved text use the same exclusion list
     lines.extend(picture_lines(brief))       # S1: the customer's answer to a picture question, where the planner reads
     lang = v.get('languages', 'he')
     lines.append('Language: ' + {'he': 'Hebrew, right-to-left', 'he_en': 'Hebrew (RTL) with an English switch',

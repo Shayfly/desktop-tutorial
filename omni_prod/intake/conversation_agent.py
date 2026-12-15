@@ -1132,6 +1132,11 @@ def stated_names(customer_text: str) -> list[str]:
     labels = list(dict.fromkeys(' '.join(m.group(1).split()) for m in _NAME.finditer(text)))
     if labels:
         return labels
+    from . import lead
+    if lead.scoped():                       # V2 WIP-5: the plain label of a brief's first section ("שם: אופק — סטודיו ...")
+        plain = lead.plain_name(text)
+        if plain:
+            return [plain]
     found = sorted((m.start(1), ' '.join(m.group(1).split())) for rx in (_after_the_kind(), _NAMING)
                    for m in rx.finditer(text)
                    if rx is _NAMING or not _PAGE_PART.search(text[m.start():m.start(1)]))   # S4: a page part's text

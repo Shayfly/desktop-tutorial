@@ -168,7 +168,7 @@ def strip_negated(text: str) -> str:
     """2026-11-09 ("בלי הרשמה, בלי התחברות ובלי תשלום" became a payments integration that blocked the build):
     what the customer explicitly excludes is not a requirement."""
     from . import lead
-    if lead.scoped():
+    if lead.reads(text):
         global _LEAD_NEGATION
         if _LEAD_NEGATION is None:
             _LEAD_NEGATION = _lead_negation()
