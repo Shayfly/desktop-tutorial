@@ -1,0 +1,560 @@
+{
+ "pr": "build-gate-fixes",
+ "sha256": [
+  "tests/test_asset_marker_tests_are_not_served.py",
+  "tests/test_consistency_gate.py",
+  "tests/test_content_only_site.py",
+  "tests/test_m5_web_saas_acceptance.py",
+  "tests/test_round_preflight.py",
+  "tests/test_vocabulary_20261110.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the detector finds no test that expects the address (the A24 of bld_85c75f5d passes round 0 again)",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "    return sorted({(e['line'], e['end_line']): e for e in out}.values(), key=lambda e: e['line'])\n",
+     "new": "    return []  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py",
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_deleted_test_file_is_refused_by_the_pre_flight",
+    "test_a_rewrite_that_wipes_the_test_is_refused_like_any_test_edit",
+    "test_a_whole_test_replaced_is_refused",
+    "test_an_absence_check_in_another_function_does_not_hide_the_expectation",
+    "test_every_presence_form_is_listed",
+    "test_the_address_replaced_by_the_path_is_allowed",
+    "test_the_exact_path_forms_are_allowed",
+    "test_the_production_test_a24_is_found_with_its_file_and_line",
+    "test_the_shape_of_the_refused_repair_is_found",
+    "test_the_test_is_fixed_before_the_chain_and_costs_no_round"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "every assertion that mentions the address counts as expecting it (an absence test is rejected too)",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "                return 'absent' if _absent_expr(st.test, mentions) else 'present'\n",
+     "new": "                return 'present'  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_an_absence_check_in_another_function_does_not_hide_the_expectation",
+    "test_every_absence_form_is_correct_and_is_not_listed"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the narrow pre-flight patch is no longer judged by the test-edit rule (a wiped test is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if kind == 'preflight_marker_test':\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_rewrite_that_wipes_the_test_is_refused_like_any_test_edit"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "pre-flight no longer looks for tests that expect the address",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "lambda r: pf.marker_tests(r),",
+     "new": "lambda r: [],  # NEGATIVE CONTROL\n            "
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_rewrite_that_wipes_the_test_is_refused_like_any_test_edit",
+    "test_the_test_is_fixed_before_the_chain_and_costs_no_round"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the engine passes no contract scope to the plan check (M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "pf.plan_coverage_gaps(r, spec, self._acceptance_scope())",
+     "new": "pf.plan_coverage_gaps(r, spec, None)"
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_kind_the_contract_requires_is_fixed_in_the_plan_before_the_round_counts"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the engine finds no contract scope in its chain (M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        return getattr(target, 'scope', None) or None\n",
+     "new": "        return None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_kind_the_contract_requires_is_fixed_in_the_plan_before_the_round_counts"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "pre-flight reads the plan's own kinds only, not the contract's minimum",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    if scope:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_kind_the_contract_requires_and_no_step_has_is_a_gap",
+    "test_a_kind_the_contract_requires_is_fixed_in_the_plan_before_the_round_counts",
+    "test_a_kind_the_contract_waives_is_not"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the newsletter / open-now / Schema phrases count as an edit request again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "_has_any(_NON_EDIT_CONTEXT.sub(' ', text), _UPDATE_WORDS)",
+     "new": "_has_any(text, _UPDATE_WORDS)"
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_each_of_its_words_alone_is_not_an_edit",
+    "test_the_owners_brief_does_not_require_data_update"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the bare words 'סימון' and 'עדכונים' are excluded everywhere (a real edit request no longer requires data_update)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "    r'|סימון\\s+(?:של\\s+)?schema', re.I)",
+     "new": "    r'|סימון|עדכונים', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_a_real_edit_request_still_requires_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a step that expects 404 is blocked as a missing route again",
+   "mutations": [
+    {
+     "file": "omni_prod/consistency_gate.py",
+     "old": "                if _expects_missing(step or {}):\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_consistency_gate.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_expects_404_is_not_a_missing_route",
+    "test_an_api_smoke_get_that_expects_404_is_excused"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a status that is not a number is excused",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "    except (TypeError, ValueError):\n        return False\n\n\n_ALLOWED_METHODS",
+     "new": "    except (TypeError, ValueError):\n        return True  # NEGATIVE CONTROL\n\n\n_ALLOWED_METHODS"
+    }
+   ],
+   "targets": [
+    "tests/test_consistency_gate.py"
+   ],
+   "expect_failed": [
+    "test_a_status_that_is_not_a_number_is_not_excused"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a commented-out expectation in a javascript test is listed",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "body.startswith(('//', '*', '/*'))",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_javascript_absence_forms_are_not_listed"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the shared vocabulary and the sandbox copy of the update words diverge",
+   "mutations": [
+    {
+     "file": "omni_prod/vocabulary.py",
+     "old": "'שינוי', 'שינויים', 'לשנות',",
+     "new": "'שינוי', 'לשנות',"
+    }
+   ],
+   "targets": [
+    "tests/test_vocabulary_20261110.py"
+   ],
+   "expect_failed": [
+    "test_sandbox_copy_is_identical"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a variable searched for the address is never read by an assertion (the production shape srcs.update(...) is missed)",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "                tracked.add(st.value.func.value.id)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_the_shape_of_the_refused_repair_is_found"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the guard no longer compares line counts",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(a) != len(b):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_has_a_case_only_it_catches"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the guard lets a line outside the flagged statements change",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "        if x != y and n not in allowed:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_a_whole_test_replaced_is_refused",
+    "test_each_rule_has_a_case_only_it_catches"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the guard lets a token other than a string change on a flagged line",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "        if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):\n",
+     "new": "        if len(lx) != len(ly):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_has_a_case_only_it_catches"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the guard accepts an unchanged test that still holds the address",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "        if SCHEME in y.replace('\\\\', ''):\n            return Verdict(False, f'the address is still in line {lo}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_a_whole_test_replaced_is_refused"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the guard accepts any replacement of the address (f-strings, optional groups, look-alikes)",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "            if q.group(0) not in {p.group(1) + t for t in _fixed_literals(p.group(2))}:\n",
+     "new": "            if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_a_literal_that_runs_code_or_matches_nothing_is_refused",
+    "test_a_whole_test_replaced_is_refused",
+    "test_each_rule_has_a_case_only_it_catches",
+    "test_the_exact_path_forms_are_allowed"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the guard rewrites a formatted literal, which runs code in its braces",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "            if 'f' in p.group(1).lower():\n",
+     "new": "            if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_has_a_case_only_it_catches"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "pre-flight accepts a deleted test file as a repair",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "        if not isinstance(new, str):\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_a_deleted_test_file_is_refused_by_the_pre_flight"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the exempt step no longer needs to be a GET",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "str(step.get('method') or 'GET').upper() == 'GET'\n                and str(step.get('kind')",
+     "new": "True\n                and str(step.get('kind')"
+    }
+   ],
+   "targets": [
+    "tests/test_consistency_gate.py"
+   ],
+   "expect_failed": [
+    "test_a_write_step_on_a_missing_route_is_still_blocked"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the exempt step no longer needs to be a read kind",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                and str(step.get('kind') or '') in ('data_read', 'api_smoke'))",
+     "new": "                and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_consistency_gate.py"
+   ],
+   "expect_failed": [
+    "test_a_write_step_on_a_missing_route_is_still_blocked"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a step that expects 404 covers its kind in the runner",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                    if not expects_missing(step):\n",
+     "new": "                    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_m5_web_saas_acceptance.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_expects_404_does_not_cover_its_kind"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a step that expects 404 covers its kind in round-0 pre-flight",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "for s in steps if not expects_missing(s)}",
+     "new": "for s in steps}"
+    }
+   ],
+   "targets": [
+    "tests/test_round_preflight.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_expects_404_covers_no_kind_in_round_zero"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the open/closed marker phrase needs no 'עכשיו' and no boundary (a real open/closed edit is waived)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "(?:פתוח|סגור)\\s+עכשיו(?![\\wא-ת])'",
+     "new": "(?:פתוח|סגור)'"
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_a_real_edit_request_still_requires_it"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "str.find(...) == -1 is read as expecting the address",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "        return node.operand.value == 1                   # -1: str.find found nothing\n",
+     "new": "        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_every_absence_form_is_correct_and_is_not_listed"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "count(...) < 1 is read as expecting the address",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "        counted = (left.args[0] if _is_len(left) else left)\n",
+     "new": "        counted = left.args[0] if _is_len(left) else ast.Constant(value=None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_every_absence_form_is_correct_and_is_not_listed"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "all(address not in page ...) is read as expecting the address",
+   "mutations": [
+    {
+     "file": "omni_prod/asset_markers.py",
+     "old": "        return _absent_expr(e.args[0].elt, mentions)          # all('148ai-asset://' not in page for page in pages)\n",
+     "new": "        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_every_absence_form_is_correct_and_is_not_listed"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the guard accepts a literal replaced by a bare name (the count of literals is no longer compared)",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "        if len(lx) != len(ly) or _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):\n",
+     "new": "        if _PREFIXED.sub('S', x) != _PREFIXED.sub('S', y):  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_marker_tests_are_not_served.py"
+   ],
+   "expect_failed": [
+    "test_each_rule_has_a_case_only_it_catches"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the closing guard of the open-now phrase treats the Hebrew gershayim as a letter (a phrase in gershayim quotes makes data_update required)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "(?![\\wא-ת])'",
+     "new": "(?![\\w\\u0590-\\u05FF])'"
+    }
+   ],
+   "targets": [
+    "tests/test_content_only_site.py"
+   ],
+   "expect_failed": [
+    "test_each_of_its_words_alone_is_not_an_edit"
+   ]
+  }
+ ]
+}

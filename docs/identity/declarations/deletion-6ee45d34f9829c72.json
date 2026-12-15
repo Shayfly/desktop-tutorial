@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_worker_host.py",
+ "deleted_sha256": "1b64666c4bb01e77c867dd444daf6c1b851f4ce4b8fb1888cb0085c651a5687d",
+ "reason": "write-env.sh now writes OMNI_GAME_ART=owner and the transparent model: the test that asserted no OMNI_GAME_ART line and the resolved value procedural now assert owner (renamed accordingly)",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Mapping, Protocol, Sequence
 from urllib import error as urlerror
 from urllib import request as urlrequest
+from urllib.parse import urljoin, urlparse
 
 
 WEB_SAAS_REQUIRED_KINDS: tuple[str, ...] = (
@@ -54,6 +55,15 @@ _DELETE_WORDS = (
     'בטל', 'בטלו', 'מבטל', 'מבטלת', 'בוטל', 'בוטלה', 'ארכיון', 'לארכב', 'ארכוב', 'להוריד מהרשימה', 'הסרה מהרשימה',
     'הסרה מרשימת',
 )
+# bld_85c75f5d (2026-12-13): words of an update list that are NOT an edit of a record when they stand in these phrases: a
+# newsletter sign-up, news by mail/WhatsApp, the open-now marker of opening hours, Schema markup. Only the phrase is removed
+# from the text the update words are read in; "סימון מוצרים שנקנו" or "עדכונים בתפריט" still count (read-only row
+# m5_build_contracts bc_6065f9077a0b89b8224870de: "הרשמה לעדכונים", "סימון \"פתוח עכשיו\"", "סימון Schema").
+_NON_EDIT_CONTEXT = re.compile(
+    r'(?:הרשמ[הו]|הירשמו|להירשם|קבלת|קבלו|לקבל|לקבלת|מנוי)\s+(?:ל|ב)?עדכונים'
+    r'|עדכונים\s+(?:ב|ל)?(?:מייל|אימייל|דוא["\u05F4]ל|וואטסאפ|טלגרם|sms|ניוזלטר|דיוור)'
+    r'|סימון\s*["\u05F4\'\u05F3\u201c]?\s*(?:פתוח|סגור)\s+עכשיו(?![\wא-ת])'
+    r'|סימון\s+(?:של\s+)?schema', re.I)
 _HE = '\u0590-\u05FF'
 _PREFIX = r'(?:ו|ש|כש|מ|ב|ל|כ|ה|וה|וב|ול|ומ|וש|שה|שב|של|שמ|מה|בה|לה|כה|וכש)?'
 
@@ -94,7 +104,7 @@ def acceptance_scope(build_contract: Mapping[str, Any] | None) -> tuple[tuple[st
         text = str(build_contract.get('prompt') or '').lower()
         if _no_login(build_contract):
             not_required += ['auth', 'role']
-        if not _has_any(text, _UPDATE_WORDS):
+        if not _has_any(_NON_EDIT_CONTEXT.sub(' ', text), _UPDATE_WORDS):
             not_required.append('data_update')
         if not _has_any(text, _DELETE_WORDS):
             not_required.append('data_delete')
@@ -111,6 +121,17 @@ def acceptance_scope(build_contract: Mapping[str, Any] | None) -> tuple[tuple[st
         not_required += ['data_create', 'data_update', 'data_delete']
     waived = tuple(dict.fromkeys(not_required))
     return tuple(k for k in WEB_SAAS_REQUIRED_KINDS if k not in waived), waived
+
+
+def expects_missing(step: Mapping[str, Any]) -> bool:
+    """A step that calls a path on purpose to see the server answer 404 (bld_85c75f5d, 2026-12-13: 'missing-page' called
+    /no-such-page). Only a GET step of kind data_read or api_smoke that expects exactly 404 is one. The consistency gate
+    does not judge its route, and it does NOT count as coverage of its kind: an app with no read route answers 404 too."""
+    try:
+        return (int(step.get('expect_status', 200)) == 404 and str(step.get('method') or 'GET').upper() == 'GET'
+                and str(step.get('kind') or '') in ('data_read', 'api_smoke'))
+    except (TypeError, ValueError):
+        return False
 
 
 _ALLOWED_METHODS = {'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'}
@@ -142,12 +163,53 @@ class HttpTransport(Protocol):
                 json_body: Any = None, timeout_seconds: float = 10.0) -> HttpResponse: ...
 
 
+class ForeignRedirectRefused(RuntimeError):
+    """A preview answered with a redirect that leaves the origin (scheme, host, port) it was asked at.
+    The client runs on the worker host, so following it would read host-local or other customers' services."""
+
+
+def _origin(url):
+    parts = urlparse(url)
+    scheme = (parts.scheme or '').lower()
+    try:
+        port = parts.port
+    except ValueError as exc:  # a malformed port in a Location header is a refused target, not a crash
+        raise ForeignRedirectRefused(f'preview redirect refused: malformed port in {url.split("?")[0]}') from exc
+    if port is None:
+        port = {'http': 80, 'https': 443}.get(scheme)
+    return scheme, (parts.hostname or '').lower(), port
+
+
+class SameOriginRedirectHandler(urlrequest.HTTPRedirectHandler):
+    """Follows a redirect only inside the origin of the request it answers; any other target is refused
+    loudly. urllib already bounds the chain (max_redirections), so the loop is bounded."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        try:
+            foreign = _origin(target) != _origin(req.full_url)
+        except ForeignRedirectRefused:
+            fp.close()
+            raise
+        if foreign:
+            fp.close()  # urllib skips its own close of the 3xx response when this raises
+            raise ForeignRedirectRefused(
+                f'preview redirect refused: {req.full_url.split("?")[0]} -> {target.split("?")[0]} '
+                f'(leaves origin {_origin(req.full_url)[0]}://{_origin(req.full_url)[1]}:{_origin(req.full_url)[2]})')
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def same_origin_opener(*handlers):
+    """build_opener whose redirect handler is SameOriginRedirectHandler (replaces urllib's default one)."""
+    return urlrequest.build_opener(SameOriginRedirectHandler(), *handlers)
+
+
 class UrllibSessionTransport:
     """Stateful stdlib HTTP client: preserves cookies across persona steps."""
 
     def __init__(self):
         jar = http.cookiejar.CookieJar()
-        self._opener = urlrequest.build_opener(urlrequest.HTTPCookieProcessor(jar))
+        self._opener = same_origin_opener(urlrequest.HTTPCookieProcessor(jar))
 
     def request(self, *, method: str, url: str, headers: Mapping[str, str] | None = None,
                 json_body: Any = None, timeout_seconds: float = 10.0) -> HttpResponse:
@@ -295,7 +357,8 @@ class WebSaaSAcceptanceRunner:
                     _capture(step.get('capture') or {}, resp, variables)
                     passed = True
                     passed_ids.update(acceptance_ids)
-                    passed_kinds.add(kind)
+                    if not expects_missing(step):
+                        passed_kinds.add(kind)
                 except Exception as exc:
                     resp = locals().get('resp')
                     detail = f'{type(exc).__name__}: {exc}'

@@ -1,0 +1,572 @@
+{
+ "pr": "site-crew-game",
+ "sha256": [
+  "tests/fixtures/game_crew_prompt_618c0b8c.json",
+  "tests/test_site_crew_game.py"
+ ],
+ "controls": [
+  {
+   "id": "GC1",
+   "what": "the crew is not installed on a game: no director, the definition is written with no brief",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            crew_game.install(engine, prompt=prompt, gateway=gateway)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::OneDirectorCallBeforeTheDefinition",
+    "tests/test_site_crew_game.py::TheDefinitionHoldsTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_crew_wraps_the_games_own_architect_first",
+    "test_the_definition_call_carries_the_brief_and_the_game_plays_its_colours",
+    "test_the_director_runs_once_first_and_the_game_is_built_and_played",
+    "test_the_director_was_served_on_the_architecture_stage_with_its_exact_cap"
+   ]
+  },
+  {
+   "id": "GC2",
+   "what": "the worker's resume step is gone (the S1 lesson of #748): a resumed game is written with no brief",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            site_content.resume_crew(engine, resume.spec, prompt=prompt)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::AResumedGameAsksNoDirector"
+   ],
+   "expect_failed": [
+    "test_the_flag_turned_off_in_between_the_spec_still_decides",
+    "test_the_worker_resumes_with_no_director_call_and_the_definition_holds_the_brief"
+   ]
+  },
+  {
+   "id": "GC3",
+   "what": "resume_crew no longer sends a game to the game crew: the code crew's resume reads a game's spec",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if 'game_state' in vars(getattr(engine, 'core', engine)):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::AResumedGameAsksNoDirector",
+    "tests/test_site_crew_game.py::EachCrewReadsOnlyItsOwnBrief"
+   ],
+   "expect_failed": [
+    "test_a_code_crew_or_content_route_brief_on_a_game_is_not_restored",
+    "test_a_malformed_or_stale_stored_brief_fails_with_its_reason",
+    "test_a_spec_without_a_brief_says_so",
+    "test_the_flag_turned_off_in_between_the_spec_still_decides",
+    "test_the_worker_resumes_with_no_director_call_and_the_definition_holds_the_brief"
+   ]
+  },
+  {
+   "id": "GC4",
+   "what": "the definition call no longer carries the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        user = state.crew.payload(user)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheDefinitionHoldsTheBrief",
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused",
+    "tests/test_site_crew_game.py::AResumedGameAsksNoDirector"
+   ],
+   "expect_failed": [
+    "test_a_drifting_palette_is_corrected_once",
+    "test_a_repair_carries_the_brief_and_is_checked",
+    "test_the_definition_call_carries_the_brief_and_the_game_plays_its_colours",
+    "test_the_flag_turned_off_in_between_the_spec_still_decides",
+    "test_the_worker_resumes_with_no_director_call_and_the_definition_holds_the_brief"
+   ]
+  },
+  {
+   "id": "GC5",
+   "what": "the builder no longer refuses a definition that drifts from the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        problems.extend(state.crew.check(defn, theme))\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
+    "test_a_definition_drifting_twice_fails_the_build",
+    "test_a_drifting_palette_is_corrected_once",
+    "test_a_repair_carries_the_brief_and_is_checked",
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
+   ]
+  },
+  {
+   "id": "GC6",
+   "what": "the check no longer compares the palette with the brief's six colours",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "            if got.get(key) != want[key]:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
+    "test_a_drifting_palette_is_corrected_once",
+    "test_a_repair_carries_the_brief_and_is_checked",
+    "test_the_check_names_every_drift",
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
+   ]
+  },
+  {
+   "id": "GC7",
+   "what": "the check no longer compares the sound",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "        if defn.get('sound') is not self.contract['sound']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_definition_drifting_twice_fails_the_build",
+    "test_the_check_names_every_drift"
+   ]
+  },
+  {
+   "id": "GC8",
+   "what": "the check no longer binds the art theme to the character bible's style_anchor",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "        if ' '.join(str(theme or '').split()) != self.contract['art_theme']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_definition_drifting_twice_fails_the_build",
+    "test_the_check_names_every_drift"
+   ]
+  },
+  {
+   "id": "GC9",
+   "what": "a brief may drop a colour the customer stated",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "            if str(held).lower() not in colours.values():\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheCustomersColoursAreLocked"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_drops_a_stated_colour_is_refused_twice_and_fails_the_build"
+   ]
+  },
+  {
+   "id": "GC10",
+   "what": "the game brief's contrast minima are not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "            if got < minimum:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheCustomersColoursAreLocked",
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_each_rule",
+    "test_one_correction_fixes_a_brief"
+   ]
+  },
+  {
+   "id": "GC11",
+   "what": "the director's cap is widened by the router (no exact_cap)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "usage=self.usage, role=role, exact_cap=True)",
+     "new": "usage=self.usage, role=role, exact_cap=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::OneDirectorCallBeforeTheDefinition"
+   ],
+   "expect_failed": [
+    "test_the_director_was_served_on_the_architecture_stage_with_its_exact_cap"
+   ]
+  },
+  {
+   "id": "GC12",
+   "what": "the game crew no longer needs crew_on() (the crew's flag and the owner's account)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return game == 'owner' and crew\n",
+     "new": "    return game == 'owner'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::WithoutTheCrewNothingChanges",
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults::test_the_crew_on_the_game_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_another_account",
+    "test_the_crew_flag_off",
+    "test_the_crew_on_the_game_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "GC13",
+   "what": "an unknown OMNI_SITE_CREW_GAME value is read as on or off instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in CREW_GAME_MODES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::WithoutTheCrewNothingChanges",
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults::test_the_crew_on_the_game_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_before_the_engine_is_touched",
+    "test_the_crew_on_the_game_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "GC14",
+   "what": "write-env.sh no longer writes OMNI_SITE_CREW_GAME=owner: the crew stays off the game builder on the worker",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_CREW_GAME=owner\" >> .env",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_turn_on_upgrades.py::TheWorkerDefaults"
+   ],
+   "expect_failed": [
+    "test_every_upgrade_is_on_when_the_worker_secret_says_nothing",
+    "test_the_crew_on_the_game_builder_is_on_for_the_owner_account_alone_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "GC15",
+   "what": "a resume reads the stored brief but does not set it on the game's state",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "    state.crew = crew = GameCrew(stored)\n",
+     "new": "    crew = GameCrew(stored)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::AResumedGameAsksNoDirector"
+   ],
+   "expect_failed": [
+    "test_the_flag_turned_off_in_between_the_spec_still_decides",
+    "test_the_worker_resumes_with_no_director_call_and_the_definition_holds_the_brief"
+   ]
+  },
+  {
+   "id": "GC16",
+   "what": "the game crew writes the code crew's requirement id (the B1 lesson of #748)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "REQUIREMENT = 'DESIGN-BRIEF-GAME'\n",
+     "new": "REQUIREMENT = 'DESIGN-BRIEF-CODE'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheDefinitionHoldsTheBrief",
+    "tests/test_site_crew_game.py::EachCrewReadsOnlyItsOwnBrief"
+   ],
+   "expect_failed": [
+    "test_a_code_crew_or_content_route_brief_on_a_game_is_not_restored",
+    "test_a_game_brief_on_the_code_builder_is_not_the_code_crews",
+    "test_the_definition_call_carries_the_brief_and_the_game_plays_its_colours"
+   ]
+  },
+  {
+   "id": "GC17",
+   "what": "the colours the customer stated are not read from the Design line: nothing is locked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "    colours = [c.lower() for c in palette.group(1).split(', ')] if palette else []\n",
+     "new": "    colours = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheFixtureIsTheRecordedPrompt",
+    "tests/test_site_crew_game.py::OneDirectorCallBeforeTheDefinition",
+    "tests/test_site_crew_game.py::TheCustomersColoursAreLocked"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_drops_a_stated_colour_is_refused_twice_and_fails_the_build",
+    "test_the_director_runs_once_first_and_the_game_is_built_and_played",
+    "test_the_prompt_is_the_recorded_one_and_states_two_colours"
+   ]
+  },
+  {
+   "id": "GC18",
+   "what": "a failed director is swallowed: the game is built with no brief (a silent fallback)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "            _LOG.error('SITE_CREW_GAME_FAILED calls=%s %s: %s', director.calls, type(exc).__name__, str(exc)[:300])\n            raise\n",
+     "new": "            _LOG.error('SITE_CREW_GAME_FAILED calls=%s %s: %s', director.calls, type(exc).__name__, str(exc)[:300])\n            return {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheCustomersColoursAreLocked",
+    "tests/test_site_crew_game.py::TheModelsOwnFailuresAreNamed"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_drops_a_stated_colour_is_refused_twice_and_fails_the_build",
+    "test_every_model_answers_out_of_shape",
+    "test_no_model_answers"
+   ]
+  },
+  {
+   "id": "GC19",
+   "what": "the evidence no longer sums the director's cost",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "        out['cost_usd'] = str(sum((Decimal(c) for c in costs), Decimal('0'))) if costs else None\n",
+     "new": "        out['cost_usd'] = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::OneDirectorCallBeforeTheDefinition"
+   ],
+   "expect_failed": [
+    "test_the_director_runs_once_first_and_the_game_is_built_and_played"
+   ]
+  },
+  {
+   "id": "GC20",
+   "what": "the game's route is not kept: the evidence has no crew",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            core.site_route = route = Route(LEGACY, 'game')\n",
+     "new": "            route = Route(LEGACY, 'game')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::OneDirectorCallBeforeTheDefinition",
+    "tests/test_site_crew_game.py::TheCustomersColoursAreLocked",
+    "tests/test_site_crew_game.py::TheModelsOwnFailuresAreNamed"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_drops_a_stated_colour_is_refused_twice_and_fails_the_build",
+    "test_a_prompt_the_platform_cannot_read_is_a_render_defect_with_no_call",
+    "test_every_model_answers_out_of_shape",
+    "test_no_model_answers",
+    "test_one_correction_fixes_a_brief",
+    "test_the_director_runs_once_first_and_the_game_is_built_and_played"
+   ]
+  },
+  {
+   "id": "GC21",
+   "what": "a raw request (no approved brief) is directed anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "    if BRIEF_MARK not in (prompt or ''):\n        record.update(status='not_run'",
+     "new": "    if False:\n        record.update(status='not_run'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ARawRequestIsSaid"
+   ],
+   "expect_failed": [
+    "test_no_approved_brief_no_call_and_the_reason"
+   ]
+  },
+  {
+   "id": "GC22",
+   "what": "the character bible: a role's prompt need not begin with the style anchor (five pictures, five styles)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "            if not text.startswith(anchor):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_the_character_bible"
+   ]
+  },
+  {
+   "id": "GC23",
+   "what": "the character bible: a role's prompt may be the anchor alone, with no subject of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "            if not SUBJECT[0] <= len(subject) <= SUBJECT[1]:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_the_character_bible"
+   ]
+  },
+  {
+   "id": "GC24",
+   "what": "the character bible: two roles may draw the same subject",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "            if subject in seen:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_the_character_bible"
+   ]
+  },
+  {
+   "id": "GC25",
+   "what": "the character bible: a prompt may name a #rrggbb outside the brief's six colours",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "        if code.lower() not in colours.values():\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_the_character_bible"
+   ]
+  },
+  {
+   "id": "GC26",
+   "what": "the character bible: a prompt (or the anchor) may name a colour word outside the palette's families",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "        if family not in families:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_the_character_bible"
+   ]
+  },
+  {
+   "id": "GC27",
+   "what": "the character bible: an image prompt may be written in Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    if text is not None and _NOT_LATIN.search(text):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::TheGameProfile"
+   ],
+   "expect_failed": [
+    "test_the_character_bible"
+   ]
+  },
+  {
+   "id": "GC28",
+   "what": "the evidence's character-bible fingerprint no longer covers the role prompts",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "            'fingerprint': DB.fingerprint({'style_anchor': anchor, 'art': brief['art']})}\n",
+     "new": "            'fingerprint': DB.fingerprint({'style_anchor': anchor})}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::OneDirectorCallBeforeTheDefinition"
+   ],
+   "expect_failed": [
+    "test_the_director_runs_once_first_and_the_game_is_built_and_played"
+   ]
+  },
+  {
+   "id": "GC29",
+   "what": "a schema-invalid answer that also drifts from the brief tells the corrective call only the schema problem",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        problems.extend(state.crew.check(defn, theme))\n",
+     "new": "        problems.extend(state.crew.check(defn, theme) if not problems else [])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_drift_beside_a_schema_problem_is_named_in_the_one_corrective_call",
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
+   ]
+  },
+  {
+   "id": "GC30",
+   "what": "the drift check reads a palette that is not an object and crashes instead of naming the problem",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_game.py",
+     "old": "(palette if isinstance(palette, dict) else {})",
+     "new": "palette"
+    }
+   ],
+   "targets": [
+    "tests/test_site_crew_game.py::ADriftingDefinitionIsRefused"
+   ],
+   "expect_failed": [
+    "test_a_malformed_palette_is_a_named_problem_not_a_crash"
+   ]
+  }
+ ]
+}

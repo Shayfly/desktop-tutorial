@@ -38,8 +38,11 @@ class TheDescriptionAfterTheColon(unittest.TestCase):
     def test_a_line_break_ends_the_description(self):
         self.assertEqual(G.describe('תמונה ראשית: כוס קפה על שולחן עץ\nסגנון נקי', 'hero'), 'כוס קפה על שולחן עץ')
 
-    def test_a_label_with_nothing_after_it_keeps_the_label(self):
-        self.assertEqual(G.describe('דף נחיתה. תמונה ראשית גדולה:', 'hero'), 'תמונה ראשית גדולה')
+    def test_a_label_with_nothing_after_it_is_no_subject(self):
+        # was: the label itself was the subject, and the model drew fabric for it (bld_85c75f5d, 2026-12-13); now it is
+        # none, and the planner goes on to its other sources (TheSubjectIsNeverTheLabel in test_image_per_item)
+        self.assertIsNone(G.describe('דף נחיתה. תמונה ראשית גדולה:', 'hero'))
+        self.assertTrue(G.asked_without_subject('דף נחיתה. תמונה ראשית גדולה:', 'hero'))
 
     def test_the_plans_design_line_still_wins(self):
         prompt = BAKERY + "\n--- Approved project brief ---\nDesign: style rustic; requested colour description 'caramel'"

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_subject.json",
+ "deleted_sha256": "741c0b16a801cbf89ee7e851ce4e6737255f5e76fe086fcd1cf76270e2244308",
+ "reason": "NC3 anchor re-anchored to the reordered _image_subject: same mutation, same expected tests",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the code the mutation targets moved"
+}

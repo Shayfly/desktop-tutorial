@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_retry.json",
+ "deleted_sha256": "913fd22cc41fae7ef2abc357cb2cdb2724d5613d107e5d8185b70ff859276e79",
+ "reason": "Control NC9 also expects the new memo-key test to fail; the last list entry only gains a comma",
+ "pr": "712",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the control now also proves the memo key (task and system) is tested, so a regression of the image-check memo is caught."
+}

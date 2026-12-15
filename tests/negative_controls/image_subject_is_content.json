@@ -1,0 +1,1096 @@
+{
+  "pr": "image-subject-is-content",
+  "sha256": [
+    "tests/test_image_per_item.py",
+    "tests/test_image_subject_after_colon.py",
+    "tests/test_badge_table_false_rules.py",
+    "tests/fixtures/image_subject_bld_85c75f5d.json",
+    "omni_prod/generated_images.py",
+    "omni_prod/capability_planner.py",
+    "omni_prod/image_match.py",
+    "omni_prod/image_prompt.py",
+    "omni_prod/image_retry.py",
+    "omni_prod/conversation/supervisor.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "the label of a picture is its subject again (\"תמונה ראשית\" for the hero: bld_85c75f5d)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "    return next((clause for clause, label in _clauses(prompt, purpose) if not label), None)",
+          "new": "    return next((clause for clause, label in _clauses(prompt, purpose)), None)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py",
+        "tests/test_image_subject_after_colon.py"
+      ],
+      "expect_failed": [
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_a_label_with_nothing_after_it_is_no_subject",
+        "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
+        "test_sf4_a_label_from_any_source_is_never_the_subject",
+        "test_the_hero_is_not_drawn_from_its_label",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
+        "test_the_question_names_the_business_the_kind_and_the_dish",
+        "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "the business the request names is dropped: the slot keeps its label (a restaurant's hero is fabric again)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "            return business_subject(text) or label_clause(prompt, purpose)\n",
+          "new": "            return label_clause(prompt, purpose)\n"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
+        "test_sf4_a_label_from_any_source_is_never_the_subject",
+        "test_without_an_approved_brief_the_product_line_is_the_default_never_the_label"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the eight gallery pictures are eight takes of the first subject again",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "                slot = listed[(n - 1) % len(listed)] if listed else subject\n",
+          "new": "                slot = subject\n"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_gallery_shows_each_listed_subject_in_turn",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the Hebrew prefix of \"בסגנון\" is not a style again (the food style is lost)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "(?:[ובכלמש]{0,2}סגנון|style)",
+          "new": "(?:סגנון|style)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
+        "test_the_hebrew_prefix_of_style_is_a_style",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_prompt_sent_to_the_image_model_says_what_to_draw"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "\"מה שהבנת\" is not a decline again: it is the one item of the picture list (a mountain for a dish)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "מה\\s+ש(?:הבנת|הבנתם|את/?ה?",
+          "new": "מה\\s+ש(?:את/?ה?"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s3_a_decline_is_the_whole_answer"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a one-item answer replaces the list the brief itself holds",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if answered and not (len(answered) < 2 <= len(listed)):",
+          "new": "    if answered:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_one_item_answer_never_replaces_the_list_the_brief_holds"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "the request's own menu is not read: no picture per dish",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if lines and menu:  ",
+          "new": "    if False:  "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_one_item_answer_never_replaces_the_list_the_brief_holds",
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
+        "test_nit_a_priced_menu_goes_through_the_conversation_without_a_question",
+        "test_s1_the_extra_sections_of_the_production_prompt_add_no_dish_and_no_default",
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_s6_a_long_description_is_cut_at_a_word",
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
+        "test_sf3_a_dish_left_out_is_a_row_and_an_error_in_the_log",
+        "test_sf3_a_dish_whose_prompt_cannot_be_made_is_a_row_and_an_error_in_the_log",
+        "test_the_cap_of_fifty_pictures_trims_the_dishes_and_says_which",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "a dish is drawn from its name alone, its description never reaches the prompt",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "    if detail:                       # a dish",
+          "new": "    if False:                        # a dish"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the alt of a dish picture is its description, not its name (a4 locates the item by the name)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "prompt, subject=item,\n                                                    detail=(details or {}).get(item))",
+          "new": "prompt, subject=(details or {}).get(item) or item,\n                                                    detail=(details or {}).get(item))"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_every_dish_of_the_menu_is_a_picture_named_by_the_dish_and_drawn_from_its_description",
+        "test_s6_a_long_description_is_cut_at_a_word",
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
+        "test_sf3_a_dish_whose_prompt_cannot_be_made_is_a_row_and_an_error_in_the_log",
+        "test_the_prompt_has_the_name_and_the_description_and_the_alt_has_the_name_only",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the vision judge is asked with no business and no kind of picture again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "        if value:\n            question[key] = value[:300]",
+          "new": "        if False:\n            question[key] = value[:300]"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_the_first_pass_asks_the_same_question",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the judge is no longer told that a generic request unrelated to the business does not match",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "image unrelated to the business (fabric, a landscape, an object that has nothing to do with it) does NOT match. ",
+          "new": "image is fine. "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_judge_is_told_to_refuse_a_generic_request_unrelated_to_the_business"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "a subject too short to judge is asked about and can pass",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "MIN_SUBJECT_LETTERS = 2 ",
+          "new": "MIN_SUBJECT_LETTERS = 0 "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_subject_too_short_to_judge_is_not_run_never_a_pass",
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said",
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_sf3_a_dish_left_out_is_a_row_and_an_error_in_the_log"
+      ]
+    },
+    {
+      "id": "NC13",
+      "what": "leaving the items to us records the stated default (no pictures) although the request lists them",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "elif kind == 'decline' and qid == 'image_items' and len(request_items(brief.prompt)) >= 2:",
+          "new": "elif False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_leaving_the_items_to_us_records_the_list_the_request_writes"
+      ]
+    },
+    {
+      "id": "NC14",
+      "what": "a bullet without a price is read as a dish",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "if not in_menu or not _PRICE.search(row) or (len(line)",
+          "new": "if not in_menu or False or (len(line)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_bullet_without_a_price_is_no_dish_and_a_table_and_json_are_read"
+      ]
+    },
+    {
+      "id": "NC15",
+      "what": "the first pass asks the vision model without the business (the retry path judges differently from the check)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "_ask(memo, img, subject, _context(context, img.requirement_id))",
+          "new": "_ask(memo, img, subject)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_first_pass_asks_the_same_question"
+      ]
+    },
+    {
+      "id": "NC16",
+      "what": "the business is invented: a request that names no category still gets one",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if len(seen) != 1:\n        return None\n    word, at = next(iter(seen.values()))",
+          "new": "    if len(seen) > 1:\n        return None\n    word, at = next(iter(seen.values()), (\"מסעדה\", 0))"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said",
+        "test_s2_the_business_is_never_a_greeting_a_field_label_or_the_main_action"
+      ]
+    },
+    {
+      "id": "NC17",
+      "what": "a priced line outside a menu section is a dish again (delivery, minimum, packages, extras, price lists)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if not in_menu or not _PRICE.search(row) or (len(line)",
+          "new": "        if not _PRICE.search(row) or (len(line)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s1_a_priced_line_is_a_dish_only_under_a_menu",
+        "test_s1_the_extra_sections_of_the_production_prompt_add_no_dish_and_no_default",
+        "test_sf1_a_menu_is_the_list_of_its_own_heading_and_names_stop_at_the_price",
+        "test_sf1_any_heading_ends_the_section_whatever_its_length"
+      ]
+    },
+    {
+      "id": "NC18",
+      "what": "generic quality words (\"מרשימה\", \"מקצועית\", \"יפה ומזמינה\") are a picture subject again",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "'יפה', 'יפות', 'מרשימה', 'מרשים', 'מרשימות', 'מקצועית', 'מקצועי', 'איכותית', 'איכותי', 'איכותיות', 'מזמינה', 'מזמין',",
+          "new": "'יפה',"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s2_a_label_is_structural_not_a_short_list"
+      ]
+    },
+    {
+      "id": "NC19",
+      "what": "a gallery bullet about zoom (\"8 תמונות עם הגדלה בלחיצה\") is a picture subject again",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "'הגדלה', 'הגדלת', 'להגדלה', 'בלחיצה', 'לחיצה', 'לחיצת',",
+          "new": ""
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
+        "test_s2_a_label_is_structural_not_a_short_list"
+      ]
+    },
+    {
+      "id": "NC20",
+      "what": "a hero with no named business loses its label (nothing is asked, nothing planned) instead of keeping it as on main",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "            return business_subject(text) or label_clause(prompt, purpose)\n",
+          "new": "            return business_subject(text)\n"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said",
+        "test_s2_the_business_is_never_a_greeting_a_field_label_or_the_main_action",
+        "test_sfb_a_gallery_of_seventy_is_trimmed_to_the_cap_and_each_slot_is_said"
+      ]
+    },
+    {
+      "id": "NC21",
+      "what": "the judge is told the brief's \"Main action\" as the business",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "    return {'business': business_category(prompt) or '', 'images': images}",
+          "new": "    from .capability_planner import _brief_business_line\n    return {'business': _brief_business_line(prompt) or business_category(prompt) or '', 'images': images}"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC22",
+      "what": "a hand-back phrase at the start of an answer declines it, with the real list after it",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "r\"(?:\\s+(?:בבקשה|תודה|לבד|אתם|אתה|את))*$\")",
+          "new": "r\"(?:\\s+(?:בבקשה|תודה|לבד|אתם|אתה|את))*\")"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_nit_a_hand_back_with_words_after_it_is_never_one_item",
+        "test_s3_a_decline_is_the_whole_answer"
+      ]
+    },
+    {
+      "id": "NC23",
+      "what": "a dish named \"תה\" with the description \"תה צמחים\" is not judgeable again (the description is not counted)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "f'{subject or \"\"} {detail or \"\"}'",
+          "new": "f'{subject or \"\"}'"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s4_the_subject_and_the_description_are_judged_together"
+      ]
+    },
+    {
+      "id": "NC24",
+      "what": "the gallery list edits words: the ו of \"וופלים\" is cut",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "re.split(r'[,،]', bracket.group(1))",
+          "new": "re.split(r'[,،]|\\s+ו(?=[א-ת]{2})', bracket.group(1))"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_gallery_shows_each_listed_subject_in_turn"
+      ]
+    },
+    {
+      "id": "NC25",
+      "what": "the badge table reads the menu too (its universe changes with the menu reader)",
+      "mutations": [
+        {
+          "file": "omni_prod/badge_icons.py",
+          "old": "_brief_items(source or '', menu=False)",
+          "new": "_brief_items(source or '', menu=True)"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s6_the_badge_table_reads_only_the_labelled_lists"
+      ]
+    },
+    {
+      "id": "NC26",
+      "what": "a logo's own request (\"לוגו\") is a label, so a logo has no subject",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "    if kind == 'icon':      # a logo's request",
+          "new": "    if False:      # a logo's request"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s6_a_logos_own_request_is_its_label_and_still_a_subject"
+      ]
+    },
+    {
+      "id": "NC27",
+      "what": "a JSON object with a name and no price is a dish",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "                if name and any(k in low for k in _PRICE_KEYS):",
+          "new": "                if name:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s6_a_json_object_without_a_price_is_no_dish"
+      ]
+    },
+    {
+      "id": "NC28",
+      "what": "a dish description is not cut (the English prompt can pass its bound)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "constraints[\"detail\"] = words if len(words) <= MAX_DETAIL_CHARS else words[:MAX_DETAIL_CHARS].rsplit(\" \", 1)[0]",
+          "new": "constraints[\"detail\"] = words"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s6_a_long_description_is_cut_at_a_word"
+      ]
+    },
+    {
+      "id": "NC29",
+      "what": "a dish whose English prompt cannot be made fails the whole build again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "            if req.purpose not in (ITEM_PURPOSE, GALLERY_PURPOSE):\n                raise",
+          "new": "            if True:\n                raise"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on",
+        "test_sf3_a_dish_whose_prompt_cannot_be_made_is_a_row_and_an_error_in_the_log"
+      ]
+    },
+    {
+      "id": "NC30",
+      "what": "the menu reader cuts at its bound in silence",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "logging.getLogger(__name__).error(\"MENU_DISHES_TRUNCATED",
+          "new": "logging.getLogger(__name__).debug(\"MENU_DISHES_TRUNCATED"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s1_the_readers_own_bound_is_said_when_it_cuts"
+      ]
+    },
+    {
+      "id": "NC31",
+      "what": "the translation source is not bounded",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "    if len(detail) > MAX_DETAIL_SOURCE:",
+          "new": "    if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s7_a_dish_whose_prompt_cannot_be_made_is_left_out_and_the_build_goes_on"
+      ]
+    },
+    {
+      "id": "NC32",
+      "what": "an item nobody can judge is planned and paid for",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "                item_subjects = tuple(i for i in item_subjects if i not in unjudgeable)\n",
+          "new": "                pass\n"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s4_the_subject_and_the_description_are_judged_together"
+      ]
+    },
+    {
+      "id": "NC33",
+      "targets": [
+        "tests/test_image_per_item.py",
+        "tests/test_picture_questions_answered.py"
+      ],
+      "expect_failed": [
+        "test_a_hand_back_whose_list_cannot_be_recorded_is_asked_at_most_twice"
+      ],
+      "what": "BL1: a hand-back whose list is over the record's 300 characters is recorded anyway (the question is no longer bounded)",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "            recordable = len(', '.join(listed)) <= 300\n",
+          "new": "            recordable = True\n"
+        }
+      ]
+    },
+    {
+      "id": "NC34",
+      "targets": [
+        "tests/test_picture_questions_answered.py"
+      ],
+      "expect_failed": [
+        "test_a_hand_back_whose_list_cannot_be_recorded_is_asked_at_most_twice"
+      ],
+      "what": "BL1: the question about an unrecordable list has no bound: it is asked again and again",
+      "mutations": [
+        {
+          "file": "omni_prod/conversation/supervisor.py",
+          "old": "                if asked_so_far >= ASK_PICTURE_AT_MOST:\n",
+          "new": "                if False:\n"
+        }
+      ]
+    },
+    {
+      "id": "NC35",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said"
+      ],
+      "what": "BL3: an unjudgeable hero or gallery slot is planned and paid for",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "                if not judgeable(slot):\n",
+          "new": "                if False:\n"
+        }
+      ]
+    },
+    {
+      "id": "NC37",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_bl3_an_unjudgeable_gallery_slot_is_left_out_and_the_others_are_made",
+        "test_bl3_an_unjudgeable_hero_is_left_out_before_it_is_paid_for_and_said"
+      ],
+      "what": "SF3: a picture left out before it was paid for is not said to the customer",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "    return rows + left_out_rows(plan)",
+          "new": "    return rows"
+        }
+      ]
+    },
+    {
+      "id": "NC38",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf3_a_dish_whose_prompt_cannot_be_made_is_a_row_and_an_error_in_the_log"
+      ],
+      "what": "SF3: a dish whose English prompt cannot be made is dropped in silence (error -> debug)",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "logging.getLogger(__name__).error('IMAGE_PROMPT_DROPPED",
+          "new": "logging.getLogger(__name__).debug('IMAGE_PROMPT_DROPPED"
+        }
+      ]
+    },
+    {
+      "id": "NC39",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf3_a_dish_left_out_is_a_row_and_an_error_in_the_log"
+      ],
+      "what": "SF3: an unjudgeable dish is left out in silence (error -> debug)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "logging.getLogger(__name__).error(\"IMAGE_ITEM_LEFT_OUT_UNJUDGEABLE",
+          "new": "logging.getLogger(__name__).debug(\"IMAGE_ITEM_LEFT_OUT_UNJUDGEABLE"
+        }
+      ]
+    },
+    {
+      "id": "NC40",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_any_heading_ends_the_section_whatever_its_length"
+      ],
+      "what": "SF1: a numbered section marker does not end the menu",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "            if _SECTION_MARK.match(row):\n                in_menu, heading = False, ''\n                continue\n",
+          "new": "            if _SECTION_MARK.match(row):\n                continue\n"
+        }
+      ]
+    },
+    {
+      "id": "NC41",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_any_heading_ends_the_section_whatever_its_length"
+      ],
+      "what": "SF1: a long line that is no menu heading keeps the menu open (the delivery list after it gives dishes)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "            elif in_menu and sub:\n",
+          "new": "            elif in_menu:\n"
+        }
+      ]
+    },
+    {
+      "id": "NC42",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_any_heading_ends_the_section_whatever_its_length"
+      ],
+      "what": "SF1: a sub-bullet (an extra) is a dish",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "or (len(line) - len(line.lstrip()) > 1 and bullet):",
+          "new": "or False:"
+        }
+      ]
+    },
+    {
+      "id": "NC43",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_a_table_row_goes_through_the_same_filters_as_a_bullet"
+      ],
+      "what": "SF1: a table row skips the not-a-dish filter",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": " and not _NOT_A_DISH.search(cells[0]):",
+          "new": ":"
+        }
+      ]
+    },
+    {
+      "id": "NC44",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_a_menu_is_the_list_of_its_own_heading_and_names_stop_at_the_price"
+      ],
+      "what": "SF1: one priced line under a heading is a dish list",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if len(group) >= 2:\n",
+          "new": "        if group:\n"
+        }
+      ]
+    },
+    {
+      "id": "NC45",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_a_menu_is_the_list_of_its_own_heading_and_names_stop_at_the_price"
+      ],
+      "what": "SF1: a heading that names a services menu or a delivery is still a menu",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "            if _NOT_MENU.search(row):\n                in_menu, heading = False, ''           # a delivery",
+          "new": "            if False:\n                in_menu, heading = False, ''           # a delivery"
+        }
+      ]
+    },
+    {
+      "id": "NC46",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf1_a_menu_is_the_list_of_its_own_heading_and_names_stop_at_the_price"
+      ],
+      "what": "SF1: a name keeps the lone letter of its price (\"3 טאקו ב\")",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    while len(words) > 1 and len(words[-1].strip('-־')) <= 1:",
+          "new": "    while False:"
+        }
+      ]
+    },
+    {
+      "id": "NC47",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_n1_a_clause_the_customer_wrote_is_never_replaced_by_the_business",
+        "test_sf_d_a_two_letter_hebrew_word_is_judged_once_and_paid_once"
+      ],
+      "what": "N1: a clause the customer wrote after a colon is replaced (a one-word clause is thrown away)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if clause:\n            return clause     # the customer's own words win",
+          "new": "        if clause and len(clause.split()) > 1:\n            return clause     # the customer's own words win"
+        }
+      ]
+    },
+    {
+      "id": "NC48",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf4_a_label_from_any_source_is_never_the_subject"
+      ],
+      "what": "SF4: a quoted label is the subject",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if quoted and not is_label(quoted):\n",
+          "new": "        if quoted:\n"
+        }
+      ]
+    },
+    {
+      "id": "NC49",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf4_a_label_from_any_source_is_never_the_subject"
+      ],
+      "what": "SF4: a recorded answer that is a label is the subject",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if answered and not is_label(answered):",
+          "new": "        if answered:"
+        }
+      ]
+    },
+    {
+      "id": "NC50",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf4_a_label_from_any_source_is_never_the_subject"
+      ],
+      "what": "SF4: the default hero takes a label as its business line",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "            if business and not is_label(business):\n                return business\n",
+          "new": "            if business:\n                return business\n"
+        }
+      ]
+    },
+    {
+      "id": "NC51",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sf4_a_label_from_any_source_is_never_the_subject"
+      ],
+      "what": "SF4: a label in the gallery's own list is a subject",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "parts = list(dict.fromkeys(p for p in parts if p and not is_label(p)))",
+          "new": "parts = list(dict.fromkeys(p for p in parts if p))"
+        }
+      ]
+    },
+    {
+      "id": "NC52",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_nit_a_hand_back_with_words_after_it_is_never_one_item"
+      ],
+      "what": "nit: a reply that starts by handing the choice back is one item of the list",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if _HAND_BACK_STEM.match(bare) and",
+          "new": "    if False and _HAND_BACK_STEM.match(bare) and"
+        }
+      ]
+    },
+    {
+      "id": "NC53",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_the_cap_of_fifty_pictures_trims_the_dishes_and_says_which"
+      ],
+      "what": "cap: the owner's hard cap of pictures does not trim the dishes",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        room = max(MAX_IMAGES_PER_BUILD - len(out), 0)\n",
+          "new": "        room = len(items)\n"
+        }
+      ]
+    },
+    {
+      "id": "NC54",
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sfb_a_gallery_of_seventy_is_trimmed_to_the_cap_and_each_slot_is_said",
+        "test_the_cap_of_fifty_pictures_trims_the_dishes_and_says_which"
+      ],
+      "what": "cap: the constant is not the owner's fifty",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "MAX_IMAGES_PER_BUILD = 50\n",
+          "new": "MAX_IMAGES_PER_BUILD = 500\n"
+        }
+      ]
+    },
+    {
+      "id": "NC55",
+      "what": "SF-A: two catalogue categories in one request are read as the first one",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if len(seen) != 1:\n        return None\n    word, at",
+          "new": "    if not seen:\n        return None\n    word, at"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_a_label_only_request_takes_the_business_and_its_menu_never_the_label",
+        "test_s2_a_gallery_bullet_about_zoom_is_no_subject",
+        "test_sfa_one_catalogue_category_not_denied_is_the_business_else_none",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
+      ]
+    },
+    {
+      "id": "NC56",
+      "what": "SF-A: a category word under a negation or a neighbour word is the business",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "    if _NEGATION.search(text[start:at]):",
+          "new": "    if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sfa_one_catalogue_category_not_denied_is_the_business_else_none"
+      ]
+    },
+    {
+      "id": "NC57",
+      "what": "SF-B: the cap does not cover the gallery",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "        if len(out) > MAX_IMAGES_PER_BUILD:",
+          "new": "        if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_sfb_a_gallery_of_seventy_is_trimmed_to_the_cap_and_each_slot_is_said"
+      ]
+    },
+    {
+      "id": "NC58",
+      "what": "SF-D: a two-letter Hebrew word is unjudgeable again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_match.py",
+          "old": "MIN_SUBJECT_LETTERS = 2 ",
+          "new": "MIN_SUBJECT_LETTERS = 3 "
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_s4_the_subject_and_the_description_are_judged_together",
+        "test_sf_d_a_two_letter_hebrew_word_is_judged_once_and_paid_once"
+      ]
+    },
+    {
+      "id": "NC59",
+      "what": "nit: an answer that starts with הכל and goes on (an exclusion) is a hand-back",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "|הכל(?!\\s+[א-ת])|",
+          "new": "|הכל|"
+        }
+      ],
+      "targets": [
+        "tests/test_image_per_item.py"
+      ],
+      "expect_failed": [
+        "test_nit_a_hand_back_with_words_after_it_is_never_one_item"
+      ]
+    },
+    {
+      "id": "NC60",
+      "what": "SF-C: an over-the-cap picture is told as a failure the customer can ask again",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "      : r.why === 'over-cap' ? ",
+          "new": "      : false ? "
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_left_out_line_says_the_real_reason_under_node"
+      ]
+    },
+    {
+      "id": "NC61",
+      "what": "SF-C: an unjudgeable picture is told as a failure the customer can ask again",
+      "mutations": [
+        {
+          "file": "omni_prod/assets/app.js",
+          "old": "      : r.why === 'unjudgeable' ? ",
+          "new": "      : false ? "
+        }
+      ],
+      "targets": [
+        "tests/test_icons_are_not_images.py"
+      ],
+      "expect_failed": [
+        "test_the_left_out_line_says_the_real_reason_under_node"
+      ]
+    }
+  ]
+}

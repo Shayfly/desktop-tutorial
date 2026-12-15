@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/error_truth.json",
+ "deleted_sha256": "bf33bf12fd96b89b7d76425fd0cb1f1da084d7fc661fa092ba69703b4c0636b1",
+ "reason": "the last line of an expect_failed list gains a comma because a new expected test follows it; no expectation is removed",
+ "pr": "codegen-effort",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the control keeps its mutation and gains one more expected failing test that the new effort/exhausted tests produce; no expectation is removed"
+}

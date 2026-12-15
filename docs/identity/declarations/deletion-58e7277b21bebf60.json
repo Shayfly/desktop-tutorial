@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/148ai-prototype-intake-enable.yml",
+ "deleted_sha256": "f2b2ddf9dec681fe2926d441335b452f0b7a2fe7ee608e7bf67fa9aefb55fac3",
+ "reason": "removes the dormant one-time intake-enable workflow and its references (owner's order of 2026-12-13 to delete the old trigger is the reason for the change, not the signature basis)",
+ "pr": "744",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it removes from main a workflow that runs on the production worker with its secrets and the test exemption that tolerated it; copies on old branches remain and are listed in the PR."
+}

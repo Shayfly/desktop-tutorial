@@ -1,0 +1,467 @@
+{
+ "pr": "build-rescue-phone-pattern",
+ "sha256": [
+  "omni_prod/test_edit_guard.py",
+  "omni_prod/round_preflight.py",
+  "omni_prod/autonomous_core.py",
+  "tests/test_build_rescue_phone_pattern.py",
+  "tests/fixtures/build_rescue_bld_590d9bc2.json"
+ ],
+ "controls": [
+  {
+   "id": "P1",
+   "what": "the phone-preservation check is removed: a guard that loses phones is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if lost:\n        return Verdict(False, f'a phone the old pattern found is lost",
+     "new": "    if False:\n        return Verdict(False, f'a phone the old pattern found is lost"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_i_a_pattern_whose_guard_loses_phones"
+   ]
+  },
+  {
+   "id": "P2",
+   "what": "PHONE_GUARD reduced to (?<!\\d): the date is still read, A26 stays red",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)'\n               r'|(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
+     "new": "PHONE_GUARD = r'(?<!\\d)'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_guard_that_hides_a_non_date_number_is_refused",
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_second_narrowing_in_one_build_is_refused",
+    "test_a_second_pass_finds_nothing",
+    "test_a_stray_phone_still_fails_a26",
+    "test_iii_a_constant_a_passing_test_reads_too",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
+    "test_owner_flag_on_the_date_ban_still_fails_the_build",
+    "test_p1_an_iso_date_ban_is_never_narrowed",
+    "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
+    "test_round1_preflight_narrows_a26_and_it_passes",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_evidence_carries_the_edit",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else",
+    "test_two_patterns_in_the_test_refuse_both",
+    "test_two_tests_that_qualify_are_both_refused",
+    "test_vi_the_line_carries_a_customer_fact",
+    "test_vii_a_test_file_the_builder_did_not_write"
+   ]
+  },
+  {
+   "id": "P3",
+   "what": "PHONE_GUARD = r'(?=\\+)' and the verifier allows everything: the stray phone is no longer caught",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)'\n               r'|(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
+     "new": "PHONE_GUARD = r'(?=\\+)'"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    phone_texts, date_texts, _ = phone_corpus(facts.phones)\n",
+     "new": "    return Verdict(True, 'mutant')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_guard_that_hides_a_non_date_number_is_refused",
+    "test_a_malformed_phone_after_the_date_stays_caught",
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_stray_phone_still_fails_a26",
+    "test_i_a_pattern_whose_guard_loses_phones",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
+    "test_owner_flag_on_the_date_ban_still_fails_the_build",
+    "test_p1_an_iso_date_ban_is_never_narrowed",
+    "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_narrowed_pattern_finds_what_the_old_found",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else",
+    "test_two_patterns_in_the_test_refuse_both"
+   ]
+  },
+  {
+   "id": "P4",
+   "what": "a probe that runs out of time counts as no match (allowed), not a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "        raise ProbeRefused(f'the pattern did not finish in {timeout:g} s') from exc\n",
+     "new": "        return [[[] for _ in texts] for _ in patterns]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_iv_a_pattern_that_backtracks_for_ever"
+   ]
+  },
+  {
+   "id": "P5",
+   "what": "the flag gate is removed: the phone pre-flight runs for every build",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if self.__dict__.get('build_rescue') is not None and round_index >= 1:    # OMNI_BUILD_RESCUE=owner only\n",
+     "new": "        if round_index >= 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_another_account_with_the_flag_on",
+    "test_off_nothing_runs_and_a26_stays"
+   ]
+  },
+  {
+   "id": "P6",
+   "what": "the \"used only by the failing test\" check is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "                    if readers - {fn.name}:\n",
+     "new": "                    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_iii_a_constant_a_passing_test_reads_too"
+   ]
+  },
+  {
+   "id": "P7",
+   "what": "the real-phone exclusion of the trigger is removed: a test that failed on a real phone is narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "                if not misread or any(('AssertionError: ' + r) in t for r in real for t in own):\n",
+     "new": "                if not misread:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_v_the_test_failed_on_a_real_phone"
+   ]
+  },
+  {
+   "id": "P8",
+   "what": "F1 of the review of #755: the allowlist check is removed, so a corpus-clean phone scanner that is not production's literal is narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if old_value not in PHONE_SCANNER_ALLOWLIST:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_scanner_that_is_not_on_the_allowlist"
+   ]
+  },
+  {
+   "id": "P9",
+   "what": "the copy-quality test check is removed: production's literal in any other test is narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not COPY_QUALITY_TEST.fullmatch(test or ''):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_the_allowlisted_scanner_in_another_test"
+   ]
+  },
+  {
+   "id": "P10",
+   "what": "the one-pattern-per-test check is removed: a test with two patterns gets one narrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if len(nodes) != 1:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_two_patterns_in_the_test_refuse_both"
+   ]
+  },
+  {
+   "id": "P11",
+   "what": "the trigger no longer refuses a failure that also caught a value that is not a date (a malformed phone)",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "                if not_dates and refusal is None:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_phone_elsewhere_in_the_failure_refuses_too",
+    "test_p2_a_timestamp_ban_is_never_narrowed",
+    "test_p3_the_scanner_rightly_caught_a_malformed_phone",
+    "test_p4_a_bare_number_ban_is_never_narrowed"
+   ]
+  },
+  {
+   "id": "P12",
+   "what": "the judge no longer requires the failing value to be a calendar date",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not calendar_date(failing_value):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_the_judge_refuses_a_failing_value_that_is_not_a_date"
+   ]
+  },
+  {
+   "id": "P13",
+   "what": "the judge no longer requires the old pattern to find a corpus phone (the proof that it is a phone scanner)",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not any(parse_phone(m[0]).ok for row in old_p for m in row):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test"
+   ]
+  },
+  {
+   "id": "P14",
+   "what": "two patterns that both qualify are both narrowed in one round",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    if len(allowed) > 1 or (allowed and already):\n",
+     "new": "    if allowed and already:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_two_tests_that_qualify_are_both_refused"
+   ]
+  },
+  {
+   "id": "P15",
+   "what": "a second narrowing in the same build is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "    if len(allowed) > 1 or (allowed and already):\n",
+     "new": "    if len(allowed) > 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_second_narrowing_in_one_build_is_refused"
+   ]
+  },
+  {
+   "id": "P16",
+   "what": "an allowlisted scanner glued into a larger expression is skipped in silence (no recorded refusal)",
+   "mutations": [
+    {
+     "file": "omni_prod/round_preflight.py",
+     "old": "                    if any(isinstance(n, ast.Constant) and n.value in PHONE_SCANNER_ALLOWLIST for n in parts):\n",
+     "new": "                    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_the_allowlisted_scanner_as_part_of_a_larger_expression"
+   ]
+  },
+  {
+   "id": "P17",
+   "what": "the platform accepts any regex again (#755's first head): the phone-scanner proof, the allowlist and the copy-quality test checks are removed",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if not any(parse_phone(m[0]).ok for row in old_p for m in row):\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if old_value not in PHONE_SCANNER_ALLOWLIST:\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    return _copy_quality_owner(old_file, line, test)\n",
+     "new": "    return Verdict(True, 'any regex')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_date_ban_inside_the_copy_quality_test",
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_owner_flag_on_the_date_ban_still_fails_the_build",
+    "test_p1_an_iso_date_ban_is_never_narrowed",
+    "test_p5_an_inline_dmy_date_ban_is_never_narrowed",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_two_patterns_in_the_test_refuse_both"
+   ]
+  },
+  {
+   "id": "P18",
+   "what": "SF1: PHONE_GUARD gets its +/0/972 lookahead back: a malformed phone behind the date is silenced and the build is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)",
+     "new": "PHONE_GUARD = (r'(?<!\\d)(?=[\\s(]*(?:\\+|0|972))(?!(?:19|20)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_second_narrowing_in_one_build_is_refused",
+    "test_a_second_pass_finds_nothing",
+    "test_a_stray_phone_still_fails_a26",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
+    "test_round1_preflight_narrows_a26_and_it_passes",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_evidence_carries_the_edit",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else",
+    "test_two_patterns_in_the_test_refuse_both",
+    "test_two_tests_that_qualify_are_both_refused"
+   ]
+  },
+  {
+   "id": "P19",
+   "what": "SF1: the judge no longer checks that a number that is not a date stays found",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "    if hidden:\n",
+     "new": "    if False:\n"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "PHONE_GUARD = (r'(?<!\\d)(?!(?:19|20)",
+     "new": "PHONE_GUARD = (r'(?<!\\d)(?=[\\s(]*(?:\\+|0|972))(?!(?:19|20)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_guard_that_hides_a_non_date_number_is_refused",
+    "test_a_malformed_phone_after_the_date_stays_caught",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
+    "test_the_narrowed_pattern_loses_a_date_and_nothing_else"
+   ]
+  },
+  {
+   "id": "P20",
+   "what": "N-A: the guard hides any number in a date's SHAPE again (no month, day or year range): '05-28-5501' is silenced",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)",
+     "new": "\\d{4}-\\d{2}-\\d{2}(?!\\d)"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
+     "new": "\\d{2}-\\d{2}-\\d{4}(?!\\d))')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_scanner_that_is_not_on_the_allowlist",
+    "test_a_second_narrowing_in_one_build_is_refused",
+    "test_a_second_pass_finds_nothing",
+    "test_a_stray_phone_still_fails_a26",
+    "test_n_a_a_date_shaped_non_date_stays_caught",
+    "test_round1_preflight_narrows_a26_and_it_passes",
+    "test_the_allowlisted_scanner_in_another_test",
+    "test_the_evidence_carries_the_edit",
+    "test_two_patterns_in_the_test_refuse_both",
+    "test_two_tests_that_qualify_are_both_refused"
+   ]
+  },
+  {
+   "id": "P21",
+   "what": "N-A: as P20, and the stray probe no longer holds a date-shaped non-date, so the judge cannot see the hiding",
+   "mutations": [
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?!\\d)",
+     "new": "\\d{4}-\\d{2}-\\d{2}(?!\\d)"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}(?!\\d))')",
+     "new": "\\d{2}-\\d{2}-\\d{4}(?!\\d))')"
+    },
+    {
+     "file": "omni_prod/test_edit_guard.py",
+     "old": "_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000', '05-28-5501', '0528-55-01', '99-99-9999')",
+     "new": "_STRAY_VALUES = ('52-855-0148', '5285501480', '1702540800000')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_phone_pattern.py"
+   ],
+   "expect_failed": [
+    "test_n_a_a_date_shaped_non_date_stays_caught"
+   ]
+  }
+ ]
+}

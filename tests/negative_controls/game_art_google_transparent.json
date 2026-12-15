@@ -1,0 +1,771 @@
+{
+ "pr": "game-art-google-transparent",
+ "sha256": [
+  "tests/test_game_art_google_transparent.py"
+ ],
+ "controls": [
+  {
+   "id": "GT1",
+   "what": "the provider trusts the parameter: a transparent answer is not checked (a JPEG or opaque PNG passes as transparent)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            if not seen['ok']:\n                raise GoogleImageNotTransparent(",
+     "new": "            if False:\n                raise GoogleImageNotTransparent("
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[jpeg-not a PNG]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[rgb_png-no alpha channel]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[thin_frame_png-of the image is see-through]"
+   ]
+  },
+  {
+   "id": "GT2",
+   "what": "the transparency parameter is dropped from the request",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            config['imageConfig']['background'] = 'TRANSPARENT'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_the_smoke_asks_one_transparent_sprite_of_the_new_model_and_reports_its_alpha"
+   ]
+  },
+  {
+   "id": "GT3",
+   "what": "silent fallback: a transparent request goes to the opaque model",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            model = self.transparent_model\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others",
+    "test_a_reference_changes_the_idempotency_hash_and_a_bad_one_raises_before_any_call",
+    "test_a_repair_round_gets_the_stored_images_and_pays_nothing_again",
+    "test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[rgb_png-no alpha channel]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[thin_frame_png-of the image is see-through]",
+    "test_the_player_is_generated_first_and_the_files_keep_their_order",
+    "test_the_sheet_makes_ten_images_a_independent_and_b_anchored_with_the_player_as_reference",
+    "test_the_smoke_asks_one_transparent_sprite_of_the_new_model_and_reports_its_alpha",
+    "test_the_smoke_makes_two_calls_only_when_both_are_asked_for_and_refuses_an_unknown_choice",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[jpeg]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[opaque_rgba_png]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[rgb_png]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[thin_frame_png]",
+    "test_the_worker_asks_google_for_the_owners_game_art_with_transparent_sprites",
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four",
+    "test_a_build_resumed_at_spec_keeps_the_stored_art_when_the_model_names_the_same_theme",
+    "test_a_build_resumed_at_spec_whose_model_names_a_new_theme_pays_nothing_but_loses_the_art_and_says_why"
+   ]
+  },
+  {
+   "id": "GT4",
+   "what": "silent fallback: with no transparent model a sprite is made opaque instead of refused",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        if not self.transparent_model:\n            raise GoogleImageRefused(",
+     "new": "        if not self.transparent_model:\n            return False\n            raise GoogleImageRefused("
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_without_the_transparent_model_a_sprite_is_refused_before_any_call_never_made_opaque"
+   ]
+  },
+  {
+   "id": "GT5",
+   "what": "a painted backdrop passes: the border check is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    elif out['clear_border_share'] < MIN_CLEAR_BORDER_SHARE:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
+    "test_transparency_reads_the_bytes"
+   ]
+  },
+  {
+   "id": "GT6",
+   "what": "an RGBA PNG with every pixel opaque passes: the clear-share check is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    if out['clear_share'] < MIN_CLEAR_SHARE:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[thin_frame_png-of the image is see-through]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[thin_frame_png]",
+    "test_transparency_reads_the_bytes"
+   ]
+  },
+  {
+   "id": "GT7",
+   "what": "an unknown transparent model is accepted (the value is not checked)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    if transparent and transparent not in TRANSPARENT_MODELS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_transparent_model_or_a_missing_price_is_blocked_loudly[change0-documented transparency]",
+    "test_an_unknown_transparent_model_or_a_missing_price_is_blocked_loudly[change1-documented transparency]"
+   ]
+  },
+  {
+   "id": "GT8",
+   "what": "the transparent model runs without a configured price (unpriced)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    if transparent and transparent_price(env) is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_transparent_model_or_a_missing_price_is_blocked_loudly[change2-TRANSPARENT_MAXIMUM_USD]",
+    "test_an_unknown_transparent_model_or_a_missing_price_is_blocked_loudly[change3-TRANSPARENT_MAXIMUM_USD]",
+    "test_an_unknown_transparent_model_or_a_missing_price_is_blocked_loudly[change4-TRANSPARENT_MAXIMUM_USD]"
+   ]
+  },
+  {
+   "id": "GT9",
+   "what": "a refused (possibly charged) transparent image closes its journal entry and is paid for again",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        super().__init__(message, definite=False)",
+     "new": "        super().__init__(message, definite=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[jpeg-not a PNG]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[rgb_png-no alpha channel]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[thin_frame_png-of the image is see-through]"
+   ]
+  },
+  {
+   "id": "GT10",
+   "what": "the game no longer asks for transparent sprites",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "    if role in TRANSPARENT_ROLES:\n        constraints['background'] = 'transparent'\n",
+     "new": "    if False:\n        constraints['background'] = 'transparent'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others",
+    "test_a_repair_round_gets_the_stored_images_and_pays_nothing_again",
+    "test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art",
+    "test_a_sprite_prompt_asks_for_an_isolated_subject_with_nothing_behind_it",
+    "test_a_sprite_without_alpha_is_kept_to_be_seen_said_loudly_and_fails_the_run",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[jpeg-not a PNG]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[rgb_png-no alpha channel]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[thin_frame_png-of the image is see-through]",
+    "test_the_player_is_generated_first_and_the_files_keep_their_order",
+    "test_the_sheet_makes_ten_images_a_independent_and_b_anchored_with_the_player_as_reference",
+    "test_the_sheet_refuses_over_its_caps_before_any_call[env0-None-would cost]",
+    "test_the_smoke_asks_one_transparent_sprite_of_the_new_model_and_reports_its_alpha",
+    "test_the_smoke_makes_two_calls_only_when_both_are_asked_for_and_refuses_an_unknown_choice",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[jpeg]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[opaque_rgba_png]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[rgb_png]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[thin_frame_png]",
+    "test_the_worker_asks_google_for_the_owners_game_art_with_transparent_sprites",
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four",
+    "test_without_the_transparent_model_a_sprite_is_refused_before_any_call_never_made_opaque",
+    "test_a_build_resumed_at_spec_keeps_the_stored_art_when_the_model_names_the_same_theme"
+   ]
+  },
+  {
+   "id": "GT11",
+   "what": "the sprite prompt no longer asks for an isolated subject with nothing behind it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "             'shadow, no frame, no border, no checkerboard pattern')",
+     "new": "             '')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_sprite_prompt_asks_for_an_isolated_subject_with_nothing_behind_it"
+   ]
+  },
+  {
+   "id": "GT12",
+   "what": "the opaque request changes for every image (flag-off is no longer what main sent)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        model = self.model\n        if transparent:",
+     "new": "        model = self.model\n        config['imageConfig']['background'] = 'OPAQUE'\n        if transparent:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_an_opaque_request_is_byte_identical_to_mains_and_keeps_its_idempotency_hash",
+    "test_without_the_transparent_model_a_sprite_is_refused_before_any_call_never_made_opaque"
+   ]
+  },
+  {
+   "id": "GT13",
+   "what": "OMNI_GAME_ART=owner gives Google art to every account",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):",
+     "new": "    if mode in ('provider', 'owner'):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_another_account_with_art_owner_builds_exactly_as_with_procedural_art[None]",
+    "test_another_account_with_art_owner_builds_exactly_as_with_procedural_art[]",
+    "test_another_account_with_art_owner_builds_exactly_as_with_procedural_art[usr_someone_else]"
+   ]
+  },
+  {
+   "id": "GT14",
+   "what": "write-env.sh writes provider art for every account instead of owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_GAME_ART=owner\" >> .env",
+     "new": "echo \"OMNI_GAME_ART=provider\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_the_value_the_worker_ends_up_with_is_owner_and_owner",
+    "test_write_env_defaults_the_game_flag_and_the_art_to_owner"
+   ]
+  },
+  {
+   "id": "GT15",
+   "what": "write-env.sh no longer writes the transparent model (the sprites would be refused)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL=.' .env || echo \"OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL=gemini-nano-banana-3\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_defaults_the_game_flag_and_the_art_to_owner"
+   ]
+  },
+  {
+   "id": "GT16",
+   "what": "the cost of the asked images is not in the art report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "        if role in getattr(source, 'asked', {}):\n            report.asked[role] = dict(source.asked[role])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others",
+    "test_by_default_no_reference_image_is_sent",
+    "test_every_role_prompt_starts_with_the_style_anchor_verbatim",
+    "test_the_check_image_safety_net_still_drops_a_jpeg_sprite_from_any_source",
+    "test_the_player_is_generated_first_and_the_files_keep_their_order",
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four"
+   ]
+  },
+  {
+   "id": "GT17",
+   "what": "the smoke accepts any image as transparent (its own alpha check removed and the provider check skipped)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if not seen['ok']:\n        raise SmokeFailure('NOT_TRANSPARENT', seen['reason'])",
+     "new": "    if False:\n        raise SmokeFailure('NOT_TRANSPARENT', seen['reason'])"
+    },
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            if not seen['ok']:\n                raise GoogleImageNotTransparent(",
+     "new": "            if False:\n                raise GoogleImageNotTransparent("
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[backdrop_png-border]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[jpeg-not a PNG]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[opaque_rgba_png-of the image is see-through]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[rgb_png-no alpha channel]",
+    "test_an_answer_that_is_not_transparent_is_refused_named_and_the_sprite_drawn_procedurally[thin_frame_png-of the image is see-through]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[jpeg]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[opaque_rgba_png]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[rgb_png]",
+    "test_the_smoke_names_an_answer_that_is_not_transparent_and_fails[thin_frame_png]"
+   ]
+  },
+  {
+   "id": "GT18",
+   "what": "an unknown smoke choice falls back to a paid call",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    which = str(env.get('GOOGLE_IMAGE_SMOKE_CALLS') or 'opaque').strip()\n    if which not in CALLS:",
+     "new": "    which = str(env.get('GOOGLE_IMAGE_SMOKE_CALLS') or 'opaque').strip()\n    which = which if which in CALLS else 'both'\n    if which not in CALLS:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_smoke_makes_two_calls_only_when_both_are_asked_for_and_refuses_an_unknown_choice"
+   ]
+  },
+  {
+   "id": "GT19",
+   "what": "the workflow defaults to two paid calls",
+   "mutations": [
+    {
+     "file": ".github/workflows/google-image-smoke.yml",
+     "old": "        default: transparent\n",
+     "new": "        default: both\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_defaults_to_one_transparent_call_on_the_new_model_at_the_approved_price"
+   ]
+  },
+  {
+   "id": "GT20",
+   "what": "a role prompt without the style anchor as its prefix (the anchor moved after the role description)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "    lines = [anchor_of(theme), (description or _ROLE_PROMPTS[role]).strip()]",
+     "new": "    lines = [(description or _ROLE_PROMPTS[role]).strip(), anchor_of(theme)]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_every_role_prompt_starts_with_the_style_anchor_verbatim",
+    "test_the_sheet_makes_ten_images_a_independent_and_b_anchored_with_the_player_as_reference",
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four"
+   ]
+  },
+  {
+   "id": "GT21",
+   "what": "the anchor is cut instead of refused (the shared prefix is no longer the anchor)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "    if len(anchor) > MAX_ANCHOR_CHARS:\n        raise ValueError(",
+     "new": "    if False:\n        raise ValueError("
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_anchor_is_never_cut_and_an_unknown_role_prompt_raises"
+   ]
+  },
+  {
+   "id": "GT22",
+   "what": "the player is no longer generated first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "GENERATION_ORDER = ('player', 'enemy', 'item', 'background', 'ground')",
+     "new": "GENERATION_ORDER = ('background', 'player', 'enemy', 'item', 'ground')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_player_is_generated_first_and_the_files_keep_their_order",
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four"
+   ]
+  },
+  {
+   "id": "GT23",
+   "what": "attach ignores the source order (asks in the schema order)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "    order = roles if source is None else",
+     "new": "    order = roles if True else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_player_is_generated_first_and_the_files_keep_their_order",
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four"
+   ]
+  },
+  {
+   "id": "GT24",
+   "what": "the reference is sent although the setting is off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "        reference = self._player if (self.reference == 'player' and role != 'player') else None",
+     "new": "        reference = self._player if role != 'player' else None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_google_game_has_transparent_sprites_and_opaque_scenery_and_says_what_it_cost",
+    "test_by_default_no_reference_image_is_sent"
+   ]
+  },
+  {
+   "id": "GT25",
+   "what": "reference=player sends no reference",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "                if role == 'player' and check_image('player', data, mime) is None:\n                    self._player = (data, mime)",
+     "new": "                if False:\n                    self._player = (data, mime)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_with_reference_player_the_players_image_is_the_reference_of_the_other_four"
+   ]
+  },
+  {
+   "id": "GT26",
+   "what": "an unknown OMNI_GAME_ART_REFERENCE value is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "    if raw not in REFERENCE_MODES:\n        raise ValueError(f'OMNI_GAME_ART_REFERENCE",
+     "new": "    if False:\n        raise ValueError(f'OMNI_GAME_ART_REFERENCE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_reference_value_raises[enemy]",
+    "test_an_unknown_reference_value_raises[on]",
+    "test_an_unknown_reference_value_raises[yes]"
+   ]
+  },
+  {
+   "id": "GT27",
+   "what": "the reference is not part of the idempotency hash (a different request reuses the stored image)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            parts += ['REFERENCE', reference[2]]",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_reference_changes_the_idempotency_hash_and_a_bad_one_raises_before_any_call"
+   ]
+  },
+  {
+   "id": "GT28",
+   "what": "a reference image is sent without checking its bytes",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            raise ValueError('The reference image is not a PNG, JPEG or WebP image') from None",
+     "new": "            return ref['data'], ref['mime'], 'x'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_reference_changes_the_idempotency_hash_and_a_bad_one_raises_before_any_call"
+   ]
+  },
+  {
+   "id": "GT29",
+   "what": "the sample sheet image cap is removed",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if len(planned) > MAX_SHEET_IMAGES:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_sheet_refuses_over_its_caps_before_any_call[env1-sets1-images planned]"
+   ]
+  },
+  {
+   "id": "GT30",
+   "what": "the sample sheet money cap is removed",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    if total > MAX_SHEET_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_sheet_refuses_over_its_caps_before_any_call[env0-None-would cost]"
+   ]
+  },
+  {
+   "id": "GT31",
+   "what": "the sample sheet does not say a sprite came back without alpha",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "        if transparent and not seen['ok']:\n            row['alpha_problem']",
+     "new": "        if False:\n            row['alpha_problem']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_sprite_without_alpha_is_kept_to_be_seen_said_loudly_and_fails_the_run"
+   ]
+  },
+  {
+   "id": "GT32",
+   "what": "a sample sheet failure carrying the key is printed without redaction",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    return SmokeFailure(name, redact(type(exc).__name__ + ': ' + str(exc)))",
+     "new": "    return SmokeFailure(name, type(exc).__name__ + ': ' + str(exc))"
+    },
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "            out('::error title=' + TITLE + '-sheet::' + redact(' '.join(problem.split())))",
+     "new": "            out('::error title=' + TITLE + '-sheet::' + ' '.join(problem.split()))"
+    },
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    (folder / 'sheet.json').write_text(redact(json.dumps(sheet, indent=1, sort_keys=True)) + '\\n')",
+     "new": "    (folder / 'sheet.json').write_text(json.dumps(sheet, indent=1, sort_keys=True) + '\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_carrying_the_key_is_redacted_in_the_lines_and_the_sheet"
+   ]
+  },
+  {
+   "id": "GT33",
+   "what": "set B of the sample sheet is asked without the shared anchor",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    return requirement_for(role, SHEET_ANCHOR, reference=player if role != 'player' else None)",
+     "new": "    return requirement_for(role, SHEET_INDEPENDENT[role], reference=player if role != 'player' else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_sheet_makes_ten_images_a_independent_and_b_anchored_with_the_player_as_reference"
+   ]
+  },
+  {
+   "id": "GT34",
+   "what": "set B of the sample sheet sends no player reference",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "            player = (data, mime)           # set B's reference",
+     "new": "            pass           # set B's reference"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_sheet_makes_ten_images_a_independent_and_b_anchored_with_the_player_as_reference"
+   ]
+  },
+  {
+   "id": "GT35",
+   "what": "a repair round takes the model's new art_theme although the art is paid for: every role's key is reused for a different request and the paid art drops to procedural (review of #751, S1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_whose_model_names_a_new_theme_keeps_the_paid_google_art"
+   ]
+  },
+  {
+   "id": "GT36",
+   "what": "the player becomes the reference without passing check_image (review of #751, N3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "                if role == 'player' and check_image('player', data, mime) is None:\n",
+     "new": "                if role == 'player':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_player_image_that_check_image_refuses_is_never_the_reference_of_the_others"
+   ]
+  },
+  {
+   "id": "GT37",
+   "what": "the no-provider error names OMNI_GAME_ART=provider in owner mode (review of #751, N4)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider",
+     "new": "            raise RuntimeError(f'OMNI_GAME_ART=provider but no image provider"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_owner_art_with_no_image_provider_raises_and_names_the_mode_it_runs_in"
+   ]
+  },
+  {
+   "id": "GT38",
+   "what": "the art header claims again that a resumed build always gets the stored image (review of #751, S3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/art.py",
+     "old": "so a repair round or a resumed build pays nothing again; it also gets the stored image, but a resumed build only when the\nmodel names the same art theme",
+     "new": "so a repair round or a resumed build gets the stored image and pays nothing again; it also gets the stored image, but a resumed build only when the\nmodel names the same art theme"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_the_texts_say_a_resumed_build_keeps_the_art_only_when_the_model_names_the_same_theme"
+   ]
+  },
+  {
+   "id": "GT39",
+   "what": "a procedural repair round keeps the stored theme as well: main's behaviour changes (review of #751, N5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme\n",
+     "new": "        if True:\n            theme = self.state.theme\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_art_google_transparent.py"
+   ],
+   "expect_failed": [
+    "test_a_procedural_repair_round_still_takes_the_models_new_theme_as_on_main"
+   ]
+  }
+ ]
+}

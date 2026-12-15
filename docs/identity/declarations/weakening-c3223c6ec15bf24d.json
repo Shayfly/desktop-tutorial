@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_resumed_build_reaper_pg.py",
+ "line_sha256": "3a97bb0a8d8dc2dd5ed33cd15933c970b6e4ec54c82dd91e300a7334ec24757e",
+ "count": 1,
+ "reason": "Review of #720 (reviewer B should-fix 1, reviewer A S3): the reaper and heartbeat tests run on a real PostgreSQL (M4D2_DATABASE_URL) and skip, never fake, without one. intake-budget-pg runs the file in its --each list, whose loop fails on any skipped test case in the junit report, and its control spec resumed_build_reaper (envs: pg) runs against the database.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds seven real-database tests of the janitor and the heartbeat where none existed; the skip only names the missing database outside the pg job."
+}

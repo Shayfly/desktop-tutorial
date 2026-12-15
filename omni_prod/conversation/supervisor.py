@@ -38,6 +38,8 @@ from .. import discovery as d
 from ..intake import agent as intake_agent
 from ..intake import approval_flow as AF      # the buttons' names, said in the texts below exactly as the buttons carry them
 from ..intake import contract as C
+from ..intake import lead as L                 # V2 WIP-0: the OMNI_INTAKE_LEAD flag and the meter
+LEAD_READ_LIMIT = 500                           # the meter's read; a conversation that fills it is recorded `partial`
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
 from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env
@@ -87,6 +89,19 @@ def _for_account(fn):
         finally:
             _TURN_ACCOUNT.reset(token)
     return run
+
+def _in_lead_scope(fn):
+    """V2 WIP-1 (review of #762, F3): gate 1 (`turn`) and gate 2 (`approve_spec`) must read the same exclusion list. The
+    scope is the owner's, with the flag on (lead.enter); outside it, main's list."""
+    @functools.wraps(fn)
+    def run(self, *args, **kw):
+        scope = L.enter(kw.get('account_id'))
+        try:
+            return fn(self, *args, **kw)
+        finally:
+            L.leave(scope)
+    return run
+
 
 # #330 (Michael 2026-11-12 19:45) set a limit on how often the customer-only question was written out; since
 # Michael 2026-11-13 it is never written out (the card asks), so there is no count to keep.
@@ -1069,11 +1084,18 @@ class ConversationSupervisor:
         # the conversation agent is decided per account (OMNI_INTAKE_AGENT=accounts): every check of this turn --
         # here, in the interpreter's context, in the card limit -- reads the account set for this turn
         from ..intake import conversation_agent as agent
+        # V2 WIP-0: OMNI_INTAKE_LEAD is read on every turn, for every account, before anything is written -- an unknown
+        # value raises here, never a silent default
+        L.mode()
         token = agent.for_account(account_id)
+        scope = None
         try:
+            scope = L.enter(account_id)  # V2 WIP-1: the negation rules below read this turn's scope, not an account argument
             return self._turn(project_id=project_id, account_id=account_id, message=message, answers=answers,
                               request_key=request_key, lang=lang, attachments=attachments, reading=reading)
         finally:
+            if scope is not None:
+                L.leave(scope)
             agent.release(token)
 
     def _turn(self, **kw) -> Turn:
@@ -1266,6 +1288,9 @@ class ConversationSupervisor:
                                                **({'blocked': turn.blocked} if getattr(turn, 'blocked', None) else {}),
                                                **({'unsupported': turn.unsupported} if turn.unsupported else {}),
                                                **({'venice': turn.venice} if getattr(turn, 'venice', None) else {}),
+                                               # V2 WIP-0 (OMNI_INTAKE_LEAD=owner, the owner's account only): the meter;
+                                               # off, the stored message is exactly main's
+                                               **({'lead': self._lead_meter(project_id, turn)} if L.active(account_id) else {}),
                                                # owner 2026-11-18: tokens and cost per conversation, stored with the
                                                # message (server side; Turn.to_dict does not send it to the browser)
                                                **({'usage': usage} if usage else {})},
@@ -1273,6 +1298,15 @@ class ConversationSupervisor:
                                cost_usd=turn.cost_usd, request_key=request_key,
                                cost_state=turn.cost_state if paid else None, reservation_id=turn.reservation_id)
         return turn
+
+    def _lead_meter(self, project_id: str, turn) -> dict:
+        """V2 WIP-0: what this reply shows (the same keys the stored message gets), counted with every earlier reply of
+        the conversation (intake/lead.record). Measures only; the reply is already final."""
+        current = {**(turn.interpretation or {}),
+                   'asked': [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ()),
+                   'gap_field': ((turn.gaps or {}).get('question') or {}).get('field'),
+                   'blocked': list(getattr(turn, 'blocked', None) or ())}
+        return L.record(self.store.messages_for(project_id, limit=LEAD_READ_LIMIT), current, read_limit=LEAD_READ_LIMIT)
 
     def _offer_sketch(self, turn, project_id: str, account_id: str, ctx: dict) -> None:
         """S6.3: when a direction sketch is ready and its direction is new, the reply carries the action `direction_sketch`.
@@ -1295,6 +1329,7 @@ class ConversationSupervisor:
 
     # ------------------------------------------------------------- gate 1 -> plan -> verifier -> gate 2
     @_for_account
+    @_in_lead_scope
     def approve_spec(self, *, project_id: str, account_id: str, brief_fingerprint: str, request_key: str | None = None,
                      lang: str | None = None, canon_ack: bool = False, windows: dict | None = None) -> Turn:
         """Gate 1: the customer approves THIS spec (by fingerprint). Only now is a plan made; the separate verifier
@@ -2505,6 +2540,21 @@ class ConversationSupervisor:
                 said = listed.strip(' .')       # "תמונה לכל אחד מאלה: ..." -- the summary says the list, not the question again
             d.record_picture_answer(brief, qid, said)
             log.info('PICTURE_ANSWER_RECORDED project=%s question=%s', project_id, qid)
+        elif kind == 'decline' and qid == 'image_items' and len(request_items(brief.prompt)) >= 2:
+            # "מה שהבנת" / "תחליט" (production 2026-12-13, bld_85c75f5d): the customer left the items to us, and the request
+            # itself lists them (bullets, or a priced menu): those are the items, never "no list". A record holds 300
+            # characters; a longer list is never cut and never recorded, so the question is asked again -- at most
+            # ASK_PICTURE_AT_MOST times (the bound of every picture question), then the stated default
+            listed = request_items(brief.prompt)
+            recordable = len(', '.join(listed)) <= 300
+            if recordable:
+                d.record_picture_answer(brief, qid, ', '.join(listed))
+            else:
+                asked_so_far = self._times_contract_asked(project_id, qid)
+                if asked_so_far >= ASK_PICTURE_AT_MOST:
+                    d.record_picture_answer(brief, qid, None)
+            log.info('PICTURE_ANSWER_LEFT_TO_US project=%s items=%d recorded=%s: the request lists them', project_id,
+                     len(listed), recordable)
         elif kind == 'decline':
             d.record_picture_answer(brief, qid, None)
             log.info('PICTURE_QUESTION_DECLINED project=%s question=%s: the stated default', project_id, qid)

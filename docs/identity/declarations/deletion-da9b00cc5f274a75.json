@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/auto-repair.yml",
+ "deleted_sha256": "2b96f22bc9062651822d818ee1dad3d582024ddff386145d3372625ca24e4a80",
+ "reason": "review of #722 F6: the comment said a branch push makes deployment-verify run agent code with deploy secrets; after #323 that is no longer true of main's copy, the comment now says what still holds",
+ "pr": "claude/deployment-verify-secrets-323 (#722, warehouse #323)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; a comment that described the old exposure as current is replaced by an accurate one"
+}

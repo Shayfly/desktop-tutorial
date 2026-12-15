@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/job_repository.py",
+ "deleted_sha256": "7bdc5eabbc9dbeb15cc46b1ef83101967cfc5d5058e7be6adef6f7c0184d14d3",
+ "reason": "The heartbeat's UPDATE gains AND status = 'running', and a refused heartbeat raises StaleWorker with or without an epoch (it raised only with one). The raise line's text is unchanged. Review of #720, reviewer B should-fix 1.",
+ "pr": "720",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the worker of a build the janitor already ended (reservation released) now stops instead of spending on."
+}

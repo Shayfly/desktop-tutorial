@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "a42b3db690f930253369898b92f4cad8e8bcdd6883f3bd028572a7cd64781a7d",
+ "reason": "the plan-coverage check line now passes the contract scope, and the call block of the preflight fix gained the test-guard check; no check is removed",
+ "pr": "740",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the build-gate fixes of the owner's build bld_85c75f5d move failures into round 0 and are covered by tests and negative controls; the replaced lines are extended, not dropped"
+}

@@ -65,7 +65,7 @@ def test_reject_more_than_one_image_in_a_single_provider_response():
     provider = build_image_provider(ENV, journal=DurableTestJournal(),
                                     artifact_store=MemoryArtifactStore(),
                                     urlopen=transport(calls, image_count=2))
-    with pytest.raises(RuntimeError, match='exactly one image'):
+    with pytest.raises(RuntimeError, match='expected exactly one'):
         provider.submit(REQ, idempotency_key='build:extra-image')
     assert len(calls) == 1
 
@@ -150,7 +150,7 @@ def test_uncertain_request_is_not_paid_for_again():
         calls.append(req)
         raise TimeoutError('provider response lost')
     provider = build_image_provider(ENV, journal=journal, artifact_store=store, urlopen=timeout)
-    with pytest.raises(TimeoutError):
+    with pytest.raises(CapabilityExecutionError, match='did not complete'):
         provider.submit(REQ, idempotency_key='build:hero')
     restarted = build_image_provider(ENV, journal=journal, artifact_store=store, urlopen=timeout)
     with pytest.raises(AmbiguousSubmission):
@@ -227,7 +227,7 @@ def test_executor_retry_after_lost_response_preserves_paid_attempt(changed):
         return stage.executor.execute_plan(build_id='b1', project_id='p1', plan=plan,
                                            assignments=build_image_quote_resolver(env)(plan), now=now)
 
-    with pytest.raises(TimeoutError):
+    with pytest.raises(CapabilityExecutionError, match='did not complete'):
         execute(ENV, 'first', 100)
     with pytest.raises((ValueError, CapabilityExecutionError),
                        match='execution idempotency key identity conflict|provider assignment changed'):
@@ -257,7 +257,8 @@ def test_lost_response_cannot_dispatch_to_a_replacement_provider(first, second):
         return stage.executor.execute_plan(build_id='b1', project_id='p1', plan=plan,
                                            assignments=build_image_quote_resolver(env)(plan), now=now)
 
-    with pytest.raises(TimeoutError):
+    # Google now names the lost response (CapabilityExecutionError); Replicate's transport error is unchanged
+    with pytest.raises(CapabilityExecutionError if first == 'google' else TimeoutError):
         execute(first, 100)
     initial_provider = repository.requirements(build_id='b1')[0]['selected_provider']
     with pytest.raises(CapabilityExecutionError, match='provider assignment changed'):

@@ -18,7 +18,8 @@
     "tests/test_repair_json_schema.py"
    ],
    "expect_failed": [
-    "test_anthropic_request_carries_the_schema_as_structured_output"
+    "test_anthropic_request_carries_the_schema_as_structured_output",
+    "test_effort_is_sent_in_output_config_together_with_the_json_schema_format"
    ]
   },
   {

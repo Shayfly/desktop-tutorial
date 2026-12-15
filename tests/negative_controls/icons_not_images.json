@@ -71,7 +71,8 @@
         "test_a_secondary_picture_without_a_subject_is_named_by_its_alt_with_the_true_reason",
         "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_each_picture_is_made_and_judged_from_its_own_item_and_placed_next_to_it",
-        "test_the_owners_icon_that_did_not_match_no_longer_stops_the_build"
+        "test_the_owners_icon_that_did_not_match_no_longer_stops_the_build",
+        "test_the_question_names_the_business_the_kind_and_the_dish"
       ]
     },
     {
@@ -115,7 +116,9 @@
         "test_a_left_out_logo_is_called_a_logo",
         "test_a_picture_of_one_item_that_did_not_match_is_left_out_and_the_rest_stay",
         "test_a_secondary_mismatch_on_the_worker_path_builds_and_says_what_was_left_out",
+        "test_a_secondary_picture_that_does_not_match_is_left_out_with_the_evidence",
         "test_a_secondary_picture_without_a_subject_is_named_by_its_alt_with_the_true_reason",
+        "test_a_subject_too_short_to_judge_is_not_run_never_a_pass",
         "test_a_wrong_picture_of_one_item_is_left_out_and_does_not_stop_the_build",
         "test_the_owners_icon_that_did_not_match_no_longer_stops_the_build"
       ]
@@ -136,7 +139,8 @@
       "expect_failed": [
         "test_the_customers_lines_run_under_node",
         "test_the_evidence_panel_names_the_picture_in_plain_hebrew",
-        "test_the_evidence_panel_shows_the_line_when_it_renders"
+        "test_the_evidence_panel_shows_the_line_when_it_renders",
+        "test_the_left_out_line_says_the_real_reason_under_node"
       ]
     },
     {

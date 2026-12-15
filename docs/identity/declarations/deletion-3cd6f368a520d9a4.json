@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "ded48aa04a2d64804bb1d49331f49aecbe842eb717ad1253d0ce8523018a09f5",
+ "reason": "V2 WIP-1: the interpreter loop line now iterates RULES_LEAD in the owner flagged turn and RULES otherwise; one line replaced.",
+ "pr": "v2-wip1-negation",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}
