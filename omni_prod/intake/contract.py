@@ -150,7 +150,7 @@ _NEGATION = re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|ל�
 # interpreter and the semantic guard too.
 # review of #762, F1: an affirmative clause joined by "ו" ("אל תבנו גלריה ותוסיפו סליקה") is not part of the exclusion. A verb
 # of asking (not the one of a new "אל" / "לא" exclusion that follows) ends it.
-_AFFIRM = (r'(?<!אל )(?<!לא )(?<![\u0590-\u05FF])ו?(?:תוסיפו?|תבנה|תבנו|תכלול|תכללו|תשימו?|תעשו|נוסיף|נרצה|נצטרך|רוצים)(?![\u0590-\u05FF])')
+_AFFIRM = (r'(?<!אל )(?<!לא )(?<![\u0590-\u05FF])ו?(?:תוסיפו?|תבנה|תבנו|תכלול|תכללו|תשימו?|תעשו|תצרפו|תכניסו|נוסיף|נשמח|נרצה|נצטרך|רוצים)(?![\u0590-\u05FF])')
 
 
 def _lead_negation():

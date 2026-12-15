@@ -561,6 +561,16 @@
      "file": "omni_prod/intake/interpreter.py",
      "old": "(?<![\\u0590-\\u05FF])ו?(?:תוסיפ\\w*|",
      "new": "(?<![\\u0590-\\u05FF])ו?(?:ZZZ\\w*|"
+    },
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "|נרצה|רוצים|נצטרך)\\s+(?:\\S+\\s+){0,2}?(?:התחברות",
+     "new": ")\\s+(?:\\S+\\s+){0,2}?(?:התחברות"
+    },
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "(?![\\s\\S]*?(?<!אל )",
+     "new": "(?![^\\n]*?(?<!אל )"
     }
    ],
    "targets": [

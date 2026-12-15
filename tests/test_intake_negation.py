@@ -228,7 +228,10 @@ class TheAffirmativeThatFollows(unittest.TestCase):
                                  ('לא צריכים להגיד לנו אנחנו רוצים תשלום באשראי באתר', ['payments'], []),
                                  ('לא נצטרך מפה ונרצה תשלום באתר', ['payments'], ['maps']),
                                  ('אל תוסיפו מפה ואל תבנו סליקה', [], ['maps', 'payments']),
-                                 ('לא נצטרך מפה ואל תבנו תשלום באתר', [], ['maps', 'payments'])):
+                                 ('לא נצטרך מפה ואל תבנו תשלום באתר', [], ['maps', 'payments']),
+                                 ('אל תבנו גלריה ותצרפו סליקה', ['payments'], []),
+                                 ('אל תבנו גלריה ותכניסו סליקה', ['payments'], []),
+                                 ('אל תבנו גלריה ונשמח לסליקה', ['payments'], [])):
             got = _turn(BASE + text + '.')['kinds']
             for kind in kept:
                 self.assertIn(kind, got, text)
@@ -244,7 +247,9 @@ class TheAffirmativeThatFollows(unittest.TestCase):
                              {'integration.payment': 'not_required'})
 
     def test_f2_the_login_rule_reads_what_follows_the_excluded_word(self):
-        for text in ('אל תבנו הרשמה לגולשים אבל תוסיפו התחברות לצוות.', 'אל תבנו הרשמה לגולשים. תוסיפו התחברות לצוות.'):
+        for text in ('אל תבנו הרשמה לגולשים אבל תוסיפו התחברות לצוות.', 'אל תבנו הרשמה לגולשים. תוסיפו התחברות לצוות.',
+                     'אל תבנו הרשמה לגולשים\nתוסיפו התחברות לצוות.',            # the request on a later line
+                     'אל תבנו הרשמה לגולשים ונרצה התחברות לצוות.', 'אל תבנו הרשמה לגולשים, אנחנו רוצים התחברות לצוות.'):
             on = _turn(BASE + text)
             main = _turn(BASE + text, flag=None)
             self.assertNotEqual(on['brief'].fields.get('login', {}).get('source'), 'message', text)
