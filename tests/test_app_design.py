@@ -188,20 +188,21 @@ class TheCheckIsLinearInTheStylesheet(unittest.TestCase):
     LIMIT_SECONDS = 5      # a linear scan of 100k characters takes milliseconds; the quadratic regex took 95 s
 
     def timed(self, repo):
-        if not hasattr(signal, 'SIGALRM'):
-            self.skipTest('no SIGALRM on this platform')
+        alarm = hasattr(signal, 'SIGALRM')        # without it the test still measures, it only cannot cut a stall short
 
         def too_slow(*_):
             raise AssertionError(f'check() ran over {self.LIMIT_SECONDS} s on a 100k-character stylesheet')
-        old = signal.signal(signal.SIGALRM, too_slow)
-        signal.setitimer(signal.ITIMER_REAL, self.LIMIT_SECONDS)
+        if alarm:
+            old = signal.signal(signal.SIGALRM, too_slow)
+            signal.setitimer(signal.ITIMER_REAL, self.LIMIT_SECONDS)
         try:
             started = time.monotonic()
             result = A.check(repo)
             return result, time.monotonic() - started
         finally:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-            signal.signal(signal.SIGALRM, old)
+            if alarm:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+                signal.signal(signal.SIGALRM, old)
 
     def test_a_brace_free_stylesheet_of_100k_characters_is_checked_fast(self):
         result, seconds = self.timed({'static/index.html': GOOD, 'static/a.css': 'x' * 100_000})
@@ -211,10 +212,10 @@ class TheCheckIsLinearInTheStylesheet(unittest.TestCase):
     def test_a_truncated_stylesheet_is_checked_fast(self):
         truncated = '.a{color:red}\n' * 50 + '.b{' + 'color:red;' * 10_000
         self.assertGreaterEqual(len(truncated), 100_000)
-        self.timed({'static/index.html': GOOD, 'static/a.css': truncated})
+        self.assertLess(self.timed({'static/index.html': GOOD, 'static/a.css': truncated})[1], 2)
 
     def test_an_unterminated_comment_is_checked_fast(self):
-        self.timed({'static/index.html': GOOD, 'static/a.css': '/*a' * 34_000})
+        self.assertLess(self.timed({'static/index.html': GOOD, 'static/a.css': '/*a' * 34_000})[1], 2)
 
     def test_the_scans_read_what_the_regexes_read(self):
         self.assertEqual(A._strip_comments('a/* b */c/*/d*/e/* open'), 'ace/* open')
