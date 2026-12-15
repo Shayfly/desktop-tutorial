@@ -3,6 +3,16 @@
 Selection is explicit via OMNI_GOOGLE_IMAGE_MODEL. The existing submission
 journal and private artifact store retain each image across process restarts.
 A request whose outcome is uncertain is never automatically paid for again.
+
+Transparent images (the owner 2026-12-14, "תחבר את גוגל, את הגרפיקת משחקים ומה שצריך": the sprites of a 2D game). A
+requirement with constraints['background'] == 'transparent' is made by OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL (a model in
+TRANSPARENT_MODELS), with `imageConfig.background: TRANSPARENT` and no output MIME type: Google's generateContent
+reference (ImageConfig.background, read 2026-12-14) says TRANSPARENT is supported when the output MIME type is image/png
+or unset, and unset returns image/png. The parameter is not trusted: the answer must be a PNG with an alpha channel whose
+border is see-through (`transparency`), else it is a named failure, never a silent opaque image. With the setting unset a
+transparent request is refused before any call; every other image (no `background` constraint) is asked exactly as before,
+of OMNI_GOOGLE_IMAGE_MODEL. Its price is OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD, checked like the opaque one but
+required: a transparent model with no positive, source-backed price is BLOCKED, never unpriced.
 """
 from __future__ import annotations
 
@@ -23,6 +33,71 @@ from ..model_policy import ModelPolicyViolation, SPEND_DISABLED, external_spend_
 
 MODELS = frozenset(DIRECT_IMAGE_MODELS)
 MAX_BODY_BYTES = 32 * 1024 * 1024
+# Models whose own Google page documents `imageConfig.background` (native alpha). Google: "An error will be returned if this
+# field is set for models that don't support these config options", so it is never sent to another model.
+# gemini-nano-banana-3: ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3 (read 2026-12-14): "native alpha
+# transparency for RGBA PNG generation ... the imageConfig.background field in the generateContent API".
+TRANSPARENT_MODELS = frozenset({'gemini-nano-banana-3'})
+BACKGROUNDS = ('transparent',)          # the only value of constraints['background']; absent = the opaque request as before
+# constraints['reference_image'] = {'mime', 'data' (base64)}: one finished image sent with the prompt as an input image (an
+# inlineData part after the text), for style and character consistency (the owner 2026-12-14: "עקביות בדמויות"). Only to a
+# model whose Google page documents image input: gemini-nano-banana-3 ("Modalities: Text, Image, Video -> Image, Text",
+# "character consistency"; the generateContent example sends an inlineData image to it) and gemini-nano-banana-2.1
+# ("multi-image fusion supporting up to 14 reference images ... character consistency"). Whether a reference and a
+# TRANSPARENT background work together is NOT documented: the game asks for it only with OMNI_GAME_ART_REFERENCE=player.
+REFERENCE_MODELS = frozenset({'gemini-nano-banana-3', 'gemini-nano-banana-2.1'})
+MAX_REFERENCE_BYTES = 8 * 1024 * 1024
+# What `transparency` requires of a transparent answer: share of fully see-through pixels (alpha <= ALPHA_CLEAR) over the
+# whole image and over its one-pixel border. A sprite drawn as "isolated, nothing behind it" leaves its edges clear; a
+# scene, or a background painted as a checkerboard, does not.
+ALPHA_CLEAR = 8
+MIN_CLEAR_SHARE = 0.05
+MIN_CLEAR_BORDER_SHARE = 0.5
+MAX_CHECK_SIDE = 8192
+
+
+def transparency(data: bytes) -> dict:
+    """What the bytes of a transparent answer really are: {'png', 'alpha_channel', 'clear_share', 'clear_border_share',
+    'width', 'height', 'ok', 'reason'}. Decoded with Pillow (requirements-production.txt; the worker image installs it), not
+    read from the parameter that was sent. `ok` only for a PNG with an alpha channel whose image and border are clear enough
+    (MIN_CLEAR_SHARE, MIN_CLEAR_BORDER_SHARE)."""
+    import io
+    out = {'png': data.startswith(b'\x89PNG\r\n\x1a\n'), 'alpha_channel': False, 'clear_share': 0.0,
+           'clear_border_share': 0.0, 'width': None, 'height': None, 'ok': False, 'reason': ''}
+    if not out['png']:
+        out['reason'] = 'the answer is not a PNG'
+        return out
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            out['width'], out['height'] = image.size
+            if image.format != 'PNG' or max(image.size) > MAX_CHECK_SIDE or min(image.size) < 1:
+                out['reason'] = 'the PNG is ' + str(image.size[0]) + 'x' + str(image.size[1]) + ', not checked'
+                return out
+            has_alpha = image.mode in ('RGBA', 'LA', 'PA') or 'transparency' in image.info
+            out['alpha_channel'] = has_alpha
+            if not has_alpha:
+                out['reason'] = 'the PNG has no alpha channel (mode ' + image.mode + ')'
+                return out
+            alpha = image.convert('RGBA').getchannel('A')
+    except Exception as exc:            # noqa: BLE001 -- unreadable bytes are a named failure, said with the type
+        out['reason'] = 'the PNG could not be decoded (' + type(exc).__name__ + ')'
+        return out
+    width, height = alpha.size
+    clear = lambda histogram: sum(histogram[:ALPHA_CLEAR + 1])        # noqa: E731
+    out['clear_share'] = clear(alpha.histogram()) / float(width * height)
+    strips = [alpha.crop((0, 0, width, 1)), alpha.crop((0, height - 1, width, height))]
+    if height > 2:
+        strips += [alpha.crop((0, 1, 1, height - 1)), alpha.crop((width - 1, 1, width, height - 1))]
+    border = sum(s.size[0] * s.size[1] for s in strips)
+    out['clear_border_share'] = sum(clear(s.histogram()) for s in strips) / float(border)
+    if out['clear_share'] < MIN_CLEAR_SHARE:
+        out['reason'] = 'only ' + format(out['clear_share'], '.1%') + ' of the image is see-through'
+    elif out['clear_border_share'] < MIN_CLEAR_BORDER_SHARE:
+        out['reason'] = 'only ' + format(out['clear_border_share'], '.1%') + ' of its border is see-through (a backdrop)'
+    else:
+        out['ok'] = True
+    return out
 
 
 class GoogleImageRefused(RuntimeError):
@@ -38,6 +113,21 @@ class GoogleImageRefused(RuntimeError):
         return (CapabilityProviderFailure if self.definite else CapabilityOutcomeUnknown)(str(self))
 
 
+class GoogleImageNotTransparent(GoogleImageRefused):
+    """A transparent image was asked and Google answered with an image that is not one (no PNG, no alpha, a backdrop).
+    The image was made, so it may have been charged: `definite` is False, its journal entry stays open and it is never
+    asked again automatically; but the outcome is known, so it is reported as the provider's named failure. `image` is
+    what Google answered (only the manual sample sheet shows it; a build never uses it)."""
+
+    def __init__(self, message: str, image: dict | None = None) -> None:
+        super().__init__(message, definite=False)
+        self.image = image
+
+    def as_capability_error(self):
+        from ..capability_executor import CapabilityProviderFailure
+        return CapabilityProviderFailure(str(self))
+
+
 def price(env) -> Decimal | None:
     """The per-image maximum when it is positive and source-backed (an https price page), else None: the price is
     unknown. The owner 2026-11-26: an unknown price no longer blocks the provider; its cost is recorded as unknown."""
@@ -49,6 +139,13 @@ def price(env) -> Decimal | None:
     return maximum if maximum.is_finite() and maximum > 0 and source.startswith('https://') else None
 
 
+def transparent_price(env) -> Decimal | None:
+    """The per-image maximum of the transparent model (OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD, source
+    OMNI_GOOGLE_IMAGE_PRICE_SOURCE), checked like `price`; None when it is not positive and source-backed."""
+    return price({'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': env.get('OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD', ''),
+                  'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': env.get('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', '')})
+
+
 def readiness(env):
     model = str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip()
     missing = [name for name in ('GEMINI_API_KEY',) if not str(env.get(name, '')).strip()]
@@ -58,6 +155,13 @@ def readiness(env):
                 'reason': 'Direct Google image configuration is incomplete: ' + ', '.join(names) + ' not set'}
     if model not in MODELS:
         return {'status': 'BLOCKED', 'reason': 'Unsupported direct Google image model'}
+    transparent = str(env.get('OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL', '')).strip()
+    if transparent and transparent not in TRANSPARENT_MODELS:
+        return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL ' + repr(transparent)[:80] + ' is not a '
+                                               'model with documented transparency (' + ', '.join(sorted(TRANSPARENT_MODELS)) + ')'}
+    if transparent and transparent_price(env) is None:
+        return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL is set without a positive '
+                                               'OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD and an https OMNI_GOOGLE_IMAGE_PRICE_SOURCE'}
     if price(env) is None:
         return {'status': 'PARTIAL', 'reason': 'Configured without a positive, source-backed per-image price: images '
                                                'are made and their cost is recorded as unknown; not live verified'}
@@ -84,6 +188,9 @@ class GoogleImageProvider:
         self.sleep = sleep or time.sleep
         self.maximum = price(env)                       # None: the price is unknown (an unpriced quote)
         self.price_source = str(env.get('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', '')).strip()
+        # '' = no transparent model: a transparent request is refused before any call (readiness checked the rest)
+        self.transparent_model = str(env.get('OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL', '')).strip()
+        self.transparent_maximum = transparent_price(env) if self.transparent_model else None
 
     def capabilities(self):
         return (ProviderCapability('media.image.generate', ('image/png', 'image/jpeg', 'image/webp'),
@@ -95,12 +202,30 @@ class GoogleImageProvider:
     def quote(self, requirement):
         self._validate(requirement)
         count = Decimal(requirement.quantity)
+        if self._transparent(requirement):          # its price is required (readiness): never unpriced
+            maximum = self.transparent_maximum
+            return ProviderQuote(self.name, requirement.key, maximum * count, maximum * count,
+                                 self.transparent_model + ':1K:transparent:' + str(maximum) + ':' + self.price_source,
+                                 'image', count)
         if self.maximum is None:     # the owner 2026-11-26: runs; the cost is unknown (0 placeholders, never a price)
             from ..provider_contracts import UNPRICED_PREFIX
             return ProviderQuote(self.name, requirement.key, Decimal('0'), Decimal('0'),
                                  UNPRICED_PREFIX + self.model + ':1K:no-price', 'image', count)
         return ProviderQuote(self.name, requirement.key, self.maximum * count, self.maximum * count,
                              self.model + ':1K:' + str(self.maximum) + ':' + self.price_source, 'image', count)
+
+    def _transparent(self, requirement) -> bool:
+        """True for a transparent request (its model and price are configured); False for every other request. An unknown
+        `background` value raises, and a transparent request with no transparent model raises: never an opaque image."""
+        background = requirement.constraints.get('background')
+        if background is None:
+            return False
+        if background not in BACKGROUNDS:
+            raise ValueError('Unsupported image background ' + repr(background)[:40] + '; supported: ' + ', '.join(BACKGROUNDS))
+        if not self.transparent_model:
+            raise GoogleImageRefused('A transparent image was asked and OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL is not set; '
+                                     'refused before any call (an opaque image is never made in its place)', definite=True)
+        return True
 
     def _validate(self, requirement):
         if requirement.key != 'media.image.generate':
@@ -135,15 +260,41 @@ class GoogleImageProvider:
         raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '
                                  'is unknown, so it is not retried automatically', definite=False) from None
 
-    def _generate(self, prompt, ratio):
+    def _reference(self, requirement, model):
+        """(base64 data, mime, sha256) of constraints['reference_image'], or None when absent; anything else raises."""
+        ref = requirement.constraints.get('reference_image')
+        if ref is None:
+            return None
+        if model not in REFERENCE_MODELS:
+            raise ValueError('A reference image was given for ' + model + ', a model with no documented image input')
+        if not isinstance(ref, dict) or set(ref) != {'mime', 'data'}:
+            raise ValueError("A reference image is {'mime', 'data'}")
+        from .image_provider import sniff_image
+        try:
+            data = base64.b64decode(ref['data'], validate=True)
+            mime, _w, _h = sniff_image(data)
+        except (TypeError, ValueError):
+            raise ValueError('The reference image is not a PNG, JPEG or WebP image') from None
+        if mime != ref['mime'] or len(data) > MAX_REFERENCE_BYTES:
+            raise ValueError('The reference image does not match its type or is over ' + str(MAX_REFERENCE_BYTES) + ' bytes')
+        return ref['data'], mime, hashlib.sha256(data).hexdigest()
+
+    def _generate(self, prompt, ratio, *, transparent=False, reference=None):
         if not external_spend_enabled(self.env):
             raise ModelPolicyViolation(SPEND_DISABLED)
         # No maxOutputTokens: Google's docs say the Nano Banana image models do not support it ("setting it can cause
         # incomplete or failed requests"). The rest of this request shape is NOT verified live.
         config = {'responseModalities': ['IMAGE'], 'candidateCount': 1,
                   'imageConfig': {'imageSize': '1K', 'aspectRatio': ratio}}
-        body = {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}], 'generationConfig': config}
-        req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + self.model + ':generateContent',
+        model = self.model
+        if transparent:     # no output MIME type: unset returns image/png for TRANSPARENT (ImageConfig.background)
+            config['imageConfig']['background'] = 'TRANSPARENT'
+            model = self.transparent_model
+        parts = [{'text': prompt}]
+        if reference is not None:       # (data, mime, sha256) from _reference: the image after the text, as Google's example
+            parts.append({'inlineData': {'mimeType': reference[1], 'data': reference[0]}})
+        body = {'contents': [{'role': 'user', 'parts': parts}], 'generationConfig': config}
+        req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
                               data=json.dumps(body).encode(), method='POST',
                               headers={'Content-Type': 'application/json', 'x-goog-api-key': self.env['GEMINI_API_KEY'],
                                        'User-Agent': '148AI-google-image/1'})
@@ -201,11 +352,23 @@ class GoogleImageProvider:
             raise GoogleImageRefused('Google returned an image that could not be read', definite=False) from None
         if mime != image.get('mimeType'):
             raise GoogleImageRefused('Google image MIME does not match its bytes', definite=False)
-        return {'data': image['data'], 'mime': mime, 'sha256': hashlib.sha256(data).hexdigest(),
+        made = {'data': image['data'], 'mime': mime, 'sha256': hashlib.sha256(data).hexdigest(),
                 'usage': payload.get('usageMetadata') or {}}
+        if transparent:
+            seen = transparency(data)
+            if not seen['ok']:
+                raise GoogleImageNotTransparent('Google answered a transparent request of ' + model + ' with an image '
+                                                'that is not transparent (' + mime + ': ' + seen['reason'] + ')', image=made)
+            made.update(model=model, background='transparent', clear_share=round(seen['clear_share'], 4),
+                        clear_border_share=round(seen['clear_border_share'], 4))
+        return made
 
     def submit(self, requirement, *, idempotency_key):
         prompt = self._validate(requirement)
+        try:
+            transparent = self._transparent(requirement)
+        except GoogleImageRefused as exc:
+            raise exc.as_capability_error() from None
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise ValueError('A nonempty image idempotency key is required')
         if self.store is None or not getattr(self.journal, 'durable', False):
@@ -213,7 +376,14 @@ class GoogleImageProvider:
         ratio = str(requirement.constraints.get('aspect_ratio') or '1:1')
         if ratio not in {'1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'}:
             raise ValueError('Unsupported image aspect ratio')
-        digest = hashlib.sha256(json.dumps([self.model, requirement.id, prompt, ratio, int(requirement.quantity)]).encode()).hexdigest()
+        # a transparent request hashes its own model and background; an opaque one hashes exactly what it did before
+        parts = [self.model, requirement.id, prompt, ratio, int(requirement.quantity)]
+        if transparent:
+            parts += [self.transparent_model, 'TRANSPARENT']
+        reference = self._reference(requirement, self.transparent_model if transparent else self.model)
+        if reference is not None:
+            parts += ['REFERENCE', reference[2]]
+        digest = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         task = hashlib.sha256((self.name + '\0' + idempotency_key).encode()).hexdigest()
         manifest_key = 'provider-results/google-image/' + task + '/manifest.json'
         existing = self._get(manifest_key)
@@ -236,7 +406,7 @@ class GoogleImageProvider:
                 from .image_provider import AmbiguousSubmission
                 raise AmbiguousSubmission('Previous Google image request needs reconciliation')
             try:
-                image = {**self._generate(prompt, ratio), 'request_hash': digest}
+                image = {**self._generate(prompt, ratio, transparent=transparent, reference=reference), 'request_hash': digest}
             except GoogleImageRefused as exc:
                 # A DEFINITE refusal (a 4xx, a safety block) created and charged nothing: close the journal entry so a later
                 # retry is not refused as ambiguous. An ambiguous outcome (5xx, timeout, unreadable answer) stays open.
@@ -282,9 +452,12 @@ class GoogleImageProvider:
             if mime != image['mime']:
                 raise RuntimeError('Stored Google image MIME mismatch')
             ext = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}[mime]
+            provenance = {'provider': 'google', 'model': image.get('model', self.model), 'source': 'direct Google API'}
+            if image.get('background') == 'transparent':
+                provenance.update(background='transparent', clear_share=image['clear_share'],
+                                  clear_border_share=image['clear_border_share'])
             payloads.append(ProviderArtifactPayload(mime, data, filename='image-' + str(index) + '.' + ext,
-                                                   provenance={'provider': 'google', 'model': self.model,
-                                                               'source': 'direct Google API'}))
+                                                   provenance=provenance))
             usage.append(image['usage'])
         return ProviderExecutionResult((), None, {'responses': usage},
                                        {'model': self.model, 'cost_basis': 'provider_cost_not_reported'}, tuple(payloads))

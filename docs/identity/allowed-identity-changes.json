@@ -1127,6 +1127,32 @@
     "omni_prod/site_content/design_brief.py": "5b18cf1283a15e00f6a6d74506d2f987c006a1a49c26e5917cf747b9bb3b4191",
     "omni_prod/site_content/owners.py": "188be332d7eaabb7e074550d85a25e74a74cd5e54774761b7500fd2cf282ff60"
    }
+  },
+  {
+   "id": "game-art-google-transparent-source-only",
+   "kind": "source_only",
+   "from_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "to_digest": "b2c70d1ad4222b04057c8356d0f4a4b52ea969d5e0cdb5168f33babcb2fc3735",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/game_kit/art.py",
+    "omni_prod/game_kit/builder.py",
+    "omni_prod/providers/google_image.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "reason": "The owner, chat 2026-12-14: \"תחבר את גוגל, את הגרפיקת משחקים ומה שצריך\" and \"חשוב מאוד שהסוכן ידע לייצר מצב של עקביות בדמויות\". Google draws the art of the owner's 2D games: the sprites (player, enemy, item) are asked of OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL with imageConfig.background TRANSPARENT and their bytes are verified as a PNG with a see-through border (providers/google_image.py); every role prompt starts with one style anchor, the player is generated first and may be the reference image of the others behind OMNI_GAME_ART_REFERENCE (default off) (game_kit/art.py); OMNI_GAME_ART gains owner (game_kit/builder.py art_mode) and worker_tasks.game_engine_for gives provider art to the owner's account only. With the flags off an opaque Google request is byte-identical to main's and procedural art writes the same files (tests/test_game_art_google_transparent.py), and the flag-off pipeline digest is equal before and after, which is why this is a source-only entry. Bound to the bytes of every changed path.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-14",
+   "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did",
+   "content": {
+    "omni_prod/game_kit/art.py": "a69cf6ac8a2bcf1d61958d4147b79a321c1312e43a32a63df4c541970a8dcead",
+    "omni_prod/game_kit/builder.py": "cb3f3d68fbd8ee571dccc02e346aec5d643cb5fd5c28aa40c9f7cf5a04f39753",
+    "omni_prod/providers/google_image.py": "0ccb3587caee753cdd9360ecef1409563f545a2a1178dbca7efc25b8067df9ea",
+    "omni_prod/worker_tasks.py": "66435a5720bc95039d496dc1237b13c753caf74af5011e81db364d3efff199ee"
+   }
   }
  ]
 }
