@@ -3,7 +3,7 @@
  "path": "omni_prod/rights_ip.py",
  "deleted_sha256": "84ec6b1123d44a8bfeb59072eccac7bd6c7baba45efbfae7263a18eb24f50c8c",
  "reason": "one line of _EXPLICIT_PATTERNS replaced: the Hebrew 'like' pattern now matches the whole word (optionally prefixed by ו or ש) and no longer the letters inside כמות or כמובן; a real reference still needs evidence (tests/test_rights_hebrew_like.py, NC1 in tests/negative_controls/game_free_rights.json)",
- "pr": "none: branch claude/game-free-rights, no PR number yet",
+ "pr": "769",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-15",

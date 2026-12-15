@@ -156,6 +156,39 @@ _PERSON_HINTS = ('messi', 'ronaldo', 'taylor swift', 'drake', 'beyonce', 'ביו
 _BRAND_CHARACTER_HINTS = ('mario', 'pokemon', 'pokémon', 'disney', 'marvel', 'nike', 'adidas', 'superman', 'batman', 'מאריו', 'דיסני', 'מארוול')
 
 
+# A reference is a NAMED work. "like a quality children's game" names a category, not a work (2026-12-15: the owner's brief said
+# "כמו משחק ילדים איכותי" and the build stopped at REVIEW). A style/"like" match is dropped only when EVERY word of its subject is a
+# generic category noun or a plain descriptor (and at least one is a category noun), and nothing in it is a name signal. Anything else,
+# a Latin word in a Hebrew subject, a quote, "של"/"of"/"called"/"by", a hint-list name, an unknown word: the finding stays (fail closed).
+_GENERIC_NOUNS = frozenset({
+    'משחק', 'משחקים', 'אתר', 'אתרים', 'אפליקציה', 'אפליקציות', 'ציור', 'ציורים', 'עיצוב', 'איור', 'איורים',
+    'game', 'games', 'site', 'website', 'app', 'cartoon', 'drawing', 'drawings', 'design', 'illustration', 'style', 'look',
+})
+_GENERIC_FILLER = frozenset({
+    'ילדים', 'ילד', 'איכותי', 'איכותית', 'חמוד', 'חמודה', 'צבעוני', 'צבעונית', 'פשוט', 'פשוטה', 'נקי', 'נקייה', 'יפה', 'מצויר', 'מצוירת',
+    'מקצועי', 'מקצועית', 'מודרני', 'מודרנית', 'קלאסי', 'a', 'an', 'the', 'quality', 'cute', 'kids', "kid's", "kids'", 'children', "children's",
+    'simple', 'clean', 'modern', 'professional', 'classic', 'nice', 'colorful', 'colourful', 'good', 'great', 'fun',
+})
+_NAME_SIGNAL = re.compile(r'["\u201c\u201d\u05f4\u00ab\u00bb`]')
+
+
+def _is_generic_reference(subject: str) -> bool:
+    low = subject.lower()
+    if _NAME_SIGNAL.search(subject) or any(h in low for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS):
+        return False
+    words = re.findall(r"[^\W\d_](?:[^\W\d_]|['\u2019])*", low)
+    if not words or re.search(r'\d', subject):
+        return False
+    nouns = 0
+    for w in words:
+        base = w[1:] if len(w) > 3 and w[0] in 'הו' and w[1:] in _GENERIC_NOUNS | _GENERIC_FILLER else w
+        if base in _GENERIC_NOUNS:
+            nouns += 1
+        elif base not in _GENERIC_FILLER:
+            return False
+    return nouns > 0
+
+
 class RightsEngine:
     """Rights/IP risk triage and evidence gate.
 
@@ -189,6 +222,8 @@ class RightsEngine:
 
         for kind, risk, pattern, safe in _EXPLICIT_PATTERNS:
             for match in re.finditer(pattern, clean):
+                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference(match.group(1)):
+                    continue
                 add(kind, match.group(1), safe, risk, safe)
 
         low = clean.lower()

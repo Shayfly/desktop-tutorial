@@ -47,5 +47,36 @@ class HebrewLikeIsAWordNotALetterRun(unittest.TestCase):
         self.assertEqual(got[:2], (False, 'rights_gate_not_clear'))
 
 
+OWNER_BRIEF = 'מראה: ציור חמוד וצבעוני, כמו משחק ילדים איכותי, בלי טקסט קטן שקשה לקרוא.'
+
+
+class AGenericCategoryIsNotANamedWork(unittest.TestCase):
+    """2026-12-15: the owner's brief said 'like a quality children's game'. A reference is a named work; a category is not one."""
+    engine = RightsEngine()
+
+    def test_the_owners_sentence_is_clear_and_the_gate_lets_the_build_through(self):
+        a = self.engine.assess(OWNER_BRIEF)
+        self.assertEqual((a.status, a.findings, a.publish_allowed), (GateStatus.CLEAR, (), True))
+        ok = types.SimpleNamespace(status='ready', report=types.SimpleNamespace(passed=True, failures=()))
+        quality = types.SimpleNamespace(passed=True, score=100, minimum_score=70, blockers=())
+        security = types.SimpleNamespace(passed=True, findings=())
+        self.assertEqual(evaluate_release_gates(result=ok, quality=quality, security=security, rights=a), (True, None, None))
+
+    def test_other_generic_descriptions_are_clear(self):
+        for prompt in ("like a quality children's game", 'in the style of a cartoon', 'בסגנון של ציור צבעוני', 'כמו אתר מקצועי ונקי'):
+            self.assertTrue(self.engine.assess(prompt).publish_allowed, prompt)
+
+    def test_a_named_work_still_flags(self):
+        for prompt in ('כמו סאבווי סרפרס', 'וכמו מריו', 'like Subway Surfers', 'כמו משחק של נינטנדו', 'כמו משחק סאבווי סרפרס',
+                       'like a game called Foo', 'כמו Flappy Bird', 'I like a fast runner', 'כמו משחק ילדים של דיסני'):
+            a = self.engine.assess(prompt)
+            self.assertFalse(a.publish_allowed, prompt)
+            self.assertTrue(a.findings, prompt)
+
+    def test_a_quoted_name_is_a_name_even_when_its_words_are_generic(self):
+        self.assertFalse(self.engine.assess('כמו "משחק" ילדים').publish_allowed)
+        self.assertFalse(self.engine.assess('like the game "Game"').publish_allowed)
+
+
 if __name__ == '__main__':
     unittest.main()

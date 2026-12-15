@@ -21,6 +21,58 @@
     "test_words_that_only_contain_the_letters_are_clear",
     "test_the_worker_gate_lets_the_clear_build_through_and_stops_the_reference"
    ]
+  },
+  {
+   "id": "NC2",
+   "what": "the generic-category exemption is removed: a category reference is a finding again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "and _is_generic_reference(match.group(1)):",
+     "new": "and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_the_owners_sentence_is_clear_and_the_gate_lets_the_build_through",
+    "test_other_generic_descriptions_are_clear"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown word no longer keeps the finding (fail closed removed): a named work is exempt",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        elif base not in _GENERIC_FILLER:\n            return False",
+     "new": "        elif base not in _GENERIC_FILLER:\n            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_named_work_still_flags"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the name-signal override is removed: a quoted name made of generic words is exempt",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if _NAME_SIGNAL.search(subject) or any(h in low for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS):\n        return False",
+     "new": "    if False:\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_hebrew_like.py::AGenericCategoryIsNotANamedWork"
+   ],
+   "expect_failed": [
+    "test_a_quoted_name_is_a_name_even_when_its_words_are_generic"
+   ]
   }
  ]
 }
