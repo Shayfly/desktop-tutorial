@@ -63,7 +63,7 @@ from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
-from .queueing import PREVIEW_QUEUE, enqueue_build, preview_host_queue
+from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
 from .build_contract import BuildContractStatus
@@ -958,10 +958,25 @@ def _model_gateway_and_executor():
     # wiring for its own, different set of agents (ChangeClassifierAgent /
     # RepairAgent / ProductEvolutionAgent) instead of duplicating this block.
     if os.getenv('OMNI_ENABLE_LIVE_BUILD')!='1': raise RuntimeError('OMNI_ENABLE_LIVE_BUILD=1 is required')
-    cfg=ModelRuntimeConfig.from_env(); fallback_cost=Decimal(os.getenv('OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL','0.25'))
-    gateway=RoutedModelGateway(primary=ProviderRoute(cfg.primary,declared_quality=cfg.primary_quality) if cfg.primary is not None else None,fallback=tuple(ProviderRoute(ep,fallback_cost,declared_quality=(cfg.fallback_quality[i] if i<len(cfg.fallback_quality) else None)) for i,ep in enumerate(cfg.fallback)),ranked=cfg.catalog,routing_policy=cfg.routing,policy=cfg.policy,health=_provider_health())
+    gateway=_routed_gateway()
     executor=_verification_executor(gateway)
     return gateway,executor
+
+def _routed_gateway(*, continuation_bound: int | None = None):
+    """The model gateway of this process, under its ModelUsePolicy (zero-cost mode, external-fallback switch, budget, call
+    count), and NOTHING else: no sandbox executor and no live-build switch. A paid live BUILD asks for the switch in
+    _model_gateway_and_executor; a caller that needs one short model call (the logo's one-line translation, 30 tokens) takes
+    only this, so it does not turn the API into a place that may start builds (the owner 2026-12-14).
+    `continuation_bound`: how many further requests a cut answer may be continued with (None = the default of 8 in
+    output_continuation); a caller with a fixed, tiny cost passes 0, so one call is exactly one provider request."""
+    cfg=ModelRuntimeConfig.from_env(); fallback_cost=Decimal(os.getenv('OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL','0.25'))
+    extra={}
+    if continuation_bound is not None:
+        from .model_gateway import OpenAICompatibleGateway
+        def bounded(endpoint):
+            client=OpenAICompatibleGateway(endpoint); client.continuation_bound=int(continuation_bound); return client
+        extra['gateway_factory']=bounded
+    return RoutedModelGateway(primary=ProviderRoute(cfg.primary,declared_quality=cfg.primary_quality) if cfg.primary is not None else None,fallback=tuple(ProviderRoute(ep,fallback_cost,declared_quality=(cfg.fallback_quality[i] if i<len(cfg.fallback_quality) else None)) for i,ep in enumerate(cfg.fallback)),ranked=cfg.catalog,routing_policy=cfg.routing,policy=cfg.policy,health=_provider_health(),**extra)
 
 def _live_components():
     gateway,executor=_model_gateway_and_executor()
@@ -2168,6 +2183,13 @@ def v28_promote(project_id: str, request: Request, version_id: str | None = None
 # existing pluralization) instead. The GET status endpoint path is applied
 # exactly as specified since no collision exists there.
 #
+def _enqueue_build(redis_url: str, build_id: str, account_id) -> None:
+    """Send an admitted build to the build queue. The owner 2026-12-12: his builds' queue limit is past the 90-minute
+    ceiling (queueing.build_job_timeout); every other account keeps BUILD_JOB_TIMEOUT_SECONDS."""
+    enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id,
+                  timeout=build_job_timeout(account_id))
+
+
 # The worker (omni_prod/worker_tasks.py::execute_live_build_job) runs the
 # same verification + quality + security + rights gates as v28_live_build and
 # is the only build path in async mode (see _async_build_mode()). If Redis is
@@ -2451,7 +2473,12 @@ def _logo_ledger():
 
 
 def _logo_ready() -> bool:
-    return _logo_ledger() is not None and bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
+    if _logo_ledger() is None:
+        return False
+    if os.getenv('OMNI_GOOGLE_IMAGE_MODEL', '').strip():       # the owner 2026-12-12: Google, never Replicate, once it is named
+        from .brand_logo.sketcher import google_logo_problem
+        return google_logo_problem(os.environ) is None      # not ready when commercial use is off or the model has no logo price row
+    return bool(os.getenv('REPLICATE_API_TOKEN', '').strip())
 
 
 def _logo_view(brief, lang: str):
@@ -2463,18 +2490,42 @@ def _logo_view(brief, lang: str):
 
 
 def _logo_error(exc) -> HTTPException:
+    """Every failure of a logo step is a NAMED status with a customer-readable message; the raw provider text is logged, not
+    returned. 429 rate limited (Retry-After), 503 not configured, 502 the provider failed or its outcome is unknown."""
     from .brand_logo.guard import ScriptToImageModel
     from .brand_logo.sketcher import LogoCapReached, LogoConfigError, SketchFailed, UploadedLogoWins
     from .brand_logo.kit import VectorFallbackRefused
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited
     code = getattr(exc, 'code', None)
+    if isinstance(exc, (CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)):
+        logging.getLogger('omni.logo').warning('LOGO_PROVIDER_FAILURE %s :: %s', type(exc).__name__, str(exc)[:300])
     if isinstance(exc, LogoCapReached):
         return HTTPException(429, detail={'error': 'logo_cap_reached', 'message': str(exc)})
+    if isinstance(exc, ProviderRateLimited):
+        wait = max(1, int(getattr(exc, 'retry_after_seconds', None) or 60))
+        return HTTPException(429, detail={'error': 'ProviderRateLimited', 'message': 'The image service is busy right now. '
+                                          'Sketches of this request that were already made are kept and are not paid again; try again in a minute.'}, headers={'Retry-After': str(wait)})
+    if isinstance(exc, CapabilityOutcomeUnknown):      # a subclass of CapabilityProviderFailure: asked first
+        return HTTPException(502, detail={'error': 'CapabilityOutcomeUnknown', 'message': 'The image service did not answer '
+                                          'clearly, so the sketch may or may not have been made and charged. It is not retried '
+                                          'automatically; contact support before asking again.'})
+    if isinstance(exc, CapabilityProviderFailure):
+        return HTTPException(502, detail={'error': 'CapabilityProviderFailure', 'message': 'The image service refused a '
+                                          'sketch. Sketches of this request that were already made are kept and are not paid again; the refused one was not charged. Change the request or try again later.'})
+    if isinstance(exc, AmbiguousSubmission):
+        return HTTPException(409, detail={'error': 'AmbiguousSubmission', 'message': 'An earlier sketch request for this '
+                                          'project may still be in progress or its outcome is unknown; it is not paid twice.'})
+    if isinstance(exc, ModelPolicyViolation):
+        return HTTPException(503, detail={'error': 'logo_spend_disabled', 'message': 'Paid logo sketches are switched off on '
+                                          'this server.'})
     if isinstance(exc, (LogoConfigError, SketchFailed, VectorFallbackRefused)):
         return HTTPException(503 if isinstance(exc, LogoConfigError) else 502,
                              detail={'error': type(exc).__name__, 'message': str(exc)})
     if isinstance(exc, (ScriptToImageModel, UploadedLogoWins)):
         return HTTPException(422, detail={'error': type(exc).__name__, 'message': str(exc)})
-    status = 502 if (code or '').startswith('translation') or code == 'integrity' else 422
+    status = 503 if code == 'translation_not_configured' else 502 if ((code or '').startswith('translation') or code == 'integrity') else 422
     return HTTPException(status, detail={'error': code or 'logo_error', 'message': str(exc)})
 
 
@@ -2495,17 +2546,31 @@ def _logo_parts(project_id: str, account, *, paid: bool):
     from .providers.image_provider import PostgresSubmissionJournal
     if _v28_pool is None:
         raise HTTPException(503, detail={'error': 'durable_backend_required'})
-    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool)), ledger
+    return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=storage), ledger
 
 
 def _logo_translate():
-    gateway = _model_gateway_and_executor()[0]
+    """The one-line translation of the logo words, as a LAZY callable: the model gateway is built on the first call, which
+    happens only for words that are not ASCII (logo_picker._english). It is `_routed_gateway()`, never the live-build
+    builder: the offer needs no live build and no sandbox (production 2026-12-13: `OMNI_ENABLE_LIVE_BUILD=1 is required`
+    escaped as a bare 500 here, before any image provider was reached). Each call asks for EXACTLY 30 output tokens
+    (exact_cap: without it the catalog route asks the model for its own maximum, 16384 for some models) and is never
+    continued (continuation_bound 0): one translation is one provider request, under the gateway's own spend policy; a gateway that cannot be built is the named `translation_not_configured`."""
+    from . import logo_picker as lp
+    from .photo_picker import PickerError
+    box: list = []
 
     def translate(text: str) -> str:
-        from . import logo_picker as lp
-        from .photo_picker import PickerError
+        if not box:
+            try:
+                box.append(_routed_gateway(continuation_bound=0))
+            except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # bad or missing model configuration
+                logging.getLogger('omni.logo').error('LOGO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
+                raise lp.LogoError('translation_not_configured', 'the words could not be translated: the model service '
+                                   f'is not configured here ({type(exc).__name__})') from None
         try:
-            return gateway.complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general')
+            return box[0].complete(system=lp.SYSTEM_FIELD, user=text, temperature=0.0, max_tokens=30, task='general',
+                                exact_cap=True)
         except Exception as exc:
             raise PickerError('translation_failed', f'the words could not be translated ({type(exc).__name__})') from None
     return translate
@@ -2558,10 +2623,17 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
             _rate_limiter.enforce(request, _logo_limit())
         except _RateLimited as exc:
             raise HTTPException(429, detail={'error': 'rate_limited'}, headers={'Retry-After': str(exc.verdict.retry_after)}) from exc
-    store, provider, ledger = _logo_parts(project_id, account, paid=paid)
-    brief = type(current.brief).from_dict(current.brief.to_dict())
+    from .capability_executor import CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited
     known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
-             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused)
+             sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused,
+             CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)  # CapabilityOutcomeUnknown is a CapabilityProviderFailure
+    try:
+        store, provider, ledger = _logo_parts(project_id, account, paid=paid)   # a logo configuration error is a named 503, not a bare 500
+    except sketcher.LogoConfigError as exc:
+        raise _logo_error(exc) from exc
+    brief = type(current.brief).from_dict(current.brief.to_dict())
     try:
         out = fn(brief, store, provider, ledger)
     except known as exc:
@@ -3777,7 +3849,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             })
         redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
         try:
-            enqueue_build(redis_url, "omni_prod.worker_tasks.execute_live_build_job", build_id, job_id=build_id)
+            _enqueue_build(redis_url, build_id, account.id)
             jobs.mark_outbox_enqueued(build_id)
             dispatch = "enqueued"
         except Exception:

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "9b3bbfa877574f071184d8962bc7371001147464731ceff4dc84dfe3bd7164b3",
+ "reason": "the matrix assertion expects 22 shards and the cap docstring names this PR (two lines replaced)",
+ "pr": "748",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the test pins the shard count of the workflow"
+}

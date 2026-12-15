@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "bf1e673e6516682021a373d0422ffff93ba03e6afb32b65d7d6757f914b8d491",
+ "reason": "the shard-count anchors of the controls follow the workflow (21 to 22 entries, divisor 22); same mutations, same expected tests",
+ "pr": "748",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the mutated workflow lines changed, so the anchors must change with them"
+}

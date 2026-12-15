@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "fd8255c45360c4d390397a9f94758fdbeaa63fa6a0c84023fe687dbfa59c3c78",
+ "reason": "the negative-controls matrix and NC_SHARD divisor go from twenty to twenty-one shards (two lines replaced)",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: 20 shards plan 283.2 s of the 284 s cap, so NC10 of nc_shards trips; 21 plan 269.52 s, as in #712, #698 and #647"
+}

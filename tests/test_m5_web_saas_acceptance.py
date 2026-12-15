@@ -103,6 +103,20 @@ class TestAcceptanceRunner(unittest.TestCase):
         self.assertIn('auth', report.missing_kinds)
         self.assertIn('A9', report.missing_acceptance_ids)
 
+    def test_a_step_that_expects_404_does_not_cover_its_kind(self):
+        # review of #740 (S-A): an app with no read route answers 404 to a read step; data_read must stay missing
+        scope = {'prompt': 'אתר. Sign-in: NONE.', 'user_roles': [], 'infrastructure': [], 'required_integrations': []}
+        for expect, covered in ((404, False), (200, True)):
+            with self.subTest(expect=expect):
+                runner = WebSaaSAcceptanceRunner(transport=ScriptedTransport([response(expect, {})]), required_kinds=('data_read',),
+                                                 build_contract=scope)
+                runner.required_kinds = ('data_read',)
+                personas = [{'id': 'p', 'steps': [{'id': 'r', 'kind': 'data_read', 'acceptance_ids': ['A1'], 'method': 'GET',
+                                                   'path': '/api/menu', 'expect_status': expect}]}]
+                report = runner.verify({'id': 'prv1', 'project_id': 'p', 'version_id': 'v', 'preview_url': 'https://p.example'},
+                                       contract(('A1',)), personas)
+                self.assertEqual('data_read' in report.missing_kinds, not covered)
+
     def test_login_role_crud_integration_responsive_and_api_smoke_pass(self):
         transport = ScriptedTransport([
             response(200, {'role': 'admin', 'token': 'tok-1'}),

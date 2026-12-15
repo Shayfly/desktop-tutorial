@@ -1,0 +1,54 @@
+name: google-image-smoke
+# One manual, paid image (about 0.034 USD, the owner's approved price 0.0336) to verify the Google image request shape
+# and model id that #734 left unverified. workflow_dispatch only; runs only on main; the key is a step env var of the one
+# step that runs scripts/google_image_smoke.py (exactly one provider call; see that file for the bounds).
+# `calls` (2026-12-14, game art): transparent (default) = ONE transparent game sprite on gemini-nano-banana-3, alpha verified;
+# opaque = the one image of #746; both = the two (two paid calls, 0.0672 USD at the configured price);
+# sample_sheet = ten images, one Pixar-style 3D set of the five game roles twice (A independent prompts, B one shared style
+# anchor + the player as reference), at most 10 images and 0.50 USD by the code (10 x 0.0336 = 0.336 USD configured price);
+# the images and sheet.json are uploaded as the artifact google-image-sample-sheet so the owner can see them.
+on:
+  workflow_dispatch:
+    inputs:
+      calls:
+        description: 'transparent (one sprite), opaque (one image, as #746), both (two paid calls) or sample_sheet (ten images, 0.336 USD)'
+        type: choice
+        options: [transparent, opaque, both, sample_sheet]
+        default: transparent
+permissions:
+  contents: read
+concurrency:
+  group: google-image-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: One image through the real provider
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OMNI_GOOGLE_IMAGE_MODEL: gemini-nano-banana-2.1
+          OMNI_GOOGLE_IMAGE_MAXIMUM_USD: '0.0336'
+          OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
+          OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL: gemini-nano-banana-3
+          OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD: '0.0336'
+          GOOGLE_IMAGE_SMOKE_CALLS: ${{ inputs.calls }}
+          GOOGLE_IMAGE_SMOKE_SHEET_DIR: google-image-sheet
+        run: python scripts/google_image_smoke.py
+      - name: The sample sheet's images and sheet.json, for the owner to see
+        if: always() && inputs.calls == 'sample_sheet'
+        uses: actions/upload-artifact@v4
+        with:
+          name: google-image-sample-sheet
+          path: google-image-sheet/
+          if-no-files-found: error
+          retention-days: 14

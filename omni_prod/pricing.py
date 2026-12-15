@@ -341,6 +341,9 @@ def m5_founder_build_budget() -> Decimal:
 # the most expensive build recorded so far spent $1.76 in 57 model calls (production task_attempts, 2026-11-26).
 # Every other account keeps every limit. Customer credits and plans do not change (warehouse 136 keeps pricing).
 # OMNI_FOUNDER_NO_BUILD_LIMIT: '1' (default) on, '0' restores the earlier limits; any other value fails loudly.
+# The owner 2026-12-12: "גם שלא יהיה הגבלה של בנייה בכסף. אני לא רוצה שבנייה גם של $5 ושל $10 לא תפריע פה." The bound
+# below is the owner's ONE runaway backstop: not a limit on legitimate builds; the owner may lift it (a code change he
+# approves). tests/test_owner_build_money.py: an $8 and a $10 build of his complete; his build stops at $25.
 FOUNDER_SAFETY_BUILD_USD = Decimal('25')        # model spend of one build or change request (14x the costliest so far)
 FOUNDER_SAFETY_CALLS_PER_BUILD = 400            # model calls of one build or change request (7x the most so far)
 SAFETY_NEAR_FRACTION = Decimal('0.8')           # a log line once a build passes 80% of a bound
@@ -373,6 +376,19 @@ def owner_account(account_id) -> bool:
     conversation caps) apply to HIS account only. Deliberately NOT OMNI_FOUNDER_ACCOUNT_IDS: an operator value there
     must not widen them without his approval. Widening is a code change he approves."""
     return bool(account_id) and str(account_id) == OWNER_ACCOUNT_ID
+
+
+def build_rescue(account_id) -> bool:
+    """OMNI_BUILD_RESCUE (the owner's build bld_590d9bc2, 2026-12-14; brief "image repair"): 'off' (the default) or
+    'owner'. 'owner' turns on, for the owner's account only (owner_account), three things on the legacy code builder:
+    generated images whose marker the model built at run time are resolved to their files (generated_images), the repair
+    loop changes target when one failure resists two rounds and stops after two more without progress
+    (autonomous_core), and a failed build says how many checks failed (build_announcement). Any other value raises:
+    no silent default. With 'off' nothing of the three runs."""
+    raw = os.getenv('OMNI_BUILD_RESCUE', 'off').strip()
+    if raw not in ('off', 'owner'):
+        raise ValueError(f"OMNI_BUILD_RESCUE must be 'off' or 'owner', not {raw!r}")
+    return raw == 'owner' and owner_account(account_id)
 
 
 def founder_no_build_limit(account_id) -> bool:

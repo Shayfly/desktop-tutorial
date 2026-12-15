@@ -78,6 +78,10 @@ class ProviderRateLimited(RuntimeError):
         self.retry_after_seconds = retry_after_seconds
 
 
+class ImageProviderNotConfigured(RuntimeError):
+    """OMNI_GOOGLE_IMAGE_MODEL is set but the Google image provider cannot run (key missing, unsupported model)."""
+
+
 class AmbiguousSubmission(RuntimeError):
     """A previous paid submit may have reached the provider; refusing to pay twice."""
 
@@ -634,9 +638,14 @@ def image_provider_readiness(env: Mapping[str, str] | None = None) -> dict[str, 
 def build_image_provider(env: Mapping[str, str] | None = None, *, journal, urlopen=None, fetcher=None, artifact_store=None):
     env = os.environ if env is None else env
     if _clean(env, 'OMNI_GOOGLE_IMAGE_MODEL'):
+        # The owner 2026-12-12: Google is the image provider and Replicate is not used. Once the operator named a Google
+        # model, nothing below this branch can run: a Google configuration that cannot work is an error that says why,
+        # never None (no image, said nowhere) and never the Replicate path.
         from .google_image import GoogleImageProvider, readiness
-        if readiness(env)['status'] != 'PARTIAL':
-            return None
+        state = readiness(env)
+        if state['status'] != 'PARTIAL':
+            raise ImageProviderNotConfigured('Google image provider ' + state['status'] + ': ' + state['reason']
+                                             + ' (OMNI_GOOGLE_IMAGE_MODEL is set, so Replicate is not used)')
         return GoogleImageProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen)
     config = ImageProviderConfig.from_env(env)
     if config.status()[0] != "PARTIAL":
@@ -658,6 +667,19 @@ def build_image_provider(env: Mapping[str, str] | None = None, *, journal, urlop
                                    fetcher=fetcher, spend_env=env)
 
 
+def _blocked_resolver(reason: str):
+    from ..capability_worker import CapabilityStageBlocked
+
+    def resolve(plan) -> dict:
+        wanted = [r.id for r in plan.requirements if r.key == CAPABILITY_KEY]
+        if wanted:
+            raise CapabilityStageBlocked('image provider NOT_CONFIGURED: ' + reason,
+                                         evidence={'image_provider': {'status': 'NOT_CONFIGURED', 'reason': reason,
+                                                                      'requirements': wanted}})
+        return {}
+    return resolve
+
+
 def build_image_capability_stage(*, env: Mapping[str, str] | None, repository, artifact_store, journal,
                                  worker_id: str, urlopen=None, fetcher=None):
     """DurableCapabilityBuildStage with the configured image provider (or none)."""
@@ -665,7 +687,11 @@ def build_image_capability_stage(*, env: Mapping[str, str] | None, repository, a
     from ..capability_worker import DurableCapabilityBuildStage
     from ..provider_registry import ProviderRegistry
 
-    provider = build_image_provider(env, journal=journal, urlopen=urlopen, fetcher=fetcher, artifact_store=artifact_store)
+    try:
+        provider = build_image_provider(env, journal=journal, urlopen=urlopen, fetcher=fetcher, artifact_store=artifact_store)
+    except ImageProviderNotConfigured as exc:
+        # A build whose plan asks for an image (required or not) is blocked with the reason; a build with no image is not.
+        return DurableCapabilityBuildStage(repository=repository, assignments_resolver=_blocked_resolver(str(exc)))
     if provider is None:
         return DurableCapabilityBuildStage(repository=repository, assignments_resolver=lambda plan: {})
     registry = ProviderRegistry([provider])
@@ -682,7 +708,10 @@ def build_image_quote_resolver(env: Mapping[str, str] | None = None):
     worker stage, no journal writes, no network calls."""
     from ..provider_registry import ProviderRegistry
 
-    provider = build_image_provider(env, journal=MemorySubmissionJournal())
+    try:
+        provider = build_image_provider(env, journal=MemorySubmissionJournal())
+    except ImageProviderNotConfigured:
+        return lambda plan: {}     # pricing only; the reason is in image_provider_readiness() and blocks the build itself
     if provider is None:
         return lambda plan: {}
     return capability_assignments_resolver(ProviderRegistry([provider]))

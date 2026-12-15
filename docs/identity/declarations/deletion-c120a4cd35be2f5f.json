@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_neon_preview_branches.py",
+ "deleted_sha256": "4728267ded64622beadb4c640a005e5071dd40f406d65086f0e1648915b08c6f",
+ "reason": "warehouse #323: the prepare-before-verify and authenticated-fetch tests read deployment-verify-main.yml, where those steps now are; the same assertions, the event condition now names workflow_run",
+ "pr": "claude/deployment-verify-secrets-323 (warehouse #323)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-11",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; NEON_API_KEY and the Vercel bypass secret no longer run with code from the deployed branch, and a new test fails a workflow that hands a secret to branch-controlled code in the shapes it reads"
+}

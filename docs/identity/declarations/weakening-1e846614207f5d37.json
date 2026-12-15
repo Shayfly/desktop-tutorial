@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_image_provider_google_only.py",
+ "line_sha256": "ebdefe4a91e9ec5a8faced52a12bbc6b8aff0ddba1c2bf10b8d9e4950b5792dd",
+ "count": 2,
+ "reason": "pytest.importorskip('fastapi') in two tests that import investor_app: the container without fastapi skips them; CI has fastapi and runs them",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it makes a Google image refusal a named failure instead of an internal error and keeps the image price and logo configuration honest"
+}

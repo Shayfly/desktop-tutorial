@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "50673f75fc4309d6ce8001c83e2b11bf27a401e8e4456db90bcd20c7b202a71a",
+ "reason": "lines rewritten for exact_cap: the two public signatures (complete, complete_json) gain an exact_cap parameter and _route passes it to ranked_routes; replacement lines are in the same commit",
+ "pr": "site-crew-assembled",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the router now keeps the website crew's stated output cap instead of widening it on the owner's stage plan (tests/test_stage_routing.py, controls SC-1..SC-8)."
+}

@@ -1,0 +1,100 @@
+{
+ "pr": "build-rescue-worker-host",
+ "sha256": [
+  "tests/test_build_rescue_worker_host.py",
+  "infra/worker-host/write-env.sh",
+  "infra/worker-host/docker-compose.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "write-env.sh no longer writes OMNI_BUILD_RESCUE=owner (the missing line): the rescue stays off on the worker",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_BUILD_RESCUE=.' .env || echo \"OMNI_BUILD_RESCUE=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_defaults_the_rescue_flag_to_owner",
+    "test_the_value_the_worker_ends_up_with_is_owner",
+    "test_the_written_value_turns_the_rescue_on_for_the_owner_account_alone"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "write-env.sh overwrites an explicit OMNI_BUILD_RESCUE with owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_BUILD_RESCUE=.' .env || echo \"OMNI_BUILD_RESCUE=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_BUILD_RESCUE=/d' .env; echo \"OMNI_BUILD_RESCUE=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_an_explicit_value_from_the_operator_is_kept"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "write-env.sh writes OMNI_BUILD_RESCUE=all, a value the code refuses",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_BUILD_RESCUE=.' .env || echo \"OMNI_BUILD_RESCUE=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_BUILD_RESCUE=.' .env || echo \"OMNI_BUILD_RESCUE=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_defaults_the_rescue_flag_to_owner",
+    "test_the_value_the_worker_ends_up_with_is_owner",
+    "test_the_written_value_turns_the_rescue_on_for_the_owner_account_alone"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the worker service does not pass OMNI_BUILD_RESCUE on (the missing compose line)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/docker-compose.yml",
+     "old": "      OMNI_BUILD_RESCUE: ${OMNI_BUILD_RESCUE:-off}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_service_passes_the_flag_and_defaults_to_off",
+    "test_the_value_the_worker_ends_up_with_is_owner"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the worker service defaults the rescue to owner when the host has no value",
+   "mutations": [
+    {
+     "file": "infra/worker-host/docker-compose.yml",
+     "old": "${OMNI_BUILD_RESCUE:-off}",
+     "new": "${OMNI_BUILD_RESCUE:-owner}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_service_passes_the_flag_and_defaults_to_off"
+   ]
+  }
+ ]
+}

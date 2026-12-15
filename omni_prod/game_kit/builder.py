@@ -33,7 +33,7 @@ from .schema import InvalidGame, KINDS, SCHEMA, SCHEMA_V3, validate
 
 _LOG = logging.getLogger(__name__)
 BUILDER_CANVAS_GAME_V1 = 'canvas_game_v1'
-ART_MODES = ('procedural', 'provider')
+ART_MODES = ('procedural', 'provider', 'owner')
 DEFINITION_FILE, PAGE_FILE, ART_FILE = 'game.json', 'index.html', '.omni/art.json'
 DESIGN_FILE = '.omni/design.json'       # only when the design contract (quality.py) is on: what it found and what is still open
 
@@ -54,11 +54,13 @@ _SYSTEM = (
 
 
 def art_mode(env=None) -> str:
-    """OMNI_GAME_ART: 'procedural' (default: deterministic art, no model, no spend) or 'provider' (the image provider asked
-    for each image, falling back per image). Any other value raises (CLAUDE.md section 3)."""
+    """OMNI_GAME_ART: 'procedural' (default: deterministic art, no model, no spend), 'provider' (the image provider asked
+    for each image, falling back per image) or 'owner' (provider art for the owner's account only, pricing.owner_account;
+    every other account procedural, as with the default; the owner 2026-12-14). Any other value raises (CLAUDE.md
+    section 3)."""
     raw = ((os.environ if env is None else env).get('OMNI_GAME_ART') or 'procedural').strip().lower()
     if raw not in ART_MODES:
-        raise ValueError(f"OMNI_GAME_ART must be 'procedural' or 'provider', not {raw!r}")
+        raise ValueError(f"OMNI_GAME_ART must be one of {list(ART_MODES)}, not {raw!r}")
     return raw
 
 
@@ -129,6 +131,7 @@ class GameState:
         self.theme = ''
         self.art_report: ART.ArtReport | None = None
         self.model_calls = 0
+        self.crew = None              # the design crew's brief (site_content/crew_game.GameCrew), set only when it is on
 
 
 # What the probe's solver can PROVE inside its 45 s wall-clock cap, measured in a real Chromium on a loaded 4-core machine (review
@@ -176,21 +179,38 @@ def _parse(data) -> tuple[dict, str]:
     return data['definition'], str(data.get('art_theme') or '')[:200]
 
 
+def _checked(data, state: GameState) -> tuple[dict, str]:
+    """The answer's definition, valid, and -- with the design crew on -- holding its brief (crew_game.GameCrew.check)."""
+    defn, theme = _parse(data)
+    problems: list[str] = []
+    try:
+        builder_validate(defn)
+    except InvalidGame as bad:
+        problems.extend(bad.problems)
+    if state.crew is not None:
+        # a drift is reported even when the schema is also invalid, so that ONE corrective call names both
+        problems.extend(state.crew.check(defn, theme))
+    if problems:
+        raise InvalidGame(problems)
+    return defn, theme
+
+
 def _definition_from_model(gateway, state: GameState, user: dict) -> tuple[dict, str]:
     """One call; an invalid answer gets ONE corrective call that names every problem; a second invalid answer raises.
-
+    With the design crew on, every call carries its brief and a definition that drifts from it is invalid.
     With the design contract on (state.quality, OMNI_GAME_QUALITY), the brief is added to the system prompt and a VALID answer
     that fails the contract (quality.design_findings) gets the same one corrective call, with the findings as its problems.
     A contract finding never fails a build: what is still found in the answer taken is kept in state.design_open and in the
     repository (.omni/design.json), said out loud. A schema problem still raises as it always did."""
+    if state.crew is not None:
+        user = state.crew.payload(user)
     system = _SYSTEM + (DESIGN_BRIEF if state.quality else '')
     state.model_calls += 1
     data = gateway.complete_json(system=system, user=json.dumps(user, ensure_ascii=False), max_tokens=8000)
     state.design_found = []
 
     def taken(data):
-        defn, theme = _parse(data)
-        builder_validate(defn)
+        defn, theme = _checked(data, state)
         found = design_findings(defn, theme) if state.quality else []
         return defn, theme, found
 
@@ -272,6 +292,11 @@ class GameRepairer:
         defn, theme = _definition_from_model(self.gateway, self.state, {
             'customer_request': self.state.request, 'current_definition': self.state.definition, 'probe_findings': findings,
             'instruction': 'The game was played by a probe and failed as listed. Return the whole corrected definition.'})
+        # With an art source the stored theme is kept: it is the style anchor of every paid image prompt, the prompt is part of
+        # the request hash, and a new theme made every role's idempotency key 'reused for a different request', so a repair
+        # round dropped all the paid art to procedural (review of #751, S1). Procedural art keeps main's behaviour.
+        if self.state.art_source is not None:
+            theme = self.state.theme
         return _patch(self.state, defn, theme or self.state.theme)
 
 

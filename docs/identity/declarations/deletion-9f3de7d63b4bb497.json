@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation_rehearsal.py",
+ "deleted_sha256": "768acd19d1d801caa34ea19bb37c2ee442a1be40eba99a4ce17316bd5e063d09",
+ "reason": "V2 WIP-1: the meter functions _in_spec and measure take an optional account_id so the contract is read in the same scope as the turn; the replaced lines are the old signatures and the old from_brief call; None keeps main reading.",
+ "pr": "v2-wip1-negation",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

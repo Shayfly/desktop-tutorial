@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/brand_logo/prices.py",
+ "deleted_sha256": "466d1e4d9327d0fd7ce07938c6eedca8e04a241883b17444a758c29fdea7f1f0",
+ "reason": "Review fixes of #734 (2026-12-13): lines of omni_prod/brand_logo/prices.py replaced in place (named Google failures, logo price/config checks, the evidence of a failed requirement; the brand-logo test now expects LogoConfigError instead of KeyError); no behaviour removed, no file deleted",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it makes a Google image refusal a named failure instead of an internal error and keeps the image price and logo configuration honest"
+}

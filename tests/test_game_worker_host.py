@@ -1,6 +1,7 @@
 """The worker host carries the game flag (follow-up of #570): write-env.sh writes OMNI_OUTPUT_GAME=owner unless WORKER_ENV sets it,
-writes no OMNI_GAME_ART (deterministic art, no model, no spend), and the worker's compose entry passes both variables on.
-Mutations: negative_controls/game_worker_host.json."""
+and (the owner 2026-12-14) OMNI_GAME_ART=owner: Google art for the owner's games only, every other account keeps the deterministic
+art; the worker's compose entry passes both variables on and defaults to procedural when the host sets nothing.
+Mutations: negative_controls/game_worker_host.json, negative_controls/game_art_google_transparent.json."""
 import unittest
 from pathlib import Path
 
@@ -15,11 +16,18 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
     def compose_worker_env(self):
         return yaml.safe_load((ROOT / 'infra/worker-host/docker-compose.yml').read_text(encoding='utf-8'))['services']['worker']['environment']
 
-    def test_write_env_defaults_the_game_flag_to_owner_and_leaves_art_unset(self):
+    def test_write_env_defaults_the_game_flag_and_the_art_to_owner(self):
         code, out, dotenv = run()
         self.assertEqual(code, 0, out)
         self.assertEqual(values(dotenv, 'OMNI_OUTPUT_GAME'), ['owner'])
-        self.assertEqual(values(dotenv, 'OMNI_GAME_ART'), [])       # deterministic art: no model, no spend
+        self.assertEqual(values(dotenv, 'OMNI_GAME_ART'), ['owner'])     # provider art for the owner's account only, never `provider`
+        self.assertEqual(values(dotenv, 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL'), ['gemini-nano-banana-3'])
+        self.assertEqual(values(dotenv, 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD'), ['0.0336'])
+
+    def test_an_explicit_art_value_from_the_operator_is_kept(self):
+        code, out, dotenv = run(overrides='OMNI_GAME_ART=procedural')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_ART'), ['procedural'])
 
     def test_an_explicit_value_from_the_operator_is_kept(self):
         code, out, dotenv = run(OMNI_OUTPUT_GAME='off')
@@ -33,7 +41,7 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(worker['OMNI_OUTPUT_GAME'], '${OMNI_OUTPUT_GAME:-off}')     # unset on the host = the code default
         self.assertEqual(worker['OMNI_GAME_ART'], '${OMNI_GAME_ART:-procedural}')    # never provider art by default
 
-    def test_the_value_the_worker_ends_up_with_is_owner_and_procedural(self):
+    def test_the_value_the_worker_ends_up_with_is_owner_and_owner(self):
         import re
         code, out, dotenv = run()
         self.assertEqual(code, 0, out)
@@ -42,7 +50,7 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         for key in ('OMNI_OUTPUT_GAME', 'OMNI_GAME_ART'):
             m = re.fullmatch(r'\$\{([A-Z0-9_]+):-(.*)\}', str(self.compose_worker_env()[key]))
             resolved[key] = host.get(m.group(1)) or m.group(2)
-        self.assertEqual(resolved, {'OMNI_OUTPUT_GAME': 'owner', 'OMNI_GAME_ART': 'procedural'})
+        self.assertEqual(resolved, {'OMNI_OUTPUT_GAME': 'owner', 'OMNI_GAME_ART': 'owner'})
 
 
 if __name__ == '__main__':

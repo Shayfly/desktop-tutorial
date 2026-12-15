@@ -18,6 +18,43 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              On, only a request that asks for a catalogue or several pages gets pages
                                              (site_plans.json multi_page_words); a simple site stays one page.
 
+  OMNI_SITE_CREW    = off | owner            (default off; any other value raises) -- the website crew (the owner, 2026-12-11,
+                                             "סוכנים כבני אדם"): on the library route, an art director writes the design brief
+                                             first (site_content/art_director.py, design_brief.py): the idea, the palette, two
+                                             fonts, the section order, the layout switches, the hero drawing and the voice, all
+                                             of it only what the renderer accepts. 'owner' is the owner's account alone
+                                             (pricing.owner_account, never OMNI_FOUNDER_ACCOUNT_IDS); there is no 'all'.
+                                             A brief that stays invalid after its one correction fails the build loudly:
+                                             never a silent fall back to the table of palettes and directions.
+                                             Then a page developer (site_content/page_developer.py) writes the page's design layer
+                                             as CSS, one small call per group of sections, held to css_guard.py; the look's
+                                             findings (contrast, focus, the visual check, right to left, the design gate) go back to
+                                             it, at most twice (owners.DESIGN_OWNED). The stylesheet is in content/design.json.
+                                             Last, a reviewer on the `review` stage (site_content/page_reviewer.py) judges the
+                                             finished page against the brief and returns bounded fixes to the developer, at most
+                                             five times (the owner, 2026-12-13), with its own ceilings; the best page ships even
+                                             when the reviewer is still unhappy, with what is left in the evidence (crew.review,
+                                             leftover_findings); the build does not fail. Its distinctness metric is a seam that
+                                             stays NOT_RUN (page_reviewer.measure_distinctness says why).
+
+  OMNI_SITE_CREW_CODE = off | owner        (default off; any other value raises) -- the crew on the code builder (the owner,
+                                             2026-12-14: "the design crew must be in EVERY build ... Unify the routes into ONE
+                                             route"): a web build that does not take the library route (an app, a form, a
+                                             language switch) gets the art director's brief first, on the `code` profile, and
+                                             the code builder builds from it (site_content/crew_stage.py). 'owner' also needs
+                                             crew_on() (OMNI_SITE_CREW=owner and the owner's account); there is no 'all'.
+
+  OMNI_SITE_CREW_CODE_REVIEW = off | owner (default off; any other value raises) -- the crew's reviewer on the code builder
+                                             (one-route PR 2): after the build passed every gate, a vision model judges visual
+                                             QA's screenshots of it against the art director's brief and may return it to the
+                                             developer at most twice; a revision ships only when it passes every gate again
+                                             (site_content/crew_review.py). 'owner' also needs crew_code_on() and the brief.
+  OMNI_SITE_CREW_GAME = off | owner        (default off; any other value raises) -- the crew on the 2D game builder (the owner,
+                                             2026-12-14, of games: "צוות העיצוב יתחיל לעבוד על זה"): the art director writes
+                                             the game's brief first, on the `game` profile, and the game's definition must hold
+                                             its colours, sound and art style (site_content/crew_game.py). 'owner' also needs
+                                             crew_on(); there is no 'all'.
+
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
 (tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
@@ -44,6 +81,8 @@ ACCOUNTS = 'OMNI_SITE_LIBRARY_ACCOUNTS'
 MODES = ('off', 'accounts', 'on')
 SITE_PAGES_FLAG = 'OMNI_SITE_PAGES'
 SITE_PAGES_MODES = ('off', 'on')
+CREW_FLAG = 'OMNI_SITE_CREW'
+CREW_MODES = ('off', 'owner')
 ROUTE = 'section_library'
 LEGACY = 'legacy'
 _LOG = logging.getLogger(__name__)
@@ -95,11 +134,83 @@ def site_pages_mode() -> str:
     return value
 
 
+def crew_mode() -> str:
+    """OMNI_SITE_CREW: off | owner. Any other value raises; never a silent default (an unknown value is never read as off)."""
+    value = os.environ.get(CREW_FLAG, 'off').strip().lower()
+    if value not in CREW_MODES:
+        raise ValueError(f'{CREW_FLAG} must be one of {CREW_MODES}, not {value!r}')
+    return value
+
+
+def crew_on(account_id) -> bool:
+    """Whether the website crew works on this account's builds: the flag is 'owner' AND the account is the owner's
+    (pricing.owner_account, the hard-coded id: an operator list cannot widen it). The flag is read first, so a bad value
+    raises whatever the account."""
+    if crew_mode() != 'owner':
+        return False
+    from ..pricing import owner_account
+    return owner_account(account_id)
+
+
 def library_on(account_id: str | None) -> bool:
     """Whether the content route is on for this account (the flag's own reading, decide()): the conversation asks the
     questions of the route (the main phone) only then, so flag-off behaviour is unchanged (review I7)."""
     m = mode()
     return m == 'on' or (m == 'accounts' and bool(account_id) and str(account_id) in accounts())
+
+
+CREW_CODE_FLAG = 'OMNI_SITE_CREW_CODE'
+CREW_CODE_MODES = ('off', 'owner')
+
+
+def crew_code_mode() -> str:
+    """OMNI_SITE_CREW_CODE: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(CREW_CODE_FLAG, 'off').strip().lower()
+    if value not in CREW_CODE_MODES:
+        raise ValueError(f'{CREW_CODE_FLAG} must be one of {CREW_CODE_MODES}, not {value!r}')
+    return value
+
+
+CREW_CODE_REVIEW_FLAG = 'OMNI_SITE_CREW_CODE_REVIEW'
+CREW_CODE_REVIEW_MODES = ('off', 'owner')
+
+
+def crew_code_review_mode() -> str:
+    """OMNI_SITE_CREW_CODE_REVIEW: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(CREW_CODE_REVIEW_FLAG, 'off').strip().lower()
+    if value not in CREW_CODE_REVIEW_MODES:
+        raise ValueError(f'{CREW_CODE_REVIEW_FLAG} must be one of {CREW_CODE_REVIEW_MODES}, not {value!r}')
+    return value
+
+
+def crew_code_on(account_id) -> bool:
+    """Whether the crew works on this account's code-builder builds: OMNI_SITE_CREW_CODE is 'owner' AND crew_on() (the
+    website crew's own flag and the owner's account). Both flags are read first, so a bad value of either raises whatever
+    the account."""
+    code = crew_code_mode()
+    crew = crew_on(account_id)
+    return code == 'owner' and crew
+
+
+CREW_GAME_FLAG = 'OMNI_SITE_CREW_GAME'
+CREW_GAME_MODES = ('off', 'owner')
+
+
+def crew_game_mode() -> str:
+    """OMNI_SITE_CREW_GAME: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(CREW_GAME_FLAG, 'off').strip().lower()
+    if value not in CREW_GAME_MODES:
+        raise ValueError(f'{CREW_GAME_FLAG} must be one of {CREW_GAME_MODES}, not {value!r}')
+    return value
+
+
+def crew_game_on(account_id) -> bool:
+    """Whether the crew works on this account's game builds: OMNI_SITE_CREW_GAME is 'owner' AND crew_on() (the website
+    crew's own flag and the owner's account). Both flags are read first, so a bad value of either raises whatever the
+    account."""
+    game = crew_game_mode()
+    crew = crew_on(account_id)
+    return game == 'owner' and crew
 
 
 def accounts() -> set[str]:
@@ -146,6 +257,8 @@ class Route:
     # None with the flag off -- the route then builds its one page and nothing about pages is recorded
     site_kind: str | None = None
     site_why: str | None = None
+    # the website crew's design brief (OMNI_SITE_CREW=owner): the hero's drawing; None unless the art director set it
+    hero_art: str | None = None
 
     def to_dict(self) -> dict:
         out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -158,6 +271,8 @@ class Route:
                'fonts': (self.contract or {}).get('fonts')}
         if self.site_kind is not None:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
+        if self.hero_art is not None:
+            out['hero_art'] = self.hero_art
         return out
 
 
@@ -358,12 +473,31 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     The decision is logged (SITE_ROUTE) and kept on the engine for the evidence on every build."""
     core = getattr(engine, 'core', engine)
     if 'game_state' in vars(core):       # a game (canvas_game_v1) has no site content to write; set on the instance by game_engine, never by a double's auto attribute
+        if crew_game_on(_account(request)):        # a bad OMNI_SITE_CREW_GAME or OMNI_SITE_CREW value raises here
+            # the game builder: the art director's brief is its first stage (crew_game.py), wrapped around the game's
+            # architect before any install below wraps it; the route is kept so the evidence carries the crew
+            core.site_route = route = Route(LEGACY, 'game')
+            from . import crew_game
+            crew_game.install(engine, prompt=prompt, gateway=gateway)
+            return route
         return Route(LEGACY, 'game')
+    crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
+    crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
+    crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
     if route.route != ROUTE:
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
                   route.contract_fp)
+        if crew_code:
+            # the code builder: the crew is its first stage (crew_stage.py), wrapped around the architect before any
+            # install below wraps it
+            from . import crew_stage
+            crew_stage.install(engine, prompt=prompt, gateway=gateway)
+            if crew_review and core.site_crew_code.get('status') == 'installed':
+                # ... and its reviewer looks at the built product after every gate passed (crew_review.py; run by the worker)
+                from . import crew_review as review_stage
+                review_stage.install(engine, gateway=gateway)
         return route
     # Everything that can raise is resolved before the engine is touched (a bad OMNI_GATE_SITE_PARITY value raises
     # here, and the engine stays exactly as it was: never a half-installed route); then all parts are set together.
@@ -378,7 +512,17 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     writer = A.ContentAgent(TaskTaggedGateway(gateway, 'codegen'))
     rewriter = A.ContentRepairAgent(TaskTaggedGateway(gateway, 'repair'))
     architect = A.ContentSpecArchitect(core, route)
-    generator = A.ContentSiteGenerator(core, writer, rewriter)
+    if crew:
+        from .art_director import ArtDirector
+        from .page_developer import PageDeveloper
+        from .page_reviewer import PageReviewer
+        generator = A.ContentSiteGenerator(core, writer, rewriter,
+                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')),
+                                           developer=PageDeveloper(TaskTaggedGateway(gateway, 'codegen')),
+                                           reviewer=PageReviewer(TaskTaggedGateway(gateway, 'review')))
+    else:
+        generator = A.ContentSiteGenerator(core, writer, rewriter)
+    architect.generator = generator
     repairer = A.ContentSiteRepairer(core, rewriter)
     quality = find_in_chain(core.executor, QualityAwareExecutor)
     group = find_in_chain(quality._inner if quality is not None else core.executor, VerificationGroup)
@@ -411,6 +555,26 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     return route
 
 
+def resume_crew(engine, spec, *, prompt: str | None = None) -> bool:
+    """A build resumed from its checkpoint (worker_tasks): the brief the stored spec carries is restored and the gate
+    re-locked, with no call (crew_stage.resume), also when the crew is not installed on this run; `prompt` is the approved
+    request. False, touching nothing, when the spec carries no brief and the crew is not installed. A game is the game
+    crew's (crew_game.resume, its own requirement id): each builder's crew reads only its own brief, never another's."""
+    if 'game_state' in vars(getattr(engine, 'core', engine)):
+        from .crew_game import resume as resume_game
+        return resume_game(engine, spec, prompt=prompt)
+    from .crew_stage import resume
+    return resume(engine, spec, prompt=prompt)
+
+
+def review_crew(engine, result, *, resumed_stage: str | None = None):
+    """The worker's call after engine.build (worker_tasks): the crew's reviewer on the code builder looks at the passed
+    product and may return it to the developer (crew_review.run). The same result object back when the reviewer is not
+    installed on this build; otherwise the result, replaced only by a revision that passed every gate again."""
+    from .crew_review import run
+    return run(engine, result, resumed_stage=resumed_stage)
+
+
 def on_route(engine) -> bool:
     route = getattr(getattr(engine, 'core', engine), 'site_route', None)
     return isinstance(route, Route) and route.route == ROUTE
@@ -420,9 +584,14 @@ def _content_usage(core) -> dict | None:
     from .agents import usage_summary
     generator = getattr(core, 'generator', None)
     writer, rewriter = getattr(generator, 'agent', None), getattr(generator, 'repair_agent', None)
+    director = getattr(generator, 'art_director', None)          # the website crew (OMNI_SITE_CREW=owner); None otherwise
+    developer = getattr(generator, 'developer', None)
+    reviewer = getattr(generator, 'reviewer', None)              # the website crew's page reviewer (page_reviewer.py)
     if writer is None and rewriter is None:
         return None
-    return usage_summary(list(getattr(writer, 'usage', None) or []) + list(getattr(rewriter, 'usage', None) or []))
+    return usage_summary(list(getattr(director, 'usage', None) or []) + list(getattr(developer, 'usage', None) or [])
+                         + list(getattr(reviewer, 'usage', None) or [])
+                         + list(getattr(writer, 'usage', None) or []) + list(getattr(rewriter, 'usage', None) or []))
 
 
 def report(engine) -> dict | None:
@@ -432,6 +601,19 @@ def report(engine) -> dict | None:
     if not isinstance(route, Route):
         return None
     out = route.to_dict()
+    if route.route != ROUTE:
+        from .crew_stage import report as crew_code_report
+        crew = crew_code_report(core)          # None unless the crew was installed on this code-builder build
+        if crew is not None:
+            from .crew_review import report as crew_review_report
+            review = crew_review_report(core)  # None unless the crew's reviewer was installed (OMNI_SITE_CREW_CODE_REVIEW)
+            if review is not None:
+                crew['review'] = review
+            out['crew'] = crew
+        from .crew_game import report as crew_game_report
+        crew = crew_game_report(core)          # None unless the crew was installed on this game build
+        if crew is not None:
+            out['crew'] = crew
     if route.route == ROUTE:
         from .render import RENDERER_VERSION
         # 2026-11-30: a logo or icon word no longer sends the build to legacy, so the customer's own word is recorded
@@ -451,4 +633,12 @@ def report(engine) -> dict | None:
                    # warehouse 122: which required fields the page shows in the customer's words, which it leaves off
                    # ("not given"), and which declared category defaults it shows, marked as defaults
                    page_fields=getattr(getattr(getattr(core, 'site_sheet', None), 'page', None), 'to_dict', lambda: None)())
+        if getattr(getattr(core, 'generator', None), 'art_director', None) is not None and 'crew' not in out \
+                and getattr(core, 'resumed_from', None):
+            # a build resumed from a checkpoint skips the spec and the loop's render: the brief written before the stop is not
+            # restored (the gate then holds the table's contract and the repairer refuses the page, check_binds), so the
+            # palette named here is the table's, not the page's -- said, not left out
+            out['crew'] = {'schema': 'not restored', 'brief': None, 'resumed_from': core.resumed_from,
+                           'note': 'the design brief written before the stop is not in this record: the palette and contract '
+                                   'named here are the table\'s, not the ones the page was rendered with'}
     return out

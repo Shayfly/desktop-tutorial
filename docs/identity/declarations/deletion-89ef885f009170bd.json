@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_badge_table_false_rules.py",
+ "deleted_sha256": "55763bbb1fa61f08d6362e09f98b50c41bebdc608bb6b27fbe192702abdca606",
+ "reason": "one line changed: the dishes of the request carry no prices, so the 'all the dishes' question is still asked (a priced menu is now read by the planner without a question, tests/test_image_per_item.py TheMenuIsRead)",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it stops a build from drawing a picture of the label \"תמונה ראשית\" or \"מה שהבנת\" (build bld_85c75f5d) and makes the image review judge relevance to the business."
+}

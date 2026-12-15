@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "397656a9ad92bea4d6f7b4acca4c56d73c0c61222ff46e5e71cbf4392d76bace",
+ "reason": "The crew on the game builder: install's game branch now installs the game crew for the owner's account when OMNI_SITE_CREW_GAME=owner (the old early return stays for everyone else), and resume_crew's docstring line and body dispatch a game to the game crew only, so a code or content-route brief is never restored on a game.",
+ "pr": "site-crew-game",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

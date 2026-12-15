@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "777e27cf1d5c8be116948b598fa822fe0fa94fc2f6d444a457a4c5dc2c6474dd",
+ "reason": "Owner order 2026-12-12 (Nano Banana instead of Replicate): lines of omni_prod/worker_tasks.py replaced in place by the Google routing (game art gets the artifact store); no behaviour of the Replicate path is removed, no file deleted.",
+ "pr": "734",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it turns three silent failures (image provider None, game art dropped for lack of a store, logo on a provider the owner dropped) into named errors, on the owner's own order of 2026-12-12."
+}

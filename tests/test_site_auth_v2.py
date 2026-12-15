@@ -45,7 +45,12 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-12-06 (path-keys-and-regression-evidence, declared in docs/identity/allowed-identity-changes.json, signed under the
 # owner's standing approval): expect_json_contains resolves path-shaped keys (web_saas_acceptance) and the REPAIR_REGRESSION
 # note carries evidence (autonomous_core).
-BASELINE_DIGEST = '4324448f43f51a2c47bae6c52c2983be2c862e66c7a220bb6362cefe4eeb5ca8'
+# 2026-12-13 (float-overlap-visual-qa, declared in docs/identity/allowed-identity-changes.json, signed under the owner's
+# standing approval): visual_qa gains the advisory rule float_overlap (the script shipped to the sandbox).
+# 2026-12-14 (acceptance-no-foreign-redirect, declared in docs/identity/allowed-identity-changes.json, signed by Claude
+# Code on the owner's explicit order of 2026-12-14): the acceptance client and the preview health probe refuse a redirect
+# that leaves the origin they asked (web_saas_acceptance and preview_runtime; both files are in the gates' closure).
+BASELINE_DIGEST = 'a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3'
 
 
 def _digest(flag: str) -> str:

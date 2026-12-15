@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/icons_not_images.json",
+ "deleted_sha256": "d9232c31f5f1dbbca6d63fe5adbea2550897bd542ed8f628382cd16784ba0597",
+ "reason": "expected failing tests of NC3, NC6 and NC7 extended with the tests of this change that the same mutations also fail (the original expected tests are all kept); one line gains a comma",
+ "pr": "741",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-13",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the controls keep catching the left-out line, now including its real-reason sentences."
+}

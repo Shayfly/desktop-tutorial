@@ -1,0 +1,9 @@
+{
+ "_what": "sha256 of section_library.page(FULL content, contract) for four palettes with NO design_css, built by origin/main c188539b (git archive of omni_prod); tests/test_site_crew_design.py compares the branch to it",
+ "pages": {
+  "counsel": "8ecda1700e1609884102f740416766dcddfa7f528c4f974483482c006a80f5e7",
+  "hearth": "be36bcd19fbf0de197c3a3f801e5ee2af57f9f0c6b10f88e70aa6f76b9a1701a",
+  "trade": "9d90615d1442105e97544d5811f8d43450211effbd2c981cdda35c2ebaa8d2fa",
+  "blush": "2ea8a42e937616db511fca0ccb58cb1118884dd59bc08e5acc1facdf29e5313e"
+ }
+}

@@ -124,6 +124,16 @@ _EXPLICIT_USER_INTENT = {
 }
 
 
+def _asked(prompt: str) -> str:
+    """V2 WIP-1: what the customer asked for is the prompt without what they excluded ("אל תבנו סליקה" is no ask for a
+    checkout). Main reads the raw text; only the owner's flagged turn reads the filtered one."""
+    from .intake import lead
+    if not lead.scoped():
+        return prompt
+    from .intake.contract import strip_negated
+    return strip_negated(prompt)
+
+
 def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
     """Only validated semantic decisions influence the capability DAG.
 
@@ -144,7 +154,7 @@ def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
         if key not in SUPPORTED or status not in ("required", "not_required"):
             continue
         rule = _EXPLICIT_USER_INTENT.get(key)
-        if status == "not_required" and rule and rule.search(prompt):
+        if status == "not_required" and rule and rule.search(_asked(prompt)):
             continue
         out[key] = status
     return out

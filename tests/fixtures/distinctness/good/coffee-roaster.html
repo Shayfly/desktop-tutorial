@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>גרגר שחור – בית קלייה בירושלים</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{margin:0;background:#0f1720;color:#e6eef5;font:17px/1.6 'Rubik',system-ui,sans-serif}
+nav.strip{position:sticky;top:0;z-index:5;display:flex;gap:28px;padding:14px 5vw;background:#0f1720ee;border-bottom:1px solid #24384a;font-size:14px}
+nav.strip a{color:#e6eef5;text-decoration:none;opacity:.8}
+nav.strip a:first-child{margin-left:auto;font-weight:700;opacity:1;letter-spacing:.12em}
+div.stage{min-height:78vh;display:grid;align-content:end;padding:0 5vw 6vh;background:radial-gradient(circle at 80% 20%,#1d3b52 0,#0f1720 55%)}
+div.stage h1{margin:0;font:900 clamp(56px,13vw,200px)/.85 'Rubik',sans-serif;color:#ff6b3d;letter-spacing:-.04em}
+div.stage p{max-width:30ch;margin:24px 0 0;font-size:22px}
+ul.beans{list-style:none;margin:0;padding:8vh 5vw;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:2px;background:#24384a}
+ul.beans li{background:#0f1720;padding:28px}
+ul.beans h3{margin:0 0 4px;font-size:24px;color:#ff6b3d}
+ul.beans dl{margin:16px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+ul.beans dt{color:#7f98ae}
+ul.beans dd{margin:0}
+ul.beans meter{width:100%;height:6px}
+section.roast-day{display:grid;grid-template-columns:1fr 1fr;gap:0}
+section.roast-day>div{padding:10vh 5vw}
+section.roast-day>div:first-child{background:#ff6b3d;color:#0f1720}
+section.roast-day h2{margin:0 0 16px;font:900 44px/1 'Rubik',sans-serif}
+ol.log{margin:0;padding:0;list-style:none;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+ol.log li{padding:10px 0;border-bottom:1px dashed #35506a}
+form.sub{display:grid;gap:12px;max-width:420px}
+form.sub input,form.sub select,form.sub button{padding:14px;border:0;border-radius:0;font:inherit}
+form.sub button{background:#ff6b3d;color:#0f1720;font-weight:900;cursor:pointer}
+footer.last{padding:48px 5vw;font-size:14px;color:#7f98ae;display:flex;justify-content:space-between}
+@media(max-width:760px){section.roast-day{grid-template-columns:1fr}nav.strip a:not(:first-child){display:none}}
+</style>
+</head>
+<body>
+<nav class="strip"><a href="#top">גרגר שחור</a><a href="#beans">הפולים</a><a href="#roast">הקלייה</a><a href="#sub">מנוי</a></nav>
+<div class="stage" id="top">
+<h1>קלייה<br>קטנה.</h1>
+<p>חמישה זנים בשבוע, נקלים בירושלים ונארזים באותו יום.</p>
+</div>
+<ul class="beans" id="beans">
+<li><h3>אתיופיה ירגשפה</h3><p>פרחים, אפרסק, תה שחור.</p><dl><dt>גובה</dt><dd>1,950 מ׳</dd><dt>קלייה</dt><dd>בהירה</dd><dt>עיבוד</dt><dd>שטוף</dd></dl><meter min="0" max="10" value="8"></meter></li>
+<li><h3>קולומביה הויילה</h3><p>קרמל, תפוח אדום, שוקולד חלב.</p><dl><dt>גובה</dt><dd>1,700 מ׳</dd><dt>קלייה</dt><dd>בינונית</dd><dt>עיבוד</dt><dd>דבש</dd></dl><meter min="0" max="10" value="5"></meter></li>
+<li><h3>ברזיל סנטוס</h3><p>אגוזים, קקאו, גוף מלא.</p><dl><dt>גובה</dt><dd>1,100 מ׳</dd><dt>קלייה</dt><dd>כהה</dd><dt>עיבוד</dt><dd>טבעי</dd></dl><meter min="0" max="10" value="2"></meter></li>
+<li><h3>דקף במים</h3><p>שוקולד מריר ודבש.</p><dl><dt>גובה</dt><dd>1,600 מ׳</dd><dt>קלייה</dt><dd>בינונית</dd><dt>עיבוד</dt><dd>מים</dd></dl><meter min="0" max="10" value="4"></meter></li>
+</ul>
+<section class="roast-day" id="roast">
+<div><h2>קלייה בימי שלישי וחמישי</h2><p>מי שמגיע בבוקר מריח אותה. מי שלא, יכול לקרוא את היומן.</p></div>
+<div><ol class="log"><li>06:10 · אתיופיה · 9:40 דק׳ · 198°</li><li>07:25 · קולומביה · 11:05 דק׳ · 207°</li><li>08:50 · ברזיל · 12:30 דק׳ · 214°</li><li>10:15 · דקף · 11:20 דק׳ · 205°</li></ol></div>
+</section>
+<section class="roast-day" id="sub" style="background:#14212d">
+<div style="background:#14212d;color:#e6eef5"><h2 style="color:#ff6b3d">מנוי חודשי</h2><p>חבילה של 250 גרם כל שבועיים, ללא התחייבות.</p></div>
+<div><form class="sub"><input placeholder="שם מלא"><select><option>אספרסו</option><option>פילטר</option><option>מוקה</option></select><button type="button">להצטרפות</button></form></div>
+</section>
+<footer class="last"><span>הנביאים 31, ירושלים</span><span>02-5550303</span><span>א׳–ו׳ 07:30–16:00</span></footer>
+</body>
+</html>
