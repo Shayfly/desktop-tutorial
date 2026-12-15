@@ -1,0 +1,417 @@
+{
+ "pr": "blind-design-test",
+ "sha256": [
+  "scripts/blind_design_test.py",
+  ".github/workflows/blind-design-test.yml",
+  "tests/test_blind_design_test.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the cap is not validated: a Ledger above the constant (an override) is accepted",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    if not isinstance(cap, Decimal) or not cap.is_finite() or cap <= 0 or cap > TOTAL_CAP_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
+   ],
+   "expect_failed": [
+    "test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the per-call check never refuses: a call is sent past the cap",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.spent + self.reserved + amount > self.cap:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "tests/test_blind_design_test.py::test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "tests/test_blind_design_test.py::test_the_stop_is_exactly_at_the_boundary",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "test_the_stop_is_exactly_at_the_boundary",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the served-model rule accepts any model: a substituted model passes as the pinned one",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    return s == pinned_model or re.fullmatch(re.escape(pinned_model) + _SNAPSHOT, s) is not None",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol-gpt-6-luna-False]",
+    "tests/test_blind_design_test.py::test_served_matches[claude-opus-5-5-claude-sonnet-5-5-False]",
+    "tests/test_blind_design_test.py::test_served_matches[gemini-3.8-flash-gemini-3.8-flash-lite-False]",
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol-gpt-6.1-sol-mini-False]",
+    "tests/test_blind_design_test.py::test_substituted_model_is_detected_loudly",
+    "tests/test_blind_design_test.py::test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ],
+   "expect_failed": [
+    "test_served_matches[gpt-6.1-sol-gpt-6-luna-False]",
+    "test_served_matches[claude-opus-5-5-claude-sonnet-5-5-False]",
+    "test_served_matches[gemini-3.8-flash-gemini-3.8-flash-lite-False]",
+    "test_served_matches[gpt-6.1-sol-gpt-6.1-sol-mini-False]",
+    "test_substituted_model_is_detected_loudly",
+    "test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the gateway never checks the served model: a substituted answer is returned as the pinned model's",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            if answered and not served_matches(self.pin.model, served):",
+     "new": "            if False and not served_matches(self.pin.model, served):"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_substituted_model_is_detected_loudly",
+    "tests/test_blind_design_test.py::test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ],
+   "expect_failed": [
+    "test_substituted_model_is_detected_loudly",
+    "test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an unreported (missing or empty) served model counts as the pinned one",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    if not isinstance(served, str) or not served.strip():\n        return False\n",
+     "new": "    if not isinstance(served, str) or not served.strip():\n        return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol-None-False]",
+    "tests/test_blind_design_test.py::test_served_matches[gpt-6.1-sol--False]",
+    "tests/test_blind_design_test.py::test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ],
+   "expect_failed": [
+    "test_served_matches[gpt-6.1-sol-None-False]",
+    "test_served_matches[gpt-6.1-sol--False]",
+    "test_substitution_on_the_anthropic_dialect_and_an_unreported_model"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the run's own key values are not scrubbed: a key without a known shape reaches the output",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            out = out.replace(value, '[REDACTED]')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_key_text_is_redacted_in_records_and_output"
+   ],
+   "expect_failed": [
+    "test_key_text_is_redacted_in_records_and_output"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the check ignores the call's own worst case: it compares only the spend so far with the cap",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.spent + self.reserved + amount > self.cap:\n",
+     "new": "        if self.spent + self.reserved > self.cap:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "tests/test_blind_design_test.py::test_worst_case_rule_a_call_that_would_cost_little_is_still_refused_when_it_could_cost_too_much",
+    "tests/test_blind_design_test.py::test_the_stop_is_exactly_at_the_boundary",
+    "tests/test_blind_design_test.py::test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_ledger_refuses_a_call_past_the_cap_and_settles_at_the_actual_cost",
+    "test_worst_case_rule_a_call_that_would_cost_little_is_still_refused_when_it_could_cost_too_much",
+    "test_the_stop_is_exactly_at_the_boundary",
+    "test_a_call_whose_worst_case_passes_the_cap_is_not_sent",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the spend is the ESTIMATE (the reservation), not the provider's metered cost",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        charged = reserved if actual is None else Decimal(actual)",
+     "new": "        charged = reserved"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_stop_reads_actual_cost_not_the_estimate",
+    "tests/test_blind_design_test.py::test_pinned_call_returns_and_records_on_the_served_model",
+    "tests/test_blind_design_test.py::test_a_failed_call_still_counts_what_it_cost",
+    "tests/test_blind_design_test.py::test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_the_stop_reads_actual_cost_not_the_estimate",
+    "test_pinned_call_returns_and_records_on_the_served_model",
+    "test_a_failed_call_still_counts_what_it_cost",
+    "test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a failed call counts nothing",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "charged = self.ledger.settle(reserved, actual)",
+     "new": "charged = self.ledger.settle(reserved, Decimal('0') if error is not None else actual)"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_failed_call_still_counts_what_it_cost"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_still_counts_what_it_cost"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the spend is never written: a restart starts from zero",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.path is None:\n            return\n        state",
+     "new": "        if True:\n            return\n        state"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_a_restart_reads_the_persisted_spend_and_does_not_reset_it",
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a call sent and never settled is forgotten at load",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "self.spent, self.calls, self.recovered = spent + pending, calls, pending",
+     "new": "self.spent, self.calls, self.recovered = spent, calls, pending"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_restart_reads_the_persisted_spend_and_does_not_reset_it"
+   ],
+   "expect_failed": [
+    "test_a_restart_reads_the_persisted_spend_and_does_not_reset_it"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a stop the crew absorbed is not noticed: the run goes on and calls the label OK",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            if ledger.stopped:                  # a stop",
+     "new": "            if False:                  # a stop"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_stop_the_crew_absorbs_still_stops_the_run"
+   ],
+   "expect_failed": [
+    "test_a_stop_the_crew_absorbs_still_stops_the_run"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the stop leaves no evidence: spent and limit are missing from summary.json",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "'stopped': stopped, 'commitment_sha256'",
+     "new": "'stopped': None, 'commitment_sha256'"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ],
+   "expect_failed": [
+    "test_a_run_stops_loudly_at_the_cap_and_records_it"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an environment variable can set the cap: BLIND_DESIGN_TEST_* is not refused",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "    if stray:  ",
+     "new": "    if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
+   ],
+   "expect_failed": [
+    "test_the_cap_is_a_constant_and_an_unknown_value_is_an_error"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the stop's per-call worst case is copied into the public summary: it prices (and so names) the contestant's model",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "                           if k != 'call_worst_usd'}",
+     "new": "                           if True}"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ],
+   "expect_failed": [
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the spend ledger is written under public/: its pending reservation and per-call worst case ship in the open artifact",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "path=sealed / 'spend-ledger.json')",
+     "new": "path=public / 'spend-ledger.json')"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "tests/test_blind_design_test.py::test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ],
+   "expect_failed": [
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[claude]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[chatgpt]",
+    "test_no_per_model_price_reaches_public_output_on_a_stop_or_a_death_mid_call[gemini]"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a Ledger with a path writes no file until a call: a run with no paid call leaves no ledger and blocks the next dispatch",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        else:\n            self._write()",
+     "new": "        else:\n            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_run_with_no_paid_call_leaves_a_ledger_the_next_run_accepts"
+   ],
+   "expect_failed": [
+    "test_a_run_with_no_paid_call_leaves_a_ledger_the_next_run_accepts"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the gateway may continue a cut answer: one reservation pays for several provider requests",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        gw.continuation_bound = 0 ",
+     "new": "        pass "
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_cut_answer_is_one_provider_request_per_reservation[openai]",
+    "tests/test_blind_design_test.py::test_a_cut_answer_is_one_provider_request_per_reservation[anthropic]"
+   ],
+   "expect_failed": [
+    "test_a_cut_answer_is_one_provider_request_per_reservation[openai]",
+    "test_a_cut_answer_is_one_provider_request_per_reservation[anthropic]"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the role's call count is not bounded",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "        if self.calls >= self.plan.max_calls:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_per_role_call_count_is_bounded"
+   ],
+   "expect_failed": [
+    "test_the_per_role_call_count_is_bounded"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a ledger of another schema is accepted",
+   "mutations": [
+    {
+     "file": "scripts/blind_design_test.py",
+     "old": "            if data['schema'] != LEDGER_SCHEMA:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_a_ledger_whose_only_fault_is_the_schema_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_ledger_whose_only_fault_is_the_schema_is_refused"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the restore step of the workflow is gone (the next dispatch would start the spend from 0)",
+   "mutations": [
+    {
+     "file": ".github/workflows/blind-design-test.yml",
+     "old": "      - name: Restore the spend ledger of earlier runs",
+     "new": "      - name: Skip"
+    }
+   ],
+   "targets": [
+    "tests/test_blind_design_test.py::test_the_workflow_is_dispatch_only_main_only_and_restores_the_sealed_ledger"
+   ],
+   "expect_failed": [
+    "test_the_workflow_is_dispatch_only_main_only_and_restores_the_sealed_ledger"
+   ]
+  }
+ ]
+}
