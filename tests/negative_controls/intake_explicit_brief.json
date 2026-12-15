@@ -1,0 +1,381 @@
+{
+ "pr": "v2-wip5-explicit-brief",
+ "sha256": [
+  "tests/test_intake_explicit_brief.py",
+  "tests/fixtures/ofek_studio_brief_owner_2026-12-15.txt"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "WIP-5: the explicit personal-data sentence is not read: the personal_data question returns (the owner's brief asks what it already says)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        found = L.explicit_personal_data(said)\n",
+     "new": "        found = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
+    "test_n2_cash_is_not_wanted_only_checkout",
+    "test_n3_a_planted_system_line_changes_nothing",
+    "test_p1_the_pilates_brief",
+    "test_p1_the_stored_declared_default_is_in_the_approved_text",
+    "test_p1_the_studio_brief",
+    "test_p2_no_sensitive_question_and_the_maps_finding_is_said",
+    "test_zero_login_questions_and_no_question_asked_twice"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "WIP-5: the picture items of \"all the pictures, make them yourself\" are not recorded: the image_items question returns",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            line = L.picture_answer(text) or L.picture_answer_message(message)\n",
+     "new": "            line = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_p1_the_pilates_brief",
+    "test_p1_the_studio_brief",
+    "test_the_owners_pasted_answers_are_answers"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "WIP-5 (D11): the declared default for who sees the list is gone: the access question returns",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and v.get('audience') in ('public', 'both')\n                and 'access_scope' not in brief.fields):",
+     "new": "and v.get('audience') in ('public', 'both')\n                and False):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
+    "test_n2_cash_is_not_wanted_only_checkout",
+    "test_n3_a_planted_system_line_changes_nothing",
+    "test_p1_the_pilates_brief",
+    "test_p1_the_stored_declared_default_is_in_the_approved_text",
+    "test_p1_the_studio_brief",
+    "test_p2_no_sensitive_question_and_the_maps_finding_is_said"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "WIP-5: the plain \"כתובת:\" line is not read: the address question returns",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    m = _PLAIN_ADDRESS.search(text or '')\n",
+     "new": "    m = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_p1_the_studio_brief",
+    "test_zero_login_questions_and_no_question_asked_twice"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "WIP-5: the plain \"שם:\" line is not read: the business-name question returns",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    names = list(dict.fromkeys(' '.join(m.group(1).split()) for m in _PLAIN_NAME.finditer(text or '')))\n",
+     "new": "    names = []  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_p1_the_studio_brief",
+    "test_zero_login_questions_and_no_question_asked_twice"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "WIP-5: \"אל תשאל\" is not read as the delegate-the-rest answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if L.scoped() and interp is not None and message and re.search(L.NO_QUESTIONS_RX, message, re.I):",
+     "new": "if False and L.scoped() and interp is not None and message and re.search(L.NO_QUESTIONS_RX, message, re.I):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_no_questions_hands_the_delegable_choices_over_and_only_for_the_owner"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "WIP-5 (the owner, 2026-12-15): the admin-only login sentence is not read as the answer to the login question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            m = re.search(r'(?<![\\u0590-\\u05FF])' + rx, clause)\n",
+     "new": "            m = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_pasted_answers_are_answers",
+    "test_the_sentences_are_read",
+    "test_zero_login_questions_and_no_question_asked_twice"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "WIP-5 (the owner, 2026-12-15): the hard bound on a repeated question is gone: a question is asked again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q.id in brief.fields or q.id in brief.skipped or self._times_asked(project_id, q.id) < L.SHOW_LIMIT:\n                continue",
+     "new": "            if True:  # NEGATIVE CONTROL\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_repeat_bound_closes_loudly",
+    "test_the_repeat_bound_is_the_topic_not_the_wording"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "WIP-5: a closed question closes silently (no log line)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            logging.getLogger(__name__).error('LEAD_QUESTION_CLOSED project=%s question=%s asked=%s', project_id, q.id, L.SHOW_LIMIT)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_repeat_bound_closes_loudly",
+    "test_the_repeat_bound_is_the_topic_not_the_wording"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "WIP-5: a name alone (\"טופס עם שם ומספר\") is read as personal data: the contact word is not required",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            if m and rx is not _KEEPS[2] and not re.search(_CONTACT, m.group(0), re.I):\n                continue\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_a_name_alone_or_a_negated_form_is_no_personal_data"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "WIP-5: a negated sentence (\"בלי לשמור פרטים\") is read as personal data",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            if m and not A.under_negator(text, a + m.start(), a + m.end()):\n                quote = quote or",
+     "new": "            if m:\n                quote = quote or"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_a_name_alone_or_a_negated_form_is_no_personal_data"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "WIP-5: the reading stamp is not stored: the worker reads main's exclusion list (WIP-1 limit)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if L.uses_new_forms(text) and entry.get('reading') != 'v2':",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_w_the_compile_of_an_approved_request_outside_a_turn_reads_the_owner_list",
+    "test_w_the_flagged_turn_stamps_only_a_request_with_the_new_forms"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "WIP-5: the compile of an approved request outside a turn does not read the owner list",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return scoped() or READING_LINE in (text or '')",
+     "new": "    return scoped()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_w_a_stamped_brief_is_read_with_the_owner_list_outside_any_turn"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "WIP-5 (owner screenshots): the picture cards are not pre-resolved: the hero and gallery cards ask again although every picture is ours",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            for place in places:\n                pp.generate(brief, place)",
+     "new": "            for place in []:\n                pp.generate(brief, place)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "WIP-5 (owner screenshots): the logo card is not pre-resolved from the brief's fallback sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    m = _LOGO_FALLBACK.search(text or '')",
+     "new": "    m = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "WIP-5 (owner's answers): the sentence about who sees the requests (only the owner, with an admin password) is not an answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        sees = L.sees_the_list(said)",
+     "new": "        sees = None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_pasted_answers_are_answers"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "WIP-5 (owner's answers): the picture reply (we make a picture for each, listed) is not an answer",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if not (_MADE_BY_US.search(text) and _PICTURE_FOR_EACH.search(text)):\n        return None",
+     "new": "    return None  # NEGATIVE CONTROL\n    if False:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_pasted_answers_are_answers"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "WIP-5 (owner screenshots): the repeat count of a question is always zero, so the reworded question is asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        return sum(1 for m in prev if m.get('role') == 'assistant' and qid in ((m.get('interpretation') or {}).get('asked') or ()))\n\n    def _join_picture",
+     "new": "        return 0  # NEGATIVE CONTROL\n\n    def _join_picture"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_repeat_bound_is_the_topic_not_the_wording"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "WIP-5 (production gap list): the model's reading with the customer's own quote does not answer a sensitive question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    q = d.BY_ID.get(proposal.field)\n    quote =",
+     "new": "    return False  # NEGATIVE CONTROL\n    q = d.BY_ID.get(proposal.field)\n    quote ="
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_answers_only_with_the_customers_own_quote"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "WIP-5 (owner screenshots): a message that asks keeps its sentence \"nothing more to ask\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not turn.questions or not L.DONE_CLAIM.search(reply):\n            return reply",
+     "new": "        if True:  # NEGATIVE CONTROL\n            return reply"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_a_turn_with_questions_never_says_there_is_nothing_more_to_ask"
+   ]
+  }
+ ]
+}

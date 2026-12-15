@@ -46,6 +46,7 @@ def _cases():
     return [c for c in H.identity_cases() if not c[0].startswith('corpus/')]
 
 
+WIP5_READS_THE_BRIEF = frozenset({'brief/restaurant', 'brief/pilates'})
 _MAIN: dict = {}
 
 
@@ -115,6 +116,13 @@ class TheFlag(unittest.TestCase):
         priced = 0
         for key, lines, cls, typed, turns, _ in _cases():
             got = _run(lines, cls, account=OWNER_ACCOUNT_ID, flag='owner', typed=typed, turns=turns)
+            if key in WIP5_READS_THE_BRIEF:
+                # V2 WIP-5 (D1): these two briefs state in words what main asks again, so the owner's flagged conversation is
+                # NOT main's (tests/test_intake_explicit_brief.py says how); the flag unset / off / another account is
+                # (test_n4, test_n5). Nothing else of the set may differ.
+                unset = _run(lines, cls, account=OWNER_ACCOUNT_ID, flag=None, typed=typed, turns=turns)
+                self.assertNotEqual(got['digest'], unset['digest'], key)
+                continue
             self._same_when_unset(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID, got)
             self.assertEqual(got['digest'], _held_off(key, lines, cls, typed, turns, OWNER_ACCOUNT_ID)['digest'], key)
             priced += got['approved']
@@ -140,8 +148,9 @@ class TheFlag(unittest.TestCase):
             self.assertEqual(meta['lead']['shown'], counted, m['content'][:80])
             self.assertEqual(meta['lead']['over'], sorted(k for k, n in counted.items() if n > lead.SHOW_LIMIT))
             self.assertNotIn('partial', meta['lead'])
-        # the baseline's loop is what the meter sees: the access question again and again (PLAN_V2 V13)
-        self.assertGreater(replies[-1]['interpretation']['lead']['shown'].get('access_scope', 0), lead.SHOW_LIMIT)
+        # WIP-5: the restaurant brief says "ההזמנות נשמרות במסד", so the access question of the baseline loop (PLAN_V2 V13) is
+        # not asked any more; the meter still counts every showing, and none is shown more than the limit
+        self.assertLessEqual(replies[-1]['interpretation']['lead']['shown'].get('access_scope', 0), lead.SHOW_LIMIT)
 
     def test_the_meter_says_when_its_read_was_cut(self):
         previous = [{'role': 'assistant', 'interpretation': {'asked': ['style']}}] * 3

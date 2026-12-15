@@ -86,6 +86,18 @@ LOGIN = [
 ]
 
 
+def _unstamped(brief):
+    """The brief as stored, without WIP-5's reading stamp (an asset that says the flag was on when a new exclusion form was said)."""
+    d = brief.to_dict()
+    assets = dict(d.get('assets') or {})
+    assets.pop('lead_explicit', None)
+    if assets:
+        d['assets'] = assets
+    else:
+        d.pop('assets', None)
+    return d
+
+
 def _turn(text, *, account=OWNER_ACCOUNT_ID, flag='owner', agent='1', turns=1, lines=None, typed=None):
     with H.env(flag), mock.patch.dict(os.environ, {'OMNI_INTAKE_AGENT': agent}):
         run = R.converse(lines or [text], DeterministicInterpreter(), project_id='prj_neg', account_id=account,
@@ -253,7 +265,7 @@ class TheAffirmativeThatFollows(unittest.TestCase):
             on = _turn(BASE + text)
             main = _turn(BASE + text, flag=None)
             self.assertNotEqual(on['brief'].fields.get('login', {}).get('source'), 'message', text)
-            self.assertEqual(on['brief'].to_dict(), main['brief'].to_dict(), text)           # no V2 reading at all
+            self.assertEqual(_unstamped(on['brief']), main['brief'].to_dict(), text)         # no V2 reading at all
             self.assertEqual(_turn(BASE + text, account=OTHER)['brief'].to_dict(), main['brief'].to_dict(), text)
         # and an exclusion followed by another exclusion is still one
         self.assertEqual(_turn(BASE + 'אל תבנו התחברות ואל תוסיפו הרשמה.')['login'], 'none')
