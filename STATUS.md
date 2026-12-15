@@ -6778,5 +6778,5 @@ Owner order: the standing order of inbox/010-012 (keep building toward world-cla
 # 2026-12-15 - V2 stage A synthesis: capability map, duplicate registries, broken parts, plan B..J (Claude Code; branch `claude/v2-stage-a-synthesis`, docs only)
 
 - Adds `docs/audit/v2-stage-a/SYNTHESIS.md` (plain-Hebrew owner summary first) and the seven raw audit files it is built from. No code, test, workflow, schema or flag changed. Category: not implemented (a plan and an audit, no capability added).
-- Coverage was partial and the document says so: the audit read code at `618c0b8c`, main is now `f6aa9cff`; no production query, no environment value and no test run was part of it. Every number without a source is labelled "estimate"; the plan has no durations or costs.
+- Coverage was partial and the document says so: the audit read code at `618c0b8c`, main is now `f6aa9cff`; no production query, no environment value and no test run was part of it. Every number without a source is labelled "estimate"; the stage B..J work plan in SYNTHESIS.md has no durations or costs (the kept conversational plan `docs/audit/v2-plans/PLAN_V2.md` does carry effort and cost figures, each labelled an estimate).
 - Owner-approval gates are marked in the plan (schema, spend, new provider, pricing, merges). Nothing was signed; no independent review exists, this is the author's own check.

@@ -647,4 +647,3 @@ Rows checked: 152 — level >= 2: 105, level 0-1: 47; verified 105, corrected 47
 - per-mechanic behaviour of runtime.js beyond the lines cited (read by grep, not line by line); rider.js physics read only at the cited lines
 - the 152 grep hits for persona/priorit/risk in discovery/product_architect/intake were not all read
 - zero rows rest on grep over omni_prod with the patterns written in each row; a differently named implementation could have been missed
-

@@ -518,4 +518,3 @@ Rows checked: 78 — level >= 2: 55, level 0-1: 23; verified 61, corrected 17. T
 - which build route calls hostile_repository_scan at investor_app.py:839/1026/1164; per-step tests of the software.* pipeline
 - gate_regression.run (gate_regression.py:70-86) is called only from .github/workflows/gate-regression.yml:82 - CI, not a production call site; its runs were not looked up
 - agent_os.SkillContract rows themselves (another agent's scope); only the template was read for section6_fields
-
