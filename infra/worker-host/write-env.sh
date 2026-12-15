@@ -167,6 +167,9 @@ grep -q '^OMNI_SITE_CREW=.' .env || echo "OMNI_SITE_CREW=owner" >> .env
 # The owner 2026-12-14 ("the design crew must be in EVERY build ... Unify the routes into ONE route"): the crew also works on
 # the code builder (omni_prod/site_content/crew_stage.py), for the OWNER's account alone (it needs OMNI_SITE_CREW=owner too).
 grep -q '^OMNI_SITE_CREW_CODE=.' .env || echo "OMNI_SITE_CREW_CODE=owner" >> .env
+# One-route PR 2: the crew's reviewer looks at the code builder's product after every gate passed and may return it to the
+# developer twice (omni_prod/site_content/crew_review.py), for the OWNER's account alone (it needs OMNI_SITE_CREW_CODE=owner).
+grep -q '^OMNI_SITE_CREW_CODE_REVIEW=.' .env || echo "OMNI_SITE_CREW_CODE_REVIEW=owner" >> .env
 # The owner 2026-12-14 (build bld_590d9bc2, brief "image repair"): the build rescue (omni_prod/pricing.build_rescue: image markers
 # built at run time, a rotating repair strategy, the A26 phone-scanner guard, a specific customer message) works on the OWNER's
 # account alone (the code has no `all`; an unknown value raises; the code default is off). A value from WORKER_ENV or a secret
