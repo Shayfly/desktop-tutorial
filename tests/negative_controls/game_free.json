@@ -316,6 +316,57 @@
    ]
   },
   {
+   "id": "NC19",
+   "what": "a counter past its own total is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)]",
+     "new": "if int(b) >= 1 and int(a) > int(b) + 99]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_a_step_past_its_own_total_is_found"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the model is not told that a step never passes its total",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N never passes M",
+     "new": "N may pass M"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_a_counter_is_one_variable_and_never_past_its_total"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the model is not told the hills are backdrop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "hills are BACKDROP",
+     "new": "hills are scenery"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_hills_are_backdrop_and_the_play_area_stays_clear"
+   ]
+  },
+  {
    "id": "NCB1",
    "what": "a game that reads the clock passes (determinism is compared nowhere)",
    "mutations": [
@@ -478,6 +529,66 @@
    ],
    "expect_failed": [
     "test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB9",
+   "what": "the hills may rise to the top edge and tower over any crest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "    amp = clamp(+amp || 0, 0, g.H * 0.12); var span = amp * 1.4;\n    base = clamp(+base || 0, g.H * HILLS_HIGH + span, Math.max(g.H * HILLS_HIGH + span, g.H * HILLS_LOW - span));",
+     "new": "    amp = +amp || 0; var span = amp * 1.4;\n    base = +base || 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheHillsAreBackdrop"
+   ],
+   "expect_failed": [
+    "test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB10",
+   "what": "the hills are not drawn at all",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }",
+     "new": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheHillsAreBackdrop"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB11",
+   "what": "an end card that says stage 3 of 2 passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for counter in counter_out_of_range(es['title'] + '\\n' + es['text']):",
+     "new": "for counter in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheEndCardCounts"
+   ],
+   "expect_failed": [
+    "test_an_end_card_that_says_stage_3_of_2_is_found"
    ],
    "envs": [
     "browser"

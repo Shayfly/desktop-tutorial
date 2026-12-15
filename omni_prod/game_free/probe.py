@@ -14,6 +14,7 @@ touch screen:
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
   input_ignored      no input at all (keys, a drag, taps) changes the picture, against a play that does nothing
   no_end_screen      the game ended and its end screen is not shown
+  counter_out_of_range  the end screen says a step is past its own total ("stage 3 / 2")
   photo_not_loaded   a picture the customer gave does not load
   photo_unused       the customer gave a picture and the game never draws it
 
@@ -25,6 +26,7 @@ This file imports nothing of omni_prod: sandbox_script() stages its source into 
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -193,6 +195,8 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 m['bot']['end_screen'] = es['shown']
                 if not es['shown'] or not es['title'].strip():
                     bad('no_end_screen', f'the game ended ({status}) and its end screen with its words is not shown')
+                for counter in counter_out_of_range(es['title'] + '\n' + es['text']):
+                    bad('counter_out_of_range', f'the end screen says "{counter}": a step number past its own total; count the steps from one to the total with one variable')
         ph = page.evaluate('() => window.__studio.stats().photos')
         if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
             bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
@@ -258,6 +262,16 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
             server.shutdown()
             server.server_close()
     return {'ok': not findings, 'findings': findings, 'measures': measures}
+
+
+_COUNTER = re.compile(r'(?<![\d/.])(\d{1,3})\s*/\s*(\d{1,3})(?![\d/.])')
+
+
+def counter_out_of_range(text: str) -> list[str]:
+    """The "N / M" counters in a text whose N is past M ("stage 3 / 2", an owner's first build, 2026-12-15). A counter is two whole numbers of at most
+    three digits around one slash, not part of a date or a fraction chain; M of 0 is not a total. Only the text is read: whether the game counts
+    right is for the model's code, and this says when the words on its end card cannot be true."""
+    return [f'{a} / {b}' for a, b in _COUNTER.findall(text or '') if int(b) >= 1 and int(a) > int(b)]
 
 
 def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:

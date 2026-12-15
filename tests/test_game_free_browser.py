@@ -147,5 +147,67 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         self.assertIn('no_studio', kinds(r))
 
 
+HILLS_JS = """() => { const cv = document.getElementById('game'), c = cv.getContext('2d'), w = cv.width, h = cv.height, d = c.getImageData(0, 0, w, h).data; let rows = [];
+  for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x += 8) { const i = (y * w + x) * 4; if (d[i] > 150 && d[i + 1] < 100) r++; } rows.push(r); }
+  const first = rows.findIndex(v => v > 0), last = rows.length - 1 - [...rows].reverse().findIndex(v => v > 0);
+  return { first: first < 0 ? null : first / h, last: first < 0 ? null : last / h, share: rows.reduce((a, b) => a + b, 0) / (Math.ceil(w / 8) * h) }; }"""
+
+
+def hills_page(base, amp):
+    """A pure green screen with ONE red hill layer drawn by the kit with the asked crest and amplitude (an owner's first build, 2026-12-15: stage 2's mountain
+    layers covered the play area): what the screen shows is read back, so the test sees what a player sees."""
+    return raw("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, "
+               "update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#00ff00'; c.fillRect(0, 0, g.W, g.H); "
+               f"Studio.art.hills(c, g, 1, '#ff0000', {base}, {amp}, 0, g.time); }} }});")
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheHillsAreBackdrop(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from playwright.sync_api import sync_playwright
+        cls.seen = {}
+        with sync_playwright() as p:
+            browser = P._launch(p)
+            page = browser.new_page(viewport={'width': 960, 'height': 540})
+            for name, base, amp in (('towering', 'g.H * 0.05', 'g.H * 0.9'), ('sunken', 'g.H * 0.95', 'g.H * 0.9'), ('gentle', 'g.H * 0.4', 'g.H * 0.05')):
+                page.set_content(hills_page(base, amp))
+                page.wait_for_function('() => window.__studio')
+                page.evaluate('() => window.__studio.start()')
+                page.wait_for_timeout(300)
+                cls.seen[name] = page.evaluate(HILLS_JS)
+            browser.close()
+
+    def test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen(self):
+        for name, m in self.seen.items():
+            if m['first'] is None:
+                continue                                                    # nothing drawn: the next test says so
+            self.assertGreaterEqual(m['first'], 0.10, (name, m))            # never a wall from the top edge
+            self.assertLessEqual(m['last'], 0.62, (name, m))                # nothing opaque in the lower part, where the player plays
+
+    def test_the_hills_are_really_drawn_and_never_a_wall(self):
+        for name, m in self.seen.items():
+            self.assertGreater(m['share'], 0.03, (name, 'the layer is drawn'))
+            self.assertLess(m['share'], 0.30, (name, 'and it is not a wall'))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheEndCardCounts(unittest.TestCase):
+    def ending(self, lose_text):
+        code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
+                "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) g.lose(); }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
+        with mock.patch.object(assemble, 'check_code', lambda c: []):
+            page = assemble.build_page(code, title='t', lang='he')
+        return P.probe_html(page, passes=('computer',))
+
+    def test_an_end_card_that_says_stage_3_of_2_is_found(self):
+        r = self.ending('שלב 3 / 2')
+        self.assertIn('counter_out_of_range', kinds(r))
+        self.assertEqual(r['measures']['computer']['bot']['status'], 'lost')
+
+    def test_an_honest_counter_is_not_a_finding(self):
+        self.assertNotIn('counter_out_of_range', kinds(self.ending('שלב 2 / 3')))
+
+
 if __name__ == '__main__':
     unittest.main()

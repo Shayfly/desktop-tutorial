@@ -48,7 +48,7 @@ THE ART LIBRARY (Studio.art, call it as A = Studio.art; drawn on the context c i
         'kick' (k -1..1 drives the swing) | 'celebrate' | 'hurt'. scale 1 is ~100 units tall. `head` is an Image: pass g.photo(0) to put the customer's photo as the face (cropped to a circle, outlined).
   A.blob(c, x, y, r, t, color, face) a walking enemy; A.ball(c, x, y, r, rotation, 'soccer'|'plain'); A.tree(c, x, y, size, 'pine'|'round'); A.cloud(c, x, y, size, t); A.coin(c, x, y, r, t) (spins, sparkles);
   A.star(c, x, y, r, t, color); A.block(c, x, y, size, 'grass'|'brick'|'question'|'stone') (a tile with its top-left at x, y); A.flag(c, x, yBase, height, t, color);
-  A.sky(c, g, 'day'|'sunset'|'night'|'snow'|'space'|'grass'|'dusk', t) and A.hills(c, g, layer, color, crestY, amplitude, parallaxSpeed, t): draw them BEFORE the camera transform (screen space; they read g.cam.x for the parallax);
+  A.sky(c, g, 'day'|'sunset'|'night'|'snow'|'space'|'grass'|'dusk', t) and A.hills(c, g, layer, color, crestY, amplitude, parallaxSpeed, t): draw them BEFORE the camera transform (screen space; they read g.cam.x for the parallax); hills are BACKDROP: A.hills keeps its crest in the upper part of the screen and fades out below it, so draw them first (after the sky, before every sprite and before the ground), never as a wall across where the player moves, and keep the play area (where the hero, the ball, the enemies and the pickups are) clear of anything big and opaque;
   A.vignette(c, g, strength) last, A.lightRay(c, x, y, w, h, alpha), A.shadow(c, x, y, rx, ry, alpha), A.shade(hex, -1..1), A.mix(hex1, hex2, t), A.lin(c, y0, y1, colorTop, colorBottom) (a gradient to use as fillStyle),
   A.limb(c, x0, y0, x1, y1, width, color), A.body(c, x, y, w, h, color), A.INK.
 PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):
@@ -75,6 +75,8 @@ camera, its own way to win. A game is judged by someone holding a phone for 30 s
  - LOOK: a designed world, not coloured rectangles. Layered backgrounds with depth (gradients, parallax, haze), lighting (g.gfx.glow), soft shadows, a palette of 5-7 chosen colours with one
    accent, characters built from several shapes with a face or a silhouette that reads, motion on everything alive. Modern, polished, specific to the subject; never a flat 1980s look.
  - SOUND: a g.sound.play for every event, g.sound.tone for the sounds the presets do not have, and a music loop that fits the mood (tempo, scale, energy).
+ - HONEST WORDS: any "stage N / M", "level N / M" or "wave N / M" on a screen comes from ONE variable for N and ONE for M, N counts from 1, N never passes M, and when the game has no
+   fixed number of stages it says "stage N" alone. A screen that says "stage 3 / 2" is a bug the customer sees at once.
  - PROGRESSION: a learning curve in the first 20 seconds (one idea at a time), then rising difficulty, then a clear end: win or lose, with the reason visible. Something new every 15-20 seconds
    (a new obstacle, a speed change, a bonus, a boss). A run is 45-120 seconds. A simple player must be able to score and a good player must be rewarded (combos, precision, risk).
  - CONTROLS: one clear verb on a phone (drag, tap, hold, swipe), simple, forgiving (coyote time, input buffering, generous hitboxes), explained in texts.start. Playable with a keyboard too.

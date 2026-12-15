@@ -416,5 +416,30 @@ class TheWorkersChoice(unittest.TestCase):
             self.assertIs(type(eng.game_state), GameState, (user, env))
 
 
+class TheEndCardCounter(unittest.TestCase):
+    """An owner's first free-studio build (2026-12-15) said "stage 3 / 2" on its end card while every test passed."""
+
+    def test_a_step_past_its_own_total_is_found(self):
+        from omni_prod.game_free import probe as P
+        self.assertEqual(P.counter_out_of_range('שלב 3 / 2'), ['3 / 2'])
+        self.assertEqual(P.counter_out_of_range('Level 10/9 done'), ['10 / 9'])
+        self.assertEqual(P.counter_out_of_range('wave 4 / 3 and wave 2 / 3'), ['4 / 3'])
+
+    def test_honest_words_are_not_findings(self):
+        from omni_prod.game_free import probe as P
+        for text in ('שלב 2 / 3', 'Stage 3 / 3', 'score 5 / 10', '12/25/2024', '3/2/1', '1.5 / 1', '0 / 0', '', None):
+            self.assertEqual(P.counter_out_of_range(text), [], text)
+
+
+class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
+    def test_a_counter_is_one_variable_and_never_past_its_total(self):
+        self.assertIn('HONEST WORDS', PR.SYSTEM)
+        self.assertIn('N never passes M', PR.SYSTEM)
+
+    def test_hills_are_backdrop_and_the_play_area_stays_clear(self):
+        self.assertIn('hills are BACKDROP', PR.SYSTEM)
+        self.assertIn('keep the play area', PR.SYSTEM)
+
+
 if __name__ == '__main__':
     unittest.main()
