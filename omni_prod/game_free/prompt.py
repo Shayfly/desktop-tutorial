@@ -81,6 +81,7 @@ camera, its own way to win. A game is judged by someone holding a phone for 30 s
  - PROGRESSION: a learning curve in the first 20 seconds (one idea at a time), then rising difficulty, then a clear end: win or lose, with the reason visible. Something new every 15-20 seconds
    (a new obstacle, a speed change, a bonus, a boss). A run is 45-120 seconds. A simple player must be able to score and a good player must be rewarded (combos, precision, risk).
  - CONTROLS: one clear verb on a phone (drag, tap, hold, swipe), simple, forgiving (coyote time, input buffering, generous hitboxes), explained in texts.start. Playable with a keyboard too.
+   When the customer asks for a joystick, direction buttons or arrows, the game declares controls: { move: 'stick' } (a joystick shown at the bottom left) or { move: 'dpad' } (buttons): a game without one is refused.
  - CODE: readable, small functions, constants named at the top, no dead code. Everything in g.state; nothing global that survives a play. Handle any g.W / g.H.
  - LANGUAGE: every text the player reads is in the request's language (he/ar/en), short and natural; you wrote the title: make it a good one.
 """

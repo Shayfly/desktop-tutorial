@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "d9149ba68a028f5f03ccd94fc5cd31ed3b41e776086c192fea9235ceb352de50",
+ "reason": "Review request of 2026-12-16: the docstring line of play_area_small is replaced in place by a longer one (the canvas rectangle is measured too); nothing is removed.",
+ "pr": "game-free-controls-layout",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it shows the joystick at rest so a child sees it, re-fits the canvas to the window, checks word counters on the canvas and flags a brief that asks for a joystick with no on-screen movement control (a word check, not a proof); it adds checks and controls and removes none; the black band and the thin strip of the owner's screenshot were not reproduced and are not claimed fixed"
+}

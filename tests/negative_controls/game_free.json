@@ -933,6 +933,242 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NC30",
+   "what": "a brief that asks for no joystick is judged for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if not (wants_stick or wants_arrows):\n        return []",
+     "new": "    if False:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a declared stick the child cannot see counts as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "shown = (c['move'] == 'stick' and c['stick_visible']) or",
+     "new": "shown = c['move'] == 'stick' or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the step never adds the missing movement control to its findings",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if extra:\n            result = dict(",
+     "new": "        if False:\n            result = dict("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ],
+   "expect_failed": [
+    "test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the prompt no longer says how to declare a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "When the customer asks for a joystick, direction buttons or arrows, the game declares controls: { move: 'stick' } (a joystick shown at the bottom left) or { move: 'dpad' } (buttons): a game without one is refused.",
+     "new": "(removed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules::test_the_prompt_says_how_to_declare_a_joystick"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_how_to_declare_a_joystick"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a brief that asks for a joystick is not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return out\n\n\ndef probe_html(",
+     "new": "    return []\n\n\ndef probe_html("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
+   ]
+  },
+  {
+   "id": "NCB21",
+   "what": "the joystick is hidden until a finger touches it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "stickEl.className = 'stick rest';",
+     "new": "stickEl.className = 'stick rest'; stickEl.hidden = true;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_joystick_is_visible_at_rest_on_a_phone_and_floats_under_the_finger"
+   ],
+   "expect_failed": [
+    "test_a_joystick_is_visible_at_rest_on_a_phone_and_floats_under_the_finger"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB22",
+   "what": "the canvas is not fitted when the window size changed without a resize event",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event"
+   ],
+   "expect_failed": [
+    "test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB23",
+   "what": "the probe does not measure the canvas against the window",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if cover < MIN_AREA:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area"
+   ],
+   "expect_failed": [
+    "test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB24",
+   "what": "a counter written with of / out of / מתוך is not recorded on the canvas",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(args[0].indexOf(LRI) >= 0 || WORD_COUNTER_RE.test(args[0]))",
+     "new": "(args[0].indexOf(LRI) >= 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_word_counters_on_the_canvas_are_checked_too"
+   ],
+   "expect_failed": [
+    "test_word_counters_on_the_canvas_are_checked_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a negated mention of a joystick is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if not _NEGATION.search((request or '')[max(0, m.start() - 14):m.start()]):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "left/right buttons count as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "or (not wants_stick and c['move'] == 'lr')",
+     "new": "or c['move'] == 'lr'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the word for arrows matches on its own (a look-alike such as an archery game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:מקשי|כפתורי|לחצני)\\s+ה?(?:חצים|חיצים)",
+     "new": "(?:מקשי|כפתורי|לחצני)?\\s*ה?(?:חצים|חיצים)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NCB25",
+   "what": "a stick-only game reserves no room at the bottom for the joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? 150 : 0)",
+     "new": "Math.max(padOn ? 124 : 0, 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "expect_failed": [
+    "test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

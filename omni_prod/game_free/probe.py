@@ -8,7 +8,8 @@ touch screen:
   no_studio          the page has no Studio game: the code never called Studio.game
   blank_canvas       the canvas shows one flat colour once the game is running
   slow               fewer than 30 frames in a second
-  play_area_small    the game fills less than 85% of the screen (it letterboxes itself into a strip)
+  play_area_small    the game fills less than 85% of the screen (it letterboxes itself into a strip), or its canvas covers less than 85% of the window
+  missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
   hud_unreadable     the HUD's words are smaller than 14 physical pixels
   no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
@@ -52,6 +53,10 @@ _VISUAL_COUNTERS = """() => { const rows = [], root = document.getElementById('s
       r1.setStart(n, a0); r1.setEnd(n, a1); r2.setStart(n, b0); r2.setEnd(n, b1);
       rows.push({ a: m[1], b: m[2], left_first: r1.getBoundingClientRect().left < r2.getBoundingClientRect().left, context: t.slice(Math.max(0, a0 - 24), a0) }); } }
   return rows; }"""
+_CANVAS_BOX = """() => { const r = document.getElementById('game').getBoundingClientRect(), v = window.visualViewport;
+  return { cw: r.width, ch: r.height, vw: v ? v.width : innerWidth, vh: v ? v.height : innerHeight }; }"""
+_STICK_VISIBLE = """() => { const e = document.querySelector('.stick'); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+  return s.display !== 'none' && s.visibility !== 'hidden' && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"""
 _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
@@ -141,12 +146,18 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         m['area'] = round(frac, 3)
         if frac < MIN_AREA:
             bad('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
+        box = page.evaluate(_CANVAS_BOX)
+        cover = (box['cw'] * box['ch']) / max(1.0, box['vw'] * box['vh'])
+        m['canvas_cover'] = round(cover, 3)
+        if cover < MIN_AREA:
+            bad('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
         if st['hudPx'] < MIN_HUD_PX - 0.01:
             bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
         if phone:
             ctl = st['controls']
             btns = [b for b in page.evaluate(_BUTTONS) if b['visible']]
             m['buttons'] = len(btns)
+            m['controls'] = {'move': ctl['move'], 'buttons': len(btns), 'pointer': ctl['pointer'], 'stick_visible': page.evaluate(_STICK_VISIBLE)}
             if not btns and not ctl['pointer'] and ctl['move'] != 'stick':
                 bad('no_touch_controls', 'on a phone there is no on-screen button, no stick and no pointer control: the game cannot be played')
             for b in btns:
@@ -312,6 +323,49 @@ def visual_counter_out_of_range(rows: list) -> list[str]:
         left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])
         if _COUNTER.search(_BIDI_MARKS.sub('', r['context']) + f' {left} / {right}') and int(right) >= 1 and int(left) > int(right):
             out.append(f'{left} / {right}')
+    return out
+
+
+# The brief's own words. Hebrew words are anchored: no Hebrew letter before (but up to two prefix letters: ב ל ה ו כ מ ש) and none after, so "לוחצים על המסך" (press the screen),
+# "משחק חצים" (an archery game) and "קשת וחצים" (a bow and arrows) are not a joystick; "arrows" count only as controls (keys, buttons, "arrows to move"). A negated mention ("בלי ג'ויסטיק",
+# "no joystick", "without a joystick") is NOT judged: the customer said they do not want one.
+_HEB = 'א-ת'
+_APOS = "['’׳`]?"
+_HEB_PRE = rf'(?<![{_HEB}])[בלהוכמש]{{0,2}}'
+_NOT_HEB_AFTER = rf'(?![{_HEB}])'
+_STICK_WORDS = re.compile(
+    rf"(?<![a-z])(?:joy[\s-]?stick|d[\s-]?pad|thumb ?stick)(?![a-z])|{_HEB_PRE}ג{_APOS}ויסטיק{_NOT_HEB_AFTER}", re.I)
+_ARROW_WORDS = re.compile(
+    rf"(?<![a-z])(?:direction(?:al)?\s+(?:pad|buttons?|keys)|arrow\s+(?:pad|buttons?|keys)|arrows?\s+to\s+move|move(?:s|ment)?\s+with\s+(?:the\s+)?arrows?|on-?screen\s+arrows?)(?![a-z])"
+    rf"|{_HEB_PRE}כפתורי\s+כיוון{_NOT_HEB_AFTER}"
+    rf"|{_HEB_PRE}(?:מקשי|כפתורי|לחצני)\s+ה?(?:חצים|חיצים){_NOT_HEB_AFTER}", re.I)
+_NEGATION = re.compile(r"(?:בלי|ללא|אין|בלא|\bno\b|\bwithout\b|\bnot\b|\bnon\b)[\s׳'’\"-]{0,3}(?:שיהיה\s+|a\s+|an\s+|any\s+|the\s+)?$", re.I)
+
+
+def _asked(request: str, pattern) -> bool:
+    """Is a word of `pattern` in the brief, not negated just before it?"""
+    for m in pattern.finditer(request or ''):
+        if not _NEGATION.search((request or '')[max(0, m.start() - 14):m.start()]):
+            return True
+    return False
+
+
+def missing_move_control(request: str, result: dict) -> list[dict]:
+    """A WORD CHECK on the brief that FAILS the step (the model is then asked to add the control): the customer asked for a joystick / D-pad, or for direction buttons / arrow keys,
+    and the game, played on a phone, shows no on-screen movement control. A joystick or D-pad asks for a visible stick or a direction pad; direction buttons or arrows are also met
+    by left/right buttons. A word match can be wrong, which is why the words are anchored and a negated mention is not judged. Returns the findings to add (empty when nothing is missing)."""
+    wants_stick, wants_arrows = _asked(request, _STICK_WORDS), _asked(request, _ARROW_WORDS)
+    if not (wants_stick or wants_arrows):
+        return []
+    out = []
+    for where, m in (result.get('measures') or {}).items():
+        c = (m or {}).get('controls')
+        if c is None:
+            continue
+        shown = (c['move'] == 'stick' and c['stick_visible']) or c['move'] == 'dpad' or (not wants_stick and c['move'] == 'lr')
+        if not shown:
+            out.append({'kind': 'missing_move_control', 'where': where, 'message': 'the brief asks for a joystick or direction buttons and the game shows no on-screen movement control on a phone: '
+                        "set controls: { move: 'stick' } (a joystick, shown at the bottom left at rest) or { move: 'dpad' } (direction buttons)"})
     return out
 
 

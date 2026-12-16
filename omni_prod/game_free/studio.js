@@ -123,6 +123,7 @@
     // "n / m" under right-to-left text: the spaced slash is neutral, so the bidi algorithm shows the two numbers in the REVERSE order ("2 / 3" reads as "3 / 2": an owner's wave
     // counter looked like 5/1). Every counter the page or the canvas shows is wrapped in a left-to-right isolate (U+2066 .. U+2069), whoever wrote the string.
     var LRI = '\u2066', PDI = '\u2069', COUNTER_RE = /(?<![\d\/\u2066]|\d\.)(\d{1,3})(\s*\/\s*)(\d{1,3})(?![\d\/]|\.\d)/g, counterTexts = {}, counterOverflow = false,
+        WORD_COUNTER_RE = /\d\s*(?:of|out of|\u05de\u05ea\u05d5\u05da|\u05e2\u05d3)\s*\d/i,
         STEP_RE = /stage|level|wave|round|lap|chapter|step|part|\blv\b|\u05e9\u05dc\u05d1|\u05e8\u05de\u05d4|\u05d2\u05dc|\u05e1\u05d9\u05d1\u05d5\u05d1|\u05de\u05d7\u05d6\u05d5\u05e8|\u05e4\u05e8\u05e7|\u05de\u05e9\u05d9\u05de\u05d4|\u05e7\u05e8\u05d1/i;
     function isolate(str) { return typeof str === 'string' ? str.replace(COUNTER_RE, LRI + '$1$2$3' + PDI) : str; }
     var ctl = Object.assign({ move: null, buttons: [], pointer: null }, def.controls || {});
@@ -172,7 +173,7 @@
     c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } return rawDraw.apply(c2, arguments); };
     var rawFillText = c2.fillText, rawStrokeText = c2.strokeText;
     // A drawn string with a counter AND a step word is kept for the probe (at most 60 different ones; one more sets counterOverflow, which the probe reports: it is never dropped silently).
-    function textArgs(a) { var args = Array.prototype.slice.call(a); if (typeof args[0] === 'string') { args[0] = isolate(args[0]); if (args[0].indexOf(LRI) >= 0 && STEP_RE.test(args[0]) && !counterTexts[args[0]]) { if (Object.keys(counterTexts).length < 60) counterTexts[args[0]] = 1; else counterOverflow = true; } } return args; }
+    function textArgs(a) { var args = Array.prototype.slice.call(a); if (typeof args[0] === 'string') { args[0] = isolate(args[0]); if ((args[0].indexOf(LRI) >= 0 || WORD_COUNTER_RE.test(args[0])) && STEP_RE.test(args[0]) && !counterTexts[args[0]]) { if (Object.keys(counterTexts).length < 60) counterTexts[args[0]] = 1; else counterOverflow = true; } } return args; }
     c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };
     c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };
     var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
@@ -220,7 +221,7 @@
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
       view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
       g.W = W; g.H = H; g.scale = view.s;
-      g.safe = { top: 0, bottom: padOn ? Math.ceil(124 / view.s) : 0, left: 0, right: 0 };   // world units the on-screen controls cover: keep what matters above them
+      g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? 150 : 0) / view.s), left: 0, right: 0 };   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
     }
     var vox = 0, voy = 0;
@@ -258,8 +259,8 @@
     canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
 
     var pad = document.getElementById('touch'), stickEl = null, knobEl = null;
-    function showStick() { if (!stickEl) return; stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - 56) + 'px'; stickEl.hidden = false; moveKnob(); }
-    function hideStick() { if (stickEl) stickEl.hidden = true; }
+    function showStick() { if (!stickEl) return; stickEl.classList.remove('rest'); stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - 56) + 'px'; stickEl.hidden = false; moveKnob(); }
+    function hideStick() { if (stickEl) { stickEl.classList.add('rest'); stickEl.style.left = ''; stickEl.style.top = ''; stickEl.hidden = false; moveKnob(); } }
     function moveKnob() { if (knobEl) knobEl.style.transform = 'translate(' + (stick.x * 40) + 'px,' + (stick.y * 40) + 'px)'; }
     function button(label, aria, name, cls) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'tb ' + (cls || ''); b.textContent = label; b.setAttribute('aria-label', aria || name);
@@ -275,7 +276,8 @@
       var mv = ctl.move;
       if (mv === 'lr') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
       else if (mv === 'dpad') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▲', 'up', 'up', 'dir')); left.appendChild(button('▼', 'down', 'down', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
-      else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick'; stickEl.hidden = true; knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
+      else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest';      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
+         knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
       (ctl.buttons || []).forEach(function (b) { if (['action', 'action2'].indexOf(b.name) < 0) fail('a button is named action or action2'); right.appendChild(button(b.label || '●', b.aria || b.name, b.name, 'act')); });
       if (left.children.length) pad.appendChild(left); if (right.children.length) pad.appendChild(right);
       pad.hidden = !(left.children.length || right.children.length); padOn = !pad.hidden; fit();
@@ -366,6 +368,7 @@
     }
     var last = performance.now(), acc = 0, frozen = false;
     function frame(now) {
+      if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
@@ -378,7 +381,7 @@
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
-                                    counters: Object.keys(counterTexts), counters_overflow: counterOverflow, art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
@@ -390,6 +393,8 @@
       world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
+    window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { fit(); applyView(); });
     fit(); applyView(); buildPad();
     document.title = def.title; show(def.title, T.start, L.start);
     try { def.init(g); } catch (e) { fail('init failed before the start screen: ' + e.message); }

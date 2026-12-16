@@ -41,7 +41,7 @@ padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-b
 touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
 .stick{position:fixed;width:112px;height:112px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);pointer-events:none}
-.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55)}
+.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.5}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55)}
 """
 
 
