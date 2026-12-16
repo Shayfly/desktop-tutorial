@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": ".github/workflows/browser-python.yml",
- "deleted_sha256": "3ab291ce2c249b5a035bcedc2bf6732503acbac012dc444bf3b1bf77d16b5f1f",
- "reason": "Follow-up SF2 of #770: the job limit 40 to 45 and Free game tests 5 to 8 minutes (3:14 measured, worst ratio on record 1.645), and the comment that states the sum of the step limits; no step or control is removed.",
+ "deleted_sha256": "0e74f28043b548b0377da4e570eb22f511b8007d0009a6e67f99a1a3e052691e",
+ "reason": "Follow-up SF2 of #770: the job limit 40 to 45 and Free game tests 5 to 8 minutes (3:14 measured, worst ratio on record 1.645), and the comment that states the sum of the step limits; no step or control is removed. (lines changed again by the review of 2026-12-16: the stick reserve at the bottom; the workflow comment counts)",
  "pr": "game-free-controls-layout",
  "author": "claude",
  "reviewer": "shai",

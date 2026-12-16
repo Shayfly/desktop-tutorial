@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/game_free/studio.js",
- "deleted_sha256": "0cc127a444d3fe7cf31f09f6dcca710f7c9c660c8ba92ce2a55d4eb97e67dd92",
- "reason": "Review request of 2026-12-16: the joystick lines (created, shown, hidden) and the canvas-text recorder line are replaced in place (the stick is shown at rest; word counters are recorded); nothing is removed.",
+ "deleted_sha256": "5b46bbe0f3fac71c5f62117abb006e39557dd65de1e0b698dce38e797fb34930",
+ "reason": "Review request of 2026-12-16: the joystick lines (created, shown, hidden) and the canvas-text recorder line are replaced in place (the stick is shown at rest; word counters are recorded); nothing is removed. (lines changed again by the review of 2026-12-16: the stick reserve at the bottom; the workflow comment counts)",
  "pr": "game-free-controls-layout",
  "author": "claude",
  "reviewer": "shai",
