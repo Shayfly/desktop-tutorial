@@ -2171,7 +2171,7 @@ class ConversationSupervisor:
         # the branch is untouched: it is an older behaviour of every account, reported to the owner, not changed here.)
         from ..intake import lanes as _lanes
         fc_greeting = (FC.scoped() and (lane or {}).get('lane') == _lanes.DETERMINISTIC and not answers
-                       and not [k for k, f in row.brief.fields.items() if f.get('source') in intake_agent.CONFIRMED_SOURCES])
+                       and not self._fc_subject_named(project_id, row.brief, message))
         no_subject = no_subject or fc_greeting
         turn.fc_greeting = fc_greeting      # a repeated greeting is not another ask of the opener (read by _fc_finish)
         # 2026-11-22: a website is not offered for approval before the customer named the business (see NAME_QUESTION)
@@ -2562,6 +2562,19 @@ class ConversationSupervisor:
         alt = T['rephrase_q'] if turn.questions else T['rephrase']
         return alt if alt.strip() != (last.get('content') or '').strip() else alt + ' (' + T['ask_one'].rstrip(':') + ')'
 
+    def _fc_subject_named(self, project_id, brief, message='') -> bool:
+        """Did the customer name WHAT they want made, anywhere in this conversation? (review of #782, BL-1: ONE definition for the opener and for
+        the greeting.) Yes when a field carries the customer's own words or answer, or any customer message -- this one included -- names a
+        subject once its pleasantries are taken out ("מה קורה" names none, and `names_a_subject` alone says it does). Once a subject was
+        named the opener never reopens: a greeting or thanks after a brief is answered from the layer's real next step."""
+        from ..intake import conversation_agent as agent
+        from ..intake import agent as intake_agent
+        if any(isinstance(f, dict) and f.get('source') in intake_agent.CONFIRMED_SOURCES
+               for f in ((brief.fields if brief is not None else None) or {}).values()):
+            return True
+        texts = [message or ''] + [str(m.get('content') or '') for m in self._messages(project_id) if m.get('role') == 'customer']
+        return any(agent.names_a_subject(FC.drop_smalltalk(t)) for t in texts if t.strip())
+
     @staticmethod
     def _stated(brief) -> dict:
         """What the customer themself put in the brief (their words or their answers): never the defaults the system filled in."""
@@ -2707,7 +2720,7 @@ class ConversationSupervisor:
         # owner's first run, 2026-12-16: "a question while none is open"). The opener is recorded as asked only if its words are shown.
         ask_id = None if ready else (asking[0] if asking else (FC.DRAFT_QUESTION if asks else None))
         opener = (ask_id is None and not ready and turn.intent != 'missing' and not turn.blocked and before.count(_SUBJECT_ID) < 2
-                  and (turn.brief_row is None or len(self._stated(turn.brief_row.brief)) < 2))
+                  and not self._fc_subject_named(project_id, turn.brief_row.brief if turn.brief_row is not None else None, message))
         if opener:
             ask_id = _SUBJECT_ID
         c = self._fc_compose(project_id, turn, lang, message, messages, reply, mode='lead_in' if ready else 'reply',
@@ -2715,6 +2728,12 @@ class ConversationSupervisor:
                              found=FC.topics_found(list(turn.blocked or ()) + [turn.unsupported or '']), request_key=request_key, read_ok=read_ok,
                              meaning=FC.open_question(lang) if ask_id == _SUBJECT_ID else None)
         words = c.words if c is not None else None
+        last_said = str((said[-1].get('content') if said else '') or '').strip()
+        if words is not None and last_said and not ready and words.strip() == last_said:
+            # review of #782, SF-4: the same model-worded text twice in a row is never sent: the fixed words (or the layer's own step) go instead
+            log.error('FC_SAME_AS_LAST project=%s: the model worded the previous reply again; the fixed words are shown', project_id)
+            record['same_as_last'] = True
+            words = None
         if words is not None and c.checked is not None:
             if opener and not getattr(turn, 'asked_in_words', None):
                 turn.asked_in_words = [_SUBJECT_ID]          # asked, and shown: recorded

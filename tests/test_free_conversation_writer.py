@@ -710,7 +710,7 @@ class Q_TheOwnersFirstRun(unittest.TestCase):
                              (env_json('מה אתם רוצים ליצור? ולמי זה מיועד? ומה הצבע?', agent.SUBJECT_ID), False)):
             with T._env('owner', OMNI_INTAKE_AGENT='1'):
                 sup = R._Supervisor(H.ScriptedModel())
-                sup.free_writer = FakeModel(lambda n, state, r=reply: r)
+                sup.free_writer = FakeModel(lambda n, state, r=reply: r if n else env_json('היי, איך אפשר לעזור היום?', None))      # a first reply that differs (SF-4)
                 t0 = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='תודה', lang='he')
                 token = FC.enter(OWNER_ACCOUNT_ID)
                 try:
@@ -946,6 +946,135 @@ class R_ReviewOf778(unittest.TestCase):
         self.assertLessEqual(len(out.problems[0]), 90)
         self.assertNotIn('<', out.problems[0])
         self.assertNotIn('\n', out.problems[0])
+
+
+def drive_lang(lines, lang, *, writer, account=OWNER_ACCOUNT_ID, flag='owner', **env):
+    env = {'OMNI_INTAKE_AGENT': '1', **env}
+    with T._env(flag, **env):
+        sup = R._Supervisor(H.ScriptedModel())
+        sup.free_writer = writer
+        turns = [sup.turn(project_id=PROJECT, account_id=account, message=m, lang=lang) for m in lines]
+    metas = [m.get('interpretation') or {} for m in sup.store.messages_for(PROJECT, limit=500) if m['role'] == 'assistant']
+    return turns, sup, metas
+
+
+class S_ReviewOf782(unittest.TestCase):
+    """The review of #782 at 311d8169 (BL-1, BL-2, SF-1..SF-4), the reviewer's probes as scripted tests."""
+
+    AFTER_A_BRIEF = (('he', 'אני רוצה אתר למספרה בחיפה', 'היי'), ('he', 'אני רוצה אתר למספרה בחיפה', 'מה קורה'),
+                     ('he', 'אני רוצה אתר למספרה בחיפה', 'תודה'), ('en', 'I want a website for a barbershop in Haifa', 'hi'),
+                     ('ar', 'أريد موقعا لصالون حلاقة في حيفا', 'مرحبا'))
+
+    def test_s_a_greeting_or_thanks_after_a_brief_never_reopens_the_opener(self):
+        for lang, brief, line in self.AFTER_A_BRIEF:
+            for env in ({}, {'OMNI_INTAKE_MODEL': '1'}):
+                for writer in (None, FakeModel(natural)):
+                    with self.subTest(lang=lang, line=line, env=env, writer=writer is not None):
+                        turns, _sup, metas = drive_lang([brief, line], lang, writer=writer, **env)
+                        self.assertNotIn(agent.SUBJECT_ID, asked_ids(metas[1:]))
+                        self.assertNotIn(FC.OPEN_QUESTION[lang], turns[1].reply)
+
+    def test_s_a_second_ordinary_turn_with_the_model_switch_never_asks_the_opener(self):
+        turns, _sup, metas = drive_lang(['אני רוצה אתר למספרה בחיפה', 'יש לנו שלושה ספרים', 'יש לנו שלושה ספרים'], 'he', writer=None, OMNI_INTAKE_MODEL='1')
+        self.assertEqual(asked_ids(metas[1:]).count(agent.SUBJECT_ID), 0)
+        self.assertNotIn(FC.OPEN_QUESTION['he'], '\n'.join(t.reply for t in turns[1:]))
+
+    def test_s_the_subject_is_named_by_one_definition(self):
+        sup = R._Supervisor(H.ScriptedModel())
+
+        class Brief:
+            def __init__(self, source):
+                self.fields = {'goal': {'source': source, 'value': 'x'}}
+        for source, expect in (('default', False), ('answer', True), ('message', True)):
+            self.assertEqual(sup._fc_subject_named('prj_none', Brief(source), ''), expect, source)       # a stated field or an answer counts; a default does not
+        self.assertFalse(sup._fc_subject_named('prj_none', Brief('default'), 'מה קורה'))                 # a pleasantry names nothing
+        self.assertTrue(sup._fc_subject_named('prj_none', Brief('default'), 'אני רוצה אתר למספרה בחיפה'))
+
+    def test_s_the_opener_is_asked_twice_at_most(self):
+        with self.assertLogs('omni_prod', 'ERROR'):
+            logging.getLogger('omni_prod').error('probe')
+            turns, _sup, metas = drive_lang(['מה קורה', 'מה נשמע', 'היי', 'תודה', 'שלום'], 'he', writer=None, OMNI_INTAKE_MODEL='1')
+        self.assertLessEqual(sum(FC.OPEN_QUESTION['he'] in t.reply and 'שאלתי את זה כבר' not in t.reply for t in turns), 2)       # shown twice, then closed
+
+    def test_s_a_blocked_turn_is_not_the_opener(self):
+        from omni_prod.conversation.supervisor import Turn
+        with T._env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            sup.free_writer = FakeModel(lambda n, state: env_json('היי! על מה האתר שאתם רוצים לבנות?', agent.SUBJECT_ID) if n else env_json('היי, איך אפשר לעזור היום?', None))
+            t0 = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='תודה', lang='he')
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                turn = Turn('requirements', 'he', 'קיבלתי.', None, [])
+                turn.brief_row, turn.blocked = t0.brief_row, ['3d']
+                with self.assertLogs('omni_prod', 'ERROR'):
+                    logging.getLogger('omni_prod').error('probe')
+                    sup._fc_finish(PROJECT, turn, 'he', 'תודה', None, None)
+            finally:
+                FC.leave(token)
+        self.assertEqual(list(getattr(turn, 'asked_in_words', None) or ()), [])
+        self.assertNotIn('על מה האתר', turn.reply)      # the model's opener was not shown on a blocked turn
+
+    def test_s_the_opener_cap_is_two(self):
+        from omni_prod.conversation.supervisor import Turn
+        with T._env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            sup.free_writer = FakeModel(lambda n, state: env_json('היי! על מה האתר שאתם רוצים לבנות?', agent.SUBJECT_ID) if n else env_json('היי, איך אפשר לעזור היום?', None))
+            t0 = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='תודה', lang='he')       # the layer's own ask counts as the first
+            sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='ספרו לי עוד.', interpretation={'asked': [agent.SUBJECT_ID]})
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                turn = Turn('requirements', 'he', 'קיבלתי.', None, [])
+                turn.brief_row = t0.brief_row
+                with self.assertLogs('omni_prod', 'ERROR'):
+                    logging.getLogger('omni_prod').error('probe')
+                    sup._fc_finish(PROJECT, turn, 'he', 'תודה', None, None)
+            finally:
+                FC.leave(token)
+        self.assertEqual(list(getattr(turn, 'asked_in_words', None) or ()), [])      # asked twice already: not a third time
+
+    def test_s_the_same_model_words_twice_in_a_row_are_not_sent_again(self):
+        turns, sup, metas = drive_lang(['תודה', 'תודה'], 'he', writer=FakeModel(lambda n, state: env_json('היי! על מה האתר שאתם רוצים לבנות?', agent.SUBJECT_ID)))
+        self.assertTrue(turns[0].reply.startswith('היי! על מה האתר'))
+        self.assertNotEqual(turns[1].reply.strip(), turns[0].reply.strip())
+        self.assertTrue((metas[1].get('fc') or {}).get('same_as_last'), metas[1])
+
+    def test_s_an_opener_that_asks_for_contact_data_or_a_name_is_refused(self):
+        for text in ('מה קורה? איפה אתם גרים, בשביל האתר?', 'מה הטלפון שלכם בשביל האתר?', 'מה נשמע, ספרו לי מה שם העסק ומה הטלפון',
+                     'מה כתובת המייל של העסק שלכם?', 'מה שם העסק שלכם בשביל האתר?', 'מה אתם רוצים ליצור, ושלחו לי גם את הטלפון שלכם?',
+                     'ספרו לי מה אתם רוצים ליצור ואת הטלפון שלכם', 'ספרו לי מה אתם רוצים ליצור, ומה המייל שלכם',
+                     'איזה צבע אתם רוצים לאתר?', 'מה התקציב של העסק שלכם?'):
+            with self.subTest(text=text):
+                out = FC.check_words(env_json(text, agent.SUBJECT_ID), lang='he', mode='reply', ask_id=agent.SUBJECT_ID, meaning=FC.open_question('he'), open_ended=True)
+                self.assertIsNone(out.text, text)
+
+    def test_s_an_opener_that_asks_what_to_build_or_for_whom_passes(self):
+        for lang, text in (('he', 'היי! ספרו לי במילים שלכם: מה אתם רוצים ליצור, ולמי זה מיועד?'), ('he', 'מה תרצו שנבנה יחד?'),
+                           ('he', 'על מה האתר שאתם רוצים לבנות?'), ('en', 'Tell me about it, who is it for?'), ('ar', 'ماذا تريدون أن تنشئوا؟')):
+            with self.subTest(text=text):
+                out = FC.check_words(env_json(text, agent.SUBJECT_ID), lang=lang, mode='reply', ask_id=agent.SUBJECT_ID, meaning=FC.open_question(lang), open_ended=True)
+                self.assertIsNotNone(out.text, (text, out.problems))
+
+    def test_s_end_to_end_an_address_is_never_taken_for_the_brief(self):
+        bad = FakeModel(lambda n, state: env_json('מה קורה? איפה אתם גרים, בשביל האתר?', agent.SUBJECT_ID))
+        turns, _sup, _metas = drive_lang(['מה קורה'], 'he', writer=bad, OMNI_INTAKE_MODEL='1')
+        self.assertNotIn('איפה אתם גרים', turns[0].reply)
+
+    def test_s_a_pleasantry_is_dropped_whole_or_not_at_all(self):
+        self.assertEqual(FC.drop_smalltalk('היי! מה המצב של האתר הקיים שלכם?'), 'היי! מה המצב של האתר הקיים שלכם?')
+        self.assertEqual(FC.drop_smalltalk('איך הולך העסק?'), 'איך הולך העסק?')
+        self.assertEqual(FC.drop_smalltalk('מה קורה? ספרו לי מה אתם רוצים ליצור?'), 'ספרו לי מה אתם רוצים ליצור?')
+        self.assertEqual(FC.drop_smalltalk('מה קורה, ספרו לי מה אתם רוצים ליצור?'), 'ספרו לי מה אתם רוצים ליצור?')
+
+    def test_s_the_pleasantry_is_gone_from_the_shown_text_and_stays_in_a_closing(self):
+        out = FC.check_words(env_json('היי! מה קורה? ספרו לי מה אתם רוצים ליצור?', agent.SUBJECT_ID), lang='he', mode='reply', ask_id=agent.SUBJECT_ID,
+                             meaning=FC.open_question('he'), open_ended=True)
+        self.assertIsNotNone(out.text)
+        self.assertNotIn('מה קורה', out.text)
+        self.assertFalse(out.cut)          # the pleasantry went whole, before the count: no question was cut
+        closing = FC.check_words(env_json('מה קורה? אין בעיה, אני לא חוזר על השאלה. כתבו לי מה לשנות, או פתחו את המפרט ותקנו אותו שם.'), lang='he',
+                                 mode='closing', ask_id=None, meaning='')
+        self.assertIsNotNone(closing.text, closing.problems)
+        self.assertIn('מה קורה', closing.text)          # a closing's words are not edited: nothing is cut out of it
 
 
 class Z_Fuzz(unittest.TestCase):
