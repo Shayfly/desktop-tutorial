@@ -2862,6 +2862,13 @@ class ConversationSupervisor:
             fields['personal_data'] = {'value': 'yes', 'quote': sees}
             changed = True
         admin = L.explicit_admin_login(said)
+        held = brief.fields.get('access_scope') or {}
+        if admin and held.get('source') == 'default' and held.get('value') == L.ACCESS_DEFAULT:
+            # a later reply asks for the owner's own sign-in: our declared default for who sees the list gives way to the request
+            # (the platform then says honestly that it cannot build a sign-in yet), never a request dropped in silence
+            brief.fields.pop('access_scope')
+            defaults.pop('access_scope', None)
+            changed = True
         if admin and 'access_scope' not in brief.fields and (brief.fields.get('personal_data') or {}).get('value') == 'yes':
             # "כניסה למנהל בלבד": the catalog's own option add_login ("you sign in, visitors only fill a form") IS this sentence
             brief.fields['access_scope'] = {'value': 'add_login', 'source': 'message', 'question_id': 'access_scope',

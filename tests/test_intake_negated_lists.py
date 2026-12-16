@@ -227,6 +227,48 @@ class N6TheReviewOfTheFirstCommit(unittest.TestCase):
         self.assertFalse((brief.fields.get('login') or {}).get('explicit') == LOGIN_BULLET)
 
 
+class N8SecondReview(unittest.TestCase):
+    """Round 2 of the orchestrator's review (head 433a3b39): BL3 the declared line says what cannot be built, a later admin reply is
+    shown (not dropped); SF4 ordinary design-brief words are no cue; SF5 two more cues."""
+
+    def test_bl3_the_default_line_says_plainly_that_a_sign_in_cannot_be_built_and_the_list_cannot_be_read(self):
+        brief = brief_of(converse(STUDIO, turns=1, approve=False))
+        text = ' '.join(_lead_lines(brief, 'he'))
+        self.assertIn('כרגע אי אפשר לבנות כניסה', text)
+        self.assertIn('אי אפשר לקרוא אותו באתר', text)
+        self.assertNotIn('כתבו ונוסיף', text)
+        self.assertIn('cannot be built on this platform yet', lead.ADMIN_LOGIN_DEFAULT_EN)
+
+    def test_bl3_a_later_admin_reply_replaces_the_default_and_the_platform_says_it_cannot(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import ConversationSupervisor as CS
+        brief = d.start(STUDIO, d.GUIDED)
+        brief.assets[lead.KEY] = {}
+        brief.fields['audience'] = {'value': 'public', 'source': 'answer', 'question_id': 'audience', 'confidence': 'confirmed'}
+        CS._lead_explicit(brief, '')
+        self.assertEqual(brief.fields['access_scope']['value'], lead.ACCESS_DEFAULT)
+        CS._lead_explicit(brief, 'כניסה למנהל בלבד.')
+        self.assertEqual(brief.fields['access_scope']['value'], 'add_login')          # the request: the platform's own finding follows
+        self.assertEqual(brief.fields['access_scope']['source'], 'message')
+        self.assertNotIn('access_scope', brief.assets[lead.KEY]['defaults'])
+        self.assertNotIn('admin_login', brief.assets[lead.KEY]['defaults'])
+
+    def test_bl3_on_the_real_route_the_reply_ends_in_the_sign_in_finding(self):
+        run = converse(STUDIO, lines=('כניסה למנהל בלבד.',), turns=6, approve=False)
+        self.assertEqual(brief_of(run).fields['access_scope']['value'], 'add_login')
+        self.assertTrue(any('sign-in' in b for t in run['turns'] for b in t.blocked))
+
+    def test_sf4_ordinary_words_of_a_design_brief_are_no_cue(self):
+        for extra in ('אנחנו עובדים הרבה עם פאנלים מעץ.', 'מי שיכנס לאתר יראה עבודות.', 'השמש תיכנס לחלונות.', 'להיכנס לפרטים של כל פרויקט.',
+                      'מהאזור שלהם מגיעים לקוחות.', 'הסטודיו מוכר מאוד בחיפה והאזור שלה.', 'צבע ביט? לא.', 'שובר מתנה מהעירייה.', 'נמכור לכם את החלום.'):
+            self.assertEqual(sorted(ex(STUDIO + '\n\n' + extra)), ['accounts', 'payments', 'signin'], extra)
+        self.assertIsNotNone(lead.explicit_form_fields(STUDIO + '\n\nהפרויקטים נשלחים במייל ללקוח.'))
+
+    def test_sf5_a_site_managed_by_the_owner_and_things_for_sale(self):
+        self.assertNotIn('signin', ex(STUDIO + '\n\nאני אנהל את האתר בעצמי ממסך ניהול.'))
+        self.assertNotIn('payments', ex(STUDIO + '\n\nרוצים למכור מוצרים באתר.'))
+
+
 class N7TheOrchestratorsReview(unittest.TestCase):
     """Review of d9bc3f79 by the orchestrator: BL1 a withdrawal is remembered, BL2 a later admin sentence undoes the stamp and the
     default, SF1 the paraphrases, SF2 "no storage", SF3 two surviving mutants."""

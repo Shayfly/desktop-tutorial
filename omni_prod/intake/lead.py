@@ -646,10 +646,12 @@ ACCESS_DEFAULT_EN = ('declared default: what visitors fill in the form is kept i
 ACCESS_DEFAULT_HE = ('ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים, והאתר הציבורי לא מציג את רשימת '
                      'המלאים אותו (ואם יש מקומות, מוצג רק מספר המקומות הפנויים). הרשימה תהיה זמינה כשיהיה באתר כניסה')
 
-ADMIN_LOGIN_DEFAULT_EN = ('declared default: you said customers do not sign in and said nothing about your own sign-in, so no sign-in is '
-                          'built at all; if you want to sign in yourself, write it and it is added')
-ADMIN_LOGIN_DEFAULT_HE = ('ברירת מחדל שקבענו: כתבתם שלקוחות לא מתחברים ולא כתבתם דבר על כניסה שלכם, ולכן לא נבנית כניסה בכלל. '
-                          'אם תרצו להיכנס בעצמכם, כתבו ונוסיף')
+ADMIN_LOGIN_DEFAULT_EN = ('declared default: you said customers do not sign in and said nothing about your own sign-in, so no sign-in is built. A sign-in '
+                          'cannot be built on this platform yet, and without one what visitors fill in the form is kept in the database but cannot be '
+                          'read on the site. If you want to sign in yourself, write it: it will be shown here as a request we cannot build yet')
+ADMIN_LOGIN_DEFAULT_HE = ('ברירת מחדל שקבענו: כתבתם שלקוחות לא מתחברים ולא כתבתם דבר על כניסה שלכם, ולכן לא נבנית כניסה. כרגע אי אפשר לבנות כניסה '
+                          'באתר, ובלי כניסה מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים אבל אי אפשר לקרוא אותו באתר. אם תרצו להיכנס בעצמכם, כתבו: '
+                          'זה יוצג כאן כבקשה שעדיין אי אפשר לבנות')
 
 
 _PLAIN_NAME = re.compile(r'(?:^|\n)[ \t]*שם[ \t]*:[ \t]*([^\n,.–—:]{2,40}?)[ \t]*(?=[–—,.\n]|$)')
@@ -781,9 +783,8 @@ _NONE_ATOMS = (
     ('signin', re.compile(r'(?:הרשמה|התחברות)(?:\s+' + _VIS + r')?')),
     ('accounts', re.compile(r'(?:אזור|איזור)\s+אישי|חשבון(?:ות)?\s+(?:אישי(?:ים)?|משתמש(?:ים)?)|ניהול\s+משתמשים')),
 )
-_SIGN_CUE = re.compile(r'(?:להירשם|הירשמו|נרשמ\w*|הרשמה|הרשמת|להתחבר|מתחבר\w*|התחבר\w*|סיסמ\w*|חשבון|חשבונות|כניסה\s+(?:עם|ל(?:מערכת|חשבון|אזור))'
-                       r'|(?:אזור|איזור)\s+(?:אישי|לקוחות|שלהם|שלו|שלה|פרטי)|ניהול\s+משתמשים|משתמשים\s+רשומים|מנוי\w*|פורטל|קוד\s+(?:גישה|כניסה)|פאנל|כניסה\s+(?:ל|של\s+)?(?:מנהל|בעל|בעלים|אדמין)|(?:מנהל|אדמין|בעלים)\s+(?:נכנס|מתחבר|ייכנס)|אתחבר|נתחבר|ייכנס\w*|יכנס\w*|portal|private\s+area|(?:customer|client)s?\s+(?:area|portal)|admin\s+(?:panel|area)|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)', re.I)
-_PAY_CUE = re.compile(r'(?:נמכור|מכירה|מכירות|מוכר\w*|ישלמו|מקדמה|(?<![֐-׿])ביט(?![֐-׿])|פייבוקס|paybox|כרטיס\s+מתנה|שובר|לקנות|יקנו|קורס\w*\s+(?:אונליין|דיגיטל)|buy|sell\w*|purchase\w*|gift\s+cards?|תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה|checkout|payments?|credit\s+card|pay\b)', re.I)
+_SIGN_CUE = re.compile(r'(?<![֐-׿\w])[ובלכש]{0,2}ה?(?:להירשם|הירשמו|נרשמ\w*|הרשמה|הרשמת|להתחבר|מתחבר\w*|התחבר\w*|סיסמ\w*|חשבון|חשבונות|(?:אזור|איזור)\s+(?:אישי|לקוחות|שלהם|פרטי)(?![֐-׿\w])|ניהול\s+משתמשים|משתמשים\s+רשומים|מנוי\w*|פורטל|קוד\s+(?:גישה|כניסה)|פאנל\s+ניהול|כניסה\s+(?:ל|של\s+)?(?:מנהל|בעל|בעלים|אדמין)|(?:מנהל|אדמין|בעלים)\s+(?:נכנס|מתחבר|ייכנס)|אתחבר|נתחבר|ייכנס\w*|(?:אנהל|ננהל)\s+(?:את\s+)?(?:ה)?אתר\s+(?:בעצמ\w*\s+)?(?:מ|ב)?(?:מסך|ממשק|לוח)\s+(?:ה)?(?:ניהול|בקרה)|(?:מסך|ממשק)\s+ניהול|לוח\s+בקרה)|\b(?:portal|private\s+area|(?:customer|client)s?\s+(?:area|portal)|admin\s+(?:panel|area)|dashboard|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)\b', re.I)
+_PAY_CUE = re.compile(r'(?<![֐-׿\w])[ובלכש]{0,2}ה?(?:(?:נמכור|למכור|אמכור|מוכרים)\s+(?:\S+\s+){0,2}(?:מוצרים|מוצר|קורסים|קורס|כרטיסים|שירותים|סחורה|תכשיטים|בגדים|ריהוט|רהיטים|שוברים|שובר|מנויים)|ישלמו|מקדמה|פייבוקס|(?:ב|דרך\s+|באמצעות\s+)ביט|לקנות|יקנו|תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה)(?![֐-׿\w])|\b(?:paybox|gift\s+cards?|buy|sell\w*|purchase\w*|checkout|payments?|credit\s+card|pay)\b', re.I)
 _FIELD = r'(?:שם(?:\s+מלא)?|טלפון|נייד|מייל|אימייל|דוא"ל|הודעה)'
 _FIELD_NAMES = {'שם': 'שם', 'שם מלא': 'שם', 'טלפון': 'טלפון', 'נייד': 'טלפון', 'מייל': 'מייל', 'אימייל': 'מייל', 'דוא"ל': 'מייל', 'הודעה': 'הודעה'}
 _FIELDS = _FIELD + r'(?:(?:\s*,\s*|\s*ו-?\s*)' + _FIELD + r'){0,5}'
@@ -792,7 +793,7 @@ _CONTACT_LINE = re.compile(r'(?:יצירת\s+קשר|טופס\s+יצירת\s+קש
 _FORM_LIMIT = re.compile(r'ה?טופס\s+לא\s+אוסף\s+שום\s+(?:מידע|פרטים|דבר)\s+מעבר\s+(?P<list>ל?' + _FIELD + r'(?:(?:\s*,\s*|\s+)ו?ל?' + _FIELD + r'){0,5})')
 _FIELD_WORD = re.compile(_FIELD)
 _NO_FORM = re.compile(_W0 + r'(?:בלי|ללא|אין)\s+(?:את\s+ה)?טופס|no\s+(?:contact\s+)?form|without\s+(?:a\s+)?form', re.I)
-_NO_STORE = re.compile(_W0 + r'(?:(?:בלי|ללא)\s+(?:מסד|בסיס)\s+נתונים|לא\s+(?:נשמר\w*|שומר\w*)|(?:ה)?טופס\s+(?:רק\s+)?שולח\s+(?:רק\s+)?(?:ב)?מייל|נשלח\w*\s+(?:אליי\s+)?(?:ב)?מייל|nothing\s+(?:is\s+)?stored|not\s+stored|e-?mailed|sent\s+(?:by|via)\s+e-?mail)', re.I)
+_NO_STORE = re.compile(_W0 + r'(?:(?:בלי|ללא)\s+(?:מסד|בסיס)\s+נתונים|(?:ה)?טופס\s+(?:רק\s+)?שולח\s+(?:רק\s+)?(?:ב)?מייל|(?:ה)?(?:פניות|פרטים|הודעות)\s+(?:נשלח\w*|יישלח\w*)\s+(?:אליי\s+)?(?:ב)?מייל|nothing\s+(?:is\s+)?stored|not\s+stored|submissions?\s+(?:are\s+)?e-?mailed|e-?mailed\s+to\s+me)', re.I)
 _AROUND = _CONTEXT_CUE   # the example / quote words of #767
 
 

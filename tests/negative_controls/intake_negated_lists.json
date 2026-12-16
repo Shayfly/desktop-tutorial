@@ -504,6 +504,137 @@
    "expect_failed": [
     "test_sf3_a_struck_line_elsewhere_in_the_list_takes_the_whole_list_back"
    ]
+  },
+  {
+   "id": "NL30",
+   "what": "a later admin reply does not replace our declared default: the request is dropped in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if admin and held.get('source') == 'default' and held.get('value') == L.ACCESS_DEFAULT:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl3_a_later_admin_reply_replaces_the_default_and_the_platform_says_it_cannot",
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl3_on_the_real_route_the_reply_ends_in_the_sign_in_finding"
+   ],
+   "expect_failed": [
+    "test_bl3_a_later_admin_reply_replaces_the_default_and_the_platform_says_it_cannot",
+    "test_bl3_on_the_real_route_the_reply_ends_in_the_sign_in_finding"
+   ]
+  },
+  {
+   "id": "NL31",
+   "what": "the declared default promises that a sign-in will be added",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "כרגע אי אפשר לבנות כניסה ",
+     "new": "כרגע נבנית כניסה "
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl3_the_default_line_says_plainly_that_a_sign_in_cannot_be_built_and_the_list_cannot_be_read"
+   ],
+   "expect_failed": [
+    "test_bl3_the_default_line_says_plainly_that_a_sign_in_cannot_be_built_and_the_list_cannot_be_read"
+   ]
+  },
+  {
+   "id": "NL32",
+   "what": "'מי שיכנס לאתר' (whoever enters the site) is a sign-in cue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|ייכנס\\w*",
+     "new": "|ייכנס\\w*|יכנס\\w*"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ],
+   "expect_failed": [
+    "test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ]
+  },
+  {
+   "id": "NL33",
+   "what": "'I will manage the site from an admin screen' is no cue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:אנהל|ננהל)\\s+",
+     "new": "(?:אנהלX|ננהלX)\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ],
+   "expect_failed": [
+    "test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ]
+  },
+  {
+   "id": "NL34",
+   "what": "'we want to sell products on the site' does not cancel 'no payments'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:נמכור|למכור|אמכור|מוכרים)\\s+",
+     "new": "(?:נמכור|אמכור|מוכרים)\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ],
+   "expect_failed": [
+    "test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ]
+  },
+  {
+   "id": "NL35",
+   "what": "a colour called Bit is a payment cue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:ב|דרך\\s+|באמצעות\\s+)ביט",
+     "new": "ביט"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ],
+   "expect_failed": [
+    "test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ]
+  },
+  {
+   "id": "NL36",
+   "what": "BOTH admin guards removed together (the cue and the stamp guard): a later admin sentence leaves the stamp and the default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if admin:\n            excluded.pop('signin', None)",
+     "new": "        if False:\n            excluded.pop('signin', None)"
+    },
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if signs and not admin and 'login' not in brief.fields:",
+     "new": "if signs and 'login' not in brief.fields:"
+    },
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|כניסה\\s+(?:ל|של\\s+)?(?:מנהל|בעל|בעלים|אדמין)|",
+     "new": "|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R2CustomerOnlyNegation::test_an_admin_sentence_takes_the_default_away"
+   ],
+   "expect_failed": [
+    "test_an_admin_sentence_takes_the_default_away"
+   ]
   }
  ]
 }
