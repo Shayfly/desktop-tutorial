@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "eca35bbf33a125e2002b250123d6f11efdb41222f71e4f7593fa631766a180c2",
+ "reason": "Four lines of supervisor.py are rewritten in place by the free-conversation agent (PR 775), none removed in behaviour: _lead_lines returned [] when the brief had no V2 record and now returns the game's marked lines (free_conversation.game_lines, only inside the flagged turn); its output list starts from them; the loop over the closed questions now reads each one's recorded count (to word the one-time closing); and turn() initialises the second scope token (the flag scope) next to the first. With the flag off every one of them runs as before (444 cases byte-identical to main 1dd2cc8f: docs/evidence/free_conversation/identity_main_1dd2cc8f.json).",
+ "pr": "775",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it is the owner-approved free-conversation agent (the owner's order of 2026-12-16), and the four lines are its own hook points, proven byte-identical with the flag off"
+}
