@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "3ab291ce2c249b5a035bcedc2bf6732503acbac012dc444bf3b1bf77d16b5f1f",
+ "reason": "Follow-up SF2 of #770: the job limit 40 to 45 and Free game tests 5 to 8 minutes (3:14 measured, worst ratio on record 1.645), and the comment that states the sum of the step limits; no step or control is removed.",
+ "pr": "game-free-controls-layout",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it shows the joystick at rest so a child sees it, re-fits the canvas to the window, checks word counters on the canvas and flags a brief that asks for a joystick with no on-screen movement control (a word check, not a proof); it adds checks and controls and removes none; the black band and the thin strip of the owner's screenshot were not reproduced and are not claimed fixed"
+}
