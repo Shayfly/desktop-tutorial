@@ -130,6 +130,11 @@ grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo "OMNI_WEBAPP_QUALITY=owner" >> .en
 # default is off, there is no `all`, an unknown value raises). A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. Not widened until S1 and S2 of #732 are fixed.
 grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
+# The owner 2026-12-16 ("יש אישור לא צריך מפתח כבר יש"): real generated art for the free game studio (omni_prod/game_studio_art, #765) is on
+# for HIS account only (OMNI_GAME_FREE_ART=owner: pricing.owner_account, never a list; the code default is off). Caps stay in the code:
+# $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
+# WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
+grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
 # The owner 2026-12-12 ("תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה"): Google (Nano Banana) is the image
 # provider of the worker. The model is gemini-nano-banana-2.1 (first of DIRECT_IMAGE_MODELS in omni_prod/model_discovery.py and the
 # successor named for imagen-4.0 in omni_prod/intelligence/lifecycle.py). With OMNI_GOOGLE_IMAGE_MODEL set the code never calls
