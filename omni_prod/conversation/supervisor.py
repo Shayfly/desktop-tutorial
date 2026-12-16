@@ -96,6 +96,7 @@ def _in_lead_scope(fn):
     scope is the owner's, with the flag on (lead.enter); outside it, main's list."""
     @functools.wraps(fn)
     def run(self, *args, **kw):
+        FC.mode()                                       # a bad value raises here too, before anything is stored
         fc_scope = FC.enter(kw.get('account_id'))       # the free-conversation agent's scope: gate 1 and gate 2 read the same way
         scope = L.enter(kw.get('account_id'))
         if FC.scoped():
@@ -2540,8 +2541,6 @@ class ConversationSupervisor:
         messages = self._messages(project_id)
         said = [m for m in messages if m.get('role') == 'assistant']
         before = [x for m in said for x in ((m.get('interpretation') or {}).get('asked') or ())]
-        carried = next((((m.get('interpretation') or {}).get('fc') or {}).get('closed') for m in reversed(said)
-                        if ((m.get('interpretation') or {}).get('fc') or {}).get('closed')), None)
         asking = [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ())
         if len(set(asking)) > FC.MAX_QUESTIONS:
             # ONE question per reply: the first in the catalog's own order (sign-in, then personal details) is the one recorded as
@@ -2554,17 +2553,23 @@ class ConversationSupervisor:
         # a repeat is a question the customer's last reply left open (asked in the previous reply too), or one asked twice already: a
         # question answered and re-opened by a later change is not a loop. The 'what is missing?' intent lists, it does not ask.
         last_asked = list(((said[-1].get('interpretation') or {}).get('asked') or ())) if said else []
-        repeats = [x for x in asking if turn.intent != 'missing' and (x in last_asked or before.count(x) >= 2)]
+        # ... except a clarification the customer asked for ("מה זאת אומרת?"): explained once, not closed. A question the brief already
+        # closed (declared default or skipped) is never asked again.
+        closed_before = set(((turn.brief_row.brief.assets.get(L.KEY) or {}).get('closed') or ())) if turn.brief_row is not None else set()
+        repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (
+            (x in last_asked or before.count(x) >= 2) and not (turn.explained and before.count(x) < 2)))]
         # a blocker the platform already said twice, with nothing changed in the brief since: said a third time it would be a loop
         said_blocked = [x for m in said for x in ((m.get('interpretation') or {}).get('blocked') or ())]
         again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None
                      and turn.brief_row.revision == revision_before)
         record = {}
-        if (asking and (repeats or carried)) or again:
-            why = repeats[0] if repeats else (carried or 'blocked:' + ','.join(turn.blocked))
+        if repeats or again:
+            why = repeats[0] if repeats else 'blocked:' + ','.join(turn.blocked)
             log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, why)
             turn.reply = FC.closed_words(lang, blocker=again and not repeats)
-            turn.questions, turn.asked_in_words = [], []
+            # the closed question stays recorded as the one last asked, so the customer's next typed words are still read against it
+            # (a closing does not end the chat: review of #775, SF-1); asked again unanswered, it closes again
+            turn.questions, turn.asked_in_words = [], ([repeats[0]] if repeats else [])
             turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]
             if turn.brief_row is not None and not any(a.get('type') in ('edit_requirements', 'open_requirements') for a in turn.actions):
                 turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
@@ -2574,16 +2579,21 @@ class ConversationSupervisor:
             from ..intake import conversation_agent as agent
             turn.reply = turn.reply.replace(agent.SUBJECT_QUESTION[_L(lang)], FC.open_question(lang))
         reply = FC.keep_one_question(turn.reply, prefer=None)
-        reply, dropped = FC.drop_unfounded_claims(reply, found=bool(turn.blocked or turn.unsupported))
+        summary = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)
+        dropped = []
+        if not summary:      # a summary says what the customer asked to leave out, in their words: only chat replies are checked
+            reply, dropped = FC.drop_unfounded_claims(reply, found=FC.topics_found(list(turn.blocked or ()) + [turn.unsupported or '']))
         if dropped:
             log.error('FC_CLAIM_DROPPED project=%s sentences=%s', project_id, len(dropped))
             record['dropped_claims'] = len(dropped)
         first = not said
         asks = FC.question_count(reply) > 0
         if first and asks and asking == [_SUBJECT_ID]:       # the opening: one greeting and one open question
-            opened = FC.compose_opening(getattr(self, 'free_writer', None), message, lang, messages)
-            if opened is not None:
-                reply, record['fc_call'] = opened[0], opened[1]
+            words, call = FC.compose_opening(getattr(self, 'free_writer', None), message, lang, messages)
+            if call is not None:
+                record['fc_call'] = call          # every call that was made is counted, used or not
+            if words is not None:
+                reply = words
             elif not reply.startswith(FC.greeting(lang)):
                 reply = (FC.greeting(lang) + ' ' + reply).strip()
         if not FC.ends_with_a_step(reply, asks=asks, has_button=bool(turn.actions)):
@@ -3277,6 +3287,7 @@ class ConversationSupervisor:
             if q.field in agent_facts.LISTED_FACTS and self._turn_limit(project_id, interp, answers) is None:
                 # warehouse 122 (owner 2026-11-30, Q4): two or more missing facts are ONE numbered message, at most LIST_MAX
                 rest = [n for n in allowed if n in agent_facts.LISTED_FACTS and n != q.field and n not in d.page_asked(brief)]
+                rest = [] if FC.scoped() else rest        # the free-conversation agent: one fact at a time, never the numbered list
                 if rest:
                     keys = ([q.field] + rest)[:LIST_MAX]
                     q = Question(q.field, agent_facts.numbered_facts(keys, q.language), q.language, 'combined')

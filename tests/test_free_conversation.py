@@ -199,30 +199,103 @@ class R_NeverTwice(unittest.TestCase):
         second = turns[1]
         self.assertEqual(second.reply, FC.closed_words('he'))
         self.assertEqual(metas[1].get('fc'), {'closed': agent.SUBJECT_ID})
-        self.assertEqual(second.asked_in_words, [])
-        self.assertNotIn(agent.SUBJECT_ID, metas[1].get('asked') or [])
+        self.assertEqual(second.asked_in_words, [agent.SUBJECT_ID])      # still the question last asked: the next typed words are read against it
         self.assertTrue(any('FC_REPEAT_CLOSED' in line and 'question=subject' in line for line in logs.output), logs.output)
         self.assertEqual(turns[2].reply, FC.closed_words('he'))                    # and it stays closed
-        ids = asked(metas)
-        self.assertEqual(ids.count(agent.SUBJECT_ID), 1)
+        shown = [m for m in metas if agent.SUBJECT_ID in (m.get('asked') or ()) and not m.get('fc')]
+        self.assertEqual(len(shown), 1)                                              # said once; the rest are closings
 
-    def test_r_once_closed_a_new_question_is_not_asked_either(self):
+    def test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read(self):
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            turns, _sup, metas = chat(['אתר', 'אתר', 'מספרה בחיפה'])
+        self.assertEqual(turns[1].reply, FC.closed_words('he'))
+        self.assertNotEqual(turns[2].reply, FC.closed_words('he'))       # "מספרה בחיפה" answers the open question: the chat goes on
+        self.assertEqual(asked(metas).count(agent.SUBJECT_ID), 2)        # (the closing recorded it as the one last asked)
+        self.assertEqual(FC.question_count(turns[2].reply), 1, turns[2].reply)     # and it is one question, never the list of facts
+
+    def test_r_an_access_question_is_not_asked_again_after_its_declared_default(self):
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+            _turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי', 'מספרה בחיפה', 'מה זאת אומרת?', 'כן', 'לא', 'תחליטו אתם', 'לא יודע'],
+                                       OMNI_INTAKE_AGENT='1')
+        ids = asked(metas)
+        self.assertLessEqual(ids.count('access_scope'), 1, ids)
+        self.assertFalse(any('FC_REPEAT_CLOSED' in line and 'access_scope' in line for line in logs.output), logs.output)
+
+    def test_r_a_declared_default_settles_the_question_only_inside_the_flags_turn(self):
+        from omni_prod import discovery as d
+        from omni_prod.intake import lead
+        brief = d.start('אתר לעסק שלי', d.GUIDED)
+        brief.fields['access_scope'] = {'value': lead.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
+                                        'confidence': 'declared_default', 'explicit': lead.ACCESS_DEFAULT_EN}
+        q = d.BY_ID['access_scope']
+        self.assertTrue(d.needs_customer(q, brief))                            # the existing intake: still asked (the reviewer's BL-1 loop)
+        with _env('owner'):
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                self.assertFalse(d.needs_customer(q, brief))
+            finally:
+                FC.leave(token)
+
+    def test_r_a_request_to_explain_is_explained_not_closed(self):
+        with self.assertNoLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            turns, _sup, _metas = chat(['אני רוצה אתר לעסק שלי', 'מספרה בחיפה', 'מה זאת אומרת?'])
+        self.assertNotEqual(turns[2].reply, FC.closed_words('he'))
+
+    def _finish(self, turn, stored, brief=None):
+        with _env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            for meta in stored:
+                sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='x', interpretation=meta)
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                if brief is not None:
+                    turn.brief_row = type('Row', (), {'brief': brief, 'revision': 1})()
+                sup._fc_finish(PROJECT, turn, 'he', 'x', None)
+            finally:
+                FC.leave(token)
+
+    def test_r_a_clarification_is_explained_once_and_a_second_time_closes(self):
+        from omni_prod.conversation.supervisor import Turn
+        turn = Turn('requirements', 'he', 'האם זה אתר תוכן בלבד?')
+        turn.asked_in_words, turn.explained = ['content_only'], True
+        with self.assertNoLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, [{'asked': ['content_only']}])
+        self.assertNotEqual(turn.reply, FC.closed_words('he'))                 # asked once, explained: not closed
+        self.assertEqual(turn.asked_in_words, ['content_only'])
+        turn = Turn('requirements', 'he', 'האם זה אתר תוכן בלבד?')
+        turn.asked_in_words, turn.explained = ['content_only'], True
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, [{'asked': ['content_only']}, {'asked': ['content_only']}])
+        self.assertEqual(turn.reply, FC.closed_words('he'))                    # asked twice already: closed even with an explanation
+
+    def test_r_a_question_the_brief_closed_is_never_asked_again(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import Turn
+        from omni_prod.intake import lead
+        brief = d.start('אתר לעסק שלי', d.GUIDED)
+        brief.assets[lead.KEY] = {'closed': {'personal_data': 1}}
+        turn = Turn('requirements', 'he', 'האם יישמרו פרטים אישיים?')
+        turn.asked_in_words = ['personal_data']
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+            self._finish(turn, [], brief)                                      # never shown before: the brief's own closing decides
+        self.assertEqual(turn.reply, FC.closed_words('he'))
+        self.assertTrue(any('personal_data' in line for line in logs.output))
+
+    def test_r_a_closing_never_keeps_an_approval_button(self):
         from omni_prod.conversation.supervisor import Turn
         with _env('owner', OMNI_INTAKE_AGENT='1'):
             sup = R._Supervisor(H.ScriptedModel())
-            sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='x',
-                                  interpretation={'fc': {'closed': agent.SUBJECT_ID}, 'asked': []})
+            sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='x', interpretation={'asked': ['content_only']})
             token = FC.enter(OWNER_ACCOUNT_ID)
             try:
                 turn = Turn('requirements', 'he', 'האם זה אתר תוכן בלבד?')
-                turn.asked_in_words = ['content_only']              # a NEW question, never asked before
-                with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+                turn.asked_in_words = ['content_only']
+                turn.actions = [{'type': 'approve_spec', 'brief_fingerprint': 'x'}, {'type': 'approve_build'}, {'type': 'show_plan'}]
+                with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
                     sup._fc_finish(PROJECT, turn, 'he', 'x', None)
             finally:
                 FC.leave(token)
-        self.assertEqual(turn.reply, FC.closed_words('he'))      # the closing stands: nothing more is asked
-        self.assertEqual(turn.asked_in_words, [])
-        self.assertTrue(any('FC_REPEAT_CLOSED' in line and agent.SUBJECT_ID in line for line in logs.output))
+        self.assertEqual([a['type'] for a in turn.actions], [])
 
     def test_r_a_question_answered_and_reopened_by_a_change_is_not_a_loop(self):
         from omni_prod.conversation.supervisor import Turn
@@ -338,13 +411,14 @@ class M_TheExtraCall(unittest.TestCase):
     def test_m_one_call_is_made_and_recorded(self):
         calls = []
 
-        def writer(system, user):
-            calls.append((system, user))
+        def writer(system, user, max_cost):
+            calls.append((system, user, max_cost))
             return self.GOOD, '0.004'
         turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=writer)
         self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][2], FC.EXTRA_COST_USD)           # the writer is told the most it may cost
         self.assertEqual(turns[0].reply, self.GOOD)
-        self.assertEqual(metas[0]['fc_call'], {'cost': '0.004'})
+        self.assertEqual(metas[0]['fc_call'], {'cost': '0.004', 'state': 'made'})
         self.assertEqual(metas[0]['asked'], [agent.SUBJECT_ID])
 
     def test_m_the_second_call_of_a_brief_is_refused(self):
@@ -352,20 +426,24 @@ class M_TheExtraCall(unittest.TestCase):
         with self.assertRaises(FC.CallBoundExceeded):
             FC.check_call_bound(stored)
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR') as logs:
-            self.assertIsNone(FC.compose_opening(lambda s, u: self.fail('a second call was made'), 'אתר', 'he', stored))
+            self.assertEqual(FC.compose_opening(lambda s, u, m: self.fail('a second call was made'), 'אתר', 'he', stored), (None, None))
         self.assertTrue(any('FC_CALL_BOUND' in line for line in logs.output))
 
     def test_m_the_cost_bound_fails_closed(self):
         FC.check_call_bound([])
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR') as logs:
-            self.assertIsNone(FC.compose_opening(lambda s, u: (self.GOOD, str(FC.EXTRA_COST_USD + Decimal('0.001'))), 'אתר', 'he', []))
+            words, call = FC.compose_opening(lambda s, u, m: (self.GOOD, str(FC.EXTRA_COST_USD + Decimal('0.001'))), 'אתר', 'he', [])
+        self.assertIsNone(words)
+        self.assertEqual(call['state'], 'made')                      # a call over the bound was made: it is counted
         self.assertTrue(any('FC_COST_BOUND' in line for line in logs.output))
-        self.assertIsNotNone(FC.compose_opening(lambda s, u: (self.GOOD, str(FC.EXTRA_COST_USD)), 'אתר', 'he', []))
+        self.assertIsNotNone(FC.compose_opening(lambda s, u, m: (self.GOOD, str(FC.EXTRA_COST_USD)), 'אתר', 'he', [])[0])
 
     def test_m_a_count_that_cannot_be_read_means_no_call(self):
         for cost in ('NaN', '-5', 'Infinity'):
             with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-                self.assertIsNone(FC.compose_opening(lambda s, u, c=cost: (self.GOOD, c), 'אתר', 'he', []), cost)
+                words, call = FC.compose_opening(lambda s, u, m, c=cost: (self.GOOD, c), 'אתר', 'he', [])
+                self.assertIsNone(words, cost)
+                self.assertEqual(call, {'cost': str(FC.EXTRA_COST_USD), 'state': 'attempted'}, cost)   # unknown cost: the worst case is counted
         for bad in (None, 5, [None], [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': 'not a number'}}}]):
             with self.assertRaises(FC.CallBoundExceeded, msg=repr(bad)):
                 FC.check_call_bound(bad)
@@ -373,23 +451,27 @@ class M_TheExtraCall(unittest.TestCase):
     def test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are(self):
         for words in ('מה תרצו ליצור? ולמי זה מיועד?', 'Hello, what do you want to build?', 'x' * 500 + '?', 'אי אפשר לבנות סאונד. מה תרצו?', 7, ''):
             with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-                self.assertIsNone(FC.compose_opening(lambda s, u, w=words: (w, '0.001'), 'אתר', 'he', []), repr(words)[:40])
+                self.assertIsNone(FC.compose_opening(lambda s, u, m, w=words: (w, '0.001'), 'אתר', 'he', [])[0], repr(words)[:40])
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-            turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=lambda s, u: ('שתי שאלות? באמת? כן?', '0.001'))
+            turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=lambda s, u, m: ('שתי שאלות? באמת? כן?', '0.001'))
         self.assertTrue(turns[0].reply.startswith(FC.GREETING['he']))
-        self.assertNotIn('fc_call', metas[0])
+        self.assertEqual(metas[0]['fc_call'], {'cost': '0.001', 'state': 'made'})     # refused words, but the call was paid: counted
+        with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
+            again = FC.compose_opening(lambda s, u, m: self.fail('a second call'), 'אתר', 'he', [{'role': 'assistant', 'interpretation': metas[0]}])
+        self.assertEqual(again, (None, None))
 
     def test_m_a_failed_call_is_logged_and_never_breaks_the_turn(self):
-        def boom(system, user):
+        def boom(system, user, max_cost):
             raise RuntimeError('provider down')
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR') as logs:
-            turns, _sup, _metas = chat(['אני רוצה אתר לעסק שלי'], writer=boom)
+            turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=boom)
         self.assertTrue(any('FC_WRITER_FAILED' in line for line in logs.output))
+        self.assertEqual(metas[0]['fc_call'], {'cost': str(FC.EXTRA_COST_USD), 'state': 'attempted'})   # a failed call counts as the worst case
         self.assertIn(FC.OPEN_QUESTION['he'], turns[0].reply)
 
     def test_m_no_writer_no_call_and_the_bound_is_one(self):
         self.assertEqual(FC.EXTRA_CALLS_PER_BRIEF, 1)
-        self.assertIsNone(FC.compose_opening(None, 'אתר', 'he', []))
+        self.assertEqual(FC.compose_opening(None, 'אתר', 'he', []), (None, None))
 
 
 class K_WhatThePlatformBuilds(unittest.TestCase):
@@ -421,6 +503,44 @@ class K_WhatThePlatformBuilds(unittest.TestCase):
                 FC.leave(token)
         self.assertIsNone(agent.typed_choice(q, 'כן'))
 
+    def test_k_the_logo_offer_is_what_the_customer_reads_when_the_logo_question_is_asked(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation import supervisor as S
+
+        def logo_asked(self, project_id, account_id, turn, lang, T, request_key):
+            turn.questions = [d.BY_ID['logo']]          # the turn ends with the logo question to put (the card limit's own seam)
+            turn.reply = ''
+        with _env('owner', OMNI_INTAKE_AGENT='1'), mock.patch.object(S.ConversationSupervisor, '_card_limit', logo_asked):
+            sup = R._Supervisor(H.ScriptedModel())
+            sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, lang='he', message='אני רוצה אתר לעסק שלי')
+            t = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, lang='he', message='מספרה "שיער ופלא" בחיפה. טלפון 04-111-2222')
+        self.assertIn(FC.offer_for('logo', 'he'), t.reply)
+        self.assertEqual(t.asked_in_words, ['logo'])
+
+    def test_k_gate_two_reads_the_same_scope_as_the_turn(self):
+        seen = []
+        with _env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+
+            def spy(project_id, account_id, row):
+                seen.append(FC.scoped())
+                return None
+            with mock.patch.object(type(sup), '_collected', lambda self, p, a, r: spy(p, a, r)):
+                sup.approve_spec(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, brief_fingerprint='x', lang='he')
+        self.assertEqual(seen, [True])
+        with _env('bogus'):
+            with self.assertRaises(ValueError):
+                R._Supervisor(H.ScriptedModel()).approve_spec(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, brief_fingerprint='x', lang='he')
+
+    def test_k_a_bad_agent_value_raises_inside_the_flags_scope_too(self):
+        with _env('owner', OMNI_INTAKE_AGENT='garbage'):
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                with self.assertRaises(ValueError):
+                    agent.enabled()
+            finally:
+                FC.leave(token)
+
     def test_k_the_free_game_studio_really_has_sound_and_music(self):
         root = H.FIXTURES.parent.parent / 'omni_prod' / 'game_free'
         prompt = (root / 'prompt.py').read_text(encoding='utf-8')
@@ -429,20 +549,37 @@ class K_WhatThePlatformBuilds(unittest.TestCase):
         self.assertIn('sound', (root / 'studio.js').read_text(encoding='utf-8'))
 
     def test_k_a_sentence_that_says_sound_cannot_be_built_is_dropped_unless_the_gate_found_it(self):
+        self.assertEqual(FC.topics_found(['sound: not available', 'sign-in (simple)']), ('sound',))
+        self.assertEqual(FC.topics_found(['sign-in (simple)', None, '']), ())
         for claim in ('אי אפשר לבנות סאונד במשחק.', 'לא ניתן להוסיף מוזיקה.', 'תלת מימד לא נתמך כרגע.', 'We cannot build sound or music yet.'):
             text = f'הבנתי את הרעיון. {claim} איזה סגנון מתאים לכם?'
             self.assertEqual(FC.false_claims(text), [claim], claim)
-            kept, dropped = FC.drop_unfounded_claims(text, found=False)
+            kept, dropped = FC.drop_unfounded_claims(text)
             self.assertEqual(dropped, [claim])
             self.assertNotIn(claim, kept)
             self.assertIn('איזה סגנון מתאים לכם?', kept)
-            self.assertEqual(FC.drop_unfounded_claims(text, found=True), (text, []))      # the gate's own finding is said
+            self.assertEqual(FC.drop_unfounded_claims(text, found=FC.topics_found([claim]))[1], [])   # the gate's own finding is said
+            self.assertEqual(FC.drop_unfounded_claims(text, found=FC.topics_found(['integration: maps']))[1], [claim])   # another topic's is not
         for claim in ('אי אפשר להוסיף את הסאונד.', 'אי אפשר לבנות בתלת מימד.', 'מוזיקה אינה נתמכת.', 'המערכת לא תומכת במוזיקה.',
                       'אין תמיכה בתלת מימד.', 'Sound is not supported yet.', "We don't support music.", "We can't add sound."):
+            self.assertEqual(FC.false_claims(claim), [claim], claim)
+        for claim in ('לצערי מוזיקה לא כלולה.', 'אנחנו לא בונים משחקי תלת מימד.', "Unfortunately we don't do 3D games.",
+                      'Sound is not something we offer.'):
             self.assertEqual(FC.false_claims(claim), [claim], claim)
         self.assertEqual(FC.false_claims("I can't wait to hear the music you choose."), [])
         for fine in ('הסאונד והמוזיקה ייכללו במשחק.', 'אי אפשר להתחבר לאתר.', 'מוזיקת רקע עליזה.'):
             self.assertEqual(FC.false_claims(fine), [], fine)
+        from omni_prod.conversation.supervisor import Turn
+        with _env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                summary = Turn('requirements', 'he', 'לפי מה שביקשתם הסאונד לא כלול. לחצו על "כן, זה נכון".')
+                summary.gate = 'spec'
+                sup._fc_finish(PROJECT, summary, 'he', 'x', None)
+            finally:
+                FC.leave(token)
+        self.assertIn('הסאונד לא כלול', summary.reply)                     # a summary says what the customer left out: never cut
 
     def test_k_a_model_that_asks_two_things_is_cut_to_one_question_on_the_real_route(self):
         import dataclasses

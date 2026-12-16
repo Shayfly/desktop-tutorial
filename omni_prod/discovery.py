@@ -660,6 +660,9 @@ def needs_customer(q: 'Question', brief: 'Brief') -> bool:
     """Class 2 or class 3, not yet confirmed by the customer: they must see this exact question and its buttons."""
     if (brief.fields.get(q.field) or {}).get('confidence') == SAFE_DEFAULT_CONFIDENCE:
         return False
+    from .intake import free_conversation as _fc
+    if _fc.scoped() and (brief.fields.get(q.field) or {}).get('confidence') == 'declared_default':
+        return False        # the free-conversation agent: a question it closed with the declared default is settled, never asked again
     return (not q.delegable or q.field in CONFIRM_REQUIRED) and not confirmed(brief, q.field)
 
 

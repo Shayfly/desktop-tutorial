@@ -189,27 +189,34 @@ def keep_one_question(text: str, prefer: str | None = None) -> str:
     return out if out and out[0] not in ';,:.-–—' else text
 
 
-_CANNOT = re.compile(
-    r'(?:אי\s+אפשר|לא\s+ניתן|לא\s+נוכל|אין\s+(?:לנו\s+)?אפשרות|לא\s+(?:מסוגל|מסוגלים|יכול|יכולים)|עדיין\s+לא\s+(?:ניתן|אפשר))\s+'
-    r'(?:\S+\s+){0,5}?[ובהלכמש]{0,2}(?:סאונד|צליל|מוזיק|תלת|3D|גרפיק|אנימציה)'
-    r'|[ובהלכמש]{0,2}(?:סאונד|צליל|מוזיק|תלת[\s-]?מימד|3D|אנימציה|גרפיק)\S*\s+(?:\S+\s+){0,3}?(?:לא\s+(?:נתמ[כך]|אפשרי|זמינ)|אינ(?:ו|ה|ם|ן)\s+(?:נתמ[כך]|זמינ|אפשרי))'
-    r'|(?:לא\s+תומ[כך](?:ת|ים|ות)?|אין\s+תמיכה)\s+(?:\S+\s+){0,3}?[ובהלכמש]{0,2}(?:סאונד|צליל|מוזיק|תלת|3D|אנימציה|גרפיק)'
-    r'|(?:can(?:not|\'t)|unable\s+to|not\s+able\s+to)\s+(?!wait\b)(?:\w+\s+){0,4}?(?:sound|music|audio|3d|animation)'
-    r'|(?:sound|music|audio|3d|animation)s?\s+(?:\w+\s+){0,3}?(?:is|are)(?:n\'t|\s+not)\s+(?:supported|possible|available)'
-    r'|(?:don\'t|do\s+not)\s+support\s+(?:\w+\s+){0,2}?(?:sound|music|audio|3d|animation)', re.I)
+_LIMIT = re.compile(
+    r'אי\s+אפשר|לא\s+ניתן|לא\s+נוכל|אין\s+(?:לנו\s+)?(?:אפשרות|תמיכה)|לא\s+(?:מסוגל|מסוגלים|יכול|יכולים|נתמ[כך]|תומ[כך]|בונים|בונה|עושים|מציעים|כלול|כלולה|כלולים|כלולות|זמינ)'
+    r'|אינ(?:ו|ה|ם|ן)\s+(?:נתמ[כך]|זמינ|אפשרי|כלול)|עדיין\s+לא|לצערי|unfortunately|(?:can(?:not|\'t)|unable\s+to|not\s+able\s+to)(?!\s+wait\b)'
+    r'|(?:is|are)(?:n\'t|\s+not)\s+(?:supported|possible|available|included)|(?:don\'t|do\s+not)\s+(?:support|do|offer|build)|not\s+something\s+we', re.I)
+_TOPICS = {'sound': r'סאונד|צליל|מוזיק|\bsound|\bmusic|\baudio', '3d': r'תלת|\b3d\b', 'animation': r'אנימציה|\banimation',
+           'graphics': r'גרפיק|\bgraphics'}
+_TOPIC_RX = {k: re.compile(v, re.I) for k, v in _TOPICS.items()}
 
 
-def false_claims(text: str) -> list[str]:
-    """The sentences that say sound, music, 3D, graphics or animation cannot be built. Whether that is true is the feasibility gate's
-    to say (a finding of the turn), never a model's own words."""
-    return [s for line in _split(text) for s in line if _CANNOT.search(s)]
+def _topics(sentence: str) -> set[str]:
+    return {k for k, rx in _TOPIC_RX.items() if rx.search(sentence)}
 
 
-def drop_unfounded_claims(text: str, *, found: bool) -> tuple[str, list[str]]:
-    """(the reply, the sentences dropped). A claim is kept only when the feasibility gate found something in this turn (`found`)."""
-    if found:
-        return text, []
-    claims = false_claims(text)
+def false_claims(text: str, found: tuple = ()) -> list[str]:
+    """The sentences that say sound, music, 3D, graphics or animation cannot be offered: a sentence of limit words (not supported, not
+    included, "unfortunately", "אי אפשר"...) that names one of those topics. Whether it is true is the feasibility gate's to say,
+    so a topic the gate itself found (`found`: the topics its findings of this turn name) is not a claim, never a model's own words."""
+    return [s for line in _split(text) for s in line if _LIMIT.search(s) and (_topics(s) - set(found))]
+
+
+def topics_found(items) -> tuple:
+    """The topics the gate's findings of this turn name (turn.blocked, turn.unsupported): what it found, in its own words."""
+    return tuple(sorted({t for item in (items or ()) for t in _topics(str(item))}))
+
+
+def drop_unfounded_claims(text: str, *, found: tuple = ()) -> tuple[str, list[str]]:
+    """(the reply, the sentences dropped). A claim is kept only for a topic the feasibility gate found in this turn (`found`)."""
+    claims = false_claims(text, found)
     if not claims:
         return text, []
     kept = []
@@ -222,7 +229,8 @@ def drop_unfounded_claims(text: str, *, found: bool) -> tuple[str, list[str]]:
 
 def ends_with_a_step(text: str, *, asks: bool, has_button: bool) -> bool:
     """A reply ends with one clear next step: a question, or a button (the approval), or a sentence that tells what to do."""
-    return asks or has_button or bool(re.search(r'(?:כתבו|לחצו|ענו|שלחו|פתחו|write|press|click|answer|open|tell me)', text or '', re.I))
+    last = (_split(text)[-1] or [''])[-1] if (text or '').strip() else ''     # the LAST sentence tells what to do
+    return asks or has_button or bool(re.search(r'(?<![\w\u0590-\u05ff])(?:כתבו|לחצו|ענו|שלחו|פתחו|שאלו|write|press|click|answer|open|tell\s+me|ask)(?![\w\u0590-\u05ff])', last, re.I))
 
 
 # ---------------------------------------------------------------------------------------------------- the extra model call
@@ -269,32 +277,37 @@ def valid_opening(text, lang) -> str | None:
     return words
 
 
-def compose_opening(writer, request: str, lang, messages) -> tuple[str, dict] | None:
-    """(words, the record to store as `fc_call`) from the one extra model call, or None (the fixed words are used). Never raises:
-    every refusal is logged as an error with its cause. `writer(system, user) -> (text, cost_usd)` is the existing provider route."""
+def compose_opening(writer, request: str, lang, messages) -> tuple[str | None, dict | None]:
+    """(words or None, the record to store as `fc_call` or None). `writer(system, user, max_cost) -> (text, cost_usd)` is the existing
+    provider route and is told the most it may cost. A call that was made is ALWAYS recorded -- with the worst case (EXTRA_COST_USD)
+    when it failed or its cost is unknown -- so a failed or refused call counts against the bound too (review of #775: it was counted
+    only when it passed every check). No call is made when the bound is reached or the count cannot be read: (None, None), logged.
+    Never raises: every refusal is logged as an error with its cause, and the fixed words are used."""
     if writer is None:
-        return None
+        return None, None
     try:
         check_call_bound(messages)
     except CallBoundExceeded as exc:
         _LOG.error('FC_CALL_BOUND %s', exc)
-        return None
+        return None, None
+    worst = {'cost': str(EXTRA_COST_USD), 'state': 'attempted'}
     try:
-        text, cost = writer(OPENING_SYSTEM, (request or '')[:1000])
+        text, cost = writer(OPENING_SYSTEM, (request or '')[:1000], EXTRA_COST_USD)
         cost = Decimal(str(cost))
         if not cost.is_finite() or cost < 0:
             raise ValueError(f'a cost that is not a non-negative number: {cost}')
-    except Exception as exc:                     # a failed call is a failed call: the fixed words, and the cause in the log
+    except Exception as exc:                     # a failed call is a failed call: the fixed words, the worst case counted
         _LOG.error('FC_WRITER_FAILED %s: %s', type(exc).__name__, str(exc)[:200])
-        return None
+        return None, worst
+    record = {'cost': str(cost), 'state': 'made'}
     if cost > EXTRA_COST_USD:
         _LOG.error('FC_COST_BOUND cost=%s bound=%s', cost, EXTRA_COST_USD)
-        return None
+        return None, record
     words = valid_opening(text, lang)
     if words is None:
         _LOG.error('FC_WRITER_REFUSED the words did not pass the checks')
-        return None
-    return words, {'cost': str(cost)}
+        return None, record
+    return words, record
 
 
 # --------------------------------------------------------------------------------------------- the game's own facts, quoted

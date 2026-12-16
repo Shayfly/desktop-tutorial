@@ -125,11 +125,11 @@ def enabled(account_id=None) -> bool:
     """The flag: '1' on for everyone, '0' or unset off, 'accounts' on only for the accounts in
     OMNI_INTAKE_AGENT_ACCOUNTS (comma separated). Any other value is an error, never a silent default."""
     from . import free_conversation as FC
-    if FC.scoped():          # the free-conversation agent is the conversation agent, for the owner's account, with the flag on
-        return True
     value = os.environ.get(FLAG, '0').strip()
     if value not in ('0', '1', 'accounts'):
         raise ValueError(f'{FLAG} must be 0, 1 or accounts, not {value!r}')
+    if FC.scoped():          # the free-conversation agent is the conversation agent, for the owner's account, with the flag on
+        return True
     if value != 'accounts':
         return value == '1'
     allowed = {a.strip() for a in os.environ.get(ACCOUNTS, '').split(',') if a.strip()}
