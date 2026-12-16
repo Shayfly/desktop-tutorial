@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "9a89a4069688c224fae8b791b2fea5357d3f8e8b0783a3f66fc1c1ce31a2f185",
+ "reason": "The question card printed the server's raw value for a text question (the answer box held it; the placeholder and the 'no preference' option printed q.recommended), and collectAnswers read the box as it stood: the lines now print what shownAnswer / shownRecommended return (an option's label; what the customer wrote as written) and collectAnswers sends the stored value back while the shown words are not edited, so an unchanged form sends nothing new.",
+ "pr": "intake-card-labels",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's colours question showed the internal word 'category' to the customer; the replaced lines of questionCard and collectAnswers printed and read the raw server value, and now show the option's words and keep the stored value as what is sent, with Node tests on the real payload in three languages, a real-Chromium test that an unchanged form sends nothing, and eight controls; what is sent is unchanged by construction (the stored value is restored while the shown words stand)"
+}

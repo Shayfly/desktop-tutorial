@@ -415,6 +415,7 @@ jobs:
           node --check omni_prod/assets/app.js
           node --check omni_prod/assets/visual-edit.js
           node --check tests/customer_flow_browser.cjs
+          node --check tests/question_card_edit_browser.cjs
           node --check tests/preview_frame_browser.cjs
           node --check tests/project_scope_browser.cjs
           node --check tests/approval_one_truth_browser.cjs
@@ -463,6 +464,8 @@ jobs:
           echo "::error title=playwright install::failed 3 times; browser tests cannot run"
           exit 1
       - run: node tests/customer_flow_browser.cjs
+        timeout-minutes: 5
+      - run: node tests/question_card_edit_browser.cjs
         timeout-minutes: 5
       - run: node tests/preview_frame_browser.cjs
         timeout-minutes: 3
