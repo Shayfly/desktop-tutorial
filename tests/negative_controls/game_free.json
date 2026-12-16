@@ -1105,14 +1105,16 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "if not _NEGATION.search((request or '')[max(0, m.start() - 14):m.start()]):",
-     "new": "if True:"
+     "old": "        negated = any(not _ONLY.search(clause[n.end():]) for n in _NEGATORS.finditer(clause))",
+     "new": "        negated = False"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
    ],
    "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or",
     "test_look_alike_words_and_negations_are_not_judged"
    ]
   },
@@ -1139,8 +1141,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "(?:מקשי|כפתורי|לחצני)\\s+ה?(?:חצים|חיצים)",
-     "new": "(?:מקשי|כפתורי|לחצני)?\\s*ה?(?:חצים|חיצים)"
+     "old": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)\\s+\\u05d4?(?:",
+     "new": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)?\\s*\\u05d4?(?:"
     }
    ],
    "targets": [
@@ -1156,8 +1158,147 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? 150 : 0)",
+     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0)",
      "new": "Math.max(padOn ? 124 : 0, 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "expect_failed": [
+    "test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the Hebrew words are not anchored on the left (a letter before, such as a look-alike word, is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_HEB_PRE = rf'(?<![{_HEB}])[",
+     "new": "_HEB_PRE = rf'["
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the Hebrew words are not anchored on the right",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_NOT_HEB_AFTER = rf'(?![{_HEB}])'",
+     "new": "_NOT_HEB_AFTER = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the English words are not anchored on the left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "rf\"(?<![a-z])(?:joy[\\s-]?sticks?",
+     "new": "rf\"(?:joy[\\s-]?sticks?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a negation leaks past \"but\" / \"אבל\" into the next clause",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:but|however|\\u05d0\\u05d1\\u05dc|\\u05d0\\u05dc\\u05d0)",
+     "new": "(?:however)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+   ],
+   "expect_failed": [
+    "test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "\"not only a joystick\" counts as a negation",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "negated = any(not _ONLY.search(clause[n.end():]) for n in _NEGATORS.finditer(clause))",
+     "new": "negated = any(True for n in _NEGATORS.finditer(clause))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+   ],
+   "expect_failed": [
+    "test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "plurals of the joystick are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7(?:\\u05d9\\u05dd)?{_NOT_HEB_AFTER}",
+     "new": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7{_NOT_HEB_AFTER}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
+   ],
+   "expect_failed": [
+    "test_plurals_and_spelling_variants_are_found"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the apostrophe variants of the joystick are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_APOS = \"['\\u2019\\u05f3\\u05f4\\u02bc`]?\"",
+     "new": "_APOS = \"[']?\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
+   ],
+   "expect_failed": [
+    "test_plurals_and_spelling_variants_are_found"
+   ]
+  },
+  {
+   "id": "NCB26",
+   "what": "the joystick reserve ignores the bottom safe-area inset",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.max(18, insetBottom()) + 132",
+     "new": "18 + 132"
     }
    ],
    "targets": [

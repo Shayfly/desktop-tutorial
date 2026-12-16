@@ -327,25 +327,36 @@ def visual_counter_out_of_range(rows: list) -> list[str]:
 
 
 # The brief's own words. Hebrew words are anchored: no Hebrew letter before (but up to two prefix letters: ב ל ה ו כ מ ש) and none after, so "לוחצים על המסך" (press the screen),
-# "משחק חצים" (an archery game) and "קשת וחצים" (a bow and arrows) are not a joystick; "arrows" count only as controls (keys, buttons, "arrows to move"). A negated mention ("בלי ג'ויסטיק",
-# "no joystick", "without a joystick") is NOT judged: the customer said they do not want one.
-_HEB = 'א-ת'
-_APOS = "['’׳`]?"
-_HEB_PRE = rf'(?<![{_HEB}])[בלהוכמש]{{0,2}}'
+# "משחק חצים" (an archery game) and "קשת וחצים" (a bow and arrows) are not a joystick; "arrows" count only as controls (keys, buttons, direction arrows, "arrows to move").
+# A NEGATED mention is not judged (the customer said they do not want one): a fixed list of negators (לא, בלי, ללא, בלא, אין, שום; no, not, without, never, nor, don't ...) anywhere earlier in the
+# same clause, and the clause runs on through "או" / "or" ("בלי ג'ויסטיק או כפתורי כיוון", "no joystick or d-pad") and stops at punctuation or "אבל / אלא / but". "לא רק" / "not only" is not a negation.
+_HEB = '\u05d0-\u05ea'
+_APOS = "['\u2019\u05f3\u05f4\u02bc`]?"
+_HEB_PRE = rf'(?<![{_HEB}])[\u05d1\u05dc\u05d4\u05d5\u05db\u05de\u05e9]{{0,2}}'
 _NOT_HEB_AFTER = rf'(?![{_HEB}])'
 _STICK_WORDS = re.compile(
-    rf"(?<![a-z])(?:joy[\s-]?stick|d[\s-]?pad|thumb ?stick)(?![a-z])|{_HEB_PRE}ג{_APOS}ויסטיק{_NOT_HEB_AFTER}", re.I)
+    rf"(?<![a-z])(?:joy[\s-]?sticks?|d[\s-]?pads?|thumb ?sticks?)(?![a-z])|{_HEB_PRE}\u05d2{_APOS}\u05d5\u05d9\u05e1\u05d8\u05d9\u05e7(?:\u05d9\u05dd)?{_NOT_HEB_AFTER}", re.I)
 _ARROW_WORDS = re.compile(
-    rf"(?<![a-z])(?:direction(?:al)?\s+(?:pad|buttons?|keys)|arrow\s+(?:pad|buttons?|keys)|arrows?\s+to\s+move|move(?:s|ment)?\s+with\s+(?:the\s+)?arrows?|on-?screen\s+arrows?)(?![a-z])"
-    rf"|{_HEB_PRE}כפתורי\s+כיוון{_NOT_HEB_AFTER}"
-    rf"|{_HEB_PRE}(?:מקשי|כפתורי|לחצני)\s+ה?(?:חצים|חיצים){_NOT_HEB_AFTER}", re.I)
-_NEGATION = re.compile(r"(?:בלי|ללא|אין|בלא|\bno\b|\bwithout\b|\bnot\b|\bnon\b)[\s׳'’\"-]{0,3}(?:שיהיה\s+|a\s+|an\s+|any\s+|the\s+)?$", re.I)
+    rf"(?<![a-z])(?:direction(?:al)?\s+(?:pads?|buttons?|keys)|arrow\s+(?:pads?|buttons?|keys)|arrows?\s+to\s+move|move(?:s|ment)?\s+with\s+(?:the\s+)?arrows?|on-?screen\s+arrows?"
+    rf"|arrows?\s+on\s+(?:the\s+)?screen)(?![a-z])"
+    rf"|{_HEB_PRE}(?:\u05db\u05e4\u05ea\u05d5\u05e8\u05d9?|\u05d7\u05d9\u05e6\u05d9)\s+\u05db\u05d9\u05d5\u05d5\u05df{_NOT_HEB_AFTER}"
+    rf"|{_HEB_PRE}(?:\u05de\u05e7\u05e9\u05d9|\u05db\u05e4\u05ea\u05d5\u05e8\u05d9|\u05dc\u05d7\u05e6\u05e0\u05d9)\s+\u05d4?(?:\u05d7\u05e6\u05d9\u05dd|\u05d7\u05d9\u05e6\u05d9\u05dd){_NOT_HEB_AFTER}", re.I)
+_WORD_EDGE = rf"(?<![\w{_HEB}])"
+_WORD_END = rf"(?![\w{_HEB}])"
+_CLAUSE_BREAK = re.compile(r"[.!?;:,\n\u2014]|" + _WORD_EDGE + r"(?:but|however|\u05d0\u05d1\u05dc|\u05d0\u05dc\u05d0)" + _WORD_END, re.I)
+_NEGATORS = re.compile(_WORD_EDGE + r"(?:\u05d5?(?:\u05dc\u05d0|\u05d1\u05dc\u05d9|\u05dc\u05dc\u05d0|\u05d1\u05dc\u05d0|\u05d0\u05d9\u05df|\u05e9\u05d5\u05dd)|no|not|without|never|nor|non"
+                       r"|do(?:es)?n['\u2019]?t|did?n['\u2019]?t|do\s+not|is?n['\u2019]?t|are?n['\u2019]?t|won['\u2019]?t|can['\u2019]?t)" + _WORD_END, re.I)
+_ONLY = re.compile(_WORD_EDGE + r"(?:\u05e8\u05e7|only|just)" + _WORD_END, re.I)
 
 
 def _asked(request: str, pattern) -> bool:
-    """Is a word of `pattern` in the brief, not negated just before it?"""
-    for m in pattern.finditer(request or ''):
-        if not _NEGATION.search((request or '')[max(0, m.start() - 14):m.start()]):
+    """Is a word of `pattern` in the brief, not negated earlier in its clause?"""
+    text = request or ''
+    for m in pattern.finditer(text):
+        head = text[:m.start()]
+        clause = head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]
+        negated = any(not _ONLY.search(clause[n.end():]) for n in _NEGATORS.finditer(clause))
+        if not negated:
             return True
     return False
 

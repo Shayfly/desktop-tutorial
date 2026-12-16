@@ -483,6 +483,29 @@ class TheMovementControlOfTheBrief(unittest.TestCase):
                       'not a D-pad', 'a plain football game', ''):
             self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
 
+    def test_a_negation_carries_through_its_clause_and_through_or(self):
+        from omni_prod.game_free import probe as P
+        for brief in ("לא רוצה ג'ויסטיק", "אני לא צריך ג'ויסטיק", "בלי שום ג'ויסטיק", "בלי ג'ויסטיק או כפתורי כיוון", "ללא ג'ויסטיק ולא כפתורי כיוון", 'no joystick or d-pad',
+                      "I don't want a joystick", 'I don\u2019t want a joystick', 'without a joystick or arrow keys', 'never a D-pad', "בלי ג'ויסטיקים"):
+            self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
+
+    def test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes(self):
+        from omni_prod.game_free import probe as P
+        for brief in ("קבלי ג'ויסטיק", "בלי כפתורים, עם ג'ויסטיק", "בלי חצים אבל עם ג'ויסטיק", "לא רק ג'ויסטיק", 'not only a joystick', "עם ג'ויסטיק ובלי כפתורי כיוון", 'no buttons but a joystick',
+                      'a game with a joystick. no sound'):
+            self.assertEqual(len(P.missing_move_control(brief, self.result(None))), 1, brief)
+
+    def test_plurals_and_spelling_variants_are_found(self):
+        from omni_prod.game_free import probe as P
+        for brief in ('two joysticks', 'with d-pads', "שני ג'ויסטיקים", 'ג\u05f4ויסטיק', 'ג\u02bcויסטיק', 'ג\u2019ויסטיק', 'חיצי כיוון', 'כפתור כיוון', 'כפתורי כיוון',
+                      'arrows on the screen', 'arrows on screen', 'a thumbstick'):
+            self.assertEqual(len(P.missing_move_control(brief, self.result(None))), 1, brief)
+
+    def test_the_words_are_anchored_on_both_sides(self):
+        from omni_prod.game_free import probe as P
+        for brief in ("אצג'ויסטיק", "ג'ויסטיקון", 'rejoystick', 'joystickx', 'xdpad', 'כפתורי כיוונון', 'אכפתורי כיוון'):
+            self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
+
     def test_what_meets_the_request(self):
         from omni_prod.game_free import probe as P
         self.assertEqual(P.missing_move_control("עם ג'ויסטיק", self.result('stick', True)), [])
