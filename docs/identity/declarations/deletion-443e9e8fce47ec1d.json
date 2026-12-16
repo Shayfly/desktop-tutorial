@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free.json",
+ "deleted_sha256": "1d03b8c9bd487dbce4b3aa817e88bcd6a523f15f342a250633c35b295aeba793",
+ "reason": "Follow-up R2 of #773: the mutations of controls NC35, NC37 and NCB25 follow the new code of the check and of the reserve; no control is removed.",
+ "pr": "game-free-negation-inset",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the check on the customer's own words about a joystick judge a negation by a fixed list of negators within its clause, find plurals and spelling variants, and keep room for the joystick above the device's bottom inset; it adds checks and controls and removes none"
+}

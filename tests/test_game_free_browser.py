@@ -240,6 +240,10 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
             with phone_page(w, h, STICK_GAME) as page:
                 st = page.evaluate('() => window.__studio.stats()')
                 self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 140, (w, h, st['safe'], st['scale']))
+                # a phone with a home bar: the joystick at rest stands above the bottom inset, so the world reserves that inset as well
+                page.evaluate("() => { document.getElementById('studio-safe-probe').style.paddingBottom = '34px'; window.dispatchEvent(new Event('resize')); }")
+                st = page.evaluate('() => window.__studio.stats()')
+                self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 34 + 132 - 1, (w, h, 'with a 34 px inset', st['safe'], st['scale']))
 
     def test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event(self):
         for w, h in ((844, 390), (390, 844)):

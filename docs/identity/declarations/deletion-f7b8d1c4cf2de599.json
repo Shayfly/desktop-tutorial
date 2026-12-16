@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "25d6913d9e2304d342eb696cc032012f014d7c64529565a624e4f3da59a9629d",
+ "reason": "Follow-up R2 of #773: the list of declared browser controls grows to NCB26; nothing is loosened.",
+ "pr": "game-free-negation-inset",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the check on the customer's own words about a joystick judge a negation by a fixed list of negators within its clause, find plurals and spelling variants, and keep room for the joystick above the device's bottom inset; it adds checks and controls and removes none"
+}
