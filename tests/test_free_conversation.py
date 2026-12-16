@@ -10,12 +10,13 @@ scripted writer for the one extra call). No database, no network, no paid call.
   C  "כניסה למנהל בלבד": no sign-in question, and no question (or blocker) is put twice
   R  a question is never asked twice: the second time it would come, the conversation is closed, loudly, and stays closed
   F  the flag: off or unset -> the existing intake byte for byte; `owner` with another account -> the same; an unknown value raises
-  M  the one extra model call per brief: at most one, at most EXTRA_COST_USD, and a count that cannot be read means no call
+  M  the writer's model call (one per customer turn): bounded before it is made, recorded whatever came of it, a cap per conversation
   K  what the platform builds: an offer stands on the code it names; "sound / music / 3D cannot be built" stays only when the
      feasibility gate found it
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -667,10 +668,12 @@ class F_TheFlag(unittest.TestCase):
         self.assertFalse(lead.scoped())
 
 
-class M_TheExtraCall(unittest.TestCase):
-    GOOD = 'היי, שמח לעזור. מה תרצו ליצור ולמי זה מיועד?'
+class M_TheWriterCall(unittest.TestCase):
+    """The model writer's call (one per customer turn): quoted bound told to the writer, recorded whatever came of it, cap per conversation,
+    every refusal logged and the fixed words used. The scenarios and the misbehaving models are in tests/test_free_conversation_writer.py."""
+    GOOD = json.dumps({'reply': 'היי, שמח לעזור. מה תרצו ליצור ולמי זה מיועד?', 'asks': agent.SUBJECT_ID}, ensure_ascii=False)
 
-    def test_m_one_call_is_made_and_recorded(self):
+    def test_m_one_call_a_turn_is_made_and_recorded(self):
         calls = []
 
         def writer(system, user, max_cost):
@@ -678,49 +681,54 @@ class M_TheExtraCall(unittest.TestCase):
             return self.GOOD, '0.004'
         turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=writer)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0][2], FC.EXTRA_COST_USD)           # the writer is told the most it may cost
-        self.assertEqual(turns[0].reply, self.GOOD)
-        self.assertEqual(metas[0]['fc_call'], {'cost': '0.004', 'state': 'made'})
+        self.assertEqual(calls[0][2], FC.WRITER_CALL_MAX_USD)       # the writer is told the most it may cost
+        self.assertEqual(calls[0][0], FC.WRITER_SYSTEM)
+        self.assertEqual(turns[0].reply, 'היי, שמח לעזור. מה תרצו ליצור ולמי זה מיועד?')
+        self.assertEqual(metas[0]['fc_call'], {'cost': '0.004', 'state': 'made', 'mode': 'reply'})
         self.assertEqual(metas[0]['asked'], [agent.SUBJECT_ID])
 
-    def test_m_the_second_call_of_a_brief_is_refused(self):
-        stored = [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': '0.004'}}}]
+    def test_m_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed(self):
+        FC.writer_bound([])
+        spent = [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': str(FC.WRITER_CONVERSATION_CAP_USD)}}}]
         with self.assertRaises(FC.CallBoundExceeded):
-            FC.check_call_bound(stored)
+            FC.writer_bound(spent)
+        left = [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': str(FC.WRITER_CONVERSATION_CAP_USD - Decimal('0.01'))}}}]
+        self.assertEqual(FC.writer_bound(left), Decimal('0.01'))       # what is left, when less than one call's bound
+        many = [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': '0'}}}] * FC.WRITER_MAX_CALLS
+        with self.assertRaises(FC.CallBoundExceeded):
+            FC.writer_bound(many)
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR') as logs:
-            self.assertEqual(FC.compose_opening(lambda s, u, m: self.fail('a second call was made'), 'אתר', 'he', stored), (None, None))
+            done = FC.compose_reply(lambda s, u, m: self.fail('a call above the cap was made'), {'mode': 'reply'}, spent)
+        self.assertEqual((done.words, done.call), (None, None))
         self.assertTrue(any('FC_CALL_BOUND' in line for line in logs.output))
 
     def test_m_the_cost_bound_fails_closed(self):
-        FC.check_call_bound([])
+        limit = FC.WRITER_CALL_MAX_USD
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR') as logs:
-            words, call = FC.compose_opening(lambda s, u, m: (self.GOOD, str(FC.EXTRA_COST_USD + Decimal('0.001'))), 'אתר', 'he', [])
-        self.assertIsNone(words)
-        self.assertEqual(call['state'], 'made')                      # a call over the bound was made: it is counted
+            done = FC.compose_reply(lambda s, u, m: (self.GOOD, str(limit + Decimal('0.001'))), {'mode': 'reply'}, [], lang='he', ask_id=None)
+        self.assertIsNone(done.words)
+        self.assertEqual(done.call['state'], 'made')                  # a call over the bound was made: it is counted
         self.assertTrue(any('FC_COST_BOUND' in line for line in logs.output))
-        self.assertIsNotNone(FC.compose_opening(lambda s, u, m: (self.GOOD, str(FC.EXTRA_COST_USD)), 'אתר', 'he', [])[0])
 
-    def test_m_a_count_that_cannot_be_read_means_no_call(self):
+    def test_m_a_cost_that_cannot_be_read_counts_the_worst_case_and_a_stored_count_that_cannot_be_read_means_no_call(self):
         for cost in ('NaN', '-5', 'Infinity'):
             with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-                words, call = FC.compose_opening(lambda s, u, m, c=cost: (self.GOOD, c), 'אתר', 'he', [])
-                self.assertIsNone(words, cost)
-                self.assertEqual(call, {'cost': str(FC.EXTRA_COST_USD), 'state': 'attempted'}, cost)   # unknown cost: the worst case is counted
-        for bad in (None, 5, [None], [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': 'not a number'}}}]):
+                done = FC.compose_reply(lambda s, u, m, c=cost: (self.GOOD, c), {'mode': 'reply'}, [], lang='he', ask_id=None)
+            self.assertIsNone(done.words, cost)
+            self.assertEqual(done.call, {'cost': str(FC.WRITER_CALL_MAX_USD), 'state': 'attempted', 'mode': 'reply'}, cost)
+        for bad in (None, 5, [None], [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': 'not a number'}}}],
+                    [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': '-1'}}}]):
             with self.assertRaises(FC.CallBoundExceeded, msg=repr(bad)):
-                FC.check_call_bound(bad)
+                FC.writer_bound(bad)
 
     def test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are(self):
-        for words in ('מה תרצו ליצור? ולמי זה מיועד?', 'Hello, what do you want to build?', 'x' * 500 + '?', 'אי אפשר לבנות סאונד. מה תרצו?', 7, ''):
+        for words in ('מה תרצו ליצור? ולמי זה מיועד?', 'plain prose, not an envelope', '{"reply": 7}', '{"reply": ""}',
+                      json.dumps({'reply': 'Hello, what do you want to build?', 'asks': agent.SUBJECT_ID}),
+                      json.dumps({'reply': 'x' * 700 + '?', 'asks': agent.SUBJECT_ID})):
             with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-                self.assertIsNone(FC.compose_opening(lambda s, u, m, w=words: (w, '0.001'), 'אתר', 'he', [])[0], repr(words)[:40])
-        with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-            turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=lambda s, u, m: ('שתי שאלות? באמת? כן?', '0.001'))
-        self.assertTrue(turns[0].reply.startswith(FC.GREETING['he']))
-        self.assertEqual(metas[0]['fc_call'], {'cost': '0.001', 'state': 'made'})     # refused words, but the call was paid: counted
-        with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
-            again = FC.compose_opening(lambda s, u, m: self.fail('a second call'), 'אתר', 'he', [{'role': 'assistant', 'interpretation': metas[0]}])
-        self.assertEqual(again, (None, None))
+                turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=lambda s, u, m, w=words: (w, '0.001'))
+            self.assertTrue(turns[0].reply.startswith(FC.GREETING['he']), (words[:40], turns[0].reply))
+            self.assertEqual(metas[0]['fc_call']['state'], 'made')     # refused words, but the call was paid: counted
 
     def test_m_a_failed_call_is_logged_and_never_breaks_the_turn(self):
         def boom(system, user, max_cost):
@@ -728,12 +736,13 @@ class M_TheExtraCall(unittest.TestCase):
         with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR') as logs:
             turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'], writer=boom)
         self.assertTrue(any('FC_WRITER_FAILED' in line for line in logs.output))
-        self.assertEqual(metas[0]['fc_call'], {'cost': str(FC.EXTRA_COST_USD), 'state': 'attempted'})   # a failed call counts as the worst case
+        self.assertEqual(metas[0]['fc_call'], {'cost': str(FC.WRITER_CALL_MAX_USD), 'state': 'attempted', 'mode': 'reply'})   # worst case
         self.assertIn(FC.OPEN_QUESTION['he'], turns[0].reply)
 
-    def test_m_no_writer_no_call_and_the_bound_is_one(self):
-        self.assertEqual(FC.EXTRA_CALLS_PER_BRIEF, 1)
-        self.assertEqual(FC.compose_opening(None, 'אתר', 'he', []), (None, None))
+    def test_m_no_writer_no_call(self):
+        self.assertEqual((FC.compose_reply(None, {'mode': 'reply'}, []).words, FC.compose_reply(None, {'mode': 'reply'}, []).call), (None, None))
+        turns, _sup, metas = chat(['אני רוצה אתר לעסק שלי'])
+        self.assertNotIn('fc_call', metas[0])
 
 
 class K_WhatThePlatformBuilds(unittest.TestCase):

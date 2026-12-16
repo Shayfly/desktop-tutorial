@@ -118,8 +118,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            elif not reply.startswith(FC.greeting(lang)):\n                reply = (FC.greeting(lang) + ' ' + reply).strip()",
-     "new": "            elif False:\n                reply = reply  # NEGATIVE CONTROL"
+     "old": "            fixed_reply = (FC.greeting(lang) + ' ' + reply).strip()      # the opening: one greeting and one open question",
+     "new": "            fixed_reply = reply  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -263,29 +263,28 @@
   },
   {
    "id": "NC15",
-   "what": "a second extra model call in one brief is allowed",
+   "what": "one call more than the conversation's count of calls is allowed",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if n >= EXTRA_CALLS_PER_BRIEF:",
-     "new": "    if n > EXTRA_CALLS_PER_BRIEF:  # NEGATIVE CONTROL"
+     "old": "    if n >= WRITER_MAX_CALLS:",
+     "new": "    if n > WRITER_MAX_CALLS:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_m_the_second_call_of_a_brief_is_refused",
-    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are"
+    "test_m_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed"
    ]
   },
   {
    "id": "NC16",
-   "what": "the cost bound of the extra call is not applied",
+   "what": "the cost bound of the writer's call is not applied",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if cost > EXTRA_COST_USD:\n        _LOG.error('FC_COST_BOUND",
+     "old": "    if cost > limit:\n        _LOG.error('FC_COST_BOUND",
      "new": "    if False:  # NEGATIVE CONTROL\n        _LOG.error('FC_COST_BOUND"
     }
    ],
@@ -310,24 +309,24 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_m_a_count_that_cannot_be_read_means_no_call"
+    "test_m_a_cost_that_cannot_be_read_counts_the_worst_case_and_a_stored_count_that_cannot_be_read_means_no_call"
    ]
   },
   {
    "id": "NC18",
-   "what": "a writer's words that ask two things are used",
+   "what": "a writer's words that ask two things are not cut to one question",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if question_count(words) != 1 or false_claims(words):",
-     "new": "    if false_claims(words):  # NEGATIVE CONTROL"
+     "old": "    if question_count(text) > MAX_QUESTIONS:\n        text, cut = keep_one_question(text), True",
+     "new": "    if False:  # NEGATIVE CONTROL\n        text, cut = keep_one_question(text), True"
     }
    ],
    "targets": [
-    "tests/test_free_conversation.py"
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_two_questions_are_cut_to_one"
    ],
    "expect_failed": [
-    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are"
+    "test_n_two_questions_are_cut_to_one"
    ]
   },
   {
@@ -383,7 +382,7 @@
    "expect_failed": [
     "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
     "test_m_a_failed_call_is_logged_and_never_breaks_the_turn",
-    "test_m_one_call_is_made_and_recorded",
+    "test_m_one_call_a_turn_is_made_and_recorded",
     "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are",
     "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
     "test_r_a_question_that_would_come_back_closes_the_conversation_loudly",
@@ -571,15 +570,15 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "        return None, worst\n",
-     "new": "        return None, None  # NEGATIVE CONTROL\n"
+     "old": "        return Composed(call=worst)\n",
+     "new": "        return Composed()  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_m_a_count_that_cannot_be_read_means_no_call",
+    "test_m_a_cost_that_cannot_be_read_counts_the_worst_case_and_a_stored_count_that_cannot_be_read_means_no_call",
     "test_m_a_failed_call_is_logged_and_never_breaks_the_turn"
    ]
   },
@@ -643,8 +642,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                    and any(stated_now.get(f) != stated_before.get(f) for f in FC.related_fields(x)))",
-     "new": "                    and False)"
+     "old": "            return stated_before is not None and any(stated_now.get(f) != stated_before.get(f) for f in FC.related_fields(x))",
+     "new": "            return False  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -678,8 +677,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if built:\n                out.append(built)",
-     "new": "            if False:  # NEGATIVE CONTROL\n                out.append(built)"
+     "old": "            if built:\n                out.append((built, FC.DEFAULT_ANCHORS.get(qid, {}).get(FC._lang(lang), ())))",
+     "new": "            if False:  # NEGATIVE CONTROL\n                out.append((built, FC.DEFAULT_ANCHORS.get(qid, {}).get(FC._lang(lang), ())))"
     }
    ],
    "targets": [

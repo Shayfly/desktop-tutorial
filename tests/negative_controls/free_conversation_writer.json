@@ -1,0 +1,419 @@
+{
+ "pr": "free-conversation-writer",
+ "sha256": [
+  "tests/test_free_conversation_writer.py",
+  "tests/test_free_conversation.py",
+  "tests/intake_lead_cases.py",
+  "tests/fixtures/ofek_studio_brief_orchestrator_2026-12-16.txt"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the writer is built for every account, not the owner's only (the flag's scope is dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not FC.scoped() or not account_id or self.reservations is None or self.enqueue is None:",
+     "new": "        if not account_id or self.reservations is None or self.enqueue is None:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::P_TheProductionAdapter::test_p_the_supervisor_builds_it_for_the_owner_only_and_with_the_owners_safety_caps"
+   ],
+   "expect_failed": [
+    "test_p_the_supervisor_builds_it_for_the_owner_only_and_with_the_owners_safety_caps"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the cap of the conversation ignores what was already spent (checked before each call)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    left = WRITER_CONVERSATION_CAP_USD - spent",
+     "new": "    left = WRITER_CONVERSATION_CAP_USD  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py::M_TheWriterCall::test_m_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed"
+   ],
+   "expect_failed": [
+    "test_m_the_cap_of_the_conversation_is_checked_before_the_call_and_fails_closed"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the per-call bound told to the writer is the whole cap",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return min(WRITER_CALL_MAX_USD, left)",
+     "new": "    return left  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py::M_TheWriterCall::test_m_one_call_a_turn_is_made_and_recorded"
+   ],
+   "expect_failed": [
+    "test_m_one_call_a_turn_is_made_and_recorded"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a call that was made is not recorded on the reply, so the cap never counts it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            turn.interpretation = {**(turn.interpretation or {}), 'fc_call': c.call}      # every call that was made is counted, used or not",
+     "new": "            pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py::M_TheWriterCall::test_m_one_call_a_turn_is_made_and_recorded"
+   ],
+   "expect_failed": [
+    "test_m_one_call_a_turn_is_made_and_recorded"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a model that asks a question already asked is not detected",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if (asks and asks != ask_id and asks in before) or (mid and mid in prior_questions and ask_id not in before):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_repeated_question_closes_the_conversation_loudly"
+   ],
+   "expect_failed": [
+    "test_n_a_repeated_question_closes_the_conversation_loudly"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a model's repeated question is detected but the conversation is not closed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        elif c is not None and c.checked is not None and c.checked.repeat and not ready:",
+     "new": "        elif False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_repeated_question_closes_the_conversation_loudly"
+   ],
+   "expect_failed": [
+    "test_n_a_repeated_question_closes_the_conversation_loudly"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a sentence that says sound cannot be built is not dropped from the model's words",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    text, claims = drop_unfounded_claims(text, found=found)       # in every mode, the closing included (found by the fuzz, seed 10)",
+     "new": "    claims = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_false_cannot_be_built_is_dropped_when_the_gate_found_nothing"
+   ],
+   "expect_failed": [
+    "test_n_a_false_cannot_be_built_is_dropped_when_the_gate_found_nothing"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the claim check skips the closing reply (found by the fuzz, seed 10)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    text, claims = drop_unfounded_claims(text, found=found)       # in every mode, the closing included (found by the fuzz, seed 10)",
+     "new": "    text, claims = drop_unfounded_claims(text, found=found) if mode != 'closing' else (text, [])  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_claim_is_dropped_in_every_mode_the_closing_too"
+   ],
+   "expect_failed": [
+    "test_n_a_claim_is_dropped_in_every_mode_the_closing_too"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the sound that 'will not be too loud' is read as a claim that the platform has no sound (follow-up 3)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "r'(?:סאונד|צליל|מוזיק|תלת|אנימציה|גרפיק)\\S*\\s+(?:\\S+\\s+){0,2}?לא\\s+(?:יכלול|תכלול|ייכלל|תיכלל|ייכללו|יצורף|תצורף)'",
+     "new": "r'(?:סאונד|צליל|מוזיק|תלת|אנימציה|גרפיק)\\S*\\s+(?:\\S+\\s+){0,2}?לא\\s+(?:יכלול|תכלול|ייכלל|תיכלל|ייכללו|יצורף|תצורף|יהיה|תהיה|יהיו)'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_claim_the_gate_found_is_kept"
+   ],
+   "expect_failed": [
+    "test_n_a_claim_the_gate_found_is_kept"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a sensitive fact the model guesses is used",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')) | (sensitive_additions(text) - sensitive_topics(draft))",
+     "new": "    guessed = set()  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_silent_guess_of_a_sensitive_fact_is_refused"
+   ],
+   "expect_failed": [
+    "test_n_a_silent_guess_of_a_sensitive_fact_is_refused"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a sensitive fact the customer excluded may be added by the model (only unknown topics are refused; found by the fuzz, seed 73)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')) | (sensitive_additions(text) - sensitive_topics(draft))",
+     "new": "    guessed = sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_an_addition_the_customer_excluded_is_refused_a_negation_is_not"
+   ],
+   "expect_failed": [
+    "test_n_an_addition_the_customer_excluded_is_refused_a_negation_is_not"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a reply in another language than the conversation's reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if not _language_ok(text, lang):\n        return Words(problems=['not in the conversation\\'s language'])",
+     "new": "    if False:  # NEGATIVE CONTROL\n        return Words(problems=['not in the conversation\\'s language'])"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_silence_noise_and_shape_fall_back_to_the_fixed_words"
+   ],
+   "expect_failed": [
+    "test_n_silence_noise_and_shape_fall_back_to_the_fixed_words"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a summary turn with a gate is closed (mutant S6)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        ready = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)",
+     "new": "        ready = False or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::G_TheLayersOwnTurnsAreNeverClosed::test_g_approval_and_gate_turns_are_not_closed_and_keep_their_buttons"
+   ],
+   "expect_failed": [
+    "test_g_approval_and_gate_turns_are_not_closed_and_keep_their_buttons"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "an approve_build turn is closed (mutant S5)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        ready = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)",
+     "new": "        ready = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'show_plan') for a in turn.actions)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::G_TheLayersOwnTurnsAreNeverClosed::test_g_approval_and_gate_turns_are_not_closed_and_keep_their_buttons"
+   ],
+   "expect_failed": [
+    "test_g_approval_and_gate_turns_are_not_closed_and_keep_their_buttons"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a show_plan turn is closed (mutant S5)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        ready = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)",
+     "new": "        ready = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build') for a in turn.actions)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::G_TheLayersOwnTurnsAreNeverClosed::test_g_approval_and_gate_turns_are_not_closed_and_keep_their_buttons"
+   ],
+   "expect_failed": [
+    "test_g_approval_and_gate_turns_are_not_closed_and_keep_their_buttons"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the summary turn loses its text and keeps only the model's lead-in",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                reply = (words + '\\n\\n' + body).strip()",
+     "new": "                reply = words  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::B_FullBriefs::test_b_the_studio_brief_reaches_the_summary_and_the_price_with_no_sensitive_question"
+   ],
+   "expect_failed": [
+    "test_b_the_studio_brief_reaches_the_summary_and_the_price_with_no_sensitive_question"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a reworded declared line may drop the words that say what is built",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        if not _language_ok(new, lang) or any(a not in new for a in anchors) or sensitive_topics(new) - sensitive_topics(fixed):",
+     "new": "        if not _language_ok(new, lang) or sensitive_topics(new) - sensitive_topics(fixed):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::B_FullBriefs::test_b_a_declared_default_is_always_shown_in_the_summary_and_may_be_reworded_only_with_its_anchors"
+   ],
+   "expect_failed": [
+    "test_b_a_declared_default_is_always_shown_in_the_summary_and_may_be_reworded_only_with_its_anchors"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "follow-up 1: a fair re-ask after a reopen is closed (the brief is compared with the start of the turn, not with the last ask)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if snap is not None:\n                return any(FC.stamp(stated_now.get(f)) != snap.get(f) for f in FC.related_fields(x))",
+     "new": "            if False:  # NEGATIVE CONTROL\n                return any(FC.stamp(stated_now.get(f)) != snap.get(f) for f in FC.related_fields(x))"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::H_AFairReaskAfterAReopen::test_h_a_question_asked_before_an_answer_that_has_since_changed_is_a_fair_reask"
+   ],
+   "expect_failed": [
+    "test_h_a_question_asked_before_an_answer_that_has_since_changed_is_a_fair_reask"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "follow-up 1: what the brief held at each ask is not stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        stamps = {f: FC.stamp(v) for f, v in (stated_now or {}).items()}      # what the brief held at this ask (read by reopened())",
+     "new": "        stamps = {}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::A_TheModelFollowsTheCustomer::test_a_the_model_gets_the_structured_state_and_nothing_else"
+   ],
+   "expect_failed": [
+    "test_a_the_model_gets_the_structured_state_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "follow-up 4: Arabic gets the English wording",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return lang if lang in ('he', 'ar') else 'en'",
+     "new": "    return 'he' if lang == 'he' else 'en'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::AR_Arabic::test_ar_the_fixed_words_are_arabic"
+   ],
+   "expect_failed": [
+    "test_ar_the_fixed_words_are_arabic"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the adapter makes a call quoted above the bound the conversation's cap allows",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_writer.py",
+     "old": "        if quote.amount_usd > max_cost:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::P_TheProductionAdapter::test_p_a_quote_above_the_bound_is_refused_before_anything_is_reserved"
+   ],
+   "expect_failed": [
+    "test_p_a_quote_above_the_bound_is_refused_before_anything_is_reserved"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the adapter takes a call whose cost is unknown as a cost",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_writer.py",
+     "old": "        if current.actual_usd is None:\n            raise WriterRefused('the cost of the call is unknown')\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n            raise WriterRefused('the cost of the call is unknown')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::P_TheProductionAdapter::test_p_every_other_outcome_raises_so_that_the_worst_case_is_counted"
+   ],
+   "expect_failed": [
+    "test_p_every_other_outcome_raises_so_that_the_worst_case_is_counted"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the adapter keeps the money reserved when the queue is down",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_writer.py",
+     "old": "                self.svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}: {detail}')",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::P_TheProductionAdapter::test_p_a_queue_that_is_down_gives_the_money_back"
+   ],
+   "expect_failed": [
+    "test_p_a_queue_that_is_down_gives_the_money_back"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a writer that raised is not counted at its worst case",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        return Composed(call=worst)\n    record = {'cost': str(cost)",
+     "new": "        return Composed()  # NEGATIVE CONTROL\n    record = {'cost': str(cost)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case"
+   ],
+   "expect_failed": [
+    "test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case"
+   ]
+  }
+ ]
+}

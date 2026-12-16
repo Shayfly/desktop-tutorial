@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import re
+import uuid
 from types import SimpleNamespace
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -272,6 +273,31 @@ def _plain_question(q, lang: str) -> str:
     return text[:120] if text and re.search(r'[\u0590-\u05FFA-Za-z]', text) else ''
 
 
+def _closed_specs(brief, entry: dict, lang: str) -> list[tuple[str, tuple]]:
+    """[(the fixed line, its anchors)] for what the summary says about the questions that were closed without an answer: the closing itself
+    and, when something is built in its place, what is built. The anchors are the words a reworded line must keep (the question's name; the
+    fact that is built), so the free-conversation writer may reword the line and never change what it says."""
+    out: list[tuple[str, tuple]] = []
+    names = entry.get('closed_names') or {}
+    for qid, times in (entry.get('closed') or {}).items():
+        # the customer sees the question in words, never its internal id (round 3, N-3)
+        name = ((names.get(qid) or {}).get('he' if lang == 'he' else 'en')
+                or ('אחת השאלות' if lang == 'he' else 'one of the questions'))
+        if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
+            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):
+                continue                  # answered since (the customer's own value stands): no "closed" line, no default said for it
+            out.append((('השאלה "{q}" נשאלה פעם אחת ולא נענתה, ולכן נסגרה בלי תשובה ולא תישאל שוב.' if lang == 'he'
+                         else 'The question "{q}" was asked once and not answered, so it was closed without an answer and will not be asked again.').format(q=name),
+                        (name,)))
+            built = FC.default_built(qid, lang)       # and what will be built in its place, said (never only "closed")
+            if built:
+                out.append((built, FC.DEFAULT_ANCHORS.get(qid, {}).get(FC._lang(lang), ())))
+            continue
+        out.append((('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
+                     else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=name), (name,)))
+    return out
+
+
 def _lead_lines(brief, lang: str) -> list[str]:
     """V2 WIP-5 (D1): the lines of the summary that come from the customer's own request, marked as such, and D11's declared
     default. Empty unless the owner's flagged turn recorded them (brief.assets[lead.KEY]); then main's summary is unchanged."""
@@ -292,22 +318,7 @@ def _lead_lines(brief, lang: str) -> list[str]:
             if rec.get('form_fields'):      # the fields of the form, as the customer wrote them (2026-12-16)
                 what += (': ' if lang == 'he' else ': ') + ', '.join(rec['form_fields'])
             out.append(words['from' if quote else 'from_plain'].format(what=what, quote=quote))
-    names = entry.get('closed_names') or {}
-    for qid, times in (entry.get('closed') or {}).items():
-        # the customer sees the question in words, never its internal id (round 3, N-3)
-        name = ((names.get(qid) or {}).get('he' if lang == 'he' else 'en')
-                or ('אחת השאלות' if lang == 'he' else 'one of the questions'))
-        if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
-            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):
-                continue                  # answered since (the customer's own value stands): no "closed" line, no default said for it
-            out.append(('השאלה "{q}" נשאלה פעם אחת ולא נענתה, ולכן נסגרה בלי תשובה ולא תישאל שוב.' if lang == 'he'
-                        else 'The question "{q}" was asked once and not answered, so it was closed without an answer and will not be asked again.').format(q=name))
-            built = FC.default_built(qid, lang)       # and what will be built in its place, said (never only "closed")
-            if built:
-                out.append(built)
-            continue
-        out.append(('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
-                    else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=name))
+    out.extend(fixed for fixed, _anchors in _closed_specs(brief, entry, lang))
     for _key, said in (entry.get('defaults') or {}).items():
         out.append(said['he' if lang == 'he' else 'en'] + '.')
     return out
@@ -2602,9 +2613,17 @@ class ConversationSupervisor:
         explain = turn.explained or FC.asks_to_explain(message)
         stated_now = self._stated(turn.brief_row.brief) if turn.brief_row is not None else None
 
-        def reopened(x):      # the customer's own words changed THIS question's field (or one it depends on) since the last ask
-            return (stated_now is not None and stated_before is not None
-                    and any(stated_now.get(f) != stated_before.get(f) for f in FC.related_fields(x)))
+        def reopened(x):      # the customer's own words changed THIS question's field (or one it depends on) since it was last asked
+            if stated_now is None:
+                return False
+            # what the brief held when x was last asked (`fc_stated`, stored on that reply): a change of ANY later turn counts (review of
+            # #775, follow-up 1: content_only answered "no" at T5, the personal-data button at T7, a fair re-ask at T8 was closed because
+            # only the start of T8 was compared). A reply stored before this record existed falls back to the start of this turn.
+            snap = next(((m.get('interpretation') or {}).get('fc_stated') for m in reversed(said)
+                         if x in ((m.get('interpretation') or {}).get('asked') or ()) and (m.get('interpretation') or {}).get('fc_stated') is not None), None)
+            if snap is not None:
+                return any(FC.stamp(stated_now.get(f)) != snap.get(f) for f in FC.related_fields(x))
+            return stated_before is not None and any(stated_now.get(f) != stated_before.get(f) for f in FC.related_fields(x))
         repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (
             x in before and not (explain and before.count(x) < 2) and not reopened(x)))]
         # a blocker the platform already said twice, with nothing changed in the brief since: said a third time it would be a loop
@@ -2612,6 +2631,7 @@ class ConversationSupervisor:
         again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None
                      and turn.brief_row.revision == revision_before)
         record = {}
+        stamps = {f: FC.stamp(v) for f, v in (stated_now or {}).items()}      # what the brief held at this ask (read by reopened())
         if (repeats or again) and not ready:
             why = repeats[0] if repeats else 'blocked:' + ','.join(turn.blocked)
             log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, why)
@@ -2621,7 +2641,11 @@ class ConversationSupervisor:
             turn.questions, turn.asked_in_words = [], ([repeats[0]] if repeats else [])
             if turn.brief_row is not None and not any(a.get('type') in ('edit_requirements', 'open_requirements') for a in turn.actions):
                 turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
-            turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': why}}
+            turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': why}, 'fc_stated': stamps}
+            c = self._fc_compose(project_id, turn, lang, message, messages, turn.reply, mode='closing', ask_id=None, ready=False,
+                                 found=(), before=before)
+            if c is not None and c.words:
+                turn.reply = c.words          # the closing in the model's words; the fixed words are the fallback
             return
         if asking == [_SUBJECT_ID]:       # the open question of the first reply: one question in the customer's own words
             from ..intake import conversation_agent as agent
@@ -2643,25 +2667,113 @@ class ConversationSupervisor:
                 if mid in before:
                     log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, mid)
                     turn.reply, turn.questions, turn.asked_in_words = FC.closed_words(lang), [], [mid]
-                    turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': mid}}
+                    turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': mid}, 'fc_stated': stamps}
                     return
                 turn.asked_in_words = [mid]
-        if first and asks and asking == [_SUBJECT_ID]:       # the opening: one greeting and one open question
-            words, call = FC.compose_opening(getattr(self, 'free_writer', None), message, lang, messages)
-            if call is not None:
-                record['fc_call'] = call          # every call that was made is counted, used or not
-            if words is not None:
+                asking = [mid]
+        fixed_reply = reply
+        if first and asks and asking == [_SUBJECT_ID] and not reply.startswith(FC.greeting(lang)):
+            fixed_reply = (FC.greeting(lang) + ' ' + reply).strip()      # the opening: one greeting and one open question
+        c = self._fc_compose(project_id, turn, lang, message, messages, reply, mode='lead_in' if ready else 'reply',
+                             # a summary turn's lead-in never asks (its question, if any, stays in the body); another turn asks what the layer
+                             # holds open: its recorded question, else the one its own words carry (a detector's, with no catalog id)
+                             ask_id=None if ready else (asking[0] if asking else (FC.DRAFT_QUESTION if asks else None)), ready=ready, before=before,
+                             found=FC.topics_found(list(turn.blocked or ()) + [turn.unsupported or '']))
+        words = c.words if c is not None else None
+        if words is not None and c.checked is not None and c.checked.repeat is False:
+            # the model's words: the reply (a summary turn keeps its whole text and its buttons after the lead-in, the declared lines
+            # reworded only when each kept its anchors); the fixed greeting, the open question and the next step are the fallback only
+            if c.checked.dropped:
+                log.error('FC_CLAIM_DROPPED project=%s sentences=%s', project_id, c.checked.dropped)
+                record['dropped_claims'] = c.checked.dropped
+            if c.checked.cut:
+                record['cut_to_one_question'] = True
+            if ready:
+                body = reply
+                for (fixed, _anchors), new in zip(self._fc_declared_specs(turn, lang), c.checked.declared or ()):
+                    body = body.replace(fixed, new)
+                reply = (words + '\n\n' + body).strip()
+            else:
                 reply = words
-            elif not reply.startswith(FC.greeting(lang)):
-                reply = (FC.greeting(lang) + ' ' + reply).strip()
-        if not FC.ends_with_a_step(reply, asks=asks, has_button=bool(turn.actions)):
-            reply = (reply + ' ' + FC.next_step(lang)).strip()
-            record['next_step_added'] = True
+            record['model_words'] = True
+        elif c is not None and c.checked is not None and c.checked.repeat and not ready:
+            # the model asked a question that was already asked: the conversation is CLOSED, loudly, never a silent loop (the call was
+            # paid and is recorded)
+            closed_id = asking[0] if asking else FC.DRAFT_QUESTION
+            log.error('FC_REPEAT_CLOSED project=%s question=%s source=writer', project_id, closed_id)
+            turn.reply, turn.questions, turn.asked_in_words = FC.closed_words(lang), [], [closed_id]
+            if turn.brief_row is not None and not any(a.get('type') in ('edit_requirements', 'open_requirements') for a in turn.actions):
+                turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
+            turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': closed_id, 'by': 'writer'}, 'fc_stated': stamps}
+            return
+        else:
+            reply = fixed_reply
+            if not FC.ends_with_a_step(reply, asks=asks, has_button=bool(turn.actions)):
+                reply = (reply + ' ' + FC.next_step(lang)).strip()
+                record['next_step_added'] = True
         turn.reply = reply
-        if 'fc_call' in record:
-            turn.interpretation = {**(turn.interpretation or {}), 'fc_call': record.pop('fc_call')}
         if record:
             turn.interpretation = {**(turn.interpretation or {}), 'fc': record}
+        turn.interpretation = {**(turn.interpretation or {}), 'fc_stated': stamps}
+
+    def _fc_writer(self, project_id):
+        """The writer of this turn, or None (the fixed words). One set on the supervisor wins (the tests); in production it is ONE reserved call
+        of the existing intake route (free_writer.ReservedFreeWriter), built from the same reservation service, queue, caps and Venice profile
+        as the conversation's own interpretation -- and only inside the owner's flagged turn (FC.scoped), never for another account."""
+        writer = getattr(self, 'free_writer', None)
+        if writer is not None:
+            return writer
+        account_id = _TURN_ACCOUNT.get()
+        if not FC.scoped() or not account_id or self.reservations is None or self.enqueue is None:
+            return None
+        import dataclasses
+        from ..intake import budget as B
+        from ..intake import conversation_agent as agent
+        from ..intake.free_writer import ReservedFreeWriter
+        from ..providers import venice_gateway as VG
+        # the owner's account only (FC.scoped): measurement only, the same safety bound per scope as his interpretation calls
+        caps = dataclasses.replace(B.caps_from_env(), project_usd=B.OWNER_INTAKE_SAFETY_USD, daily_usd=B.OWNER_INTAKE_SAFETY_USD)
+        profile = agent.venice_profile() if (agent.enabled() and VG.selected()) else None
+        return ReservedFreeWriter(self.reservations, self.enqueue, account_id=account_id, project_id=project_id,
+                                  request_key=uuid.uuid4().hex, caps=caps, venice_profile=profile)
+
+    def _fc_declared_specs(self, turn, lang) -> list:
+        """The declared lines of this turn's summary (the closed questions and what is built in their place) with their anchors."""
+        brief = turn.brief_row.brief if turn.brief_row is not None else None
+        entry = (brief.assets.get(L.KEY) or {}) if brief is not None else {}
+        return _closed_specs(brief, entry, lang) if entry else []
+
+    def _fc_compose(self, project_id, turn, lang, message, messages, draft, *, mode, ask_id, ready, found, before):
+        """The model's words for this reply, checked (free_conversation.compose_reply), or None when no writer is set. The call that was made
+        is recorded on the reply (`fc_call`) whatever came of it, so the conversation's cap counts it."""
+        writer = self._fc_writer(project_id)
+        if writer is None:
+            return None
+        from ..intake import conversation_agent as agent
+        brief = turn.brief_row.brief if turn.brief_row is not None else None
+        stated = self._stated(brief) if brief is not None else {}
+        ask = None
+        if ask_id is not None:
+            q = d.BY_ID.get(ask_id)
+            ask = {'id': ask_id, 'meaning': ' '.join(FC.last_question(draft).split()) or draft[-200:],
+                   'why': (q.why(lang) if q is not None else '') or None, 'offer': (FC.offer_for(ask_id, lang) if q is not None else None)}
+        specs = self._fc_declared_specs(turn, lang) if ready else []
+        entry = ((brief.assets.get(L.KEY) or {}) if brief is not None else {})
+        spoken = [(m.get('role', ''), m.get('content') or '') for m in messages if m.get('role') in ('customer', 'assistant')]
+        if spoken and spoken[-1][0] == 'customer' and spoken[-1][1].strip() == (message or '').strip():
+            spoken = spoken[:-1]            # this turn's message is `customer_message`, not history
+        state = FC.writer_state(lang=lang, mode=mode, message=message, history=spoken, stated=stated,
+                                statements=FC.game_statements(brief) if brief is not None and d.is_game(brief) else {}, ask=ask, draft=draft,
+                                cannot_build=list(turn.blocked or ()) + ([turn.unsupported] if turn.unsupported else []),
+                                declared_defaults=[said['he' if lang == 'he' else 'en'] for said in (entry.get('defaults') or {}).values()],
+                                closed=list(entry.get('closed') or ()), already_asked=set(before), declared_lines=specs)
+        known = '\n'.join([x[1] for x in spoken if x[0] == 'customer'] + [message or ''] + list(stated.values()))
+        prior = frozenset(q for q in (FC.model_question_id(x[1]) for x in spoken if x[0] == 'assistant') if q)
+        c = FC.compose_reply(writer, state, messages, lang=lang, ask_id=ask_id, found=found, draft=draft, known=known,
+                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, declared_specs=tuple(specs))
+        if c.call is not None:
+            turn.interpretation = {**(turn.interpretation or {}), 'fc_call': c.call}      # every call that was made is counted, used or not
+        return c
 
     @staticmethod
     def _lead_consistent(turn) -> str:
