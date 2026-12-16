@@ -506,25 +506,6 @@
    ]
   },
   {
-   "id": "NL30",
-   "what": "a later admin reply does not replace our declared default: the request is dropped in silence",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if admin and held.get('source') == 'default' and held.get('value') == L.ACCESS_DEFAULT:\n",
-     "new": "        if False:\n"
-    }
-   ],
-   "targets": [
-    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl3_a_later_admin_reply_replaces_the_default_and_the_platform_says_it_cannot",
-    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl3_on_the_real_route_the_reply_ends_in_the_sign_in_finding"
-   ],
-   "expect_failed": [
-    "test_bl3_a_later_admin_reply_replaces_the_default_and_the_platform_says_it_cannot",
-    "test_bl3_on_the_real_route_the_reply_ends_in_the_sign_in_finding"
-   ]
-  },
-  {
    "id": "NL31",
    "what": "the declared default promises that a sign-in will be added",
    "mutations": [
@@ -634,6 +615,61 @@
    ],
    "expect_failed": [
     "test_an_admin_sentence_takes_the_default_away"
+   ]
+  },
+  {
+   "id": "NL30",
+   "what": "a later admin reply is not said in the summary (and add_login is recorded, which blocks the build for good)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if later and 'admin_requested' not in defaults:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl4_a_later_admin_reply_is_said_not_recorded_as_add_login",
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl4_the_customer_is_never_stuck_on_the_real_route",
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ],
+   "expect_failed": [
+    "test_bl4_a_later_admin_reply_is_said_not_recorded_as_add_login",
+    "test_bl4_the_customer_is_never_stuck_on_the_real_route",
+    "test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ]
+  },
+  {
+   "id": "NL37",
+   "what": "a customer's own answer to the access question is treated as a later request: not add_login any more (the pasted-answer test of #767 fails)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                 and (held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT))\n",
+     "new": "                 )\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py::OwnerScreenshots::test_the_owners_pasted_answers_are_answers"
+   ],
+   "expect_failed": [
+    "test_the_owners_pasted_answers_are_answers"
+   ]
+  },
+  {
+   "id": "NL38",
+   "what": "the no-storage cue is wide: any 'not kept' sentence cancels the form",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:(?:בלי|ללא)\\s+(?:מסד|בסיס)\\s+נתונים|",
+     "new": "(?:לא\\s+שומר\\w*|(?:בלי|ללא)\\s+(?:מסד|בסיס)\\s+נתונים|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_q7_the_no_storage_cue_is_the_forms_own_submissions_only"
+   ],
+   "expect_failed": [
+    "test_q7_the_no_storage_cue_is_the_forms_own_submissions_only"
    ]
   }
  ]

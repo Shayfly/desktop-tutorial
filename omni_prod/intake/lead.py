@@ -654,6 +654,12 @@ ADMIN_LOGIN_DEFAULT_HE = ('ברירת מחדל שקבענו: כתבתם שלקו
                           'זה יוצג כאן כבקשה שעדיין אי אפשר לבנות')
 
 
+ADMIN_REQUEST_EN = ('you asked for a sign-in for the business owner. That cannot be built on this platform yet, so the site is built with no sign-in, '
+                    'and what visitors fill in the form is kept in the database and cannot be read on the site until there is a sign-in')
+ADMIN_REQUEST_HE = ('ביקשתם כניסה לבעל העסק. את זה אי אפשר לבנות כרגע על הפלטפורמה, לכן האתר ייבנה בלי כניסה, והפניות מהטופס יישמרו '
+                    'ולא ייקראו באתר עד שתהיה כניסה')
+
+
 _PLAIN_NAME = re.compile(r'(?:^|\n)[ \t]*שם[ \t]*:[ \t]*([^\n,.–—:]{2,40}?)[ \t]*(?=[–—,.\n]|$)')
 _ADDRESS_LINE_MAX = 300     # a labelled address is one short line; a longer one is not read
 

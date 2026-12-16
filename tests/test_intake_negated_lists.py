@@ -239,7 +239,7 @@ class N8SecondReview(unittest.TestCase):
         self.assertNotIn('כתבו ונוסיף', text)
         self.assertIn('cannot be built on this platform yet', lead.ADMIN_LOGIN_DEFAULT_EN)
 
-    def test_bl3_a_later_admin_reply_replaces_the_default_and_the_platform_says_it_cannot(self):
+    def test_bl4_a_later_admin_reply_is_said_not_recorded_as_add_login(self):
         from omni_prod import discovery as d
         from omni_prod.conversation.supervisor import ConversationSupervisor as CS
         brief = d.start(STUDIO, d.GUIDED)
@@ -248,15 +248,43 @@ class N8SecondReview(unittest.TestCase):
         CS._lead_explicit(brief, '')
         self.assertEqual(brief.fields['access_scope']['value'], lead.ACCESS_DEFAULT)
         CS._lead_explicit(brief, 'כניסה למנהל בלבד.')
-        self.assertEqual(brief.fields['access_scope']['value'], 'add_login')          # the request: the platform's own finding follows
-        self.assertEqual(brief.fields['access_scope']['source'], 'message')
-        self.assertNotIn('access_scope', brief.assets[lead.KEY]['defaults'])
-        self.assertNotIn('admin_login', brief.assets[lead.KEY]['defaults'])
+        self.assertEqual(brief.fields['access_scope']['value'], lead.ACCESS_DEFAULT)      # never add_login: the build would block on it
+        defaults = brief.assets[lead.KEY]['defaults']
+        self.assertIn('admin_requested', defaults)
+        self.assertNotIn('admin_login', defaults)
+        self.assertIn('ביקשתם כניסה לבעל העסק', ' '.join(_lead_lines(brief, 'he')))
 
-    def test_bl3_on_the_real_route_the_reply_ends_in_the_sign_in_finding(self):
-        run = converse(STUDIO, lines=('כניסה למנהל בלבד.',), turns=6, approve=False)
-        self.assertEqual(brief_of(run).fields['access_scope']['value'], 'add_login')
-        self.assertTrue(any('sign-in' in b for t in run['turns'] for b in t.blocked))
+    def test_bl4_the_customer_is_never_stuck_on_the_real_route(self):
+        for later in ('נשאיר את זה להמשך', 'נשאיר את הכניסה להמשך, תבנו בלי כניסה', 'מתאים לי כלי פנימי בלי התחברות', 'בלי כניסה למנהל',
+                      'בעצם לא צריך כניסה בכלל'):
+            run = converse(STUDIO, lines=('כניסה למנהל בלבד.', later), turns=10)
+            self.assertTrue(run['approved'] is not None, later)                      # gate 1 and a price
+            self.assertNotEqual(brief_of(run).fields['access_scope']['value'], 'add_login', later)
+            self.assertFalse([b for t in run['turns'] for b in t.blocked if 'sign-in' in b], later)
+            spec = next(t.reply for t in run['turns'] if t.gate == 'spec')
+            self.assertIn('ביקשתם כניסה לבעל העסק', spec, later)
+
+    def test_bl4_an_admin_sentence_in_the_request_keeps_main_behaviour(self):
+        text = STUDIO.replace('עמודים:\n', 'כניסה למנהל בלבד, הלקוחות לא מתחברים.\n\nעמודים:\n')
+        brief = brief_of(converse(text, turns=1, approve=False))
+        self.assertEqual(brief.fields['access_scope']['value'], 'add_login')
+        self.assertNotIn('admin_requested', brief.assets[lead.KEY].get('defaults', {}))
+
+    def test_q3_a_customers_own_access_answer_is_never_overwritten(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import ConversationSupervisor as CS
+        brief = d.start(STUDIO, d.GUIDED)
+        brief.assets[lead.KEY] = {}
+        brief.fields['access_scope'] = {'value': 'no_personal', 'source': 'answer', 'question_id': 'access_scope', 'confidence': 'confirmed'}
+        CS._lead_explicit(brief, 'כניסה למנהל בלבד.')
+        self.assertEqual(brief.fields['access_scope']['value'], 'no_personal')
+
+    def test_q7_the_no_storage_cue_is_the_forms_own_submissions_only(self):
+        for text in ('אנחנו לא שומרים על סגנון אחד.', 'הפרויקטים נשלחים במייל ללקוח.', 'התמונות נשמרות בגלריה.'):
+            self.assertIsNone(lead._NO_STORE.search(text), text)
+        for text in ('הטופס רק שולח מייל.', 'הפניות נשלחות אליי במייל.', 'בלי מסד נתונים.'):
+            self.assertIsNotNone(lead._NO_STORE.search(text), text)
+
 
     def test_sf4_ordinary_words_of_a_design_brief_are_no_cue(self):
         for extra in ('אנחנו עובדים הרבה עם פאנלים מעץ.', 'מי שיכנס לאתר יראה עבודות.', 'השמש תיכנס לחלונות.', 'להיכנס לפרטים של כל פרויקט.',
@@ -274,11 +302,13 @@ class N7TheOrchestratorsReview(unittest.TestCase):
     default, SF1 the paraphrases, SF2 "no storage", SF3 two surviving mutants."""
 
     @staticmethod
-    def _turns(*messages):
+    def _turns(*messages, audience=False):
         from omni_prod import discovery as d
         from omni_prod.conversation.supervisor import ConversationSupervisor as CS
         brief = d.start(STUDIO, d.GUIDED)
         brief.assets[lead.KEY] = {}
+        if audience:
+            brief.fields['audience'] = {'value': 'public', 'source': 'answer', 'question_id': 'audience', 'confidence': 'confirmed'}
         for m in messages:
             CS._lead_explicit(brief, m)
         return brief
@@ -291,10 +321,11 @@ class N7TheOrchestratorsReview(unittest.TestCase):
         self.assertIn('signin', brief.assets[lead.KEY]['withdrawn'])
 
     def test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default(self):
-        brief = self._turns('', 'כניסה למנהל בלבד.', 'שם העסק: סטודיו אופק')
+        brief = self._turns('', 'כניסה למנהל בלבד.', 'שם העסק: סטודיו אופק', audience=True)
         self.assertNotEqual((brief.fields.get('login') or {}).get('explicit'), LOGIN_BULLET)
         self.assertNotIn('admin_login', brief.assets[lead.KEY]['defaults'])
-        self.assertEqual(brief.fields['access_scope']['value'], 'add_login')
+        self.assertIn('admin_requested', brief.assets[lead.KEY]['defaults'])         # remembered on the next turn too
+        self.assertNotEqual((brief.fields.get('access_scope') or {}).get('value'), 'add_login')
         self.assertFalse(any('כתבתם שלקוחות לא מתחברים' in x for x in _lead_lines(brief, 'he')))
 
     def test_sf1_the_guard_knows_the_paraphrases(self):

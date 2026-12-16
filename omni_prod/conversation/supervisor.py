@@ -2863,13 +2863,18 @@ class ConversationSupervisor:
             changed = True
         admin = L.explicit_admin_login(said)
         held = brief.fields.get('access_scope') or {}
-        if admin and held.get('source') == 'default' and held.get('value') == L.ACCESS_DEFAULT:
-            # a later reply asks for the owner's own sign-in: our declared default for who sees the list gives way to the request
-            # (the platform then says honestly that it cannot build a sign-in yet), never a request dropped in silence
-            brief.fields.pop('access_scope')
-            defaults.pop('access_scope', None)
+        # asked in a reply, after our declared default for who sees the list was set: not the request itself, and not the answer
+        # to the access question (that stays add_login, as in #767)
+        later = (bool(admin) and not L.explicit_admin_login(text)
+                 and (held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT))
+        if later and 'admin_requested' not in defaults:
+            # a LATER reply asks for the owner's own sign-in, which the platform cannot build yet (the build is blocked on it: a customer
+            # who then cannot get past it is stuck, and no price comes): it is said in the summary and the site is built without one;
+            # nothing is recorded as add_login. An admin sentence in the request itself keeps the pre-existing behaviour below.
+            defaults['admin_requested'] = {'en': L.ADMIN_REQUEST_EN, 'he': L.ADMIN_REQUEST_HE}
+            defaults.pop('admin_login', None)
             changed = True
-        if admin and 'access_scope' not in brief.fields and (brief.fields.get('personal_data') or {}).get('value') == 'yes':
+        if admin and not later and 'access_scope' not in brief.fields and (brief.fields.get('personal_data') or {}).get('value') == 'yes':
             # "כניסה למנהל בלבד": the catalog's own option add_login ("you sign in, visitors only fill a form") IS this sentence
             brief.fields['access_scope'] = {'value': 'add_login', 'source': 'message', 'question_id': 'access_scope',
                                             'confidence': 'stated', 'explicit': admin}
