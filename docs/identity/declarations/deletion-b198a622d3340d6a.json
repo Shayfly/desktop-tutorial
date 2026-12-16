@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/google_image.py",
+ "deleted_sha256": "5616b5705fb3ce9241983b9f808387ec0cc0b748c6699348bcc3f450b30cb8f3",
+ "reason": "Owner order 2026-12-12 (game art with Google image models, PR on main after #732/#734/#751): lines replaced in place to add generated hero/stage art to the free-form game (page art map, null-safe sprite/backdrop, person-photo consent gate in the connector, CI step and counts); no check is removed and no file deleted.",
+ "pr": "game-art-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it lets the owner's own free-form game get a cartoon hero from a consented photo and illustrated stages on the existing Google image path, with a recorded consent required before a person's photo is sent, a per-picture and a per-build quote cap checked before any request, and every carried photo re-encoded without EXIF (what the code does; routing the spend through the capability authorization path is a follow-up, not done)."
+}

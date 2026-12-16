@@ -19,6 +19,7 @@ SPEC = ROOT / 'tests' / 'negative_controls' / 'game_free.json'
 class TheFreeGamesArePlayedInCI(unittest.TestCase):
     def test_the_job_runs_the_browser_tests_and_a_skip_fails_it(self):
         self.assertIn('tests/test_game_free_browser.py', STEPS['Free game tests']['run'].split())
+        self.assertIn('tests/test_game_free_art_browser.py', STEPS['Free game tests']['run'].split())
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('free.xml')", guard['run'])
@@ -28,9 +29,13 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         step = STEPS['Negative controls (browser)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
         self.assertEqual(step['env']['NC_SCOPE'], 'declared')
-        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free')
+        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free')        # the prefix runs game_free.json and game_free_art.json, each once
         browser = [c['id'] for c in json.loads(SPEC.read_text(encoding='utf-8'))['controls'] if 'browser' in c.get('envs', ())]
         self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8'])
+
+    def test_the_generated_art_browser_controls_are_the_declared_ones(self):
+        spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5'])
 
     def test_the_steps_fit_inside_the_job_and_browser_pythons_cap_is_unchanged(self):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
