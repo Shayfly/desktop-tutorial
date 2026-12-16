@@ -198,8 +198,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    text = d.customer_text(brief)\n    if not strong_cues(text) and not _GAME_ONLINE.search(strip_negated(text) or ''):\n        return []\n    return [_GAME_STORAGE_NOTE",
-     "new": "    text = d.customer_text(brief)\n    if True:\n        return []\n    return [_GAME_STORAGE_NOTE"
+     "old": "    out = []\n    if strong_cues(text) or _GAME_ONLINE.search(kept):\n",
+     "new": "    out = []\n    if False:\n"
     }
    ],
    "targets": [
@@ -215,8 +215,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "    text = d.customer_text(brief)\n    if not strong_cues(text) and not _GAME_ONLINE.search(strip_negated(text) or ''):\n        return []\n    return [_GAME_STORAGE_NOTE",
-     "new": "    text = d.customer_text(brief)\n    if False:\n        return []\n    return [_GAME_STORAGE_NOTE"
+     "old": "    out = []\n    if strong_cues(text) or _GAME_ONLINE.search(kept):\n",
+     "new": "    out = []\n    if True:\n"
     }
    ],
    "targets": [
@@ -334,7 +334,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if gq in awaiting and FC.reads_as_a_game_answer(gq, message):",
+     "old": "if (gq in awaiting or defaulted) and FC.reads_as_a_game_answer(gq, message):",
      "new": "if False:"
     }
    ],
@@ -402,8 +402,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not _GAME_ONLINE.search(strip_negated(text) or ''):",
-     "new": "and True:"
+     "old": "if strong_cues(text) or _GAME_ONLINE.search(kept):",
+     "new": "if strong_cues(text) or False:"
     }
    ],
    "targets": [
@@ -419,7 +419,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "_GAME_ONLINE.search(strip_negated(text) or '')",
+     "old": "_GAME_ONLINE.search(kept)",
      "new": "_GAME_ONLINE.search(text)"
     }
    ],
@@ -428,6 +428,142 @@
    ],
    "expect_failed": [
     "test_b1_the_note_also_covers_what_is_asked_without_a_word_of_saving_and_never_what_was_excluded"
+   ]
+  },
+  {
+   "id": "LP26",
+   "what": "the family the rules decided in the turn is not kept on the brief (the approval and build path reads a site)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if classify_family(brief.prompt) == 'game':\n                brief.hints[FAMILY_HINT] = 'game'",
+     "new": "            if classify_family(brief.prompt) == 'game':\n                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_the_family_decided_in_the_turn_is_kept_for_every_reader_outside_it"
+   ],
+   "expect_failed": [
+    "test_r_the_family_decided_in_the_turn_is_kept_for_every_reader_outside_it"
+   ]
+  },
+  {
+   "id": "LP27",
+   "what": "an approve with no summary is answered with the same text for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and d.is_game(row.brief) and d.pending(row.brief)):",
+     "new": "and False):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_b2_an_approve_before_any_summary_reaches_the_summary_in_four_turns_without_repeating_a_text"
+   ],
+   "expect_failed": [
+    "test_b2_an_approve_before_any_summary_reaches_the_summary_in_four_turns_without_repeating_a_text"
+   ]
+  },
+  {
+   "id": "LP28",
+   "what": "a correction after a declared default is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if (gq in awaiting or defaulted) and FC.reads_as_a_game_answer(gq, message):",
+     "new": "if gq in awaiting and FC.reads_as_a_game_answer(gq, message):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ],
+   "expect_failed": [
+    "test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ]
+  },
+  {
+   "id": "LP29",
+   "what": "the declared default is still said after the customer answered",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (brief.fields.get(_key) or {}).get('source') in ('answer', 'message'):\n            continue            # the customer answered or corrected it since",
+     "new": "        if False:\n            continue            # the customer answered or corrected it since"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ],
+   "expect_failed": [
+    "test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone"
+   ]
+  },
+  {
+   "id": "LP30",
+   "what": "a multiplayer request is passed over in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if _GAME_MULTI.search(kept):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_s1_a_multiplayer_request_is_said_not_built_and_an_exclusion_is_not_a_request"
+   ],
+   "expect_failed": [
+    "test_s1_a_multiplayer_request_is_said_not_built_and_an_exclusion_is_not_a_request"
+   ]
+  },
+  {
+   "id": "LP31",
+   "what": "a question is read as the answer to a game question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "if rx is None or '?' in text or '\\u061f' in text or len(text.split()) < 3:",
+     "new": "if rx is None or '\\u061f' in text or len(text.split()) < 3:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_s2_the_two_guards_of_a_typed_game_answer"
+   ],
+   "expect_failed": [
+    "test_s2_the_two_guards_of_a_typed_game_answer"
+   ]
+  },
+  {
+   "id": "LP32",
+   "what": "two words are read as the answer to a game question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "or len(text.split()) < 3:",
+     "new": "or len(text.split()) < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_s2_the_two_guards_of_a_typed_game_answer"
+   ],
+   "expect_failed": [
+    "test_s2_the_two_guards_of_a_typed_game_answer"
+   ]
+  },
+  {
+   "id": "LP33",
+   "what": "a game brief is told about the site",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "chosen_block = chosen_block.replace('האתר', 'המשחק')",
+     "new": "chosen_block = chosen_block.replace('האתר', 'האתר')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R2_ReviewRoundTwo::test_n1_a_game_brief_is_told_about_the_game_not_the_site_and_the_default_quotes_nothing"
+   ],
+   "expect_failed": [
+    "test_n1_a_game_brief_is_told_about_the_game_not_the_site_and_the_default_quotes_nothing"
    ]
   }
  ]

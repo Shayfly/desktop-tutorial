@@ -219,22 +219,33 @@ _GAME_STORAGE_NOTE = {
     'ar': 'حفظ الموسم أو التقدّم، على الجهاز أو في حساب أو عبر الإنترنت أو بين الأجهزة، لم يُبنَ بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
 }
 # what asks for more than a best score without saying "save": a shared table, a profile, play against others online
-_GAME_ONLINE = re.compile(r'אונליין|באינטרנט|ברשת|מרובי\s+שחקנים|שחקנים\s+מרובים|רב[- ]?משתתפים|טבלת\s+שיאים|פרופיל|התחברות|\bonline\b|\bmultiplayer\b|\bleaderboard\b|\bprofile\b|عبر\s+الإنترنت|متعدد\s+اللاعبين', re.I)
+_GAME_ONLINE = re.compile(r'אונליין|באינטרנט|ברשת|טבלת\s+שיאים|פרופיל|התחברות|\bonline\b|\bleaderboard\b|\bprofile\b|عبر\s+الإنترنت', re.I)
+# play against other people: the kit builds one player per page (the capability planner knows `game.multiplayer` and the plan still passes admission: said, not asked)
+_GAME_MULTI = re.compile(r'מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)|שחקנים\s+מרובים|רב[- ]?משתתפים|רב[- ]?משתתפי|בזמן\s+אמת|נגד\s+חברים|\bmulti[- ]?player\b|\breal[- ]?time\b|\bagainst\s+friends\b|متعدد\s+اللاعبين|مع\s+الأصدقاء', re.I)
+_GAME_MULTI_NOTE = {
+    'he': 'משחק מול שחקנים אחרים, באינטרנט או בזמן אמת, עדיין אי אפשר לבנות, ולכן המשחק ייבנה לשחקן אחד בכל מכשיר.',
+    'en': 'Playing against other people, online or in real time, is not available yet, so the game is built for one player on each device.',
+    'ar': 'اللعب ضد لاعبين آخرين عبر الإنترنت أو في الوقت الفعلي غير متاح بعد، لذلك ستُبنى اللعبة للاعب واحد على كل جهاز.',
+}
 
 
 def _game_storage_note(brief, lang: str) -> list[str]:
-    """Review of #783 (B-1, S-3): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
-    game_free/studio.js). A request for a saved season or progress, or for a shared table, a profile or play online (said without any word of
-    saving), is therefore said in the spec the customer approves as NOT built -- never asked as a question no answer can change, never passed over
-    in silence. What the customer excluded ("אין שחקנים מרובים באינטרנט") is not a request."""
+    """Review of #783 (B-1, S-3, round 2 S-1): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
+    game_free/studio.js; one player per page). A request for a saved season or progress, a shared table, a profile or play online, said with or
+    without a word of saving, is said in the spec the customer approves as NOT built -- never asked as a question no answer can change, never passed
+    over in silence. What the customer excluded ("אין שחקנים מרובים באינטרנט") is not a request."""
     if not d.is_game(brief):
         return []
     from ..persistence import strong_cues
     from ..intake.contract import strip_negated
     text = d.customer_text(brief)
-    if not strong_cues(text) and not _GAME_ONLINE.search(strip_negated(text) or ''):
-        return []
-    return [_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en']]
+    kept = strip_negated(text) or ''
+    out = []
+    if strong_cues(text) or _GAME_ONLINE.search(kept):
+        out.append(_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en'])
+    if _GAME_MULTI.search(kept):
+        out.append(_GAME_MULTI_NOTE[lang if lang in _GAME_MULTI_NOTE else 'en'])
+    return out
 
 
 def _picture_notes(brief, lang: str) -> list[str]:
@@ -334,6 +345,8 @@ def _lead_lines(brief, lang: str) -> list[str]:
         out.append(('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
                     else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=name))
     for _key, said in (entry.get('defaults') or {}).items():
+        if (brief.fields.get(_key) or {}).get('source') in ('answer', 'message'):
+            continue            # the customer answered or corrected it since: the default is no longer said (review of #783, B-3)
         out.append(said['he' if lang == 'he' else 'en'] + '.')
     return out
 
@@ -1277,6 +1290,12 @@ class ConversationSupervisor:
                                                           has_brief=row is not None)
         if intent == 'recommend' and self.intake_mode(project_id,account_id).paid:
             intent='requirements'
+        if (intent == 'approve' and FC.scoped() and row is not None and message and not answers and not ctx.get('latest_version_id')
+                and d.is_game(row.brief) and d.pending(row.brief)):
+            # review of #783, B-2: "תבנה" before any summary exists is no approval of anything; the build button is the summary's. Answered with
+            # the same text for ever it was a loop with no bound (nothing was recorded as asked). It counts as a round without progress on the open
+            # question: the same requirements path asks it again once, and closes it with a declared default the second time (see _lead_close).
+            intent = 'requirements'
         # An explicit withdrawal refers only to a uniquely identified blocker
         # in the previous reply. Never guess which of several requirements to drop.
         if row and not answers and re.fullmatch(r'(?:אז\s+)?(?:תוותר|וותר|תוריד)\s+(?:על\s+)?זה(?:\s+כרגע)?[.!? ]*|'
@@ -1875,7 +1894,9 @@ class ConversationSupervisor:
             # review of #783, S-2: a typed answer to the game's own question just asked is that answer (the deterministic reader took none of it)
             awaiting = self._awaiting(project_id)
             for gq in ('game_play', 'game_levels', 'game_controls'):
-                if gq in awaiting and FC.reads_as_a_game_answer(gq, message):
+                defaulted = (row.brief.fields.get(gq) or {}).get('confidence') == 'declared_default'
+                # review of #783, B-3: after a question was closed with a declared default, an explicit answer or correction replaces it at any later turn
+                if (gq in awaiting or defaulted) and FC.reads_as_a_game_answer(gq, message):
                     answers, message = {gq: message[:600]}, ''
                     break
         # A0 (warehouse 69): the output type. On a project that has a brief it reads only an explicit request for another
@@ -1979,6 +2000,13 @@ class ConversationSupervisor:
         if row is None and model_family is not None:
             from ..intake.families import FAMILY_HINT
             brief.hints[FAMILY_HINT] = model_family      # decided once; every reader takes it from the brief
+        elif row is None and FC.scoped():
+            # review of #783, B-1: inside the flag the opening-word rule decides 'game' only while the turn's scope is active. Every reader OUTSIDE the
+            # turn (the approval and build path over HTTP: _brief_prompt -> build_prompt -> brief_family, the contract, the admission check) would
+            # classify the same brief web_app again and build the owner's game as a site, silently. The decision is stored on the brief once.
+            from ..intake.families import FAMILY_HINT, classify_family
+            if classify_family(brief.prompt) == 'game':
+                brief.hints[FAMILY_HINT] = 'game'
         request_cut = None if row else self.request_cut      # a new brief: what its request left out, said below
         for qid, value in answers.items():
             brief = intake_agent.answer_question(brief, qid, value)
@@ -2193,6 +2221,9 @@ class ConversationSupervisor:
         parts.extend(self._conflict_lines(res.conflicts, res.asked, T, lang, agent.enabled()))
         chosen_block = _chosen_block([x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice'],
                                      lang, T)
+        if chosen_block and FC.scoped() and d.is_game(res.brief):
+            # review of #783: a game brief is not told "האתר פתוח לכל מי שנכנס אליו"; the same sentences, said about the game
+            chosen_block = chosen_block.replace('האתר', 'המשחק').replace('the site', 'the game').replace('الموقع', 'اللعبة')
         if chosen_block:
             parts.append(chosen_block)
         unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I))

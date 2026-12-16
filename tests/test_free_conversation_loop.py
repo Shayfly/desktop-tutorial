@@ -232,6 +232,28 @@ class R_TheOwnersRealBrief(unittest.TestCase):
         self.assertIn('ייקבעו לפי התיאור שכתבתם', summary.reply)
         self.assertTrue(any(a['type'] == 'approve_spec' for a in summary.actions))     # the real approve action exists
 
+    def test_r_the_family_decided_in_the_turn_is_kept_for_every_reader_outside_it(self):
+        """Review of #783, B-1: the approval and build path reads the brief outside the turn's scope; it must still say game (never a site, silently)."""
+        from omni_prod import investor_app as IA
+        from omni_prod.intake import contract as C
+        from omni_prod.intake.families import brief_family, read_output_type
+        from omni_prod.product_architect import ProductArchitect
+        from unittest import mock
+        from omni_prod.intake import lanes
+        with mock.patch.object(lanes, 'MODEL_LANES', ()):      # the rules decide: no model read the family (the reviewer's DeterministicInterpreter run)
+            turns, _sup, _metas = play([BRIEF], flag='owner', writer=W.FakeModel(W.natural), lead=True)
+        row = turns[0].brief_row
+        self.assertNotIn('model', str(getattr(turns[0], 'interpretation', {}).get('interpreter', '')))
+        with T._env(None, **OWNER_ENV):                       # no flag scope, as the HTTP approval and build path
+            self.assertFalse(FC.scoped())
+            self.assertEqual(brief_family(row.brief), 'game')
+            prompt = d.build_prompt(row.brief)[0]
+            self.assertEqual(read_output_type(prompt), 'game')
+            self.assertEqual(C.build(row.brief).product_family, 'game')
+            contract = ProductArchitect().compile(prompt, project_id='p', contract_version=1)
+            self.assertEqual(getattr(contract, 'output_family', ''), 'game')
+            IA._require_output_family(row, contract)           # no 409: the contract carries what the brief classifies to
+
     def test_r_a_typed_answer_to_the_game_question_is_that_answer(self):
         turns, _sup, _metas = play([BRIEF, 'מודרני וצבעוני', WIN], flag='owner', writer=W.FakeModel(W.natural), lead=True)
         rec = turns[-1].brief_row.brief.fields.get('game_play') or {}
@@ -314,6 +336,59 @@ class P2_HarmlessWordsAreNotAPromise(unittest.TestCase):
                      'כשנסיים אציג לכם סיכום. כתבו לי מה עוד תרצו להוסיף.'):
             out = FC.check_words(W.env_json(text), lang='he', mode='reply', ask_id=None)
             self.assertIsNotNone(out.text, (text, out.problems))
+
+
+class R2_ReviewRoundTwo(unittest.TestCase):
+    """Review of #783 at 46582319: B-2 an approve with no summary is no loop, B-3 a correction replaces a declared default, S-1 a multiplayer request is said,
+    S-2 the two guards of a typed game answer, and the words of a game brief."""
+
+    def drive(self, lines, writer=None):
+        return play(lines, flag='owner', writer=writer, lead=True)
+
+    def test_b2_an_approve_before_any_summary_reaches_the_summary_in_four_turns_without_repeating_a_text(self):
+        for lines in ([BRIEF, 'תבנה', 'תבנה', 'תבנה'], [BRIEF, 'קדימה תתחיל לבנות', 'קדימה תתחיל לבנות', 'תבנה'],
+                      [BRIEF, 'מודרני וצבעוני', 'תבנה', 'תבנה']):
+            turns, _sup, _metas = self.drive(lines)
+            at = next((i for i, t in enumerate(turns, 1) if t.gate == 'spec'), None)
+            self.assertIsNotNone(at, [t.reply[:60] for t in turns])
+            self.assertLessEqual(at, 4, lines)
+            replies = [t.reply for t in turns]
+            self.assertEqual(len(replies), len(set(replies)), 'the same text twice')
+            self.assertNotIn('יש משהו שביקשתם שאי אפשר לבנות כרגע', ' '.join(replies))      # a claim that names nothing is not said
+
+    def test_b3_a_correction_after_a_declared_default_replaces_it_and_the_lie_is_gone(self):
+        for fix in ('שלוש רמות קושי: קל, בינוני וקשה', 'תתקן: בשלבים יש שלוש רמות קושי', 'לגבי השלבים: קל, בינוני וקשה'):
+            for writer in (None, W.FakeModel(W.natural)):
+                turns, _sup, _metas = self.drive([BRIEF, 'תבנה', 'תבנה', 'תבנה', fix], writer=writer)
+                last = turns[-1]
+                rec = last.brief_row.brief.fields.get('game_levels') or {}
+                self.assertEqual(rec.get('source'), 'answer', (fix, rec))
+                self.assertNotIn('לא זיהיתי שינוי', last.reply)
+                self.assertNotIn('לא ענית על "כמה שלבים', last.reply)
+                self.assertEqual(last.gate, 'spec')
+
+    def test_s1_a_multiplayer_request_is_said_not_built_and_an_exclusion_is_not_a_request(self):
+        from unittest import mock
+        from omni_prod.conversation.supervisor import _GAME_MULTI_NOTE, _game_storage_note
+        for text in ('חובה משחק מרובה משתתפים אונליין נגד חברים בזמן אמת', 'משחק מרובה משתתפים', 'a real-time multiplayer game'):
+            with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value=text):
+                self.assertIn(_GAME_MULTI_NOTE['en' if text.startswith('a ') else 'he'], _game_storage_note(object(), 'en' if text.startswith('a ') else 'he'), text)
+        with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value='משחק לשחקן אחד. אין שחקנים מרובים באינטרנט'):
+            self.assertEqual(_game_storage_note(object(), 'he'), [])
+
+    def test_s2_the_two_guards_of_a_typed_game_answer(self):
+        self.assertFalse(FC.reads_as_a_game_answer('game_play', 'מנצחים כשיש יותר שערים, נכון?'))     # a question is no answer, whatever words it holds
+        self.assertFalse(FC.reads_as_a_game_answer('game_play', 'מנצחים בשערים'))                      # fewer than three words is none
+        self.assertTrue(FC.reads_as_a_game_answer('game_play', 'מנצח מי שמבקיע'))                     # three words with the word of the answer is one
+
+    def test_n1_a_game_brief_is_told_about_the_game_not_the_site_and_the_default_quotes_nothing(self):
+        turns, _sup, _metas = self.drive([BRIEF])
+        self.assertNotIn('האתר פתוח לכל מי שנכנס אליו', turns[0].reply)
+        self.assertIn('המשחק פתוח לכל מי שנכנס אליו', turns[0].reply)
+        turns, _sup, _metas = self.drive([BRIEF, 'תבנה', 'תבנה', 'תבנה'])
+        summary = next(t for t in turns if t.gate == 'spec')
+        self.assertIn('לפי התיאור שכתבתם בהודעה הראשונה', summary.reply)
+        self.assertNotIn('הליגה: 1"', summary.reply)          # no cut quote of the first message in the default sentence
 
 
 class P3_AnnouncedBuilding(unittest.TestCase):

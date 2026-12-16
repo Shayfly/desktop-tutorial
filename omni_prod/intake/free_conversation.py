@@ -864,18 +864,18 @@ _GAME_ANSWER = {
 
 GAME_QUESTIONS = ('game_play', 'game_levels', 'game_controls')
 _GAME_DEFAULT = {
-    'game_play': ('לא ענית על "מה עושים במשחק, איך מנצחים ואיך מפסידים", ולכן המשחק ייבנה לפי התיאור שכתבתם: "{said}". אפשר לתקן בכל רגע בשיחה',
-                  'You did not answer "what do you do in the game, how do you win and lose", so the game is built from the description you wrote: "{said}". You can correct it at any time in the chat'),
-    'game_levels': ('לא ענית על "כמה שלבים ואיך הקושי עולה", ולכן השלבים והקושי ייקבעו לפי התיאור שכתבתם: "{said}". אפשר לתקן בכל רגע בשיחה',
-                    'You did not answer "how many levels and how the difficulty grows", so the levels and the difficulty follow the description you wrote: "{said}". You can correct it at any time in the chat'),
-    'game_controls': ('לא ענית על "איך שולטים במשחק", ולכן השליטה תיקבע לפי התיאור שכתבתם: "{said}". אפשר לתקן בכל רגע בשיחה',
-                      'You did not answer "how the game is controlled", so the controls follow the description you wrote: "{said}". You can correct it at any time in the chat'),
+    'game_play': ('לא ענית על "מה עושים במשחק, איך מנצחים ואיך מפסידים", ולכן המשחק ייבנה לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה',
+                  'You did not answer "what do you do in the game, how do you win and lose", so the game is built from the description in your first message. You can correct it at any time in the chat'),
+    'game_levels': ('לא ענית על "כמה שלבים ואיך הקושי עולה", ולכן השלבים והקושי ייקבעו לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה',
+                    'You did not answer "how many levels and how the difficulty grows", so the levels and the difficulty follow the description in your first message. You can correct it at any time in the chat'),
+    'game_controls': ('לא ענית על "איך שולטים במשחק", ולכן השליטה תיקבע לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה',
+                      'You did not answer "how the game is controlled", so the controls follow the description in your first message. You can correct it at any time in the chat'),
 }
 
 
 def game_default_said(question_id: str, said: str) -> dict:
     he, en = _GAME_DEFAULT[question_id]
-    return {'he': he.format(said=said), 'en': en.format(said=said)}
+    return {'he': he, 'en': en}      # no quote: a cut in the middle of the first message is not what the question was about
 
 
 def reads_as_a_game_answer(question_id: str, message: str) -> bool:
