@@ -40,6 +40,15 @@ THE GAME OBJECT g: g.W g.H g.scale g.safe, g.state, g.status ('playing' | 'pause
          g.sound.tone({type:'sine|square|triangle|sawtooth', freq, to, dur, vol, noise:1, cutoff, cutoffTo, filter, delay}) for your own sounds (glide freq->to);
   DRAWING: g.gfx.rrect(c,x,y,w,h,r) (a path; then fill/stroke), g.gfx.circle(c,x,y,r), g.gfx.glow(c,x,y,r,color,alpha), g.gfx.vgrad(c,y0,y1,[[0,col],[1,col]]) (a gradient to use as fillStyle),
          g.gfx.shadow(c,x,y,rx,ry,alpha), g.gfx.text(c, str, x, y, {size, color, align, weight, stroke}) (right-to-left aware; use it for ALL text).
+SAVING PROGRESS ON THE DEVICE (a season, a league, a career, levels reached, a collection; ONLY when the customer asks the game to remember, or the game is that kind): g.save(key, value) writes, g.load(key, fallback) reads.
+  Keys are 1-40 letters, digits, _ . -; values are JSON (numbers, strings, booleans, arrays, plain objects: no functions, no undefined); the WHOLE save of the game is at most 64 KB, so keep numbers and short lists
+  (a league of 14 teams and 26 rounds is a few hundred bytes), not copies of the world. g.save returns false and sets g.saveError when it refuses (the probe fails the build then: fix the size or the key).
+  g.saveOk is false when the browser keeps nothing (private mode): then draw g.saveNote (a sentence in the game's language) somewhere visible, the game still works for this visit.
+  Load in init, save whenever the progress changes (after a match, a level, a purchase), and show the loaded progress on the screen the player sees first (the table, the round number): the probe reloads the page and checks it came back.
+  A game that is asked to save and never calls g.save, or saves and never calls g.load, is sent back to you. Never save the score of one play (the kit keeps the best score) and never anything that changes the replay: init must produce the same game from the same saved state.
+  The shape you save can change when the game is updated, and a player may hold an old save: give g.load the FULL current shape as the fallback (the kit completes a saved object with the keys it lacks, completes every row of a saved list from the first row of the fallback when that is a list of objects, and ignores a saved value of another kind,
+  a number where the fallback is a list), and still guard what you read deep inside it.
+  Example: init: function (g) { g.state.season = g.load('season', { round: 1, points: 0 }); } ... after a match: g.state.season.round += 1; g.save('season', g.state.season);
 Use c (the 2D context) directly for everything else: paths, gradients, transforms, save/restore, globalAlpha, compositing, shadows.
 
 
@@ -59,7 +68,7 @@ PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):
 THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer gave (a child, a pet, a logo), or null while it loads or when there is none. When the request came with pictures, they are the point of the game:
   put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.
 
-THE RULES OF THE CODE (a checker refuses the file otherwise, naming the line): no network, no fetch, no eval, no storage, no DOM (the page is the kit's), no Math.random (use g.rand() for the
+THE RULES OF THE CODE (a checker refuses the file otherwise, naming the line): no network, no fetch, no eval, no storage of your own (progress goes through g.save / g.load), no DOM (the page is the kit's), no Math.random (use g.rand() for the
 game and g.fx() for looks), no Date/performance clock (use dt and g.time), no setTimeout/setInterval/requestAnimationFrame (use g.after), no external address, no AudioContext (use g.sound),
 no </script or <!-- anywhere, even in a text. One file, at most 55,000 characters (a longer game is cut off and fails). No imports. Pictures are drawn with code: paths, gradients, shapes, glow, particles.
 Then a browser plays your game on a computer and on a phone both ways, twice with the same seed (the pictures must be identical), with keys, drags and taps (some input must change the picture),
