@@ -463,37 +463,46 @@ class TheEndCardCounter(unittest.TestCase):
 
 
 class TheMovementControlOfTheBrief(unittest.TestCase):
-    """The owner's second screenshot: the brief asked for movement with a joystick and the game showed two round buttons only (a warning from the words of the brief, not a proof)."""
+    """The owner's second screenshot: the brief asked for movement with a joystick and the game showed two round buttons only. A word check on the brief that fails the step
+    (the model is asked to add the control); the words are anchored, so look-alike words are not a joystick, and a negated mention is not judged."""
 
-    PHONE_OK = {'phone': {'controls': {'move': 'stick', 'buttons': 2, 'pointer': None, 'stick_visible': True}}}
+    def result(self, move, stick_visible=False, buttons=2):
+        return {'measures': {'phone': {'controls': {'move': move, 'buttons': buttons, 'pointer': None, 'stick_visible': stick_visible}}}}
 
     def test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone(self):
         from omni_prod.game_free import probe as P
-        none = {'measures': {'phone': {'controls': {'move': None, 'buttons': 2, 'pointer': None, 'stick_visible': False}}}}
-        for brief in ("משחק עם ג'ויסטיק", 'a game with a joystick', 'with a D-pad', 'כפתורי כיוון', 'לזוז עם חצים'):
-            found = P.missing_move_control(brief, none)
+        for brief in ("משחק עם ג'ויסטיק", 'משחק עם גויסטיק', 'עם ג\u2019ויסטיק', 'עם ג\u05f3ויסטיק', "הזזה בג'ויסטיק", 'a game with a joystick', 'with a D-pad', 'a D pad game',
+                      'כפתורי כיוון', 'מקשי חצים', 'בכפתורי החצים', 'use arrows to move', 'לזוז עם מקשי החצים'):
+            found = P.missing_move_control(brief, self.result(None))
             self.assertEqual([f['kind'] for f in found], ['missing_move_control'], brief)
             self.assertIn("move: 'stick'", found[0]['message'])
 
-    def test_a_visible_stick_or_direction_buttons_satisfy_it_and_a_plain_brief_is_not_judged(self):
+    def test_look_alike_words_and_negations_are_not_judged(self):
         from omni_prod.game_free import probe as P
-        self.assertEqual(P.missing_move_control("עם ג'ויסטיק", {'measures': self.PHONE_OK}), [])
-        self.assertEqual(P.missing_move_control('a joystick', {'measures': {'phone': {'controls': {'move': 'dpad', 'buttons': 4, 'pointer': None, 'stick_visible': False}}}}), [])
-        self.assertEqual(P.missing_move_control('a football game', {'measures': {'phone': {'controls': {'move': None, 'buttons': 1, 'pointer': None, 'stick_visible': False}}}}), [])
-        stick_hidden = {'measures': {'phone': {'controls': {'move': 'stick', 'buttons': 0, 'pointer': None, 'stick_visible': False}}}}
-        self.assertEqual(len(P.missing_move_control('joystick', stick_hidden)), 1)          # a declared stick the child cannot see is not a joystick
+        for brief in ('משחק ריצה: לוחצים על המסך כדי לקפוץ', 'משחק חצים', 'קשת וחצים', 'לחצו על הכפתור', "בלי ג'ויסטיק", 'ללא כפתורי כיוון', 'no joystick', 'without a joystick',
+                      'not a D-pad', 'a plain football game', ''):
+            self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
+
+    def test_what_meets_the_request(self):
+        from omni_prod.game_free import probe as P
+        self.assertEqual(P.missing_move_control("עם ג'ויסטיק", self.result('stick', True)), [])
+        self.assertEqual(P.missing_move_control('a joystick', self.result('dpad', False, 4)), [])
+        self.assertEqual(len(P.missing_move_control('joystick', self.result('stick', False, 0))), 1)           # a declared stick the child cannot see is not a joystick
+        self.assertEqual(len(P.missing_move_control('a joystick', self.result('lr', False, 2))), 1)          # left/right buttons are not a joystick
+        self.assertEqual(P.missing_move_control('כפתורי כיוון', self.result('lr', False, 2)), [])            # but they are direction buttons
 
     def test_the_step_refuses_a_game_that_misses_it_and_names_the_fix(self):
         s = B.FreeState(build_id='b')
         s.request = "משחק ירי עם ג'ויסטיק"
         repo = {f.path: f.content for f in B._patch(s, ('t', 'en', 'n', MINIMAL))}
-        stage = B.FreeProbeExecutor(lambda page, files=None: {'ok': True, 'findings': [], 'measures': {'phone': {'controls': {'move': None, 'buttons': 2, 'pointer': None, 'stick_visible': False}}}})
+        stage = B.FreeProbeExecutor(lambda page, files=None: dict({'ok': True, 'findings': []}, **self.result(None)))
         stage.state = s
         rep = stage.execute(repository=repo, spec=None)
         self.assertFalse(rep.passed)
         self.assertIn('missing_move_control', rep.failures[0].message)
-        s.request = 'משחק ירי'
-        self.assertTrue(stage.execute(repository=repo, spec=None).passed)
+        for brief in ('משחק ירי', 'משחק ריצה: לוחצים על המסך כדי לקפוץ', "בלי ג'ויסטיק"):
+            s.request = brief
+            self.assertTrue(stage.execute(repository=repo, spec=None).passed, brief)
 
 
 class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
@@ -506,9 +515,12 @@ class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
         self.assertIn('REVERSED inside right-to-left text', PR.SYSTEM)
         self.assertNotIn('"stage N / M"', PR.SYSTEM)
         self.assertIn('N counts from 1', PR.SYSTEM)
-        self.assertIn("controls: { move: 'stick' }", PR.SYSTEM)
         self.assertIn('it says "stage N" alone', PR.SYSTEM)
         self.assertIn('A screen that says "stage 3 / 2" is a bug the customer sees at once.', PR.SYSTEM)
+
+    def test_the_prompt_says_how_to_declare_a_joystick(self):
+        self.assertIn("controls: { move: 'stick' }", PR.SYSTEM)
+        self.assertIn('a game without one is refused', PR.SYSTEM)
 
     def test_the_hills_rule_says_where_to_draw_them(self):
         self.assertIn('draw them first (after the sky, before every sprite and before the ground)', PR.SYSTEM)

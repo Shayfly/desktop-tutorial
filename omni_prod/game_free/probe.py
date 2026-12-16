@@ -9,7 +9,7 @@ touch screen:
   blank_canvas       the canvas shows one flat colour once the game is running
   slow               fewer than 30 frames in a second
   play_area_small    the game fills less than 85% of the screen (it letterboxes itself into a strip), or its canvas covers less than 85% of the window
-  missing_move_control  the brief asks for a joystick or direction buttons (a word check, from the request) and the phone shows no movement control
+  missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
   hud_unreadable     the HUD's words are smaller than 14 physical pixels
   no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
@@ -326,20 +326,43 @@ def visual_counter_out_of_range(rows: list) -> list[str]:
     return out
 
 
-_MOVE_WORDS = re.compile(r"joystick|joy-stick|d-?pad|direction(?:al)? (?:pad|buttons?)|arrow (?:keys|buttons)|\u05d2\u05f3?\u05d5\u05d9\u05e1\u05d8\u05d9\u05e7|\u05d2'\u05d5\u05d9\u05e1\u05d8\u05d9\u05e7|\u05d2\u05d5\u05d9\u05e1\u05d8\u05d9\u05e7|\u05db\u05e4\u05ea\u05d5\u05e8\u05d9 \u05db\u05d9\u05d5\u05d5\u05df|\u05d7\u05e6\u05d9\u05dd", re.I)
+# The brief's own words. Hebrew words are anchored: no Hebrew letter before (but up to two prefix letters: ב ל ה ו כ מ ש) and none after, so "לוחצים על המסך" (press the screen),
+# "משחק חצים" (an archery game) and "קשת וחצים" (a bow and arrows) are not a joystick; "arrows" count only as controls (keys, buttons, "arrows to move"). A negated mention ("בלי ג'ויסטיק",
+# "no joystick", "without a joystick") is NOT judged: the customer said they do not want one.
+_HEB = 'א-ת'
+_APOS = "['’׳`]?"
+_HEB_PRE = rf'(?<![{_HEB}])[בלהוכמש]{{0,2}}'
+_NOT_HEB_AFTER = rf'(?![{_HEB}])'
+_STICK_WORDS = re.compile(
+    rf"(?<![a-z])(?:joy[\s-]?stick|d[\s-]?pad|thumb ?stick)(?![a-z])|{_HEB_PRE}ג{_APOS}ויסטיק{_NOT_HEB_AFTER}", re.I)
+_ARROW_WORDS = re.compile(
+    rf"(?<![a-z])(?:direction(?:al)?\s+(?:pad|buttons?|keys)|arrow\s+(?:pad|buttons?|keys)|arrows?\s+to\s+move|move(?:s|ment)?\s+with\s+(?:the\s+)?arrows?|on-?screen\s+arrows?)(?![a-z])"
+    rf"|{_HEB_PRE}כפתורי\s+כיוון{_NOT_HEB_AFTER}"
+    rf"|{_HEB_PRE}(?:מקשי|כפתורי|לחצני)\s+ה?(?:חצים|חיצים){_NOT_HEB_AFTER}", re.I)
+_NEGATION = re.compile(r"(?:בלי|ללא|אין|בלא|\bno\b|\bwithout\b|\bnot\b|\bnon\b)[\s׳'’\"-]{0,3}(?:שיהיה\s+|a\s+|an\s+|any\s+|the\s+)?$", re.I)
+
+
+def _asked(request: str, pattern) -> bool:
+    """Is a word of `pattern` in the brief, not negated just before it?"""
+    for m in pattern.finditer(request or ''):
+        if not _NEGATION.search((request or '')[max(0, m.start() - 14):m.start()]):
+            return True
+    return False
 
 
 def missing_move_control(request: str, result: dict) -> list[dict]:
-    """A WARNING from the words of the brief, not a proof: the customer asked for a joystick / D-pad / arrows and the game, played on a phone, shows no on-screen movement control
-    (a visible stick, a direction pad, or left/right buttons). A game whose brief never says so is not judged here. Returns the findings to add (empty when nothing is missing)."""
-    if not _MOVE_WORDS.search(request or ''):
+    """A WORD CHECK on the brief that FAILS the step (the model is then asked to add the control): the customer asked for a joystick / D-pad, or for direction buttons / arrow keys,
+    and the game, played on a phone, shows no on-screen movement control. A joystick or D-pad asks for a visible stick or a direction pad; direction buttons or arrows are also met
+    by left/right buttons. A word match can be wrong, which is why the words are anchored and a negated mention is not judged. Returns the findings to add (empty when nothing is missing)."""
+    wants_stick, wants_arrows = _asked(request, _STICK_WORDS), _asked(request, _ARROW_WORDS)
+    if not (wants_stick or wants_arrows):
         return []
     out = []
     for where, m in (result.get('measures') or {}).items():
         c = (m or {}).get('controls')
         if c is None:
             continue
-        shown = (c['move'] == 'stick' and c['stick_visible']) or c['move'] in ('dpad', 'lr')
+        shown = (c['move'] == 'stick' and c['stick_visible']) or c['move'] == 'dpad' or (not wants_stick and c['move'] == 'lr')
         if not shown:
             out.append({'kind': 'missing_move_control', 'where': where, 'message': 'the brief asks for a joystick or direction buttons and the game shows no on-screen movement control on a phone: '
                         "set controls: { move: 'stick' } (a joystick, shown at the bottom left at rest) or { move: 'dpad' } (direction buttons)"})

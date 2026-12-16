@@ -234,6 +234,13 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
                 page.evaluate("() => document.getElementById('game').dispatchEvent(new PointerEvent('pointerup', { clientX: 90, clientY: 120, pointerId: 7, bubbles: true }))")
                 self.assertTrue(page.evaluate(P._STICK_VISIBLE), (w, h, 'and comes back to rest when it is let go'))
 
+    def test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest(self):
+        """With no buttons the kit used to reserve nothing at the bottom, and the joystick now shown at rest (112 px plus its margin) covered the game."""
+        for w, h in ((844, 390), (390, 844)):
+            with phone_page(w, h, STICK_GAME) as page:
+                st = page.evaluate('() => window.__studio.stats()')
+                self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 140, (w, h, st['safe'], st['scale']))
+
     def test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event(self):
         for w, h in ((844, 390), (390, 844)):
             with phone_page(w, h, STICK_GAME) as page:

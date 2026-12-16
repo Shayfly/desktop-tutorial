@@ -936,19 +936,19 @@
   },
   {
    "id": "NC30",
-   "what": "a brief that never asks for a joystick is judged for one",
+   "what": "a brief that asks for no joystick is judged for one",
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "    if not _MOVE_WORDS.search(request or ''):\n        return []",
+     "old": "    if not (wants_stick or wants_arrows):\n        return []",
      "new": "    if False:\n        return []"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_visible_stick_or_direction_buttons_satisfy_it_and_a_plain_brief_is_not_judged"
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
    ],
    "expect_failed": [
-    "test_a_visible_stick_or_direction_buttons_satisfy_it_and_a_plain_brief_is_not_judged"
+    "test_look_alike_words_and_negations_are_not_judged"
    ]
   },
   {
@@ -957,15 +957,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "shown = (c['move'] == 'stick' and c['stick_visible']) or c['move'] in ('dpad', 'lr')",
-     "new": "shown = c['move'] is not None"
+     "old": "shown = (c['move'] == 'stick' and c['stick_visible']) or",
+     "new": "shown = c['move'] == 'stick' or"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_visible_stick_or_direction_buttons_satisfy_it_and_a_plain_brief_is_not_judged"
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
    ],
    "expect_failed": [
-    "test_a_visible_stick_or_direction_buttons_satisfy_it_and_a_plain_brief_is_not_judged"
+    "test_what_meets_the_request"
    ]
   },
   {
@@ -996,10 +996,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules::test_the_prompt_says_how_to_declare_a_joystick"
    ],
    "expect_failed": [
-    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+    "test_the_prompt_says_how_to_declare_a_joystick"
    ]
   },
   {
@@ -1094,6 +1094,77 @@
    ],
    "expect_failed": [
     "test_word_counters_on_the_canvas_are_checked_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a negated mention of a joystick is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if not _NEGATION.search((request or '')[max(0, m.start() - 14):m.start()]):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "left/right buttons count as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "or (not wants_stick and c['move'] == 'lr')",
+     "new": "or c['move'] == 'lr'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the word for arrows matches on its own (a look-alike such as an archery game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:מקשי|כפתורי|לחצני)\\s+ה?(?:חצים|חיצים)",
+     "new": "(?:מקשי|כפתורי|לחצני)?\\s*ה?(?:חצים|חיצים)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NCB25",
+   "what": "a stick-only game reserves no room at the bottom for the joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? 150 : 0)",
+     "new": "Math.max(padOn ? 124 : 0, 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
+   ],
+   "expect_failed": [
+    "test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest"
    ],
    "envs": [
     "browser"
