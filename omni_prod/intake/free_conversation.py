@@ -359,19 +359,22 @@ WRITER_SYSTEM = (
     '; on a summary turn (state.mode = "lead_in") also "declared": a list with one reworded sentence for each item of state.declared_lines.\n'
     'RULES\n'
     '1. Write in state.language, in plain natural speech, as one person to another. Short: one to three sentences. No lists, no headings, no '
-    'markdown, no emoji, no greetings you already gave.\n'
+    'markdown, no emoji. Greet once, in the first reply only (state.conversation is empty).\n'
     '2. At most ONE question in the whole reply. If state.ask is null, ask nothing and set "asks" to null. If state.ask is set, ask exactly that '
     "(state.ask.meaning), in your own words, as the LAST sentence, and set \"asks\" to state.ask.id. Never ask anything in state.closed or "
     'state.already_asked, and never repeat the wording of an earlier reply (state.conversation).\n'
     '3. Say first what you understood from state.customer_message, using the customer\'s own facts (state.stated). If state.ask.offer is set, '
-    'offer it instead of asking a bare question.\n'
+    'offer it instead of asking a bare question. If the customer asks why you ask or what you mean, explain it in one sentence from '
+    'state.ask.why (or state.draft), then ask the same question once more.\n'
     '4. Say that something cannot be built ONLY if it is in state.cannot_build. Everything in state.can_build can be built (games have sound '
     'and music). Never say sound, music, 3D or animation are not supported.\n'
     '5. Never decide or guess sign-in, personal data of visitors or payments. Mention them only if state.stated or state.draft does; if '
     'state.declared_defaults is not empty, say plainly what will be built in its place.\n'
     '6. state.draft is the fixed text the platform would have shown: it holds every fact you may use. Do not add facts, prices or promises.\n'
     '7. End with a question, or with one clear next step for the customer. If state.mode = "lead_in" a summary with its price and buttons '
-    'follows your words: write only one or two sentences that lead into it, and do not repeat it. If state.mode = "closing", say kindly that '
+    'follows your words: write only one or two sentences that lead into it, and do not repeat it; for each item of state.declared_lines '
+    '(a question that was closed without an answer, and what is built in its place) put one reworded sentence in "declared", in the same '
+    'order, keeping the name of the question and what is built, with no question in it. If state.mode = "closing", say kindly that '
     'you will not ask again and where to go on (state.ask is null).')
 
 _FENCE = re.compile(r'```|\*\*|(?m:^\s*#{1,6}\s)|(?m:^\s*(?:[-*•]|\d+[.)])\s)')
@@ -581,6 +584,8 @@ def compose_reply(writer, state: dict, messages, **checks) -> Composed:
             raise ValueError(f'a cost that is not a non-negative number: {cost}')
     except Exception as exc:                     # a failed call is a failed call: the fixed words, the worst case counted
         _LOG.error('FC_WRITER_FAILED %s: %s', type(exc).__name__, str(exc)[:200])
+        if getattr(writer, 'last_reservation_id', None):
+            worst['reservation_id'] = writer.last_reservation_id       # the reservation row that holds the cost (a pending one settles there)
         return Composed(call=worst)
     record = {'cost': str(cost), 'state': 'made', 'mode': mode}
     reservation = getattr(writer, 'last_reservation_id', None)

@@ -329,6 +329,17 @@ class N_AModelThatMisbehaves(unittest.TestCase):
             self.assertTrue(turns[0].reply.startswith(FC.GREETING['he']), (bad[:30], turns[0].reply))
             self.assertIn('FC_WRITER_REFUSED', log, bad[:30])
 
+    def test_n_a_call_that_failed_after_it_reserved_names_its_reservation(self):
+        class Reserving:
+            last_reservation_id = None
+
+            def __call__(self, system, user, max_cost):
+                self.last_reservation_id = 'irs_w9'
+                raise FW.WriterRefused('reply not settled in time')
+        with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
+            done = FC.compose_reply(Reserving(), {'mode': 'reply'}, [], lang='he', ask_id=None)
+        self.assertEqual(done.call, {'cost': str(FC.WRITER_CALL_MAX_USD), 'state': 'attempted', 'mode': 'reply', 'reservation_id': 'irs_w9'})
+
     def test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case(self):
         def boom(n, state):
             raise TimeoutError('provider timeout')
