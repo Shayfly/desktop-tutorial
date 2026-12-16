@@ -147,7 +147,6 @@
     "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply",
     "test_r_a_clarification_is_explained_once_and_a_second_time_closes",
     "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
-    "test_r_a_closing_never_keeps_an_approval_button",
     "test_r_a_question_that_would_come_back_closes_the_conversation_loudly",
     "test_r_a_question_the_brief_closed_is_never_asked_again",
     "test_r_the_closing_leads_to_the_specification",
@@ -446,23 +445,6 @@
    ]
   },
   {
-   "id": "NC25",
-   "what": "a closing keeps the approval buttons",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]\n            if turn.brief_row is not None",
-     "new": "            pass  # NEGATIVE CONTROL\n            if turn.brief_row is not None"
-    }
-   ],
-   "targets": [
-    "tests/test_free_conversation.py"
-   ],
-   "expect_failed": [
-    "test_r_a_closing_never_keeps_an_approval_button"
-   ]
-  },
-  {
    "id": "NC26",
    "what": "gate two (approve_spec) does not enter the free conversation's scope",
    "mutations": [
@@ -511,7 +493,8 @@
    ],
    "expect_failed": [
     "test_r_a_clarification_is_explained_once_and_a_second_time_closes",
-    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked"
+    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked",
+    "test_sfe_the_reask_after_an_explain_request_happens_once"
    ]
   },
   {
@@ -632,7 +615,8 @@
    ],
    "expect_failed": [
     "test_bl2_a_model_reply_with_two_questions_is_one_question_on_the_real_route",
-    "test_bl2_a_question_in_the_models_own_words_is_recorded_and_never_asked_twice"
+    "test_bl2_a_question_in_the_models_own_words_is_recorded_and_never_asked_twice",
+    "test_bl4_a_model_question_is_still_recorded_and_a_repeat_closes"
    ]
   },
   {
@@ -753,7 +737,8 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_bl3_the_summary_never_says_a_default_for_a_question_answered_since"
+    "test_bl3_the_summary_never_says_a_default_for_a_question_answered_since",
+    "test_sfe_answered_since_covers_the_customers_words_too"
    ]
   },
   {
@@ -762,15 +747,16 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "_UNIT = re.compile(r'(?:\\d{1,2}[.)]\\s*)?[^.!?\\u061f\\n;]*[.!?\\u061f]+",
-     "new": "_UNIT = re.compile(r'(?:\\d{1,2}[.)]\\s*)?[^?\\u061f\\n;]*[.!?\\u061f]+"
+     "old": "(?:[^.!?\\u061f\\n;(]|\\([^)\\n]*\\))*[.!?\\u061f]+(?:[ \\t]*",
+     "new": "(?:[^?\\u061f\\n;(]|\\([^)\\n]*\\))*[.!?\\u061f]+(?:[ \\t]*"
     }
    ],
    "targets": [
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_bl2b_a_same_line_lead_in_and_question"
+    "test_bl2b_a_same_line_lead_in_and_question",
+    "test_bl4_a_model_question_is_still_recorded_and_a_repeat_closes"
    ]
   },
   {
@@ -804,7 +790,8 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked"
+    "test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked",
+    "test_sfe_the_reask_after_an_explain_request_happens_once"
    ]
   },
   {
@@ -873,6 +860,109 @@
    ],
    "expect_failed": [
     "test_the_claims_third_round"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "BL-4: a summary or a platform text is recorded as a model question (the platform's own fixed texts, a summary)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and getattr(turn, 'fc_model_words', False) and not ready:",
+     "new": "and True:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl4_a_summary_never_records_its_line_as_a_model_question_and_keeps_its_buttons",
+    "test_bl4_the_platforms_own_fixed_texts_are_not_model_questions"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "BL-4: a turn that offers the approval can be closed and loses its buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (repeats or again) and not ready:",
+     "new": "        if (repeats or again):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl4_a_blocker_that_offers_the_buttons_is_never_closed"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "SF-2: the layer moves on and the question just asked is not explained",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is not None and q.id not in asking and before.count(q.id) < 2 and q.why(lang):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sf2_when_the_layer_moves_on_the_question_just_asked_is_explained_first"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "SF-E: a third explain request is explained again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if q is not None and q.id not in asking and before.count(q.id) < 2 and q.why(lang):",
+     "new": "            if q is not None and q.id not in asking and q.why(lang):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfe_a_third_explain_request_is_not_explained_again"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "SF-E: the answered-since test reads only the answer button, not the customer's words",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):",
+     "new": "            if (brief.fields.get(qid) or {}).get('source') in ('answer',):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfe_answered_since_covers_the_customers_words_too"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "SF-E: a question mark inside a parenthesis makes a sentence a question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    core = re.sub(r'\\s*\\([^)\\n]*\\)\\.?\\s*$', '', unit).rstrip()\n    return bool(core) and core[-1] in '?\\u061f'",
+     "new": "    return bool(re.search(r'[?\\u061f]', unit))"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfe_a_question_mark_inside_a_parenthesis_does_not_make_a_unit_a_question"
    ]
   }
  ]

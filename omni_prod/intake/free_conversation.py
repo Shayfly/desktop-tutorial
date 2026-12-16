@@ -174,7 +174,7 @@ def question_count(text: str) -> int:
     return sum(1 for line in _split(text) for s in line if _ASK.search(s))
 
 
-_UNIT = re.compile(r'(?:\d{1,2}[.)]\s*)?[^.!?\u061f\n;]*[.!?\u061f]+(?:[ \t]*\([^)\n]*\)\.?)?|[^.!?\u061f\n;]+')
+_UNIT = re.compile(r'(?:\d{1,2}[.)]\s*)?(?:[^.!?\u061f\n;(]|\([^)\n]*\))*[.!?\u061f]+(?:[ \t]*\([^)\n]*\)\.?)?|(?:[^.!?\u061f\n;(]|\([^)\n]*\))+')
 
 
 def _is_question(unit: str) -> bool:

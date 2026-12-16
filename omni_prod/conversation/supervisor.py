@@ -2144,7 +2144,7 @@ class ConversationSupervisor:
                                      lang, T)
         if chosen_block:
             parts.append(chosen_block)
-        unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I)) or (FC.scoped() and FC.asks_to_explain(message))
+        unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I))
         # the conversation agent asks what the product is about before anything else, and never offers the approval
         # of a request that does not say it (rehearsal 44126201300: "אתר" alone reached the approval in three turns)
         no_subject = agent.enabled() and not agent.names_a_subject(row.brief.prompt)
@@ -2228,6 +2228,7 @@ class ConversationSupervisor:
                        and bool((interp.reply or '').strip()))
         if listening and model_reply:
             turn.reply, turn.questions = interp.reply.strip(), []
+            turn.fc_model_words = True      # the reply is the model's own words (not a summary, not a fixed text of the platform)
             # #330 (Michael 2026-11-12): when the NEXT question is for a field only the customer may set
             # (delegable=False: content_only, access_scope, unavailable), the customer sees BOTH the model's reply and
             # that exact question with its buttons. Hiding it left a landing page unable to ever reach the summary:
@@ -2562,6 +2563,11 @@ class ConversationSupervisor:
             turn.questions = [q for q in turn.questions if q.id in keep]
             turn.asked_in_words = [x for x in (getattr(turn, 'asked_in_words', None) or ()) if x in keep]
             asking = [q.id for q in turn.questions] + list(turn.asked_in_words)
+        if FC.asks_to_explain(message) and said and turn.intent != 'missing' and asking:
+            prev = list(((said[-1].get('interpretation') or {}).get('asked') or ()))
+            q = d.BY_ID.get(prev[0]) if len(prev) == 1 else None
+            if q is not None and q.id not in asking and before.count(q.id) < 2 and q.why(lang):
+                turn.reply = (q.why(lang) + ' ' + turn.reply).strip()      # the layer moves on: the question just asked is explained first
         if FC.asks_to_explain(message) and said and turn.intent != 'missing' and not asking:
             # "מה זאת אומרת?" to the last catalog question: it is explained and asked once more (the layer would have moved on to the next
             # fact); a second explain request is not another ask, and a question asked twice already is never asked again
@@ -2573,6 +2579,8 @@ class ConversationSupervisor:
                 turn.questions, turn.asked_in_words = [], [q.id]
                 asking = [q.id]
                 turn.interpretation = {**(turn.interpretation or {}), 'fc': {'explained': q.id}}
+        # a turn that offers the approval (the summary, a ready plan) is never closed and never loses its buttons: it is the way on
+        ready = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)
         # a repeat is ANY earlier ask of the same question in this conversation (review of #775, BL-1): not only the previous reply's. Not a
         # repeat: a question the customer's words just re-opened by changing the brief; the 'what is missing?' intent (it lists, it does
         # not ask); and a request to explain, once.
@@ -2592,14 +2600,13 @@ class ConversationSupervisor:
         again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None
                      and turn.brief_row.revision == revision_before)
         record = {}
-        if repeats or again:
+        if (repeats or again) and not ready:
             why = repeats[0] if repeats else 'blocked:' + ','.join(turn.blocked)
             log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, why)
             turn.reply = FC.closed_words(lang, blocker=again and not repeats)
             # the closed question stays recorded as the one last asked, so the customer's next typed words are still read against it
             # (a closing does not end the chat: review of #775, SF-1); asked again unanswered, it closes again
             turn.questions, turn.asked_in_words = [], ([repeats[0]] if repeats else [])
-            turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]
             if turn.brief_row is not None and not any(a.get('type') in ('edit_requirements', 'open_requirements') for a in turn.actions):
                 turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
             turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': why}}
@@ -2617,14 +2624,13 @@ class ConversationSupervisor:
             record['dropped_claims'] = len(dropped)
         first = not said
         asks = FC.question_count(reply) > 0
-        if asks and not asking and turn.intent != 'missing':
+        if asks and not asking and turn.intent != 'missing' and getattr(turn, 'fc_model_words', False) and not ready:
             # a question asked in the model's own words has no catalog id: record it, so asking it again is seen by the bound
             mid = FC.model_question_id(reply)
             if mid:
                 if mid in before:
                     log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, mid)
                     turn.reply, turn.questions, turn.asked_in_words = FC.closed_words(lang), [], [mid]
-                    turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]
                     turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': mid}}
                     return
                 turn.asked_in_words = [mid]

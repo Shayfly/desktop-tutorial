@@ -290,22 +290,6 @@ class R_NeverTwice(unittest.TestCase):
         self.assertEqual(turn.reply, FC.closed_words('he'))
         self.assertTrue(any('personal_data' in line for line in logs.output))
 
-    def test_r_a_closing_never_keeps_an_approval_button(self):
-        from omni_prod.conversation.supervisor import Turn
-        with _env('owner', OMNI_INTAKE_AGENT='1'):
-            sup = R._Supervisor(H.ScriptedModel())
-            sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='x', interpretation={'asked': ['content_only']})
-            token = FC.enter(OWNER_ACCOUNT_ID)
-            try:
-                turn = Turn('requirements', 'he', 'האם זה אתר תוכן בלבד?')
-                turn.asked_in_words = ['content_only']
-                turn.actions = [{'type': 'approve_spec', 'brief_fingerprint': 'x'}, {'type': 'approve_build'}, {'type': 'show_plan'}]
-                with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
-                    sup._fc_finish(PROJECT, turn, 'he', 'x', None)
-            finally:
-                FC.leave(token)
-        self.assertEqual([a['type'] for a in turn.actions], [])
-
     def test_r_a_question_answered_and_reopened_by_a_change_is_not_a_loop(self):
         from omni_prod.conversation.supervisor import Turn
         with _env('owner', OMNI_INTAKE_AGENT='1'):
@@ -419,9 +403,11 @@ class S_Round2(unittest.TestCase):
         from omni_prod.conversation.supervisor import Turn
         mid = FC.model_question_id('איזה צבע אתם אוהבים?')
         turn = Turn('requirements', 'he', 'שמח לעזור.\nאיזה צבע אתם אוהבים?')
+        turn.fc_model_words = True
         self._finish(turn, [])
         self.assertEqual(turn.asked_in_words, [mid])
         turn = Turn('requirements', 'he', 'שמח לעזור.\nאיזה צבע אתם אוהבים?')
+        turn.fc_model_words = True
         with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
             self._finish(turn, [{'asked': ['style']}, {'asked': [mid]}])
         self.assertEqual(turn.reply, FC.closed_words('he'))
@@ -503,6 +489,90 @@ class S_Round2(unittest.TestCase):
         self.assertEqual(metas[1].get('fc'), {'explained': 'personal_data'})
         self.assertIn('פרטים אישיים מחייבים לחשוב מי רשאי לראות אותם', turns[1].reply)    # the question's own reason
         self.assertEqual(FC.question_count(turns[1].reply), 1)
+
+    def _model_turn(self, reply, **kw):
+        from omni_prod.conversation.supervisor import Turn
+        turn = Turn('requirements', 'he', reply)
+        turn.fc_model_words = kw.pop('model', True)
+        for k, v in kw.items():
+            setattr(turn, k, v)
+        return turn
+
+    def test_bl4_a_summary_never_records_its_line_as_a_model_question_and_keeps_its_buttons(self):
+        for _ in range(2):          # shown twice: the second time must not close it
+            turn = self._model_turn('זה מה שהבנתי. מה מספר הטלפון? כתבו אותו. לחצו על "כן, זה נכון".', gate='spec')
+            turn.actions = [{'type': 'approve_spec', 'brief_fingerprint': 'x'}]
+            self._finish(turn, [{'asked': [FC.model_question_id('מה מספר הטלפון?')]}])
+            self.assertEqual([a['type'] for a in turn.actions], ['approve_spec'])
+            self.assertNotEqual(turn.reply, FC.closed_words('he'))
+            self.assertEqual(getattr(turn, 'asked_in_words', []) or [], [])
+
+    def test_bl4_the_platforms_own_fixed_texts_are_not_model_questions(self):
+        no_change = 'לא זיהיתי שינוי מההודעה הקודמת. כתבו מה תרצו לשנות או להוסיף, או שאלו "מה חסר?".'
+        mid = FC.model_question_id(no_change)
+        for _ in range(2):
+            turn = self._model_turn(no_change, model=False)
+            self._finish(turn, [{'asked': [mid] if mid else []}])
+            self.assertNotEqual(turn.reply, FC.closed_words('he'))
+            self.assertEqual(getattr(turn, 'asked_in_words', []) or [], [])
+        turn = self._model_turn('שמח לעזור.', model=True)
+        self._finish(turn, [])
+        self.assertEqual(getattr(turn, 'asked_in_words', []) or [], [])
+
+    def test_bl4_a_model_question_is_still_recorded_and_a_repeat_closes(self):
+        mid = FC.model_question_id('איזה צבע אתם אוהבים?')
+        turn = self._model_turn('שמח לעזור. איזה צבע אתם אוהבים?')
+        self._finish(turn, [])
+        self.assertEqual(turn.asked_in_words, [mid])
+        turn = self._model_turn('שמח לעזור. איזה צבע אתם אוהבים?')
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, [{'asked': [mid]}])
+        self.assertEqual(turn.reply, FC.closed_words('he'))
+
+    def test_bl4_a_blocker_that_offers_the_buttons_is_never_closed(self):
+        turn = self._model_turn('הכול ברור.', model=False, blocked=['sign-in (simple)'], gate='spec')
+        turn.actions = [{'type': 'approve_spec', 'brief_fingerprint': 'x'}]
+        self._finish(turn, [{'blocked': ['sign-in (simple)']}, {'blocked': ['sign-in (simple)']}], brief_revision=2, before=2, stated_before={})
+        self.assertEqual([a['type'] for a in turn.actions], ['approve_spec'])
+
+    def test_sfe_answered_since_covers_the_customers_words_too(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import _lead_lines
+        from omni_prod.intake import lead
+        brief = d.start('אתר לעסק שלי', d.GUIDED)
+        brief.assets[lead.KEY] = {'closed': {'personal_data': FC.SHOW_LIMIT}, 'closed_names': {'personal_data': {'he': 'פרטים אישיים', 'en': 'x'}}}
+        brief.fields['personal_data'] = {'value': 'yes', 'source': 'message', 'question_id': 'personal_data'}
+        with _env('owner'):
+            self.assertEqual([x for x in _lead_lines(brief, 'he') if 'פרטים אישיים' in x], [])
+
+    def test_sfe_a_third_explain_request_is_not_explained_again(self):
+        from omni_prod.conversation.supervisor import Turn
+        from omni_prod import discovery as d
+        turn = Turn('requirements', 'he', 'איזה סגנון מתאים לכם?')
+        turn.asked_in_words = ['style']
+        self._finish(turn, [{'asked': ['personal_data']}, {'asked': ['personal_data']}], message='מה זאת אומרת?')
+        self.assertNotIn(d.BY_ID['personal_data'].why('he'), turn.reply)          # asked twice already: no third explanation
+
+    def test_sfe_the_reask_after_an_explain_request_happens_once(self):
+        from omni_prod.conversation.supervisor import Turn
+        from omni_prod import discovery as d
+        for stored, explained in (([{'asked': ['personal_data']}], True), ([{'asked': ['personal_data']}, {'asked': ['personal_data']}], False)):
+            turn = Turn('requirements', 'he', 'מה הכתובת המלאה של העסק?')
+            self._finish(turn, stored, message='מה זאת אומרת?')
+            self.assertEqual(d.BY_ID['personal_data'].why('he') in turn.reply, explained, stored)
+
+    def test_sf2_when_the_layer_moves_on_the_question_just_asked_is_explained_first(self):
+        from omni_prod.conversation.supervisor import Turn
+        from omni_prod import discovery as d
+        turn = Turn('requirements', 'he', 'איזה סגנון מתאים לכם?')
+        turn.asked_in_words = ['style']
+        self._finish(turn, [{'asked': ['personal_data']}], message='מה זאת אומרת?')
+        self.assertTrue(turn.reply.startswith(d.BY_ID['personal_data'].why('he')), turn.reply)
+        self.assertIn('איזה סגנון מתאים לכם?', turn.reply)
+
+    def test_sfe_a_question_mark_inside_a_parenthesis_does_not_make_a_unit_a_question(self):
+        text = 'שלום (מה?) להתראות. מה הכתובת?'
+        self.assertEqual(FC.keep_one_question(text), text)
 
     def test_the_claims_third_round(self):
         for claim in ('לצערי, מוזיקה לא תהיה במשחק.', 'מוזיקה, לצערי, לא נכללת.', 'Music: not supported.', 'We can only build 2D games, not 3D.'):
