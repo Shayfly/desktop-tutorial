@@ -596,3 +596,74 @@ def test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence():
     stage.check(repository=files, spec=None, report=types.SimpleNamespace(passed=True, failures=(), tests_executed=1))
     row = stage.last_behavior
     assert row['art_warning'].startswith('GENERATED ART WARNING') and 'GENERATED ART WARNING' in row['summary']
+
+
+# ---- round 2 of the review (2026-12-16) --------------------------------------------------------------------------------------
+def first_call(art_plan=None, photos=()):
+    s = B.FreeState(build_id='b9', art_plan=art_plan, photos=photos)
+    s.request = 'a football game'
+    gw = Gateway()
+    B.FreeGenerator(gw, s).generate(None)
+    return gw.calls[0]
+
+
+def test_the_flag_off_first_model_call_has_no_art_in_its_system_prompt_or_its_input():
+    call = first_call()
+    assert call['max_tokens'] == 16000
+    for word in ('generated_art', 'g.hero', 'g.stage(', 'Studio.art.sprite', 'Studio.art.backdrop', 'GENERATED ART'):
+        assert word not in call['system'], word
+    assert set(json.loads(call['user'])) == {'customer_request'}
+
+
+def test_with_art_the_system_prompt_is_the_same_and_the_instructions_travel_in_the_input():
+    off = first_call()
+    on = first_call(GA.ArtPlan(provider(Transport()), lambda x: x, PHOTO, CONSENT), photos=((PHOTO[0], PHOTO[1], 'a boy'),))
+    assert on['system'] == off['system'] and on['max_tokens'] == off['max_tokens']
+    sent = json.loads(on['user'])
+    assert 'Studio.art.sprite' in sent['generated_art']['use'] and 'Studio.art.backdrop' in sent['generated_art']['use']
+
+
+def test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told():
+    other = png('blue', (60, 60))
+    s = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(provider(Transport()), lambda x: x, PHOTO, CONSENT),
+                    photos=((PHOTO[0], PHOTO[1], 'a boy'), (other, 'image/png', 'a dog')))
+    s.request = 'a football game'
+    gw = Gateway()
+    files = {f.path: f.content for f in B.FreeGenerator(gw, s).generate(None)}
+    sent = json.loads(gw.calls[0]['user'])
+    assert [p['shows'] for p in sent['customer_photos']] == ['a dog'] and 'also available as g.photo' in sent['photo_rule']
+    assert sum(p.startswith('assets/148ai-photo-') for p in files) == 1
+    assert s.art.report['photo']['other_pictures'] == 1
+    assert json.loads(files['.omni/design.json'])['generated_art']['photo']['other_pictures'] == 1
+
+
+@pytest.mark.parametrize('price', ['-5', '-Infinity', 'Infinity', 'NaN', 'abc'])
+def test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request(price):
+    prov = FakeProvider(price=price)
+    result = fake_run(prov)
+    assert prov.submitted == 0 and result.stages == [] and 'refused before any request' in result.report['failed'][0]['reason']
+
+
+class AccountRepo(FakeRepo):
+    """An attachment repository that answers only for the account and the project the row belongs to, as the platform's own does."""
+    owner, project = 'user-1', 'proj-1'
+
+    def get(self, project_id, account_id, attachment_id):
+        if (account_id, project_id) != (self.owner, self.project):
+            raise KeyError(attachment_id)
+        return self.rows[attachment_id]
+
+
+def test_the_picture_is_read_for_the_requests_own_account_and_project(monkeypatch):
+    AccountRepo.rows = {'att_' + 'a' * 32: {'sha256': 'b' * 64, 'mime': 'image/png', 'data': b'bytes'}}
+    monkeypatch.setattr('omni_prod.attachments.AttachmentRepository', AccountRepo)
+    ok = GA.photos_from_request({'prompt': binding(), 'user_id': 'user-1', 'public_project_id': 'proj-1'}, pool=object(), store=object())
+    assert ok and ok[0][0] == b'bytes'
+    for bad in ({'user_id': 'someone-else', 'public_project_id': 'proj-1'}, {'user_id': 'user-1', 'public_project_id': 'proj-2'}):
+        with pytest.raises(GA.ArtError, match='not this customer'):
+            GA.photos_from_request({'prompt': binding(), **bad}, pool=object(), store=object())
+
+
+def test_the_reason_no_photo_was_sent_is_in_the_evidence_warning():
+    s, _, _ = build(GA.ArtPlan(provider(Transport()), lambda x: x, None, None, photo_note='2 picture(s) were given and 2 of them are marked as the person: none was sent'))
+    assert 'none was sent' in B._art_warning(s)

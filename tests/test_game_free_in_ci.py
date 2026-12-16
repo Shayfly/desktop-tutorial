@@ -29,9 +29,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         step = STEPS['Negative controls (browser)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
         self.assertEqual(step['env']['NC_SCOPE'], 'declared')
-        self.assertIn('python scripts/run_negative_controls.py game_free || rc=1', step['run'])
-        self.assertIn('python scripts/run_negative_controls.py game_free_art || rc=1', step['run'])
-        self.assertTrue(step['run'].rstrip().endswith('exit $rc'))
+        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free')        # the prefix runs game_free.json and game_free_art.json, each once
         browser = [c['id'] for c in json.loads(SPEC.read_text(encoding='utf-8'))['controls'] if 'browser' in c.get('envs', ())]
         self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8'])
 

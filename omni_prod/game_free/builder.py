@@ -141,6 +141,8 @@ def _ensure_art(state: 'FreeState'):
         return
     try:
         state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=_req(state, state.request))
+        if state.art.hero and _kept_photos(state):
+            state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
@@ -152,11 +154,18 @@ def photo_paths(repository: dict) -> tuple[str, ...]:
     return tuple(sorted(found, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))))
 
 
+def _kept_photos(state: FreeState) -> tuple:
+    """The customer's pictures the game carries: all of them, unless one became the cartoon hero (that one is replaced by the cartoon and is not carried; the others still are)."""
+    if not (state.art and state.art.hero):
+        return tuple(state.photos)
+    plan = state.art_plan.photo[0] if state.art_plan is not None and state.art_plan.photo else None
+    return tuple(p for p in state.photos if p[0] != plan)
+
+
 def _files(state: FreeState) -> dict[str, str]:
     from ..repository_assets import asset_path, envelope
     carried, art_files = {}, {}
-    hero_made = bool(state.art and state.art.hero)
-    for i, (data, mime, _what) in enumerate(() if hero_made else state.photos, 1):     # the cartoon replaces the photo: the photo itself is not carried
+    for i, (data, mime, _what) in enumerate(_kept_photos(state), 1):
         data, mime = GA.strip_photo(data, mime)             # whatever picture reaches the repository (and the public game) is re-encoded: no EXIF, no GPS, at most 1024 px
         carried[asset_path('photo', i, mime)] = envelope(data, mime)
     if state.art:
@@ -188,11 +197,17 @@ def _user(state: FreeState, base: dict) -> dict:
                                                 'g.stage(i) is the illustrated background of stage i (0-based, an Image or null): Studio.art.backdrop(c, g, g.stage(i), {parallax}) '
                                                 'draws it behind the world. Use each stage in its own level, in order. Keep the game playable while a picture has not loaded.'},
                     art_rule='The customer\'s own picture became the hero and the stages were illustrated for this game: use them prominently; do not draw a different hero.')
-    if not state.photos or (state.art and state.art.hero):
+    if not state.photos:
         return base
-    several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
+    kept = _kept_photos(state)
+    if not kept:
+        return base
+    if state.art and state.art.hero:
+        several = ' One picture became the cartoon hero; the other picture(s) listed here are the customer\'s own and are also available as g.photo(i): use them too.'
+    else:
+        several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
     return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': 'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
-                                         'puts it on a hero, or draw it yourself with c.drawImage' % (i, i)} for i, (_d, _m, what) in enumerate(state.photos)],
+                                         'puts it on a hero, or draw it yourself with c.drawImage' % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
                 photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)
 
 

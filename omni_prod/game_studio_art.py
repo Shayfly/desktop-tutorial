@@ -9,8 +9,9 @@ Privacy (a child's photo is personal data): the photo is sent to the external pr
 caller gives that only for the owner's own account (`art_enabled`). With a photo and no consent nothing is sent, no hero is made, and the report
 says `photo.sent = false` and why. The report records the photo's sha256 and the consent text, never its bytes.
 
-Cost: bounded by the build's own limits (the owner's 25 USD and 400 calls stay, `pricing.FOUNDER_SAFETY_BUILD_USD`); the provider's quote is read before
-each call and an unpriced quote is recorded as unknown, never as a number. At most 1 hero and STAGES backgrounds are asked: 6 calls.
+Cost: the provider's quote is read before each call; an unpriced, unreadable, negative or non-finite quote is refused, and so is one over MAX_IMAGE_USD for a picture or
+past MAX_BUILD_USD for the art of one build (fail closed, nothing is sent). The owner's own runaway bound (25 USD, 400 calls, `pricing.FOUNDER_SAFETY_*`) still applies
+around it. At most 1 hero and STAGES backgrounds are asked: 6 calls.
 
 The hero is drawn on a flat chroma-key green (#00ff00) because the model returns no transparency: the kit keys the green out in the browser
 (studio.js `g.hero()`), so the picture needs no image editor on the worker.
@@ -33,12 +34,12 @@ STAGE_MOODS = ('bright morning, the first easy area, fresh colours', 'busy midda
                'golden sunset, the tension rising, long shadows', 'night, glowing lights and deep blues, a little dangerous',
                'the dramatic final arena, epic light, a sense of climax')
 MAX_PHOTO_SIDE = 1024
-MAX_IMAGE_BYTES = 360_000
+MAX_IMAGE_BYTES = 360_000          # one picture as carried: six of them stay under the repository's size bound
 # Spend caps, checked BEFORE each request on the provider's own quote (fail closed: an unpriced quote is refused, so nothing is sent without a number).
 # Per image 0.20 USD and per build 1.00 USD: the build's own cap is 2 USD for a customer (pricing), so the art takes at most half of it; the owner's account
 # is exempt from that cap and keeps only the runaway bound (25 USD, 400 calls), so these two are this module's own, not a restatement of pricing.
 # 6 pictures at up to 0.20 would be 1.20: the sixth is refused once 1.00 is spent, and says so in the report.
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')          # one picture as carried (web_rendition.BUDGET_BYTES): six of them stay under the repository's size bound
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
 
 
 @dataclass
@@ -140,7 +141,14 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
     if is_unpriced(quote.pricing_version):
         note['quote'] = 'unknown'
         raise ArtError(f'{role} refused before any request: the provider quote carries no price (no spend without a number)')
-    price = Decimal(str(quote.maximum_cost_usd))
+    try:
+        price = Decimal(str(quote.maximum_cost_usd))
+    except ArithmeticError as exc:                               # decimal.InvalidOperation is one
+        note['quote'] = 'unreadable'
+        raise ArtError(f'{role} refused before any request: the provider quote {str(quote.maximum_cost_usd)[:40]!r} is not a number') from exc
+    if not price.is_finite() or price < 0:
+        note['quote'] = 'unreadable'
+        raise ArtError(f'{role} refused before any request: the provider quote {price} is not a finite number of at least 0')
     note['quote'] = str(price)
     if price > MAX_IMAGE_USD:
         raise ArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
@@ -232,7 +240,7 @@ def public_report(report: dict) -> dict:
     customer's photo. What was sent stays visible as true/false/unknown, with the quotes and the failures."""
     out = {k: v for k, v in (report or {}).items() if k != 'photo'}
     photo = (report or {}).get('photo') or {}
-    out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason')}
+    out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason', 'other_pictures')}
     return out
 
 

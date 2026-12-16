@@ -151,7 +151,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "    if not state.photos or (state.art and state.art.hero):\n        return base",
+     "old": "    if not state.photos:\n        return base",
      "new": "    if True:\n        return base"
     }
    ],

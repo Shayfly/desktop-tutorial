@@ -414,11 +414,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: |
-          rc=0
-          python scripts/run_negative_controls.py game_free || rc=1
-          python scripts/run_negative_controls.py game_free_art || rc=1
-          exit $rc
+        run: python scripts/run_negative_controls.py game_free
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages
