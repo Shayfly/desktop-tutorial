@@ -81,7 +81,9 @@ def led_context(brief, history_messages, *, summary_fp: str | None, current_fp: 
             continue
         seen.add(f)
         q = d.BY_ID.get(f)
-        item = {'id': f, 'about': (q.he if q is not None else f)[:160],
+        from .. import page_requirements as PR
+        about = q.he if q is not None else ((PR.TEXT.get(f) or {}).get('he') or (f, f, ''))[1]      # a page fact (phone, hours, address) has its own question
+        item = {'id': f, 'about': about[:160],
                 'asked': counts.get(f, 0), 'asked_out': counts.get(f, 0) >= LED_ASK_AT_MOST,
                 'sensitive': bool(q is not None and not q.delegable)}
         if q is not None and q.options:

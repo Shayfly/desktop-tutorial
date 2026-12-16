@@ -397,7 +397,7 @@ def contextual_user(message: str, brief=None, history=(), platform=None, led=Non
                                             + [q.field for q in d.must_ask(brief)]))[:6]
         except Exception:   # the checklist is advisory context; never fail the turn because of it
             still_open = []
-    context = {**({'ask_next': _ask_next(brief, still_open)} if _agent_on() and brief is not None and not led_on else {}),
+    context = {**({'ask_next': _ask_next(brief, still_open)} if _agent_on() and brief is not None else {}),
                'goal': (brief.prompt[:GOAL_CHARS] if brief else ''),
                'still_open': still_open,
                'expert_checklist': expert,
@@ -409,7 +409,7 @@ def contextual_user(message: str, brief=None, history=(), platform=None, led=Non
                                                if v.get('source') not in ('answer', 'message')),
                # asked by the app with buttons: the reply never asks these itself (empty with the conversation agent:
                # there are no buttons, the reply asks it -- context.ask_next)
-               'asked_with_buttons': [] if (_agent_on() or led_on) else [
+               'asked_with_buttons': [] if _agent_on() else [
                    q.field for q in d.QUESTIONS
                    if brief is not None and q.field in still_open and d.needs_customer(q, brief)],
                'recent_messages': [{'role': m.get('role'), 'content': str(m.get('content', ''))[:RECENT_MESSAGE_CHARS]}
@@ -421,7 +421,11 @@ def contextual_user(message: str, brief=None, history=(), platform=None, led=Non
     gate = _gate_state(brief)
     if gate:
         context['gate'] = gate
-    required = required_question(brief, current) if _agent_on() and brief is not None and not led_on else None
+    required = required_question(brief, current) if _agent_on() and brief is not None else None
+    if led_on:      # the model leads: the fixed-questions machinery is not given to it (it would be a second voice)
+        context.pop('ask_next', None)
+        context['asked_with_buttons'] = []
+        required = None
     if required:
         context['required_next'] = required
     context.update(truth)

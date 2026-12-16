@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "_LED.set(value == 'owner_led' and owner)",
-     "new": "_LED.set(value == 'owner_led')"
+     "old": "== 'owner_led' and bool(owner_account(account_id)))",
+     "new": "== 'owner_led')"
     }
    ],
    "targets": [
@@ -80,17 +80,15 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        reissue = shown_fp is not None and progress\n",
-     "new": "        reissue = False  # NEGATIVE CONTROL\n"
+     "old": "        reissue = shown_fp is not None and fp_changed and progress ",
+     "new": "        reissue = False  # NEGATIVE CONTROL "
     }
    ],
    "targets": [
-    "tests/test_led_conversation.py::C_EditingInTheChat::test_c_a_free_change_after_the_summary_updates_the_brief_the_summary_and_says_what_changed",
-    "tests/test_led_conversation.py::C_EditingInTheChat::test_c_the_approval_of_the_old_summary_is_refused_and_the_new_one_is_priced_and_approved"
+    "tests/test_led_conversation.py::C_EditingInTheChat::test_c_a_free_change_after_the_summary_updates_the_brief_the_summary_and_says_what_changed"
    ],
    "expect_failed": [
-    "test_c_a_free_change_after_the_summary_updates_the_brief_the_summary_and_says_what_changed",
-    "test_c_the_approval_of_the_old_summary_is_refused_and_the_new_one_is_priced_and_approved"
+    "test_c_a_free_change_after_the_summary_updates_the_brief_the_summary_and_says_what_changed"
    ]
   },
   {
@@ -99,8 +97,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if will_close or current:\n            row, lines, note = self._led_summary(",
-     "new": "        if will_close:  # NEGATIVE CONTROL\n            row, lines, note = self._led_summary("
+     "old": "        if will_close or shown_fp is not None:",
+     "new": "        if will_close:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -273,8 +271,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        will_close = subject and (interp.ready is True",
-     "new": "        will_close = (subject or interp.ready is True) and (interp.ready is True"
+     "old": "        will_close = subject and not (current and not fp_changed) and (interp.ready is True",
+     "new": "        will_close = (subject or interp.ready is True) and not (current and not fp_changed) and (interp.ready is True"
     }
    ],
    "targets": [

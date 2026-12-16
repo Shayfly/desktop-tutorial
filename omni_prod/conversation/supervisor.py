@@ -100,6 +100,7 @@ def _in_lead_scope(fn):
     def run(self, *args, **kw):
         FC.mode()                                       # a bad value raises here too, before anything is stored
         fc_scope = FC.enter(kw.get('account_id'))       # the free-conversation agent's scope: gate 1 and gate 2 read the same way
+        led_scope = FC.enter_led(kw.get('account_id'))  # owner_led: the model leads (the same scope, one more switch)
         scope = L.enter(kw.get('account_id'))
         if FC.scoped():
             L.also_scoped()
@@ -107,6 +108,7 @@ def _in_lead_scope(fn):
             return fn(self, *args, **kw)
         finally:
             L.leave(scope)
+            FC.leave_led(led_scope)
             FC.leave(fc_scope)
     return run
 
@@ -339,9 +341,7 @@ def _lead_lines(brief, lang: str) -> list[str]:
                 continue                  # answered since, or its own default line says it
             out.append(('על "{q}" לא הוחלט בשיחה, ולכן נבחרה ברירת מחדל מוצהרת, ואפשר לשנות אותה בכל רגע בשיחה.' if lang == 'he'
                         else 'Nothing was decided about "{q}" in the chat, so a declared default was chosen; you can change it at any time in the chat.').format(q=name))
-            built = FC.default_built(qid, lang)
-            if built:
-                out.append(built)
+            out.extend(x for x in [FC.default_built(qid, lang)] if x)
             continue
         if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
             if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):
@@ -1226,9 +1226,11 @@ class ConversationSupervisor:
         L.mode()
         token = agent.for_account(account_id)
         scope = fc_scope = None
+        led_scope = None
         try:
             FC.mode()      # the free-conversation flag is read on every turn too: an unknown value raises here, before anything is stored
             fc_scope = FC.enter(account_id)      # first: the conversation agent and V2's reading below both follow it
+            led_scope = FC.enter_led(account_id)      # owner_led: the model leads this turn (intake/model_led.py)
             scope = L.enter(account_id)  # V2 WIP-1: the negation rules below read this turn's scope, not an account argument
             if FC.scoped():
                 L.also_scoped()          # the free-conversation agent reads the request the way V2 does (explicit sentences are answers)
@@ -1237,6 +1239,8 @@ class ConversationSupervisor:
         finally:
             if scope is not None:
                 L.leave(scope)
+            if led_scope is not None:
+                FC.leave_led(led_scope)
             if fc_scope is not None:
                 FC.leave(fc_scope)
             agent.release(token)
@@ -2560,7 +2564,7 @@ class ConversationSupervisor:
         log = logging.getLogger(__name__)
         refused = _provider_refused(interp)
         kind, note = _model_failure(interp)
-        turn.reply = T[{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}.get(kind, 'model_unavailable')]
+        turn.reply = T[dict(refused='model_refused', cut='model_cut', garbled='model_garbled').get(kind, 'model_unavailable')]
         turn.questions, turn.asked_in_words = [], []
         used = ML.previous_replies(self._messages(project_id))
         if ML.normal(turn.reply) in used:          # the same failure again: never the same text twice, and never "nothing changed"
@@ -2569,7 +2573,7 @@ class ConversationSupervisor:
             log.error('LED_MODEL_OFF project=%s: the led conversation needs the model route (OMNI_INTAKE_MODEL=1)', project_id)
         if refused:
             log.error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
-        log.error('INTAKE_MODEL_FALLBACK project=%s kind=%s reservation=%s note=%s', project_id, kind,
+        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s note=%s', project_id, kind,
                   getattr(interp, 'reservation_id', None), note)
         turn.interpretation = {**(turn.interpretation or {}), 'led': {'failed': kind, 'question': False, 'progress': False}}
         turn.brief_row = row
@@ -2592,14 +2596,21 @@ class ConversationSupervisor:
         if not (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip()):
             return self._led_failed(project_id, turn, row, interp, lang, T)
 
+        # 0. the reading half fills defaults the brief then drops again (a game is given an audience, `_drop_inapplicable` takes it away): that
+        #    churn is not a change of the request, so it is settled first and the fingerprints below mean what the customer sees
+        row = self._led_normalize(project_id, account_id, row)
         # 1. what the customer changed, in their own words (a quote of this message): the request, the fingerprint and so the summary follow
         changes = ML.clean_changes(interp.changes, message, row.brief.prompt)
+        if changes and len(row.brief.prompt) + sum(len(c) + 1 for c in changes) > d.REQUEST_MAX_CHARS:
+            log.error('LED_CHANGE_NOT_RECORDED project=%s: the request would pass its bound of %s characters', project_id, d.REQUEST_MAX_CHARS)
+            changes = []
         if changes:
             brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
             brief.prompt = (brief.prompt.rstrip() + '\n' + '\n'.join(changes)).strip()
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
         # 2. a typed answer to the question just asked (or a change of a declared default), with the customer's quote: the persistence decision
         previous = next((rec for rec in reversed(ML.stored(messages)) if rec), {})
+        answered = False
         for p in interp.proposals:
             q = d.BY_ID.get(p.field)
             if p.field not in ML.LED_ANSWERABLE or q is None or p.value not in {o.value for o in q.options}:
@@ -2608,7 +2619,11 @@ class ConversationSupervisor:
             if (p.field in (previous.get('asks') or ()) or current.get('confidence') == 'declared_default') and current.get('value') != p.value:
                 row = self.briefs.save(project_id=project_id, account_id=account_id, brief=d.answer(
                     d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), {p.field: p.value}), expected_revision=row.revision)
-        progress = row.fingerprint != prev_fp
+                answered = True
+        fp_changed = row.fingerprint != prev_fp
+        # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
+        # bookkeeping (the detector marking a fact as asked changes the fingerprint too): the bounds below count this, not the fingerprint
+        progress = bool(res.applied or res.corrected or changes or answered)
         refused = [c['field'] for c in res.conflicts][:6]
         shown_fp, streak = ML.last_summary_fp(messages), ML.no_progress_streak(messages)
 
@@ -2642,12 +2657,14 @@ class ConversationSupervisor:
         repeated = bool(reply) and ML.normal(reply) in ML.previous_replies(messages)
         forced = subject and shown_fp is None and ((not progress and asks_now and streak + 1 >= ML.LED_NO_PROGRESS_AT_MOST) or repeated)
         implied = subject and not asks_now and not open_now and shown_fp is None and interp.ready is not True
-        reissue = shown_fp is not None and progress
+        reissue = shown_fp is not None and fp_changed and progress        # the customer's words changed the request: the summary is said again
         if forced:
             log.warning('LED_FORCED_READY project=%s streak=%s repeated=%s', project_id, streak, repeated)
         if interp.ready is True and not subject:
             log.warning('LED_READY_WITHOUT_SUBJECT project=%s', project_id)
-        will_close = subject and (interp.ready is True or implied or forced or reissue)
+        current = shown_fp is not None and shown_fp == row.fingerprint
+        # a summary that is already shown for exactly this request is not shown again (a "ready" after it, or "תבנה", only carries the button)
+        will_close = subject and not (current and not fp_changed) and (interp.ready is True or implied or forced or reissue)
         if not will_close and reply:
             promise = [s for s in ML.sentences(reply) if FC._PROMISE.search(s)]
             if promise:
@@ -2655,11 +2672,11 @@ class ConversationSupervisor:
                 log.error('LED_SAY_DROPPED kind=promise project=%s sentences=%s', project_id, len(promise))
 
         # 5. the summary: declared defaults, what is not built said by name, the price, the approve action -- all from the brief
-        lines, note, issued = None, None, False
-        current = shown_fp is not None and shown_fp == row.fingerprint
-        if will_close or current:
+        lines, note, issued, carried = None, None, False, False
+        if will_close or shown_fp is not None:       # once a summary was shown, every reply carries the button of the CURRENT request
             row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
-            issued = bool(will_close and lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions)))
+            carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
+            issued = bool(will_close and carried)
         if will_close and lines is not None:
             prose = FC.drop_questions(reply) if reply else ''
             body = lines[2:] if (prose and turn.gate == 'spec' and len(lines) > 2) else lines
@@ -2668,7 +2685,7 @@ class ConversationSupervisor:
             out = '\n'.join(x for x in [FC.drop_questions(reply) if reply else '', ML.note(note, lang) if note in ('incomplete', 'contract') else ''] if x)
         else:
             out = reply
-        if lines is not None and not will_close and current:
+        if lines is not None and not will_close and shown_fp is not None:
             out = reply                         # the summary stands: only the approve action is carried, not the text again
             if repeated:                        # the model said it word for word before: never the same text twice
                 other = ML.point_at_button(lang, ML.previous_replies(messages))
@@ -2680,9 +2697,18 @@ class ConversationSupervisor:
         turn.interpretation = {**(turn.interpretation or {}), 'led': {
             'asks': asked if FC.question_count(turn.reply) else [], 'question': FC.question_count(turn.reply) > 0, 'progress': progress or issued,
             'ready': interp.ready is True, 'forced': bool(forced), 'closed': bool(will_close), 'refused': refused,
-            **({'summary_fp': row.fingerprint} if issued else {}), **({'changes': len(changes)} if changes else {}),
+            **({'summary_fp': row.fingerprint} if carried else {}), **({'changes': len(changes)} if changes else {}),
             **({'note': note} if note else {})}}
         return turn
+
+    def _led_normalize(self, project_id, account_id, row):
+        """The brief as the customer's request really is: what the catalog finds not applicable is dropped (the same step every save of the brief
+        takes). A new revision only when something was dropped."""
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        d._drop_inapplicable(brief)
+        if brief.fingerprint() == row.fingerprint:
+            return row
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
 
     def _led_summary(self, project_id, account_id, row, lang, T, turn):
         """(row, lines | None, note | None): close every open item with a declared default, exclude by name what the platform cannot build,

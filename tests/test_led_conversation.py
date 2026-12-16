@@ -106,6 +106,8 @@ def natural(n, message, led, brief):
     if led['summary']['shown'] and led['summary']['current']:
         return reply(f'הכפתור שמתחת לסיכום הוא שמאשר (תשובה {n}).')      # a model does not say the same sentence twice
     free = [i for i in led['open_items'] if not i['asked_out']]
+    if n == 0 and not free:
+        return reply('הבנתי. איזה סגנון תרצו לראות?')            # the first reply engages with the request and asks one thing
     if free:
         return reply(f'הבנתי. {free[0]["about"]}', asks=[free[0]['id']])
     return reply('הבנתי, יש לי מספיק כדי לסכם.', ready=True)
@@ -121,30 +123,37 @@ def summary_turns(turns):
     return [t for t in turns if t.gate == 'spec' and any(a['type'] == 'approve_spec' for a in t.actions)]
 
 
+class _Scope:
+    """FC.enter + FC.enter_led as the supervisor's turn does, and their leaves."""
+
+    def __init__(self, account):
+        self.account = account
+
+    def __enter__(self):
+        self.a, self.b = FC.enter(self.account), FC.enter_led(self.account)
+        return self
+
+    def __exit__(self, *exc):
+        FC.leave_led(self.b)
+        FC.leave(self.a)
+
+
 class A_TheFlag(unittest.TestCase):
     def test_a_the_value_is_known_and_led_is_the_owner_only(self):
         self.assertIn('owner_led', FC.VALUES)
         with T._env('owner_led'):
-            token = FC.enter(OWNER_ACCOUNT_ID)
-            try:
+            with _Scope(OWNER_ACCOUNT_ID):
                 self.assertTrue(FC.led() and FC.scoped())
-            finally:
-                FC.leave(token)
             self.assertFalse(FC.led() or FC.scoped())
-            token = FC.enter(H.OTHER)
-            try:
+            with _Scope(H.OTHER):
                 self.assertFalse(FC.led() or FC.scoped())
-            finally:
-                FC.leave(token)
             self.assertTrue(FC.active(OWNER_ACCOUNT_ID))
             self.assertFalse(FC.active(H.OTHER))
         for flag in ('owner', 'off', None):
             with T._env(flag):
-                token = FC.enter(OWNER_ACCOUNT_ID)
-                try:
+                with _Scope(OWNER_ACCOUNT_ID):
                     self.assertFalse(FC.led(), flag)
-                finally:
-                    FC.leave(token)
+                    self.assertEqual(FC.scoped(), flag == 'owner')
 
     def test_a_an_unknown_value_raises_before_anything_is_stored(self):
         for bad in ('owner-led', 'led', 'Owner_Led', 'owner_led ,', '', 'all'):
@@ -169,20 +178,14 @@ class A_TheFlag(unittest.TestCase):
     def test_a_the_payload_of_a_turn_outside_the_led_conversation_is_unchanged(self):
         user = I.contextual_user('אתר לעסק', None, (), {'builds_now': ['website']})
         with T._env('owner_led'):
-            token = FC.enter(H.OTHER)
-            try:
+            with _Scope(H.OTHER):
                 self.assertEqual(I.system_for(), I.SYSTEM)
                 self.assertEqual((I.max_tokens_for(), I.prompt_version_for()), (I.MAX_OUTPUT_TOKENS, I.PROMPT_VERSION))
                 self.assertEqual(I.contextual_user('אתר לעסק', None, (), {'builds_now': ['website']}, {'open_items': []}), user)
-            finally:
-                FC.leave(token)
-            token = FC.enter(OWNER_ACCOUNT_ID)
-            try:
+            with _Scope(OWNER_ACCOUNT_ID):
                 self.assertEqual(I.system_for(), I.SYSTEM + ML.LED_SYSTEM)
                 self.assertEqual((I.max_tokens_for(), I.prompt_version_for()), (ML.LED_MAX_TOKENS, ML.LED_PROMPT_VERSION))
                 self.assertIn('"led"', I.contextual_user('אתר לעסק', None, (), None, {'open_items': []}))
-            finally:
-                FC.leave(token)
 
     def test_a_ready_asks_changes_are_unknown_keys_outside_the_led_conversation(self):
         raw = {'reply': 'שלום', 'proposals': [], 'ready': True, 'asks': ['x'], 'changes': ['אתר לעסק']}
@@ -191,11 +194,8 @@ class A_TheFlag(unittest.TestCase):
         self.assertEqual(sorted(x for x in dropped if x.startswith('unknown key')), ["unknown key 'asks'", "unknown key 'changes'", "unknown key 'ready'"])
         self.assertNotIn('ready', model.to_dict())
         with T._env('owner_led'):
-            token = FC.enter(OWNER_ACCOUNT_ID)
-            try:
+            with _Scope(OWNER_ACCOUNT_ID):
                 model, dropped = I.validate_model_output(raw, 'אתר לעסק')
-            finally:
-                FC.leave(token)
         self.assertEqual((model.ready, model.asks, model.changes), (True, ['x'], ['אתר לעסק']))
         self.assertFalse([x for x in dropped if x.startswith('unknown key')])
 
@@ -492,7 +492,12 @@ class G_TheAttemptToGetStuck(unittest.TestCase):
         for t in turns:
             self.assertEqual(t.questions, [])
             self.assertLessEqual(FC.question_count(t.reply), 1, t.reply)
-        done = approve(sup, turns[shown[0]], **env)
+        self.assertEqual([m['led']['progress'] for m in metas[shown[0] + 1:]], [False] * len(metas[shown[0] + 1:]), 'nothing changed after the summary')
+        texts = [t for t in turns[shown[0] + 1:] if 'הערכה: הבנייה תוריד' in t.reply]
+        self.assertEqual(texts, [], 'the summary text is not said again when nothing changed')
+        final = sup.briefs.latest(PROJECT).fingerprint
+        self.assertEqual(next(a['brief_fingerprint'] for a in turns[-1].actions if a['type'] == 'approve_spec'), final)      # the last button is the current request
+        done = approve(sup, turns[-1], **env)
         self.assertTrue((done.plan or {}).get('executable'), done.reply)
         return turns
 
@@ -503,8 +508,13 @@ class G_TheAttemptToGetStuck(unittest.TestCase):
         self.run_case(RESTAURANT)
 
     def test_g_a_bare_site_request_gets_defaults_not_a_loop(self):
-        turns, _sup, _m, _model = drive(['אתר למספרה בשם "גל" בחיפה'] + self.FIXED, natural)
+        turns, sup, _m, model = drive(['אתר למספרה בשם "גל" בחיפה'] + self.FIXED, natural)
         self.assertEqual(len({t.reply for t in turns}), len(turns), [t.reply[:60] for t in turns])
+        shown = [i for i, t in enumerate(turns) if t.gate == 'spec']
+        self.assertTrue(shown and shown[0] + 1 <= 6, [t.reply[:60] for t in turns])       # open items were asked, then closed with declared defaults
+        self.assertTrue(any(i['id'] for led in model.leds if led for i in led['open_items']), 'the model was given open items to ask')
+        self.assertIn('הערכה: הבנייה תוריד', turns[shown[0]].reply)
+        self.assertTrue((approve(sup, turns[-1]).plan or {}).get('executable'))
 
 
 class LedService(W.FakeService):
@@ -626,13 +636,10 @@ class H_TheMoney(unittest.TestCase):
                                'options': [{'id': 'a', 'label': 'ב' * 40}] * 6} for i in range(8)],
                'cannot_build_here': ['ג' * 40] * 6, 'not_recorded': [], 'turns_without_progress': 0, 'summary': {'shown': False, 'current': False}}
         with T._env('owner_led'):
-            token = FC.enter(OWNER_ACCOUNT_ID)
-            try:
+            with _Scope(OWNER_ACCOUNT_ID):
                 brief = d.start(STARS, d.GUIDED)
                 user = I.contextual_user('א' * 2000, brief, [{'role': 'customer', 'content': 'ד' * 500}] * 4, {'builds_now': ['website']}, ctx)
                 quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation')
-            finally:
-                FC.leave(token)
         self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)
 
 
@@ -648,8 +655,7 @@ class I_AFuzz(unittest.TestCase):
         pool = [None, True, False, 'true', 0, 1, [], {}, ['x'], ['a'] * 50, 'א' * 100_000, {'k': 'v'}, '', -1, 1.5]
         message = 'אתר למסעדה שלי בשם "הפלפל" עם תפריט, בלי תשלום ובלי התחברות.'
         with T._env('owner_led'):
-            token = FC.enter(OWNER_ACCOUNT_ID)
-            try:
+            with _Scope(OWNER_ACCOUNT_ID):
                 for _ in range(self.N):
                     text = ' '.join(rng.choice(words) for _ in range(rng.randint(0, 14)))
                     raw = {'reply': text if rng.random() < .8 else rng.choice(pool), 'proposals': [
@@ -674,8 +680,6 @@ class I_AFuzz(unittest.TestCase):
                     kept = FC.keep_one_question(cleaned) if cleaned else cleaned
                     self.assertLessEqual(FC.question_count(kept), 1)
                     self.assertEqual(ML.asks_ids(model.asks, {'a'}), [x for x in ML.asks_ids(model.asks, {'a'}) if x == 'a'])
-            finally:
-                FC.leave(token)
 
     def test_i_a_conversation_with_a_misbehaving_model_never_breaks_a_bound(self):
         rng = random.Random(7)

@@ -1,6 +1,7 @@
 """OMNI_INTAKE_CONVERSATION: the free-conversation agent of the intake route (the owner, 2026-12-16: "מאשר לך להתחיל את
-הסוכן של השיחה החופשית"). `off` (default) or `owner` (the owner's own account, compared exactly as pricing.owner_account does,
-never an operator list). Any other value raises, an empty one included (CLAUDE.md section 3): a variable set to nothing is a
+הסוכן של השיחה החופשית"). `off` (default), `owner` (the owner's own account, compared exactly as pricing.owner_account does,
+never an operator list) or `owner_led` (the same account, and the MODEL leads the conversation: intake/model_led.py, slice 2 of
+docs/design/model_led_intake_2026-12-16.md). Any other value raises, an empty one included (CLAUDE.md section 3): a variable set to nothing is a
 configuration mistake, not "off". Everyone else keeps the existing intake, byte for byte; everyone later is a separate decision.
 
 What the agent changes, and nothing else (the deterministic layer still decides what is open, what is material and when the brief is
@@ -61,31 +62,30 @@ _SCOPE: contextvars.ContextVar[bool] = contextvars.ContextVar('free_conversation
 _LED: contextvars.ContextVar[bool] = contextvars.ContextVar('free_conversation_led', default=False)
 
 
-class _Entered:
-    """What enter() returns: the tokens of both contextvars, handed back to leave()."""
-    __slots__ = ('scope', 'led')
-
-    def __init__(self, scope, led):
-        self.scope, self.led = scope, led
-
-
-def enter(account_id) -> _Entered:
-    """Once at the start of a turn, after the turn's own mode() has checked the flag (and raised on a bad value). `owner` and `owner_led` both
-    scope the turn (the free-conversation agent's readers); only `owner_led` on the owner's account also sets led() (the model leads)."""
+def enter(account_id) -> contextvars.Token:
+    """Once at the start of a turn, after the turn's own mode() has checked the flag (and raised on a bad value)."""
     from ..pricing import owner_account
-    value = os.environ.get(FLAG, 'off').strip()
-    owner = bool(owner_account(account_id))
-    return _Entered(_SCOPE.set(value in ('owner', 'owner_led') and owner), _LED.set(value == 'owner_led' and owner))
+    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner' and bool(owner_account(account_id)))
 
 
-def leave(handle: _Entered) -> None:
-    _LED.reset(handle.led)
-    _SCOPE.reset(handle.scope)
+def leave(handle: contextvars.Token) -> None:
+    _SCOPE.reset(handle)
+
+
+def enter_led(account_id) -> contextvars.Token:
+    """Next to enter(), once per turn: `owner_led` on the owner's account sets led() (the model leads, intake/model_led.py)."""
+    from ..pricing import owner_account
+    return _LED.set(os.environ.get(FLAG, 'off').strip() == 'owner_led' and bool(owner_account(account_id)))
+
+
+def leave_led(handle: contextvars.Token) -> None:
+    _LED.reset(handle)
 
 
 def scoped() -> bool:
-    """True only inside a turn of the owner's account with the flag on; False everywhere else (the existing intake)."""
-    return _SCOPE.get()
+    """True only inside a turn of the owner's account with the flag on (`owner`, or `owner_led`, which is the same agent led by the model);
+    False everywhere else (the existing intake)."""
+    return _SCOPE.get() or _LED.get()
 
 
 def led() -> bool:
