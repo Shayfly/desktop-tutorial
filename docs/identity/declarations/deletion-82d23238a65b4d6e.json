@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "0034b93493f14b5f0c3fde19d5ca34f4bec92ab6b27497a52b3b70a5b73ad53c",
+ "reason": "Refusal log by class and count (no text), the open-opener parameter of check_words, and the question count that skips a pleasantry; each replaced line keeps its check.",
+ "pr": "free-conversation-opener",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's own first run of the model writer (a bare greeting, twice) got the platform's fixed failure texts instead of the model's words, and this makes his intake conversation talk freely; the four replaced lines are the refusal log (now a class and a count, never the text), the open-opener parameter and the pleasantry-aware question count -- no check is removed"
+}
