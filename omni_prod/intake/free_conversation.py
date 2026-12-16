@@ -420,6 +420,44 @@ def sensitive_additions(text: str) -> set[str]:
     return out
 
 
+_UNSURE_SENTENCE = re.compile(r'לא\s+(?:בטוח|בטוחה|בטוחים|יודע|יודעת|יודעים|החלטתי|החלטנו|ברור|הכרעתי)|עוד\s+לא|אין\s+לי\s+(?:מושג|דעה)|אולי|\bnot\s+sure\b|\bdon\'?t\s+know\b|\bundecided\b|\bmaybe\b|\bperhaps\b', re.I)
+_CONTRAST = re.compile(r'\s*(?:,\s*)?(?:אבל|אך|אולם|לעומת\s+זאת|\bbut\b|\bhowever\b)\s+', re.I)
+
+
+_TOPIC_STEM = {'login': re.compile(r'התחבר|סיסמ|\blog\s?in\b|\bsign\s?in\b', re.I), 'payment': re.compile(r'תשלום|לשלם|\bpay', re.I),
+               'personal': re.compile(r'מידע\s+אישי|פרטים\s+אישיים|\bpersonal\b', re.I)}
+
+
+def excluded_topics(text: str) -> set[str]:
+    """The sensitive topics the customer's own words EXPLICITLY exclude ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): a negator stands within
+    four words before a term. A question about one of them is a question the brief already answered (the owner's live run of 2026-12-16: "האם צריך
+    התחברות עם סיסמה?" after a brief that said, in a bullet list, that there is no sign-in). Uncertainty is no exclusion ("אני לא בטוח אם צריך
+    התחברות", "עוד לא החלטתי", "אין לי מושג לגבי תשלומים"), and neither is a negation a later clause takes back for someone else ("הלקוחות לא צריכים
+    התחברות, אבל אני כמנהל צריך להתחבר": the model may still ask about the manager's)."""
+    out: set[str] = set()
+    for line in _split(text):
+        for sentence in line:
+            if _UNSURE_SENTENCE.search(sentence):
+                continue
+            clauses = _CONTRAST.split(sentence)
+            for n, clause in enumerate(clauses):
+                for topic, rx in _SENSITIVE.items():
+                    for m in rx.finditer(clause):
+                        if not any(_NEGATOR.match(w) for w in _WORD.findall(clause[:m.start()])[-4:]):
+                            continue
+                        if any(rx.search(later) or _TOPIC_STEM[topic].search(later) for later in clauses[n + 1:]):
+                            continue                  # a later clause speaks of the same topic again: the exclusion is not general
+                        out.add(topic)
+    return out
+
+
+# The model must not promise what the layer is not doing this turn: "עכשיו אני מציג לך סיכום" on a turn that shows none (the owner's live run).
+_PROMISE = re.compile(r'(?<![\w\u0590-\u05ff])(?:אציג|מציג|נציג|אכין|נכין|מכין|נעבור)(?![\w\u0590-\u05ff])\s+(?:לך\s+|לכם\s+|ל)?(?:את\s+)?(?:ה)?סיכום(?![\w\u0590-\u05ff])|'
+                      r'(?<![\w\u0590-\u05ff])עכשיו\s+(?:אני\s+)?(?:מציג|בונה|מתחיל)(?:\s+(?:לך|לכם))?\s+(?:את\s+)?(?:ה)?(?:סיכום|בנייה|בנית|בניה)(?![\w\u0590-\u05ff])|'
+                      r'(?<![\w\u0590-\u05ff])(?:מתחיל|נתחיל|מתחילים|אתחיל)\s+(?:ל)?בנות(?![\w\u0590-\u05ff])|(?<![\w\u0590-\u05ff])(?:מתחיל|נתחיל|מתחילים|אתחיל)\s+בבנייה|'
+                      r'\b(?:show|present)\s+(?:you\s+)?the\s+summary|\bstart\s+building|سأعرض\s+لك\s+الملخص', re.I)
+
+
 def drop_questions(text: str) -> str:
     """The reply without any sentence that asks (a model that asks when the layer holds nothing open)."""
     out, at = [], 0
@@ -587,7 +625,7 @@ _CLASSES = (('envelope', ('not a JSON', 'no reply in', 'asks is not')), ('length
             ('language', ('language',)), ('lead_in', ('summary lead-in',)), ('repeat', ('repeats a question',)), ('closing', ('closing',)),
             ('asks_mismatch', ('asks \'', 'asks None', 'layer holds')), ('question_while_none', ('a question while none',)),
             ('not_one_question', ('not exactly one question',)), ('not_the_open_question', ('not the one the layer holds',)),
-            ('claim', ('a claim that cannot',)), ('sensitive', ('guesses a sensitive',)), ('no_step', ('no clear next step',)))
+            ('claim', ('a claim that cannot',)), ('sensitive', ('guesses a sensitive',)), ('no_step', ('no clear next step',)), ('promise', ('promises a summary',)))
 
 
 def refusal_class(problem: str) -> str:
@@ -606,7 +644,7 @@ class Words:
 
 
 def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), draft: str = '', known: str = '', meaning: str = '',
-                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False, open_ended: bool = False) -> Words:
+                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False, open_ended: bool = False, summary_due: bool = False) -> Words:
     """Every check a model reply must pass. `raw` is the writer's text (a JSON envelope). Refused = Words(text=None, problems=[...]); the
     customer then sees the fixed words of the layer, and NOTHING is closed or recorded as asked that was not shown.
       the envelope  -- {"reply": str, "asks": id|null}; anything else is refused (plain prose is never a reply: 2026-11-29)
@@ -638,6 +676,11 @@ def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), 
         return Words(problems=['a list, markdown or a JSON leftover'])
     if not _language_ok(text, lang, f'{draft}\n{known}'):
         return Words(problems=['not in the conversation\'s language'])
+    promise = _PROMISE.search(text)
+    if promise and re.search(r'(?:^|[\s,])(?:כש|כאשר|ברגע\s+ש|אחרי\s+ש|לאחר\s+ש)\S*|\b(?:when|once|after\s+we)\b', text[:promise.start()], re.I):
+        promise = None          # "כשנסיים אציג לכם סיכום": a promise for later, not for this turn
+    if mode != 'lead_in' and not summary_due and promise:
+        return Words(problems=['promises a summary or a build the layer is not doing this turn'])
     if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text) or sensitive_topics(text)):
         return Words(problems=['a number, a price, a status word or a sensitive topic in a summary lead-in'])
     mid = model_question_id(keep_one_question(text))
@@ -808,3 +851,38 @@ def game_lines(brief, lang) -> list[str]:
     asis = 'כפי שכתבתם' if he else 'As you wrote'
     names = _STATED if he else _STATED_EN
     return [f'{lead}: {names[k]}. {asis}: «{quote}»' for k, quote in game_statements(brief).items()]
+
+
+# ---- a typed answer to one of the game's own questions (review of #783, S-2): the owner answered "מנצחים כשמסיימים עם יותר שערים מהיריב ומפסידים אם
+# היריב הבקיע יותר" three times and the deterministic reader took none of it, so the question closed and the conversation never reached the summary.
+_GAME_ANSWER = {
+    'game_play': re.compile(r'מנצח|מפסיד|ניצחון|הפסד|לנצח|להפסיד|שערים|נקודות|תוצאה|הכי\s+הרבה|יותר\s+מ|\bwin|\blose|\bscore|\bgoals?\b', re.I),
+    'game_levels': re.compile(r'(?:\d+|שני|שתי|שלוש\S*|ארבע\S*|חמש\S*|שש\S*|עשר\S*)\s+(?:שלבים|רמות|levels?)|רמות\s+קושי|רמת\s+קושי|קל\b.*(?:בינוני|קשה)|\blevels?\b|\bdifficulty\b', re.I),
+    'game_controls': re.compile(r'ג\'ויסטיק|כפתור|כפתורים|מגע|מקלדת|חצים|עכבר|שליטה|\bjoystick|\bbuttons?\b|\btouch\b|\bkeyboard\b|\bmouse\b', re.I),
+}
+
+
+GAME_QUESTIONS = ('game_play', 'game_levels', 'game_controls')
+_GAME_DEFAULT = {
+    'game_play': ('לא ענית על "מה עושים במשחק, איך מנצחים ואיך מפסידים", ולכן המשחק ייבנה לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה',
+                  'You did not answer "what do you do in the game, how do you win and lose", so the game is built from the description in your first message. You can correct it at any time in the chat'),
+    'game_levels': ('לא ענית על "כמה שלבים ואיך הקושי עולה", ולכן השלבים והקושי ייקבעו לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה',
+                    'You did not answer "how many levels and how the difficulty grows", so the levels and the difficulty follow the description in your first message. You can correct it at any time in the chat'),
+    'game_controls': ('לא ענית על "איך שולטים במשחק", ולכן השליטה תיקבע לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה',
+                      'You did not answer "how the game is controlled", so the controls follow the description in your first message. You can correct it at any time in the chat'),
+}
+
+
+def game_default_said(question_id: str, said: str) -> dict:
+    he, en = _GAME_DEFAULT[question_id]
+    return {'he': he, 'en': en}      # no quote: a cut in the middle of the first message is not what the question was about
+
+
+def reads_as_a_game_answer(question_id: str, message: str) -> bool:
+    """True when a typed message is an answer to the game question just asked: not itself a question, at least three words, and it carries a word of that
+    answer ("מנצחים ...", "שלוש רמות קושי", "ג'ויסטיק ושלושה כפתורים"). A bare "כן" or "תבנה" is none: the question stays open and is bounded."""
+    rx = _GAME_ANSWER.get(question_id)
+    text = ' '.join((message or '').split())
+    if rx is None or '?' in text or '\u061f' in text or len(text.split()) < 3:
+        return False
+    return bool(rx.search(text))

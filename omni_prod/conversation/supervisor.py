@@ -213,6 +213,41 @@ _PICTURE_NOTES = {
 _ASK_ONE_AR = 'سؤال واحد قبل أن نتابع:'
 
 
+_GAME_STORAGE_NOTE = {
+    'he': 'שמירה של עונה או של התקדמות, על המכשיר, בחשבון, באינטרנט או בין מכשירים, עדיין לא נבנתה, ולכן המשחק ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.',
+    'en': 'Saving a season or progress, on the device, in an account, online or across devices, is not built yet, so the game is built without it. It keeps only the best score, on the player\'s own device.',
+    'ar': 'حفظ الموسم أو التقدّم، على الجهاز أو في حساب أو عبر الإنترنت أو بين الأجهزة، لم يُبنَ بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
+}
+# what asks for more than a best score without saying "save": a shared table, a profile, play against others online
+_GAME_ONLINE = re.compile(r'אונליין|באינטרנט|ברשת|טבלת\s+שיאים|פרופיל|התחברות|\bonline\b|\bleaderboard\b|\bprofile\b|عبر\s+الإنترنت', re.I)
+# play against other people: the kit builds one player per page (the capability planner knows `game.multiplayer` and the plan still passes admission: said, not asked)
+_GAME_MULTI = re.compile(r'מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)|שחקנים\s+מרובים|רב[- ]?משתתפים|רב[- ]?משתתפי|בזמן\s+אמת|נגד\s+חברים|\bmulti[- ]?player\b|\breal[- ]?time\b|\bagainst\s+friends\b|متعدد\s+اللاعبين|مع\s+الأصدقاء', re.I)
+_GAME_MULTI_NOTE = {
+    'he': 'משחק מול שחקנים אחרים, באינטרנט או בזמן אמת, עדיין אי אפשר לבנות, ולכן המשחק ייבנה לשחקן אחד בכל מכשיר.',
+    'en': 'Playing against other people, online or in real time, is not available yet, so the game is built for one player on each device.',
+    'ar': 'اللعب ضد لاعبين آخرين عبر الإنترنت أو في الوقت الفعلي غير متاح بعد، لذلك ستُبنى اللعبة للاعب واحد على كل جهاز.',
+}
+
+
+def _game_storage_note(brief, lang: str) -> list[str]:
+    """Review of #783 (B-1, S-3, round 2 S-1): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
+    game_free/studio.js; one player per page). A request for a saved season or progress, a shared table, a profile or play online, said with or
+    without a word of saving, is said in the spec the customer approves as NOT built -- never asked as a question no answer can change, never passed
+    over in silence. What the customer excluded ("אין שחקנים מרובים באינטרנט") is not a request."""
+    if not d.is_game(brief):
+        return []
+    from ..persistence import strong_cues
+    from ..intake.contract import strip_negated
+    text = d.customer_text(brief)
+    kept = strip_negated(text) or ''
+    out = []
+    if strong_cues(text) or _GAME_ONLINE.search(kept):
+        out.append(_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en'])
+    if _GAME_MULTI.search(kept):
+        out.append(_GAME_MULTI_NOTE[lang if lang in _GAME_MULTI_NOTE else 'en'])
+    return out
+
+
 def _picture_notes(brief, lang: str) -> list[str]:
     """S1: what the customer answered to a picture question, or the stated default after two questions -- said in the
     summary they approve (never a silent fallback)."""
@@ -310,6 +345,8 @@ def _lead_lines(brief, lang: str) -> list[str]:
         out.append(('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
                     else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=name))
     for _key, said in (entry.get('defaults') or {}).items():
+        if (brief.fields.get(_key) or {}).get('source') in ('answer', 'message'):
+            continue            # the customer answered or corrected it since: the default is no longer said (review of #783, B-3)
         out.append(said['he' if lang == 'he' else 'en'] + '.')
     return out
 
@@ -785,6 +822,9 @@ _SITE_LANG_NOW = {'he': 'שפת האתר עודכנה ל{language}. אפשר ל�
 _SITE_LANG_NAME = {'he': 'עברית', 'en': 'English'}      # only Hebrew and English are site languages, and a pick moves the site to the language picked, which is the conversation's
 
 
+_PERSISTENCE_ASKS = ('persistence', 'persistence_stale')     # the contract questions that have no reader for a typed answer
+
+
 class ConversationSupervisor:
     def __init__(self, *, briefs, store, gateway=None, architect: ChiefArchitect | None = None, credits: int | None = None,
                  budget_usd: Decimal = Decimal('0.50'), context=None, worker_interpreter=None,
@@ -1124,6 +1164,7 @@ class ConversationSupervisor:
             else:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
+        excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
@@ -1249,6 +1290,12 @@ class ConversationSupervisor:
                                                           has_brief=row is not None)
         if intent == 'recommend' and self.intake_mode(project_id,account_id).paid:
             intent='requirements'
+        if (intent == 'approve' and FC.scoped() and row is not None and message and not answers and not ctx.get('latest_version_id')
+                and d.is_game(row.brief) and d.pending(row.brief)):
+            # review of #783, B-2: "תבנה" before any summary exists is no approval of anything; the build button is the summary's. Answered with
+            # the same text for ever it was a loop with no bound (nothing was recorded as asked). It counts as a round without progress on the open
+            # question: the same requirements path asks it again once, and closes it with a declared default the second time (see _lead_close).
+            intent = 'requirements'
         # An explicit withdrawal refers only to a uniquely identified blocker
         # in the previous reply. Never guess which of several requirements to drop.
         if row and not answers and re.fullmatch(r'(?:אז\s+)?(?:תוותר|וותר|תוריד)\s+(?:על\s+)?זה(?:\s+כרגע)?[.!? ]*|'
@@ -1843,6 +1890,15 @@ class ConversationSupervisor:
                     typed, image_defaulted = {asked.id: asked.recommended}, asked.recommended
                 if typed:
                     answers, message = typed, ''
+        if FC.scoped() and row is not None and message and not answers and not attachments and d.is_game(row.brief):
+            # review of #783, S-2: a typed answer to the game's own question just asked is that answer (the deterministic reader took none of it)
+            awaiting = self._awaiting(project_id)
+            for gq in ('game_play', 'game_levels', 'game_controls'):
+                defaulted = (row.brief.fields.get(gq) or {}).get('confidence') == 'declared_default'
+                # review of #783, B-3: after a question was closed with a declared default, an explicit answer or correction replaces it at any later turn
+                if (gq in awaiting or defaulted) and FC.reads_as_a_game_answer(gq, message):
+                    answers, message = {gq: message[:600]}, ''
+                    break
         # A0 (warehouse 69): the output type. On a project that has a brief it reads only an explicit request for another
         # product, before any model; a NEW request is decided after the model has read it (below).
         refused = self._route_output(row, message, lang, account_id) if row is not None else None
@@ -1944,6 +2000,13 @@ class ConversationSupervisor:
         if row is None and model_family is not None:
             from ..intake.families import FAMILY_HINT
             brief.hints[FAMILY_HINT] = model_family      # decided once; every reader takes it from the brief
+        elif row is None and FC.scoped():
+            # review of #783, B-1: inside the flag the opening-word rule decides 'game' only while the turn's scope is active. Every reader OUTSIDE the
+            # turn (the approval and build path over HTTP: _brief_prompt -> build_prompt -> brief_family, the contract, the admission check) would
+            # classify the same brief web_app again and build the owner's game as a site, silently. The decision is stored on the brief once.
+            from ..intake.families import FAMILY_HINT, classify_family
+            if classify_family(brief.prompt) == 'game':
+                brief.hints[FAMILY_HINT] = 'game'
         request_cut = None if row else self.request_cut      # a new brief: what its request left out, said below
         for qid, value in answers.items():
             brief = intake_agent.answer_question(brief, qid, value)
@@ -1958,6 +2021,9 @@ class ConversationSupervisor:
             changed = self._lead_bound(project_id, new_brief, res, message) or changed     # no question is asked a third time
             if changed:
                 res.asked = [q for q in res.asked if q.field not in new_brief.fields and q.id not in new_brief.skipped]
+        elif FC.scoped() and message and d.is_game(new_brief) and self._lead_bound(project_id, new_brief, res, message):
+            # review of #783, S-2: a game's own question the conversation already asked is closed with a declared default (see _lead_close)
+            res.asked = [q for q in res.asked if q.field not in new_brief.fields and q.id not in new_brief.skipped]
         # not on a turn the sensitive path already asks about (res.conflicts); a doubt or any other mixed signal is refused by the reader itself (conversation_agent.mixed_signal); a
         # reply to a question about a sensitive field obeys may_propose, the rule of every other reading of free text
         if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)
@@ -2155,6 +2221,9 @@ class ConversationSupervisor:
         parts.extend(self._conflict_lines(res.conflicts, res.asked, T, lang, agent.enabled()))
         chosen_block = _chosen_block([x for x in res.assumed if d.BY_ID.get(x['field']) and d.BY_ID[x['field']].kind == 'choice'],
                                      lang, T)
+        if chosen_block and FC.scoped() and d.is_game(res.brief):
+            # review of #783: a game brief is not told "האתר פתוח לכל מי שנכנס אליו"; the same sentences, said about the game
+            chosen_block = chosen_block.replace('האתר', 'המשחק').replace('the site', 'the game').replace('الموقع', 'اللعبة')
         if chosen_block:
             parts.append(chosen_block)
         unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I))
@@ -2599,6 +2668,13 @@ class ConversationSupervisor:
         said = [m for m in messages if m.get('role') == 'assistant']
         before = [x for m in said for x in ((m.get('interpretation') or {}).get('asked') or ())]
         asking = [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ())
+        contract_q = (turn.interpretation or {}).get('contract_asked')
+        if contract_q in _PERSISTENCE_ASKS and contract_q not in asking and not turn.questions:
+            # the build contract's own persistence question, asked in words: nothing the customer types is read as its answer (it has no card
+            # for a game and nowhere to record one), so it was never counted, and it came back for ever (the owner's live run of
+            # 2026-12-16). It is recorded as asked like any question: the second time it would come, the conversation is closed, loudly.
+            turn.asked_in_words = list(getattr(turn, 'asked_in_words', None) or ()) + [contract_q]
+            asking = asking + [contract_q]
         if len(set(asking)) > FC.MAX_QUESTIONS:
             # ONE question per reply: the first in the catalog's own order (sign-in, then personal details) is the one recorded as
             # asked; the others stay open in the brief and come one at a time, each when it is its turn
@@ -2679,6 +2755,15 @@ class ConversationSupervisor:
         if dropped:
             log.error('FC_CLAIM_DROPPED project=%s sentences=%s', project_id, len(dropped))
             record['dropped_claims'] = len(dropped)
+        if getattr(turn, 'fc_model_words', False) and not ready and not asking and FC.question_count(reply):
+            # the model's own question about a sign-in, a payment or visitor data the customer EXCLUDED in their own words is a question the
+            # brief already answered: it is not asked (the owner's live run: "האם צריך התחברות עם סיסמה?" after "אין התחברות")
+            said_by_customer = '\n'.join([m.get('content') or '' for m in messages if m.get('role') == 'customer'] + [message or ''])
+            if FC.excluded_topics(said_by_customer) & FC.sensitive_topics(FC.last_question(reply)):
+                trimmed = FC.drop_questions(reply)
+                if trimmed:
+                    reply = trimmed
+                    record['dropped_settled_question'] = True
         first = not said
         asks = FC.question_count(reply) > 0
         if asks and not asking and turn.intent != 'missing' and getattr(turn, 'fc_model_words', False) and not ready:
@@ -2795,7 +2880,7 @@ class ConversationSupervisor:
         known = '\n'.join([x[1] for x in spoken if x[0] == 'customer'] + [message or ''] + list(stated.values()))
         prior = frozenset(q for q in (FC.model_question_id(x[1]) for x in spoken if x[0] == 'assistant') if q)
         c = FC.compose_reply(writer, state, messages, lang=lang, ask_id=ask_id, found=found, draft=draft, known=known,
-                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, meaning=(ask or {}).get('meaning', ''), open_ended=ask_id == _SUBJECT_ID)
+                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, meaning=(ask or {}).get('meaning', ''), open_ended=ask_id == _SUBJECT_ID, summary_due=ready)
         if c.call is not None:
             turn.interpretation = {**(turn.interpretation or {}), 'fc_call': c.call}      # every call that was made is counted, used or not
         return c
@@ -3129,6 +3214,13 @@ class ConversationSupervisor:
             brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
                                             'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
             defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}
+        elif q.id in FC.GAME_QUESTIONS and d.is_game(brief):
+            # review of #783, S-2: a game's own question that stays unanswered is closed with a declared default in plain words, never left as a
+            # blocker the conversation cannot get past: the game is built from the customer's own description, and the summary says so
+            said = ' '.join(d.customer_text(brief).split())[:240]
+            brief.fields[q.id] = {'value': said, 'source': 'default', 'question_id': q.id, 'confidence': 'declared_default',
+                                  'explicit': 'declared default: built from the description the customer wrote'}
+            defaults[q.id] = FC.game_default_said(q.id, said)
         else:
             brief.skipped.append(q.id)
         closed[q.id] = limit

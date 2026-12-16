@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_free_conversation_writer.py",
+ "deleted_sha256": "633077c6cc551a048be418f1c5abaa175e1954258af6fd0b710ec90087b1bc38",
+ "reason": "Test lines of the writer's review tests re-worded for the changes above (the opener's first reply differs from the second, English probes, the fuzz opening pool and its leak checks); every changed line only extends a call or a test.",
+ "pr": "intake-no-loop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; review of #782 and #783 fixes on lines #782 added; honest scope: for the opener the overlap check is replaced by a goal-interrogative whitelist plus a contact-data blacklist, a pleasantry is dropped only whole, uncertainty is no exclusion and the promise check has word boundaries; each replaced line keeps a check with its own test and control"
+}

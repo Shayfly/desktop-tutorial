@@ -805,10 +805,10 @@ def explicit_admin_login(text: str) -> str | None:
 # (3) A labelled line "יצירת קשר: טופס עם שם, טלפון והודעה בלבד, וכפתור וואטסאפ" and the bullet "הטופס לא אוסף שום מידע מעבר לשם,
 #     לטלפון ולהודעה": the form keeps exactly those fields. Each alone settles personal_data = yes with its fields; two that name
 #     different fields settle nothing.
-_NEG_HEAD = re.compile(r'מה\s+(?:אין|לא)\s+באתר(?:\s*,?\s*ו?בכוונה)?')
+_NEG_HEAD = re.compile(r'מה\s+(?:אין|לא)\s+(?:יהיה\s+)?ב(?:אתר|משחק|אפליקציה|מערכת|חנות|דף)(?:\s*,?\s*ו?בכוונה)?')      # any product noun (2026-12-16: the owner's game said "מה אין במשחק")
 _VIS = r'(?:ל(?:לקוחות|מבקרים|גולשים|משתמשים)|של\s+ה?(?:לקוחות|מבקרים|גולשים|משתמשים))'
 _NONE_ATOMS = (
-    ('payments', re.compile(r'(?:תשלומים|תשלום(?:\s+באתר)?|חנות(?:\s+מקוונת)?|סליקה|עגלת\s+קניות)')),
+    ('payments', re.compile(r'(?:תשלומים|רכישות(?:\s+בתוך\s+ה(?:משחק|אפליקציה))?|תשלום(?:\s+באתר)?|חנות(?:\s+מקוונת)?|סליקה|עגלת\s+קניות)')),
     ('signin', re.compile(r'(?:הרשמה|התחברות)(?:\s+' + _VIS + r')?')),
     ('accounts', re.compile(r'(?:אזור|איזור)\s+אישי|חשבון(?:ות)?\s+(?:אישי(?:ים)?|משתמש(?:ים)?)|ניהול\s+משתמשים')),
 )
