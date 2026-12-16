@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_free_conversation.py",
+ "deleted_sha256": "88db3fc072693d14bcaa3374dadb40272c0fd962d5eb2236b775a4c1f4cad276",
+ "reason": "The M tests of the one-call-per-brief writer are rewritten for the per-turn writer and its per-conversation cap (same intent: bound before the call, worst case recorded, fixed words on refusal).",
+ "pr": "free-conversation-writer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the model writer of the owner's intake conversation replaces the fixed robotic texts, behind the off-by-default flag, with a per-conversation cost cap and every output checked; the deleted lines are the one-call-per-brief opening writer and its tests and controls, each replaced by a stricter successor (a per-turn writer with a cap, tests and controls of free_conversation_writer.json); the review of #778 hardened it further -- no check is removed"
+}
