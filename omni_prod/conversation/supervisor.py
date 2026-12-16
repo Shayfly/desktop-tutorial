@@ -2161,6 +2161,16 @@ class ConversationSupervisor:
         # the conversation agent asks what the product is about before anything else, and never offers the approval
         # of a request that does not say it (rehearsal 44126201300: "אתר" alone reached the approval in three turns)
         no_subject = agent.enabled() and not agent.names_a_subject(row.brief.prompt)
+        # The owner's first run of the model writer (2026-12-16 17:21, "מה קורה" twice): the greeting's lane is `deterministic` ("greeting: no
+        # model needed"), so no model was asked and no reservation exists -- and the branch below took that for "the model did not answer in
+        # time", said so in the customer's chat, cleared the question and left the writer nothing to word. Inside the flagged turn a greeting
+        # is a greeting: the opener question stays open for the writer (and for the fixed words), and no model failure is claimed. (Outside it
+        # the branch is untouched: it is an older behaviour of every account, reported to the owner, not changed here.)
+        from ..intake import lanes as _lanes
+        fc_greeting = (FC.scoped() and (lane or {}).get('lane') == _lanes.DETERMINISTIC and not answers
+                       and not [k for k, f in row.brief.fields.items() if f.get('source') in intake_agent.CONFIRMED_SOURCES])
+        no_subject = no_subject or fc_greeting
+        turn.fc_greeting = fc_greeting      # a repeated greeting is not another ask of the opener (read by _fc_finish)
         # 2026-11-22: a website is not offered for approval before the customer named the business (see NAME_QUESTION)
         no_name = (agent.enabled() and not no_subject and d.is_website(row.brief)
                    and (not agent.declares_a_name(d.customer_text(row.brief)) or bool(name_choice))
@@ -2261,6 +2271,8 @@ class ConversationSupervisor:
                 # and loses any sentence that asks (it asked the same field in its own words, then the card again)
                 turn.reply = _no_question(turn.reply) or T['ask_one']
                 turn.questions = [held]
+        elif listening and fc_greeting:
+            pass        # a greeting asked no model (its lane is deterministic): no failure is claimed, the opener below is asked
         elif listening and os.getenv('OMNI_INTAKE_MODEL') == '1' and not answers and interp is not None:
             # the model is configured but did not answer in time: say so; never pass the questionnaire off as it.
             # 2026-11-19: a provider that REFUSED the request (no credit, a revoked key) is not "busy" -- sending
@@ -2606,7 +2618,7 @@ class ConversationSupervisor:
         # ... except a clarification the customer asked for ("מה זאת אומרת?"): explained once, not closed. A question the brief already
         # closed (declared default or skipped) is never asked again.
         closed_before = set(((turn.brief_row.brief.assets.get(L.KEY) or {}).get('closed') or ())) if turn.brief_row is not None else set()
-        explain = turn.explained or FC.asks_to_explain(message)
+        explain = turn.explained or FC.asks_to_explain(message) or bool(getattr(turn, 'fc_greeting', False))
         stated_now = self._stated(turn.brief_row.brief) if turn.brief_row is not None else None
 
         def reopened(x):      # the customer's own words changed THIS question's field (or one it depends on) since it was last asked
@@ -2670,13 +2682,24 @@ class ConversationSupervisor:
         fixed_reply = reply
         if first and asks and asking == [_SUBJECT_ID] and not reply.startswith(FC.greeting(lang)):
             fixed_reply = (FC.greeting(lang) + ' ' + reply).strip()      # the opening: one greeting and one open question
+        # a summary turn's lead-in never asks (its question, if any, stays in the body); another turn asks what the layer holds open: its
+        # recorded question, else the one its own words carry (a detector's, with no catalog id), else -- a thin brief with nothing open, as
+        # after a bare greeting -- the opener, which the layer now holds open so that the model words it instead of being refused (the
+        # owner's first run, 2026-12-16: "a question while none is open"). The opener is recorded as asked only if its words are shown.
+        ask_id = None if ready else (asking[0] if asking else (FC.DRAFT_QUESTION if asks else None))
+        opener = (ask_id is None and not ready and turn.intent != 'missing' and not turn.blocked and before.count(_SUBJECT_ID) < 2
+                  and (turn.brief_row is None or len(self._stated(turn.brief_row.brief)) < 2))
+        if opener:
+            ask_id = _SUBJECT_ID
         c = self._fc_compose(project_id, turn, lang, message, messages, reply, mode='lead_in' if ready else 'reply',
-                             # a summary turn's lead-in never asks (its question, if any, stays in the body); another turn asks what the layer
-                             # holds open: its recorded question, else the one its own words carry (a detector's, with no catalog id)
-                             ask_id=None if ready else (asking[0] if asking else (FC.DRAFT_QUESTION if asks else None)), ready=ready, before=before,
-                             found=FC.topics_found(list(turn.blocked or ()) + [turn.unsupported or '']), request_key=request_key, read_ok=read_ok)
+                             ask_id=ask_id, ready=ready, before=before,
+                             found=FC.topics_found(list(turn.blocked or ()) + [turn.unsupported or '']), request_key=request_key, read_ok=read_ok,
+                             meaning=FC.open_question(lang) if ask_id == _SUBJECT_ID else None)
         words = c.words if c is not None else None
         if words is not None and c.checked is not None:
+            if opener and not getattr(turn, 'asked_in_words', None):
+                turn.asked_in_words = [_SUBJECT_ID]          # asked, and shown: recorded
+                asking = [_SUBJECT_ID]
             # the model's words: the reply (a summary turn keeps its whole text and its buttons after the lead-in, the declared lines
             # reworded only when each kept its anchors); the fixed greeting, the open question and the next step are the fallback only
             if c.checked.dropped:
@@ -2728,7 +2751,7 @@ class ConversationSupervisor:
         return ReservedFreeWriter(self.reservations, self.enqueue, account_id=account_id, project_id=project_id,
                                   request_key=request_key, caps=caps, venice_profile=profile)
 
-    def _fc_compose(self, project_id, turn, lang, message, messages, draft, *, mode, ask_id, ready, found, before, request_key=None, read_ok=True):
+    def _fc_compose(self, project_id, turn, lang, message, messages, draft, *, mode, ask_id, ready, found, before, request_key=None, read_ok=True, meaning=None):
         """The model's words for this reply, checked (free_conversation.compose_reply), or None when no writer is set. The call that was made
         is recorded on the reply (`fc_call`) whatever came of it, so the conversation's cap counts it."""
         writer = self._fc_writer(project_id, request_key) if read_ok else None
@@ -2739,7 +2762,7 @@ class ConversationSupervisor:
         ask = None
         if ask_id is not None:
             q = d.BY_ID.get(ask_id)
-            ask = {'id': ask_id, 'meaning': ' '.join(FC.last_question(draft).split()) or draft[-200:],
+            ask = {'id': ask_id, 'meaning': meaning or ' '.join(FC.last_question(draft).split()) or draft[-200:],
                    'why': (q.why(lang) if q is not None else '') or None, 'offer': (FC.offer_for(ask_id, lang) if q is not None else None)}
         entry = ((brief.assets.get(L.KEY) or {}) if brief is not None else {})
         spoken = [(m.get('role', ''), m.get('content') or '') for m in messages if m.get('role') in ('customer', 'assistant')]
@@ -2753,7 +2776,7 @@ class ConversationSupervisor:
         known = '\n'.join([x[1] for x in spoken if x[0] == 'customer'] + [message or ''] + list(stated.values()))
         prior = frozenset(q for q in (FC.model_question_id(x[1]) for x in spoken if x[0] == 'assistant') if q)
         c = FC.compose_reply(writer, state, messages, lang=lang, ask_id=ask_id, found=found, draft=draft, known=known,
-                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, meaning=(ask or {}).get('meaning', ''))
+                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, meaning=(ask or {}).get('meaning', ''), open_ended=ask_id == _SUBJECT_ID)
         if c.call is not None:
             turn.interpretation = {**(turn.interpretation or {}), 'fc_call': c.call}      # every call that was made is counted, used or not
         return c

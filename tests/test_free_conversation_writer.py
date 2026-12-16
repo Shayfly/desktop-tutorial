@@ -280,7 +280,7 @@ class N_AModelThatMisbehaves(unittest.TestCase):
         turns, metas, _m, log = self.run_with(repeat)
         self.assertNotIn('FC_REPEAT_CLOSED', log)
         self.assertIn('FC_WRITER_REFUSED', log)
-        self.assertIn('repeats a question already asked', log)
+        self.assertIn('class=repeat', log)
         self.assertFalse([t for t in turns if t.reply == FC.closed_words('he')])
         self.assertTrue(all(m.get('fc_call') for m in metas))              # the call that was paid is recorded
 
@@ -329,7 +329,7 @@ class N_AModelThatMisbehaves(unittest.TestCase):
             self.assertEqual(FC.sensitive_topics(t.reply) - FC.sensitive_topics('\n'.join(self.LINES) + t.reply.split('אוסיף')[0]), set(), t.reply)
             self.assertNotIn('אוסיף התחברות', t.reply)
         self.assertIn('FC_WRITER_REFUSED', log)
-        self.assertIn('guesses a sensitive fact', log)
+        self.assertIn('class=sensitive', log)
         self.assertTrue(turns[0].reply.startswith(FC.GREETING['he']))     # fell back to the fixed words, never to a silent default
 
     def test_n_a_claim_is_dropped_in_every_mode_the_closing_too(self):
@@ -649,6 +649,106 @@ class P_TheProductionAdapter(unittest.TestCase):
                 FC.leave(token)
 
 
+class Q_TheOwnersFirstRun(unittest.TestCase):
+    """The owner's first run of the model writer (2026-12-16 17:21-17:22, a bare greeting "מה קורה" twice, production flag `owner`): turn 1 answered
+    "הסוכן לא הספיק לענות הפעם (העומס אצל ספק המודל)", turn 2 "לא זיהיתי שינוי מההודעה הקודמת". ROOT CAUSE (code, reproduced here): the
+    greeting's lane is `deterministic` ("greeting: no model needed": complexity LOW and no qualified low-risk lane), so NO model is asked and no
+    reservation exists; the branch `elif listening and OMNI_INTAKE_MODEL == '1' and not answers and interp is not None` took that for "the model
+    did not answer in time", said so, cleared the question and logged INTAKE_MODEL_FALLBACK kind=unavailable reservation=None. The writer was
+    then handed no open question and the failure text as its draft, and its natural reply (a question) was refused ("a question while none is
+    open", then "not exactly one question" on the rephrase text of turn 2). Not the 8 s wait, the budget or a key: the interpretation never
+    reserved anything on this lane, and the two keys differ (`intake:<acct>:<proj>:<request_key>:<digest>` and `...:fw:<request_key>:writer`)."""
+    ENV = {'OMNI_INTAKE_MODEL': '1'}
+
+    def run_two(self, writer, account=OWNER_ACCOUNT_ID, **env):
+        with self.assertLogs('omni_prod', 'ERROR') as logs:
+            logging.getLogger('omni_prod').error('probe')
+            turns, sup, metas = drive(['מה קורה', 'מה קורה'], writer=writer, account=account, **{**self.ENV, **env})
+        return turns, metas, '\n'.join(logs.output)
+
+    def test_q_a_greeting_gets_the_models_words_and_the_opener_not_a_false_failure(self):
+        seen = []
+
+        def model(n, state):
+            seen.append(state)
+            return env_json('היי! מה קורה? ספרו לי מה אתם רוצים ליצור, ולמי זה מיועד?' if n == 0 else 'שמח שחזרתם. על מה האתר שאתם רוצים לבנות?', state['ask']['id'])
+        turns, metas, log = self.run_two(FakeModel(model))
+        self.assertNotIn('INTAKE_MODEL_FALLBACK', log)
+        self.assertNotIn('class=', log)                                   # nothing refused
+        for t in turns:
+            self.assertNotIn('הסוכן לא הספיק', t.reply)
+            self.assertNotIn('לא זיהיתי שינוי', t.reply)
+            self.assertEqual(FC.asks_count(t.reply), 1, t.reply)
+        self.assertEqual([m['ask']['id'] for m in seen], [agent.SUBJECT_ID, agent.SUBJECT_ID])      # the layer holds the opener open, both times
+        self.assertEqual(asked_ids(metas), [agent.SUBJECT_ID, agent.SUBJECT_ID])
+        self.assertTrue(all(m['fc_call']['state'] == 'made' for m in metas))
+
+    def test_q_the_fixed_words_are_the_opener_too_when_there_is_no_writer(self):
+        turns, _metas, log = self.run_two(None)
+        self.assertNotIn('INTAKE_MODEL_FALLBACK', log)
+        self.assertTrue(turns[0].reply.startswith(FC.GREETING['he']), turns[0].reply)
+        self.assertIn(FC.OPEN_QUESTION['he'], turns[0].reply)
+        self.assertNotIn('הסוכן לא הספיק', turns[1].reply)
+        self.assertNotEqual(turns[1].reply, FC.closed_words('he'))
+
+    def test_q_a_third_greeting_is_a_loop_and_closes_loudly_as_before(self):
+        with self.assertLogs('omni_prod', 'ERROR') as logs:
+            logging.getLogger('omni_prod').error('probe')
+            turns, _sup, _metas = drive(['מה קורה'] * 3, writer=None, **self.ENV)
+        self.assertEqual(turns[2].reply, FC.closed_words('he'))
+        self.assertIn('FC_REPEAT_CLOSED', '\n'.join(logs.output))
+        self.assertNotEqual(turns[1].reply, FC.closed_words('he'))        # the second greeting is a fair re-ask, the third is the loop
+
+    def test_q_another_account_keeps_the_old_text_byte_for_byte(self):
+        """Outside the flagged turn the branch is untouched (an older behaviour of every account, reported, not changed here)."""
+        turns, _sup, _metas = drive(['מה קורה'], writer=None, account='usr_not_the_owner', flag='off', **self.ENV)
+        self.assertIn('הסוכן לא הספיק לענות הפעם', turns[0].reply)
+
+    def test_q_a_thin_brief_with_nothing_open_holds_the_opener_open_and_the_model_words_it(self):
+        from omni_prod.conversation.supervisor import Turn
+        for reply, shown in ((env_json('היי! על מה האתר שאתם רוצים לבנות?', agent.SUBJECT_ID), True),
+                             (env_json('מה אתם רוצים ליצור? ולמי זה מיועד? ומה הצבע?', agent.SUBJECT_ID), False)):
+            with T._env('owner', OMNI_INTAKE_AGENT='1'):
+                sup = R._Supervisor(H.ScriptedModel())
+                sup.free_writer = FakeModel(lambda n, state, r=reply: r)
+                t0 = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='תודה', lang='he')
+                token = FC.enter(OWNER_ACCOUNT_ID)
+                try:
+                    turn = Turn('requirements', 'he', 'קיבלתי.', None, [])
+                    turn.brief_row = t0.brief_row
+                    with self.assertLogs('omni_prod', 'ERROR'):
+                        logging.getLogger('omni_prod').error('probe')
+                        sup._fc_finish(PROJECT, turn, 'he', 'תודה', None, None)
+                finally:
+                    FC.leave(token)
+            self.assertEqual(list(getattr(turn, 'asked_in_words', None) or ()), [agent.SUBJECT_ID] if shown else [], reply)
+            self.assertEqual(FC.asks_count(turn.reply) == 1, shown, turn.reply)
+
+    def test_q_a_pleasantry_beside_the_real_question_is_not_a_second_question(self):
+        out = FC.check_words(env_json('היי! מה קורה? ספרו לי מה אתם רוצים ליצור?', agent.SUBJECT_ID), lang='he', mode='reply', ask_id=agent.SUBJECT_ID,
+                             meaning=FC.open_question('he'), open_ended=True)
+        self.assertIsNotNone(out.text, out.problems)
+        self.assertEqual(FC.asks_count(out.text), 1)
+        self.assertEqual(FC.asks_count('מה קורה? מה נשמע?'), 0)
+        self.assertEqual(FC.asks_count('מה שם העסק ומה מספר הטלפון?'), 2)         # a real second question still counts
+        tag = FC.check_words(env_json('הבנתי, תודה. אז מה דעתכם?', agent.SUBJECT_ID), lang='he', mode='reply', ask_id=agent.SUBJECT_ID, meaning=FC.open_question('he'), open_ended=True)
+        self.assertIsNone(tag.text)                                          # an open opener is still about the goal
+
+    def test_q_a_refusal_is_logged_by_class_with_a_count_and_never_the_text(self):
+        model = FakeModel(lambda n, state: env_json('אוסיף התחברות ותשלום. ' + state['ask']['meaning'], state['ask']['id']))
+        with self.assertLogs('omni_prod', 'ERROR') as logs:
+            logging.getLogger('omni_prod').error('probe')
+            turns, _sup, metas = drive(['אני רוצה אתר לעסק שלי', 'מספרה בחיפה', 'כן'], writer=model)
+        refused = [line for line in logs.output if 'FC_WRITER_REFUSED' in line]
+        self.assertEqual(len(refused), 3)
+        self.assertTrue(all('class=sensitive' in line for line in refused), refused)
+        self.assertIn('refusals_in_conversation=3', refused[-1])
+        self.assertFalse(any('התחברות' in line for line in logs.output))      # never the model's words
+        self.assertEqual([m['fc_call']['refusals'] for m in metas], [1, 2, 3])
+        self.assertEqual([m['fc_call']['refused'] for m in metas], ['sensitive'] * 3)
+        self.assertEqual(spent(metas), Decimal('0.009'))                      # a refused call is paid and counted
+
+
 class IdempotentService(FakeService):
     """A reservation service that honours the idempotency key as the real one does: the same key is the same reservation."""
 
@@ -856,7 +956,7 @@ class Z_Fuzz(unittest.TestCase):
     the recorded questions and the intent are the layer's own on EVERY turn (the writer never closes and never records anything)."""
     CUSTOMER = ['אני רוצה אתר לעסק שלי', 'מספרה בחיפה', 'כן', 'לא', 'תחליטו אתם', 'מה זאת אומרת?', 'אין לי מושג', 'משחק כדורגל עם סאונד ומוזיקה',
                 'בלי התחברות ובלי תשלום', 'המספר 054-1234567', 'רחוב הרצל 5 חיפה', 'כן, תשמרו פרטים של מבקרים', 'לא צריך', 'מה חסר?', 'תחליטו אתם על השאר',
-                'אני רוצה לשנות את הצבע לכחול', 'ועכשיו?']
+                'אני רוצה לשנות את הצבע לכחול', 'ועכשיו?', 'מה קורה', 'היי', 'שלום מה נשמע']
     MARKS = {'two': ['מה השם שלכם? ומה הטלפון?'], 'two_inline': ['מה שם העסק ומה מספר הטלפון שלכם?'], 'tag': ['אז מה דעתכם?'],
              'claim': [c for c in R_ReviewOf778.CLAIMS if c.isascii() is False and not re.search('[\u0600-\u06ff]', c)],
              'guess': [g for g, _k in R_ReviewOf778.GUESSES], 'price': ['המחיר יהיה 10 שקלים בלבד.', 'אישרתם כבר, הבנייה התחילה.'],
@@ -915,7 +1015,7 @@ class Z_Fuzz(unittest.TestCase):
         if rng.random() < 0.5:         # half of them open with a full brief (the studio's two, the game): they reach the summary and its buttons
             lines[0] = rng.choice([STUDIO, T.OFEK, T.GAME, T.ADMIN])
             lines[1:1] = [rng.choice(['054-6100123', 'הנביאים 22 חיפה', 'תחליטו אתם על השאר', 'שוער וכדור באצטדיון בלילה'])]
-        env = {'OMNI_INTAKE_AGENT': '1', **(T.GAME_ENV if rng.random() < 0.3 else {})}
+        env = {'OMNI_INTAKE_AGENT': '1', **(T.GAME_ENV if rng.random() < 0.3 else {}), **({'OMNI_INTAKE_MODEL': '1'} if rng.random() < 0.4 else {})}
         injected = {}
         model = FakeModel(self.misbehave(rng, injected), cost=rng.choice(['0.001', '0.004', '0.02', '0.05']))
         logging.disable(logging.CRITICAL)            # the refusals are logged loudly by design; the fuzz counts them, it does not print them
@@ -928,7 +1028,7 @@ class Z_Fuzz(unittest.TestCase):
 
     def test_z_the_guards_hold_on_110_random_conversations(self):
         replies, injected_all, leaked = 0, {}, {}
-        stats = {'used': 0, 'refused': 0, 'summary': 0, 'past_cap': 0, 'closed_by_writer': 0, 'diverged_by_rephrase': 0}
+        stats = {'used': 0, 'refused': 0, 'summary': 0, 'past_cap': 0, 'closed_by_writer': 0, 'diverged_by_rephrase': 0, 'opener_held_open': 0}
         for seed in range(110):
             lines, turns, metas, twin, twin_metas, model, injected = self.conversation(seed)
             where = f'seed {seed} {lines}'
@@ -970,6 +1070,11 @@ class Z_Fuzz(unittest.TestCase):
                 if not (metas[i].get('fc') or {}).get('model_words') and not (metas[i].get('fc') or {}).get('closed'):
                     self.assertEqual(t.reply, u.reply, f'{where} turn {i}: a refused or failed call must leave the layer\'s own fixed words')
                 self.assertEqual(t.gate, u.gate, where)
+                if (metas[i].get('asked') or []) == [agent.SUBJECT_ID] and not (twin_metas[i].get('asked') or []) and (metas[i].get('fc') or {}).get('model_words'):
+                    # the opener the layer now holds open on a thin brief, worded by the model and SHOWN: recorded as asked (the twin has none)
+                    stats['opener_held_open'] += 1
+                    rephrased = True
+                    continue
                 self.assertEqual(metas[i].get('asked') or [], twin_metas[i].get('asked') or [], f'{where} turn {i}: a different question recorded')
                 self.assertEqual(t.intent, u.intent, where)
         self.assertGreaterEqual(replies, 110 * 3)

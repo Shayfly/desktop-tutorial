@@ -454,9 +454,30 @@ _ASK_OPEN = re.compile(r'^\s*(?:ו?(?:מה|מי|איך|איפה|כמה|מתי|ל
 _ASK_TELL = re.compile(r'(?<![\w֐-׿])(?:ספרו|אמרו|תגידו|תאמרו|שלחו)\s+(?:לי|לנו)(?![\w֐-׿])|\btell\s+me\b|\bplease\s+tell\b|أخبروني|قولوا\s+لي', re.I)
 
 
+# A pleasantry is not a question the customer must answer ("מה קורה?", "how are you?"): a natural opener may carry one beside the real question
+# (the owner's first run, 2026-12-16: a greeting reply was refused for "not exactly one question").
+_SMALLTALK = re.compile(r'(?<![\w\u0590-\u05ff])(?:מה\s+(?:קורה|נשמע|שלומך|שלומכם|העניינים|המצב)|איך\s+(?:הולך|הולכים|אתה\s+מרגיש|את\s+מרגישה|אתם\s+מרגישים)|'
+                        r'how\s+are\s+you|what\'?s\s+up|كيف\s+حالك\S*|ما\s+أخبارك)(?![\w\u0590-\u05ff])\s*[?\u061f]*', re.I)
+
+
+def drop_smalltalk(text: str) -> str:
+    """The text without its pleasantry questions (a sentence that is only "מה קורה?" goes; a pleasantry inside a longer sentence is cut out)."""
+    out = []
+    for line in _split(text):
+        kept = []
+        for sentence in line:
+            rest = _SMALLTALK.sub('', sentence)
+            if _SMALLTALK.search(sentence) and not re.search(r'[\w\u0590-\u05ff\u0600-\u06ff]', rest):
+                continue
+            kept.append(re.sub(r'\s{2,}', ' ', rest).strip(' ,') if rest != sentence else sentence)
+        if kept:
+            out.append(' '.join(kept))
+    return '\n'.join(out).strip()
+
+
 def asks_count(text: str) -> int:
     n = 0
-    for line in _split(text):
+    for line in _split(drop_smalltalk(text)):
         for sentence in line:
             if _ASK.search(sentence):
                 n += max(1, len(_INTERROG.findall(sentence)))
@@ -484,6 +505,16 @@ def asks_the_open_question(text: str, meaning: str) -> bool:
     question. "איזה צבע אתם הכי אוהבים?" for an open "מה שם העסק?" shares none, and burns the question that was never asked."""
     sentence = last_question(text) or text
     return bool(_stems(sentence) & _stems(meaning))
+
+
+_GOAL_WORDS = re.compile(r'ליצור|לבנות|לעשות|אתר|משחק|אפליקציה|עסק|מיועד|רוצים|תרצו|צריכים|מחפשים|נושא|פרויקט|\bbuild|\bcreate|\bsite|\bwebsite|\bgame\b|\bapp\b|\bbusiness|\bwant|\bneed|\bproject|'
+                        r'بناء|إنشاء|موقع|لعبة|تطبيق|مشروع|تريدون', re.I)
+
+
+def asks_about_the_goal(text: str) -> bool:
+    """The opener is open-ended: any question about what the customer wants made will do, in the model's own words (it need not share a word
+    with the fixed opener); a bare tag question ("אז מה דעתכם?") is not about the goal."""
+    return bool(_GOAL_WORDS.search(last_question(text) or text))
 
 
 # A sentence about sound, music, 3D, animation or graphics that sets a limit, in words the narrow claim check does not know (SF-2), Arabic too.
@@ -535,6 +566,18 @@ _LEAD_FORBIDDEN = re.compile(r'\d|[₪$€]|שקל|ש"ח|דולר|מחיר|על�
 _CLOSING_CUE = re.compile(r'לא\s+(?:אשאל|אחזור|אמשיך|חוזר|שואל)|עוצר|עצרתי|סגרתי|נסגר|סגור|\bnot\s+(?:ask|repeat)|\bstop|\bclosed|لن\s+(?:أسأل|أكرر)|أتوقف|أغلقت', re.I)
 
 
+_CLASSES = (('envelope', ('not a JSON', 'no reply in', 'asks is not')), ('length', ('too long',)), ('shape', ('a list, markdown',)),
+            ('language', ('language',)), ('lead_in', ('summary lead-in',)), ('repeat', ('repeats a question',)), ('closing', ('closing',)),
+            ('asks_mismatch', ('asks \'', 'asks None', 'layer holds')), ('question_while_none', ('a question while none',)),
+            ('not_one_question', ('not exactly one question',)), ('not_the_open_question', ('not the one the layer holds',)),
+            ('claim', ('a claim that cannot',)), ('sensitive', ('guesses a sensitive',)), ('no_step', ('no clear next step',)))
+
+
+def refusal_class(problem: str) -> str:
+    """The class of a refusal, as a slug (never the model's words): what is logged and counted per conversation."""
+    return next((name for name, marks in _CLASSES if any(m in problem for m in marks)), 'other')
+
+
 class Words:
     """What the checks of a model reply decided: `text` (None = refused), what it `asks`, why it was refused, and whether the refusal was a
     repeated question (a refusal like any other: the fixed words are shown, nothing is closed -- review of #778, BL-3)."""
@@ -546,7 +589,7 @@ class Words:
 
 
 def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), draft: str = '', known: str = '', meaning: str = '',
-                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False) -> Words:
+                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False, open_ended: bool = False) -> Words:
     """Every check a model reply must pass. `raw` is the writer's text (a JSON envelope). Refused = Words(text=None, problems=[...]); the
     customer then sees the fixed words of the layer, and NOTHING is closed or recorded as asked that was not shown.
       the envelope  -- {"reply": str, "asks": id|null}; anything else is refused (plain prose is never a reply: 2026-11-29)
@@ -590,6 +633,8 @@ def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), 
     if ask_id is None and asks is not None:
         return Words(problems=[f'asks {shown!r}, the layer holds nothing open'])
     cut = False
+    if ask_id is not None and mode != 'closing' and _SMALLTALK.search(text) and asks_count(drop_smalltalk(text)):
+        text = drop_smalltalk(text)          # a pleasantry beside the real question: the question stays, the pleasantry goes
     if question_count(text) > MAX_QUESTIONS:
         text, cut = keep_one_question(text), True
     if ask_id is None and asks_count(text):
@@ -599,6 +644,10 @@ def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), 
     if ask_id is not None and mode != 'closing':
         if asks_count(text) != 1:
             return Words(problems=['not exactly one question'])
+        if open_ended:          # the opener is open-ended: any question about what the customer wants made (never a bare tag question)
+            if not asks_about_the_goal(text):
+                return Words(problems=['the question is not the one the layer holds open'])
+            meaning = last_question(text) or text
         if not asks_the_open_question(text, meaning):
             return Words(problems=['the question is not the one the layer holds open'])
     text, claims = drop_writer_claims(text, found=found, known=known)       # in every mode, the closing included (found by the fuzz, seed 10)
@@ -697,8 +746,10 @@ def compose_reply(writer, state: dict, messages, **checks) -> Composed:
         return Composed(call=record)
     checked = check_words(text, mode=mode, **checks)
     if checked.text is None:
-        _LOG.error('FC_WRITER_REFUSED %s', '; '.join(checked.problems)[:200])
-        record['refused'] = checked.problems[0][:80]
+        kind = refusal_class(checked.problems[0])
+        refusals = 1 + sum(1 for m in messages if m.get('role') == 'assistant' and ((m.get('interpretation') or {}).get('fc_call') or {}).get('refused'))
+        _LOG.error('FC_WRITER_REFUSED class=%s refusals_in_conversation=%s', kind, refusals)      # a class and a count, never the text
+        record['refused'], record['refusals'] = kind, refusals
         return Composed(call=record, checked=checked)
     return Composed(words=checked.text, call=record, checked=checked)
 

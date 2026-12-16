@@ -1,0 +1,144 @@
+{
+ "pr": "free-conversation-opener",
+ "sha256": [
+  "tests/test_free_conversation_writer.py"
+ ],
+ "controls": [
+  {
+   "id": "OP1",
+   "what": "a greeting (deterministic lane, no model asked) is told to the customer as 'the agent did not manage' (the owner's first run)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        elif listening and fc_greeting:\n            pass        # a greeting asked no model (its lane is deterministic): no failure is claimed, the opener below is asked",
+     "new": "        elif False:  # NEGATIVE CONTROL\n            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_greeting_gets_the_models_words_and_the_opener_not_a_false_failure"
+   ],
+   "expect_failed": [
+    "test_q_a_greeting_gets_the_models_words_and_the_opener_not_a_false_failure"
+   ]
+  },
+  {
+   "id": "OP2",
+   "what": "a greeting leaves no question open: the writer has nothing to word and is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        no_subject = no_subject or fc_greeting\n",
+     "new": "        no_subject = no_subject  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_greeting_gets_the_models_words_and_the_opener_not_a_false_failure"
+   ],
+   "expect_failed": [
+    "test_q_a_greeting_gets_the_models_words_and_the_opener_not_a_false_failure"
+   ]
+  },
+  {
+   "id": "OP3",
+   "what": "a second greeting is read as another ask of the opener and the conversation is closed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        explain = turn.explained or FC.asks_to_explain(message) or bool(getattr(turn, 'fc_greeting', False))",
+     "new": "        explain = turn.explained or FC.asks_to_explain(message)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_third_greeting_is_a_loop_and_closes_loudly_as_before"
+   ],
+   "expect_failed": [
+    "test_q_a_third_greeting_is_a_loop_and_closes_loudly_as_before"
+   ]
+  },
+  {
+   "id": "OP4",
+   "what": "a thin brief with nothing open does not hold its opener open: the model's opening question is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if opener:\n            ask_id = _SUBJECT_ID",
+     "new": "        if False:  # NEGATIVE CONTROL\n            ask_id = _SUBJECT_ID"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_thin_brief_with_nothing_open_holds_the_opener_open_and_the_model_words_it"
+   ],
+   "expect_failed": [
+    "test_q_a_thin_brief_with_nothing_open_holds_the_opener_open_and_the_model_words_it"
+   ]
+  },
+  {
+   "id": "OP5",
+   "what": "the opener the model worded and the customer saw is not recorded as asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                turn.asked_in_words = [_SUBJECT_ID]          # asked, and shown: recorded",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_thin_brief_with_nothing_open_holds_the_opener_open_and_the_model_words_it"
+   ],
+   "expect_failed": [
+    "test_q_a_thin_brief_with_nothing_open_holds_the_opener_open_and_the_model_words_it"
+   ]
+  },
+  {
+   "id": "OP6",
+   "what": "a pleasantry (\"מה קורה?\") beside the real question counts as a second question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    for line in _split(drop_smalltalk(text)):",
+     "new": "    for line in _split(text):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_pleasantry_beside_the_real_question_is_not_a_second_question"
+   ],
+   "expect_failed": [
+    "test_q_a_pleasantry_beside_the_real_question_is_not_a_second_question"
+   ]
+  },
+  {
+   "id": "OP7",
+   "what": "a bare tag question passes as the opener",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "            if not asks_about_the_goal(text):\n                return Words(problems=['the question is not the one the layer holds open'])",
+     "new": "            if False:  # NEGATIVE CONTROL\n                return Words(problems=['the question is not the one the layer holds open'])"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_pleasantry_beside_the_real_question_is_not_a_second_question"
+   ],
+   "expect_failed": [
+    "test_q_a_pleasantry_beside_the_real_question_is_not_a_second_question"
+   ]
+  },
+  {
+   "id": "OP8",
+   "what": "the refusals of a conversation are not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        record['refused'], record['refusals'] = kind, refusals",
+     "new": "        record['refused'], record['refusals'] = kind, 0  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::Q_TheOwnersFirstRun::test_q_a_refusal_is_logged_by_class_with_a_count_and_never_the_text"
+   ],
+   "expect_failed": [
+    "test_q_a_refusal_is_logged_by_class_with_a_count_and_never_the_text"
+   ]
+  }
+ ]
+}
