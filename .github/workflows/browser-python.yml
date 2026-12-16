@@ -407,10 +407,11 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
-      # Measured on #765 (run 49687879308): the one step with 13 browser controls took 5 min 13 s (the job 8 min 7 s; the longest of the last 40 runs 6 min 44 s), about 24 s a control.
-      # The free studio spec has 26 browser controls (NCB1-NCB26) and the art specs 5: 31 in one step is about 12 min of its 10; the studio step was 8:55 of 15 on #773 (the worst ratio on record, 1.645, is 14:40), so it has 20 now, so there are two steps, each with its own budget (the free-studio
-      # spec alone, then the art specs; file-name prefixes: `game_free.json` is exactly that file). The job limit is the sum of the step limits: 9 + 8 + 20 + 10 + 1 = 48, rounded up to 50. 'Free game tests' took 3:14 of its old 5 minutes on #770 and the worst ratio of a run to its plan on record is 1.645 (5:19), so it has 8 (the same
-      # sum rule tests/test_ci_browser_python.py:66 applies to the library job).
+      # Why two steps (measured on #765, run 49687879308): the one step with 13 browser controls took 5 min 13 s, about 24 s a control, and the studio spec now has 26 browser controls
+      # (NCB1-NCB26) and the art specs 5: 31 in one step is about 12 minutes, so the free-studio spec has a step of its own (`game_free.json` is exactly that file) and the art specs another.
+      # The budgets: the studio step took 8:55 of 15 on #773 and the worst ratio of a run to its plan on record is 1.645 (14:40), so it has 20; 'Free game tests' took 3:14-3:36 and has 8
+      # (5:19 at that ratio); the art step has 10. The job limit is the sum of the step limits: 9 + 8 + 20 + 10 + 1 = 48, rounded up to 50 (the sum rule tests/test_ci_browser_python.py:66
+      # applies to the library job).
       - name: Negative controls (browser)
         if: always()
         timeout-minutes: 20

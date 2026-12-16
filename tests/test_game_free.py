@@ -485,7 +485,7 @@ class TheMovementControlOfTheBrief(unittest.TestCase):
 
     def test_a_negation_carries_through_its_clause_and_through_or(self):
         from omni_prod.game_free import probe as P
-        for brief in ("לא רוצה ג'ויסטיק", "אני לא צריך ג'ויסטיק", "בלי שום ג'ויסטיק", "בלי ג'ויסטיק או כפתורי כיוון", "ללא ג'ויסטיק ולא כפתורי כיוון", 'no joystick or d-pad',
+        for brief in ("לא רוצה ג'ויסטיק", "לא רוצה שום אף ג'ויסטיק", "אני לא צריך ג'ויסטיק", "בלי שום ג'ויסטיק", "בלי ג'ויסטיק או כפתורי כיוון", "ללא ג'ויסטיק ולא כפתורי כיוון", 'no joystick or d-pad',
                       "I don't want a joystick", 'I don\u2019t want a joystick', 'without a joystick or arrow keys', 'never a D-pad', "בלי ג'ויסטיקים"):
             self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
 
@@ -494,6 +494,29 @@ class TheMovementControlOfTheBrief(unittest.TestCase):
         for brief in ("קבלי ג'ויסטיק", "בלי כפתורים, עם ג'ויסטיק", "בלי חצים אבל עם ג'ויסטיק", "לא רק ג'ויסטיק", 'not only a joystick', "עם ג'ויסטיק ובלי כפתורי כיוון", 'no buttons but a joystick',
                       'a game with a joystick. no sound'):
             self.assertEqual(len(P.missing_move_control(brief, self.result(None))), 1, brief)
+
+    def test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request(self):
+        """The review of #774: a negator anywhere earlier in the clause skipped real requests that main still judged."""
+        from omni_prod.game_free import probe as P
+        for brief in ("משחק לא קשה לילדים עם ג'ויסטיק", "בלי פרסומות ועם ג'ויסטיק", "משחק ריצה אין סופי עם ג'ויסטיק", "המטרה היא לא ליפול וזזים עם ג'ויסטיק",
+                      "לא רוצה כפתורים רגילים רוצה ג'ויסטיק", "בלי פיצ'רים מיותרים עם ג'ויסטיק", "אין לי בעיה עם ג'ויסטיק", "שלב בלי אויבים ואחר כך עם ג'ויסטיק",
+                      'a game with no ads and a joystick', 'a non-stop runner with a joystick', 'not too hard with a joystick', 'it should not be boring and should have a joystick',
+                      'never stop running and use a joystick', 'I do not mind a joystick', "I don't mind a joystick",
+                      "לא. ג'ויסטיק", "לא, ג'ויסטיק", "no, a joystick", "לא רוצה שום אף בכלל ג'ויסטיק"):
+            self.assertEqual(len(P.missing_move_control(brief, self.result(None))), 1, brief)
+
+    def test_the_real_step_refuses_those_briefs_too(self):
+        for brief in ("משחק לא קשה לילדים עם ג'ויסטיק", "בלי פרסומות ועם ג'ויסטיק", 'a game with no ads and a joystick', "I don't mind a joystick"):
+            s = B.FreeState(build_id='b')
+            s.request = brief
+            repo = {f.path: f.content for f in B._patch(s, ('t', 'en', 'n', MINIMAL))}
+            stage = B.FreeProbeExecutor(lambda page, files=None: dict({'ok': True, 'findings': []}, **self.result(None)))
+            stage.state = s
+            self.assertFalse(stage.execute(repository=repo, spec=None).passed, brief)
+
+    def test_a_negation_after_the_word_is_still_judged_a_known_gap(self):
+        from omni_prod.game_free import probe as P
+        self.assertEqual(len(P.missing_move_control("ג'ויסטיק? לא, רק נגיעה", self.result(None))), 1)
 
     def test_plurals_and_spelling_variants_are_found(self):
         from omni_prod.game_free import probe as P

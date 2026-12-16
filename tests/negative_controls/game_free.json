@@ -1105,7 +1105,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "        negated = any(not _ONLY.search(clause[n.end():]) for n in _NEGATORS.finditer(clause))",
+     "old": "        negated = _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):])",
      "new": "        negated = False"
     }
    ],
@@ -1225,36 +1225,36 @@
   },
   {
    "id": "NC41",
-   "what": "a negation leaks past \"but\" / \"אבל\" into the next clause",
+   "what": "a comma or a full stop does not end a negation",
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "(?:but|however|\\u05d0\\u05d1\\u05dc|\\u05d0\\u05dc\\u05d0)",
-     "new": "(?:however)"
+     "old": "_CLAUSE_BREAK = re.compile(r\"[.!?;:,\\n\\u2014]\")",
+     "new": "_CLAUSE_BREAK = re.compile(r\"[\\n]\")"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
    ],
    "expect_failed": [
-    "test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
    ]
   },
   {
    "id": "NC42",
-   "what": "\"not only a joystick\" counts as a negation",
+   "what": "a negator anywhere earlier in the clause counts, not only the one right before the word",
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "negated = any(not _ONLY.search(clause[n.end():]) for n in _NEGATORS.finditer(clause))",
-     "new": "negated = any(True for n in _NEGATORS.finditer(clause))"
+     "old": "    return bool(words) and words[-1] in _NEGATOR_WORDS",
+     "new": "    return any(w in _NEGATOR_WORDS for w in words)"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
    ],
    "expect_failed": [
-    "test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes"
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
    ]
   },
   {
@@ -1309,6 +1309,75 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "\"שום\" is not a filler word: \"בלי שום ג'ויסטיק\" is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05e9\\u05d5\\u05dd \\u05d0\\u05e3",
+     "new": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05d0\\u05e3"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "\"ולא\" (and not) is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05dc\\u05d0 \\u05d5\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9",
+     "new": "\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a second word joined by \"או\" / \"or\" to a negated one is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if not negated and previous and previous[1] and _CONNECTORS.fullmatch(text[previous[0]:start]):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "any number of filler words may stand between a negator and the word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "while words and skipped < 3 and words[-1] in _FILLER_WORDS:",
+     "new": "while words and words[-1] in _FILLER_WORDS:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
    ]
   }
  ]

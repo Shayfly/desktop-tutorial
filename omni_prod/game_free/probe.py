@@ -328,8 +328,7 @@ def visual_counter_out_of_range(rows: list) -> list[str]:
 
 # The brief's own words. Hebrew words are anchored: no Hebrew letter before (but up to two prefix letters: ב ל ה ו כ מ ש) and none after, so "לוחצים על המסך" (press the screen),
 # "משחק חצים" (an archery game) and "קשת וחצים" (a bow and arrows) are not a joystick; "arrows" count only as controls (keys, buttons, direction arrows, "arrows to move").
-# A NEGATED mention is not judged (the customer said they do not want one): a fixed list of negators (לא, בלי, ללא, בלא, אין, שום; no, not, without, never, nor, don't ...) anywhere earlier in the
-# same clause, and the clause runs on through "או" / "or" ("בלי ג'ויסטיק או כפתורי כיוון", "no joystick or d-pad") and stops at punctuation or "אבל / אלא / but". "לא רק" / "not only" is not a negation.
+# A NEGATED mention is not judged (the customer said they do not want one): see _negated_before below for what counts.
 _HEB = '\u05d0-\u05ea'
 _APOS = "['\u2019\u05f3\u05f4\u02bc`]?"
 _HEB_PRE = rf'(?<![{_HEB}])[\u05d1\u05dc\u05d4\u05d5\u05db\u05de\u05e9]{{0,2}}'
@@ -343,29 +342,51 @@ _ARROW_WORDS = re.compile(
     rf"|{_HEB_PRE}(?:\u05de\u05e7\u05e9\u05d9|\u05db\u05e4\u05ea\u05d5\u05e8\u05d9|\u05dc\u05d7\u05e6\u05e0\u05d9)\s+\u05d4?(?:\u05d7\u05e6\u05d9\u05dd|\u05d7\u05d9\u05e6\u05d9\u05dd){_NOT_HEB_AFTER}", re.I)
 _WORD_EDGE = rf"(?<![\w{_HEB}])"
 _WORD_END = rf"(?![\w{_HEB}])"
-_CLAUSE_BREAK = re.compile(r"[.!?;:,\n\u2014]|" + _WORD_EDGE + r"(?:but|however|\u05d0\u05d1\u05dc|\u05d0\u05dc\u05d0)" + _WORD_END, re.I)
-_NEGATORS = re.compile(_WORD_EDGE + r"(?:\u05d5?(?:\u05dc\u05d0|\u05d1\u05dc\u05d9|\u05dc\u05dc\u05d0|\u05d1\u05dc\u05d0|\u05d0\u05d9\u05df|\u05e9\u05d5\u05dd)|no|not|without|never|nor|non"
-                       r"|do(?:es)?n['\u2019]?t|did?n['\u2019]?t|do\s+not|is?n['\u2019]?t|are?n['\u2019]?t|won['\u2019]?t|can['\u2019]?t)" + _WORD_END, re.I)
-_ONLY = re.compile(_WORD_EDGE + r"(?:\u05e8\u05e7|only|just)" + _WORD_END, re.I)
+_CLAUSE_BREAK = re.compile(r"[.!?;:,\n\u2014]")
+_TOKEN = re.compile(rf"[\w{_HEB}]+(?:['\u2019][\w{_HEB}]+)?")
+# A negator counts only when it stands DIRECTLY before the word: at most three filler words between ("לא רוצה ג'ויסטיק", "בלי שום ג'ויסטיק", "I don't want a joystick"). Any other word in between
+# ("לא קשה לילדים עם ג'ויסטיק", "no ads and a joystick", "I do not mind a joystick", "a non-stop runner with a joystick") ends the negation: the brief asks for it. A second word joined to a negated
+# one by "או" / "or" / a comma ("בלי ג'ויסטיק או כפתורי כיוון", "no joystick, d-pad") is negated too. When in doubt the request is judged: an unrecognised negation costs only a joystick the
+# customer refused, a skipped request leaves a game without its control. Known gap: a negation AFTER the word ("ג'ויסטיק? לא, רק נגיעה") is still judged.
+_NEGATOR_WORDS = frozenset("""\u05dc\u05d0 \u05d5\u05dc\u05d0 \u05d1\u05dc\u05d9 \u05d5\u05d1\u05dc\u05d9 \u05dc\u05dc\u05d0 \u05d5\u05dc\u05dc\u05d0 \u05d1\u05dc\u05d0 \u05d5\u05d1\u05dc\u05d0 \u05d0\u05d9\u05df \u05d5\u05d0\u05d9\u05df
+    no not without never nor don't dont doesn't didn't isn't aren't won't can't cannot""".split())
+_FILLER_WORDS = frozenset("""\u05e8\u05d5\u05e6\u05d4 \u05e8\u05d5\u05e6\u05d9\u05dd \u05e8\u05d5\u05e6\u05d5\u05ea \u05e6\u05e8\u05d9\u05da \u05e6\u05e8\u05d9\u05db\u05d4 \u05e6\u05e8\u05d9\u05db\u05d9\u05dd \u05e6\u05e8\u05d9\u05db\u05d5\u05ea
+    \u05e9\u05d9\u05d4\u05d9\u05d4 \u05e9\u05d9\u05d4\u05d9\u05d5 \u05e9\u05ea\u05d4\u05d9\u05d4 \u05e9\u05d5\u05dd \u05d0\u05e3 \u05d1\u05db\u05dc\u05dc \u05d0\u05e4\u05d9\u05dc\u05d5 \u05dc\u05d9 \u05dc\u05e0\u05d5 \u05d0\u05ea \u05db\u05dc
+    a an any the to want wants wanted need needs use have having get there be""".split())
+_CONNECTORS = re.compile(r"[\s,]*(?:(?:\u05d0\u05d5|or|and|nor|\u05d5\u05d2\u05dd|\u05d2\u05dd|also)[\s,]+)?", re.I)
 
 
-def _asked(request: str, pattern) -> bool:
-    """Is a word of `pattern` in the brief, not negated earlier in its clause?"""
+def _negated_before(clause: str) -> bool:
+    """Does a negator stand directly before the end of `clause`, with at most three filler words between?"""
+    words = [w.lower().replace('\u2019', "'") for w in _TOKEN.findall(clause)]
+    skipped = 0
+    while words and skipped < 3 and words[-1] in _FILLER_WORDS:
+        words.pop()
+        skipped += 1
+    return bool(words) and words[-1] in _NEGATOR_WORDS
+
+
+def _wanted(request: str) -> tuple[bool, bool]:
+    """(asks for a stick, asks for direction buttons or arrows): the words of the brief that are not negated."""
     text = request or ''
-    for m in pattern.finditer(text):
-        head = text[:m.start()]
-        clause = head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]
-        negated = any(not _ONLY.search(clause[n.end():]) for n in _NEGATORS.finditer(clause))
+    found = sorted([(m.start(), m.end(), 'stick') for m in _STICK_WORDS.finditer(text)] + [(m.start(), m.end(), 'arrows') for m in _ARROW_WORDS.finditer(text)])
+    wants, previous = {'stick': False, 'arrows': False}, None          # previous: (end, negated) of the word before this one
+    for start, end, kind in found:
+        head = text[:start]
+        negated = _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):])
+        if not negated and previous and previous[1] and _CONNECTORS.fullmatch(text[previous[0]:start]):
+            negated = True
         if not negated:
-            return True
-    return False
+            wants[kind] = True
+        previous = (end, negated)
+    return wants['stick'], wants['arrows']
 
 
 def missing_move_control(request: str, result: dict) -> list[dict]:
     """A WORD CHECK on the brief that FAILS the step (the model is then asked to add the control): the customer asked for a joystick / D-pad, or for direction buttons / arrow keys,
     and the game, played on a phone, shows no on-screen movement control. A joystick or D-pad asks for a visible stick or a direction pad; direction buttons or arrows are also met
     by left/right buttons. A word match can be wrong, which is why the words are anchored and a negated mention is not judged. Returns the findings to add (empty when nothing is missing)."""
-    wants_stick, wants_arrows = _asked(request, _STICK_WORDS), _asked(request, _ARROW_WORDS)
+    wants_stick, wants_arrows = _wanted(request)
     if not (wants_stick or wants_arrows):
         return []
     out = []
