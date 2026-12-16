@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "28a2385ba8044a19255f487640ed9240f116d9184d9d1644998045b7521a66a9",
+ "reason": "Review fixes of #782 and #783 on lines #782 added: one definition of 'the customer named a subject' (_fc_subject_named) replaces the two inline tests of the opener and of fc_greeting; the opener's 'not blocked' term and the same-words-twice guard are kept; the bound that records a persistence contract ask as asked; the gate-1 summary says a game's requested saved season is not built.",
+ "pr": "intake-no-loop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's greeting after a brief reopened the opener and his real game brief was built as a site; the replaced lines are the two inline subject tests, now one helper with the same checks plus the whole conversation, and each has a test and a control; honest scope: only the flagged owner turn and, for a game that asks to save a season, one added line in the spec text"
+}

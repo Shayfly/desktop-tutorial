@@ -1,0 +1,22 @@
+Replay of the owner's REAL brief (tests/fixtures/stars_league_game_brief_2026-12-16.txt, pasted by him as is), the real ConversationSupervisor.turn, a fake model, no network.
+=== main 3c172a0b
+classify_family(real brief) = web_app
+--- flag off
+T1 summary=False asked=['personal_data'] contract_asked=None site_login_claim=False not_built_note=False
+T2 summary=False asked=['personal_data'] contract_asked=None site_login_claim=False not_built_note=False
+T3 summary=False asked=[] contract_asked=None site_login_claim=True not_built_note=False
+--- flag owner
+T1 summary=False asked=['personal_data'] contract_asked=None site_login_claim=False not_built_note=False
+T2 summary=False asked=['personal_data'] contract_asked=None site_login_claim=False not_built_note=False
+T3 summary=False asked=['personal_data'] contract_asked=None site_login_claim=False not_built_note=False
+
+=== branch claude/intake-no-loop
+classify_family(real brief) = game
+--- flag off
+T1 summary=False asked=['style', 'game_play', 'game_levels'] contract_asked=None site_login_claim=False not_built_note=False
+T2 summary=True asked=[] contract_asked=None site_login_claim=False not_built_note=True
+T3 summary=True asked=[] contract_asked=None site_login_claim=False not_built_note=False
+--- flag owner
+T1 summary=False asked=['style'] contract_asked=None site_login_claim=False not_built_note=False
+T2 summary=False asked=['game_play'] contract_asked=None site_login_claim=False not_built_note=False
+T3 summary=False asked=['game_play'] contract_asked=None site_login_claim=False not_built_note=False
