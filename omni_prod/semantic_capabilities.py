@@ -128,7 +128,7 @@ def _asked(prompt: str) -> str:
     """V2 WIP-1: what the customer asked for is the prompt without what they excluded ("אל תבנו סליקה" is no ask for a
     checkout). Main reads the raw text; only the owner's flagged turn reads the filtered one."""
     from .intake import lead
-    if not lead.scoped():
+    if not lead.reads(prompt):
         return prompt
     from .intake.contract import strip_negated
     return strip_negated(prompt)
