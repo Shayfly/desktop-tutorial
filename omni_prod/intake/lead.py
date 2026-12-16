@@ -66,6 +66,13 @@ def enter(account_id) -> contextvars.Token:
     return _SCOPE.set(os.environ.get(FLAG, '0').strip() == 'owner' and bool(owner_account(account_id)))
 
 
+def also_scoped() -> None:
+    """The free-conversation agent (OMNI_INTAKE_CONVERSATION=owner) reads a request the way V2 does: the caller entered its own scope
+    first and calls this inside it. The token of `enter` still restores the previous value (a ContextVar reset sets the value the
+    variable had before that `set`)."""
+    _SCOPE.set(True)
+
+
 def leave(handle: contextvars.Token) -> None:
     _SCOPE.reset(handle)
 
