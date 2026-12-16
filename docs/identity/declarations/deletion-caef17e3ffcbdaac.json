@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": ".github/workflows/browser-python.yml",
- "deleted_sha256": "5bbd795db81a6f5954ab91aa2cc9cc9ae8ca6d32db3b962dac6388541c163f86",
- "reason": "Review of 2026-12-16 on #770: the game-free job timeout (25 to 40 min) and the browser-controls step line (game_free to game_free.json, the art specs moved to their own step) are replaced in place; no step, check or control is removed.",
+ "deleted_sha256": "b40f3ab40686dfa364d17a5496974e40b72151012a6800c8cde2199e986bb50f",
+ "reason": "Review of 2026-12-16 on #770: the game-free job timeout (25 to 40 min) the comment above the job and the browser-controls step line (game_free to game_free.json, the art specs moved to their own step) are replaced in place; no step, check or control is removed.",
  "pr": "game-free-visual-guards",
  "author": "claude",
  "reviewer": "shai",
