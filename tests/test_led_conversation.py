@@ -343,6 +343,35 @@ class D_WhatIsNotBuiltNeverBlocksTheButton(unittest.TestCase):
         self.assertTrue(final.blocked)
         self.assertEqual(metas[-1]['led'].get('note'), 'blocked')
 
+    def test_d_an_unpriced_capability_is_declared_not_included_never_asked_with_buttons(self):
+        calls = []
+
+        def admission(project_id, row, lang):
+            declined = set(d.customer_exclusions(row.brief))
+            calls.append(sorted(declined))
+            if 'media.image.generate' in declined:
+                return {'can_build': True, 'blockers': []}
+            return {'can_build': False, 'blockers': [{'code': 'cost_quote_unknown', 'capability_keys': ['media.image.generate']}]}
+        with T._env('owner_led', **ENV):
+            sup = R._Supervisor(LedModel(self.script))
+            sup.admission = admission
+            turns = [sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (SITE, 'תחליטו אתם')]
+        final = turns[-1]
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in final.actions), final.reply)
+        self.assertEqual(final.questions, [])                            # no "build without it?" question with buttons
+        self.assertIn('media.image.generate', d.customer_exclusions(sup.briefs.latest(PROJECT).brief))
+        self.assertIn('עדיין אי אפשר לבנות', final.reply)                # said, by the gate's own line, in the summary
+
+    def test_d_an_unpriced_item_that_cannot_be_excluded_is_said_plainly_with_no_button(self):
+        def admission(project_id, row, lang):
+            return {'can_build': False, 'blockers': [{'code': 'cost_quote_unknown', 'capability_keys': ['infra.database']}]}
+        with T._env('owner_led', **ENV):
+            sup = R._Supervisor(LedModel(self.script))
+            sup.admission = admission
+            turns = [sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (SITE, 'תחליטו אתם')]
+        self.assertFalse(any(a['type'] == 'approve_spec' for a in turns[-1].actions))
+        self.assertEqual(turns[-1].questions, [])
+
     def test_d_a_persistence_question_nothing_can_answer_is_a_declared_default_not_a_loop(self):
         text = 'אתר לחנות פרחים בשם "פרח". עם קטלוג, טלפון 03-5551234. הלקוחות שומרים את ההזמנות שלהם ויכולים לראות אותן אחר כך.'
         turns, sup, _m, _model = drive([text, 'תחליטו אתם'], self.script)

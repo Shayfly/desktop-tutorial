@@ -147,6 +147,23 @@
    ]
   },
   {
+   "id": "LC23",
+   "what": "an unpriced capability that can be excluded is not declared excluded: the gate asks again with buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        ask = [k for k in keys if R.excludable(k) and k not in declined]\n        if not ask:\n            return row\n        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))\n        brief.hints['unpriced']",
+     "new": "        ask = [k for k in keys if R.excludable(k) and k not in declined]\n        if True:\n            return row\n        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))\n        brief.hints['unpriced']"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::D_WhatIsNotBuiltNeverBlocksTheButton::test_d_an_unpriced_capability_is_declared_not_included_never_asked_with_buttons"
+   ],
+   "expect_failed": [
+    "test_d_an_unpriced_capability_is_declared_not_included_never_asked_with_buttons"
+   ]
+  },
+  {
    "id": "LC9",
    "what": "the persistence question of the contract is not settled by a declared default: the unanswerable question blocks again",
    "mutations": [
