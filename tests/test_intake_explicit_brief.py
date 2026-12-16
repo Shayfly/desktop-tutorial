@@ -1355,3 +1355,21 @@ class RoundFive(unittest.TestCase):
         start = time.perf_counter()
         lead.explicit_personal_data(text)
         self.assertLess(time.perf_counter() - start, 3.0)
+
+
+class RoundFiveControls(unittest.TestCase):
+    """Three controls of the spec were proved only by the ast test that fails in every mutated tree (round 5 audit of the spec): their own
+    tests."""
+
+    def test_a_name_alone_or_a_name_with_no_way_to_reach_the_person_is_not_personal_data(self):
+        for text in ('טופס עם שם בלבד', 'טופס עם שם מלא', 'A form with name only', 'הרשמה לשיעור היא טופס עם שם בלבד'):
+            self.assertIsNone(lead.explicit_personal_data(text), text)
+        self.assertIsNotNone(lead.explicit_personal_data('טופס עם שם ומייל בלבד'))
+
+    def test_a_picture_reply_that_names_one_item_is_not_a_list(self):
+        self.assertIsNone(lead.picture_answer_message('צרו בעצמכם תמונה לכל אחד: כל סוג שירות (ייעוץ)'))
+        self.assertIsNotNone(lead.picture_answer_message('צרו בעצמכם תמונה לכל אחד: כל סוג שירות (ייעוץ, תכנון)'))
+
+    def test_a_take_back_inside_the_logo_sentence_is_read(self):
+        self.assertIsNone(lead.logo_fallback('צור לוגו מינימליסטי, זה מיותר, אם אי אפשר השאר את השם בפונט יפה'))
+        self.assertIsNotNone(lead.logo_fallback('צור לוגו מינימליסטי, אם אי אפשר השאר את השם בפונט יפה'))
