@@ -286,6 +286,8 @@ def _lead_lines(brief, lang: str) -> list[str]:
         name = ((names.get(qid) or {}).get('he' if lang == 'he' else 'en')
                 or ('אחת השאלות' if lang == 'he' else 'one of the questions'))
         if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
+            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):
+                continue                  # answered since (the customer's own value stands): no "closed" line, no default said for it
             out.append(('השאלה "{q}" נשאלה פעם אחת ולא נענתה, ולכן נסגרה בלי תשובה ולא תישאל שוב.' if lang == 'he'
                         else 'The question "{q}" was asked once and not answered, so it was closed without an answer and will not be asked again.').format(q=name))
             built = FC.default_built(qid, lang)       # and what will be built in its place, said (never only "closed")
@@ -2142,7 +2144,7 @@ class ConversationSupervisor:
                                      lang, T)
         if chosen_block:
             parts.append(chosen_block)
-        unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I))
+        unsure = bool(message and re.search(_UNSURE_RX, message.strip().lower(), re.I)) or (FC.scoped() and FC.asks_to_explain(message))
         # the conversation agent asks what the product is about before anything else, and never offers the approval
         # of a request that does not say it (rehearsal 44126201300: "אתר" alone reached the approval in three turns)
         no_subject = agent.enabled() and not agent.names_a_subject(row.brief.prompt)
@@ -2560,6 +2562,17 @@ class ConversationSupervisor:
             turn.questions = [q for q in turn.questions if q.id in keep]
             turn.asked_in_words = [x for x in (getattr(turn, 'asked_in_words', None) or ()) if x in keep]
             asking = [q.id for q in turn.questions] + list(turn.asked_in_words)
+        if FC.asks_to_explain(message) and said and turn.intent != 'missing' and not asking:
+            # "מה זאת אומרת?" to the last catalog question: it is explained and asked once more (the layer would have moved on to the next
+            # fact); a second explain request is not another ask, and a question asked twice already is never asked again
+            prev = list(((said[-1].get('interpretation') or {}).get('asked') or ()))
+            q = d.BY_ID.get(prev[0]) if len(prev) == 1 else None
+            if q is not None and before.count(q.id) < 2:
+                from ..intake import conversation_agent as agent
+                turn.reply = ' '.join(x for x in (q.why(lang), agent.asked_in_words(q, lang)) if x).strip()
+                turn.questions, turn.asked_in_words = [], [q.id]
+                asking = [q.id]
+                turn.interpretation = {**(turn.interpretation or {}), 'fc': {'explained': q.id}}
         # a repeat is ANY earlier ask of the same question in this conversation (review of #775, BL-1): not only the previous reply's. Not a
         # repeat: a question the customer's words just re-opened by changing the brief; the 'what is missing?' intent (it lists, it does
         # not ask); and a request to explain, once.
@@ -2567,10 +2580,13 @@ class ConversationSupervisor:
         # closed (declared default or skipped) is never asked again.
         closed_before = set(((turn.brief_row.brief.assets.get(L.KEY) or {}).get('closed') or ())) if turn.brief_row is not None else set()
         explain = turn.explained or FC.asks_to_explain(message)
-        changed_now = (turn.brief_row is not None and stated_before is not None
-                       and self._stated(turn.brief_row.brief) != stated_before)    # the customer's words changed what they stated
+        stated_now = self._stated(turn.brief_row.brief) if turn.brief_row is not None else None
+
+        def reopened(x):      # the customer's own words changed THIS question's field (or one it depends on) since the last ask
+            return (stated_now is not None and stated_before is not None
+                    and any(stated_now.get(f) != stated_before.get(f) for f in FC.related_fields(x)))
         repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (
-            x in before and not (explain and before.count(x) < 2) and not changed_now))]
+            x in before and not (explain and before.count(x) < 2) and not reopened(x)))]
         # a blocker the platform already said twice, with nothing changed in the brief since: said a third time it would be a loop
         said_blocked = [x for m in said for x in ((m.get('interpretation') or {}).get('blocked') or ())]
         again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None
@@ -2931,6 +2947,7 @@ class ConversationSupervisor:
                     continue      # "מה זאת אומרת?" is not an answer and not a new ask: explained (once, in _fc_finish), never closed here
                 self._lead_close(project_id, q, brief, closed, defaults, names, FC.SHOW_LIMIT)
                 changed = True
+                break                 # ONE question is closed by one reply, never two at once (the next waits for its own turn)
         for q in list(res.asked):
             if q.id in brief.fields or q.id in brief.skipped or self._times_asked(project_id, q.id) < L.SHOW_LIMIT:
                 continue

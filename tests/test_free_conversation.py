@@ -435,11 +435,79 @@ class S_Round2(unittest.TestCase):
         with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
             self._finish(turn, stored, brief_revision=3, before=3, stated_before={})    # nothing the customer stated changed: closed, though not consecutive
         self.assertEqual(turn.reply, FC.closed_words('he'))
-        turn = Turn('requirements', 'he', 'איך קוראים לעסק?')
-        turn.asked_in_words = ['business_name']
+        turn = Turn('requirements', 'he', 'האם זה אתר תוכן בלבד?')
+        turn.asked_in_words = ['content_only']
         with self.assertNoLogs('omni_prod.conversation.supervisor', 'ERROR'):
-            self._finish(turn, stored, brief_revision=4, before=3, stated={'personal_data': 'yes'}, stated_before={})   # their words changed what they stated: a new ask
+            self._finish(turn, [{'asked': ['content_only']}], brief_revision=4, before=3, stated={'personal_data': 'yes'}, stated_before={})
+        self.assertNotEqual(turn.reply, FC.closed_words('he'))      # a field the question depends on changed: a new ask
+
+    def test_sfc_an_unrelated_answer_does_not_exempt_a_repeat(self):
+        from omni_prod.conversation.supervisor import Turn
+        turn = Turn('requirements', 'he', 'האם יישמרו פרטים אישיים?')
+        turn.asked_in_words = ['personal_data']
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, [{'asked': ['personal_data']}, {'asked': ['style']}], brief_revision=4, before=3,
+                         stated={'style': 'modern'}, stated_before={})        # the customer answered only the style
+        self.assertEqual(turn.reply, FC.closed_words('he'))
+        self.assertEqual(FC.related_fields('style'), frozenset({'style'}))
+        self.assertIn('content_only', FC.related_fields('personal_data'))
+
+    def test_sfd_the_what_is_missing_list_repeats_nothing(self):
+        from omni_prod.conversation.supervisor import Turn
+        turn = Turn('missing', 'he', 'חסר לי: האם יישמרו פרטים אישיים?')
+        turn.asked_in_words = ['personal_data']
+        with self.assertNoLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, [{'asked': ['personal_data']}], brief_revision=3, before=3, stated_before={})
         self.assertNotEqual(turn.reply, FC.closed_words('he'))
+
+    def test_bl3_the_summary_never_says_a_default_for_a_question_answered_since(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import _lead_lines
+        from omni_prod.intake import agent as intake_agent, lead
+        brief = d.start('אתר לעסק שלי', d.GUIDED)
+        brief.assets[lead.KEY] = {'closed': {'personal_data': FC.SHOW_LIMIT}, 'closed_names': {'personal_data': {'he': 'פרטים אישיים', 'en': 'personal details'}}}
+        brief = intake_agent.answer_question(brief, 'personal_data', 'yes')
+        with _env('owner'):
+            lines = _lead_lines(brief, 'he')
+        self.assertFalse(any('לא יישמרו פרטים אישיים' in x or 'נסגרה בלי תשובה' in x for x in lines), lines)
+
+    def test_bl2b_a_same_line_lead_in_and_question(self):
+        for text in ('שמח לעזור. איזה צבע אתם אוהבים?', 'Great. What colour do you like?', 'מעולה! מה שם העסק?'):
+            self.assertIsNotNone(FC.model_question_id(text), text)
+            self.assertEqual(FC.keep_one_question(text), text)
+        cut = FC.keep_one_question('שמח לעזור. איזה סוג עסק זה? ומה הכתובת שלכם? ספרו לי.')
+        self.assertEqual(cut, 'שמח לעזור. ומה הכתובת שלכם? ספרו לי.')        # the first question goes whole; the two are never merged
+        self.assertEqual(FC.question_count(cut), 1)
+
+    def test_sf2_one_reply_closes_one_question_never_two(self):
+        from omni_prod import discovery as d
+        with _env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                brief = d.start('אתר לעסק שלי', d.GUIDED)
+                res = type('Res', (), {'asked': [d.BY_ID['personal_data'], d.BY_ID['content_only']]})()
+                with mock.patch.object(type(sup), '_times_asked', lambda self, p, q: 1), mock.patch('logging.Logger.error'):
+                    sup._lead_bound('prj_x', brief, res, 'לא')
+            finally:
+                FC.leave(token)
+        from omni_prod.intake import lead
+        self.assertEqual(len(brief.assets[lead.KEY]['closed']), 1, brief.assets[lead.KEY]['closed'])
+
+    def test_sf2_an_explain_request_is_explained_then_the_same_question_is_asked(self):
+        brief = 'אתר למספרה "שיער ופלא" בחיפה. טלפון 04-111-2222, הנביאים 5, שעות א-ה 9:00-18:00'
+        with self.assertNoLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            turns, _sup, metas = chat([brief, 'מה זאת אומרת?'])
+        self.assertEqual(metas[0]['asked'], ['personal_data'])
+        self.assertEqual(metas[1]['asked'], ['personal_data'], metas[1])                 # explained, and the same question once more
+        self.assertEqual(metas[1].get('fc'), {'explained': 'personal_data'})
+        self.assertIn('פרטים אישיים מחייבים לחשוב מי רשאי לראות אותם', turns[1].reply)    # the question's own reason
+        self.assertEqual(FC.question_count(turns[1].reply), 1)
+
+    def test_the_claims_third_round(self):
+        for claim in ('לצערי, מוזיקה לא תהיה במשחק.', 'מוזיקה, לצערי, לא נכללת.', 'Music: not supported.', 'We can only build 2D games, not 3D.'):
+            self.assertEqual(FC.false_claims(claim), [claim], claim)
+        self.assertEqual(FC.false_claims('לא יהיה קשה להוסיף סאונד.'), [])
 
     def test_sf2_a_request_to_explain_does_not_close_a_question_in_the_bound(self):
         from omni_prod import discovery as d

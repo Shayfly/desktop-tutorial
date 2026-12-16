@@ -174,7 +174,13 @@ def question_count(text: str) -> int:
     return sum(1 for line in _split(text) for s in line if _ASK.search(s))
 
 
-_UNIT = re.compile(r'(?:\d{1,2}[.)]\s*)?[^.!?\u061f\n;]*[?\u061f]+(?:[ \t]*\([^)\n]*\)\.?)?|[^?\u061f\n;]+')
+_UNIT = re.compile(r'(?:\d{1,2}[.)]\s*)?[^.!?\u061f\n;]*[.!?\u061f]+(?:[ \t]*\([^)\n]*\)\.?)?|[^.!?\u061f\n;]+')
+
+
+def _is_question(unit: str) -> bool:
+    """A sentence unit asks when its own end mark is a question mark (a parenthesis after it belongs to it)."""
+    core = re.sub(r'\s*\([^)\n]*\)\.?\s*$', '', unit).rstrip()
+    return bool(core) and core[-1] in '?\u061f'
 
 
 def keep_one_question(text: str, prefer: str | None = None) -> str:
@@ -185,7 +191,7 @@ def keep_one_question(text: str, prefer: str | None = None) -> str:
     empties a reply."""
     if not text:
         return text
-    spans = [m for m in _UNIT.finditer(text) if _ASK.search(m.group(0))]
+    spans = [m for m in _UNIT.finditer(text) if _is_question(m.group(0))]
     if len(spans) <= MAX_QUESTIONS:
         return text
     keep = spans[-1]
@@ -211,7 +217,7 @@ def model_question_id(text: str) -> str | None:
     """A stable id for the ONE question a reply asks in words with no catalog id behind it (the model's own): so a repeat of it is seen
     by the never-twice bound. None when the reply asks nothing."""
     import hashlib
-    spans = [m.group(0) for m in _UNIT.finditer(text or '') if _ASK.search(m.group(0))]
+    spans = [m.group(0) for m in _UNIT.finditer(text or '') if _is_question(m.group(0))]
     if len(spans) != 1:
         return None
     words = re.sub(r'[^\w\u0590-\u05ff]+', ' ', spans[0].split('(')[0]).strip().lower()
@@ -222,6 +228,14 @@ _EXPLAIN = re.compile(r'מה\s+זאת\s+אומרת|מה\s+זה\s+אומר|מה\s
                       r'what\s+do\s+you\s+mean|why\s+(?:do\s+you\s+)?ask|why\s+do\s+you\s+need|explain', re.I)
 
 
+# The fields a question depends on or covers: a change of any of them since the question was last asked is a reason to ask it again.
+_SENSITIVE_GROUP = frozenset({'personal_data', 'content_only', 'access_scope', 'login', 'storage_intent', 'audience'})
+
+
+def related_fields(question_id: str) -> frozenset:
+    return (_SENSITIVE_GROUP | {question_id}) if question_id in _SENSITIVE_GROUP else frozenset({question_id})
+
+
 def asks_to_explain(message: str) -> bool:
     """The customer asks WHY or WHAT (not "I don't know"): the question is explained, and an explanation is not another ask."""
     return bool(_EXPLAIN.search(message or ''))
@@ -230,8 +244,9 @@ def asks_to_explain(message: str) -> bool:
 _LIMIT = re.compile(
     r'אי\s+אפשר|לא\s+ניתן|לא\s+נוכל|אין\s+(?:לנו\s+)?(?:אפשרות|תמיכה)|לא\s+(?:מסוגל|מסוגלים|יכול|יכולים|נתמ[כך]|תומ[כך]|בונים|בונה|עושים|מציעים|כלול|כלולה|כלולים|כלולות|זמינ)'
     r'|אינ(?:ו|ה|ם|ן)\s+(?:נתמ[כך]|זמינ|אפשרי|כלול)|עדיין\s+לא|לצערי|unfortunately|(?:can(?:not|\'t)|unable\s+to|not\s+able\s+to)(?!\s+wait\b)'
-    r'|אין\s+[ובהלכמש]{0,2}(?:סאונד|מוזיק|תלת|אנימציה|גרפיק)|לא\s+(?:מייצר|מייצרת|מייצרים|יכלול|תכלול|יהיה|יהיו)|out\s+of\s+scope|(?:won\'t|will\s+not)\s+be\s+(?:included|available|supported)'
+    r'|אין\s+[ובהלכמש]{0,2}(?:סאונד|מוזיק|תלת|אנימציה|גרפיק)|לא\s+(?:מייצר|מייצרת|מייצרים|נכלל(?:ת|ים|ות)?)|\bnot\s+(?:supported|possible|available|included)\b|\bnot\s+(?:3d|sound|music|audio|animation)\b|out\s+of\s+scope|(?:won\'t|will\s+not)\s+be\s+(?:included|available|supported)'
     r'|(?:is|are)(?:n\'t|\s+not)\s+(?:supported|possible|available|included)|(?:don\'t|do\s+not)\s+(?:support|do|offer|build)|not\s+something\s+we', re.I)
+_FUTURE_NO = re.compile(r'(?:סאונד|צליל|מוזיק|תלת|אנימציה|גרפיק)\S*\s+(?:\S+\s+){0,2}?לא\s+(?:יהיה|תהיה|יהיו|יכלול|תכלול|ייכלל|תיכלל|ייכללו|יצורף|תצורף)', re.I)
 _CLAUSE = re.compile(r'[,;:\u2014]|\s(?:אבל|אך|but|however)\s', re.I)       # a limit word and a topic must stand in the SAME clause
 _TOPICS = {'sound': r'סאונד|צליל|מוזיק|\bsound|\bmusic|\baudio', '3d': r'תלת|\b3d\b', 'animation': r'אנימציה|\banimation',
            'graphics': r'גרפיק|\bgraphics'}
@@ -246,7 +261,23 @@ def false_claims(text: str, found: tuple = ()) -> list[str]:
     """The sentences that say sound, music, 3D, graphics or animation cannot be offered: a sentence of limit words (not supported, not
     included, "unfortunately", "אי אפשר"...) that names one of those topics. Whether it is true is the feasibility gate's to say,
     so a topic the gate itself found (`found`: the topics its findings of this turn name) is not a claim, never a model's own words."""
-    return [s for line in _split(text) for s in line if any(_LIMIT.search(c) and (_topics(c) - set(found)) for c in _CLAUSE.split(s))]
+    return [s for line in _split(text) for s in line if _claim(s, set(found))]
+
+
+def _claim(sentence: str, found: set) -> bool:
+    """A limit word and a topic in one clause; or, when the limit stands alone in a short clause ("לצערי", "לא נכללת"), the topic of the
+    one or two clauses before it ("מוזיקה, לצערי, לא נכללת"). A limit and a topic in clauses apart ("לא הבנתי, אבל המשחק יכלול סאונד")
+    say nothing."""
+    if _FUTURE_NO.search(sentence) and (_topics(sentence) - found):
+        return True
+    clauses = [c for c in _CLAUSE.split(sentence) if c.strip()]
+    for i, c in enumerate(clauses):
+        if not _LIMIT.search(c):
+            continue
+        near = [c] + (clauses[max(0, i - 2):i] if len(c.split()) <= 3 else [])
+        if any(_topics(x) - found for x in near):
+            return True
+    return False
 
 
 def topics_found(items) -> tuple:
