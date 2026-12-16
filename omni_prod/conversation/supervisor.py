@@ -2551,16 +2551,19 @@ class ConversationSupervisor:
             turn.questions = [q for q in turn.questions if q.id in keep]
             turn.asked_in_words = [x for x in (getattr(turn, 'asked_in_words', None) or ()) if x in keep]
             asking = [q.id for q in turn.questions] + list(turn.asked_in_words)
-        repeats = [x for x in asking if x in before]
-        # a blocker the platform already said, with nothing changed in the brief since: the same choice put again is a repeat too
-        said_blocked = {x for m in said for x in ((m.get('interpretation') or {}).get('blocked') or ())}
-        again = (turn.blocked and set(turn.blocked) <= said_blocked and turn.brief_row is not None
-                 and turn.brief_row.revision == revision_before)
+        # a repeat is a question the customer's last reply left open (asked in the previous reply too), or one asked twice already: a
+        # question answered and re-opened by a later change is not a loop. The 'what is missing?' intent lists, it does not ask.
+        last_asked = list(((said[-1].get('interpretation') or {}).get('asked') or ())) if said else []
+        repeats = [x for x in asking if turn.intent != 'missing' and (x in last_asked or before.count(x) >= 2)]
+        # a blocker the platform already said twice, with nothing changed in the brief since: said a third time it would be a loop
+        said_blocked = [x for m in said for x in ((m.get('interpretation') or {}).get('blocked') or ())]
+        again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None
+                     and turn.brief_row.revision == revision_before)
         record = {}
         if (asking and (repeats or carried)) or again:
             why = repeats[0] if repeats else (carried or 'blocked:' + ','.join(turn.blocked))
             log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, why)
-            turn.reply = FC.closed_words(lang)
+            turn.reply = FC.closed_words(lang, blocker=again and not repeats)
             turn.questions, turn.asked_in_words = [], []
             turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]
             if turn.brief_row is not None and not any(a.get('type') in ('edit_requirements', 'open_requirements') for a in turn.actions):

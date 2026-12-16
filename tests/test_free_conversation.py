@@ -179,17 +179,16 @@ class B_AFullBrief(unittest.TestCase):
 class C_AdminOnlyLogin(unittest.TestCase):
     def test_c_no_login_question_and_nothing_is_put_twice(self):
         with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
-            turns, _sup, metas = chat([ADMIN, 'תחליטו אתם על השאר', 'ועכשיו?'], OMNI_INTAKE_AGENT='1')
+            turns, _sup, metas = chat([ADMIN, 'תחליטו אתם על השאר', 'ועכשיו?', 'ועכשיו?', 'ועכשיו?'], OMNI_INTAKE_AGENT='1')
         ids = asked(metas)
         self.assertNotIn('login', ids)
         self.assertNotIn('access_scope', ids)
         self.assertEqual(len(ids), len(set(ids)), ids)
         blocked = [tuple(m.get('blocked') or ()) for m in metas]
-        said = [b for b in blocked if b]
-        self.assertTrue(said and said[0] == ('sign-in (simple)',), blocked)        # said once, as a finding
-        full = [t.reply for t in turns if 'אינן זמינות' in t.reply]
-        self.assertEqual(len(full), 1, [t.reply[:60] for t in turns])              # its words are said once, never again
-        self.assertTrue(any('FC_REPEAT_CLOSED' in line for line in logs.output))   # the second time is closed, loudly
+        self.assertEqual(blocked[0], ('sign-in (simple)',), blocked)
+        self.assertTrue(any('FC_REPEAT_CLOSED' in line for line in logs.output))   # said a third time with nothing changed: closed, loudly
+        self.assertTrue(any(t.reply == FC.closed_words('he', blocker=True) for t in turns), [t.reply[:50] for t in turns])
+        self.assertLessEqual(sum(1 for t in turns if 'אינן זמינות' in t.reply), 2)  # its full words are said twice at most, never a third time
 
 
 class R_NeverTwice(unittest.TestCase):
@@ -224,6 +223,25 @@ class R_NeverTwice(unittest.TestCase):
         self.assertEqual(turn.reply, FC.closed_words('he'))      # the closing stands: nothing more is asked
         self.assertEqual(turn.asked_in_words, [])
         self.assertTrue(any('FC_REPEAT_CLOSED' in line and agent.SUBJECT_ID in line for line in logs.output))
+
+    def test_r_a_question_answered_and_reopened_by_a_change_is_not_a_loop(self):
+        from omni_prod.conversation.supervisor import Turn
+        with _env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='a', interpretation={'asked': ['personal_data']})
+            sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='b', interpretation={'asked': ['content_only']})
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                turn = Turn('requirements', 'he', 'האם יישמרו פרטים אישיים?')
+                turn.asked_in_words = ['personal_data']              # asked, answered, and re-opened by a changed answer
+                sup._fc_finish(PROJECT, turn, 'he', 'x', None)
+                self.assertEqual(turn.asked_in_words, ['personal_data'])
+                listing = Turn('missing', 'he', 'חסר לי: האם יישמרו פרטים אישיים?')
+                listing.asked_in_words = ['content_only']            # the "what is missing?" list repeats nothing
+                sup._fc_finish(PROJECT, listing, 'he', 'מה חסר?', None)
+                self.assertEqual(listing.asked_in_words, ['content_only'])
+            finally:
+                FC.leave(token)
 
     def test_r_the_closing_leads_to_the_specification(self):
         with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
@@ -262,6 +280,8 @@ class R_NeverTwice(unittest.TestCase):
         self.assertIn('איזה צבע מתאים?', cut)
         self.assertIn('ספרו לי עוד.', cut)                                     # every sentence that is not a question stays
         self.assertEqual(FC.keep_one_question(text, prefer='האם תרצו טופס?').count('?'), 1)
+        for whole in ('1. מה הטלפון? (יופיע בעמוד)\n2. מה הכתובת? (כדי להגיע)', 'חסר לי: האם זה אתר תוכן?; האם יישמרו פרטים?'):
+            self.assertEqual(FC.keep_one_question(whole), whole)          # a list or a joined line is never cut into orphan words
         self.assertIn('האם תרצו טופס?', FC.keep_one_question(text, prefer='האם תרצו טופס?'))
 
 
@@ -343,6 +363,9 @@ class M_TheExtraCall(unittest.TestCase):
         self.assertIsNotNone(FC.compose_opening(lambda s, u: (self.GOOD, str(FC.EXTRA_COST_USD)), 'אתר', 'he', []))
 
     def test_m_a_count_that_cannot_be_read_means_no_call(self):
+        for cost in ('NaN', '-5', 'Infinity'):
+            with self.assertLogs('omni_prod.intake.free_conversation', 'ERROR'):
+                self.assertIsNone(FC.compose_opening(lambda s, u, c=cost: (self.GOOD, c), 'אתר', 'he', []), cost)
         for bad in (None, 5, [None], [{'role': 'assistant', 'interpretation': {'fc_call': {'cost': 'not a number'}}}]):
             with self.assertRaises(FC.CallBoundExceeded, msg=repr(bad)):
                 FC.check_call_bound(bad)
@@ -376,6 +399,10 @@ class K_WhatThePlatformBuilds(unittest.TestCase):
         self.assertIn(entry['stands_on'][1], source)
         for lang in ('he', 'en'):
             self.assertEqual(FC.question_count(FC.offer_for('logo', lang)), 1)        # an offer is ONE question
+        for lang in ('he', 'en'):
+            self.assertEqual(FC.false_claims(FC.offer_for('logo', lang)), [])
+        self.assertIn('שם העסק בכתב יפה', FC.offer_for('logo', 'he'))
+        self.assertNotRegex(FC.offer_for('logo', 'he'), r'תלת|אנימציה|מקצועי')     # it promises only what the catalog's option is
         self.assertIsNone(FC.offer_for('style', 'he'))
         self.assertEqual(sorted(FC.OFFERS), ['logo'])
 
@@ -410,6 +437,10 @@ class K_WhatThePlatformBuilds(unittest.TestCase):
             self.assertNotIn(claim, kept)
             self.assertIn('איזה סגנון מתאים לכם?', kept)
             self.assertEqual(FC.drop_unfounded_claims(text, found=True), (text, []))      # the gate's own finding is said
+        for claim in ('אי אפשר להוסיף את הסאונד.', 'אי אפשר לבנות בתלת מימד.', 'מוזיקה אינה נתמכת.', 'המערכת לא תומכת במוזיקה.',
+                      'אין תמיכה בתלת מימד.', 'Sound is not supported yet.', "We don't support music.", "We can't add sound."):
+            self.assertEqual(FC.false_claims(claim), [claim], claim)
+        self.assertEqual(FC.false_claims("I can't wait to hear the music you choose."), [])
         for fine in ('הסאונד והמוזיקה ייכללו במשחק.', 'אי אפשר להתחבר לאתר.', 'מוזיקת רקע עליזה.'):
             self.assertEqual(FC.false_claims(fine), [], fine)
 

@@ -86,8 +86,12 @@ def scoped() -> bool:
 GREETING = {'he': 'היי, אני כאן כדי לעזור לכם לבנות את זה.', 'en': "Hi, I'm here to help you build this."}
 OPEN_QUESTION = {'he': 'ספרו לי במילים שלכם: מה אתם רוצים ליצור, ולמי זה מיועד?',
                  'en': 'Tell me in your own words: what would you like to create, and who is it for?'}
-NEXT_STEP = {'he': 'כתבו לי מה תרצו לשנות או להוסיף, או "מה חסר?" כדי שאגיד מה עוד פתוח.',
+NEXT_STEP = {'he': 'כתבו לי מה תרצו לשנות או להוסיף, או שאלו "מה חסר?" ואגיד מה עוד פתוח.',
              'en': 'Tell me what you would like to change or add, or ask "what is missing?" and I will say what is still open.'}
+CLOSED_BLOCKER = {'he': 'את זה כבר אמרתי, והוא עדיין חוסם: אין מה להוסיף בלי שתשנו משהו. אני לא חוזר על זה ולא ממשיך לשאול. '
+                        'כתבו לי בשיחה מה לשנות, או פתחו את המפרט ותקנו אותו שם.',
+                  'en': 'I already said this, and it still blocks: there is nothing to add unless you change something. I will not repeat it or '
+                        'keep asking. Tell me in the chat what to change, or open the specification and fix it there.'}
 CLOSED = {'he': 'שאלתי את זה כבר, ולא אשאל את אותה שאלה פעם שנייה. אני עוצר כאן ולא ממשיך לשאול. '
                 'כתבו לי בשיחה מה חסר, או פתחו את המפרט ותקנו אותו שם.',
           'en': 'I already asked this, and I will not ask the same question twice. I am stopping here and will not keep asking. '
@@ -110,8 +114,8 @@ def next_step(lang) -> str:
     return NEXT_STEP[_lang(lang)]
 
 
-def closed_words(lang) -> str:
-    return CLOSED[_lang(lang)]
+def closed_words(lang, blocker: bool = False) -> str:
+    return (CLOSED_BLOCKER if blocker else CLOSED)[_lang(lang)]
 
 
 # What the platform really builds, as an offer in place of a question. Each entry names the code it stands on, and
@@ -120,7 +124,7 @@ def closed_words(lang) -> str:
 # (Sound and music are not an offer: the free game studio synthesizes both, game_free/studio.js and prompt.py "SOUND", so a game
 # brief that states them has them, and no sentence says they cannot be built -- `drop_unfounded_claims`.)
 OFFERS = {
-    'logo': {'he': 'אין לכם לוגו, אז אפשר שאכין לכם את שם העסק בכתב יפה במקום לוגו, ותוכלו להחליף אחר כך. רוצים שאכין',
+    'logo': {'he': 'אין לכם לוגו, אז אוכל להכין לכם את שם העסק בכתב יפה במקום לוגו, ותוכלו להחליף אחר כך. רוצים שאכין',
              'en': 'No logo yet, so I can set the business name in nice lettering instead of a logo, and you can replace it later. '
                    'Shall I make that',
              # a plain yes / no to the offer is the catalog's own option (conversation_agent.typed_choice)
@@ -164,6 +168,8 @@ def keep_one_question(text: str, prefer: str | None = None) -> str:
     """The reply with at most ONE question sentence. The one kept is the sentence that holds `prefer` (the question the
     deterministic layer recorded as asked), else the last one: the question the layer appends is always the last words, and what the
     model asked before it is the lead-in. Every other sentence stays. Never empties a reply."""
+    if '\n' in (text or '').strip() or ';' in (text or ''):
+        return text        # a list or a joined line: cutting a sentence out of it leaves orphan words (review of #775); said as is
     lines = _split(text)
     asks = [(i, j) for i, line in enumerate(lines) for j, s in enumerate(line) if _ASK.search(s)]
     if len(asks) <= MAX_QUESTIONS:
@@ -180,14 +186,17 @@ def keep_one_question(text: str, prefer: str | None = None) -> str:
         kept = [s for j, s in enumerate(line) if not _ASK.search(s) or (i, j) == keep]
         rows.append(' '.join(kept))
     out = '\n'.join(r for r in rows if r.strip()).strip()
-    return out or text
+    return out if out and out[0] not in ';,:.-–—' else text
 
 
 _CANNOT = re.compile(
     r'(?:אי\s+אפשר|לא\s+ניתן|לא\s+נוכל|אין\s+(?:לנו\s+)?אפשרות|לא\s+(?:מסוגל|מסוגלים|יכול|יכולים)|עדיין\s+לא\s+(?:ניתן|אפשר))\s+'
-    r'(?:ל\S+\s+)?(?:\S+\s+){0,4}?(?:סאונד|צליל|צלילים|מוזיקה|תלת|3D|גרפיקה|אנימציה)'
-    r'|(?:סאונד|צליל|צלילים|מוזיקה|תלת[\s-]?מימד\S*|3D)\s+(?:\S+\s+){0,3}?(?:לא\s+(?:נתמך|נתמכים|אפשרי|אפשריים|זמין|זמינים)|אינו?\s+(?:נתמך|זמין))'
-    r'|(?:can(?:not|\'t)|unable\s+to|not\s+able\s+to)\s+(?:\w+\s+){0,4}?(?:sound|music|audio|3d|animation)', re.I)
+    r'(?:\S+\s+){0,5}?[ובהלכמש]{0,2}(?:סאונד|צליל|מוזיק|תלת|3D|גרפיק|אנימציה)'
+    r'|[ובהלכמש]{0,2}(?:סאונד|צליל|מוזיק|תלת[\s-]?מימד|3D|אנימציה|גרפיק)\S*\s+(?:\S+\s+){0,3}?(?:לא\s+(?:נתמ[כך]|אפשרי|זמינ)|אינ(?:ו|ה|ם|ן)\s+(?:נתמ[כך]|זמינ|אפשרי))'
+    r'|(?:לא\s+תומ[כך](?:ת|ים|ות)?|אין\s+תמיכה)\s+(?:\S+\s+){0,3}?[ובהלכמש]{0,2}(?:סאונד|צליל|מוזיק|תלת|3D|אנימציה|גרפיק)'
+    r'|(?:can(?:not|\'t)|unable\s+to|not\s+able\s+to)\s+(?!wait\b)(?:\w+\s+){0,4}?(?:sound|music|audio|3d|animation)'
+    r'|(?:sound|music|audio|3d|animation)s?\s+(?:\w+\s+){0,3}?(?:is|are)(?:n\'t|\s+not)\s+(?:supported|possible|available)'
+    r'|(?:don\'t|do\s+not)\s+support\s+(?:\w+\s+){0,2}?(?:sound|music|audio|3d|animation)', re.I)
 
 
 def false_claims(text: str) -> list[str]:
@@ -273,6 +282,8 @@ def compose_opening(writer, request: str, lang, messages) -> tuple[str, dict] | 
     try:
         text, cost = writer(OPENING_SYSTEM, (request or '')[:1000])
         cost = Decimal(str(cost))
+        if not cost.is_finite() or cost < 0:
+            raise ValueError(f'a cost that is not a non-negative number: {cost}')
     except Exception as exc:                     # a failed call is a failed call: the fixed words, and the cause in the log
         _LOG.error('FC_WRITER_FAILED %s: %s', type(exc).__name__, str(exc)[:200])
         return None
