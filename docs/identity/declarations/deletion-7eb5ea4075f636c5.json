@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "d3380a5f4b5e591137722de76c5c0d6247b5b45a5f9bbfceda0f4a5cb481575e",
+ "reason": "PR 776: reworded call sites and signatures in the intake lead readers; the deleted lines are replaced by lines that add the new readers and the lenient neighbour rule; no check is removed",
+ "pr": "776",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the owner's real test of 2026-12-16 on a site brief asked login, personal-data and picture questions the brief had already answered; this makes the intake read what the customer stated (with the quote and the declared defaults in the summary) instead of asking again"
+}
