@@ -12,13 +12,15 @@
 (function () {
   'use strict';
   var STEP = 1 / 60;
+  var SAVE_KIT = window.StudioSave;           // taken before any game code runs, then removed from the page: a game cannot wrap it to reach the storage the kit hands it
+  try { delete window.StudioSave; } catch (e) { window.StudioSave = undefined; }
   var KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music'];
   var WORDS = {
-    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת (גלישה פרטית)' },
-    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ (وضع خاص)' },
-    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved (private mode)' } };
+    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
+    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز' },
+    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device' } };
   var EASE = {
     linear: function (t) { return t; }, in: function (t) { return t * t; }, out: function (t) { return 1 - (1 - t) * (1 - t); },
     inOut: function (t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; },
@@ -302,7 +304,7 @@
     var extraStats = [], bestKey = 'studio-best-' + (def.title || '').slice(0, 40);
     try { g.best = parseInt(localStorage.getItem(bestKey) || '0', 10) || 0; } catch (e) { g.best = 0; }
     // ---- save: the game's progress on this device (save.js: one JSON entry per game, 64 KB, refused loudly when it cannot be kept, the kit is the only writer)
-    var S = window.StudioSave.create(function () { return localStorage; }, def.title);
+    var S = SAVE_KIT.create(function () { return localStorage; }, def.title);
     Object.defineProperties(g, { saveOk: { get: function () { return S.state.ok; }, enumerable: true },          // false when the browser keeps nothing (private mode): say so (g.saveNote)
                                  saveError: { get: function () { return S.state.error; }, enumerable: true } });
     g.saveNote = L.notsaved || ''; g.saveCap = S.cap; g.save = S.save; g.load = S.load;
@@ -317,13 +319,20 @@
       setTimeout(function () { if (g.status === (won ? 'won' : 'lost')) show(won ? T.win : T.lose, nb ? L.newbest : '', L.again, stats); }, 450);
     }
     g.win = function () { finish(true); }; g.lose = function () { finish(false); };
+    // An update can change the shape of what the last version saved. g.load completes and checks the shape; if init still throws on what it loaded, the game's saved entry is dropped
+    // and init runs again from the game's own defaults (a second throw is the game's own and goes on as before). The player loses the old save, never the game.
+    function runInit() {
+      var before = S.stats().hits;
+      try { def.init(g); return; } catch (e) { if (S.stats().hits === before) throw e; }
+      S.reset(); g.state = {}; def.init(g);
+    }
     function begin() {
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
-      screenEl.hidden = true; def.init(g); g.sound.play('click'); if (def.music) g.sound.music(def.music);
+      screenEl.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
     }
     function togglePause() {
       if (g.status === 'playing') { g.status = 'paused'; show(L.paused, '', L.resume); }
@@ -405,6 +414,9 @@
       persist: function (on) { S.persist(on); },
       // one write through the same g.save the game uses, and the read of it after a reload: the proof that this browser keeps what the kit saves
       saveProof: function (op) { return S.proof(op); },
+      // the saved state as text, and a start on a given saved state (nothing reaches the device): the probe compares a start on what was loaded with a start on a blank device
+      savedText: function () { return S.text(); },
+      useSaved: function (text) { S.useSaved(text); },
       world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
@@ -412,7 +424,7 @@
     if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { fit(); applyView(); });
     fit(); applyView(); buildPad();
     document.title = def.title; show(def.title, T.start, L.start);
-    try { def.init(g); } catch (e) { fail('init failed before the start screen: ' + e.message); }
+    try { runInit(); } catch (e) { fail('init failed before the start screen: ' + e.message); }
     requestAnimationFrame(frame);
     return g;
   }

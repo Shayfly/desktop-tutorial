@@ -33,6 +33,7 @@ This file imports nothing of omni_prod: sandbox_script() stages its source into 
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import tempfile
@@ -479,27 +480,82 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
         bad('save_not_restored', 'after a reload these saved keys were gone: ' + ', '.join(sorted(set(s1['keys']) - {SAVE_PROBE_KEY} - kept)))
     elif s2['hits'] == 0:
         bad('save_not_restored', 'the game saved ' + ', '.join(sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY)) + ' and, after a reload, none of its g.load calls found a saved value: load with the same key you saved')
+    else:
+        # it loaded what it saved: does the game USE it? A start on the device's saved state is compared with a start on a blank device (the same seed, nothing reaches the device): the same
+        # picture at the start and after two seconds means the game threw the loaded state away (init loads and then overwrites it)
+        shown = json.loads(page.evaluate('() => window.__studio.savedText()'))
+        shown.pop(SAVE_PROBE_KEY, None)
+
+        def look(text):
+            page.evaluate('() => window.__studio.freeze(true)')
+            page.evaluate('(t) => window.__studio.useSaved(t)', text)
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(0, [])')
+            first = page.evaluate('() => window.__studio.hash()')
+            page.evaluate('() => window.__studio.run(120, [])')
+            return first, page.evaluate('() => window.__studio.hash()')
+        on_saved, on_blank = look(json.dumps(shown)), look('{}')
+        m['save']['start_differs_on_saved_state'] = on_saved != on_blank
+        if on_saved == on_blank:
+            bad('save_not_restored', 'the game loads what it saved and then starts exactly as on a device with nothing saved: it throws the loaded state away (a later line of init overwrites it); start from what g.load returned')
 
 
-# What counts as the brief asking the game to keep progress: a word of keeping (save, saved, remember, persist; the Hebrew forms of save) AND a word of progress or of the device in the SAME clause,
-# the keeper not negated (_negated_before). "שומר" (a guard, a goalkeeper) and "שיא" / "high score" are not asks: the kit keeps the best score for every game.
-_KEEP_WORDS = re.compile(
-    rf"(?<![\w{_HEB}])(?:saves?|saved|saving|persist(?:s|ed|ent)?|remember(?:s|ed)?|keeps?\s+(?:the\s+|their\s+|my\s+|your\s+)?(?:progress|season|league|career))(?![\w{_HEB}])"
-    rf"|{_HEB_PRE}(?:\u05e9\u05de\u05d9\u05e8\u05d4|\u05e9\u05de\u05d9\u05e8\u05ea|\u05e0\u05e9\u05de\u05e8(?:\u05ea|\u05d9\u05dd|\u05d5\u05ea)?|\u05d9\u05d9?\u05e9\u05de\u05e8(?:\u05d5)?|\u05ea\u05d9\u05e9\u05de\u05e8(?:\u05d5)?|\u05dc?\u05e9\u05de\u05d5\u05e8(?:\u05d4|\u05d9\u05dd|\u05d5\u05ea)?|\u05d9\u05e9\u05de\u05d5\u05e8|\u05ea\u05e9\u05de\u05d5\u05e8|\u05d6\u05d5\u05db\u05e8(?:\u05ea)?|\u05d9\u05d6\u05db\u05d5\u05e8|\u05dc\u05d6\u05db\u05d5\u05e8){_NOT_HEB_AFTER}", re.I)
-_PROGRESS_WORDS = re.compile(
-    rf"(?<![\w{_HEB}])(?:progress|season|league|career|levels?|achievements?|profile|device|game\s+state|where\s+(?:i|you|they|we)\s+left\s+off)(?![\w{_HEB}])"
-    rf"|{_HEB_PRE}(?:\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea|\u05e2\u05d5\u05e0\u05d4|\u05e2\u05d5\u05e0\u05d5\u05ea|\u05dc\u05d9\u05d2\u05d4|\u05e7\u05e8\u05d9\u05d9\u05e8\u05d4|\u05e8\u05de\u05d4|\u05e8\u05de\u05d5\u05ea|\u05d4\u05d9\u05e9\u05d2\u05d9\u05dd|\u05de\u05db\u05e9\u05d9\u05e8|\u05de\u05d4\u05de\u05e7\u05d5\u05dd\s+\u05e9\u05e2\u05e6\u05e8|\u05de\u05d0\u05d9\u05e4\u05d4\s+\u05e9\u05e2\u05e6\u05e8|\u05de\u05d0\u05d9\u05e4\u05d4\s+\u05e9\u05d4\u05e4\u05e1\u05e7){_NOT_HEB_AFTER}", re.I)
+# What counts as the brief asking the game to keep the PLAYER's progress on the device. A word of keeping alone is not an ask ("the goalkeeper saves penalties", "save the princess", "save the world in
+# 10 levels", "remember: the league has 14 teams", "a save point"): the keeping must be of progress, of a season or a league that is the player's, or of where the player stopped. Four families of
+# patterns (English, Hebrew, Arabic, "where I left off"); a NEGATED keeper ("without saving progress", "בלי לשמור התקדמות") is not an ask (_negated_before, and the Arabic negators below). A brief in other
+# words passes unjudged: the check can miss, which is cheaper than failing a build for a game nobody asked to save.
+_EN_VERB = r"(?:sav(?:e|es|ed|ing)|stor(?:e|es|ed|ing)|keep(?:s|ing)?|remember(?:s|ed|ing)?|persist(?:s|ed|ing)?|retain(?:s|ed|ing)?)"
+_EN_DET = r"(?:(?:my|your|their|his|her|the|a|all|each|every|player'?s?|the\s+player'?s?|user'?s?)\s+){0,2}"
+_EN_OWN = r"(?:my|your|their|his|her|player'?s?|the\s+player'?s?|each\s+player'?s?|user'?s?)\s+"
+_EN_STRONG = r"(?:(?:game\s+)?progress|game\s+state|state\s+of\s+the\s+game|(?:league\s+)?standings|achievements?|profile|stats|statistics|(?:game\s+)?data|levels?\s+(?:completed|reached|passed|cleared))"
+_EN_WEAK = r"(?:season|league|career|levels?|stages?|(?:league\s+)?table|team)"
+_EN_DEVICE = r"(?:on|in|to)\s+(?:the\s+|my\s+|their\s+|your\s+|a\s+)?(?:device|phone|browser|local\s*storage)"
+_EN_ASKS = (
+    rf"(?<![\w']){_EN_VERB}\s+{_EN_DET}{_EN_STRONG}(?![\w])",                                                  # "save my progress", "keeps the progress between visits"
+    rf"(?<![\w']){_EN_VERB}\s+{_EN_OWN}(?:\w+\s+)?{_EN_WEAK}(?![\w])",                                          # "save my league", "remember your season" (a possessive: "save the league" is a story)
+    rf"(?<![\w'])keep(?:s|ing)?\s+track\s+of\s+{_EN_DET}(?:\w+\s+){{0,2}}?(?:{_EN_STRONG}|{_EN_WEAK})(?![\w])",  # "keep track of my league standings"
+    rf"(?<![\w])(?:{_EN_STRONG}|{_EN_WEAK})\s+(?:is|are|gets?|should\s+be|must\s+be|will\s+be|needs?\s+to\s+be|has\s+to\s+be|be)\s+(?:automatically\s+)?(?:saved|stored|kept|remembered|persisted)(?![\w])"
+    rf"(?:\s+{_EN_DEVICE}|\s+between\s+(?:visits|sessions|plays)|\s+locally|\s+automatically|(?=[\s.,;!?]|$))",
+    rf"(?<![\w])(?:saved?|stored?|kept)\s+{_EN_DEVICE}(?![\w])|(?<![\w])(?:save|store)s?\s+(?:locally|on\s+(?:the\s+)?device)(?![\w])",   # "saved on the device"
+    r"(?<![\w])(?:continue|resume|pick\s+up|carry\s+on|saves?|remembers?)\s+(?:from\s+)?where\s+(?:i|you|they|we|the\s+player|a\s+player|users?)\s+(?:left|stopped)(?:\s+off)?(?![\w])",
+)
+_HEN = r"ה?(?:התקדמות|עונות|עונה|ליגה|קריירה|שלבים|שלב|הישגים|מצב\s+המשחק|טבלה|דירוג|נתונים|תוצאות|מחזורים|מחזור|רמות|רמה)"
+_HE_ASKS = (
+    rf"{_HEB_PRE}(?:שמירת|שמירה\s+של|שמירה)\s+{_HEN}{_NOT_HEB_AFTER}",                                          # "שמירת התקדמות", "שמירת שלבים שעברתי" ("שמירה על הכדור" is a guard)
+    rf"{_HEB_PRE}{_HEN}{_NOT_HEB_AFTER}\s+(?:[{_HEB}]+\s+){{0,2}}?(?:נשמר(?:ת|ים|ות)?|תישמר(?:ו)?|יישמר(?:ו)?|ישמרו)(?![{_HEB}])",          # "התקדמות נשמרת", "העונה נשמרת"
+    rf"{_HEB_PRE}(?:לשמור|ישמור|תשמור|ישמרו)\s+(?:את\s+)?{_HEN}{_NOT_HEB_AFTER}",
+    rf"{_HEB_PRE}(?:שומר|שומרת|שומרים)\s+את\s+{_HEN}{_NOT_HEB_AFTER}",                                          # "שומר" alone is a goalkeeper or a guard: only with its object "את ה..."
+    rf"{_HEB_PRE}(?:לזכור|יזכור|תזכור|זוכר|זוכרת)\s+(?:את\s+)?(?:{_HEN}{_NOT_HEB_AFTER}|באיזה\s+(?:שלב|רמה|מחזור)|איפה|מאיפה)",
+    rf"{_HEB_PRE}(?:להמשיך|ממשיכים|ממשיך|המשך)\s+מ(?:איפה|המקום)\s+ש(?:עצר|הפסק)[{_HEB}]*",
+    rf"{_HEB_PRE}(?:נשמר(?:ת|ים|ות)?|תישמר|יישמר|לשמור|ישמור|שמירה)[^.!?;\n]{{0,25}}?(?:במכשיר|בדפדפן|בטלפון)",
+)
+_AR_N = r"(?:ال)?(?:تقدم|تقدّم|موسم|دوري|مراحل|مرحلة|مستويات|مستوى|إنجازات|انجازات|نتائج|ترتيب|بيانات|حالة\s+اللعبة)"
+_AR_ASKS = (
+    rf"(?<![\w])(?:حفظ|يحفظ|تحفظ|احفظ|يُحفظ|تُحفظ)\s+(?:\w+\s+){{0,2}}?{_AR_N}(?![\w])",                      # "يتم حفظ تقدم الموسم على الجهاز"
+    rf"(?<![\w]){_AR_N}\s+(?:\w+\s+){{0,2}}?(?:محفوظ(?:ة|ين)?|يُحفظ|يحفظ|تُحفظ|تحفظ)(?![\w])",
+    rf"(?<![\w])(?:يتذكر|تتذكر|تذكر)\s+(?:\w+\s+){{0,2}}?(?:مرحلة|المرحلة|التقدم|الموسم)(?![\w])",
+    r"(?<![\w])حفظ[^.!?؟\n]{0,25}?(?:على|في)\s+(?:هذا\s+)?الجهاز",
+)
+_SAVE_ASKS = [re.compile(p, re.I) for p in (*_EN_ASKS, *_HE_ASKS, *_AR_ASKS)]
+_AR_NEGATORS = frozenset("بدون بلا دون لا ليس عدم".split())
+
+
+def _negated_save(clause: str) -> bool:
+    """A negator directly before the keeper (the joystick check's own rule, plus the Arabic negators)."""
+    if _negated_before(clause):
+        return True
+    words = _TOKEN.findall(clause)
+    return bool(words) and words[-1] in _AR_NEGATORS
 
 
 def wants_saved_progress(request: str) -> bool:
-    """Does the brief ask the game to keep the player's progress on the device? A word of keeping and a word of progress in one clause, the keeper not negated."""
-    text = request or ''
-    for clause in re.split(r"(?<=[.!?;\n\u2014])", text):
-        for keep in _KEEP_WORDS.finditer(clause):
-            head = clause[:keep.start()]
-            if _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):
-                continue
-            if _PROGRESS_WORDS.search(clause):
+    """Does the brief ask the game to keep the player's progress on the device? A keeper in the game's or the player's context (see above), not negated."""
+    for clause in re.split(r"(?<=[.!?;:\n\u2014])", request or ''):
+        for pattern in _SAVE_ASKS:
+            for hit in pattern.finditer(clause):
+                head = clause[:hit.start()]
+                if _negated_save(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):
+                    continue
                 return True
     return False
 
