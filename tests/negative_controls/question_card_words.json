@@ -1,0 +1,93 @@
+{
+ "pr": "question-card-words",
+ "sha256": [
+  "tests/test_question_card_words.py"
+ ],
+ "controls": [
+  {
+   "id": "QC1",
+   "what": "the answer box shows the raw internal value again (the token rule of shownAnswer is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "return (v && v !== '__delegate__' && !isInternalToken(v)) ? String(v) : '';",
+     "new": "return (v && v !== '__delegate__') ? String(v) : '';"
+    }
+   ],
+   "targets": [
+    "tests/test_question_card_words.py::TheScreensOwnHelpersOnTheRealQuestions::test_the_colours_question_says_by_the_type_of_business_not_category"
+   ],
+   "expect_failed": [
+    "test_the_colours_question_says_by_the_type_of_business_not_category"
+   ]
+  },
+  {
+   "id": "QC2",
+   "what": "the \"no preference\" option prints the raw recommended value",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "return optionLabel(q, v) || (isInternalToken(v) ? '' : String(v));",
+     "new": "return String(v);"
+    }
+   ],
+   "targets": [
+    "tests/test_question_card_words.py::TheScreensOwnHelpersOnTheRealQuestions::test_the_colours_question_says_by_the_type_of_business_not_category"
+   ],
+   "expect_failed": [
+    "test_the_colours_question_says_by_the_type_of_business_not_category"
+   ]
+  },
+  {
+   "id": "QC3",
+   "what": "an option value is not translated to its label",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const o = ((q && q.options) || []).find(x => x.value === v); return o ? o.label : '';",
+     "new": "return '';"
+    }
+   ],
+   "targets": [
+    "tests/test_question_card_words.py::TheScreensOwnHelpersOnTheRealQuestions::test_the_colours_question_says_by_the_type_of_business_not_category"
+   ],
+   "expect_failed": [
+    "test_the_colours_question_says_by_the_type_of_business_not_category"
+   ]
+  },
+  {
+   "id": "QC4",
+   "what": "the card goes back to printing the raw recommended value",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "placeholder: q.id === 'color' ? t('colourExample') : shownRecommended(q) }, shownAnswer(q, chosen)));",
+     "new": "placeholder: q.id === 'color' ? t('colourExample') : q.recommended || '' }, chosen && chosen !== '__delegate__' ? chosen : ''));"
+    }
+   ],
+   "targets": [
+    "tests/test_question_card_words.py::TheStaticFacts::test_the_card_prints_no_raw_recommended_value"
+   ],
+   "expect_failed": [
+    "test_the_card_prints_no_raw_recommended_value"
+   ]
+  },
+  {
+   "id": "QC5",
+   "what": "a choice question without an option for its recommended value prints the raw value",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (q.kind === 'choice') return optionLabel(q, v);\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_question_card_words.py::TheScreensOwnHelpersOnTheRealQuestions::test_a_real_answer_is_shown_as_written_and_a_choice_still_shows_its_label"
+   ],
+   "expect_failed": [
+    "test_a_real_answer_is_shown_as_written_and_a_choice_still_shows_its_label"
+   ]
+  }
+ ]
+}

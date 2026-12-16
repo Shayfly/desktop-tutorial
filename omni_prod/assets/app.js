@@ -1720,6 +1720,18 @@ async function requestBriefPlan(open = true) {
     if (current() && message) message.textContent = explain(e);
   }
 }
+// The owner's colours question (2026-12-16) showed the word "category" in the answer box and in the "no preference" option: the server's value for
+// "by the type of business" is an internal token, never words. A value that is one of the question's options is shown by that option's label; any other
+// bare lowercase token is shown as nothing (the answer box stays empty and its placeholder says what to write).
+function isInternalToken(v) { return typeof v === 'string' && /^[a-z][a-z0-9_]*$/.test(v); }
+function optionLabel(q, v) { const o = ((q && q.options) || []).find(x => x.value === v); return o ? o.label : ''; }
+function shownAnswer(q, v) { return (v && v !== '__delegate__' && !isInternalToken(v)) ? String(v) : ''; }
+function shownRecommended(q) {
+  const v = q.recommended;
+  if (!v) return '';
+  if (q.kind === 'choice') return optionLabel(q, v);
+  return optionLabel(q, v) || (isInternalToken(v) ? '' : String(v));
+}
 function questionCard(q, current) {
   const name = `q_${q.id}`;
   const chosen = current !== undefined ? current : (q.suggested || '');
@@ -1745,10 +1757,10 @@ function questionCard(q, current) {
         h('span', {}, o.label, (q.suggested === o.value && current === undefined) ? h('small', {}, ' ' + t('suggestedFromRequest')) : null)));
     }
   } else {
-    kids.push(h('textarea', { name, rows: 2, maxlength: 2000, placeholder: q.id === 'color' ? t('colourExample') : q.recommended || '' }, chosen && chosen !== '__delegate__' ? chosen : ''));
+    kids.push(h('textarea', { name, rows: 2, maxlength: 2000, placeholder: q.id === 'color' ? t('colourExample') : shownRecommended(q) }, shownAnswer(q, chosen)));
   }
   if (q.delegable) {
-    const rec = q.kind === 'choice' ? ((q.options.find(o => o.value === q.recommended) || {}).label || '') : (q.recommended || '');
+    const rec = shownRecommended(q);
     kids.push(h('label', { class: 'opt delegate' }, h('input', { type: 'radio', name: q.kind === 'choice' ? name : `${name}_d`, value: '__delegate__', checked:chosen==='__delegate__' }),
       h('span', {}, t('delegate'), rec ? h('small', {}, ' ' + t('delegateWill')(rec)) : null)));
   }

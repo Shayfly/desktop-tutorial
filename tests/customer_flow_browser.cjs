@@ -7,6 +7,7 @@ const {execFileSync}=require('child_process');
 // The 409 and the blocker are what the REAL gate answers (warehouse 132): never a hand-written finding, which the real server
 // never sends -- it carries `words` (feasibility_words.attach), and a finding with none is said as the general sentence.
 const GATE=JSON.parse(execFileSync('python3',[path.join(__dirname,'customer_flow_409_fixture.py')],{cwd:path.join(__dirname,'..'),encoding:'utf8',maxBuffer:64*1024*1024}));
+const REAL_COLOUR=JSON.parse(execFileSync('python3',['-c',"import json;from omni_prod import discovery as d;print(json.dumps(d.BY_ID['color'].to_dict('he'),ensure_ascii=False))"],{cwd:path.join(__dirname,'..'),encoding:'utf8'}));
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{} )});
  try {
@@ -50,6 +51,16 @@ const GATE=JSON.parse(execFileSync('python3',[path.join(__dirname,'customer_flow
    await page.evaluate(async()=>{let m;do{m=window.__meHandled;await m;}while(m!==window.__meHandled);});
    await page.evaluate(d=>{S.projectId='p';S.lang='he';S.disc=d;S.chat={messages:[]};S.tab='req';
      S.signedIn=true;S.me={email:'fixture@example.test'};showView();renderDiscovery();renderTabs();openTab('req');},fixture);
+   // The owner's colours question (2026-12-16) showed the word "category" in the answer box and in the "no preference" option: the card prints
+   // the server's internal value as it came. The REAL payload of that question (discovery.py), drawn by the screen's own questionCard:
+   const colour=await page.evaluate(q=>{const out={};for(const cur of [undefined,'category']){const el=questionCard(q,cur);
+     out[String(cur)]={value:el.querySelector('textarea').value,placeholder:el.querySelector('textarea').placeholder,delegate:el.querySelector('.delegate').textContent};}
+     return out;},REAL_COLOUR);
+   for(const k of Object.keys(colour)){
+    assert.equal(colour[k].value,'','the answer box holds no internal value ('+k+')');
+    assert.ok(!/category/i.test(JSON.stringify(colour[k])),'the word category is not shown ('+k+')');
+    assert.ok(colour[k].delegate.includes('לפי סוג העסק'),'the no-preference option says what will be chosen in words ('+k+')');
+   }
    await page.locator('#discoveryPanel button').filter({hasText:'שינוי'}).first().click();
    // Editing one answer must expose the rest without any request to the server.
    assert.equal(await page.locator('#discoveryPanel fieldset[data-q=font]').count(),1,'all decisions stay editable');
