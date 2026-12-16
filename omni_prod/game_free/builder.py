@@ -299,6 +299,9 @@ class FreeProbeExecutor(GameProbeExecutor):
         return out
 
     def _report(self, result: dict) -> ExecutionReport:
+        extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
+        if extra:
+            result = dict(result, ok=False, findings=[*result['findings'], *extra])
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}
         if result['ok']:
             return ExecutionReport(True, (), _evidence('free_probe', result['measures']), 1)

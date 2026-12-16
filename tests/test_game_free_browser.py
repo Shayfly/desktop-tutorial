@@ -216,6 +216,47 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         many = canvas_probe("for (var i = 0; i < 70; i++) c.fillText('wave ' + (i % 5 + 1) + ' of ' + i + ' / ' + (i + 100), 40, 40 + i);")
         self.assertIn('counter_unchecked', kinds(many))
 
+    def test_word_counters_on_the_canvas_are_checked_too(self):
+        for text in ('גל 5 מתוך 1', 'wave 5 of 1'):
+            self.assertIn('counter_out_of_range', kinds(canvas_probe(f"c.fillText('{text}', 40, 40);")), text)
+        self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('גל 1 מתוך 5', 40, 40);")))
+
+    def test_a_joystick_is_visible_at_rest_on_a_phone_and_floats_under_the_finger(self):
+        for w, h in ((844, 390), (390, 844)):
+            with phone_page(w, h, STICK_GAME) as page:
+                rest = page.evaluate(P._STICK_VISIBLE)
+                self.assertTrue(rest, (w, h, 'the joystick is shown before any touch'))
+                before = page.evaluate("() => { const r = document.querySelector('.stick').getBoundingClientRect(); return [r.left, r.top]; }")
+                page.touchscreen.tap(60, 60)               # a tap under the thumb zone keeps it visible
+                page.evaluate("() => document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown', { clientX: 90, clientY: 120, pointerId: 7, bubbles: true }))")
+                moved = page.evaluate("() => { const r = document.querySelector('.stick').getBoundingClientRect(); return [r.left, r.top]; }")
+                self.assertNotEqual(before, moved, (w, h, 'it floats under the finger'))
+                page.evaluate("() => document.getElementById('game').dispatchEvent(new PointerEvent('pointerup', { clientX: 90, clientY: 120, pointerId: 7, bubbles: true }))")
+                self.assertTrue(page.evaluate(P._STICK_VISIBLE), (w, h, 'and comes back to rest when it is let go'))
+
+    def test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event(self):
+        for w, h in ((844, 390), (390, 844)):
+            with phone_page(w, h, STICK_GAME) as page:
+                box = page.evaluate(P._CANVAS_BOX)
+                self.assertGreaterEqual(box['cw'] * box['ch'] / (box['vw'] * box['vh']), 0.97, (w, h, box))
+        with phone_page(390, 844, STICK_GAME) as page:
+            # the phone turned, the page was not told (no resize event yet, or a stale size): the next frame must fit it
+            page.evaluate("() => { Object.defineProperty(window, 'innerWidth', { get: () => 844, configurable: true }); Object.defineProperty(window, 'innerHeight', { get: () => 390, configurable: true }); }")
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), '844px')
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.height"), '390px')
+
+    def test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area(self):
+        """What the player sees is measured, not only the world the kit declares: a canvas drawn at half the window's height is a strip."""
+        with mock.patch.object(assemble, 'check_code', lambda c: []):
+            page_html = assemble.build_page(STICK_GAME, title='t', lang='he')
+        broken = page_html.replace("canvas.style.height = ch + 'px';", "canvas.style.height = (ch / 2) + 'px';")
+        self.assertNotEqual(broken, page_html)
+        r = P.probe_html(broken, passes=('computer',), bot=False)
+        self.assertIn('play_area_small', kinds(r), r['findings'])
+        self.assertLess(r['measures']['computer']['canvas_cover'], 0.6)
+        self.assertNotIn('play_area_small', kinds(P.probe_html(page_html, passes=('computer',), bot=False)))
+
     def test_studio_counter_is_the_left_to_right_text(self):
         self.assertEqual(canvas_value('Studio.counter(2, 3)'), '\u20662 / 3\u2069')
 
@@ -311,6 +352,34 @@ def canvas_value(expr):
         value = page.evaluate('() => ' + expr)
         browser.close()
     return value
+
+
+STICK_GAME = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, controls: { move: 'stick' }, "
+              "init: function (g) { g.state.x = 50; }, update: function (g, dt, input) { g.state.x += input.x * 3; }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
+              "c.fillStyle = '#ffcc00'; c.fillRect(g.state.x, 100, 60, 60); } });")
+
+
+import contextlib
+
+
+@contextlib.contextmanager
+def phone_page(width, height, code):
+    """The kit's page in a touch phone context of the given size (CSS pixels), started."""
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='he')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        ctx = browser.new_context(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        page = ctx.new_page()
+        page.set_content(page_html)
+        page.wait_for_function('() => window.__studio')
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(500)
+        try:
+            yield page
+        finally:
+            browser.close()
 
 
 def ending_probe(lose_text):

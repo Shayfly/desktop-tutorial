@@ -462,6 +462,40 @@ class TheEndCardCounter(unittest.TestCase):
             self.assertEqual(P.counter_out_of_range(text), [], text)
 
 
+class TheMovementControlOfTheBrief(unittest.TestCase):
+    """The owner's second screenshot: the brief asked for movement with a joystick and the game showed two round buttons only (a warning from the words of the brief, not a proof)."""
+
+    PHONE_OK = {'phone': {'controls': {'move': 'stick', 'buttons': 2, 'pointer': None, 'stick_visible': True}}}
+
+    def test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone(self):
+        from omni_prod.game_free import probe as P
+        none = {'measures': {'phone': {'controls': {'move': None, 'buttons': 2, 'pointer': None, 'stick_visible': False}}}}
+        for brief in ("משחק עם ג'ויסטיק", 'a game with a joystick', 'with a D-pad', 'כפתורי כיוון', 'לזוז עם חצים'):
+            found = P.missing_move_control(brief, none)
+            self.assertEqual([f['kind'] for f in found], ['missing_move_control'], brief)
+            self.assertIn("move: 'stick'", found[0]['message'])
+
+    def test_a_visible_stick_or_direction_buttons_satisfy_it_and_a_plain_brief_is_not_judged(self):
+        from omni_prod.game_free import probe as P
+        self.assertEqual(P.missing_move_control("עם ג'ויסטיק", {'measures': self.PHONE_OK}), [])
+        self.assertEqual(P.missing_move_control('a joystick', {'measures': {'phone': {'controls': {'move': 'dpad', 'buttons': 4, 'pointer': None, 'stick_visible': False}}}}), [])
+        self.assertEqual(P.missing_move_control('a football game', {'measures': {'phone': {'controls': {'move': None, 'buttons': 1, 'pointer': None, 'stick_visible': False}}}}), [])
+        stick_hidden = {'measures': {'phone': {'controls': {'move': 'stick', 'buttons': 0, 'pointer': None, 'stick_visible': False}}}}
+        self.assertEqual(len(P.missing_move_control('joystick', stick_hidden)), 1)          # a declared stick the child cannot see is not a joystick
+
+    def test_the_step_refuses_a_game_that_misses_it_and_names_the_fix(self):
+        s = B.FreeState(build_id='b')
+        s.request = "משחק ירי עם ג'ויסטיק"
+        repo = {f.path: f.content for f in B._patch(s, ('t', 'en', 'n', MINIMAL))}
+        stage = B.FreeProbeExecutor(lambda page, files=None: {'ok': True, 'findings': [], 'measures': {'phone': {'controls': {'move': None, 'buttons': 2, 'pointer': None, 'stick_visible': False}}}})
+        stage.state = s
+        rep = stage.execute(repository=repo, spec=None)
+        self.assertFalse(rep.passed)
+        self.assertIn('missing_move_control', rep.failures[0].message)
+        s.request = 'משחק ירי'
+        self.assertTrue(stage.execute(repository=repo, spec=None).passed)
+
+
 class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
     def test_a_counter_is_one_variable_and_never_past_its_total(self):
         self.assertIn('HONEST WORDS', PR.SYSTEM)
@@ -472,6 +506,7 @@ class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
         self.assertIn('REVERSED inside right-to-left text', PR.SYSTEM)
         self.assertNotIn('"stage N / M"', PR.SYSTEM)
         self.assertIn('N counts from 1', PR.SYSTEM)
+        self.assertIn("controls: { move: 'stick' }", PR.SYSTEM)
         self.assertIn('it says "stage N" alone', PR.SYSTEM)
         self.assertIn('A screen that says "stage 3 / 2" is a bug the customer sees at once.', PR.SYSTEM)
 
