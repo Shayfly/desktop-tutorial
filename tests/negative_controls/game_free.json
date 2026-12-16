@@ -329,7 +329,8 @@
     "tests/test_game_free.py::TheEndCardCounter"
    ],
    "expect_failed": [
-    "test_a_step_past_its_own_total_is_found"
+    "test_a_step_past_its_own_total_is_found",
+    "test_the_other_forms_of_a_counter_are_found"
    ]
   },
   {
@@ -657,7 +658,7 @@
   },
   {
    "id": "NCB9",
-   "what": "the hills are not clamped (crest and amplitude), not faded out by a fixed height, or not drawn at all (three mutations, each caught by its own test)",
+   "what": "the hills are not clamped (crest and amplitude), or not faded out by a fixed height (two mutations, each caught by its own test)",
    "mutations": [
     {
      "file": "omni_prod/game_free/art.js",
@@ -666,23 +667,16 @@
     },
     {
      "file": "omni_prod/game_free/art.js",
-     "old": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }",
-     "new": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; }"
-    },
-    {
-     "file": "omni_prod/game_free/art.js",
      "old": "fadeEnd = g.H * HILLS_FADE_END,",
      "new": "fadeEnd = Math.min(g.H + 20, base + g.H * 0.2),"
     }
    ],
    "targets": [
-    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen",
-    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall",
-    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_flat_and_stacked_hills_fade_out_before_the_play_area"
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_flat_and_stacked_hills_fade_out_before_the_play_area",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
    ],
    "expect_failed": [
     "test_flat_and_stacked_hills_fade_out_before_the_play_area",
-    "test_the_hills_are_really_drawn_and_never_a_wall",
     "test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
    ],
    "envs": [
@@ -751,6 +745,26 @@
      "file": "omni_prod/game_free/art.js",
      "old": "amp = clamp(+amp || 0, 0, g.H * 0.12);",
      "new": "amp = clamp(+amp || 0, 0, g.H * 0.3);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB13",
+   "what": "the hills are never filled: nothing is drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }",
+     "new": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; }"
     }
    ],
    "targets": [
