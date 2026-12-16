@@ -391,6 +391,28 @@ class R2_ReviewRoundTwo(unittest.TestCase):
         self.assertNotIn('הליגה: 1"', summary.reply)          # no cut quote of the first message in the default sentence
 
 
+class T_TryToGetStuck(unittest.TestCase):
+    """The owner's brief through the real supervisor with fixed series of answers that do not help (review of #783, the stuck test): in every series the
+    summary, its price and the approve button come within six turns, and no text is sent twice before the summary. The SITE brief is NOT in this
+    test: its flow asks six or seven questions one at a time and a closed required question (the phone, the address) keeps the brief incomplete, so
+    it reaches no summary on non-answers; that is recorded in STATUS as open (the model-led design)."""
+    SERIES = {'yes': ['כן'] * 6, 'build': ['תבנה', 'קדימה תתחיל לבנות', 'תבנה', 'תבנה', 'תבנה'], 'dont_know': ['לא יודע'] * 5, 'dot': ['.'] * 5,
+              'unrelated': ['איזה יום היום?', 'מה מזג האוויר?', 'כן', 'לא', 'כן'], 'mixed': ['כן', 'תבנה', 'לא יודע', '.', 'תשובה לא קשורה'],
+              'asks_again': ['מה זאת אומרת?', 'מה זאת אומרת?', 'מה זאת אומרת?', 'כן', 'כן']}
+
+    def test_t_every_series_ends_in_a_summary_with_a_price_and_a_button_within_six_turns(self):
+        for name, series in self.SERIES.items():
+            with self.subTest(series=name):
+                turns, _sup, _metas = play([BRIEF] + series, flag='owner', writer=W.FakeModel(W.natural), lead=True)
+                at = next((i for i, t in enumerate(turns, 1) if t.gate == 'spec'), None)
+                self.assertIsNotNone(at, [t.reply[:50] for t in turns])
+                self.assertLessEqual(at, 6)
+                self.assertTrue(any(a['type'] == 'approve_spec' for a in turns[at - 1].actions))
+                self.assertIn('הערכה: הבנייה תוריד', turns[at - 1].reply)
+                before = [t.reply for t in turns[:at]]
+                self.assertEqual(len(before), len(set(before)), 'a text was sent twice before the summary')
+
+
 class P3_AnnouncedBuilding(unittest.TestCase):
     def test_p3_i_start_building_after_this_question_is_a_promise_of_this_turn(self):
         for text in ('הבנתי. אחרי השאלה הזאת אני מתחיל לבנות. כתבו לי מה עוד.', 'עוד רגע אני מתחיל לבנות את זה. כתבו לי מה עוד.'):
