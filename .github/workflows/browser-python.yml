@@ -363,7 +363,7 @@ jobs:
 
   # Free-form games (2026-12-12): the Studio kit and its probe in real Chromium -- three reference games written against the kit, every planted fault
   # the probe exists to catch, and the customer's picture on a hero (tests/test_game_free_browser.py) -- and the browser-only controls
-  # (tests/negative_controls/game_free.json, NCB1-NCB8). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
+  # (tests/negative_controls/game_free.json, the NCB controls; tests/negative_controls/game_free_art.json, AB1-AB5). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
   game-free:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -407,8 +407,10 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
-      # Measured on #765 (run 49687879308): the one step with 13 browser controls took 9 min 49 s of its 10, so adding controls cannot fit it. Two steps, each with its own budget:
-      # the free-studio spec alone, then the generated-art spec (file-name prefixes: `game_free.json` is exactly that file; `game_free_art` and `game_free_rights` follow it).
+      # Measured on #765 (run 49687879308): the one step with 13 browser controls took 5 min 13 s (the job 8 min 7 s; the longest of the last 40 runs 6 min 44 s), about 24 s a control.
+      # The free studio now has 19 browser controls and the art specs 5: 24 in one step is about 9.6 min of its 10, so there are two steps, each with its own budget (the free-studio
+      # spec alone, then the art specs; file-name prefixes: `game_free.json` is exactly that file). The job limit is the sum of the step limits: 9 + 5 + 15 + 10 + 1 = 40 (the same
+      # sum rule tests/test_ci_browser_python.py:66 applies to the library job).
       - name: Negative controls (browser)
         if: always()
         timeout-minutes: 15

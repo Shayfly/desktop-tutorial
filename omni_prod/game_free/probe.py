@@ -15,6 +15,7 @@ touch screen:
   input_ignored      no input at all (keys, a drag, taps) changes the picture, against a play that does nothing
   no_end_screen      the game ended and its end screen is not shown
   counter_out_of_range  a screen or the canvas shows a step past its own total ("stage 3 / 2"), read as the player SEES it (right-to-left text flips a spaced slash)
+  counter_unchecked  more than 60 different step counters were drawn on the canvas; the rest could not be checked
   photo_not_loaded   a picture the customer gave does not load
   photo_unused       the customer gave a picture and the game never draws it
   art_not_loaded     a picture generated for the game (hero, stage background) does not load
@@ -208,6 +209,8 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 for counter in dict.fromkeys(seen + counter_out_of_range(es['title'] + '\n' + es['text'])):
                     bad('counter_out_of_range', f'the end screen shows "{counter}": a step number past its own total; count the steps from one to the total with one variable')
             m['counters'] = bs.get('counters', [])
+            if bs.get('counters_overflow'):
+                bad('counter_unchecked', 'the game draws more than 60 different step counters on its canvas; only the first 60 could be checked: draw a counter from one variable, not one string per step')
             for text in m['counters']:
                 for counter in counter_out_of_range(text):
                     bad('counter_out_of_range', f'the game draws "{counter}" on its canvas: a step number past its own total; count the steps from one to the total with one variable')

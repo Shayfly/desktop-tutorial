@@ -154,6 +154,9 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
             if name in ('flat', 'sunk', 'stacked'):
                 continue                                                    # these only prove the fade (the flat-layer test); a flat strip is thin by design
             self.assertGreater(m['share'], 0.03, (name, 'the layer is drawn'))
+            if name == 'sunken':
+                self.assertLess(m['first'], 0.35, (name, 'a sunken ask is lifted into the upper part of the screen'))
+                self.assertGreater(m['share'], 0.06, (name, 'and keeps a body'))
             if name == 'towering':
                 self.assertGreater(m['share'], 0.10, (name, 'a towering ask is capped to a hill with a real body, not a thin sliver'))
                 self.assertLess(m['first'], 0.25, (name, 'and it stays in the upper part of the screen'))
@@ -181,6 +184,37 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
         self.assertTrue(any('\u2066' in t for t in honest['measures']['computer']['counters']), honest['measures']['computer'])
         self.assertIn('counter_out_of_range', kinds(canvas_probe("c.fillText('wave 5 / 1', 40, 40);")))
         self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('Score 150/100', 40, 40);")))
+
+    def test_a_counter_before_a_full_stop_is_isolated_and_judged_as_shown(self):
+        """The full stop after the counter ("הגעת לשלב 2 / 3.") used to keep it from being isolated: it showed as "3 / 2" and the honest card was flagged."""
+        rows = ending_rows('הגעת לשלב 2 / 3.')
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0]['left_first'], rows)
+        self.assertNotIn('counter_out_of_range', kinds(ending_probe('הגעת לשלב 2 / 3.')))
+        self.assertIn('counter_out_of_range', kinds(ending_probe('הגעת לשלב 3 / 2.')))
+        self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('גל 1 / 5.', 40, 40);")))
+        self.assertIn('counter_out_of_range', kinds(canvas_probe("c.fillText('wave 5 / 1.', 40, 40);")))
+
+    def test_what_is_shown_decides_when_the_kit_could_not_isolate_the_counter(self):
+        """A right-to-left mark between the number and the slash defeats the kit's isolate: the logical text says "2 / 3" and the screen shows "3 / 2"; the probe judges the screen."""
+        rows = ending_rows('שלב 2\u200f / 3')
+        self.assertEqual(len(rows), 1, rows)
+        self.assertFalse(rows[0]['left_first'], rows)
+        self.assertIn('counter_out_of_range', kinds(ending_probe('שלב 2\u200f / 3')))
+
+    def test_the_stat_boxes_of_the_end_card_show_a_counter_left_to_right(self):
+        rows = ending_rows('lost', stat="g.stat('x', '2 / 3');")
+        self.assertEqual([r['a'] for r in rows if r['left_first']], ['2'], rows)
+
+    def test_a_counter_drawn_with_strokeText_alone_is_isolated_and_recorded(self):
+        r = canvas_probe("c.strokeText('גל 1 / 5', 40, 40);")
+        self.assertTrue(any('\u2066' in t for t in r['measures']['computer']['counters']), r['measures']['computer'])
+
+    def test_many_counters_are_never_dropped_silently(self):
+        coins = canvas_probe("for (var i = 0; i < 70; i++) c.fillText('coins ' + i + ' / 100', 40, 40 + i); c.fillText('wave 5 / 1', 40, 20);")
+        self.assertIn('counter_out_of_range', kinds(coins))                      # 70 other counters (no step word) do not hide the wrong one
+        many = canvas_probe("for (var i = 0; i < 70; i++) c.fillText('wave ' + (i % 5 + 1) + ' of ' + i + ' / ' + (i + 100), 40, 40 + i);")
+        self.assertIn('counter_unchecked', kinds(many))
 
     def test_studio_counter_is_the_left_to_right_text(self):
         self.assertEqual(canvas_value('Studio.counter(2, 3)'), '\u20662 / 3\u2069')
@@ -235,10 +269,10 @@ def hills_seen():
 _VISUAL = P._VISUAL_COUNTERS
 
 
-def ending_rows(lose_text):
+def ending_rows(lose_text, stat=''):
     """The "n / m" pairs of the end card as a player sees them (the rectangles of the two numbers in Chromium)."""
     code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
-            "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) g.lose(); }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
+            "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) { " + stat + " g.lose(); } }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
     with mock.patch.object(assemble, 'check_code', lambda c: []):
         page_html = assemble.build_page(code, title='t', lang='he')
     from playwright.sync_api import sync_playwright

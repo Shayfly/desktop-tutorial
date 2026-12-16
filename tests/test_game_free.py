@@ -473,6 +473,7 @@ class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
         self.assertNotIn('"stage N / M"', PR.SYSTEM)
         self.assertIn('N counts from 1', PR.SYSTEM)
         self.assertIn('it says "stage N" alone', PR.SYSTEM)
+        self.assertIn('A screen that says "stage 3 / 2" is a bug the customer sees at once.', PR.SYSTEM)
 
     def test_the_hills_rule_says_where_to_draw_them(self):
         self.assertIn('draw them first (after the sky, before every sprite and before the ground)', PR.SYSTEM)

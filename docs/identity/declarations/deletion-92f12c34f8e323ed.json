@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-16",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the free studio show every step counter left to right under right-to-left text and finds one that passes its total as the player sees it; it adds checks and controls and removes none, and it does not prove that the owner's own build is fixed (that build was not read)"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the free studio show every step counter that the end screen, the stat boxes and the canvas text calls draw left to right under right-to-left text (a counter drawn off the visible canvas is not looked at) and finds one that passes its total as the player sees it; it adds checks and controls and removes none, and it does not prove that the owner's own build is fixed (that build was not read)"
 }
