@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .guard import check_code
 
-KIT_FILES = ('art.js', 'physics.js', 'studio.js')       # in this order: studio.js reads what the other two put on window
+KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
 STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
 if '</script' in STUDIO.lower() or '<!--' in STUDIO:
     raise RuntimeError('the kit holds a script-closing tag or a comment opener: the page would swallow itself')
