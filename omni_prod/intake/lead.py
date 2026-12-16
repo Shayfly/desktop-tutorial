@@ -782,8 +782,8 @@ _NONE_ATOMS = (
     ('accounts', re.compile(r'(?:אזור|איזור)\s+אישי|חשבון(?:ות)?\s+(?:אישי(?:ים)?|משתמש(?:ים)?)|ניהול\s+משתמשים')),
 )
 _SIGN_CUE = re.compile(r'(?:להירשם|הירשמו|נרשמ\w*|הרשמה|הרשמת|להתחבר|מתחבר\w*|התחבר\w*|סיסמ\w*|חשבון|חשבונות|כניסה\s+(?:עם|ל(?:מערכת|חשבון|אזור))'
-                       r'|(?:אזור|איזור)\s+אישי|ניהול\s+משתמשים|משתמשים\s+רשומים|מנוי\w*|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)', re.I)
-_PAY_CUE = re.compile(r'(?:תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה|checkout|payments?|credit\s+card|pay\b)', re.I)
+                       r'|(?:אזור|איזור)\s+(?:אישי|לקוחות|שלהם|שלו|שלה|פרטי)|ניהול\s+משתמשים|משתמשים\s+רשומים|מנוי\w*|פורטל|קוד\s+(?:גישה|כניסה)|פאנל|כניסה\s+(?:ל|של\s+)?(?:מנהל|בעל|בעלים|אדמין)|(?:מנהל|אדמין|בעלים)\s+(?:נכנס|מתחבר|ייכנס)|אתחבר|נתחבר|ייכנס\w*|יכנס\w*|portal|private\s+area|(?:customer|client)s?\s+(?:area|portal)|admin\s+(?:panel|area)|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)', re.I)
+_PAY_CUE = re.compile(r'(?:נמכור|מכירה|מכירות|מוכר\w*|ישלמו|מקדמה|(?<![֐-׿])ביט(?![֐-׿])|פייבוקס|paybox|כרטיס\s+מתנה|שובר|לקנות|יקנו|קורס\w*\s+(?:אונליין|דיגיטל)|buy|sell\w*|purchase\w*|gift\s+cards?|תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה|checkout|payments?|credit\s+card|pay\b)', re.I)
 _FIELD = r'(?:שם(?:\s+מלא)?|טלפון|נייד|מייל|אימייל|דוא"ל|הודעה)'
 _FIELD_NAMES = {'שם': 'שם', 'שם מלא': 'שם', 'טלפון': 'טלפון', 'נייד': 'טלפון', 'מייל': 'מייל', 'אימייל': 'מייל', 'דוא"ל': 'מייל', 'הודעה': 'הודעה'}
 _FIELDS = _FIELD + r'(?:(?:\s*,\s*|\s*ו-?\s*)' + _FIELD + r'){0,5}'
@@ -792,6 +792,7 @@ _CONTACT_LINE = re.compile(r'(?:יצירת\s+קשר|טופס\s+יצירת\s+קש
 _FORM_LIMIT = re.compile(r'ה?טופס\s+לא\s+אוסף\s+שום\s+(?:מידע|פרטים|דבר)\s+מעבר\s+(?P<list>ל?' + _FIELD + r'(?:(?:\s*,\s*|\s+)ו?ל?' + _FIELD + r'){0,5})')
 _FIELD_WORD = re.compile(_FIELD)
 _NO_FORM = re.compile(_W0 + r'(?:בלי|ללא|אין)\s+(?:את\s+ה)?טופס|no\s+(?:contact\s+)?form|without\s+(?:a\s+)?form', re.I)
+_NO_STORE = re.compile(_W0 + r'(?:(?:בלי|ללא)\s+(?:מסד|בסיס)\s+נתונים|לא\s+(?:נשמר\w*|שומר\w*)|(?:ה)?טופס\s+(?:רק\s+)?שולח\s+(?:רק\s+)?(?:ב)?מייל|נשלח\w*\s+(?:אליי\s+)?(?:ב)?מייל|nothing\s+(?:is\s+)?stored|not\s+stored|e-?mailed|sent\s+(?:by|via)\s+e-?mail)', re.I)
 _AROUND = _CONTEXT_CUE   # the example / quote words of #767
 
 
@@ -830,7 +831,7 @@ def _none_bullet(core: str) -> list[tuple[str, str, str]] | None:
 
 
 def _negative_sections(text: str) -> list[list[tuple[str, int]]]:
-    """[(bullet core, line number)] of each list: every list every list that stands under the closed heading `_NEG_HEAD` and is not taken back."""
+    """[(bullet core, line number)] of each list: every list that stands under the closed heading `_NEG_HEAD` and is not taken back."""
     lines = (text or '').split('\n')
     found, i = [], 0
     while i < len(lines):
@@ -914,8 +915,8 @@ def explicit_form_fields(text: str) -> tuple[list[str], list[str]] | None:
         return None
     lines = text.split('\n')
     rest = '\n'.join('' if n in skip else line for n, line in enumerate(lines))
-    if A.mixed_signal('personal_data', rest) or 'no' in A._clause_values('personal_data', rest):
-        return None
+    if A.mixed_signal('personal_data', rest) or 'no' in A._clause_values('personal_data', rest) or _NO_STORE.search(_plain(rest)):
+        return None          # "the form only sends an email, no database": the site keeps nothing, so no sentence of ours says it does
     return said[0][0], list(dict.fromkeys(q for _f, q in said))
 
 

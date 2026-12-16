@@ -227,6 +227,57 @@ class N6TheReviewOfTheFirstCommit(unittest.TestCase):
         self.assertFalse((brief.fields.get('login') or {}).get('explicit') == LOGIN_BULLET)
 
 
+class N7TheOrchestratorsReview(unittest.TestCase):
+    """Review of d9bc3f79 by the orchestrator: BL1 a withdrawal is remembered, BL2 a later admin sentence undoes the stamp and the
+    default, SF1 the paraphrases, SF2 "no storage", SF3 two surviving mutants."""
+
+    @staticmethod
+    def _turns(*messages):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import ConversationSupervisor as CS
+        brief = d.start(STUDIO, d.GUIDED)
+        brief.assets[lead.KEY] = {}
+        for m in messages:
+            CS._lead_explicit(brief, m)
+        return brief
+
+    def test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn(self):
+        brief = self._turns('', 'תיקון: יש הרשמה ללקוחות עם סיסמה, וכל לקוח נכנס לאיזור אישי.', 'שם העסק: סטודיו אופק')
+        self.assertNotEqual((brief.fields.get('login') or {}).get('explicit'), LOGIN_BULLET)
+        self.assertNotIn('admin_login', brief.assets[lead.KEY]['defaults'])
+        self.assertNotIn('no_signin', brief.assets[lead.KEY]['fields'])
+        self.assertIn('signin', brief.assets[lead.KEY]['withdrawn'])
+
+    def test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default(self):
+        brief = self._turns('', 'כניסה למנהל בלבד.', 'שם העסק: סטודיו אופק')
+        self.assertNotEqual((brief.fields.get('login') or {}).get('explicit'), LOGIN_BULLET)
+        self.assertNotIn('admin_login', brief.assets[lead.KEY]['defaults'])
+        self.assertEqual(brief.fields['access_scope']['value'], 'add_login')
+        self.assertFalse(any('כתבתם שלקוחות לא מתחברים' in x for x in _lead_lines(brief, 'he')))
+
+    def test_sf1_the_guard_knows_the_paraphrases(self):
+        for extra in ('יהיה פורטל לקוחות עם המסמכים.', 'כל לקוח יקבל קוד גישה.', 'אזור לקוחות עם המסמכים.', 'There will be a customer portal.',
+                      'Clients get a private area.', 'לקוחות קבועים ייכנסו לאזור שלהם.', 'אני רוצה פאנל ניהול.', 'I want an admin panel.',
+                      'רק אני אתחבר לאתר.', 'כניסה למנהל בלבד.'):
+            self.assertNotIn('signin', ex(STUDIO + '\n\n' + extra), extra)
+        for extra in ('נמכור קורסים.', 'הלקוחות ישלמו מקדמה בביט.', 'Customers can buy gift cards online.'):
+            self.assertNotIn('payments', ex(STUDIO + '\n\n' + extra), extra)
+
+    def test_sf2_a_form_that_only_sends_an_email_keeps_nothing(self):
+        for extra in ('הטופס רק שולח מייל, בלי מסד נתונים.', 'Submissions are emailed to me, nothing is stored.'):
+            self.assertIsNone(lead.explicit_form_fields(STUDIO + '\n\n' + extra), extra)
+
+    def test_sf3_a_bare_no_sign_in_gets_no_customers_only_default_on_the_supervisor(self):
+        text = STUDIO.replace(LOGIN_BULLET, 'אין התחברות')
+        self.assertIn('אין התחברות.', text)
+        brief = brief_of(converse(text, turns=1, approve=False))
+        self.assertNotIn('admin_login', brief.assets[lead.KEY].get('defaults', {}))
+        self.assertFalse(any('כתבתם שלקוחות לא מתחברים' in x for x in _lead_lines(brief, 'he')))
+
+    def test_sf3_a_struck_line_elsewhere_in_the_list_takes_the_whole_list_back(self):
+        self.assertEqual(ex(f'{HEAD}\n- אין תשלומים ואין חנות.\n- ~~אין הרשמה~~\n'), {})
+
+
 class N3TheFormsFields(unittest.TestCase):
     LINE = 'יצירת קשר: טופס עם שם, טלפון והודעה בלבד, וכפתור וואטסאפ.'
     LIMIT = f'{HEAD}\n- הטופס לא אוסף שום מידע מעבר לשם, לטלפון ולהודעה.\n'

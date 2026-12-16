@@ -182,15 +182,17 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "    if A.mixed_signal('personal_data', rest) or 'no' in A._clause_values('personal_data', rest):\n        return None\n    return said[0][0]",
-     "new": "    return said[0][0]"
+     "old": "    if A.mixed_signal('personal_data', rest) or 'no' in A._clause_values('personal_data', rest) or _NO_STORE.search(_plain(rest)):\n",
+     "new": "    if False:\n"
     }
    ],
    "targets": [
-    "tests/test_intake_negated_lists.py::N3TheFormsFields::test_a_text_that_says_the_site_keeps_nothing_is_not_overridden"
+    "tests/test_intake_negated_lists.py::N3TheFormsFields::test_a_text_that_says_the_site_keeps_nothing_is_not_overridden",
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
    ],
    "expect_failed": [
-    "test_a_text_that_says_the_site_keeps_nothing_is_not_overridden"
+    "test_a_text_that_says_the_site_keeps_nothing_is_not_overridden",
+    "test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
    ]
   },
   {
@@ -261,23 +263,6 @@
    ],
    "expect_failed": [
     "test_the_readers_read_the_brief"
-   ]
-  },
-  {
-   "id": "NL15",
-   "what": "an admin sentence still gets the customer-only default (the owner's own sign-in is said to be unwritten while it is written)",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "if signs and not admin and 'login' not in brief.fields:",
-     "new": "if signs and 'login' not in brief.fields:"
-    }
-   ],
-   "targets": [
-    "tests/test_intake_negated_lists.py::R2CustomerOnlyNegation::test_an_admin_sentence_takes_the_default_away"
-   ],
-   "expect_failed": [
-    "test_an_admin_sentence_takes_the_default_away"
    ]
   },
   {
@@ -397,6 +382,127 @@
    ],
    "expect_failed": [
     "test_f5_the_summary_says_only_what_was_written"
+   ]
+  },
+  {
+   "id": "NL23",
+   "what": "a withdrawn exclusion is not remembered: the next turn stamps it again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            withdrawn.add(gone[3:])\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn"
+   ],
+   "expect_failed": [
+    "test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn"
+   ]
+  },
+  {
+   "id": "NL24",
+   "what": "a later admin sentence leaves the earlier sign-in stamp in the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    brief.fields.pop('login', None)\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn",
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ],
+   "expect_failed": [
+    "test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn",
+    "test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ]
+  },
+  {
+   "id": "NL25",
+   "what": "a customer portal is not a sign-in to the guard",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|פורטל|",
+     "new": "|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf1_the_guard_knows_the_paraphrases"
+   ],
+   "expect_failed": [
+    "test_sf1_the_guard_knows_the_paraphrases"
+   ]
+  },
+  {
+   "id": "NL26",
+   "what": "selling courses does not cancel 'no payments'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "נמכור|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf1_the_guard_knows_the_paraphrases"
+   ],
+   "expect_failed": [
+    "test_sf1_the_guard_knows_the_paraphrases"
+   ]
+  },
+  {
+   "id": "NL27",
+   "what": "a form that only sends an email is read as keeping personal data",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": " or _NO_STORE.search(_plain(rest))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
+   ],
+   "expect_failed": [
+    "test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
+   ]
+  },
+  {
+   "id": "NL28",
+   "what": "a bare 'no sign-in' gets the customers-only default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if all(r['scope'] == 'customers' for r in signs):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf3_a_bare_no_sign_in_gets_no_customers_only_default_on_the_supervisor"
+   ],
+   "expect_failed": [
+    "test_sf3_a_bare_no_sign_in_gets_no_customers_only_default_on_the_supervisor"
+   ]
+  },
+  {
+   "id": "NL29",
+   "what": "a struck line elsewhere in the list does not take the list back",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "any(_around(x) or _REJECT_MARKS.search(x) for x in bullets + [before, after])",
+     "new": "any(_around(x) for x in bullets + [before, after])"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf3_a_struck_line_elsewhere_in_the_list_takes_the_whole_list_back"
+   ],
+   "expect_failed": [
+    "test_sf3_a_struck_line_elsewhere_in_the_list_takes_the_whole_list_back"
    ]
   }
  ]

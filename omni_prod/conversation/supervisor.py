@@ -2869,6 +2869,11 @@ class ConversationSupervisor:
             fields['access_scope'] = {'value': 'add_login', 'quote': admin}
             changed = True
         excluded = L.explicit_exclusions(said)
+        withdrawn = set(entry.get('withdrawn') or [])
+        if admin:
+            excluded.pop('signin', None)       # the customer wrote a sign-in of their own: the default no sign-in is gone
+        for kind in withdrawn:
+            excluded.pop(kind, None)           # a take-back of an earlier turn is not in this turn's text: it is remembered
         for gone in [k for k, rec in fields.items() if rec.get('excluded') and k[3:] not in excluded]:
             # the text now says the opposite (a later reply): what an earlier turn recorded from it is withdrawn, never kept
             if gone == 'no_signin':
@@ -2877,6 +2882,7 @@ class ConversationSupervisor:
                     brief.fields.pop('login', None)
                 defaults.pop('admin_login', None)
             fields.pop(gone)
+            withdrawn.add(gone[3:])
             changed = True
         for kind, rec in excluded.items():
             if f'no_{kind}' not in fields:
@@ -2933,7 +2939,7 @@ class ConversationSupervisor:
             entry['reading'] = 'v2'                 # later readers of the approved text use this turn's exclusion list
             changed = True
         if changed:
-            brief.assets[L.KEY] = {**entry, 'fields': fields, 'defaults': defaults}
+            brief.assets[L.KEY] = {**entry, 'fields': fields, 'defaults': defaults, **({'withdrawn': sorted(withdrawn)} if withdrawn else {})}
         return changed
 
     def _volunteered(self, project_id, brief, message: str, lang: str) -> list[tuple[str, str]]:
