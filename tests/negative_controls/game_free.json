@@ -1379,6 +1379,74 @@
    "expect_failed": [
     "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
    ]
+  },
+  {
+   "id": "NC49",
+   "what": "a bare comma, \"and\" or \"also\" carries a negation to the next word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_CONNECTORS = re.compile(r\"\\s*(?:\\u05d0\\u05d5|or|nor)\\s+\", re.I)",
+     "new": "_CONNECTORS = re.compile(r\"[\\s,]*(?:(?:\\u05d0\\u05d5|or|and|nor|\\u05d5\\u05d2\\u05dd|\\u05d2\\u05dd|also)[\\s,]+)?\", re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_only_or_and_nor_carry_a_negation_to_the_next_word"
+   ],
+   "expect_failed": [
+    "test_only_or_and_nor_carry_a_negation_to_the_next_word"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "\"cannot\" is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "won't can't cannot",
+     "new": "won't can't"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "\"צורך\" (need) is not a filler word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05e6\\u05d5\\u05e8\\u05da \\u05d7\\u05d9\\u05d9\\u05d1 ",
+     "new": "\\u05d7\\u05d9\\u05d9\\u05d1 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "\"neither\" is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "never nor neither don't",
+     "new": "never nor don't"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
   }
  ]
 }

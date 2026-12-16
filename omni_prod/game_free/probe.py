@@ -349,11 +349,11 @@ _TOKEN = re.compile(rf"[\w{_HEB}]+(?:['\u2019][\w{_HEB}]+)?")
 # one by "או" / "or" / a comma ("בלי ג'ויסטיק או כפתורי כיוון", "no joystick, d-pad") is negated too. When in doubt the request is judged: an unrecognised negation costs only a joystick the
 # customer refused, a skipped request leaves a game without its control. Known gap: a negation AFTER the word ("ג'ויסטיק? לא, רק נגיעה") is still judged.
 _NEGATOR_WORDS = frozenset("""\u05dc\u05d0 \u05d5\u05dc\u05d0 \u05d1\u05dc\u05d9 \u05d5\u05d1\u05dc\u05d9 \u05dc\u05dc\u05d0 \u05d5\u05dc\u05dc\u05d0 \u05d1\u05dc\u05d0 \u05d5\u05d1\u05dc\u05d0 \u05d0\u05d9\u05df \u05d5\u05d0\u05d9\u05df
-    no not without never nor don't dont doesn't didn't isn't aren't won't can't cannot""".split())
+    no not without never nor neither don't dont doesn't didn't isn't aren't won't can't cannot""".split())
 _FILLER_WORDS = frozenset("""\u05e8\u05d5\u05e6\u05d4 \u05e8\u05d5\u05e6\u05d9\u05dd \u05e8\u05d5\u05e6\u05d5\u05ea \u05e6\u05e8\u05d9\u05da \u05e6\u05e8\u05d9\u05db\u05d4 \u05e6\u05e8\u05d9\u05db\u05d9\u05dd \u05e6\u05e8\u05d9\u05db\u05d5\u05ea
-    \u05e9\u05d9\u05d4\u05d9\u05d4 \u05e9\u05d9\u05d4\u05d9\u05d5 \u05e9\u05ea\u05d4\u05d9\u05d4 \u05e9\u05d5\u05dd \u05d0\u05e3 \u05d1\u05db\u05dc\u05dc \u05d0\u05e4\u05d9\u05dc\u05d5 \u05dc\u05d9 \u05dc\u05e0\u05d5 \u05d0\u05ea \u05db\u05dc
-    a an any the to want wants wanted need needs use have having get there be""".split())
-_CONNECTORS = re.compile(r"[\s,]*(?:(?:\u05d0\u05d5|or|and|nor|\u05d5\u05d2\u05dd|\u05d2\u05dd|also)[\s,]+)?", re.I)
+    \u05e6\u05d5\u05e8\u05da \u05d7\u05d9\u05d9\u05d1 \u05d7\u05d9\u05d9\u05d1\u05d9\u05dd \u05e9\u05d9\u05d4\u05d9\u05d4 \u05e9\u05d9\u05d4\u05d9\u05d5 \u05e9\u05ea\u05d4\u05d9\u05d4 \u05e9\u05d5\u05dd \u05d0\u05e3 \u05d1\u05db\u05dc\u05dc \u05d0\u05e4\u05d9\u05dc\u05d5 \u05dc\u05d9 \u05dc\u05e0\u05d5 \u05d0\u05ea \u05db\u05dc
+    a an any the to for want wants wanted need needs use have having get there be add adding""".split())
+_CONNECTORS = re.compile(r"\s*(?:\u05d0\u05d5|or|nor)\s+", re.I)          # only these carry a negation from one word to the next; a bare comma, "and", "also", "instead", "only" do not
 
 
 def _negated_before(clause: str) -> bool:

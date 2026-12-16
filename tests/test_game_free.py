@@ -486,7 +486,8 @@ class TheMovementControlOfTheBrief(unittest.TestCase):
     def test_a_negation_carries_through_its_clause_and_through_or(self):
         from omni_prod.game_free import probe as P
         for brief in ("לא רוצה ג'ויסטיק", "לא רוצה שום אף ג'ויסטיק", "אני לא צריך ג'ויסטיק", "בלי שום ג'ויסטיק", "בלי ג'ויסטיק או כפתורי כיוון", "ללא ג'ויסטיק ולא כפתורי כיוון", 'no joystick or d-pad',
-                      "I don't want a joystick", 'I don\u2019t want a joystick', 'without a joystick or arrow keys', 'never a D-pad', "בלי ג'ויסטיקים"):
+                      "I don't want a joystick", 'I don\u2019t want a joystick', 'without a joystick or arrow keys', 'never a D-pad', "בלי ג'ויסטיקים",
+                      'neither a joystick nor a d-pad', "אין צורך בג'ויסטיק", "לא חייב ג'ויסטיק", 'no need for a joystick', "don't add a joystick", 'cannot use a joystick'):
             self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
 
     def test_a_negation_does_not_leak_past_its_clause_or_into_look_alikes(self):
@@ -504,6 +505,15 @@ class TheMovementControlOfTheBrief(unittest.TestCase):
                       'never stop running and use a joystick', 'I do not mind a joystick', "I don't mind a joystick",
                       "לא. ג'ויסטיק", "לא, ג'ויסטיק", "no, a joystick", "לא רוצה שום אף בכלל ג'ויסטיק"):
             self.assertEqual(len(P.missing_move_control(brief, self.result(None))), 1, brief)
+
+    def test_only_or_and_nor_carry_a_negation_to_the_next_word(self):
+        """The review of #774: a comma, "and", "also", "instead" or "only" must not carry a negation: the game would pass with no control."""
+        from omni_prod.game_free import probe as P
+        for brief in ("בלי מקשי חצים, ג'ויסטיק בלבד", 'without a d-pad and joystick instead', "בלי כפתורי כיוון, ג'ויסטיק", "בלי ג'ויסטיק, כפתורי כיוון", 'no d-pad, joystick',
+                      'no d-pad, also joystick', 'no d-pad and a joystick', "בלי חצים וגם ג'ויסטיק"):
+            self.assertEqual(len(P.missing_move_control(brief, self.result(None))), 1, brief)
+        for brief in ("בלי ג'ויסטיק או כפתורי כיוון", 'no joystick or d-pad', 'neither a joystick nor a d-pad'):
+            self.assertEqual(P.missing_move_control(brief, self.result(None)), [], brief)
 
     def test_the_real_step_refuses_those_briefs_too(self):
         for brief in ("משחק לא קשה לילדים עם ג'ויסטיק", "בלי פרסומות ועם ג'ויסטיק", 'a game with no ads and a joystick', "I don't mind a joystick"):
