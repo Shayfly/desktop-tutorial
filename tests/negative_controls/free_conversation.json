@@ -38,6 +38,7 @@
    ],
    "expect_failed": [
     "test_a_the_existing_intake_dumps_the_list_on_the_same_lines",
+    "test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list",
     "test_f_off_unset_and_another_account_get_the_existing_intake_byte_for_byte"
    ]
   },
@@ -90,7 +91,8 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn"
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
+    "test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list"
    ]
   },
   {
@@ -134,7 +136,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (\n            (x in last_asked or before.count(x) >= 2) and not (turn.explained and before.count(x) < 2)))]",
+     "old": "        repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (\n            x in before and not (explain and before.count(x) < 2) and not changed_now))]",
      "new": "        repeats = []  # NEGATIVE CONTROL"
     }
    ],
@@ -142,6 +144,7 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
+    "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply",
     "test_r_a_clarification_is_explained_once_and_a_second_time_closes",
     "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
     "test_r_a_closing_never_keeps_an_approval_button",
@@ -181,6 +184,7 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
+    "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
     "test_r_a_question_that_would_come_back_closes_the_conversation_loudly"
    ]
   },
@@ -252,7 +256,8 @@
    ],
    "expect_failed": [
     "test_r_a_question_the_brief_holds_open_is_closed_once_it_was_asked",
-    "test_r_an_access_question_is_not_asked_again_after_its_declared_default"
+    "test_r_an_access_question_is_not_asked_again_after_its_declared_default",
+    "test_sf2_a_request_to_explain_does_not_close_a_question_in_the_bound"
    ]
   },
   {
@@ -330,7 +335,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if len(asks) <= MAX_QUESTIONS:\n        return text",
+     "old": "    if len(spans) <= MAX_QUESTIONS:\n        return text",
      "new": "    if True:  # NEGATIVE CONTROL\n        return text"
     }
    ],
@@ -339,6 +344,7 @@
    ],
    "expect_failed": [
     "test_a_two_questions_in_one_reply_are_recorded_as_one_the_first_in_the_catalogs_order",
+    "test_bl2_a_model_reply_with_two_questions_is_one_question_on_the_real_route",
     "test_r_one_question_per_reply_is_cut_to_the_last"
    ]
   },
@@ -414,7 +420,8 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_a_a_reply_without_a_question_or_a_button_gets_one_clear_step"
+    "test_a_a_reply_without_a_question_or_a_button_gets_one_clear_step",
+    "test_the_next_step_is_the_last_sentence"
    ]
   },
   {
@@ -440,8 +447,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]",
-     "new": "            pass  # NEGATIVE CONTROL"
+     "old": "            turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]\n            if turn.brief_row is not None",
+     "new": "            pass  # NEGATIVE CONTROL\n            if turn.brief_row is not None"
     }
    ],
    "targets": [
@@ -491,8 +498,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not (turn.explained and before.count(x) < 2)))]",
-     "new": "and not (False and before.count(x) < 2)))]"
+     "old": "            x in before and not (explain and before.count(x) < 2) and not changed_now))]",
+     "new": "            x in before and not (False and before.count(x) < 2) and not changed_now))]"
     }
    ],
    "targets": [
@@ -602,8 +609,127 @@
     "tests/test_free_conversation.py"
    ],
    "expect_failed": [
-    "test_r_a_closing_does_not_end_the_chat_the_customers_next_words_are_read",
-    "test_r_a_request_to_explain_is_explained_not_closed"
+    "test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "BL-2: a question in the model's own words is not recorded, so the bound cannot see it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                turn.asked_in_words = [mid]",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl2_a_model_reply_with_two_questions_is_one_question_on_the_real_route",
+    "test_bl2_a_question_in_the_models_own_words_is_recorded_and_never_asked_twice"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "BL-1: only the previous reply's ask counts as a repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            x in before and not (explain and before.count(x) < 2) and not changed_now))]",
+     "new": "            x in before[-1:] and not (explain and before.count(x) < 2) and not changed_now))]"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "BL-1: a question re-opened by the customer's own changed words is closed as a repeat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        changed_now = (turn.brief_row is not None and stated_before is not None\n                       and self._stated(turn.brief_row.brief) != stated_before)",
+     "new": "        changed_now = False  # NEGATIVE CONTROL\n        _unused = (stated_before,)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "SF-2: a request to explain counts toward the one-time limit and closes the question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if FC.asks_to_explain(message):\n                    continue",
+     "new": "                if False:  # NEGATIVE CONTROL\n                    continue"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sf2_a_request_to_explain_does_not_close_a_question_in_the_bound"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "SF-B: the summary does not say what is built for a closed question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if built:\n                out.append(built)",
+     "new": "            if False:  # NEGATIVE CONTROL\n                out.append(built)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_sfb_the_summary_says_what_is_built_for_a_closed_question"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a limit word in one clause and a topic in another read as a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "for c in _CLAUSE.split(s))]",
+     "new": "for c in [s])]"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_the_claims_second_round"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "N6: the next step is searched in the whole reply, not its last sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    last = (_split(text)[-1] or [''])[-1] if (text or '').strip() else ''",
+     "new": "    last = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_the_next_step_is_the_last_sentence"
    ]
   }
  ]

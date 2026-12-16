@@ -114,6 +114,16 @@ def next_step(lang) -> str:
     return NEXT_STEP[_lang(lang)]
 
 
+# What is built when a question was closed without an answer (verified: contract.py builds personal=False when personal_data is skipped).
+DEFAULT_BUILT = {'personal_data': {'he': 'לכן לא יישמרו פרטים אישיים של מבקרים באתר: זו ברירת המחדל הבטוחה, ואפשר לשנות אותה בעריכת המפרט.',
+                                   'en': 'So the site will not store visitors\' personal details: the safe default, which can be changed in the specification.'}}
+
+
+def default_built(question_id: str, lang) -> str | None:
+    entry = DEFAULT_BUILT.get(question_id)
+    return entry[_lang(lang)] if entry else None
+
+
 def closed_words(lang, blocker: bool = False) -> str:
     return (CLOSED_BLOCKER if blocker else CLOSED)[_lang(lang)]
 
@@ -164,35 +174,65 @@ def question_count(text: str) -> int:
     return sum(1 for line in _split(text) for s in line if _ASK.search(s))
 
 
+_UNIT = re.compile(r'(?:\d{1,2}[.)]\s*)?[^.!?\u061f\n;]*[?\u061f]+(?:[ \t]*\([^)\n]*\)\.?)?|[^?\u061f\n;]+')
+
+
 def keep_one_question(text: str, prefer: str | None = None) -> str:
-    """The reply with at most ONE question sentence. The one kept is the sentence that holds `prefer` (the question the
-    deterministic layer recorded as asked), else the last one: the question the layer appends is always the last words, and what the
-    model asked before it is the lead-in. Every other sentence stays. Never empties a reply."""
-    if '\n' in (text or '').strip() or ';' in (text or ''):
-        return text        # a list or a joined line: cutting a sentence out of it leaves orphan words (review of #775); said as is
-    lines = _split(text)
-    asks = [(i, j) for i, line in enumerate(lines) for j, s in enumerate(line) if _ASK.search(s)]
-    if len(asks) <= MAX_QUESTIONS:
+    """The reply with at most ONE question sentence, whatever its line breaks and semicolons (review of #775, BL-2). A question sentence
+    is cut at its "?" and takes the parenthesis that explains it ("... ? (כי ...)") with it, so no orphan words are left behind. The one
+    kept is the sentence that holds `prefer` (the question the deterministic layer recorded as asked), else the last one: the question the
+    layer appends comes last, and what the model asked before it is the lead-in. Every sentence that is not a question stays. Never
+    empties a reply."""
+    if not text:
         return text
-    keep = asks[-1]
+    spans = [m for m in _UNIT.finditer(text) if _ASK.search(m.group(0))]
+    if len(spans) <= MAX_QUESTIONS:
+        return text
+    keep = spans[-1]
     if prefer:
         flat = ' '.join(prefer.split())
-        for i, j in asks:
-            if flat and flat in ' '.join(lines[i][j].split()):
-                keep = (i, j)
-                break
-    rows = []
-    for i, line in enumerate(lines):
-        kept = [s for j, s in enumerate(line) if not _ASK.search(s) or (i, j) == keep]
-        rows.append(' '.join(kept))
-    out = '\n'.join(r for r in rows if r.strip()).strip()
-    return out if out and out[0] not in ';,:.-–—' else text
+        keep = next((m for m in spans if flat and flat in ' '.join(m.group(0).split())), keep)
+    out, at = [], 0
+    for m in spans:
+        if m is keep:
+            continue
+        out.append(text[at:m.start()])
+        at = m.end()
+    out.append(text[at:])
+    cut = re.sub(r'[ \t]+', ' ', ''.join(out))
+    cut = re.sub(r'\s*\n\s*', '\n', cut).strip(' \n;,')
+    return cut if cut and FC_QUESTION_MARK.search(cut) else text
+
+
+FC_QUESTION_MARK = _ASK
+
+
+def model_question_id(text: str) -> str | None:
+    """A stable id for the ONE question a reply asks in words with no catalog id behind it (the model's own): so a repeat of it is seen
+    by the never-twice bound. None when the reply asks nothing."""
+    import hashlib
+    spans = [m.group(0) for m in _UNIT.finditer(text or '') if _ASK.search(m.group(0))]
+    if len(spans) != 1:
+        return None
+    words = re.sub(r'[^\w\u0590-\u05ff]+', ' ', spans[0].split('(')[0]).strip().lower()
+    return 'model:' + hashlib.sha256(words.encode('utf-8')).hexdigest()[:12] if words else None
+
+
+_EXPLAIN = re.compile(r'מה\s+זאת\s+אומרת|מה\s+זה\s+אומר|מה\s+הכוונה|למה\s+(?:אתה\s+|את\s+|אתם\s+|אתן\s+)?(?:שואל|שואלת|שואלים|שואלות|צריך|צריכה|צריכים)|תסביר|תסבירי|הסבר\b|'
+                      r'what\s+do\s+you\s+mean|why\s+(?:do\s+you\s+)?ask|why\s+do\s+you\s+need|explain', re.I)
+
+
+def asks_to_explain(message: str) -> bool:
+    """The customer asks WHY or WHAT (not "I don't know"): the question is explained, and an explanation is not another ask."""
+    return bool(_EXPLAIN.search(message or ''))
 
 
 _LIMIT = re.compile(
     r'אי\s+אפשר|לא\s+ניתן|לא\s+נוכל|אין\s+(?:לנו\s+)?(?:אפשרות|תמיכה)|לא\s+(?:מסוגל|מסוגלים|יכול|יכולים|נתמ[כך]|תומ[כך]|בונים|בונה|עושים|מציעים|כלול|כלולה|כלולים|כלולות|זמינ)'
     r'|אינ(?:ו|ה|ם|ן)\s+(?:נתמ[כך]|זמינ|אפשרי|כלול)|עדיין\s+לא|לצערי|unfortunately|(?:can(?:not|\'t)|unable\s+to|not\s+able\s+to)(?!\s+wait\b)'
+    r'|אין\s+[ובהלכמש]{0,2}(?:סאונד|מוזיק|תלת|אנימציה|גרפיק)|לא\s+(?:מייצר|מייצרת|מייצרים|יכלול|תכלול|יהיה|יהיו)|out\s+of\s+scope|(?:won\'t|will\s+not)\s+be\s+(?:included|available|supported)'
     r'|(?:is|are)(?:n\'t|\s+not)\s+(?:supported|possible|available|included)|(?:don\'t|do\s+not)\s+(?:support|do|offer|build)|not\s+something\s+we', re.I)
+_CLAUSE = re.compile(r'[,;:\u2014]|\s(?:אבל|אך|but|however)\s', re.I)       # a limit word and a topic must stand in the SAME clause
 _TOPICS = {'sound': r'סאונד|צליל|מוזיק|\bsound|\bmusic|\baudio', '3d': r'תלת|\b3d\b', 'animation': r'אנימציה|\banimation',
            'graphics': r'גרפיק|\bgraphics'}
 _TOPIC_RX = {k: re.compile(v, re.I) for k, v in _TOPICS.items()}
@@ -206,7 +246,7 @@ def false_claims(text: str, found: tuple = ()) -> list[str]:
     """The sentences that say sound, music, 3D, graphics or animation cannot be offered: a sentence of limit words (not supported, not
     included, "unfortunately", "אי אפשר"...) that names one of those topics. Whether it is true is the feasibility gate's to say,
     so a topic the gate itself found (`found`: the topics its findings of this turn name) is not a claim, never a model's own words."""
-    return [s for line in _split(text) for s in line if _LIMIT.search(s) and (_topics(s) - set(found))]
+    return [s for line in _split(text) for s in line if any(_LIMIT.search(c) and (_topics(c) - set(found)) for c in _CLAUSE.split(s))]
 
 
 def topics_found(items) -> tuple:

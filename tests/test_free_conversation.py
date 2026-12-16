@@ -120,6 +120,15 @@ class A_TheOpening(unittest.TestCase):
         self.assertEqual(recorded, [first], recorded)                      # the first in the catalog's own order, and only it
         self.assertEqual(FC.question_count(turn.reply), 1, turn.reply)
 
+    def test_a_the_missing_facts_come_one_at_a_time_never_as_a_numbered_list(self):
+        for lines in (['מספרה בחיפה'], ['אתר למספרה בחיפה'], ['אני רוצה אתר', 'מספרה בחיפה']):
+            turns, _sup, metas = chat(lines, OMNI_INTAKE_AGENT='1')
+            for t in turns:
+                self.assertFalse(has_list(t.reply), t.reply)
+                self.assertLessEqual(FC.question_count(t.reply), 1, t.reply)
+            off, _s, _m = chat(lines, flag=None, OMNI_INTAKE_AGENT='1')
+            self.assertTrue(any(has_list(t.reply) for t in off), lines)             # the red 'before': the existing intake lists them
+
     def test_a_every_reply_ends_with_a_next_step(self):
         turns, _sup, _metas = chat(self.LINES)
         for t in turns:
@@ -307,7 +316,11 @@ class R_NeverTwice(unittest.TestCase):
             try:
                 turn = Turn('requirements', 'he', 'האם יישמרו פרטים אישיים?')
                 turn.asked_in_words = ['personal_data']              # asked, answered, and re-opened by a changed answer
-                sup._fc_finish(PROJECT, turn, 'he', 'x', None)
+                from omni_prod import discovery as d
+                brief = d.start('אתר לעסק שלי', d.GUIDED)
+                brief.fields['content_only'] = {'value': 'no', 'source': 'message'}
+                turn.brief_row = type('Row', (), {'brief': brief, 'revision': 2})()      # the customer's words changed what they stated
+                sup._fc_finish(PROJECT, turn, 'he', 'בעצם אנשים יירשמו', 1, {})
                 self.assertEqual(turn.asked_in_words, ['personal_data'])
                 listing = Turn('missing', 'he', 'חסר לי: האם יישמרו פרטים אישיים?')
                 listing.asked_in_words = ['content_only']            # the "what is missing?" list repeats nothing
@@ -353,9 +366,120 @@ class R_NeverTwice(unittest.TestCase):
         self.assertIn('איזה צבע מתאים?', cut)
         self.assertIn('ספרו לי עוד.', cut)                                     # every sentence that is not a question stays
         self.assertEqual(FC.keep_one_question(text, prefer='האם תרצו טופס?').count('?'), 1)
-        for whole in ('1. מה הטלפון? (יופיע בעמוד)\n2. מה הכתובת? (כדי להגיע)', 'חסר לי: האם זה אתר תוכן?; האם יישמרו פרטים?'):
-            self.assertEqual(FC.keep_one_question(whole), whole)          # a list or a joined line is never cut into orphan words
+        for whole, kept in (('1. מה הטלפון? (יופיע בעמוד)\n2. מה הכתובת? (כדי להגיע)', '2. מה הכתובת? (כדי להגיע)'),
+                            ('חסר לי: האם זה אתר תוכן?; האם יישמרו פרטים?', 'האם יישמרו פרטים?'),
+                            ('שמח לעזור.\nאיזה סוג עסק זה? ומה הכתובת שלכם?', 'שמח לעזור.\nומה הכתובת שלכם?'),
+                            ('מה הכתובת? (כי כדי להגיע.) מה הטלפון? (כדי להתקשר.) תודה.', 'מה הטלפון? (כדי להתקשר.) תודה.')):
+            self.assertEqual(FC.keep_one_question(whole), kept)           # whatever the line breaks and semicolons: one question, no orphan words
+            self.assertEqual(FC.question_count(FC.keep_one_question(whole)), 1)
+        self.assertIsNotNone(FC.model_question_id('איזה צבע אתם אוהבים?'))
+        self.assertEqual(FC.model_question_id('איזה צבע אתם אוהבים?'), FC.model_question_id('איזה  צבע אתם אוהבים??'))
+        self.assertIsNone(FC.model_question_id('שמח לעזור.'))
         self.assertIn('האם תרצו טופס?', FC.keep_one_question(text, prefer='האם תרצו טופס?'))
+
+
+class S_Round2(unittest.TestCase):
+    """The second review of #775 (head f395e036): BL-2, BL-1 in general, SF-2, SF-B, the claims, the next step."""
+
+    def _finish(self, turn, stored, *, message='x', brief_revision=None, before=None, stated=None, stated_before=None):
+        with _env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            for meta in stored:
+                sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='x', interpretation=meta)
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                if brief_revision is not None:
+                    from omni_prod import discovery as d
+                    brief = d.start('אתר לעסק שלי', d.GUIDED)
+                    for k, v in (stated or {}).items():
+                        brief.fields[k] = {'value': v, 'source': 'message'}
+                    turn.brief_row = type('Row', (), {'brief': brief, 'revision': brief_revision})()
+                sup._fc_finish(PROJECT, turn, 'he', message, before, stated_before)
+            finally:
+                FC.leave(token)
+        return turn
+
+    def test_bl2_a_model_reply_with_two_questions_is_one_question_on_the_real_route(self):
+        import dataclasses
+
+        class Asking(H.ScriptedModel):
+            def interpret(self, message, brief=None):
+                out = super().interpret(message, brief)
+                return dataclasses.replace(out, reply='שמח לעזור.\nאיזה סוג עסק זה? ומה הכתובת שלכם?')
+        with _env('owner', OMNI_INTAKE_AGENT='1', OMNI_INTAKE_MODEL='1'):
+            sup = R._Supervisor(Asking())
+            turns = [sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he')
+                     for m in ('אני רוצה אתר לעסק שלי', 'מספרה בחיפה')]
+        metas = [m.get('interpretation') or {} for m in sup.store.messages_for(PROJECT, limit=50) if m['role'] == 'assistant']
+        for t in turns:
+            self.assertLessEqual(FC.question_count(t.reply), 1, t.reply)
+        self.assertTrue(metas[1].get('asked'), metas[1])               # whatever it asked is recorded, so the bound can see it
+
+    def test_bl2_a_question_in_the_models_own_words_is_recorded_and_never_asked_twice(self):
+        from omni_prod.conversation.supervisor import Turn
+        mid = FC.model_question_id('איזה צבע אתם אוהבים?')
+        turn = Turn('requirements', 'he', 'שמח לעזור.\nאיזה צבע אתם אוהבים?')
+        self._finish(turn, [])
+        self.assertEqual(turn.asked_in_words, [mid])
+        turn = Turn('requirements', 'he', 'שמח לעזור.\nאיזה צבע אתם אוהבים?')
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+            self._finish(turn, [{'asked': ['style']}, {'asked': [mid]}])
+        self.assertEqual(turn.reply, FC.closed_words('he'))
+        self.assertTrue(any('FC_REPEAT_CLOSED' in line for line in logs.output))
+
+    def test_bl1_any_earlier_ask_is_a_repeat_not_only_the_previous_reply(self):
+        from omni_prod.conversation.supervisor import Turn
+        stored = [{'asked': ['business_name']}, {'asked': []}, {'asked': ['style']}, {'asked': []}]
+        turn = Turn('requirements', 'he', 'איך קוראים לעסק?')
+        turn.asked_in_words = ['business_name']
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, stored, brief_revision=3, before=3, stated_before={})    # nothing the customer stated changed: closed, though not consecutive
+        self.assertEqual(turn.reply, FC.closed_words('he'))
+        turn = Turn('requirements', 'he', 'איך קוראים לעסק?')
+        turn.asked_in_words = ['business_name']
+        with self.assertNoLogs('omni_prod.conversation.supervisor', 'ERROR'):
+            self._finish(turn, stored, brief_revision=4, before=3, stated={'personal_data': 'yes'}, stated_before={})   # their words changed what they stated: a new ask
+        self.assertNotEqual(turn.reply, FC.closed_words('he'))
+
+    def test_sf2_a_request_to_explain_does_not_close_a_question_in_the_bound(self):
+        from omni_prod import discovery as d
+        from omni_prod.intake import lead
+        for message, closes in (('מה זאת אומרת?', False), ('למה אתם שואלים את זה?', False), ('לא יודע', True), ('תחליטו אתם', True)):
+            with _env('owner', OMNI_INTAKE_AGENT='1'):
+                sup = R._Supervisor(H.ScriptedModel())
+                token = FC.enter(OWNER_ACCOUNT_ID)
+                try:
+                    brief = d.start('אתר לעסק שלי', d.GUIDED)
+                    res = type('Res', (), {'asked': [d.BY_ID['content_only']]})()
+                    with mock.patch.object(type(sup), '_times_asked', lambda self, p, q: 1), \
+                            mock.patch('logging.Logger.error'):
+                        changed = sup._lead_bound('prj_x', brief, res, message)
+                finally:
+                    FC.leave(token)
+            self.assertEqual(changed, closes, message)
+        self.assertTrue(FC.asks_to_explain('מה זאת אומרת?'))
+        self.assertFalse(FC.asks_to_explain('לא יודע'))
+
+    def test_sfb_the_summary_says_what_is_built_for_a_closed_question(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import _lead_lines
+        from omni_prod.intake import lead
+        brief = d.start('אתר לעסק שלי', d.GUIDED)
+        brief.assets[lead.KEY] = {'closed': {'personal_data': FC.SHOW_LIMIT}, 'closed_names': {'personal_data': {'he': 'פרטים אישיים', 'en': 'personal details'}}}
+        with _env('owner'):
+            lines = _lead_lines(brief, 'he')
+        self.assertTrue(any('נשאלה פעם אחת ולא נענתה' in x for x in lines), lines)
+        self.assertTrue(any('לא יישמרו פרטים אישיים' in x for x in lines), lines)       # the default that will be built, said
+
+    def test_the_claims_second_round(self):
+        for claim in ('אין סאונד במשחקים שלנו.', 'המערכת לא מייצרת מוזיקה.', '3D is out of scope.', "Music won't be included."):
+            self.assertEqual(FC.false_claims(claim), [claim], claim)
+        for fine in ('לצערי לא הבנתי, אבל המשחק יכלול סאונד.', 'אין לי תמונה, והמשחק כולל מוזיקה.'):
+            self.assertEqual(FC.false_claims(fine), [], fine)       # a limit word in one clause and a topic in another say nothing
+
+    def test_the_next_step_is_the_last_sentence(self):
+        self.assertFalse(FC.ends_with_a_step('פתחו את הדלת. הבנתי את הרעיון.', asks=False, has_button=False))
+        self.assertTrue(FC.ends_with_a_step('הבנתי את הרעיון. פתחו את המפרט.', asks=False, has_button=False))
 
 
 class F_TheFlag(unittest.TestCase):

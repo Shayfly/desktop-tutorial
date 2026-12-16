@@ -288,6 +288,9 @@ def _lead_lines(brief, lang: str) -> list[str]:
         if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
             out.append(('השאלה "{q}" נשאלה פעם אחת ולא נענתה, ולכן נסגרה בלי תשובה ולא תישאל שוב.' if lang == 'he'
                         else 'The question "{q}" was asked once and not answered, so it was closed without an answer and will not be asked again.').format(q=name))
+            built = FC.default_built(qid, lang)       # and what will be built in its place, said (never only "closed")
+            if built:
+                out.append(built)
             continue
         out.append(('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
                     else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=name))
@@ -1336,7 +1339,8 @@ class ConversationSupervisor:
         if L.scoped():
             turn.reply = self._lead_consistent(turn)
         if FC.scoped():
-            self._fc_finish(project_id, turn, lang, message, row.revision if row is not None else None)      # the agent's last word on this reply
+            self._fc_finish(project_id, turn, lang, message, row.revision if row is not None else None,
+                            self._stated(row.brief) if row is not None else None)      # the agent's last word on this reply
         # S2d: decided here, on the final value against the value before the pick: a pick together with words that set the site language
         # (the same message) must not announce a language the site does not have
         final = self.briefs.latest(project_id)
@@ -1936,7 +1940,7 @@ class ConversationSupervisor:
         new_brief = res.brief
         if L.scoped() and message and not d.is_game(new_brief):
             changed = self._lead_explicit(new_brief, message, interp)
-            changed = self._lead_bound(project_id, new_brief, res) or changed     # no question is asked a third time
+            changed = self._lead_bound(project_id, new_brief, res, message) or changed     # no question is asked a third time
             if changed:
                 res.asked = [q for q in res.asked if q.field not in new_brief.fields and q.id not in new_brief.skipped]
         # not on a turn the sensitive path already asks about (res.conflicts); a doubt or any other mixed signal is refused by the reader itself (conversation_agent.mixed_signal); a
@@ -2527,7 +2531,13 @@ class ConversationSupervisor:
         alt = T['rephrase_q'] if turn.questions else T['rephrase']
         return alt if alt.strip() != (last.get('content') or '').strip() else alt + ' (' + T['ask_one'].rstrip(':') + ')'
 
-    def _fc_finish(self, project_id, turn, lang, message, revision_before=None) -> None:
+    @staticmethod
+    def _stated(brief) -> dict:
+        """What the customer themself put in the brief (their words or their answers): never the defaults the system filled in."""
+        return {k: str(v.get('value')) for k, v in ((brief.fields if brief is not None else None) or {}).items()
+                if isinstance(v, dict) and v.get('source') in ('message', 'answer')}
+
+    def _fc_finish(self, project_id, turn, lang, message, revision_before=None, stated_before=None) -> None:
         """The free-conversation agent (OMNI_INTAKE_CONVERSATION=owner, the owner's account only), applied to the final reply:
           * a question that was already asked in this conversation is never asked again: the conversation is CLOSED, loudly (an error in
             the log, the reply says so, the customer is led to the specification) -- and stays closed;
@@ -2550,14 +2560,17 @@ class ConversationSupervisor:
             turn.questions = [q for q in turn.questions if q.id in keep]
             turn.asked_in_words = [x for x in (getattr(turn, 'asked_in_words', None) or ()) if x in keep]
             asking = [q.id for q in turn.questions] + list(turn.asked_in_words)
-        # a repeat is a question the customer's last reply left open (asked in the previous reply too), or one asked twice already: a
-        # question answered and re-opened by a later change is not a loop. The 'what is missing?' intent lists, it does not ask.
-        last_asked = list(((said[-1].get('interpretation') or {}).get('asked') or ())) if said else []
+        # a repeat is ANY earlier ask of the same question in this conversation (review of #775, BL-1): not only the previous reply's. Not a
+        # repeat: a question the customer's words just re-opened by changing the brief; the 'what is missing?' intent (it lists, it does
+        # not ask); and a request to explain, once.
         # ... except a clarification the customer asked for ("מה זאת אומרת?"): explained once, not closed. A question the brief already
         # closed (declared default or skipped) is never asked again.
         closed_before = set(((turn.brief_row.brief.assets.get(L.KEY) or {}).get('closed') or ())) if turn.brief_row is not None else set()
+        explain = turn.explained or FC.asks_to_explain(message)
+        changed_now = (turn.brief_row is not None and stated_before is not None
+                       and self._stated(turn.brief_row.brief) != stated_before)    # the customer's words changed what they stated
         repeats = [x for x in asking if turn.intent != 'missing' and (x in closed_before or (
-            (x in last_asked or before.count(x) >= 2) and not (turn.explained and before.count(x) < 2)))]
+            x in before and not (explain and before.count(x) < 2) and not changed_now))]
         # a blocker the platform already said twice, with nothing changed in the brief since: said a third time it would be a loop
         said_blocked = [x for m in said for x in ((m.get('interpretation') or {}).get('blocked') or ())]
         again = bool(turn.blocked and all(said_blocked.count(b) >= 2 for b in turn.blocked) and turn.brief_row is not None
@@ -2588,6 +2601,17 @@ class ConversationSupervisor:
             record['dropped_claims'] = len(dropped)
         first = not said
         asks = FC.question_count(reply) > 0
+        if asks and not asking and turn.intent != 'missing':
+            # a question asked in the model's own words has no catalog id: record it, so asking it again is seen by the bound
+            mid = FC.model_question_id(reply)
+            if mid:
+                if mid in before:
+                    log.error('FC_REPEAT_CLOSED project=%s question=%s', project_id, mid)
+                    turn.reply, turn.questions, turn.asked_in_words = FC.closed_words(lang), [], [mid]
+                    turn.actions = [a for a in turn.actions if a.get('type') not in ('approve_spec', 'approve_build', 'show_plan')]
+                    turn.interpretation = {**(turn.interpretation or {}), 'fc': {'closed': mid}}
+                    return
+                turn.asked_in_words = [mid]
         if first and asks and asking == [_SUBJECT_ID]:       # the opening: one greeting and one open question
             words, call = FC.compose_opening(getattr(self, 'free_writer', None), message, lang, messages)
             if call is not None:
@@ -2889,7 +2913,7 @@ class ConversationSupervisor:
                 out.update(f for f, _ in self._confirm_pairs(c))
         return out
 
-    def _lead_bound(self, project_id, brief, res) -> bool:
+    def _lead_bound(self, project_id, brief, res, message: str = '') -> bool:
         """V2 WIP-5: a hard bound on repeats (the owner, 2026-12-15: a build stuck asking the same thing). A question already asked
         L.SHOW_LIMIT times in this conversation is not asked again: it is CLOSED, loudly -- logged as an error, and said in the
         summary the customer approves. who-sees-the-list (access_scope) gets the declared default of D11; any other question is
@@ -2903,6 +2927,8 @@ class ConversationSupervisor:
             for q in list(res.asked):
                 if q.id in brief.fields or q.id in brief.skipped or self._times_asked(project_id, q.id) < FC.SHOW_LIMIT:
                     continue
+                if FC.asks_to_explain(message):
+                    continue      # "מה זאת אומרת?" is not an answer and not a new ask: explained (once, in _fc_finish), never closed here
                 self._lead_close(project_id, q, brief, closed, defaults, names, FC.SHOW_LIMIT)
                 changed = True
         for q in list(res.asked):
