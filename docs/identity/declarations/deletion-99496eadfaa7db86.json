@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/studio.js",
  "deleted_sha256": "2a5838c9582ed7560d38f8f1719b5ffed7ee85184ce10bd30d94ffe751467690",
- "reason": "the file header names the save entry; the he/ar/en word tables gain one word; the stats line gains the save field; the two calls of def.init become runInit() (the same call, with a restart from defaults when init throws on what it loaded); nothing else in those lines changed",
+ "reason": "the file header names the save entry; the he/ar/en word tables gain one word; the stats line gains the save field; the two calls of def.init become runInit() (the same call, wrapped: when init throws on what it loaded it runs again from the game's defaults in memory only, and the player's saved entry stays on the device); nothing else in those lines changed",
  "pr": "game-kit-save",
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-16",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; re-emitted lines with an added member or sentence; the two init calls keep their try/fail wrapper and message; the best-score key and every existing word and stat are intact (a test pins the key, the whole browser suite passed 54/54)"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; re-emitted lines with an added member or sentence; the two init calls keep their try/fail wrapper and message; the restart from defaults never writes or clears the saved entry (a test pins that the device keeps it); the best-score key and every existing word and stat are intact"
 }
