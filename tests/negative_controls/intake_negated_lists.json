@@ -279,6 +279,125 @@
    "expect_failed": [
     "test_an_admin_sentence_takes_the_default_away"
    ]
+  },
+  {
+   "id": "NL16",
+   "what": "the payment guard does not know a shop or a cart: a sentence that says the site has one does not cancel the bullet",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה",
+     "new": "תשלום|תשלומים|סליקה"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f1_the_guard_knows_its_own_atoms"
+   ],
+   "expect_failed": [
+    "test_f1_the_guard_knows_its_own_atoms"
+   ]
+  },
+  {
+   "id": "NL17",
+   "what": "every line of the list is skipped by the contradiction guard, so a yes line inside it is never read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            atoms = _none_bullet(core)\n            if not atoms:",
+     "new": "            skip.add(line_no)\n            atoms = _none_bullet(core)\n            if not atoms:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f2_a_yes_line_inside_the_list_is_read_too"
+   ],
+   "expect_failed": [
+    "test_f2_a_yes_line_inside_the_list_is_read_too"
+   ]
+  },
+  {
+   "id": "NL18",
+   "what": "the count of the example pictures is read from any sentence: another site's, or the past",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            if hit and positive(sent) and _OTHER_SITE.search(sent) is None and _OLD_SITE.search(sent) is None:",
+     "new": "            if hit:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f3_the_count_is_the_customers_own_plain_sentence"
+   ],
+   "expect_failed": [
+    "test_f3_the_count_is_the_customers_own_plain_sentence"
+   ]
+  },
+  {
+   "id": "NL19",
+   "what": "two different counts: one of them is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if len(counts) != 1:",
+     "new": "        if len(counts) < 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f3_the_count_is_the_customers_own_plain_sentence"
+   ],
+   "expect_failed": [
+    "test_f3_the_count_is_the_customers_own_plain_sentence"
+   ]
+  },
+  {
+   "id": "NL20",
+   "what": "a plain 'no form' next to the labelled line does not cancel it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(_OTHER_SITE.search(sentence) is not None or _NO_FORM.search(sentence) is not None)",
+     "new": "(_OTHER_SITE.search(sentence) is not None)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f4_a_plain_no_form_next_to_the_line_cancels_it"
+   ],
+   "expect_failed": [
+    "test_f4_a_plain_no_form_next_to_the_line_cancels_it"
+   ]
+  },
+  {
+   "id": "NL21",
+   "what": "a later reply that says the opposite does not withdraw the sign-in record",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if gone == 'no_signin':",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f6_a_later_reply_that_says_the_opposite_withdraws_the_record"
+   ],
+   "expect_failed": [
+    "test_f6_a_later_reply_that_says_the_opposite_withdraws_the_record"
+   ]
+  },
+  {
+   "id": "NL22",
+   "what": "a personal-area-only bullet settles the customers' sign-in and says the customers do not sign in",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "for k in ('signin',) if k in excluded]",
+     "new": "for k in ('signin', 'accounts') if k in excluded]"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f5_the_summary_says_only_what_was_written"
+   ],
+   "expect_failed": [
+    "test_f5_the_summary_says_only_what_was_written"
+   ]
   }
  ]
 }

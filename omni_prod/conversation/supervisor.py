@@ -236,9 +236,9 @@ _LEAD_LINES = {
            'access_scope': 'רק המנהל נכנס לאתר עם סיסמה, והמבקרים רק ממלאים טופס',
            'image_items': 'כל התמונות נוצרות על ידינו, לפי הרשימה: {value}',
            'image_examples': 'התמונות ({value}) הן דוגמאות שניצור, ואתם מחליפים אותן בתמונות אמיתיות בהמשך',
-           'no_payments': 'אין באתר תשלומים וחנות',
-           'no_signin': 'אין באתר הרשמה והתחברות',
-           'no_accounts': 'אין באתר איזור אישי וניהול משתמשים',
+           'no_payments': 'אין באתר: {value}',
+           'no_signin': 'אין באתר: {value}',
+           'no_accounts': 'אין באתר: {value}',
            'photos': 'התמונות ({value}) נוצרות על ידינו, בלי לבחור תמונה מספרייה',
            'logo': 'לוגו: שם העסק בכתב יפה (לוגו מעוצב אפשר לבקש בהמשך)'},
     'en': {'from': 'From your request: {what}. As you wrote: «{quote}»',
@@ -247,9 +247,9 @@ _LEAD_LINES = {
            'access_scope': 'only the manager signs in with a password; visitors only fill a form',
            'image_items': 'all the pictures are made by us, from the list: {value}',
            'image_examples': 'the pictures ({value}) are examples we make, and you replace them with real pictures later',
-           'no_payments': 'the site has no payments and no shop',
-           'no_signin': 'the site has no sign-up and no sign-in',
-           'no_accounts': 'the site has no personal area and no user management',
+           'no_payments': 'not on the site: {value}',
+           'no_signin': 'not on the site: {value}',
+           'no_accounts': 'not on the site: {value}',
            'photos': 'the pictures ({value}) are made by us, no library photo to pick',
            'logo': 'logo: the business name in a nice font (a designed logo can be requested later)'}}
 
@@ -2869,11 +2869,20 @@ class ConversationSupervisor:
             fields['access_scope'] = {'value': 'add_login', 'quote': admin}
             changed = True
         excluded = L.explicit_exclusions(said)
+        for gone in [k for k, rec in fields.items() if rec.get('excluded') and k[3:] not in excluded]:
+            # the text now says the opposite (a later reply): what an earlier turn recorded from it is withdrawn, never kept
+            if gone == 'no_signin':
+                mine_login = brief.fields.get('login') or {}
+                if mine_login.get('source') == 'message' and mine_login.get('explicit') == fields[gone].get('quote'):
+                    brief.fields.pop('login', None)
+                defaults.pop('admin_login', None)
+            fields.pop(gone)
+            changed = True
         for kind, rec in excluded.items():
             if f'no_{kind}' not in fields:
-                fields[f'no_{kind}'] = {'value': 'none', 'quote': rec['quote']}
+                fields[f'no_{kind}'] = {'value': ', '.join(rec['words']), 'quote': rec['quote'], 'excluded': True}
                 changed = True
-        signs = [excluded[k] for k in ('signin', 'accounts') if k in excluded]
+        signs = [excluded[k] for k in ('signin',) if k in excluded]
         if signs and not admin and 'login' not in brief.fields:
             # 2026-12-16: "אין הרשמה ואין התחברות ללקוחות": nobody signs in. A customer-only sentence says nothing of the owner's own
             # sign-in, so the declared default is the safe one (no sign-in is built) and the summary says so, with how to change it

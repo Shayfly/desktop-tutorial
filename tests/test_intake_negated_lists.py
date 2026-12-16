@@ -50,7 +50,8 @@ class R1TheOwnersBrief(unittest.TestCase):
         got = lead.explicit_exclusions(STUDIO)
         self.assertEqual(sorted(got), ['accounts', 'payments', 'signin'])
         self.assertEqual(got['payments']['quote'], 'אין תשלומים ואין חנות')
-        self.assertEqual(got['signin'], {'quote': LOGIN_BULLET, 'scope': 'customers'})
+        self.assertEqual(got['payments']['words'], ['תשלומים', 'חנות'])
+        self.assertEqual(got['signin'], {'quote': LOGIN_BULLET, 'scope': 'customers', 'words': ['הרשמה', 'התחברות ללקוחות']})
         self.assertEqual(got['accounts']['quote'], 'אין איזור אישי ואין ניהול משתמשים')
         fields, quotes = lead.explicit_form_fields(STUDIO)
         self.assertEqual(fields, ['שם', 'טלפון', 'הודעה'])
@@ -87,7 +88,7 @@ class R1TheOwnersBrief(unittest.TestCase):
                       'הטופס לא אוסף שום מידע מעבר לשם, לטלפון ולהודעה', 'תמונות הפרויקטים יהיו דוגמאות שתיצרו'):
             self.assertIn('«' + quote if quote.startswith('יצירת') else quote, s)
         self.assertIn('מתוך הבקשה שלכם: האתר שומר את מה שהמבקרים ממלאים בטופס: שם, טלפון, הודעה', s)
-        self.assertIn('מתוך הבקשה שלכם: אין באתר תשלומים וחנות', s)
+        self.assertIn('מתוך הבקשה שלכם: אין באתר: תשלומים, חנות', s)
         self.assertIn('הן דוגמאות שניצור', s)
         self.assertIn('ברירת מחדל שקבענו: כתבתם שלקוחות לא מתחברים ולא כתבתם דבר על כניסה שלכם', s)   # R2
         self.assertIn('ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים', s)               # D11
@@ -175,6 +176,55 @@ class N2TheContextRules(unittest.TestCase):
 
     def test_the_bullet_that_is_not_a_template_does_not_hide_the_others(self):
         self.assertEqual(sorted(ex(f'{HEAD}\n- אין אנימציות כבדות.\n- אין תשלומים ואין חנות.\n')), ['payments'])
+
+
+class N6TheReviewOfTheFirstCommit(unittest.TestCase):
+    """Each row is a reproduced defect of the reviewer agent: the list is contradicted by its own atoms elsewhere, by a yes line
+    inside it, the count comes from another site, a plain "no form" sits next to the line, the summary claims more than the quote,
+    a later reply takes it back."""
+    L = f'{HEAD}\n- אין תשלומים ואין חנות.\n'
+
+    def test_f1_the_guard_knows_its_own_atoms(self):
+        for extra in ('באתר תהיה חנות מקוונת עם חמישה מוצרים.', 'באתר תהיה עגלת קניות.'):
+            self.assertNotIn('payments', ex(self.L + '\n' + extra), extra)
+        for extra in ('לכל לקוח יהיה איזור אישי לצפייה בהתקדמות.', 'יהיה ניהול משתמשים באתר.'):
+            self.assertNotIn('accounts', ex(f'{HEAD}\n- אין איזור אישי.\n\n' + extra), extra)
+
+    def test_f2_a_yes_line_inside_the_list_is_read_too(self):
+        self.assertNotIn('signin', ex(f'{HEAD}\n- אין הרשמה ללקוחות.\n- יש התחברות ללקוחות עם סיסמה.\n'))
+
+    def test_f3_the_count_is_the_customers_own_plain_sentence(self):
+        sent = 'תמונות הפרויקטים יהיו דוגמאות שתיצרו.'
+        for text in ('באתר של המתחרה מוצגים שמונה פרויקטים.\n\n' + sent, 'בעבר עשינו שלושה פרויקטים גדולים.\n' + sent,
+                     'שלושה-ארבעה פרויקטים.\n' + sent, 'שלושה פרויקטים. ארבעה פרויקטים.\n' + sent):
+            self.assertIsNone(lead.example_pictures(text), text)
+
+    def test_f4_a_plain_no_form_next_to_the_line_cancels_it(self):
+        for extra in ('בלי טופס.', 'בעצם בלי טופס בכלל, רק כפתור וואטסאפ.'):
+            self.assertIsNone(lead.explicit_form_fields(N3TheFormsFields.LINE + '\n' + extra), extra)
+
+    def test_f5_the_summary_says_only_what_was_written(self):
+        for bullet, said, absent in (('אין הרשמה', 'הרשמה', 'התחברות'), ('אין חנות', 'חנות', 'תשלומים'), ('אין ניהול משתמשים', 'ניהול משתמשים', 'איזור אישי')):
+            brief = brief_of(converse(f'{HEAD}\n- {bullet}.\n\nעסק קטן.', turns=1, approve=False))
+            text = ' '.join(_lead_lines(brief, 'he'))
+            self.assertIn('אין באתר: ' + said, text)
+            self.assertNotIn(absent, text)
+            if bullet == 'אין ניהול משתמשים':
+                self.assertNotIn('כתבתם שלקוחות לא מתחברים', text)
+                self.assertNotEqual((brief.fields.get('login') or {}).get('source'), 'message')
+
+    def test_f6_a_later_reply_that_says_the_opposite_withdraws_the_record(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import ConversationSupervisor as CS
+        brief = d.start(STUDIO, d.GUIDED)
+        brief.assets[lead.KEY] = {}
+        self.assertTrue(CS._lead_explicit(brief, ''))
+        self.assertEqual(brief.fields['login']['value'], 'none')
+        CS._lead_explicit(brief, 'תיקון: יש הרשמה ללקוחות עם סיסמה, וכל לקוח נכנס לאיזור אישי.')      # turn 2
+        lines = ' '.join(_lead_lines(brief, 'he'))
+        self.assertNotIn('אין באתר: הרשמה', lines)
+        self.assertNotIn('כתבתם שלקוחות לא מתחברים', lines)
+        self.assertFalse((brief.fields.get('login') or {}).get('explicit') == LOGIN_BULLET)
 
 
 class N3TheFormsFields(unittest.TestCase):

@@ -362,7 +362,7 @@ def _cue(sentence: str, *, wide: bool = True, lenient: bool = False) -> bool:
     if _neutral(sentence):
         return False
     return wide and ((not lenient and _REJECT.search(sentence) is not None) or _CONTEXT_CUE.search(sentence) is not None
-                     or _OLD_SITE.search(sentence) is not None or (lenient and _OTHER_SITE.search(sentence) is not None))
+                     or _OLD_SITE.search(sentence) is not None or (lenient and (_OTHER_SITE.search(sentence) is not None or _NO_FORM.search(sentence) is not None)))
 
 _CUT_IN_LINE = re.compile(r'[.;!?]+')
 _ITEM_LINE = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+')
@@ -782,8 +782,8 @@ _NONE_ATOMS = (
     ('accounts', re.compile(r'(?:אזור|איזור)\s+אישי|חשבון(?:ות)?\s+(?:אישי(?:ים)?|משתמש(?:ים)?)|ניהול\s+משתמשים')),
 )
 _SIGN_CUE = re.compile(r'(?:להירשם|הירשמו|נרשמ\w*|הרשמה|הרשמת|להתחבר|מתחבר\w*|התחבר\w*|סיסמ\w*|חשבון|חשבונות|כניסה\s+(?:עם|ל(?:מערכת|חשבון|אזור))'
-                       r'|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)', re.I)
-_PAY_CUE = re.compile(r'(?:תשלום|תשלומים|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה|checkout|payments?|credit\s+card|pay\b)', re.I)
+                       r'|(?:אזור|איזור)\s+אישי|ניהול\s+משתמשים|משתמשים\s+רשומים|מנוי\w*|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)', re.I)
+_PAY_CUE = re.compile(r'(?:תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה|checkout|payments?|credit\s+card|pay\b)', re.I)
 _FIELD = r'(?:שם(?:\s+מלא)?|טלפון|נייד|מייל|אימייל|דוא"ל|הודעה)'
 _FIELD_NAMES = {'שם': 'שם', 'שם מלא': 'שם', 'טלפון': 'טלפון', 'נייד': 'טלפון', 'מייל': 'מייל', 'אימייל': 'מייל', 'דוא"ל': 'מייל', 'הודעה': 'הודעה'}
 _FIELDS = _FIELD + r'(?:(?:\s*,\s*|\s*ו-?\s*)' + _FIELD + r'){0,5}'
@@ -791,6 +791,7 @@ _WHATSAPP = r'(?:\s*,?\s*ו(?:כפתור|קישור)\s+(?:וואטסאפ|ווט�
 _CONTACT_LINE = re.compile(r'(?:יצירת\s+קשר|טופס\s+יצירת\s+קשר)\s*:\s*טופס\s+עם\s+(?P<list>' + _FIELDS + r')(?:\s+בלבד)?' + _WHATSAPP)
 _FORM_LIMIT = re.compile(r'ה?טופס\s+לא\s+אוסף\s+שום\s+(?:מידע|פרטים|דבר)\s+מעבר\s+(?P<list>ל?' + _FIELD + r'(?:(?:\s*,\s*|\s+)ו?ל?' + _FIELD + r'){0,5})')
 _FIELD_WORD = re.compile(_FIELD)
+_NO_FORM = re.compile(_W0 + r'(?:בלי|ללא|אין)\s+(?:את\s+ה)?טופס|no\s+(?:contact\s+)?form|without\s+(?:a\s+)?form', re.I)
 _AROUND = _CONTEXT_CUE   # the example / quote words of #767
 
 
@@ -811,8 +812,8 @@ def _around(sentence: str) -> bool:
                                        or _OTHER_SITE.search(sentence) is not None)
 
 
-def _none_bullet(core: str) -> list[tuple[str, str]] | None:
-    """[(kind, scope)] of a bullet that is a template of `_NONE_ATOMS` ("אין X ואין Y"); None when any word is not one."""
+def _none_bullet(core: str) -> list[tuple[str, str, str]] | None:
+    """[(kind, scope, the atom's own words)] of a bullet that is a template of `_NONE_ATOMS` ("אין X ואין Y"); None when any word is not one."""
     core = core.strip(' .,;:!')
     if not core.startswith('אין '):
         return None
@@ -824,12 +825,12 @@ def _none_bullet(core: str) -> list[tuple[str, str]] | None:
             return None
         kind, m = hit
         # a sign-up is the visitors' by nature; a bare "אין התחברות" ("no sign-in") names nobody: it is NOT scoped to customers
-        out.append((kind, 'all' if m.group(0) == 'התחברות' else 'customers'))
+        out.append((kind, 'all' if m.group(0) == 'התחברות' else 'customers', ' '.join(m.group(0).split())))
     return out
 
 
-def _negative_sections(text: str) -> list[tuple[list[str], set[int]]]:
-    """([bullet cores], {line numbers}) of every list that stands under the closed heading `_NEG_HEAD` and is not taken back."""
+def _negative_sections(text: str) -> list[list[tuple[str, int]]]:
+    """[(bullet core, line number)] of each list: every list every list that stands under the closed heading `_NEG_HEAD` and is not taken back."""
     lines = (text or '').split('\n')
     found, i = [], 0
     while i < len(lines):
@@ -846,7 +847,7 @@ def _negative_sections(text: str) -> list[tuple[list[str], set[int]]]:
         after = next((x for x in lines[j:] if x.strip()), '')
         taken_back = any(_around(x) or _REJECT_MARKS.search(x) for x in bullets + [before, after])
         if bullets and not taken_back:
-            found.append(([_core(b) for b in bullets], set(range(i, j))))
+            found.append([(_core(b), i + 1 + n) for n, b in enumerate(bullets)])
         i = max(j, i + 1)
     return found
 
@@ -867,11 +868,16 @@ def explicit_exclusions(text: str) -> dict[str, dict]:
     text = text or ''
     found: dict[str, dict] = {}
     skip: set[int] = set()
-    for bullets, lines_ in _negative_sections(text):
-        skip |= lines_
-        for core in bullets:
-            for kind, scope in _none_bullet(core) or ():
-                rec = found.setdefault(kind, {'quote': _quote(core.strip(' .,;:!')), 'scope': scope})
+    for bullets in _negative_sections(text):
+        for core, line_no in bullets:
+            atoms = _none_bullet(core)
+            if not atoms:
+                continue                # a line that is not a template is read as any other sentence below
+            skip.add(line_no)
+            for kind, scope, words in atoms:
+                rec = found.setdefault(kind, {'quote': _quote(core.strip(' .,;:!')), 'scope': scope, 'words': []})
+                if words not in rec['words']:
+                    rec['words'].append(words)
                 if scope == 'all':
                     rec['scope'] = 'all'
     if not found:
@@ -898,11 +904,11 @@ def explicit_form_fields(text: str) -> tuple[list[str], list[str]] | None:
         if m and positive(core):
             said.append((_field_names(m.group('list')), _quote(core.strip(' .,;:!'))))
     skip: set[int] = set()
-    for bullets, lines_ in _negative_sections(text):
-        skip |= lines_
-        for core in bullets:
+    for bullets in _negative_sections(text):
+        for core, line_no in bullets:
             m = _FORM_LIMIT.fullmatch(core.strip(' .,;:!'))
             if m:
+                skip.add(line_no)
                 said.append((_field_names(m.group('list')), _quote(core.strip(' .,;:!'))))
     if not said or any(set(f) != set(said[0][0]) for f, _q in said) or not any(re.search(_CONTACT, f) for f in said[0][0]):
         return None
@@ -919,7 +925,7 @@ def explicit_form_fields(text: str) -> tuple[list[str], list[str]] | None:
 _NUMBER_WORDS = {'שניים': 2, 'שני': 2, 'שלושה': 3, 'ארבעה': 4, 'חמישה': 5, 'שישה': 6, 'שבעה': 7, 'שמונה': 8, 'תשעה': 9, 'עשרה': 10}
 _EXAMPLES = re.compile(r'תמונות\s+ה(?P<kind>[֐-׿]{3,20})\s+יהיו\s+דוגמאות\s+(?:ש(?:תיצרו|תצרו|תייצרו)|שאתם\s+תיצרו)'
                        r'(?:\s*,\s*ו(?:אני|אנחנו)\s+(?:אחליף|נחליף)\s+אותן\s+בתמונות\s+(?:אמיתיות|שלנו)(?:\s+בהמשך)?)?')
-_COUNT = r'(?<![\d֐-׿])(?P<n>\d{1,2}|' + '|'.join(_NUMBER_WORDS) + r')\s+'
+_COUNT = r'(?<![\d֐-׿\-])(?P<n>\d{1,2}|' + '|'.join(_NUMBER_WORDS) + r')\s+'
 
 
 def example_pictures(text: str) -> tuple[tuple[str, ...], str] | None:
@@ -932,10 +938,15 @@ def example_pictures(text: str) -> tuple[tuple[str, ...], str] | None:
         if not m:
             continue
         kind = m.group('kind')
-        counted = re.search(_COUNT + re.escape(kind) + r'(?![֐-׿])', text)
-        if not counted:
-            return None
-        n = _NUMBER_WORDS.get(counted.group('n')) or int(counted.group('n'))
+        counts = set()
+        for ca, cb, _cblocked in sentences(text, lenient=True):
+            sent = text[ca:cb]
+            hit = re.search(_COUNT + re.escape(kind) + r'(?![֐-׿])', sent)
+            if hit and positive(sent) and _OTHER_SITE.search(sent) is None and _OLD_SITE.search(sent) is None:
+                counts.add(_NUMBER_WORDS.get(hit.group('n')) or int(hit.group('n')))
+        if len(counts) != 1:
+            return None                  # no count, or two different counts: asked, never guessed
+        n = counts.pop()
         one = _stem(kind)
         if not 2 <= n <= 12 or len(one) < 3:
             return None
