@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/conversation/supervisor.py",
- "deleted_sha256": "493302a84e799800a794df5580de6f352300d7c708d78a85d74500a93b05d016",
- "reason": "PR 776: reworded call sites in the supervisor's lead reader (a sentence is rewritten to add the new readers, the withdrawal memory and the admin undo); no check is removed",
+ "deleted_sha256": "ff68a09d57e277059e7fb073845bc3e0ff6ce99a7f2f4eca4c9c863f57fe0adc",
+ "reason": "PR 776: reworded call sites in the supervisor's lead reader (a sentence is rewritten to add the new readers, the withdrawal memory and the later-reply handling); no check is removed",
  "pr": "776",
  "author": "claude",
  "reviewer": "shai",
