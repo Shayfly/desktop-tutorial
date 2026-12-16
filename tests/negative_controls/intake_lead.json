@@ -504,7 +504,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/contract.py",
-     "old": "    if lead.scoped():\n        global _LEAD_NEGATION",
+     "old": "    if lead.reads(text):\n        global _LEAD_NEGATION",
      "new": "    if True:\n        global _LEAD_NEGATION"
     }
    ],

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/semantic_capabilities.py",
+ "deleted_sha256": "66de956a8f4bc305b11a25a6a6889111da97cc4c9e772d9c69eb0bdfa8a20eae",
+ "reason": "V2 WIP-5 review: the guard 'if not lead.scoped():' becomes 'if not lead.reads(text):' for the same reason as contract.py; unchanged when the flag is off and the text has no marker",
+ "pr": "v2-wip5-explicit-brief",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

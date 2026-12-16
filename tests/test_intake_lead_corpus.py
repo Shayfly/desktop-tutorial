@@ -23,6 +23,11 @@ from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
 OTHER = H.OTHER
 
 
+# WIP-5: a brief that uses a new exclusion form ("אל תוסיף ...") is stamped on the owner's flagged turn, so the worker reads the
+# same list the turn did. The stamp is one asset in the stored brief (and so its fingerprint); the conversation is the same.
+STAMPED_ONLY = frozenset({'corpus/0/run10b:florist_nodetails', 'corpus/1/run10b:florist_nodetails'})
+
+
 class TheCorpus(unittest.TestCase):
     def test_identity_over_the_corpus(self):
         cases = [c for c in H.identity_cases() if c[0].startswith('corpus/')]
@@ -33,8 +38,16 @@ class TheCorpus(unittest.TestCase):
                 held = {a: H.run(lines, cls, account=a, flag=None, main=True)['digest'] for a in roles}
                 for account, flag in ((OWNER_ACCOUNT_ID, '0'), (OTHER, 'owner'), (OWNER_ACCOUNT_ID, 'owner')):
                     got = H.run(lines, cls, account=account, flag=flag)
-                    self.assertEqual(got['digest'], held[account], ('held off', key, account, flag))
                     on = account == OWNER_ACCOUNT_ID and flag == 'owner'
+                    if on and key in STAMPED_ONLY:
+                        off = H.run(lines, cls, account=account, flag=None, main=True)
+                        self.assertNotEqual(got['digest'], held[account], key)
+                        self.assertEqual(got['state']['turns'], off['state']['turns'], key)
+                        stamp = got['state']['briefs'][0]['brief_json']['assets'].get('lead_explicit')
+                        self.assertEqual(stamp, {'reading': 'v2', 'fields': {}, 'defaults': {}}, key)
+                        self.assertTrue(got['lead_keys'], key)
+                        continue
+                    self.assertEqual(got['digest'], held[account], ('held off', key, account, flag))
                     if on:           # the else branch of the stored message: the flag unset, nothing held
                         unset = H.run(lines, cls, account=account, flag=None)
                         self.assertEqual(got['digest'], unset['digest'], ('unset', key, account))
