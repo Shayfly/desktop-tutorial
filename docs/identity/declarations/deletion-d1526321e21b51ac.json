@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/rights_ip.py",
+ "deleted_sha256": "4d895c8f6cd95cefce88f3a002135388a01cf0117c7526cd96dd1945ba84f63e",
+ "reason": "three lines of rights_ip.py replaced: the Hebrew 'like' pattern now matches the whole word (no longer the letters inside כמות or כמובן); originalize and the evidence match strip invisible direction and zero-width marks first, like detect() (a name with a mark inside it is still redacted and verified evidence for it still matches); tests/test_rights_hebrew_like.py, controls NC1, NC34 and NC35 in tests/negative_controls/game_free_rights.json",
+ "pr": "769",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

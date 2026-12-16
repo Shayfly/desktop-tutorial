@@ -1,9 +1,8 @@
 {
  "schema": "department-matrix/1",
  "summary": {
-  "IMPLEMENTED": 14,
-  "NOT_IMPLEMENTED": 3,
-  "PARTIAL": 1
+  "IMPLEMENTED": 15,
+  "NOT_IMPLEMENTED": 3
  },
  "departments": [
   {
@@ -280,17 +279,17 @@
   {
    "key": "D11",
    "name": "Security, Privacy & Compliance",
-   "readiness": "PARTIAL",
+   "readiness": "IMPLEMENTED",
    "responsibilities": "threats, permissions, secrets, IP",
    "core_agents": {
     "security_agent": "IMPLEMENTED",
-    "compliance_ip_agent": "REAL_SERVER_VERIFIED"
+    "compliance_ip_agent": "IMPLEMENTED"
    },
    "support_agents": {},
    "skills": {
-    "IMPLEMENTED": 2,
+    "IMPLEMENTED": 4,
     "NOT_IMPLEMENTED": 16,
-    "REAL_SERVER_VERIFIED": 3,
+    "REAL_SERVER_VERIFIED": 1,
     "UNIT_TESTED": 4
    },
    "missing_roles": [
