@@ -453,6 +453,8 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
     page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
     s1 = page.evaluate('() => window.__studio.stats().save')
     proof = page.evaluate("() => window.__studio.saveProof('write')")
+    before_reload = json.loads(page.evaluate('() => window.__studio.savedText()'))             # what the device holds the moment before the page is opened again
+    before_reload.pop(SAVE_PROBE_KEY, None)
     page.reload(wait_until='load')
     page.wait_for_timeout(350)
     if not page.evaluate('() => !!(window.Studio && window.__studio)'):
@@ -485,7 +487,7 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
     else:
         # it loaded what it saved: does the game USE it? A start on the device's saved state is compared with a start on a blank device (the same seed, nothing reaches the device): the same
         # picture at the start and after two seconds means the game threw the loaded state away (init loads and then overwrites it). It is only judged when the two can be told apart: when what is
-        # saved equals what the game itself saves on a blank device (a season still at round 1, a state shown only after a press), the check is skipped, never guessed.
+        # saved equals what the game itself saves on a blank device (a season still at round 1) AND the page's own opening did not change it, the check is skipped, never guessed. A state that the game shows only after a press IS judged: the prompt tells the model to show the loaded state on the first screen.
         shown = on_device
 
         def look(text):
@@ -504,8 +506,12 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
             t.pop(SAVE_PROBE_KEY, None)
         if s2['recovered']:
             pass                                             # init threw on the saved state: reported below as save_init_failed; the two starts are not comparable
+        elif shown != before_reload and shown in blank_saves:
+            # opening the page rewrote the saved progress to what the game saves on a blank device (a season that starts again at round 1 on every visit): the player's progress is lost on load
+            m['save']['round_trip'] = 'failed'
+            bad('save_not_restored', 'the game overwrote the saved progress when the page opened (what the device held before: ' + json.dumps(before_reload, ensure_ascii=False)[:120] + '): it must keep what g.load returns, not start again')
         elif shown in blank_saves:
-            m['save']['round_trip'] = 'not_distinguishable'  # what is saved is what the game saves on a blank device: no claim either way
+            m['save']['round_trip'] = 'not_distinguishable'  # unchanged by the page and equal to what the game saves on a blank device: no claim either way
         else:
             m['save']['start_differs_on_saved_state'] = on_saved != on_blank
             if on_saved == on_blank:

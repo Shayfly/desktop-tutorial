@@ -728,7 +728,8 @@ class TheSaveOfProgress(unittest.TestCase):
           a.recover(false); out.after = a.load('season', { round: 0 }); out.stats = a.stats(); a.save('season', { round: 2 }); out.deviceAfter = s.m.get('studio-save-t');
           a.recover(true, 'second'); out.firstErrorKept = a.stats().init_error; a.recover(false);""")
         self.assertEqual(r['during'], {'round': 1}, 'while the game starts again, g.load answers the fallback')
-        self.assertTrue(r['saved'] and r['deviceDuring'], 'a save during the restart never reaches the device: the old entry is still there')
+        self.assertFalse(r['saved'], 'a save during the restart is held in memory and says so: it is NOT on the device')
+        self.assertTrue(r['deviceDuring'], 'the old entry is still there')
         self.assertEqual(r['after'], {'round': 1}, 'the restart\'s own save is what the game now holds in memory')
         self.assertEqual((r['stats']['recovered'], r['stats']['init_error']), (1, 'boom at table[0].gd'))
         self.assertEqual(r['deviceAfter'], '{"season":"{\\"round\\":2}"}', 'a save after the restart, when the player really plays, replaces the old entry')
@@ -745,11 +746,29 @@ class TheSaveOfProgress(unittest.TestCase):
         self.assertEqual(r['plainList'], [1, 2])
         self.assertEqual(r['emptyFallback'], [{'x': 1}], 'an empty fallback list leaves the saved list as it is')
         self.assertEqual(r['mixed'][1], {'name': 'b', 'rows': [1]})
-        self.assertEqual(r['badRow'], [{'name': ''}, {'name': ''}], 'a row of another kind than the fallback row is not used')
+        self.assertEqual(r['badRow'], [1, 2], 'a row of another kind than the fallback row is kept as saved, never swapped for a template row')
         self.assertGreaterEqual(r['stats']['mismatched'], 1)
         self.assertEqual((r['fbUntouched'], r['copyOfMissing']), ('{"n":1,"list":[1]}', True))
         self.assertEqual(r['ctorKeys'], ['k'])
         self.assertFalse(r['protoOwn'])
+
+    def test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap(self):
+        r = node("""const orig = JSON.stringify({ season: '{"round":9}' }); const s = store({ init: { 'studio-save-t': orig } }); const a = K.create(s.get, 't');
+          a.recover(true, 'bug on old data'); a.recover(false); out.bak = s.m.get('studio-save-bak-t'); out.keys = a.stats().keys; out.hasBackup = a.stats().backup;
+          a.save('season', { round: 1 }); out.entryAfter = s.m.get('studio-save-t'); out.bakAfter = s.m.get('studio-save-bak-t');
+          s.m.set('studio-save-t', JSON.stringify({ season: '{"round":2}' })); const b = K.create(s.get, 't'); b.recover(true, 'again'); b.recover(false); out.bakStill = s.m.get('studio-save-bak-t');
+          const big = 'x'.repeat(40000); const s2 = store({ init: { 'studio-save-t': JSON.stringify({ k: JSON.stringify(big) }) } }); const c = K.create(s2.get, 't'); c.recover(true, 'e'); c.recover(false);
+          out.refusedWithBackup = c.save('other', 'y'.repeat(20000)); out.errMentionsBackup = /backup/.test(c.stats().error);
+          const rp = K.create(store({ init: { 'studio-save-t': orig } }).get, 't'); rp.persist(false); rp.recover(true, 'x'); out.replayBackup = rp.stats().backup;""")
+        self.assertEqual(r['bak'], '{"season":"{\\"round\\":9}"}', 'the copy is the entry exactly as the device held it')
+        self.assertEqual(r['keys'], ['season'], 'the game never sees the backup')
+        self.assertTrue(r['hasBackup'])
+        self.assertEqual(r['entryAfter'], '{"season":"{\\"round\\":1}"}', 'the player plays and saves: the entry is replaced')
+        self.assertEqual(r['bakAfter'], r['bak'], 'the backup keeps the old season')
+        self.assertEqual(r['bakStill'], r['bak'], 'a later restart does not overwrite it')
+        self.assertFalse(r['refusedWithBackup'])
+        self.assertTrue(r['errMentionsBackup'], 'a backup counts in the game\'s 64 KB and the refusal says so')
+        self.assertFalse(r['replayBackup'], 'a restart inside the probe\'s replays writes no backup to the device')
 
     def test_a_refused_write_says_why_in_save_error(self):
         r = node("""const q = K.create(store({ noWrite: true }).get, 't'); out.ok = q.save('k', 1); out.err = q.state.error; out.flag = q.state.ok;

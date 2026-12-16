@@ -575,6 +575,34 @@ class TheSavedProgressSurvivesAReload(unittest.TestCase):
         self.assertEqual(kinds(r), set(), r['findings'])
         self.assertEqual(r['measures']['computer']['save']['round_trip'], 'not_distinguishable')
 
+    def test_a_game_that_starts_again_at_round_one_on_every_visit_is_found_before_it_can_pass_as_not_distinguishable(self):
+        # opening the page rewrites the device to what a blank start saves: the player loses the season on every visit
+        again = season_game(init="var old = g.load('season', { round: 1 }); g.state.season = { round: 1 }; g.save('season', g.state.season); window.__g = g;")
+        r = self.probe(again)
+        self.assertTrue(any('overwrote the saved progress when the page opened' in f['message'] for f in r['findings']), r['findings'])
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'failed')
+        reset = season_game(init="g.state.season = g.load('season', { round: 1 }); if (g.state.season.round > 1) { g.state.season = { round: 1 }; } g.save('season', g.state.season); window.__g = g;")
+        r = self.probe(reset)
+        self.assertTrue(any('overwrote the saved progress when the page opened' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_game_that_saves_the_same_value_again_when_the_page_opens_is_not_judged_for_it(self):
+        r = self.probe(season_game(init="g.state.season = g.load('season', { round: 1 }); g.save('season', g.state.season); window.__g = g;"))
+        self.assertFalse(any('overwrote' in f['message'] for f in r['findings']), r['findings'])
+        self.assertEqual(kinds(r), set(), r['findings'])
+
+    def test_the_first_restart_keeps_a_backup_of_the_older_save_that_the_players_next_save_does_not_replace(self):
+        seed_entry = json.dumps({'season': json.dumps({'round': 9})})
+        seeded = "if (localStorage.getItem('studio-save-bak-t') === null && !window.name) { localStorage.setItem('studio-save-t', " + json.dumps(seed_entry) + "); }"
+        buggy = season_game(init="var s = g.load('season', { round: 1 }); if (s.round > 5) { g.undefinedHelper(); } g.state.season = s; window.__g = g;")
+        with served_page(buggy, init_script=seeded) as page:
+            self.assertEqual(page.evaluate('() => window.__studio.stats().save.recovered'), 1)
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-save-bak-t')"), seed_entry, 'the older save is copied before anything is written')
+            page.evaluate('() => window.__studio.freeze(true)')
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(300, [])')
+            self.assertNotEqual(page.evaluate("() => localStorage.getItem('studio-save-t')"), seed_entry, 'the player played and saved: the entry changed')
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-save-bak-t')"), seed_entry, 'the copy still holds round 9')
+
     def test_a_game_that_throws_away_what_it_loaded_does_not_report_a_proven_round_trip(self):
         r = self.probe(season_game(init="g.state.season = g.load('season', { round: 1 }); g.state.season = { round: 1 }; window.__g = g;"))
         self.assertIn('save_not_restored', kinds(r))

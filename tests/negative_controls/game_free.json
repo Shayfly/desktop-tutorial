@@ -1454,7 +1454,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (whole.length > CAP) return refuse(",
+     "old": "if (whole.length + bakLen > CAP) return refuse(",
      "new": "if (whole.length > CAP * 1000) return refuse("
     }
    ],
@@ -1556,7 +1556,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (!live || shadow) return true;",
+     "old": "      if (!live) return true;                     // a replay of the probe: it never reaches the device\n",
      "new": ""
     }
    ],
@@ -1896,8 +1896,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (!live || shadow) return true;",
-     "new": "if (!live) return true;"
+     "old": "      if (shadow) return false;                   // a game starting again from its defaults: the value is held in memory, it is NOT on the device\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -2562,6 +2562,151 @@
    ],
    "expect_failed": [
     "test_a_fixed_version_reads_the_season_a_failing_version_left_on_the_device"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC100",
+   "what": "the first restart keeps no backup of the older save",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (live && raw0 && !bakLen && raw0.length <= CAP) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+   ]
+  },
+  {
+   "id": "NC101",
+   "what": "a later restart overwrites the backup of the older save",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (live && raw0 && !bakLen && raw0.length <= CAP) {",
+     "new": "if (live && raw0 && raw0.length <= CAP) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+   ]
+  },
+  {
+   "id": "NC102",
+   "what": "the backup does not count in the game's 64 KB",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (whole.length + bakLen > CAP) return refuse(",
+     "new": "if (whole.length > CAP) return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+   ]
+  },
+  {
+   "id": "NC103",
+   "what": "a save held only in memory during a restart reports that it is on the device",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (shadow) return false; ",
+     "new": "if (shadow) return true; "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ],
+   "expect_failed": [
+    "test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save"
+   ]
+  },
+  {
+   "id": "NC104",
+   "what": "a saved row that is not an object is swapped for a template row",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "return plain(row) ? r.v : row;",
+     "new": "return r.v;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ],
+   "expect_failed": [
+    "test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy"
+   ]
+  },
+  {
+   "id": "NCB43",
+   "what": "a game that starts again at round one on every visit is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        elif shown != before_reload and shown in blank_saves:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_starts_again_at_round_one_on_every_visit_is_found_before_it_can_pass_as_not_distinguishable"
+   ],
+   "expect_failed": [
+    "test_a_game_that_starts_again_at_round_one_on_every_visit_is_found_before_it_can_pass_as_not_distinguishable"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB44",
+   "what": "the first restart keeps no backup of the older save (a buggy update costs the player the season at the first save)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (live && raw0 && !bakLen && raw0.length <= CAP) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_the_first_restart_keeps_a_backup_of_the_older_save_that_the_players_next_save_does_not_replace"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_a_backup_of_the_older_save_that_the_players_next_save_does_not_replace"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB45",
+   "what": "a state that the page did not change and that equals a blank save is judged as an overwrite",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        elif shown != before_reload and shown in blank_saves:\n",
+     "new": "        elif shown in blank_saves:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
    ],
    "envs": [
     "browser"
