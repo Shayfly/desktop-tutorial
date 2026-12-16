@@ -165,32 +165,83 @@ BRIEF = open(os.path.join(os.path.dirname(__file__), 'fixtures', 'stars_league_g
 GAME_ANSWER = '1 מודרני וצבעוני, 2 מנצחים כשמסיימים עם יותר שערים מהיריב ומפסידים אם היריב הבקיע יותר, 3 שלוש רמות קושי: קל, בינוני וקשה'
 
 
+FOUR_REAL_APPS = ('משחק כדורגל שכונתי: אפליקציה לניהול הקבוצה, רישום שחקנים, טבלת ליגה ותשלומי דמי חבר',
+                  'game: a dashboard to track my team stats and league table with logins for coaches',
+                  'משחק — מועדון כדורגל שכונתי: אתר עם לוח משחקים, טבלת ליגה והרשמה לשחקנים',
+                  'משחק, תשבץ יומי: מערכת למנויים עם התחברות ותשלום חודשי')
+WIN = 'מנצחים כשמסיימים עם יותר שערים מהיריב ומפסידים אם היריב הבקיע יותר'
+OWNER_ENV = {**T.GAME_ENV, 'OMNI_INTAKE_LEAD': 'owner'}
+
+
+def in_the_flag():
+    """The free-conversation flag on for the owner's account, as inside a flagged turn."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def ctx():
+        with T._env('owner'):
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                yield
+            finally:
+                FC.leave(token)
+    return ctx()
+
+
 class R_TheOwnersRealBrief(unittest.TestCase):
     """The owner's brief itself (tests/fixtures/stars_league_game_brief_2026-12-16.txt, pasted by him as is). Review of #783: it OPENS with "משחק:" and names a
-    live league table; "טבלה" is an app cue, so the family rules said web_app and the chat asked a SITE's questions first (personal data, sign-in)."""
+    live league table; "טבלה" is an app cue, so the family rules said web_app and the chat asked a SITE's questions first (personal data, sign-in).
+    Decision of the review: the opening-word rule is ON ONLY inside the free-conversation flag; every other account and the flag off stay as main."""
 
-    def test_r_the_brief_is_a_game_and_asks_none_of_a_sites_questions(self):
+    def test_r_inside_the_flag_the_brief_is_a_game_after_a_greeting_a_label_or_quotes_too(self):
         from omni_prod.intake.families import classify_family
-        self.assertEqual(classify_family(BRIEF), 'game')
-        for flag in (None, 'owner'):
-            lines = [BRIEF, GAME_ANSWER, 'תבנה'] if not flag else [BRIEF, 'מודרני וצבעוני', 'מנצחים כשמסיימים עם יותר שערים מהיריב ומפסידים אם היריב הבקיע יותר', 'שלוש רמות קושי: קל, בינוני וקשה', 'תבנה']
-            turns, _sup, metas = play(lines, flag=flag, writer=W.FakeModel(W.natural) if flag else None, lead=bool(flag))
+        with in_the_flag():
+            for prefix in ('', 'היי, ', 'בריף: ', 'שלום! הנה הבריף.\n', '"', '  \n'):
+                self.assertEqual(classify_family(prefix + BRIEF), 'game', repr(prefix))
+            self.assertEqual(classify_family('משחקי לוח: אפליקציה לניהול טבלה וניקוד'), 'web_app')
+
+    def test_r_with_the_flag_off_and_for_any_other_account_the_classification_is_main_s(self):
+        from omni_prod.intake.families import classify_family
+        self.assertEqual(classify_family(BRIEF), 'web_app')             # the flag off: byte for byte as before (the open item of the review)
+        for text in FOUR_REAL_APPS:
+            self.assertEqual(classify_family(text), 'web_app', text)
+        with T._env('owner'):                                            # the flag on, another account
+            token = FC.enter('usr_someone_else')
+            try:
+                for text in FOUR_REAL_APPS + (BRIEF,):
+                    self.assertEqual(classify_family(text), 'web_app', text)
+            finally:
+                FC.leave(token)
+
+    def test_r_in_the_flag_the_brief_asks_none_of_a_sites_questions_and_reaches_the_summary_in_six_turns(self):
+        for answers in ([WIN, WIN, WIN, 'שלוש רמות קושי: קל, בינוני וקשה'], [WIN, 'כן', 'לא', 'תבנה']):
+            lines = [BRIEF, 'מודרני וצבעוני'] + answers
+            turns, _sup, metas = play(lines, flag='owner', writer=W.FakeModel(W.natural), lead=True)
             asked = [x for m in metas for x in (m.get('asked') or ())]
-            self.assertFalse({'personal_data', 'login', 'content_only', 'access_scope'} & set(asked), (flag, asked))
-            self.assertNotIn('התחברות', ' '.join(t.reply for t in turns[:1]))
-            if flag:
-                self.assertEqual(asked[:2], ['style', 'game_play'], asked)          # the game's own questions, in order (no model reader here to take a typed answer)
-                continue
-            summary = [t for t in turns if t.gate == 'spec']
-            self.assertTrue(summary, (flag, [t.reply[-90:] for t in turns]))
-            self.assertIn('שמירה של עונה, התקדמות או ניקוד', summary[0].reply)       # what the kit cannot keep is said, not asked
-            self.assertIn('הערכה: הבנייה תוריד', summary[0].reply)
+            self.assertFalse({'personal_data', 'login', 'content_only', 'access_scope'} & set(asked), asked)
+            at = next((i for i, t in enumerate(turns, 1) if t.gate == 'spec'), None)
+            self.assertIsNotNone(at, [t.reply[-90:] for t in turns])
+            self.assertLessEqual(at, 6, answers)
+            self.assertIn('הערכה: הבנייה תוריד', turns[at - 1].reply)
+            self.assertIn('עדיין לא נבנתה', turns[at - 1].reply)          # what the kit cannot keep is said, not asked
 
-    def test_r_only_a_brief_that_opens_with_the_game_is_a_game_in_spite_of_a_table(self):
-        from omni_prod.intake.families import classify_family
-        self.assertEqual(classify_family('משחק: כדורגל. טבלה חיה וניקוד'), 'game')
-        self.assertEqual(classify_family('אפליקציה לניהול ניקוד וטבלה במשחקי לוח'), 'web_app')
-        self.assertEqual(classify_family('משחקי לוח: אפליקציה לניהול טבלה וניקוד'), 'web_app')
+    def test_r_a_game_question_left_unanswered_is_closed_with_a_declared_default_and_said(self):
+        turns, _sup, _metas = play([BRIEF, 'מודרני וצבעוני', WIN, 'כן', 'לא'], flag='owner', writer=W.FakeModel(W.natural), lead=True)
+        summary = next(t for t in turns if t.gate == 'spec')
+        self.assertIn('לא ענית על "כמה שלבים ואיך הקושי עולה"', summary.reply)
+        self.assertIn('ייקבעו לפי התיאור שכתבתם', summary.reply)
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in summary.actions))     # the real approve action exists
+
+    def test_r_a_typed_answer_to_the_game_question_is_that_answer(self):
+        turns, _sup, _metas = play([BRIEF, 'מודרני וצבעוני', WIN], flag='owner', writer=W.FakeModel(W.natural), lead=True)
+        rec = turns[-1].brief_row.brief.fields.get('game_play') or {}
+        self.assertIn('מנצחים', str(rec.get('value')))                      # the customer's own typed answer is stored as the answer
+        self.assertEqual(rec.get('source'), 'answer')
+        for q, yes in (('game_play', WIN), ('game_levels', 'שלוש רמות קושי: קל, בינוני וקשה'), ('game_controls', "ג'ויסטיק בצד שמאל ושלושה כפתורים")):
+            self.assertTrue(FC.reads_as_a_game_answer(q, yes), q)
+        for q in ('game_play', 'game_levels', 'game_controls'):
+            for no in ('כן', 'לא', 'תבנה כבר', 'מה זאת אומרת שלבים?'):
+                self.assertFalse(FC.reads_as_a_game_answer(q, no), (q, no))
 
     def test_r_a_list_under_any_product_noun_is_the_customers_negation(self):
         from omni_prod.intake import lead
@@ -209,13 +260,29 @@ class B1_AGameThatAsksForAServerIsToldItIsNotBuilt(unittest.TestCase):
                                           writer=W.FakeModel(W.natural) if flag else None)
                 last = turns[-1]
                 self.assertEqual(last.gate, 'spec', (flag, extra, last.reply[-120:]))
-                self.assertIn('שמירה של עונה, התקדמות או ניקוד באינטרנט, בחשבון או בין מכשירים', last.reply)
+                self.assertIn('עדיין לא נבנתה', last.reply)
                 self.assertNotIn(QUESTION, last.reply)
 
     def test_b1_a_game_that_asks_for_no_saving_gets_no_such_line(self):
         turns, _sup, _metas = play([T.GAME, '1 מודרני, 2 מנצחים בשלוש בעיטות מחמש, 3 שלושה שלבים'], flag=None)
         self.assertEqual(turns[-1].gate, 'spec')
         self.assertNotIn('שמירה של עונה', turns[-1].reply)
+
+    def test_b1_the_note_also_covers_what_is_asked_without_a_word_of_saving_and_never_what_was_excluded(self):
+        from unittest import mock
+        from omni_prod.conversation.supervisor import _game_storage_note
+        for text in ('משחק כדורגל. טבלת שיאים עולמית אונליין', 'משחק עם כניסה עם פרופיל', 'משחק מרובה משתתפים אונליין'):
+            with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value=text):
+                self.assertTrue(_game_storage_note(object(), 'he'), text)
+        with mock.patch.object(d, 'is_game', return_value=True), \
+                mock.patch.object(d, 'customer_text', return_value='משחק פשוט. אין שחקנים מרובים באינטרנט ואין התחברות'):
+            self.assertEqual(_game_storage_note(object(), 'he'), [])
+
+    def test_b1_the_note_holds_no_platform_word_in_any_language(self):
+        from omni_prod.conversation.supervisor import _GAME_STORAGE_NOTE
+        for lang, text in _GAME_STORAGE_NOTE.items():
+            for word in ('שרת', 'server', 'خادم', 'מסד', 'database'):
+                self.assertNotIn(word, text.lower() if lang == 'en' else text, (lang, word))
 
 
 class S2_UncertaintyIsNoExclusion(unittest.TestCase):
@@ -247,6 +314,13 @@ class P2_HarmlessWordsAreNotAPromise(unittest.TestCase):
                      'כשנסיים אציג לכם סיכום. כתבו לי מה עוד תרצו להוסיף.'):
             out = FC.check_words(W.env_json(text), lang='he', mode='reply', ask_id=None)
             self.assertIsNotNone(out.text, (text, out.problems))
+
+
+class P3_AnnouncedBuilding(unittest.TestCase):
+    def test_p3_i_start_building_after_this_question_is_a_promise_of_this_turn(self):
+        for text in ('הבנתי. אחרי השאלה הזאת אני מתחיל לבנות. כתבו לי מה עוד.', 'עוד רגע אני מתחיל לבנות את זה. כתבו לי מה עוד.'):
+            out = FC.check_words(W.env_json(text), lang='he', mode='reply', ask_id=None)
+            self.assertIsNone(out.text, text)
 
 
 if __name__ == '__main__':

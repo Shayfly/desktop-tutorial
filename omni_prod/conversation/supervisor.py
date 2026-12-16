@@ -214,20 +214,25 @@ _ASK_ONE_AR = 'سؤال واحد قبل أن نتابع:'
 
 
 _GAME_STORAGE_NOTE = {
-    'he': 'שמירה של עונה, התקדמות או ניקוד באינטרנט, בחשבון או בין מכשירים עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.',
-    'en': 'Saving a season, progress or scores online, in an account or across devices is not available yet, so the game is built without it. It keeps only the best score, on the player\'s own device.',
-    'ar': 'حفظ الموسم أو التقدّم أو النتائج عبر الإنترنت أو في حساب أو بين الأجهزة غير متاح بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
+    'he': 'שמירה של עונה או של התקדמות, על המכשיר, בחשבון, באינטרנט או בין מכשירים, עדיין לא נבנתה, ולכן המשחק ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.',
+    'en': 'Saving a season or progress, on the device, in an account, online or across devices, is not built yet, so the game is built without it. It keeps only the best score, on the player\'s own device.',
+    'ar': 'حفظ الموسم أو التقدّم، على الجهاز أو في حساب أو عبر الإنترنت أو بين الأجهزة، لم يُبنَ بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
 }
+# what asks for more than a best score without saying "save": a shared table, a profile, play against others online
+_GAME_ONLINE = re.compile(r'אונליין|באינטרנט|ברשת|מרובי\s+שחקנים|שחקנים\s+מרובים|רב[- ]?משתתפים|טבלת\s+שיאים|פרופיל|התחברות|\bonline\b|\bmultiplayer\b|\bleaderboard\b|\bprofile\b|عبر\s+الإنترنت|متعدد\s+اللاعبين', re.I)
 
 
 def _game_storage_note(brief, lang: str) -> list[str]:
-    """Review of #783 (B-1, and the kit's own facts): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the
-    device, game_free/studio.js). A request for a saved season, progress or a shared table is therefore said in the spec the customer approves as
-    NOT built -- never asked as a question no answer can change, never passed over in silence."""
+    """Review of #783 (B-1, S-3): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
+    game_free/studio.js). A request for a saved season or progress, or for a shared table, a profile or play online (said without any word of
+    saving), is therefore said in the spec the customer approves as NOT built -- never asked as a question no answer can change, never passed over
+    in silence. What the customer excluded ("אין שחקנים מרובים באינטרנט") is not a request."""
     if not d.is_game(brief):
         return []
     from ..persistence import strong_cues
-    if not strong_cues(d.customer_text(brief)):
+    from ..intake.contract import strip_negated
+    text = d.customer_text(brief)
+    if not strong_cues(text) and not _GAME_ONLINE.search(strip_negated(text) or ''):
         return []
     return [_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en']]
 
@@ -1866,6 +1871,13 @@ class ConversationSupervisor:
                     typed, image_defaulted = {asked.id: asked.recommended}, asked.recommended
                 if typed:
                     answers, message = typed, ''
+        if FC.scoped() and row is not None and message and not answers and not attachments and d.is_game(row.brief):
+            # review of #783, S-2: a typed answer to the game's own question just asked is that answer (the deterministic reader took none of it)
+            awaiting = self._awaiting(project_id)
+            for gq in ('game_play', 'game_levels', 'game_controls'):
+                if gq in awaiting and FC.reads_as_a_game_answer(gq, message):
+                    answers, message = {gq: message[:600]}, ''
+                    break
         # A0 (warehouse 69): the output type. On a project that has a brief it reads only an explicit request for another
         # product, before any model; a NEW request is decided after the model has read it (below).
         refused = self._route_output(row, message, lang, account_id) if row is not None else None
@@ -1981,6 +1993,9 @@ class ConversationSupervisor:
             changed = self._lead_bound(project_id, new_brief, res, message) or changed     # no question is asked a third time
             if changed:
                 res.asked = [q for q in res.asked if q.field not in new_brief.fields and q.id not in new_brief.skipped]
+        elif FC.scoped() and message and d.is_game(new_brief) and self._lead_bound(project_id, new_brief, res, message):
+            # review of #783, S-2: a game's own question the conversation already asked is closed with a declared default (see _lead_close)
+            res.asked = [q for q in res.asked if q.field not in new_brief.fields and q.id not in new_brief.skipped]
         # not on a turn the sensitive path already asks about (res.conflicts); a doubt or any other mixed signal is refused by the reader itself (conversation_agent.mixed_signal); a
         # reply to a question about a sensitive field obeys may_propose, the rule of every other reading of free text
         if (agent.enabled() and message and not answers and d.is_website(new_brief) and not self._closed(project_id)
@@ -3168,6 +3183,13 @@ class ConversationSupervisor:
             brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
                                             'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
             defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}
+        elif q.id in FC.GAME_QUESTIONS and d.is_game(brief):
+            # review of #783, S-2: a game's own question that stays unanswered is closed with a declared default in plain words, never left as a
+            # blocker the conversation cannot get past: the game is built from the customer's own description, and the summary says so
+            said = ' '.join(d.customer_text(brief).split())[:240]
+            brief.fields[q.id] = {'value': said, 'source': 'default', 'question_id': q.id, 'confidence': 'declared_default',
+                                  'explicit': 'declared default: built from the description the customer wrote'}
+            defaults[q.id] = FC.game_default_said(q.id, said)
         else:
             brief.skipped.append(q.id)
         closed[q.id] = limit
