@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "13c12830ddcf433062cb52a9cf2c114db3702ffd7eb99c39e6173dc07719244f",
+ "reason": "Review of 2026-12-16 on #770: the end-screen text lines and the Studio export line are replaced in place to isolate the step counters left to right and to add Studio.counter and the counters in stats; nothing is removed.",
+ "pr": "game-free-visual-guards",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the free studio show every step counter left to right under right-to-left text and finds one that passes its total as the player sees it; it adds checks and controls and removes none, and it does not prove that the owner's own build is fixed (that build was not read)"
+}
