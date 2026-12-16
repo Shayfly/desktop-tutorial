@@ -368,538 +368,6 @@
    ]
   },
   {
-   "id": "NC22",
-   "what": "a counter with a zero total is flagged",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "if int(b) >= 1 and int(a) > int(b)",
-     "new": "if int(b) >= 0 and int(a) > int(b)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheEndCardCounter"
-   ],
-   "expect_failed": [
-    "test_dates_scores_and_a_zero_total_are_not_counters"
-   ]
-  },
-  {
-   "id": "NC23",
-   "what": "direction marks are read as text, so a marked counter is missed",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "    clean = _BIDI_MARKS.sub('', text or '')",
-     "new": "    clean = text or ''"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheEndCardCounter"
-   ],
-   "expect_failed": [
-    "test_the_other_forms_of_a_counter_are_found"
-   ]
-  },
-  {
-   "id": "NC24",
-   "what": "what the player sees is ignored: the logical order decides",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])",
-     "new": "left, right = r['a'], r['b']"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheEndCardCounter"
-   ],
-   "expect_failed": [
-    "test_what_the_player_sees_decides"
-   ]
-  },
-  {
-   "id": "NC25",
-   "what": "a counter needs no step word: a date or a score is flagged",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])' + _STEP_WORD + r'[\\s:.\\-]*(",
-     "new": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])(?:' + _STEP_WORD + r')?[\\s:.\\-]*("
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheEndCardCounter"
-   ],
-   "expect_failed": [
-    "test_dates_scores_and_a_zero_total_are_not_counters",
-    "test_honest_words_are_not_findings",
-    "test_what_the_player_sees_decides"
-   ]
-  },
-  {
-   "id": "NC26",
-   "what": "the prompt no longer tells the counter helper",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "Write the two numbers with Studio.counter(n, total): it returns the text \"n / total\" fixed in left-to-right order, because a plain",
-     "new": "Write the two numbers plainly, because a plain"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
-   ],
-   "expect_failed": [
-    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
-   ]
-  },
-  {
-   "id": "NC27",
-   "what": "the prompt loses the one-variable rule",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "N counts from 1, N never passes M, and when the game has no",
-     "new": "N never passes M, and when the game has no"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
-   ],
-   "expect_failed": [
-    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
-   ]
-  },
-  {
-   "id": "NC28",
-   "what": "the prompt loses where the hills are drawn",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "so draw them first (after the sky, before every sprite and before the ground)",
-     "new": "so draw them"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
-   ],
-   "expect_failed": [
-    "test_the_hills_rule_says_where_to_draw_them"
-   ]
-  },
-  {
-   "id": "NC29",
-   "what": "the prompt loses the sentence that a wrong counter is a bug the customer sees at once",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "A screen that says \"stage 3 / 2\" is a bug the customer sees at once.",
-     "new": "(removed)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
-   ],
-   "expect_failed": [
-    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
-   ]
-  },
-  {
-   "id": "NC30",
-   "what": "a brief that asks for no joystick is judged for one",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "    if not (wants_stick or wants_arrows):\n        return []",
-     "new": "    if False:\n        return []"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
-   ],
-   "expect_failed": [
-    "test_look_alike_words_and_negations_are_not_judged"
-   ]
-  },
-  {
-   "id": "NC31",
-   "what": "a declared stick the child cannot see counts as a joystick",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "shown = (c['move'] == 'stick' and c['stick_visible']) or",
-     "new": "shown = c['move'] == 'stick' or"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
-   ],
-   "expect_failed": [
-    "test_what_meets_the_request"
-   ]
-  },
-  {
-   "id": "NC32",
-   "what": "the step never adds the missing movement control to its findings",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/builder.py",
-     "old": "        if extra:\n            result = dict(",
-     "new": "        if False:\n            result = dict("
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
-   ],
-   "expect_failed": [
-    "test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
-   ]
-  },
-  {
-   "id": "NC33",
-   "what": "the prompt no longer says how to declare a joystick",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "When the customer asks for a joystick, direction buttons or arrows, the game declares controls: { move: 'stick' } (a joystick shown at the bottom left) or { move: 'dpad' } (buttons): a game without one is refused.",
-     "new": "(removed)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules::test_the_prompt_says_how_to_declare_a_joystick"
-   ],
-   "expect_failed": [
-    "test_the_prompt_says_how_to_declare_a_joystick"
-   ]
-  },
-  {
-   "id": "NC34",
-   "what": "a brief that asks for a joystick is not judged",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "    return out\n\n\ndef probe_html(",
-     "new": "    return []\n\n\ndef probe_html("
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
-   ],
-   "expect_failed": [
-    "test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
-   ]
-  },
-  {
-   "id": "NC35",
-   "what": "a negated mention of a joystick is judged",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "        negated = _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):])",
-     "new": "        negated = False"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or",
-    "test_look_alike_words_and_negations_are_not_judged"
-   ]
-  },
-  {
-   "id": "NC36",
-   "what": "left/right buttons count as a joystick",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "or (not wants_stick and c['move'] == 'lr')",
-     "new": "or c['move'] == 'lr'"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
-   ],
-   "expect_failed": [
-    "test_what_meets_the_request"
-   ]
-  },
-  {
-   "id": "NC37",
-   "what": "the word for arrows matches on its own (a look-alike such as an archery game)",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)\\s+\\u05d4?(?:",
-     "new": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)?\\s*\\u05d4?(?:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
-   ],
-   "expect_failed": [
-    "test_look_alike_words_and_negations_are_not_judged"
-   ]
-  },
-  {
-   "id": "NC38",
-   "what": "the Hebrew words are not anchored on the left (a letter before, such as a look-alike word, is accepted)",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_HEB_PRE = rf'(?<![{_HEB}])[",
-     "new": "_HEB_PRE = rf'["
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
-   ],
-   "expect_failed": [
-    "test_the_words_are_anchored_on_both_sides"
-   ]
-  },
-  {
-   "id": "NC39",
-   "what": "the Hebrew words are not anchored on the right",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_NOT_HEB_AFTER = rf'(?![{_HEB}])'",
-     "new": "_NOT_HEB_AFTER = ''"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
-   ],
-   "expect_failed": [
-    "test_the_words_are_anchored_on_both_sides"
-   ]
-  },
-  {
-   "id": "NC40",
-   "what": "the English words are not anchored on the left",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "rf\"(?<![a-z])(?:joy[\\s-]?sticks?",
-     "new": "rf\"(?:joy[\\s-]?sticks?"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
-   ],
-   "expect_failed": [
-    "test_the_words_are_anchored_on_both_sides"
-   ]
-  },
-  {
-   "id": "NC41",
-   "what": "a comma or a full stop does not end a negation",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_CLAUSE_BREAK = re.compile(r\"[.!?;:,\\n\\u2014]\")",
-     "new": "_CLAUSE_BREAK = re.compile(r\"[\\n]\")"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
-   ],
-   "expect_failed": [
-    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
-   ]
-  },
-  {
-   "id": "NC42",
-   "what": "a negator anywhere earlier in the clause counts, not only the one right before the word",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "    return bool(words) and words[-1] in _NEGATOR_WORDS",
-     "new": "    return any(w in _NEGATOR_WORDS for w in words)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
-   ],
-   "expect_failed": [
-    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
-   ]
-  },
-  {
-   "id": "NC43",
-   "what": "plurals of the joystick are not found",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7(?:\\u05d9\\u05dd)?{_NOT_HEB_AFTER}",
-     "new": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7{_NOT_HEB_AFTER}"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
-   ],
-   "expect_failed": [
-    "test_plurals_and_spelling_variants_are_found"
-   ]
-  },
-  {
-   "id": "NC44",
-   "what": "the apostrophe variants of the joystick are not found",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_APOS = \"['\\u2019\\u05f3\\u05f4\\u02bc`]?\"",
-     "new": "_APOS = \"[']?\""
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
-   ],
-   "expect_failed": [
-    "test_plurals_and_spelling_variants_are_found"
-   ]
-  },
-  {
-   "id": "NC45",
-   "what": "\"שום\" is not a filler word: \"בלי שום ג'ויסטיק\" is judged",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05e9\\u05d5\\u05dd \\u05d0\\u05e3",
-     "new": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05d0\\u05e3"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or"
-   ]
-  },
-  {
-   "id": "NC46",
-   "what": "\"ולא\" (and not) is not a negator",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "\\u05dc\\u05d0 \\u05d5\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9",
-     "new": "\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or"
-   ]
-  },
-  {
-   "id": "NC47",
-   "what": "a second word joined by \"או\" / \"or\" to a negated one is judged",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "        if not negated and previous and previous[1] and _CONNECTORS.fullmatch(text[previous[0]:start]):",
-     "new": "        if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or"
-   ]
-  },
-  {
-   "id": "NC48",
-   "what": "any number of filler words may stand between a negator and the word",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "while words and skipped < 3 and words[-1] in _FILLER_WORDS:",
-     "new": "while words and words[-1] in _FILLER_WORDS:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
-   ],
-   "expect_failed": [
-    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
-   ]
-  },
-  {
-   "id": "NC49",
-   "what": "a bare comma, \"and\" or \"also\" carries a negation to the next word",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_CONNECTORS = re.compile(r\"\\s*(?:\\u05d0\\u05d5|or|nor)\\s+\", re.I)",
-     "new": "_CONNECTORS = re.compile(r\"[\\s,]*(?:(?:\\u05d0\\u05d5|or|and|nor|\\u05d5\\u05d2\\u05dd|\\u05d2\\u05dd|also)[\\s,]+)?\", re.I)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_only_or_and_nor_carry_a_negation_to_the_next_word"
-   ],
-   "expect_failed": [
-    "test_only_or_and_nor_carry_a_negation_to_the_next_word"
-   ]
-  },
-  {
-   "id": "NC50",
-   "what": "\"cannot\" is not a negator",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "won't can't cannot",
-     "new": "won't can't"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or"
-   ]
-  },
-  {
-   "id": "NC51",
-   "what": "\"צורך\" (need) is not a filler word",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "\\u05e6\\u05d5\\u05e8\\u05da \\u05d7\\u05d9\\u05d9\\u05d1 ",
-     "new": "\\u05d7\\u05d9\\u05d9\\u05d1 "
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or"
-   ]
-  },
-  {
-   "id": "NC52",
-   "what": "\"neither\" is not a negator",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "never nor neither don't",
-     "new": "never nor don't"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
-   ],
-   "expect_failed": [
-    "test_a_negation_carries_through_its_clause_and_through_or"
-   ]
-  },
-  {
    "id": "NCB1",
    "what": "a game that reads the clock passes (determinism is compared nowhere)",
    "mutations": [
@@ -1068,6 +536,127 @@
    ]
   },
   {
+   "id": "NC22",
+   "what": "a counter with a zero total is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)",
+     "new": "if int(b) >= 0 and int(a) > int(b)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "direction marks are read as text, so a marked counter is missed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    clean = _BIDI_MARKS.sub('', text or '')",
+     "new": "    clean = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_the_other_forms_of_a_counter_are_found"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "what the player sees is ignored: the logical order decides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])",
+     "new": "left, right = r['a'], r['b']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a counter needs no step word: a date or a score is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])' + _STEP_WORD + r'[\\s:.\\-]*(",
+     "new": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])(?:' + _STEP_WORD + r')?[\\s:.\\-]*("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters",
+    "test_honest_words_are_not_findings",
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the prompt no longer tells the counter helper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "Write the two numbers with Studio.counter(n, total): it returns the text \"n / total\" fixed in left-to-right order, because a plain",
+     "new": "Write the two numbers plainly, because a plain"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the prompt loses the one-variable rule",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N counts from 1, N never passes M, and when the game has no",
+     "new": "N never passes M, and when the game has no"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the prompt loses where the hills are drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "so draw them first (after the sky, before every sprite and before the ground)",
+     "new": "so draw them"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_hills_rule_says_where_to_draw_them"
+   ]
+  },
+  {
    "id": "NCB9",
    "what": "the hills are not clamped (crest and amplitude), or not faded out by a fixed height (two mutations, each caught by its own test)",
    "mutations": [
@@ -1186,6 +775,23 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the prompt loses the sentence that a wrong counter is a bug the customer sees at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "A screen that says \"stage 3 / 2\" is a bug the customer sees at once.",
+     "new": "(removed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
    ]
   },
   {
@@ -1329,6 +935,91 @@
    ]
   },
   {
+   "id": "NC30",
+   "what": "a brief that asks for no joystick is judged for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if not (wants_stick or wants_arrows):\n        return []",
+     "new": "    if False:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a declared stick the child cannot see counts as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "shown = (c['move'] == 'stick' and c['stick_visible']) or",
+     "new": "shown = c['move'] == 'stick' or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the step never adds the missing movement control to its findings",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if extra:\n            result = dict(",
+     "new": "        if False:\n            result = dict("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ],
+   "expect_failed": [
+    "test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the prompt no longer says how to declare a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "When the customer asks for a joystick, direction buttons or arrows, the game declares controls: { move: 'stick' } (a joystick shown at the bottom left) or { move: 'dpad' } (buttons): a game without one is refused.",
+     "new": "(removed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules::test_the_prompt_says_how_to_declare_a_joystick"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_how_to_declare_a_joystick"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a brief that asks for a joystick is not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return out\n\n\ndef probe_html(",
+     "new": "    return []\n\n\ndef probe_html("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_asks_for_a_joystick_needs_one_on_the_phone"
+   ]
+  },
+  {
    "id": "NCB21",
    "what": "the joystick is hidden until a finger touches it",
    "mutations": [
@@ -1409,6 +1100,59 @@
    ]
   },
   {
+   "id": "NC35",
+   "what": "a negated mention of a joystick is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        negated = _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):])",
+     "new": "        negated = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or",
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "left/right buttons count as a joystick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "or (not wants_stick and c['move'] == 'lr')",
+     "new": "or c['move'] == 'lr'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_what_meets_the_request"
+   ],
+   "expect_failed": [
+    "test_what_meets_the_request"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "the word for arrows matches on its own (a look-alike such as an archery game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)\\s+\\u05d4?(?:",
+     "new": "(?:\\u05de\\u05e7\\u05e9\\u05d9|\\u05db\\u05e4\\u05ea\\u05d5\\u05e8\\u05d9|\\u05dc\\u05d7\\u05e6\\u05e0\\u05d9)?\\s*\\u05d4?(?:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged"
+   ],
+   "expect_failed": [
+    "test_look_alike_words_and_negations_are_not_judged"
+   ]
+  },
+  {
    "id": "NCB25",
    "what": "a stick-only game reserves no room at the bottom for the joystick",
    "mutations": [
@@ -1429,6 +1173,125 @@
    ]
   },
   {
+   "id": "NC38",
+   "what": "the Hebrew words are not anchored on the left (a letter before, such as a look-alike word, is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_HEB_PRE = rf'(?<![{_HEB}])[",
+     "new": "_HEB_PRE = rf'["
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the Hebrew words are not anchored on the right",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_NOT_HEB_AFTER = rf'(?![{_HEB}])'",
+     "new": "_NOT_HEB_AFTER = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the English words are not anchored on the left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "rf\"(?<![a-z])(?:joy[\\s-]?sticks?",
+     "new": "rf\"(?:joy[\\s-]?sticks?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_the_words_are_anchored_on_both_sides"
+   ],
+   "expect_failed": [
+    "test_the_words_are_anchored_on_both_sides"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a comma or a full stop does not end a negation",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_CLAUSE_BREAK = re.compile(r\"[.!?;:,\\n\\u2014]\")",
+     "new": "_CLAUSE_BREAK = re.compile(r\"[\\n]\")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "a negator anywhere earlier in the clause counts, not only the one right before the word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return bool(words) and words[-1] in _NEGATOR_WORDS",
+     "new": "    return any(w in _NEGATOR_WORDS for w in words)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "plurals of the joystick are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7(?:\\u05d9\\u05dd)?{_NOT_HEB_AFTER}",
+     "new": "\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7{_NOT_HEB_AFTER}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
+   ],
+   "expect_failed": [
+    "test_plurals_and_spelling_variants_are_found"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the apostrophe variants of the joystick are not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_APOS = \"['\\u2019\\u05f3\\u05f4\\u02bc`]?\"",
+     "new": "_APOS = \"[']?\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_plurals_and_spelling_variants_are_found"
+   ],
+   "expect_failed": [
+    "test_plurals_and_spelling_variants_are_found"
+   ]
+  },
+  {
    "id": "NCB26",
    "what": "the joystick reserve ignores the bottom safe-area inset",
    "mutations": [
@@ -1446,6 +1309,143 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "\"שום\" is not a filler word: \"בלי שום ג'ויסטיק\" is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05e9\\u05d5\\u05dd \\u05d0\\u05e3",
+     "new": "\\u05e9\\u05d9\\u05d4\\u05d9\\u05d5 \\u05e9\\u05ea\\u05d4\\u05d9\\u05d4 \\u05d0\\u05e3"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_look_alike_words_and_negations_are_not_judged",
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "\"ולא\" (and not) is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05dc\\u05d0 \\u05d5\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9",
+     "new": "\\u05dc\\u05d0 \\u05d1\\u05dc\\u05d9"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a second word joined by \"או\" / \"or\" to a negated one is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if not negated and previous and previous[1] and _CONNECTORS.fullmatch(text[previous[0]:start]):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "any number of filler words may stand between a negator and the word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "while words and skipped < 3 and words[-1] in _FILLER_WORDS:",
+     "new": "while words and words[-1] in _FILLER_WORDS:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ],
+   "expect_failed": [
+    "test_a_negator_that_is_not_right_before_the_word_does_not_hide_the_request"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "a bare comma, \"and\" or \"also\" carries a negation to the next word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_CONNECTORS = re.compile(r\"\\s*(?:\\u05d0\\u05d5|or|nor)\\s+\", re.I)",
+     "new": "_CONNECTORS = re.compile(r\"[\\s,]*(?:(?:\\u05d0\\u05d5|or|and|nor|\\u05d5\\u05d2\\u05dd|\\u05d2\\u05dd|also)[\\s,]+)?\", re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_only_or_and_nor_carry_a_negation_to_the_next_word"
+   ],
+   "expect_failed": [
+    "test_only_or_and_nor_carry_a_negation_to_the_next_word"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "\"cannot\" is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "won't can't cannot",
+     "new": "won't can't"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "\"צורך\" (need) is not a filler word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "\\u05e6\\u05d5\\u05e8\\u05da \\u05d7\\u05d9\\u05d9\\u05d1 ",
+     "new": "\\u05d7\\u05d9\\u05d9\\u05d1 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "\"neither\" is not a negator",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "never nor neither don't",
+     "new": "never nor don't"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheMovementControlOfTheBrief::test_a_negation_carries_through_its_clause_and_through_or"
+   ],
+   "expect_failed": [
+    "test_a_negation_carries_through_its_clause_and_through_or"
    ]
   },
   {
