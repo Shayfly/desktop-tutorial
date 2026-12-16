@@ -459,6 +459,8 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
         bad('save_not_restored', 'after a reload of the page the game did not start again')
         return
     kept = set(page.evaluate('() => window.__studio.stats().save.keys'))
+    on_device = json.loads(page.evaluate('() => window.__studio.savedText()'))          # what the device held when the page came back, before any new play
+    on_device.pop(SAVE_PROBE_KEY, None)
     page.evaluate('() => window.__studio.start()')
     page.evaluate('([n, s]) => window.__studio.run(n, s)', [120, []])
     s2 = page.evaluate('() => window.__studio.stats().save')
@@ -482,9 +484,9 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
         bad('save_not_restored', 'the game saved ' + ', '.join(sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY)) + ' and, after a reload, none of its g.load calls found a saved value: load with the same key you saved')
     else:
         # it loaded what it saved: does the game USE it? A start on the device's saved state is compared with a start on a blank device (the same seed, nothing reaches the device): the same
-        # picture at the start and after two seconds means the game threw the loaded state away (init loads and then overwrites it)
-        shown = json.loads(page.evaluate('() => window.__studio.savedText()'))
-        shown.pop(SAVE_PROBE_KEY, None)
+        # picture at the start and after two seconds means the game threw the loaded state away (init loads and then overwrites it). It is only judged when the two can be told apart: when what is
+        # saved equals what the game itself saves on a blank device (a season still at round 1, a state shown only after a press), the check is skipped, never guessed.
+        shown = on_device
 
         def look(text):
             page.evaluate('() => window.__studio.freeze(true)')
@@ -492,12 +494,27 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
             page.evaluate('() => window.__studio.start()')
             page.evaluate('() => window.__studio.run(0, [])')
             first = page.evaluate('() => window.__studio.hash()')
+            texts = [page.evaluate('() => window.__studio.savedText()')]
             page.evaluate('() => window.__studio.run(120, [])')
-            return first, page.evaluate('() => window.__studio.hash()')
-        on_saved, on_blank = look(json.dumps(shown)), look('{}')
-        m['save']['start_differs_on_saved_state'] = on_saved != on_blank
-        if on_saved == on_blank:
-            bad('save_not_restored', 'the game loads what it saved and then starts exactly as on a device with nothing saved: it throws the loaded state away (a later line of init overwrites it); start from what g.load returned')
+            texts.append(page.evaluate('() => window.__studio.savedText()'))
+            return (first, page.evaluate('() => window.__studio.hash()')), [json.loads(t) for t in texts]
+        on_saved, _ = look(json.dumps(shown))
+        on_blank, blank_saves = look('{}')
+        for t in blank_saves:
+            t.pop(SAVE_PROBE_KEY, None)
+        if s2['recovered']:
+            pass                                             # init threw on the saved state: reported below as save_init_failed; the two starts are not comparable
+        elif shown in blank_saves:
+            m['save']['round_trip'] = 'not_distinguishable'  # what is saved is what the game saves on a blank device: no claim either way
+        else:
+            m['save']['start_differs_on_saved_state'] = on_saved != on_blank
+            if on_saved == on_blank:
+                m['save']['round_trip'] = 'failed'
+                bad('save_not_restored', 'the game loads what it saved and then starts exactly as on a device with nothing saved: it throws the loaded state away (a later line of init overwrites it); start from what g.load returned')
+    if s2['recovered']:
+        m['save']['round_trip'] = 'failed'
+        bad('save_init_failed', "the game's init threw on its own saved data after a reload (" + (s2['init_error'] or 'no message') + '): a player who comes back with that save gets the game from its defaults. '
+            'Read what g.load returns defensively (give it the full current shape as the fallback) and fix the line that threw; the saved entry is left on the device')
 
 
 # What counts as the brief asking the game to keep the PLAYER's progress on the device. A word of keeping alone is not an ask ("the goalkeeper saves penalties", "save the princess", "save the world in
@@ -508,13 +525,13 @@ _EN_VERB = r"(?:sav(?:e|es|ed|ing)|stor(?:e|es|ed|ing)|keep(?:s|ing)?|remember(?
 _EN_DET = r"(?:(?:my|your|their|his|her|the|a|all|each|every|player'?s?|the\s+player'?s?|user'?s?)\s+){0,2}"
 _EN_OWN = r"(?:my|your|their|his|her|player'?s?|the\s+player'?s?|each\s+player'?s?|user'?s?)\s+"
 _EN_STRONG = r"(?:(?:game\s+)?progress|game\s+state|state\s+of\s+the\s+game|(?:league\s+)?standings|achievements?|profile|stats|statistics|(?:game\s+)?data|levels?\s+(?:completed|reached|passed|cleared))"
-_EN_WEAK = r"(?:season|league|career|levels?|stages?|(?:league\s+)?table|team)"
+_EN_WEAK = r"(?:season|league|career|levels?|stages?|(?:league\s+)?table)"
 _EN_DEVICE = r"(?:on|in|to)\s+(?:the\s+|my\s+|their\s+|your\s+|a\s+)?(?:device|phone|browser|local\s*storage)"
 _EN_ASKS = (
     rf"(?<![\w']){_EN_VERB}\s+{_EN_DET}{_EN_STRONG}(?![\w])",                                                  # "save my progress", "keeps the progress between visits"
     rf"(?<![\w']){_EN_VERB}\s+{_EN_OWN}(?:\w+\s+)?{_EN_WEAK}(?![\w])",                                          # "save my league", "remember your season" (a possessive: "save the league" is a story)
     rf"(?<![\w'])keep(?:s|ing)?\s+track\s+of\s+{_EN_DET}(?:\w+\s+){{0,2}}?(?:{_EN_STRONG}|{_EN_WEAK})(?![\w])",  # "keep track of my league standings"
-    rf"(?<![\w])(?:{_EN_STRONG}|{_EN_WEAK})\s+(?:is|are|gets?|should\s+be|must\s+be|will\s+be|needs?\s+to\s+be|has\s+to\s+be|be)\s+(?:automatically\s+)?(?:saved|stored|kept|remembered|persisted)(?![\w])"
+    rf"(?<![\w])(?:{_EN_STRONG}|{_EN_WEAK})\s+(?:is|are|gets?|should\s+be|must\s+be|will\s+be|needs?\s+to\s+be|has\s+to\s+be|be|should|must|will|needs?\s+to|has\s+to)\s+(?:be\s+)?(?:automatically\s+)?(?:saved|stored|kept|remembered|persist(?:ed)?|carr(?:y|ied)\s+over)(?![\w])"
     rf"(?:\s+{_EN_DEVICE}|\s+between\s+(?:visits|sessions|plays)|\s+locally|\s+automatically|(?=[\s.,;!?]|$))",
     rf"(?<![\w])(?:saved?|stored?|kept)\s+{_EN_DEVICE}(?![\w])|(?<![\w])(?:save|store)s?\s+(?:locally|on\s+(?:the\s+)?device)(?![\w])",   # "saved on the device"
     r"(?<![\w])(?:continue|resume|pick\s+up|carry\s+on|saves?|remembers?)\s+(?:from\s+)?where\s+(?:i|you|they|we|the\s+player|a\s+player|users?)\s+(?:left|stopped)(?:\s+off)?(?![\w])",
@@ -523,10 +540,11 @@ _HEN = r"ה?(?:התקדמות|עונות|עונה|ליגה|קריירה|שלבי
 _HE_ASKS = (
     rf"{_HEB_PRE}(?:שמירת|שמירה\s+של|שמירה)\s+{_HEN}{_NOT_HEB_AFTER}",                                          # "שמירת התקדמות", "שמירת שלבים שעברתי" ("שמירה על הכדור" is a guard)
     rf"{_HEB_PRE}{_HEN}{_NOT_HEB_AFTER}\s+(?:[{_HEB}]+\s+){{0,2}}?(?:נשמר(?:ת|ים|ות)?|תישמר(?:ו)?|יישמר(?:ו)?|ישמרו)(?![{_HEB}])",          # "התקדמות נשמרת", "העונה נשמרת"
-    rf"{_HEB_PRE}(?:לשמור|ישמור|תשמור|ישמרו)\s+(?:את\s+)?{_HEN}{_NOT_HEB_AFTER}",
+    rf"{_HEB_PRE}(?:לשמור|ישמור|תשמור|ישמרו)\s+(?:(?:לי|לנו|להם)\s+)?(?:את\s+)?{_HEN}{_NOT_HEB_AFTER}",
     rf"{_HEB_PRE}(?:שומר|שומרת|שומרים)\s+את\s+{_HEN}{_NOT_HEB_AFTER}",                                          # "שומר" alone is a goalkeeper or a guard: only with its object "את ה..."
     rf"{_HEB_PRE}(?:לזכור|יזכור|תזכור|זוכר|זוכרת)\s+(?:את\s+)?(?:{_HEN}{_NOT_HEB_AFTER}|באיזה\s+(?:שלב|רמה|מחזור)|איפה|מאיפה)",
     rf"{_HEB_PRE}(?:להמשיך|ממשיכים|ממשיך|המשך)\s+מ(?:איפה|המקום)\s+ש(?:עצר|הפסק)[{_HEB}]*",
+    rf"{_HEB_PRE}(?:להמשיך|נמשיך|ממשיכים)\s+את\s+{_HEN}{_NOT_HEB_AFTER}(?:\s+[{_HEB}]+){{0,2}}\s+אחר\s+כך",                                  # "שיהיה אפשר להמשיך את העונה אחר כך"
     rf"{_HEB_PRE}(?:נשמר(?:ת|ים|ות)?|תישמר|יישמר|לשמור|ישמור|שמירה)[^.!?;\n]{{0,25}}?(?:במכשיר|בדפדפן|בטלפון)",
 )
 _AR_N = r"(?:ال)?(?:تقدم|تقدّم|موسم|دوري|مراحل|مرحلة|مستويات|مستوى|إنجازات|انجازات|نتائج|ترتيب|بيانات|حالة\s+اللعبة)"
@@ -549,12 +567,17 @@ def _negated_save(clause: str) -> bool:
 
 
 def wants_saved_progress(request: str) -> bool:
-    """Does the brief ask the game to keep the player's progress on the device? A keeper in the game's or the player's context (see above), not negated."""
-    for clause in re.split(r"(?<=[.!?;:\n\u2014])", request or ''):
+    """Does the brief ask the game to keep the player's progress on the device? A keeper in the game's or the player's context (see above), not negated. A QUESTION that the brief answers with a "no"
+    in its next clause ("שומרים את הטבלה? לא צריך", "save the table? no need") is not an ask either."""
+    clauses = re.split(r"(?<=[.!?;:\n\u2014])", request or '')
+    for i, clause in enumerate(clauses):
         for pattern in _SAVE_ASKS:
             for hit in pattern.finditer(clause):
                 head = clause[:hit.start()]
                 if _negated_save(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):
+                    continue
+                following = _TOKEN.findall(clauses[i + 1].lower())[:1] if i + 1 < len(clauses) else []
+                if clause.rstrip().endswith('?') and following and (following[0] in _NEGATOR_WORDS or following[0] in _AR_NEGATORS):
                     continue
                 return True
     return False

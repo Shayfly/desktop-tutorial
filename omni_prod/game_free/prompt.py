@@ -46,7 +46,7 @@ SAVING PROGRESS ON THE DEVICE (a season, a league, a career, levels reached, a c
   g.saveOk is false when the browser keeps nothing (private mode): then draw g.saveNote (a sentence in the game's language) somewhere visible, the game still works for this visit.
   Load in init, save whenever the progress changes (after a match, a level, a purchase), and show the loaded progress on the screen the player sees first (the table, the round number): the probe reloads the page and checks it came back.
   A game that is asked to save and never calls g.save, or saves and never calls g.load, is sent back to you. Never save the score of one play (the kit keeps the best score) and never anything that changes the replay: init must produce the same game from the same saved state.
-  The shape you save can change when the game is updated, and a player may hold an old save: give g.load the FULL current shape as the fallback (the kit completes a saved object with the keys it lacks and ignores a saved value of another kind,
+  The shape you save can change when the game is updated, and a player may hold an old save: give g.load the FULL current shape as the fallback (the kit completes a saved object with the keys it lacks, completes every row of a saved list from the first row of the fallback when that is a list of objects, and ignores a saved value of another kind,
   a number where the fallback is a list), and still guard what you read deep inside it.
   Example: init: function (g) { g.state.season = g.load('season', { round: 1, points: 0 }); } ... after a match: g.state.season.round += 1; g.save('season', g.state.season);
 Use c (the 2D context) directly for everything else: paths, gradients, transforms, save/restore, globalAlpha, compositing, shadows.

@@ -722,12 +722,42 @@ class TheSaveOfProgress(unittest.TestCase):
         self.assertGreaterEqual(r['stats']['mismatched'], 4)
         self.assertGreaterEqual(r['stats']['hits'], 4, 'a completed old save counts as found')
 
-    def test_a_game_that_cannot_start_on_what_it_loaded_is_reset_and_counted(self):
-        r = node("""const s = store({ init: { 'studio-save-t': JSON.stringify({ season: '{"round":7}' }) } }); const a = K.create(s.get, 't');
-          out.before = a.load('season', null); a.reset(); out.after = a.load('season', { round: 1 }); out.entry = s.m.get('studio-save-t'); out.recovered = a.stats().recovered;
-          a.persist(false); a.save('x', 1); a.reset(); out.replayEntry = s.m.get('studio-save-t');""")
-        self.assertEqual((r['before'], r['after'], r['entry'], r['recovered']), ({'round': 7}, {'round': 1}, '{}', 1))
-        self.assertEqual(r['replayEntry'], '{}', 'a reset inside a replay does not touch the device')
+    def test_a_game_that_cannot_start_on_what_it_loaded_restarts_in_memory_and_the_device_keeps_its_save(self):
+        r = node("""const s = store({ init: { 'studio-save-t': JSON.stringify({ season: '{"round":7}' }) } }); const a = K.create(s.get, 't'); const before = s.m.get('studio-save-t');
+          a.recover(true, 'boom at table[0].gd'); out.during = a.load('season', { round: 1 }); out.saved = a.save('season', { round: 1 }); out.deviceDuring = s.m.get('studio-save-t') === before;
+          a.recover(false); out.after = a.load('season', { round: 0 }); out.stats = a.stats(); a.save('season', { round: 2 }); out.deviceAfter = s.m.get('studio-save-t');
+          a.recover(true, 'second'); out.firstErrorKept = a.stats().init_error; a.recover(false);""")
+        self.assertEqual(r['during'], {'round': 1}, 'while the game starts again, g.load answers the fallback')
+        self.assertTrue(r['saved'] and r['deviceDuring'], 'a save during the restart never reaches the device: the old entry is still there')
+        self.assertEqual(r['after'], {'round': 1}, 'the restart\'s own save is what the game now holds in memory')
+        self.assertEqual((r['stats']['recovered'], r['stats']['init_error']), (1, 'boom at table[0].gd'))
+        self.assertEqual(r['deviceAfter'], '{"season":"{\\"round\\":2}"}', 'a save after the restart, when the player really plays, replaces the old entry')
+        self.assertEqual(r['firstErrorKept'], 'boom at table[0].gd')
+
+    def test_a_saved_list_of_rows_is_completed_row_by_row_and_a_load_is_always_a_copy(self):
+        r = node("""const s = store({ init: { 'studio-save-t': JSON.stringify({ table: '[{"name":"a","pts":3},{"name":"b"}]', nums: '[1,2]', empty: '[{"x":1}]', ctor: '{"constructor":1,"__proto__":2,"k":3}' }) } }); const a = K.create(s.get, 't');
+          out.rows = a.load('table', [{ name: '', pts: 0, gd: 0 }]);                 // rows saved by an older version lack gd
+          out.plainList = a.load('nums', [0]); out.emptyFallback = a.load('empty', []); out.mixed = a.load('table', [{ name: '', rows: [1] }]);
+          out.badRow = a.load('nums', [{ name: '' }]); out.stats = a.stats();
+          const fb = { n: 1, list: [1] }; const got = a.load('absent', fb); got.list.push(2); out.fbUntouched = JSON.stringify(fb); out.copyOfMissing = got !== fb;
+          const c = a.load('ctor', { k: 0 }); out.ctorKeys = Object.keys(c).sort(); out.protoOwn = Object.prototype.hasOwnProperty.call(c, '__proto__');""")
+        self.assertEqual(r['rows'], [{'name': 'a', 'pts': 3, 'gd': 0}, {'name': 'b', 'pts': 0, 'gd': 0}])
+        self.assertEqual(r['plainList'], [1, 2])
+        self.assertEqual(r['emptyFallback'], [{'x': 1}], 'an empty fallback list leaves the saved list as it is')
+        self.assertEqual(r['mixed'][1], {'name': 'b', 'rows': [1]})
+        self.assertEqual(r['badRow'], [{'name': ''}, {'name': ''}], 'a row of another kind than the fallback row is not used')
+        self.assertGreaterEqual(r['stats']['mismatched'], 1)
+        self.assertEqual((r['fbUntouched'], r['copyOfMissing']), ('{"n":1,"list":[1]}', True))
+        self.assertEqual(r['ctorKeys'], ['k'])
+        self.assertFalse(r['protoOwn'])
+
+    def test_a_refused_write_says_why_in_save_error(self):
+        r = node("""const q = K.create(store({ noWrite: true }).get, 't'); out.ok = q.save('k', 1); out.err = q.state.error; out.flag = q.state.ok;
+          const good = K.create(store().get, 't'); good.save('k', 1); out.goodErr = good.state.error;""")
+        self.assertFalse(r['ok'])
+        self.assertIn('browser refused the write', r['err'])
+        self.assertFalse(r['flag'])
+        self.assertEqual(r['goodErr'], '')
 
     def test_the_key_proto_is_refused_and_a_damaged_entry_is_not_private_mode(self):
         r = node("""const s = store(); const a = K.create(s.get, 't'); out.proto = a.save('__proto__', 1); out.stored = s.m.size; out.err = a.stats().error;
@@ -768,11 +798,12 @@ class TheBriefThatAsksForSavedProgress(unittest.TestCase):
             'המשחק צריך לזכור באיזה שלב אני', 'שמירת שלבים שעברתי', 'התקדמות השחקן נשמרת', 'שלבים נשמרים',
             'a season game where progress is saved on the device', 'it should save my league', 'remembers my progress', 'keeps the progress between visits', 'saves where I left off',
             'continue where I left off', 'Store my progress', 'keep track of my league standings', "the player's progress is saved",
-            'يتم حفظ تقدم الموسم على الجهاز', 'حفظ التقدم بين الجلسات')
+            'يتم حفظ تقدم الموسم على الجهاز', 'حفظ التقدم بين الجلسات', 'Progress should persist', 'שהמשחק ישמור לי את הליגה', 'My progress should carry over between visits',
+            'שיהיה אפשר להמשיך את העונה אחר כך')
     NOT_ASKS = ('The goalkeeper saves penalties all season long', 'Save the princess from the dragon', 'Save the world in 10 levels', 'Remember: the league has 14 teams', 'לזכור את הכללים של הליגה',
                 'שמירה על הכדור במשך העונה', 'Each level has a save point', 'משחק פנדלים עם שוער שומר על השער', 'שומר השער נשמר בזיכרון של הקבוצה', 'שמור על הכדור', 'שומר הליגה נלחם בעונת הקיץ',
                 'המשחק מציג שיא', 'save the princess', 'The hero must save the league', 'a high score table', '',
-                'without saving progress', 'בלי לשמור התקדמות', 'no saving, no progress screen', "don't save the league", 'بدون حفظ التقدم')
+                'Save your team from relegation this season', 'שומרים את הטבלה? לא צריך', 'save my progress? no need', 'without saving progress', 'בלי לשמור התקדמות', 'no saving, no progress screen', "don't save the league", 'بدون حفظ التقدم')
 
     def test_the_words_of_a_brief_that_wants_progress_kept(self):
         for brief in self.ASKS:

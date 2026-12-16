@@ -319,12 +319,12 @@
       setTimeout(function () { if (g.status === (won ? 'won' : 'lost')) show(won ? T.win : T.lose, nb ? L.newbest : '', L.again, stats); }, 450);
     }
     g.win = function () { finish(true); }; g.lose = function () { finish(false); };
-    // An update can change the shape of what the last version saved. g.load completes and checks the shape; if init still throws on what it loaded, the game's saved entry is dropped
-    // and init runs again from the game's own defaults (a second throw is the game's own and goes on as before). The player loses the old save, never the game.
+    // An update can change the shape of what the last version saved. g.load completes and checks the shape; if init still throws on what it loaded, init runs again from the game's own defaults,
+    // in memory only (the player's saved entry stays on the device until they really play and save), and the error is kept for the probe. A second throw is the game's own and goes on as before.
     function runInit() {
       var before = S.stats().hits;
-      try { def.init(g); return; } catch (e) { if (S.stats().hits === before) throw e; }
-      S.reset(); g.state = {}; def.init(g);
+      try { def.init(g); return; } catch (e) { if (S.stats().hits === before) throw e; S.recover(true, e && e.message); }
+      try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
       S.replay();        // a replay starts from the same saved state every time
