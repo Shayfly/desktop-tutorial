@@ -420,23 +420,42 @@ def sensitive_additions(text: str) -> set[str]:
     return out
 
 
+_UNSURE_SENTENCE = re.compile(r'לא\s+(?:בטוח|בטוחה|בטוחים|יודע|יודעת|יודעים|החלטתי|החלטנו|ברור|הכרעתי)|עוד\s+לא|אין\s+לי\s+(?:מושג|דעה)|אולי|\bnot\s+sure\b|\bdon\'?t\s+know\b|\bundecided\b|\bmaybe\b|\bperhaps\b', re.I)
+_CONTRAST = re.compile(r'\s*(?:,\s*)?(?:אבל|אך|אולם|לעומת\s+זאת|\bbut\b|\bhowever\b)\s+', re.I)
+
+
+_TOPIC_STEM = {'login': re.compile(r'התחבר|סיסמ|\blog\s?in\b|\bsign\s?in\b', re.I), 'payment': re.compile(r'תשלום|לשלם|\bpay', re.I),
+               'personal': re.compile(r'מידע\s+אישי|פרטים\s+אישיים|\bpersonal\b', re.I)}
+
+
 def excluded_topics(text: str) -> set[str]:
-    """The sensitive topics the customer's own words EXCLUDE ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): a negator stands within four
-    words before a term. A question about one of them is a question the brief already answered (the owner's live run of 2026-12-16: "האם צריך
-    התחברות עם סיסמה?" after a brief that said, in a bullet list, that there is no sign-in)."""
+    """The sensitive topics the customer's own words EXPLICITLY exclude ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): a negator stands within
+    four words before a term. A question about one of them is a question the brief already answered (the owner's live run of 2026-12-16: "האם צריך
+    התחברות עם סיסמה?" after a brief that said, in a bullet list, that there is no sign-in). Uncertainty is no exclusion ("אני לא בטוח אם צריך
+    התחברות", "עוד לא החלטתי", "אין לי מושג לגבי תשלומים"), and neither is a negation a later clause takes back for someone else ("הלקוחות לא צריכים
+    התחברות, אבל אני כמנהל צריך להתחבר": the model may still ask about the manager's)."""
     out: set[str] = set()
     for line in _split(text):
         for sentence in line:
-            for topic, rx in _SENSITIVE.items():
-                for m in rx.finditer(sentence):
-                    if any(_NEGATOR.match(w) for w in _WORD.findall(sentence[:m.start()])[-4:]):
+            if _UNSURE_SENTENCE.search(sentence):
+                continue
+            clauses = _CONTRAST.split(sentence)
+            for n, clause in enumerate(clauses):
+                for topic, rx in _SENSITIVE.items():
+                    for m in rx.finditer(clause):
+                        if not any(_NEGATOR.match(w) for w in _WORD.findall(clause[:m.start()])[-4:]):
+                            continue
+                        if any(rx.search(later) or _TOPIC_STEM[topic].search(later) for later in clauses[n + 1:]):
+                            continue                  # a later clause speaks of the same topic again: the exclusion is not general
                         out.add(topic)
     return out
 
 
 # The model must not promise what the layer is not doing this turn: "עכשיו אני מציג לך סיכום" on a turn that shows none (the owner's live run).
-_PROMISE = re.compile(r'(?:אציג|מציג|נציג|אכין|נכין|מכין|נעבור|נעבור\s+ל)\s+(?:לך\s+|לכם\s+)?(?:את\s+)?(?:ה)?סיכום|עכשיו\s+(?:אני\s+)?(?:מציג|בונה|מתחיל)|'
-                      r'(?:מתחיל|נתחיל|מתחילים|אתחיל)\s+(?:ל)?בנ|\b(?:show|present)\s+(?:you\s+)?the\s+summary|\bstart\s+building|سأعرض\s+لك\s+الملخص', re.I)
+_PROMISE = re.compile(r'(?<![\w\u0590-\u05ff])(?:אציג|מציג|נציג|אכין|נכין|מכין|נעבור)(?![\w\u0590-\u05ff])\s+(?:לך\s+|לכם\s+|ל)?(?:את\s+)?(?:ה)?סיכום(?![\w\u0590-\u05ff])|'
+                      r'(?<![\w\u0590-\u05ff])עכשיו\s+(?:אני\s+)?(?:מציג|בונה|מתחיל)(?:\s+(?:לך|לכם))?\s+(?:את\s+)?(?:ה)?(?:סיכום|בנייה|בנית|בניה)(?![\w\u0590-\u05ff])|'
+                      r'(?<![\w\u0590-\u05ff])(?:מתחיל|נתחיל|מתחילים|אתחיל)\s+(?:ל)?בנות(?![\w\u0590-\u05ff])|(?<![\w\u0590-\u05ff])(?:מתחיל|נתחיל|מתחילים|אתחיל)\s+בבנייה|'
+                      r'\b(?:show|present)\s+(?:you\s+)?the\s+summary|\bstart\s+building|سأعرض\s+لك\s+الملخص', re.I)
 
 
 def drop_questions(text: str) -> str:
@@ -657,7 +676,10 @@ def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), 
         return Words(problems=['a list, markdown or a JSON leftover'])
     if not _language_ok(text, lang, f'{draft}\n{known}'):
         return Words(problems=['not in the conversation\'s language'])
-    if mode != 'lead_in' and not summary_due and _PROMISE.search(text):
+    promise = _PROMISE.search(text)
+    if promise and re.search(r'(?:^|[\s,])(?:כש|כאשר|אחרי|לאחר|ברגע\s+ש)\S*|\b(?:when|once|after)\b', text[:promise.start()], re.I):
+        promise = None          # "כשנסיים אציג לכם סיכום": a promise for later, not for this turn
+    if mode != 'lead_in' and not summary_due and promise:
         return Words(problems=['promises a summary or a build the layer is not doing this turn'])
     if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text) or sensitive_topics(text)):
         return Words(problems=['a number, a price, a status word or a sensitive topic in a summary lead-in'])

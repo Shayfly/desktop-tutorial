@@ -161,5 +161,93 @@ class P_NoPromise(unittest.TestCase):
         self.assertIsNotNone(FC.check_words(W.env_json('הבנתי, תודה. כתבו לי מה לשנות.'), lang='he', mode='reply', ask_id=None).text)
 
 
+BRIEF = open(os.path.join(os.path.dirname(__file__), 'fixtures', 'stars_league_game_brief_2026-12-16.txt'), encoding='utf-8').read().strip()
+GAME_ANSWER = '1 מודרני וצבעוני, 2 מנצחים כשמסיימים עם יותר שערים מהיריב ומפסידים אם היריב הבקיע יותר, 3 שלוש רמות קושי: קל, בינוני וקשה'
+
+
+class R_TheOwnersRealBrief(unittest.TestCase):
+    """The owner's brief itself (tests/fixtures/stars_league_game_brief_2026-12-16.txt, pasted by him as is). Review of #783: it OPENS with "משחק:" and names a
+    live league table; "טבלה" is an app cue, so the family rules said web_app and the chat asked a SITE's questions first (personal data, sign-in)."""
+
+    def test_r_the_brief_is_a_game_and_asks_none_of_a_sites_questions(self):
+        from omni_prod.intake.families import classify_family
+        self.assertEqual(classify_family(BRIEF), 'game')
+        for flag in (None, 'owner'):
+            lines = [BRIEF, GAME_ANSWER, 'תבנה'] if not flag else [BRIEF, 'מודרני וצבעוני', 'מנצחים כשמסיימים עם יותר שערים מהיריב ומפסידים אם היריב הבקיע יותר', 'שלוש רמות קושי: קל, בינוני וקשה', 'תבנה']
+            turns, _sup, metas = play(lines, flag=flag, writer=W.FakeModel(W.natural) if flag else None, lead=bool(flag))
+            asked = [x for m in metas for x in (m.get('asked') or ())]
+            self.assertFalse({'personal_data', 'login', 'content_only', 'access_scope'} & set(asked), (flag, asked))
+            self.assertNotIn('התחברות', ' '.join(t.reply for t in turns[:1]))
+            if flag:
+                self.assertEqual(asked[:2], ['style', 'game_play'], asked)          # the game's own questions, in order (no model reader here to take a typed answer)
+                continue
+            summary = [t for t in turns if t.gate == 'spec']
+            self.assertTrue(summary, (flag, [t.reply[-90:] for t in turns]))
+            self.assertIn('שמירה של עונה, התקדמות או ניקוד', summary[0].reply)       # what the kit cannot keep is said, not asked
+            self.assertIn('הערכה: הבנייה תוריד', summary[0].reply)
+
+    def test_r_only_a_brief_that_opens_with_the_game_is_a_game_in_spite_of_a_table(self):
+        from omni_prod.intake.families import classify_family
+        self.assertEqual(classify_family('משחק: כדורגל. טבלה חיה וניקוד'), 'game')
+        self.assertEqual(classify_family('אפליקציה לניהול ניקוד וטבלה במשחקי לוח'), 'web_app')
+        self.assertEqual(classify_family('משחקי לוח: אפליקציה לניהול טבלה וניקוד'), 'web_app')
+
+    def test_r_a_list_under_any_product_noun_is_the_customers_negation(self):
+        from omni_prod.intake import lead
+        for head in ('מה אין במשחק:', 'מה אין באתר, ובכוונה:', 'מה לא יהיה באפליקציה:', 'מה אין בחנות:'):
+            found = lead.explicit_exclusions(head + '\n- אין תשלומים ואין רכישות בתוך המשחק\n- אין התחברות ואין חשבון משתמש')
+            self.assertEqual(set(found), {'payments', 'signin', 'accounts'}, head)
+        self.assertEqual(lead.explicit_exclusions('מה אין בעולם:\n- אין תשלומים'), {})
+
+
+class B1_AGameThatAsksForAServerIsToldItIsNotBuilt(unittest.TestCase):
+    def test_b1_a_shared_table_or_an_account_is_said_not_built_never_silent(self):
+        for extra in ('יש טבלת שיאים אונליין משותפת לכל השחקנים, והניקוד נשמר בשרת',
+                      'כל שחקן נרשם עם מייל, וההתקדמות שלו נשמרת בחשבון שלו כדי שימשיך ממכשיר אחר'):
+            for flag in (None, 'owner'):
+                turns, _sup, metas = play([T.GAME + ' ' + extra, '1 מודרני, 2 מנצחים בשלוש בעיטות מחמש, 3 שלושה שלבים'], flag=flag,
+                                          writer=W.FakeModel(W.natural) if flag else None)
+                last = turns[-1]
+                self.assertEqual(last.gate, 'spec', (flag, extra, last.reply[-120:]))
+                self.assertIn('שמירה של עונה, התקדמות או ניקוד בשרת, בחשבון או בין מכשירים', last.reply)
+                self.assertNotIn(QUESTION, last.reply)
+
+    def test_b1_a_game_that_asks_for_no_saving_gets_no_such_line(self):
+        turns, _sup, _metas = play([T.GAME, '1 מודרני, 2 מנצחים בשלוש בעיטות מחמש, 3 שלושה שלבים'], flag=None)
+        self.assertEqual(turns[-1].gate, 'spec')
+        self.assertNotIn('שמירה של עונה', turns[-1].reply)
+
+
+class S2_UncertaintyIsNoExclusion(unittest.TestCase):
+    def test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it(self):
+        for text in ('אני לא בטוח אם צריך התחברות', 'עוד לא החלטתי לגבי התחברות', 'אין לי מושג לגבי תשלומים',
+                     'הלקוחות לא צריכים התחברות, אבל אני כמנהל צריך להתחבר', 'maybe no sign-in, I am not sure'):
+            self.assertEqual(FC.excluded_topics(text), set(), text)
+        self.assertEqual(FC.excluded_topics('אין התחברות ואין חשבון'), {'login'})
+
+    def test_s3_a_brief_that_excluded_a_thing_in_turn_one_and_a_question_about_it_in_a_later_turn(self):
+        from omni_prod.conversation.supervisor import Turn
+        with T._env('owner', OMNI_INTAKE_AGENT='1'):
+            sup = R._Supervisor(H.ScriptedModel())
+            sup.turn(project_id=W.PROJECT, account_id=OWNER_ACCOUNT_ID, message='אני רוצה משחק כדורגל. אין התחברות ואין חשבון.', lang='he')
+            t1 = sup.turn(project_id=W.PROJECT, account_id=OWNER_ACCOUNT_ID, message='שוער וכדור', lang='he')
+            token = FC.enter(OWNER_ACCOUNT_ID)
+            try:
+                turn = Turn('requirements', 'he', 'הבנתי. האם צריך התחברות עם סיסמה?', None, [])
+                turn.brief_row, turn.fc_model_words = t1.brief_row, True
+                sup._fc_finish(W.PROJECT, turn, 'he', 'כן', None, None)
+            finally:
+                FC.leave(token)
+        self.assertNotIn('סיסמה', turn.reply)
+
+
+class P2_HarmlessWordsAreNotAPromise(unittest.TestCase):
+    def test_p2_words_that_only_look_like_one_pass(self):
+        for text in ('הבנתי, זה בנושא העסק שלכם. כתבו לי מה עוד.', 'עכשיו אני מתחיל להבין את הרעיון. כתבו לי מה עוד.',
+                     'כשנסיים אציג לכם סיכום. כתבו לי מה עוד תרצו להוסיף.'):
+            out = FC.check_words(W.env_json(text), lang='he', mode='reply', ask_id=None)
+            self.assertIsNotNone(out.text, (text, out.problems))
+
+
 if __name__ == '__main__':
     unittest.main()

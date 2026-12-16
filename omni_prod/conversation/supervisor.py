@@ -213,6 +213,25 @@ _PICTURE_NOTES = {
 _ASK_ONE_AR = 'سؤال واحد قبل أن نتابع:'
 
 
+_GAME_STORAGE_NOTE = {
+    'he': 'שמירה של עונה, התקדמות או ניקוד בשרת, בחשבון או בין מכשירים עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.',
+    'en': 'Saving a season, progress or scores on a server, in an account or across devices is not available yet, so the game is built without it. It keeps only the best score, on the player\'s own device.',
+    'ar': 'حفظ الموسم أو التقدّم أو النتائج على خادم أو في حساب أو بين الأجهزة غير متاح بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
+}
+
+
+def _game_storage_note(brief, lang: str) -> list[str]:
+    """Review of #783 (B-1, and the kit's own facts): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the
+    device, game_free/studio.js). A request for a saved season, progress or a shared table is therefore said in the spec the customer approves as
+    NOT built -- never asked as a question no answer can change, never passed over in silence."""
+    if not d.is_game(brief):
+        return []
+    from ..persistence import strong_cues
+    if not strong_cues(d.customer_text(brief)):
+        return []
+    return [_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en']]
+
+
 def _picture_notes(brief, lang: str) -> list[str]:
     """S1: what the customer answered to a picture question, or the stated default after two questions -- said in the
     summary they approve (never a silent fallback)."""
@@ -1127,6 +1146,7 @@ class ConversationSupervisor:
             else:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
+        excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one

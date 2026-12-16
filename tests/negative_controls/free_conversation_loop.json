@@ -113,8 +113,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "                    if any(_NEGATOR.match(w) for w in _WORD.findall(sentence[:m.start()])[-4:]):\n                        out.add(topic)",
-     "new": "                    if True:  # NEGATIVE CONTROL\n                        out.add(topic)"
+     "old": "                        if not any(_NEGATOR.match(w) for w in _WORD.findall(clause[:m.start()])[-4:]):\n                            continue",
+     "new": "                        if False:  # NEGATIVE CONTROL\n                            continue"
     }
    ],
    "targets": [
@@ -130,7 +130,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if mode != 'lead_in' and not summary_due and _PROMISE.search(text):",
+     "old": "    if mode != 'lead_in' and not summary_due and promise:",
      "new": "    if False:  # NEGATIVE CONTROL"
     }
    ],
@@ -139,6 +139,159 @@
    ],
    "expect_failed": [
     "test_p_a_promise_of_a_summary_or_a_build_is_refused_unless_the_layer_shows_it"
+   ]
+  },
+  {
+   "id": "LP9",
+   "what": "a brief that opens with \"משחק:\" and names a table is classified as an app (the owner's real brief)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "if family == 'game' and _OPENS_WITH_A_GAME.match(t):",
+     "new": "if False and _OPENS_WITH_A_GAME.match(t):"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_the_brief_is_a_game_and_asks_none_of_a_sites_questions"
+   ],
+   "expect_failed": [
+    "test_r_the_brief_is_a_game_and_asks_none_of_a_sites_questions"
+   ]
+  },
+  {
+   "id": "LP10",
+   "what": "the closed heading of the negated list knows only \"מה אין באתר\"",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "ב(?:אתר|משחק|אפליקציה|מערכת|חנות|דף)(?:\\s*,?\\s*ו?בכוונה)?')",
+     "new": "באתר(?:\\s*,?\\s*ו?בכוונה)?')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ],
+   "expect_failed": [
+    "test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ]
+  },
+  {
+   "id": "LP11",
+   "what": "\"אין רכישות בתוך המשחק\" is not a payments template",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "רכישות(?:\\s+בתוך\\s+ה(?:משחק|אפליקציה))?|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::R_TheOwnersRealBrief::test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ],
+   "expect_failed": [
+    "test_r_a_list_under_any_product_noun_is_the_customers_negation"
+   ]
+  },
+  {
+   "id": "LP12",
+   "what": "a game that asks for a saved season or a shared table is not told it is not built",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if not strong_cues(d.customer_text(brief)):\n        return []\n    return [_GAME_STORAGE_NOTE",
+     "new": "    if True:\n        return []\n    return [_GAME_STORAGE_NOTE"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B1_AGameThatAsksForAServerIsToldItIsNotBuilt::test_b1_a_shared_table_or_an_account_is_said_not_built_never_silent"
+   ],
+   "expect_failed": [
+    "test_b1_a_shared_table_or_an_account_is_said_not_built_never_silent"
+   ]
+  },
+  {
+   "id": "LP13",
+   "what": "a game that asks for no saving is told it is not built",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if not strong_cues(d.customer_text(brief)):\n        return []\n    return [_GAME_STORAGE_NOTE",
+     "new": "    if False:\n        return []\n    return [_GAME_STORAGE_NOTE"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::B1_AGameThatAsksForAServerIsToldItIsNotBuilt::test_b1_a_game_that_asks_for_no_saving_gets_no_such_line"
+   ],
+   "expect_failed": [
+    "test_b1_a_game_that_asks_for_no_saving_gets_no_such_line"
+   ]
+  },
+  {
+   "id": "LP14",
+   "what": "uncertainty (\"אני לא בטוח אם צריך התחברות\") is read as an exclusion",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "            if _UNSURE_SENTENCE.search(sentence):\n                continue",
+     "new": "            if False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S2_UncertaintyIsNoExclusion::test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ],
+   "expect_failed": [
+    "test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ]
+  },
+  {
+   "id": "LP15",
+   "what": "\"customers need no sign-in, but I, the manager, do\" is read as a general exclusion",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "if any(rx.search(later) or _TOPIC_STEM[topic].search(later) for later in clauses[n + 1:]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S2_UncertaintyIsNoExclusion::test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ],
+   "expect_failed": [
+    "test_s2_only_an_explicit_negation_of_the_thing_itself_excludes_it"
+   ]
+  },
+  {
+   "id": "LP16",
+   "what": "\"כשנסיים אציג לכם סיכום\" (a promise for later) is refused as a promise of this turn",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if promise and re.search(r'(?:^|[\\s,])(?:כש|כאשר",
+     "new": "    if False and re.search(r'(?:^|[\\s,])(?:כש|כאשר"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::P2_HarmlessWordsAreNotAPromise::test_p2_words_that_only_look_like_one_pass"
+   ],
+   "expect_failed": [
+    "test_p2_words_that_only_look_like_one_pass"
+   ]
+  },
+  {
+   "id": "LP17",
+   "what": "a brief that excluded sign-in in turn one is asked about it by the model in a later turn",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if FC.excluded_topics(said_by_customer) & FC.sensitive_topics(FC.last_question(reply)):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_loop.py::S2_UncertaintyIsNoExclusion::test_s3_a_brief_that_excluded_a_thing_in_turn_one_and_a_question_about_it_in_a_later_turn"
+   ],
+   "expect_failed": [
+    "test_s3_a_brief_that_excluded_a_thing_in_turn_one_and_a_question_about_it_in_a_later_turn"
    ]
   }
  ]

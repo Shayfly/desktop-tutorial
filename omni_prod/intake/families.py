@@ -188,6 +188,11 @@ def _opening(t: str) -> str | None:
     return None
 
 
+# A brief that opens with the word "משחק" / "game" as its own word (not "משחקי לוח") says its product first. The owner's football brief (2026-12-16) opens
+# "משחק: \"ליגת הכוכבים\"" and names a live table; "טבלה" is an app cue, so it was classified web_app and built as a site that asked about sign-in.
+_OPENS_WITH_A_GAME = re.compile(r'\W*(?:game\b|משחק(?![א-ת]))', re.I)
+
+
 def classify_family(text: str) -> str:
     t = _norm(text)
     explicit = _explicit(t)         # the explicitly requested product wins over incidental feature keywords
@@ -204,6 +209,8 @@ def classify_family(text: str) -> str:
         return 'game'
     for family, pattern in _RULES:
         if re.search(pattern, t, re.I):
+            if family == 'game' and _OPENS_WITH_A_GAME.match(t):
+                return 'game'          # the brief OPENS with the product ("משחק: ..."): a league table or a list in it does not make it an app
             if family == 'game' and _asks_for_an_app(t) and not _plays_like_a_game(t):
                 continue                       # "אפליקציה לניהול ניקוד במשחקי לוח" manages scores; it is no game
             # the product the request opens with resolves a conflict between keyword cues ("אתר לחנות משחקים" is
