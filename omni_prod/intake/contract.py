@@ -221,9 +221,12 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
     decided = _semantic(getattr(brief, 'semantic_decisions', None) or (), prompt=brief.prompt)
     _cap = {'payments': 'integration.payment', 'sms': 'integration.messaging', 'email': 'integration.email',
             'maps': 'integration.maps'}
+    # the model-led conversation (owner_led) declares what this platform does not build for this request and builds it WITHOUT: the stored
+    # hint `led_not_built` (integration kinds: payments, maps, sms, email, calendar, ai_model) is the customer's declared exclusion; only that conversation writes it, so every other brief is read as before
+    not_built = set(d._csv(brief, 'led_not_built'))
     integrations = [{'kind': k, 'detected_from': 'request text', 'status': 'requires capability check'}
                     for k, pat in _INTEGRATION_WORDS if re.search(pat, integ_text, re.I)
-                    and decided.get(_cap.get(k, '')) != 'not_required']
+                    and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built]
     reqs = fr + nfr
     content_only = d._content_only(v, login)
     ac = [{'id': 'AC1', 'covers': 'F1',

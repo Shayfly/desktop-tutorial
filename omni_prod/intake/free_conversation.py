@@ -37,7 +37,7 @@ import re
 from decimal import Decimal
 
 FLAG = 'OMNI_INTAKE_CONVERSATION'
-VALUES = ('off', 'owner')
+VALUES = ('off', 'owner', 'owner_led')       # owner_led (slice 2 of docs/design/model_led_intake_2026-12-16.md): the owner's account only, the model leads
 
 SHOW_LIMIT = 1                     # a question is asked once in a conversation; the second time closes it (loudly)
 MAX_QUESTIONS = 1                  # per reply
@@ -52,27 +52,46 @@ def mode() -> str:
 
 
 def active(account_id) -> bool:
-    """On for this account: the flag is `owner` and the account is the owner's. Reads (and so checks) the flag every time."""
+    """On for this account: the flag is `owner` (or `owner_led`) and the account is the owner's. Reads (and so checks) the flag every time."""
     from ..pricing import owner_account
-    return mode() == 'owner' and bool(owner_account(account_id))
+    return mode() in ('owner', 'owner_led') and bool(owner_account(account_id))
 
 
 _SCOPE: contextvars.ContextVar[bool] = contextvars.ContextVar('free_conversation_scope', default=False)
+_LED: contextvars.ContextVar[bool] = contextvars.ContextVar('free_conversation_led', default=False)
 
 
-def enter(account_id) -> contextvars.Token:
-    """Once at the start of a turn, after the turn's own mode() has checked the flag (and raised on a bad value)."""
+class _Entered:
+    """What enter() returns: the tokens of both contextvars, handed back to leave()."""
+    __slots__ = ('scope', 'led')
+
+    def __init__(self, scope, led):
+        self.scope, self.led = scope, led
+
+
+def enter(account_id) -> _Entered:
+    """Once at the start of a turn, after the turn's own mode() has checked the flag (and raised on a bad value). `owner` and `owner_led` both
+    scope the turn (the free-conversation agent's readers); only `owner_led` on the owner's account also sets led() (the model leads)."""
     from ..pricing import owner_account
-    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner' and bool(owner_account(account_id)))
+    value = os.environ.get(FLAG, 'off').strip()
+    owner = bool(owner_account(account_id))
+    return _Entered(_SCOPE.set(value in ('owner', 'owner_led') and owner), _LED.set(value == 'owner_led' and owner))
 
 
-def leave(handle: contextvars.Token) -> None:
-    _SCOPE.reset(handle)
+def leave(handle: _Entered) -> None:
+    _LED.reset(handle.led)
+    _SCOPE.reset(handle.scope)
 
 
 def scoped() -> bool:
     """True only inside a turn of the owner's account with the flag on; False everywhere else (the existing intake)."""
     return _SCOPE.get()
+
+
+def led() -> bool:
+    """True only inside a turn of the owner's account with the flag `owner_led`: the model leads the conversation (intake/model_led.py).
+    False for `off`, unset, `owner` and every other account: those turns are the existing intake, byte for byte."""
+    return _LED.get()
 
 
 # ---------------------------------------------------------------------------------------------------------- the words

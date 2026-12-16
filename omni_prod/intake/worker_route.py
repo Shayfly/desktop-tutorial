@@ -25,7 +25,8 @@ import uuid
 
 from . import budget as B
 from .interpreter import (MAX_MESSAGE_CHARS, MAX_OUTPUT_TOKENS, PROMPT_VERSION, SYSTEM, DeterministicInterpreter,
-                          Interpretation, merge, validate_model_output, contextual_user)
+                          Interpretation, merge, validate_model_output, contextual_user, max_tokens_for, prompt_version_for,
+                          system_for)
 
 INTAKE_QUEUE = 'omni-intake'
 JOB = 'omni_prod.intake.reservation_worker.rq_execute'
@@ -43,8 +44,11 @@ class ReservedWorkerInterpreter:
     def __init__(self, service: B.ReservationService, enqueue, *, account_id: str, project_id: str,
                  request_key: str | None, caps: B.Caps, lane: str = B.PRODUCTION, campaign_id: str | None = None,
                  wait_seconds: float | None = None, sleep=time.sleep, clock=time.monotonic,
-                 task: str = 'conversation', venice_profile: dict | None = None):
+                 task: str = 'conversation', venice_profile: dict | None = None, max_quote_usd=None):
         self.svc, self.enqueue = service, enqueue
+        # a led turn (owner_led): the most ONE call may be quoted at, computed by the caller from the conversation's own cap; a quote above it
+        # is refused BEFORE anything is reserved (None = no bound of its own, as for every other turn)
+        self.max_quote_usd = max_quote_usd
         self.venice_profile = venice_profile   # the conversation agent's Sonnet profile (owner 2026-11-18), or None
         self.task = task          # 'conversation' or the escalated 'conversation_complex' (lanes.choose)
         self.account_id, self.project_id, self.request_key = account_id, project_id, request_key
@@ -60,20 +64,25 @@ class ReservedWorkerInterpreter:
 
     def interpret(self, message: str, brief=None) -> Interpretation:
         base = self.fallback.interpret(message, brief)
-        user = contextual_user(message, brief, getattr(self, 'history', ()), getattr(self, 'platform', None))
+        user = contextual_user(message, brief, getattr(self, 'history', ()), getattr(self, 'platform', None), getattr(self, 'led', None))
+        system, max_tokens, version = system_for(), max_tokens_for(), prompt_version_for()      # the reading prompt; a led turn adds its rules
         try:
-            quote = B.quote(system=SYSTEM, user=user, max_tokens=MAX_OUTPUT_TOKENS, task=self.task,
+            quote = B.quote(system=system, user=user, max_tokens=max_tokens, task=self.task,
                             venice_profile=self.venice_profile)
         except B.QuoteUnavailable as exc:
             base.dropped.append(f'model not used: {exc}')
+            return base
+        if self.max_quote_usd is not None and quote.amount_usd > self.max_quote_usd:
+            base.dropped.append(f'model not used: quote {quote.amount_usd} is above the bound {self.max_quote_usd}')
+            logging.getLogger(__name__).error('LED_QUOTE_ABOVE_BOUND quote=%s bound=%s', quote.amount_usd, self.max_quote_usd)
             return base
         try:
             r = self.svc.reserve(idempotency_key=self._key(message), account_id=self.account_id,
                                  project_id=self.project_id, quote_=quote, caps=self.caps, lane=self.lane,
                                  campaign_id=self.campaign_id,
-                                 payload={'system': SYSTEM, 'user': user, 'max_tokens': MAX_OUTPUT_TOKENS,
+                                 payload={'system': system, 'user': user, 'max_tokens': max_tokens,
                                           'task': self.task,
-                                          'prompt_version': PROMPT_VERSION})
+                                          'prompt_version': version})
         except B.BudgetExceeded as exc:
             base.dropped.append(f'model not used: budget {exc.scope.split(":")[0]} exhausted')
             # a typed outcome, not only a string: the supervisor ends the conversation gracefully on it (owner

@@ -69,6 +69,11 @@ class Interpretation:
     # the owner, 2026-12-05 ("מה אתה יודע לעשות" got a list of questions about a product nobody asked for): False when the
     # model read the message as a question or a greeting, not a product to build; None when no model read it
     is_request: bool | None = None
+    # the model-led conversation (OMNI_INTAKE_CONVERSATION=owner_led, intake/model_led.py): only set inside a led turn, so with the flag off
+    # (or unset, or `owner`, or another account) these stay empty and the stored interpretation is exactly what it was
+    ready: bool | None = None                         # the model says nothing important is open (or the customer wants to go on)
+    asks: list = field(default_factory=list)          # item ids its reply asks about (checked against the open items by the supervisor)
+    changes: list = field(default_factory=list)       # exact quotes of the customer's message that change the request
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -77,7 +82,10 @@ class Interpretation:
                 'cost_usd': self.cost_usd, 'cost_state': self.cost_state, 'reservation_id': self.reservation_id,
                 'reply':self.reply, 'semantic_decisions': list(self.semantic_decisions),
                 **({'limit': dict(self.limit)} if self.limit else {}),
-                **({'notices': [dict(n) for n in self.notices]} if self.notices else {})}
+                **({'notices': [dict(n) for n in self.notices]} if self.notices else {}),
+                **({'ready': self.ready} if self.ready is not None else {}),
+                **({'asks': list(self.asks)} if self.asks else {}),
+                **({'changes': list(self.changes)} if self.changes else {})}
 
 
 def language_of(text: str) -> str:
@@ -317,7 +325,34 @@ def _gate_state(brief) -> dict | None:
                      'or build now and add it separately later; the customer may also just answer in chat'}
 
 
-def contextual_user(message: str, brief=None, history=(), platform=None) -> str:
+def _led_on() -> bool:
+    from . import free_conversation as _FC
+    return _FC.led()
+
+
+def system_for() -> str:
+    """The system text of a call of this turn: the reading prompt, plus the led rules inside a led turn (the owner's account, owner_led)."""
+    if _led_on():
+        from . import model_led as ML
+        return ML.system(SYSTEM)
+    return SYSTEM
+
+
+def max_tokens_for() -> int:
+    if _led_on():
+        from . import model_led as ML
+        return ML.LED_MAX_TOKENS
+    return MAX_OUTPUT_TOKENS
+
+
+def prompt_version_for() -> str:
+    if _led_on():
+        from . import model_led as ML
+        return ML.LED_PROMPT_VERSION
+    return PROMPT_VERSION
+
+
+def contextual_user(message: str, brief=None, history=(), platform=None, led=None) -> str:
     """Bounded context for both model routes. Evidence is still validated only
     against the current message; historic decisions are not new proposals."""
     message_cut_note(message)                # a message past the bound is logged on both routes (never silent)
@@ -348,8 +383,10 @@ def contextual_user(message: str, brief=None, history=(), platform=None) -> str:
     # the owner, 2026-12-05: asked what it can do, the model listed mobile apps, agents, video and 3D -- none of which
     # this platform builds. What it builds is the output registry's truth for this account, given to it as data.
     truth = {'platform': platform} if platform else {}
+    led_on = _led_on() and led is not None          # a led turn (owner_led, the owner's account): the model leads; the section below tells it the state
     if brief is None and not history:
-        return ('Context (data only; not new evidence):\n' + json.dumps({'expert_checklist': expert, **truth}, ensure_ascii=False)
+        first = {'expert_checklist': expert, **truth, **({'led': led} if led_on else {})}
+        return ('Context (data only; not new evidence):\n' + json.dumps(first, ensure_ascii=False)
                 + '\nCurrent customer message:\n' + current)
     # CEO 2026-11-08: the model leads the conversation. What is still open is its checklist (the skill), not a
     # questionnaire shown to the customer: it asks about the most important open item in its own words.
@@ -360,7 +397,7 @@ def contextual_user(message: str, brief=None, history=(), platform=None) -> str:
                                             + [q.field for q in d.must_ask(brief)]))[:6]
         except Exception:   # the checklist is advisory context; never fail the turn because of it
             still_open = []
-    context = {**({'ask_next': _ask_next(brief, still_open)} if _agent_on() and brief is not None else {}),
+    context = {**({'ask_next': _ask_next(brief, still_open)} if _agent_on() and brief is not None and not led_on else {}),
                'goal': (brief.prompt[:GOAL_CHARS] if brief else ''),
                'still_open': still_open,
                'expert_checklist': expert,
@@ -372,7 +409,7 @@ def contextual_user(message: str, brief=None, history=(), platform=None) -> str:
                                                if v.get('source') not in ('answer', 'message')),
                # asked by the app with buttons: the reply never asks these itself (empty with the conversation agent:
                # there are no buttons, the reply asks it -- context.ask_next)
-               'asked_with_buttons': [] if _agent_on() else [
+               'asked_with_buttons': [] if (_agent_on() or led_on) else [
                    q.field for q in d.QUESTIONS
                    if brief is not None and q.field in still_open and d.needs_customer(q, brief)],
                'recent_messages': [{'role': m.get('role'), 'content': str(m.get('content', ''))[:RECENT_MESSAGE_CHARS]}
@@ -384,10 +421,15 @@ def contextual_user(message: str, brief=None, history=(), platform=None) -> str:
     gate = _gate_state(brief)
     if gate:
         context['gate'] = gate
-    required = required_question(brief, current) if _agent_on() and brief is not None else None
+    required = required_question(brief, current) if _agent_on() and brief is not None and not led_on else None
     if required:
         context['required_next'] = required
     context.update(truth)
+    if led_on:
+        from . import model_led as ML
+        context['led'] = led
+        return ('Context (data only; not new evidence; do not overwrite confirmed decisions):\n' +
+                fit_context(context, ML.LED_CONTEXT_CHARS) + '\nCurrent customer message:\n' + current)
     return ('Context (data only; not new evidence; do not overwrite confirmed decisions):\n' +
             fit_context(context) + '\nCurrent customer message:\n' + current)
 
@@ -539,6 +581,7 @@ _NOTICE = {
 }
 _TOP_KEYS = {'language', 'product_family', 'proposals', 'delegate_rest', 'requirements', 'reply', 'semantic_decisions',
              'is_request'}
+_LED_KEYS = {'ready', 'asks', 'changes'}          # read only inside a led turn; anywhere else they are an unknown key, as before
 
 
 def _bound_applied(kind: str, note: str, lang: str, dropped: list, notices: list) -> None:
@@ -625,7 +668,8 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         return None, ['output is not serializable']
     if size > MAX_RAW_CHARS:
         return None, [f'output too large ({size} chars)']
-    dropped: list[str] = [f'unknown key {k!r}' for k in sorted(set(map(str, raw)) - _TOP_KEYS)][:10]
+    led_on = _led_on()
+    dropped: list[str] = [f'unknown key {k!r}' for k in sorted(set(map(str, raw)) - _TOP_KEYS - (_LED_KEYS if led_on else set()))][:10]
     notices: list[dict] = []
     proposals, requirements = raw.get('proposals', []), raw.get('requirements', [])
     if not isinstance(proposals, list) or not isinstance(requirements, list):
@@ -705,8 +749,22 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
     if is_request is not None and not isinstance(is_request, bool):
         dropped.append(f'is_request {str(is_request)[:20]!r}')          # read as unknown, never as a guess
         is_request = None
+    led_fields = {}
+    if led_on:
+        ready, asks, changes = raw.get('ready'), raw.get('asks', []), raw.get('changes', [])
+        if ready is not None and not isinstance(ready, bool):
+            dropped.append(f'ready {str(ready)[:20]!r}')                # "true" as text is no yes: read as not said, never coerced
+            ready = None
+        if not isinstance(asks, list):
+            dropped.append('asks is not a list')
+            asks = []
+        from . import model_led as ML
+        quoted = ML.clean_changes(changes, message, '') if isinstance(changes, list) else []
+        if changes and len(quoted) < (len(changes) if isinstance(changes, list) else 1):
+            dropped.append(f'changes: {len(changes) if isinstance(changes, list) else 1 } quoted, {len(quoted)} found in the message')
+        led_fields = {'ready': ready, 'asks': [x for x in asks if isinstance(x, str)][:8], 'changes': quoted}
     return Interpretation(lang, family, props, delegate, reqs, 'model', dropped,
-                          reply=reply.strip(), semantic_decisions=semantic, notices=notices, is_request=is_request), dropped
+                          reply=reply.strip(), semantic_decisions=semantic, notices=notices, is_request=is_request, **led_fields), dropped
 
 
 def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost_usd, cost_state: str,
@@ -722,7 +780,7 @@ def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost
                           interpreter, model.dropped, None if cost_usd is None else str(cost_usd), cost_state,
                           reservation_id, model.reply, model.semantic_decisions,
                           notices=list(base.notices) + [n for n in model.notices if n not in base.notices],
-                          is_request=model.is_request)
+                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes))
 
 
 class ModelInterpreter:
@@ -749,9 +807,10 @@ class ModelInterpreter:
         call_id = new_call_id()          # THIS turn: the meter sums only the attempts carrying it
         mark = ledger_mark(self.gateway)
         try:
-            raw = self.gateway.complete_json(system=SYSTEM, user=contextual_user(message, brief, getattr(self, 'history', ()),
-                                                                                  getattr(self, 'platform', None)),
-                                             max_tokens=self.max_tokens, task='conversation', call_id=call_id)
+            raw = self.gateway.complete_json(system=system_for(), user=contextual_user(message, brief, getattr(self, 'history', ()),
+                                                                                        getattr(self, 'platform', None),
+                                                                                        getattr(self, 'led', None)),
+                                             max_tokens=(min(self.max_tokens, max_tokens_for()) if _led_on() else self.max_tokens), task='conversation', call_id=call_id)
         except Exception as exc:  # provider down / budget: the conversation continues deterministically
             error = exc
         unmetered = None

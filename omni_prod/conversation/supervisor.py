@@ -41,6 +41,7 @@ from ..intake import approval_flow as AF      # the buttons' names, said in the 
 from ..intake import contract as C
 from ..intake import lead as L                 # V2 WIP-0: the OMNI_INTAKE_LEAD flag and the meter
 from ..intake import free_conversation as FC   # the free-conversation agent: the OMNI_INTAKE_CONVERSATION flag
+from ..intake import model_led as ML                # the model-led conversation (owner_led): bounds and guards, pure
 LEAD_READ_LIMIT = 500                           # the meter's read; a conversation that fills it is recorded `partial`
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
@@ -333,6 +334,15 @@ def _lead_lines(brief, lang: str) -> list[str]:
         # the customer sees the question in words, never its internal id (round 3, N-3)
         name = ((names.get(qid) or {}).get('he' if lang == 'he' else 'en')
                 or ('אחת השאלות' if lang == 'he' else 'one of the questions'))
+        if times == 'led':                # the model-led conversation closed it with a declared default (never "asked twice": that is not what happened)
+            if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message') or qid in (entry.get('defaults') or {}):
+                continue                  # answered since, or its own default line says it
+            out.append(('על "{q}" לא הוחלט בשיחה, ולכן נבחרה ברירת מחדל מוצהרת, ואפשר לשנות אותה בכל רגע בשיחה.' if lang == 'he'
+                        else 'Nothing was decided about "{q}" in the chat, so a declared default was chosen; you can change it at any time in the chat.').format(q=name))
+            built = FC.default_built(qid, lang)
+            if built:
+                out.append(built)
+            continue
         if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
             if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):
                 continue                  # answered since (the customer's own value stands): no "closed" line, no default said for it
@@ -1400,7 +1410,7 @@ class ConversationSupervisor:
         turn.reply = self._not_repeated(project_id, turn, T)
         if L.scoped():
             turn.reply = self._lead_consistent(turn)
-        if FC.scoped():
+        if FC.scoped() and not getattr(turn, 'led', False):      # a led turn's reply is the model's own: the writer is not used
             self._fc_finish(project_id, turn, lang, message, row.revision if row is not None else None,
                             self._stated(row.brief) if row is not None else None, request_key)      # the agent's last word on this reply
         # S2d: decided here, on the final value against the value before the pick: a pick together with words that set the site language
@@ -1871,6 +1881,10 @@ class ConversationSupervisor:
 
     def _requirements(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=()) -> Turn:
         from ..intake import lanes
+        led_typed = self._led_typed(project_id, message, answers, attachments)      # the model leads this turn (owner_led, typed text only)
+        led_prev_fp = row.fingerprint if row is not None else None
+        led_messages = self._messages(project_id) if led_typed else []
+        led_ctx, led_bound = None, None
         image_defaulted = None
         if row is not None and message and not answers and not attachments:
             # the customer answers "who is in the photo?" by typing: the message IS that answer, not a new request
@@ -1911,12 +1925,24 @@ class ConversationSupervisor:
             # owner 2026-11-18: an overrun stops the conversation. Once it was closed at its budget or its turns, no
             # message pays a model again -- a shorter message would otherwise fit under the cap and run after the
             # closing reply (D10 review). Decided before the lane and the quote.
+            if led_typed and not closed:
+                try:       # the same bounds as the writer of #778 (estimates), checked BEFORE the call, failing closed
+                    led_bound = FC.writer_bound(led_messages)
+                except FC.CallBoundExceeded as exc:
+                    logging.getLogger(__name__).error('LED_CALL_BOUND project=%s %s', project_id, exc)
+            led_capped = led_typed and not closed and led_bound is None
             source = (_AtLimit(closed, 'the conversation was closed at its limit', source='closed') if closed else
-                      self._interpreter(project_id, account_id, request_key, task=lane['task'])
-                      if lane['lane'] in lanes.MODEL_LANES else DeterministicInterpreter())
+                      _AtLimit('budget', 'the led conversation reached its call cap', source='led_cap') if led_capped else
+                      self._interpreter(project_id, account_id, request_key, task=(lane.get('task') or 'conversation'))
+                      if (lane['lane'] in lanes.MODEL_LANES or led_typed) else DeterministicInterpreter())
             source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
                               if not (m.get('interpretation') or {}).get('system')][-4:]   # never the flow mark
             source.platform = _platform_truth(account_id)
+            if led_typed and not closed and not led_capped:
+                led_ctx = self._led_state(row, led_messages, lang)
+                source.led = led_ctx                      # read by contextual_user, only inside the led turn
+                if hasattr(source, 'max_quote_usd'):
+                    source.max_quote_usd = led_bound      # a quote above what is left of the conversation's cap is refused before any call
             interp = source.interpret(message, row.brief if row else None)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
@@ -2174,6 +2200,10 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         turn.gaps = gaps
+        if led_typed:
+            return self._led_reply(project_id=project_id, account_id=account_id, row=row, prev_fp=led_prev_fp, message=message, lang=lang, T=T,
+                                   request_key=request_key, interp=interp, res=res, turn=turn, answers=answers, messages=led_messages,
+                                   led_ctx=led_ctx, bound=led_bound)
         if message and (answers or engaged):
             # the customer answered something this turn (even part of a list, or in words only proposed): not an unanswered show
             turn.interpretation = {**(turn.interpretation or {}), 'answered_prev': True}
@@ -2462,6 +2492,327 @@ class ConversationSupervisor:
             turn.asked_in_words = [x.id for x in turn.questions]
             turn.questions = []
         return turn
+
+    # ------------------------------------------------------------------------------ the model-led turn (OMNI_INTAKE_CONVERSATION=owner_led)
+    # The model's reply STANDS; this layer checks it (the customer's quotes, the declared defaults, what the platform cannot build, the price, the
+    # fingerprint, the approve action, the bounds of intake/model_led.py). Design: docs/design/model_led_intake_2026-12-16.md, slice 2.
+    def _led_typed(self, project_id, message, answers, attachments) -> bool:
+        """A led turn covers typed text before the first built version. A card answer, an attachment or a built version fall through to the
+        `owner` behaviour, loudly."""
+        if not FC.led():
+            return False
+        log = logging.getLogger(__name__)
+        if answers or attachments or not message:
+            if answers or attachments:
+                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers' if answers else 'attachment')
+            return False
+        try:
+            has_version = bool((self.context(project_id) or {}).get('latest_version_id'))
+        except Exception:
+            has_version = True
+        if has_version:
+            log.warning('LED_FALLTHROUGH project=%s reason=has_version', project_id)
+            return False
+        return True
+
+    def _led_unbuildable(self, row, lang) -> list:
+        """[(token, name)] of what the feasibility gate finds blocked for this request AND the conversation may exclude (sign-in, integrations)."""
+        if row is None:
+            return []
+        out = []
+        for f in self._feasibility(row).get('findings', []):
+            if f['outcome'] in (F.BLOCKED, F.UNSUPPORTED, F.UNKNOWN):
+                token = ML.token_of(f['item'])
+                if token and token not in [t for t, _ in out]:
+                    out.append((token, ML.name_of(token, lang)))
+        return out
+
+    def _led_state(self, row, messages, lang) -> dict:
+        """The `led` section of the context the model reads (data only)."""
+        if row is None:
+            return {'open_items': [], 'cannot_build_here': [], 'not_recorded': [], 'turns_without_progress': 0,
+                    'summary': {'shown': False, 'current': False}}
+        refused = next((rec.get('refused') for rec in reversed(ML.stored(messages)) if rec), None) or []
+        return ML.led_context(row.brief, messages, summary_fp=ML.last_summary_fp(messages), current_fp=row.fingerprint,
+                              cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
+                              streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages))
+
+    @staticmethod
+    def _led_call_record(interp, bound) -> dict | None:
+        """The call this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
+        worst case (the bound it was told) when the cost is unknown or the call failed. None when no paid call was made."""
+        if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
+            return None
+        try:
+            cost = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+            if cost is not None and (not cost.is_finite() or cost < 0):
+                cost = None
+        except Exception:
+            cost = None
+        record = {'cost': str(cost if cost is not None else (bound or FC.WRITER_CALL_MAX_USD)), 'mode': 'led',
+                  'state': 'made' if cost is not None else 'attempted'}
+        if getattr(interp, 'reservation_id', None):
+            record['reservation_id'] = interp.reservation_id
+        return record
+
+    def _led_failed(self, project_id, turn, row, interp, lang, T):
+        """F1-F4: the model gave nothing usable. A plain message, no question, no default invented; the facts the reading half validated stand."""
+        log = logging.getLogger(__name__)
+        refused = _provider_refused(interp)
+        kind, note = _model_failure(interp)
+        turn.reply = T[{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}.get(kind, 'model_unavailable')]
+        turn.questions, turn.asked_in_words = [], []
+        used = ML.previous_replies(self._messages(project_id))
+        if ML.normal(turn.reply) in used:          # the same failure again: never the same text twice, and never "nothing changed"
+            turn.reply = ML.failure_variant(lang, used) or turn.reply
+        if os.getenv('OMNI_INTAKE_MODEL') != '1':
+            log.error('LED_MODEL_OFF project=%s: the led conversation needs the model route (OMNI_INTAKE_MODEL=1)', project_id)
+        if refused:
+            log.error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
+        log.error('INTAKE_MODEL_FALLBACK project=%s kind=%s reservation=%s note=%s', project_id, kind,
+                  getattr(interp, 'reservation_id', None), note)
+        turn.interpretation = {**(turn.interpretation or {}), 'led': {'failed': kind, 'question': False, 'progress': False}}
+        turn.brief_row = row
+        return turn
+
+    def _led_reply(self, *, project_id, account_id, row, prev_fp, message, lang, T, request_key, interp, res, turn, answers, messages,
+                   led_ctx, bound) -> Turn:
+        """The conducting half of a led turn (the model's reply stands). The reading half of `_requirements` already ran: the validated facts
+        are in the saved brief `row`."""
+        log = logging.getLogger(__name__)
+        _PROPOSAL.set(None)                    # no "רק לוודא" round in a led turn: an unquoted sensitive fact is refused, never asked back
+        turn.led = True
+        turn.questions, turn.asked_in_words = [], []
+        record = self._led_call_record(interp, bound)
+        if record:
+            turn.interpretation = {**(turn.interpretation or {}), 'fc_call': record}      # counted against the conversation's cap, used or not
+        limit = self._turn_limit(project_id, interp, answers)
+        if limit is not None:
+            return self._closing_turn(project_id, turn, row, limit, [], lang, T)
+        if not (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip()):
+            return self._led_failed(project_id, turn, row, interp, lang, T)
+
+        # 1. what the customer changed, in their own words (a quote of this message): the request, the fingerprint and so the summary follow
+        changes = ML.clean_changes(interp.changes, message, row.brief.prompt)
+        if changes:
+            brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+            brief.prompt = (brief.prompt.rstrip() + '\n' + '\n'.join(changes)).strip()
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+        # 2. a typed answer to the question just asked (or a change of a declared default), with the customer's quote: the persistence decision
+        previous = next((rec for rec in reversed(ML.stored(messages)) if rec), {})
+        for p in interp.proposals:
+            q = d.BY_ID.get(p.field)
+            if p.field not in ML.LED_ANSWERABLE or q is None or p.value not in {o.value for o in q.options}:
+                continue
+            current = row.brief.fields.get(p.field) or {}
+            if (p.field in (previous.get('asks') or ()) or current.get('confidence') == 'declared_default') and current.get('value') != p.value:
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=d.answer(
+                    d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), {p.field: p.value}), expected_revision=row.revision)
+        progress = row.fingerprint != prev_fp
+        refused = [c['field'] for c in res.conflicts][:6]
+        shown_fp, streak = ML.last_summary_fp(messages), ML.no_progress_streak(messages)
+
+        # 3. the model's words, checked
+        reply = interp.reply.strip()
+        customer_said = '\n'.join([str(m.get('content') or '') for m in messages if m.get('role') == 'customer'] + [message])
+        reply, money = ML.drop_money_status(reply)
+        if money:
+            log.error('LED_SAY_DROPPED kind=money_status project=%s sentences=%s', project_id, len(money))
+        names = [n for _t, n in self._led_unbuildable(row, lang)]
+        if reply:
+            cut, claims = FC.drop_unfounded_claims(reply, found=FC.topics_found(names))
+            if claims:
+                reply = cut if cut != reply else ''
+                log.error('LED_SAY_DROPPED kind=unfounded_claim project=%s sentences=%s', project_id, len(claims))
+        guessed = FC.sensitive_additions(reply) - FC.sensitive_additions(customer_said) if reply else set()
+        if guessed:
+            reply = ' '.join(s for s in ML.sentences(reply) if not (FC.sensitive_additions(s) & guessed))
+            log.error('LED_SAY_DROPPED kind=sensitive project=%s topics=%s', project_id, ','.join(sorted(guessed)))
+        reply = FC.keep_one_question(reply) if reply else reply
+        open_now = ML.led_context(row.brief, messages, summary_fp=shown_fp, current_fp=row.fingerprint)['open_items']
+        asked = ML.asks_ids(interp.asks, {i['id'] for i in led_ctx['open_items']} | {i['id'] for i in open_now})
+        reply, over = ML.strip_over_asked(reply, asked, ML.ask_counts(messages))
+        if over:
+            log.warning('LED_REASK_DROPPED project=%s items=%s', project_id, ','.join(over))
+            asked = [a for a in asked if a not in over]
+
+        # 4. does this turn close the open items and show the summary?
+        subject = self._fc_subject_named(project_id, row.brief, message)
+        asks_now = FC.question_count(reply) > 0
+        repeated = bool(reply) and ML.normal(reply) in ML.previous_replies(messages)
+        forced = subject and shown_fp is None and ((not progress and asks_now and streak + 1 >= ML.LED_NO_PROGRESS_AT_MOST) or repeated)
+        implied = subject and not asks_now and not open_now and shown_fp is None and interp.ready is not True
+        reissue = shown_fp is not None and progress
+        if forced:
+            log.warning('LED_FORCED_READY project=%s streak=%s repeated=%s', project_id, streak, repeated)
+        if interp.ready is True and not subject:
+            log.warning('LED_READY_WITHOUT_SUBJECT project=%s', project_id)
+        will_close = subject and (interp.ready is True or implied or forced or reissue)
+        if not will_close and reply:
+            promise = [s for s in ML.sentences(reply) if FC._PROMISE.search(s)]
+            if promise:
+                reply = ' '.join(s for s in ML.sentences(reply) if s not in promise)
+                log.error('LED_SAY_DROPPED kind=promise project=%s sentences=%s', project_id, len(promise))
+
+        # 5. the summary: declared defaults, what is not built said by name, the price, the approve action -- all from the brief
+        lines, note, issued = None, None, False
+        current = shown_fp is not None and shown_fp == row.fingerprint
+        if will_close or current:
+            row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
+            issued = bool(will_close and lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions)))
+        if will_close and lines is not None:
+            prose = FC.drop_questions(reply) if reply else ''
+            body = lines[2:] if (prose and turn.gate == 'spec' and len(lines) > 2) else lines
+            out = '\n'.join(x for x in [prose, *body] if x)
+        elif will_close:
+            out = '\n'.join(x for x in [FC.drop_questions(reply) if reply else '', ML.note(note, lang) if note in ('incomplete', 'contract') else ''] if x)
+        else:
+            out = reply
+        if lines is not None and not will_close and current:
+            out = reply                         # the summary stands: only the approve action is carried, not the text again
+            if repeated:                        # the model said it word for word before: never the same text twice
+                other = ML.point_at_button(lang, ML.previous_replies(messages))
+                log.warning('LED_REPEATED_REPLY project=%s replaced=%s', project_id, bool(other))
+                out = other or reply
+        turn.reply = (out or '').strip() or T['nothing']
+        turn.questions, turn.asked_in_words = [], []
+        turn.brief_row = row
+        turn.interpretation = {**(turn.interpretation or {}), 'led': {
+            'asks': asked if FC.question_count(turn.reply) else [], 'question': FC.question_count(turn.reply) > 0, 'progress': progress or issued,
+            'ready': interp.ready is True, 'forced': bool(forced), 'closed': bool(will_close), 'refused': refused,
+            **({'summary_fp': row.fingerprint} if issued else {}), **({'changes': len(changes)} if changes else {}),
+            **({'note': note} if note else {})}}
+        return turn
+
+    def _led_summary(self, project_id, account_id, row, lang, T, turn):
+        """(row, lines | None, note | None): close every open item with a declared default, exclude by name what the platform cannot build,
+        then the summary (gate 1, built from the brief) with the price and the approve action. Never a question: when the summary cannot be
+        shown, the note says why and there is no approve action."""
+        log = logging.getLogger(__name__)
+        row = self._led_close(project_id, account_id, row, lang)
+        turn.brief_row = row
+        if not row.complete:
+            log.error('LED_NOT_COMPLETE project=%s missing=%s', project_id, d.missing(row.brief))
+            return row, None, 'incomplete'
+        row = self._led_exclude(project_id, account_id, row, lang)
+        turn.brief_row = row
+        feas = self._feasibility(row)
+        if not feas.get('buildable'):
+            blocked = [f for f in feas.get('findings', []) if f['outcome'] in (F.BLOCKED, F.UNSUPPORTED, F.UNKNOWN)]
+            turn.blocked = [f['item'] for f in blocked]
+            log.error('LED_BLOCKED_NOT_EXCLUDABLE project=%s items=%s', project_id, turn.blocked)
+            return row, [str(self._blocked_reply(blocked, lang))], 'blocked'
+        if self._spec_ok(project_id, row):          # nothing changed since gate 1: the verified plan stands
+            turn.plan, turn.plan_id, turn.contract = self._approved_plan(project_id, row)
+            turn.actions.append({'type': 'show_plan', 'brief_revision': row.revision})
+            return row, [self._admission_block(project_id, row, lang) or T['ready_again']], None
+        row = self._led_unpriced(project_id, account_id, row, lang)
+        turn.brief_row = row
+        unpriced = self._unpriced_gate(project_id, account_id, row, lang, turn)
+        turn.questions = []
+        if unpriced:
+            log.error('LED_UNPRICED_NOT_EXCLUDABLE project=%s', project_id)
+            return row, [str(x) for x in unpriced], 'unpriced'
+        lines = self._gate1(turn, row, lang, project_id)
+        if turn.gate != 'spec':                     # the contract still holds a question nothing in the conversation can answer
+            log.error('LED_CONTRACT_QUESTION_UNANSWERABLE project=%s ids=%s', project_id, (turn.interpretation or {}).get('gate1_held'))
+            turn.questions = []
+            turn.actions = [a for a in turn.actions if a.get('type') not in ('edit_requirements', 'approve_spec')]
+            (turn.interpretation or {}).pop('contract_asked', None)
+            return row, None, 'contract'
+        # what is not built is said by NAME, from the brief: sign-in and what has no capability key of its own (the gate's own line says the rest)
+        named = [t for t in d._csv(row.brief, 'led_not_built') if t in ML.NOT_BUILT_NAMES and t not in ML.CAP_KEYS]
+        if named:
+            lines.insert(2, ML.NOT_BUILT_LINE[lang if lang in ('he', 'ar') else 'en'].format(
+                names=', '.join(ML.name_of(t, lang) for t in named)))
+        return row, lines, None
+
+    def _led_close(self, project_id, account_id, row, lang):
+        """Every open item settled, loudly, with a declared default (never silently): the delegable ones by the platform's recommendation, the
+        sensitive ones by the privacy-safe value (shown in the summary as such), the persistence decision of the contract by "stores nothing",
+        the rest recorded as not answered. Idempotent: a second close of the same brief changes nothing."""
+        import dataclasses
+        import types
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        base = DeterministicInterpreter().interpret('', brief)
+        brief = intake_agent.apply(brief, dataclasses.replace(base, delegate_rest=True)).brief
+        entry = dict(brief.assets.get(L.KEY) or {})
+        closed, defaults, names = dict(entry.get('closed') or {}), dict(entry.get('defaults') or {}), dict(entry.get('closed_names') or {})
+        for q in list(d.must_ask(brief)):
+            if q.field in SAFE_DEFAULT and not self._default_contradicts(brief, q.field):
+                brief.fields[q.field] = {'value': SAFE_DEFAULT[q.field], 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}
+                if q.field == 'access_scope' and not d.confirmed(brief, 'personal_data'):
+                    brief.fields['personal_data'] = {'value': 'no', 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}
+            else:
+                self._lead_close(project_id, q, brief, closed, defaults, names, 'led')
+        for f in brief.open_material or ():
+            if f not in d.BY_ID and f not in names:
+                names[f] = {'he': str(f), 'en': str(f)}
+        for _ in range(3):             # a settled question may surface the next one of the contract: bounded
+            changed = False
+            for oq in self._contract_open(types.SimpleNamespace(brief=brief)):
+                field = self._CONTRACT_CARD.get(oq.id)
+                card = d.BY_ID.get(field) if field else None
+                if oq.id in d.PICTURE_QUESTIONS:       # the contract's picture questions have their own stated default (said in the summary)
+                    changed = d.record_picture_answer(brief, oq.id, None) or changed
+                elif card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':
+                    brief.fields[field] = {'value': 'yes', 'source': 'default', 'question_id': card.id, 'confidence': 'declared_default',
+                                           'explicit': 'declared default: the site stores nothing from visitors'}
+                    defaults[field] = ML.DEFAULT_PERSISTENCE
+                    changed = True
+            if not changed:
+                break
+        brief.open_material, brief.detector = [], True
+        brief.assets[L.KEY] = {**entry, 'closed': closed, 'closed_names': names, 'defaults': defaults}
+        if not entry and not (closed or defaults or names):
+            brief.assets.pop(L.KEY, None)               # nothing was closed: the brief carries no empty record (idempotent)
+        if brief.fingerprint() == row.fingerprint and d.complete(brief) == row.complete and not row.brief.open_material:
+            return row
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+
+    def _led_exclude(self, project_id, account_id, row, lang):
+        """What the gate finds blocked and the conversation may exclude (sign-in, an integration) is declared NOT included, by name, and the
+        request goes on without it: it never holds the approve button (the owner, 2026-12-16). Stored on the brief, so the contract, the
+        summary and the build all read the same exclusion."""
+        pairs = self._led_unbuildable(row, lang)
+        if not pairs:
+            return row
+        tokens = [t for t, _ in pairs]
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        brief.hints['led_not_built'] = ','.join(dict.fromkeys(d._csv(brief, 'led_not_built') + tokens))
+        if 'login' in tokens:
+            brief.fields['login'] = {'value': 'none', 'source': 'default', 'question_id': 'login', 'confidence': 'declared_default',
+                                     'explicit': 'declared: sign-in is not built here; the product is built without it'}
+        caps = [ML.CAP_KEYS[t] for t in tokens if t in ML.CAP_KEYS]
+        if caps:
+            brief.hints['declined'] = ','.join(dict.fromkeys(d._csv(brief, 'declined') + caps))       # the build's own exclusion line
+        logging.getLogger(__name__).warning('LED_NOT_BUILT project=%s items=%s', project_id, ','.join(tokens))
+        if brief.fingerprint() == row.fingerprint:
+            return row
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+
+    def _led_unpriced(self, project_id, account_id, row, lang):
+        """The capabilities the admission check finds unpriced and the conversation may exclude are declared excluded (the same exclusion the
+        "build without it" button records), never asked. What cannot be excluded (infrastructure) stays for _unpriced_gate to say."""
+        if self.admission is None:
+            return row
+        from .. import build_readiness as R
+        try:
+            preview = self.admission(project_id, row, lang) or {}
+        except Exception:
+            logging.getLogger(__name__).warning('unpriced check failed for %s', project_id, exc_info=True)
+            return row
+        keys = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
+                                  for k in b.get('capability_keys') or []))
+        declined = set(d.customer_exclusions(row.brief))
+        ask = [k for k in keys if R.excludable(k) and k not in declined]
+        if not ask:
+            return row
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        brief.hints['unpriced'] = ','.join(sorted(set(d.unpriced_keys(brief)) | set(ask)))
+        brief.hints['declined'] = ','.join(dict.fromkeys(d._csv(brief, 'declined') + ask))
+        logging.getLogger(__name__).warning('LED_NOT_BUILT project=%s items=%s', project_id, ','.join(ask))
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
 
     def _conversation_usage(self, project_id, account_id) -> dict | None:
         """The conversation's tokens and cost so far, as reported per call (owner 2026-11-18). The reservations are the
