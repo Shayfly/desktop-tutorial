@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "5bbd795db81a6f5954ab91aa2cc9cc9ae8ca6d32db3b962dac6388541c163f86",
+ "reason": "Review of 2026-12-16 on #770: the game-free job timeout (25 to 40 min) and the browser-controls step line (game_free to game_free.json, the art specs moved to their own step) are replaced in place; no step, check or control is removed.",
+ "pr": "game-free-visual-guards",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the free studio show every step counter left to right under right-to-left text, finds a counter that passes its total as the player sees it, and fades the hills out by a fixed height; it adds checks and controls and removes none, and it splits the browser controls into two steps with their own budgets because the single step measured 9 min 49 s of its 10 (run 49687879308); it does not prove that the owner's own build is fixed (that build was not read)"
+}
