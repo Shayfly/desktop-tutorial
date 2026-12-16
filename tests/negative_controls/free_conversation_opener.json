@@ -139,6 +139,193 @@
    "expect_failed": [
     "test_q_a_refusal_is_logged_by_class_with_a_count_and_never_the_text"
    ]
+  },
+  {
+   "id": "OP9",
+   "what": "the subject is looked for only in the current message, not in the earlier customer messages (a greeting after a brief reopens the opener)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "texts = [message or ''] + [str(m.get('content') or '') for m in self._messages(project_id) if m.get('role') == 'customer']",
+     "new": "texts = [message or '']"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_a_greeting_or_thanks_after_a_brief_never_reopens_the_opener"
+   ],
+   "expect_failed": [
+    "test_s_a_greeting_or_thanks_after_a_brief_never_reopens_the_opener"
+   ]
+  },
+  {
+   "id": "OP10",
+   "what": "a field the customer stated or answered does not count as naming a subject",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if any(isinstance(f, dict) and f.get('source') in intake_agent.CONFIRMED_SOURCES",
+     "new": "if False and any(isinstance(f, dict) and f.get('source') in intake_agent.CONFIRMED_SOURCES"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_the_subject_is_named_by_one_definition"
+   ],
+   "expect_failed": [
+    "test_s_the_subject_is_named_by_one_definition"
+   ]
+  },
+  {
+   "id": "OP11",
+   "what": "a pleasantry is not taken out before the subject is looked for (\"מה קורה\" names a subject)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "agent.names_a_subject(FC.drop_smalltalk(t)) for t in texts",
+     "new": "agent.names_a_subject(t) for t in texts"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_the_subject_is_named_by_one_definition"
+   ],
+   "expect_failed": [
+    "test_s_the_subject_is_named_by_one_definition"
+   ]
+  },
+  {
+   "id": "OP12",
+   "what": "the opener is held whatever the customer has said (BL-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and not self._fc_subject_named(project_id, turn.brief_row.brief if turn.brief_row is not None else None, message))",
+     "new": "and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_a_greeting_or_thanks_after_a_brief_never_reopens_the_opener"
+   ],
+   "expect_failed": [
+    "test_s_a_greeting_or_thanks_after_a_brief_never_reopens_the_opener"
+   ]
+  },
+  {
+   "id": "OP13",
+   "what": "the opener is held on a turn the layer blocked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and not turn.blocked and before.count(_SUBJECT_ID) < 2",
+     "new": "and before.count(_SUBJECT_ID) < 2"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_a_blocked_turn_is_not_the_opener"
+   ],
+   "expect_failed": [
+    "test_s_a_blocked_turn_is_not_the_opener"
+   ]
+  },
+  {
+   "id": "OP14",
+   "what": "the model words the previous reply again and it is sent again (SF-4)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and not ready and words.strip() == last_said:",
+     "new": "and False and words.strip() == last_said:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_the_same_model_words_twice_in_a_row_are_not_sent_again"
+   ],
+   "expect_failed": [
+    "test_s_the_same_model_words_twice_in_a_row_are_not_sent_again"
+   ]
+  },
+  {
+   "id": "OP15",
+   "what": "the contact-data blacklist of the opener is removed (BL-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "and not _NOT_THE_OPENER.search(text)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_an_opener_that_asks_for_contact_data_or_a_name_is_refused"
+   ],
+   "expect_failed": [
+    "test_s_an_opener_that_asks_for_contact_data_or_a_name_is_refused"
+   ]
+  },
+  {
+   "id": "OP16",
+   "what": "the opener whitelist is the old noun substring (\"אתר\", \"עסק\" anywhere) (BL-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "bool(_GOAL_ASK.search(text))",
+     "new": "bool(re.search(r'אתר|עסק', text))"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_an_opener_that_asks_for_contact_data_or_a_name_is_refused"
+   ],
+   "expect_failed": [
+    "test_s_an_opener_that_asks_for_contact_data_or_a_name_is_refused"
+   ]
+  },
+  {
+   "id": "OP17",
+   "what": "a pleasantry that starts a real question is cut out of it (SF-2)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "if m and not re.search(r'[\\w\\u0590-\\u05ff\\u0600-\\u06ff]', rest):",
+     "new": "if m:"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_a_pleasantry_is_dropped_whole_or_not_at_all"
+   ],
+   "expect_failed": [
+    "test_s_a_pleasantry_is_dropped_whole_or_not_at_all"
+   ]
+  },
+  {
+   "id": "OP18",
+   "what": "the pleasantry stays in the displayed text beside the real question (SF-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        text = drop_smalltalk(text)          # a pleasantry beside",
+     "new": "        text = text          # a pleasantry beside"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_the_pleasantry_is_gone_from_the_shown_text_and_stays_in_a_closing"
+   ],
+   "expect_failed": [
+    "test_s_the_pleasantry_is_gone_from_the_shown_text_and_stays_in_a_closing"
+   ]
+  },
+  {
+   "id": "OP19",
+   "what": "the opener may be asked a third time (cap 2 -> 3)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and not turn.blocked and before.count(_SUBJECT_ID) < 2",
+     "new": "and not turn.blocked and before.count(_SUBJECT_ID) < 3"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::S_ReviewOf782::test_s_the_opener_cap_is_two"
+   ],
+   "expect_failed": [
+    "test_s_the_opener_cap_is_two"
+   ]
   }
  ]
 }

@@ -461,15 +461,20 @@ _SMALLTALK = re.compile(r'(?<![\w\u0590-\u05ff])(?:מה\s+(?:קורה|נשמע|�
 
 
 def drop_smalltalk(text: str) -> str:
-    """The text without its pleasantry questions (a sentence that is only "מה קורה?" goes; a pleasantry inside a longer sentence is cut out)."""
+    """The text without its pleasantries, and only whole ones (review of #782, SF-2): a sentence that is ONLY "מה קורה?" goes, and so does a
+    leading clause that is only a pleasantry ("מה קורה, ספרו לי ..."). A pleasantry that is part of a real question ("מה המצב של האתר הקיים
+    שלכם?", "איך הולך העסק?") is not cut out -- that would garble the question; the text stays and is refused on its count."""
     out = []
     for line in _split(text):
         kept = []
         for sentence in line:
-            rest = _SMALLTALK.sub('', sentence)
-            if _SMALLTALK.search(sentence) and not re.search(r'[\w\u0590-\u05ff\u0600-\u06ff]', rest):
-                continue
-            kept.append(re.sub(r'\s{2,}', ' ', rest).strip(' ,') if rest != sentence else sentence)
+            m = _SMALLTALK.match(sentence.strip())
+            rest = sentence.strip()[m.end():] if m else sentence
+            if m and not re.search(r'[\w\u0590-\u05ff\u0600-\u06ff]', rest):
+                continue                                    # the whole sentence is a pleasantry
+            if m and re.match(r'\s*[,:\u2013-]\s*\S', rest):
+                sentence = rest.lstrip(' ,:\u2013-')         # a leading clause that is only a pleasantry
+            kept.append(sentence)
         if kept:
             out.append(' '.join(kept))
     return '\n'.join(out).strip()
@@ -507,14 +512,26 @@ def asks_the_open_question(text: str, meaning: str) -> bool:
     return bool(_stems(sentence) & _stems(meaning))
 
 
-_GOAL_WORDS = re.compile(r'ליצור|לבנות|לעשות|אתר|משחק|אפליקציה|עסק|מיועד|רוצים|תרצו|צריכים|מחפשים|נושא|פרויקט|\bbuild|\bcreate|\bsite|\bwebsite|\bgame\b|\bapp\b|\bbusiness|\bwant|\bneed|\bproject|'
-                        r'بناء|إنشاء|موقع|لعبة|تطبيق|مشروع|تريدون', re.I)
+# The open-ended opener (review of #782, BL-2): the question must ASK what the customer wants made or for whom -- a whitelist of goal
+# interrogatives over the question as a whole, not a noun ("אתר", "עסק") anywhere in it -- and must not ask for contact data, an address, a name
+# (a blacklist as the second rule, over the whole text): "מה הטלפון שלכם בשביל האתר?" mentions the site and is still not the opener.
+_GOAL_ASK = re.compile(
+    r'(?:מה|על\s+מה|איזה\s+(?:אתר|משחק|אפליקציה|מוצר|פרויקט))\b[^?.!\n]{0,40}?\b(?:רוצים|רוצה|רוצות|תרצו|תרצי|מעוניינים|צריכים|מחפשים|מתכננים|חושבים)\b[^?.!\n]{0,30}?\b(?:ליצור|לבנות|לעשות|לפתח|להקים)|'
+    r'\bמה\s+(?:(?:אתם|את|אתה)\s+)?(?:רוצים|רוצה|רוצות|תרצו|תרצי|תרצה)\s+(?:שנבנה|שניצור|שנעשה)|\bמה\s+(?:לבנות|ליצור|נבנה|ניצור)\b|'
+    r'\bלמי\s+(?:זה|הוא|היא|האתר|המוצר|המשחק|האפליקציה|הפרויקט)\b[^?.!\n]{0,15}\bמיועד|\bעל\s+מה\s+(?:ה)?(?:אתר|משחק|אפליקציה|פרויקט|מוצר|עסק)\b|\bמה\s+(?:המטרה|הרעיון|הנושא|היעד)\s+של\b|'
+    r'\bwhat\s+(?:do|would|are)\s+you\b[^?.!\n]{0,30}\b(?:build|create|make|want\s+to\s+(?:build|create|make))\b|'
+    r'\bwho\s+(?:is\s+it|it\'?s|will\s+it\s+be)\s+for\b|\bwhat\s+is\s+it\s+(?:for|about)\b|'
+    r'ماذا\s+(?:تريدون|تريد)\s+(?:أن\s+)?(?:تنشئ|تبن|تصنع|إنشاء|بناء)\S*|ما\s+الذي\s+تريد\S*\s+(?:إنشاء|بناء)|لمن\s+(?:هو|هذا|هذه)\b', re.I)
+_NOT_THE_OPENER = re.compile(
+    r'טלפון|נייד|סלולר|פלאפון|מייל|אימייל|דוא["\u05f4]?ל|כתובת|רחוב|איפה\s+(?:אתם|את|אתה)|היכן|(?:מה|איזה)\s+(?:ה)?שם\b|שם\s+(?:ה)?(?:עסק|חברה|מותג|פרטי|משפחה)|'
+    r'\bphone\b|\bmobile\b|\be-?mail\b|\baddress\b|where\s+do\s+you\s+live|\b(?:business|company|your)\s+name\b|\bwhat\'?s\s+your\s+name\b|'
+    r'هاتف|جوال|بريد|عنوان|اسم', re.I)
 
 
 def asks_about_the_goal(text: str) -> bool:
-    """The opener is open-ended: any question about what the customer wants made will do, in the model's own words (it need not share a word
-    with the fixed opener); a bare tag question ("אז מה דעתכם?") is not about the goal."""
-    return bool(_GOAL_WORDS.search(last_question(text) or text))
+    """The opener is open-ended: a question in the model's own words that asks what the customer wants made, or for whom (the whitelist), and
+    that asks nothing of the contact-data kind (the blacklist, over the whole text); a bare tag question ("אז מה דעתכם?") is not about the goal."""
+    return bool(_GOAL_ASK.search(text)) and not _NOT_THE_OPENER.search(text)
 
 
 # A sentence about sound, music, 3D, animation or graphics that sets a limit, in words the narrow claim check does not know (SF-2), Arabic too.
