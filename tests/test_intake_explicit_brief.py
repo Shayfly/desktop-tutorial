@@ -991,7 +991,7 @@ class RoundThree(unittest.TestCase):
         self.assertEqual(lead.explicit_personal_data('הרשמה לשיעור היא טופס עם שם וטלפון בלבד.')[0], 'yes')
 
     def test_b1_the_whole_sentence_is_the_template_one_more_word_before_or_after_is_no_stamp(self):
-        ok = ('טופס עם שם וטלפון בלבד', 'יהיה טופס עם שם וטלפון', 'האתר כולל טופס עם שם ומייל בלבד', 'We want a form with name and phone',
+        ok = ('טופס עם שם וטלפון בלבד', 'יהיה טופס עם שם וטלפון', 'האתר יכלול טופס עם שם ומייל בלבד', 'We want a form with name and phone',
               'הרשמה לשיעור ניסיון היא טופס עם שם וטלפון בלבד', 'ההזמנות נשמרות במסד נתונים אמיתי', 'The bookings are saved in a real database')
         for text in ok:
             self.assertEqual(lead.explicit_personal_data(text)[0], 'yes', text)
@@ -1238,8 +1238,8 @@ class RoundFour(unittest.TestCase):
                          'הרשמה לשיעור היא טופס עם שם וטלפון בלבד')
         self.assertEqual(lead.explicit_personal_data('דרישות:\n- טופס עם שם וטלפון בלבד\n- גלריה')[1], 'טופס עם שם וטלפון בלבד')
         self.assertEqual(lead.explicit_personal_data('דרישות עיקריות:\n- טופס עם שם וטלפון בלבד')[1], 'טופס עם שם וטלפון בלבד')
-        self.assertEqual(lead.explicit_personal_data('The site includes a form with name and phone only.')[1],
-                         'The site includes a form with name and phone only')
+        self.assertEqual(lead.explicit_personal_data('The site will include a form with name and phone only.')[1],
+                         'The site will include a form with name and phone only')
 
     def test_the_review_table_end_to_end_is_asked_as_on_main(self):
         studio = 'אני רוצה אתר תדמית לסטודיו יוגה בחיפה עם מערכת שעות. '
@@ -1286,3 +1286,72 @@ class RoundFour(unittest.TestCase):
     def test_s1_prime_the_flag_on_exception_says_any_account(self):
         self.assertIn('ANY ACCOUNT WHILE THE FLAG IS ON', lead.trusted.__doc__)
         self.assertIn('the repository sets the flag nowhere', lead.trusted.__doc__)
+
+
+R5_PD = {
+    'agency_he': "החברה שבנתה לנו את האתר עשתה עבודה גרועה. האתר כולל טופס עם שם וטלפון.",
+    'site_has_en': "The site has a form with name and phone.",
+    'site_includes_en': "The site includes a form with name and phone only.",
+    'site_kolel': "האתר כולל טופס עם שם וטלפון בלבד.",
+    'comp_2away': "המתחרה שלנו בנה אתר מכוער. יש לו הרבה דברים. טופס עם שם וטלפון בלבד.",
+    'agency_2away': "הסוכנות הקודמת בנתה לנו אתר. הוא נראה בסדר. טופס עם שם וטלפון בלבד.",
+    'agency_2away_en': "The previous agency built our site. It looks fine. A form with name and phone only.",
+    'old_3away': "האתר הקיים שלנו בוויקס. הוא איטי. הוא מכוער. הוא ישן. טופס עם שם וטלפון בלבד.",
+    'retract_4later': "טופס עם שם וטלפון בלבד. הלקוחות מתקשרים. יש גלריה. יש מחירון. לא צריך את זה.",
+    'retract_4later_en': "A form with name and phone only. Clients call. There is a gallery. There is a price list. Drop it.",
+    'bare_no_then_neutral': "הרשמה לשיעור היא טופס עם שם וטלפון בלבד. לא, בלי הרשמה ובלי חשבון.",
+}
+R5_OTHER = {
+    'admin_comp_2away': ('explicit_admin_login', "המתחרה שלנו בנה אתר. הוא עובד. כניסה למנהל בלבד."),
+    'admin_agency': ('explicit_admin_login', "The previous agency built our site. It works. Login for the admin only."),
+    'pics_comp_2away': ('all_pictures_ours', "המתחרה שלנו בנה אתר. הוא יפה. את כל התמונות צור בעצמך."),
+    'pics_retract_4later': ('all_pictures_ours', "את כל התמונות צור בעצמך. יש גלריה. יש מחירון. הלקוחות מתקשרים. לא צריך את זה."),
+    'logo_agency': ('logo_fallback', "הסוכנות הקודמת בנתה לנו אתר. הוא נראה בסדר. צור לוגו מינימליסטי, אם אי אפשר השאר את השם בפונט יפה."),
+}
+
+
+class RoundFive(unittest.TestCase):
+    """Round 5 of the review of #767 (the last fix round): openers of a site that exists, the whole paragraph, the exact neutral set."""
+
+    def test_b1a_an_opener_that_describes_an_existing_site_is_no_template(self):
+        for name in ('agency_he', 'site_has_en', 'site_includes_en', 'site_kolel'):
+            self.assertIsNone(lead.explicit_personal_data(R5_PD[name]), name)
+        for text in ('האתר יכלול טופס עם שם וטלפון בלבד', 'The site will have a form with name and phone only', 'להוסיף טופס עם שם וטלפון בלבד',
+                     'Add a form with name and phone only', 'We want a form with name and phone only', 'אנחנו רוצים טופס עם שם וטלפון בלבד'):
+            self.assertIsNotNone(lead.explicit_personal_data(text), text)
+
+    def test_s1_the_whole_paragraph_is_read_before_and_after(self):
+        for name, text in R5_PD.items():
+            self.assertIsNone(lead.explicit_personal_data(text), name)
+        for name, (reader, text) in R5_OTHER.items():
+            self.assertIsNone(getattr(lead, reader)(text), name)
+        # a heading or a blank line starts a new paragraph: a cue before it does not reach the sentence after it
+        self.assertIsNotNone(lead.explicit_personal_data('המתחרה שלנו בנה אתר מכוער.\n\nהרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.'))
+        self.assertIsNotNone(lead.explicit_personal_data('הרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.\n\nלא צריך את זה'))
+
+    def test_s2_the_neutral_set_is_exactly_the_owners_sentences_and_a_take_back_comes_first(self):
+        for neutral in ('בלי כניסה ובלי חשבון משתמש', 'אין תמונות מהלקוח', 'המבקרים רק ממלאים טופס, בלי חשבון',
+                        'כניסה למנהל בלבד, הלקוחות לא מתחברים', 'אם אי אפשר, השאר את השם בפונט יפה וכתוב לי שזה מה שקרה'):
+            self.assertTrue(lead._neutral(neutral), neutral)
+        for other in ('לא, בלי כניסה', 'No account', 'לא בלי הרשמה ובלי כניסה', 'בלי הרשמה ובלי חשבון', 'הלקוחות לא מתחברים',
+                      'כניסה למנהל בלבד', 'אין תמונות מהמתחרה', 'בלי כניסה ובלי מסד', 'אם אי אפשר, תמחקו הכל'):
+            self.assertFalse(lead._neutral(other), other)
+        self.assertTrue(lead._cue('לא, בלי הרשמה ובלי חשבון'))
+        self.assertTrue(lead._cue('לא'))
+        self.assertFalse(lead._cue('בלי כניסה ובלי חשבון משתמש'))
+
+    def test_the_owners_two_briefs_still_stamp_after_round_5(self):
+        for name, text in (('ofek', OFEK), ('pilates', PILATES)):
+            self.assertIsNotNone(lead.explicit_personal_data(text), name)
+            self.assertIsNotNone(lead.all_pictures_ours(text), name)
+            self.assertIsNotNone(lead.logo_fallback(text), name)
+            run = converse(text, turns=1, approve=False)
+            self.assertEqual(questions(run), [], name)
+            self.assertEqual(run['turns'][0].gate, 'spec', name)
+
+    def test_the_paragraph_scan_is_linear(self):
+        import time
+        text = 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. ' + 'הכל באתר בעברית. ' * 6000
+        start = time.perf_counter()
+        lead.explicit_personal_data(text)
+        self.assertLess(time.perf_counter() - start, 3.0)

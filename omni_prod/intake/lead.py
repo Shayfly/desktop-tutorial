@@ -216,9 +216,9 @@ _CONTACT = r'טלפון|נייד|מייל|אימייל|דוא"ל|e-?mail|phone'
 # templates below: an allowed opener from a small closed set, the content phrase, an optional tail ("בלבד" / "only" / "ותו לא").
 # Any other word before or after the content phrase: no stamp, and the question is asked as on main. Not a list of words that
 # CANCEL a sentence (that list can never be finished): a list of the sentences that COUNT. `positive` stays as a second layer.
-_OPEN_HE = (r'(?:(?:יהיה|יהיו|ייכלל|ייכללו|יכלול)\s+(?:באתר\s+)?|(?:האתר\s+(?:כולל|יכלול|יציע)|באתר\s+(?:יהיה|יהיו))\s+'
+_OPEN_HE = (r'(?:(?:יהיה|יהיו|ייכלל|ייכללו|יכלול)\s+(?:באתר\s+)?|(?:האתר\s+(?:יכלול|יציע)|באתר\s+(?:יהיה|יהיו)|להוסיף)\s+'
             r'|(?:נדרש|נדרשת|צריך|צריכה|צריכים|רוצים|רוצה)\s+|(?:אנחנו|אנו)\s+רוצים\s+|אני\s+רוצה\s+)?')
-_OPEN_EN = (r'(?:(?:we|i)\s+want\s+|the\s+site\s+(?:has|will\s+have|includes|will\s+include)\s+|there\s+will\s+be\s+'
+_OPEN_EN = (r'(?:(?:we|i)\s+want\s+|the\s+site\s+(?:will\s+have|will\s+include)\s+|there\s+will\s+be\s+'
             r'|include\s+|add\s+)?(?:an?\s+)?')
 _TAIL = r'(?:\s+(?:בלבד|ותו\s+לא|only))?'
 _FORM_CORE = (r'(?:טופס|form)(?:\s+(?:הרשמה|יצירת\s+קשר|פנייה|פניה|contact|sign-?up|registration))?\s+(?:עם|הכולל|with)\s+(?P<pair>'
@@ -314,30 +314,50 @@ _CONTEXT_CUE = re.compile(_W0 + r'(?:נניח|לדוגמה|לדוגמא|דוגמ
 _OLD_SITE = re.compile(
     _W0 + r'(?:ה?אתר\s+(?:ה)?(?:נוכחי|קיים|ישן|הנוכחי|הקיים|הישן)(?:\s+שלנו)?|האתר\s+שלנו\s+(?:היום|כיום|כרגע)|האתר\s+הנוכחי|אתר\s+קיים'
     r'|(?:our|the|my)\s+(?:current|existing|old|present)\s+(?:web\s*)?site|current\s+(?:web\s*)?site|existing\s+(?:web\s*)?site)' + _W1, re.I)
-_AFTER_MAX = 3
 
 
-# the CLOSED set of neighbours that are plain facts of the same brief and never take anything back: a sentence made only of
-# sign-in words and negators ("בלי כניסה ובלי חשבון משתמש"), "no photos from the customer", and the logo's own condition ("אם אי אפשר,
-# השאר את השם בפונט יפה"). Each is in the owner's two briefs; nothing else is exempt (a negation anywhere else is a cue).
-_NEUTRAL = re.compile(r'אין\s+תמונות\s+מ(?:ה)?(?:לקוח(?:ות)?|לקוח)|no\s+(?:customer|client)\s+photos'
-                      r'|(?:ה)?(?:מבקרים|לקוחות|גולשים)\s+רק\s+ממלאים\s+טופס(?:\s*,?\s*בלי\s+חשבון(?:\s+משתמש)?)?', re.I)
+# the CLOSED set of neighbours that are plain facts of the owner's own briefs and never take anything back. Each is an EXACT sentence
+# (full match after the spaces are collapsed and the end mark is cut), not a family of sentences:
+#   "בלי כניסה ובלי חשבון משתמש"            tests/fixtures/ofek_studio_brief_owner_2026-12-15.txt (the line before its form sentence)
+#   "אין תמונות מהלקוח"                      both owner briefs (next to the picture sentence)
+#   the logo's own condition                 both owner briefs (the sentence after the logo request)
+#   "המבקרים רק ממלאים טופס, בלי חשבון"      the owner's pasted answer of 2026-12-15 (ANSWER_ADMIN of tests/test_intake_explicit_brief.py)
+#   "כניסה למנהל בלבד, הלקוחות לא מתחברים"   the owner's admin-only wording (the ADMIN variant of the studio brief in that test file)
+# Nothing else is exempt; a take-back is evaluated BEFORE this set (`_cue`), so "לא, בלי הרשמה ובלי חשבון" is a cue.
+_NEUTRAL_SENTENCES = frozenset((
+    'בלי כניסה ובלי חשבון משתמש', 'אין תמונות מהלקוח', 'המבקרים רק ממלאים טופס, בלי חשבון', 'כניסה למנהל בלבד, הלקוחות לא מתחברים'))
+_NEUTRAL_LOGO_CONDITION = re.compile(r'אם אי אפשר, השאר את השם בפונט יפה(?: וכתוב לי(?: שזה מה שקרה)?)?')   # the owner's sentence and its two shorter forms
+
+
+def _is_owner_fact(core: str) -> bool:
+    return core in _NEUTRAL_SENTENCES
+
+
+def _is_logo_condition(core: str) -> bool:
+    return _NEUTRAL_LOGO_CONDITION.fullmatch(core) is not None
 
 
 def _neutral(sentence: str) -> bool:
     core = _core(sentence).strip(' .,;:!')
-    return bool(core) and (_admin_kinds(core) is not None or _NEUTRAL.fullmatch(core) is not None or (_purely_login(core) and re.search(r'כניסה|התחברות|חשבון|login|sign|account', core, re.I) is not None) or (_LOGO_COND.match(core) is not None and
-            _LOGO_NAME.search(core) is not None and _LOGO_FONT.search(core) is not None and len(core) <= 160))
+    return bool(core) and (_is_owner_fact(core) or _is_logo_condition(core))
+
+
+# round 5, S-1: ANY earlier sentence of the paragraph that is about another site (the customer's existing or old one, the previous agency's,
+# a competitor's) means the rest of that paragraph is about it
+_OTHER_SITE = re.compile(
+    _W0 + r'(?:הקודמת|הקודם|הקודמים|שבנתה|שבנה|המתחר\w*|מתחר\w*|הישן|הישנה|הנוכחי|הנוכחית|הקיים|הקיימת|previous|former|competitors?|rivals?|our\s+current|old\s+site|existing\s+site|current\s+site)' + _W1, re.I)
 
 
 def _cue(sentence: str, *, wide: bool = True) -> bool:
     """Does this NEIGHBOURING sentence or line say anything that takes a template match back or puts it in another site / a
     hypothesis? `wide`: the whole cue set (the sentence right before or right after); not wide: only the take-backs."""
     sentence = _plain(sentence)
-    if not sentence.strip() or _neutral(sentence):
+    if not sentence.strip():
         return False
     if _RETRACT.search(sentence) is not None or _RETRACT_BARE.match(sentence.strip()) is not None:
-        return True
+        return True       # a take-back first: nothing launders it
+    if _neutral(sentence):
+        return False
     return wide and (_REJECT.search(sentence) is not None or _CONTEXT_CUE.search(sentence) is not None or _OLD_SITE.search(sentence) is not None)
 
 _CUT_IN_LINE = re.compile(r'[.;!?]+')
@@ -363,6 +383,7 @@ def sentences(text: str):
         elif _heading(line):
             aff = _affirmative_heading(line)
             prose_blocked, items_ok = not aff, aff
+            para += 1                # a heading starts a new paragraph
             spans.append((base, base + len(line), True, para))
         else:
             item = _ITEM_LINE.match(line) is not None
@@ -375,25 +396,28 @@ def sentences(text: str):
                 at = m.end()
             spans.append((base + at, base + len(line), blocked, para))
         base += len(line) + 1
-    # round 4, B-1: the sentences AROUND each one are read. `real`: the non-empty spans in order.
+    # round 4, B-1 / round 5, S-1: the sentences AROUND each one are read. `real`: the non-empty spans in order. One linear pass computes each
+    # sentence's cues once; `later[k]` is true when a take-back stands anywhere after sentence k in its own paragraph.
     real = [i for i, (a, b, _x, _p) in enumerate(spans) if text[a:b].strip()]
     pos = {i: k for k, i in enumerate(real)}
+    segs = [text[spans[i][0]:spans[i][1]] for i in real]
+    paras = [spans[i][3] for i in real]
+    wide = [_cue(x) for x in segs]
+    narrow = [_cue(x, wide=False) for x in segs]
+    later = [False] * len(real)
+    for k in range(len(real) - 2, -1, -1):
+        later[k] = paras[k + 1] == paras[k] and (narrow[k + 1] or later[k + 1])
     old_para: set[int] = set()
     out = []
     for i, (a, b, blocked, p) in enumerate(spans):
         if i in pos:
             k = pos[i]
             here = text[a:b]
-            if p in old_para or _OLD_SITE.search(here) is not None:     # the paragraph is about the site the customer already has
+            if p in old_para or _OLD_SITE.search(here) is not None or _OTHER_SITE.search(here) is not None:   # the paragraph is about another site
                 blocked = True
                 old_para.add(p)
-            if not blocked and k > 0 and _cue(text[spans[real[k - 1]][0]:spans[real[k - 1]][1]]):
+            if not blocked and ((k > 0 and paras[k - 1] == p and wide[k - 1]) or (k + 1 < len(real) and paras[k + 1] == p and wide[k + 1]) or later[k]):
                 blocked = True
-            if not blocked:
-                for j, nk in enumerate(real[k + 1:k + 1 + _AFTER_MAX]):
-                    if _cue(text[spans[nk][0]:spans[nk][1]], wide=(j == 0)):
-                        blocked = True
-                        break
         out.append((a, b, blocked))
     yield from out
 
