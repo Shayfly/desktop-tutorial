@@ -57,7 +57,7 @@ const REAL_COLOUR=JSON.parse(execFileSync('python3',['-c',"import json;from omni
      out[String(cur)]={value:el.querySelector('textarea').value,placeholder:el.querySelector('textarea').placeholder,delegate:el.querySelector('.delegate').textContent};}
      return out;},REAL_COLOUR);
    for(const k of Object.keys(colour)){
-    assert.equal(colour[k].value,'','the answer box holds no internal value ('+k+')');
+    assert.ok(k==='undefined'?colour[k].value==='':colour[k].value==='לפי סוג העסק','the answer box shows words, never the internal value ('+k+')');
     assert.ok(!/category/i.test(JSON.stringify(colour[k])),'the word category is not shown ('+k+')');
     assert.ok(colour[k].delegate.includes('לפי סוג העסק'),'the no-preference option says what will be chosen in words ('+k+')');
    }
