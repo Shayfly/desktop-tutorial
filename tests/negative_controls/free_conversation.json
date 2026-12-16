@@ -1,0 +1,411 @@
+{
+ "pr": "free-conversation-agent",
+ "sha256": [
+  "tests/test_free_conversation.py",
+  "tests/intake_lead_cases.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the owner check is removed from the turn's scope: every account gets the free conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner' and bool(owner_account(account_id)))",
+     "new": "    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_b_other_accounts_get_no_marked_lines",
+    "test_f_off_unset_and_another_account_get_the_existing_intake_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the flag check is removed from the turn's scope: the owner's account gets the free conversation with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return _SCOPE.set(os.environ.get(FLAG, 'off').strip() == 'owner' and bool(owner_account(account_id)))",
+     "new": "    return _SCOPE.set(bool(owner_account(account_id)))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_the_existing_intake_dumps_the_list_on_the_same_lines",
+    "test_f_off_unset_and_another_account_get_the_existing_intake_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown value of the flag no longer raises",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if raw.strip() not in VALUES:\n        raise ValueError(f'{FLAG} must be one of {VALUES} (or unset), not {raw!r}')",
+     "new": "    if False:  # NEGATIVE CONTROL\n        raise ValueError(f'{FLAG} must be one of {VALUES} (or unset), not {raw!r}')"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_f_the_flag_is_checked_on_every_turn_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the turn no longer reads the flag first: a bad value is not refused before anything is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            FC.mode()      # the free-conversation flag is read on every turn too: an unknown value raises here, before anything is stored\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_f_the_flag_is_checked_on_every_turn_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the numbered list of questions is built again: the questionnaire dump",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        card_limited = card_limited or FC.scoped()      # the free-conversation agent asks ONE question, never the numbered list\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "more than one question is recorded as asked in one reply",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            keep = sorted(dict.fromkeys(asking), key=lambda x: order.get(x, 99))[:FC.MAX_QUESTIONS]",
+     "new": "            keep = list(dict.fromkeys(asking))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_two_questions_in_one_reply_are_recorded_as_one_the_first_in_the_catalogs_order"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the opening has no greeting",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            elif not reply.startswith(FC.greeting(lang)):\n                reply = (FC.greeting(lang) + ' ' + reply).strip()",
+     "new": "            elif False:\n                reply = reply  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
+    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a question that was already asked is asked again: no closing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        repeats = [x for x in asking if x in before]\n",
+     "new": "        repeats = []  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_question_that_would_come_back_closes_the_conversation_loudly",
+    "test_r_the_closing_leads_to_the_specification"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a blocker said before, with nothing changed, is said again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        again = (turn.blocked and set(turn.blocked) <= said_blocked and turn.brief_row is not None\n                 and turn.brief_row.revision == revision_before)",
+     "new": "        again = False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_c_no_login_question_and_nothing_is_put_twice"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a conversation closed once is asked in again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (asking and (repeats or carried)) or again:",
+     "new": "        if (asking and repeats) or again:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_once_closed_a_new_question_is_not_asked_either"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a sentence that says sound or 3D cannot be built is kept without a finding of the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        reply, dropped = FC.drop_unfounded_claims(reply, found=bool(turn.blocked or turn.unsupported))",
+     "new": "        reply, dropped = FC.drop_unfounded_claims(reply, found=True)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_the_model_saying_3d_cannot_be_built_never_reaches_the_customer"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the summary no longer marks what a game brief states as taken from the request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return [f'{lead}: {names[k]}. {asis}: «{quote}»' for k, quote in game_statements(brief).items()]",
+     "new": "    return []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_b_a_game_brief_gets_one_question_at_most_the_summary_and_the_price"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the free conversation no longer reads the request the way V2 does: explicit sentences are asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    _SCOPE.set(True)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_b_the_studio_brief_reaches_the_summary_and_the_price_with_no_question",
+    "test_c_no_login_question_and_nothing_is_put_twice"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a question asked once is closed only on the second ask again: the hard bound is two",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "SHOW_LIMIT = 1 ",
+     "new": "SHOW_LIMIT = 2 "
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_r_a_question_the_brief_holds_open_is_closed_once_it_was_asked"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a second extra model call in one brief is allowed",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if n >= EXTRA_CALLS_PER_BRIEF:",
+     "new": "    if n > EXTRA_CALLS_PER_BRIEF:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_the_second_call_of_a_brief_is_refused"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the cost bound of the extra call is not applied",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if cost > EXTRA_COST_USD:\n        _LOG.error('FC_COST_BOUND",
+     "new": "    if False:  # NEGATIVE CONTROL\n        _LOG.error('FC_COST_BOUND"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_the_cost_bound_fails_closed"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a count of calls that cannot be read lets the call through (fails open)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        raise CallBoundExceeded(f'the count of calls cannot be read: {type(exc).__name__}') from exc",
+     "new": "        return  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_a_count_that_cannot_be_read_means_no_call"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a writer's words that ask two things are used",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if question_count(words) != 1 or false_claims(words):",
+     "new": "    if false_claims(words):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a reply may carry any number of questions",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if len(asks) <= MAX_QUESTIONS:\n        return text",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return text"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_two_questions_in_one_reply_are_recorded_as_one_the_first_in_the_catalogs_order",
+    "test_r_one_question_per_reply_is_cut_to_the_last"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a plain yes to the logo offer answers nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if bare and FC.scoped() and question.id in FC.OFFERS and FC.offer_answer(question.id, explicit_yesno(t)):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_a_plain_yes_or_no_answers_the_offer_only_inside_the_flagged_turn"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the conversation agent is not on inside the free conversation's turn",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if FC.scoped():          # the free-conversation agent is the conversation agent, for the owner's account, with the flag on\n        return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_one_greeting_and_one_open_question_then_one_question_a_turn",
+    "test_m_a_failed_call_is_logged_and_never_breaks_the_turn",
+    "test_m_one_call_is_made_and_recorded",
+    "test_m_words_that_fail_a_check_are_not_used_and_the_fixed_words_are",
+    "test_r_a_question_that_would_come_back_closes_the_conversation_loudly",
+    "test_r_the_closing_leads_to_the_specification"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the logo offer claims something the catalog does not have",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "'stands_on': ('omni_prod/discovery.py', \"_o('text', 'שם העסק בכתב יפה, במקום לוגו'\")}",
+     "new": "'stands_on': ('omni_prod/discovery.py', \"_o('hologram', 'לוגו תלת מימדי'\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_k_the_logo_offer_stands_on_the_option_the_catalog_has"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "every reply may end without a next step",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    return asks or has_button or bool(re.search(r'(?:כתבו|לחצו|ענו|שלחו|פתחו|write|press|click|answer|open|tell me)', text or '', re.I))",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation.py"
+   ],
+   "expect_failed": [
+    "test_a_a_reply_without_a_question_or_a_button_gets_one_clear_step"
+   ]
+  }
+ ]
+}
