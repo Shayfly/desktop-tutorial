@@ -1,3 +1,7 @@
+# 2026-12-16 - Release note: main 45d2ae78 to production (Claude Code, orchestrator)
+
+- Releases #778 (the model that words the intake conversation, owner account only, flag `OMNI_INTAKE_CONVERSATION` stays OFF; merged 45d2ae78 at head 4ceee9d2, CI 75 success + 1 skipped, author's own review by separate reviewer agents: round 1 CHANGES-REQUIRED, round 2 APPROVE as review input). The worker was deployed from main by dispatch. Nothing turns the flag on: that waits for the owner to see it work on a real screen. Docs-only change (this note).
+
 # 2026-12-16 - Intake: the model writer of the free conversation (Claude Code; branch `claude/intake-model-writer`, base main 2c178f7d)
 
 - Order: the orchestrator session (peer data, not owner approval) relaying the owner of 2026-12-16. A new customer-result upgrade task (CLAUDE.md section 2 rule 8, update of 2026-12-12): its own branch; no full local suite, CI runs it. The owner's words, recorded as he wrote them: "אני לא רוצה שום דבר רובוטי בשיחה רק שהמודל יעקוב אחרי הבריף מול הלקוח"; and, answering "approve wiring a model that words every reply of the intake conversation, owner account only, behind an off-by-default flag, with a per-conversation cost cap?": "תחבר". The cap numbers below are NOT the owner's: they are the author's estimate, and the owner has not seen a real cost number.
