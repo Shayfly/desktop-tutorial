@@ -270,6 +270,28 @@ class N8SecondReview(unittest.TestCase):
         self.assertEqual(brief.fields['access_scope']['value'], 'add_login')
         self.assertNotIn('admin_requested', brief.assets[lead.KEY].get('defaults', {}))
 
+    def test_bl5_a_natural_owner_sign_in_reply_is_said_too(self):
+        for reply in ('אני רוצה כניסה לבעל העסק.', 'כן, אני רוצה כניסה לבעל העסק.', 'רק אני אתחבר כדי לראות את הפניות.'):
+            run = converse(STUDIO, lines=(reply,), turns=10)
+            self.assertTrue(run['approved'] is not None, reply)
+            self.assertNotEqual((brief_of(run).fields.get('access_scope') or {}).get('value'), 'add_login', reply)
+            spec = next(t.reply for t in run['turns'] if t.gate == 'spec')
+            self.assertIn('ביקשתם כניסה לבעל העסק', spec, reply)
+
+    def test_bl5_the_promise_of_the_default_line_is_kept_by_the_reader(self):
+        self.assertIsNone(lead.owner_signin_request(STUDIO))
+        self.assertIn('האתר ייבנה בלי כניסה', lead.ADMIN_REQUEST_HE)
+        self.assertIn('is built with no sign-in', lead.ADMIN_REQUEST_EN)
+
+    def test_v2_an_admin_sentence_in_the_request_is_not_a_later_reply(self):
+        from omni_prod import discovery as d
+        from omni_prod.conversation.supervisor import ConversationSupervisor as CS
+        brief = d.start(STUDIO.replace('עמודים:\n', 'כניסה למנהל בלבד, הלקוחות לא מתחברים.\n\nעמודים:\n'), d.GUIDED)
+        brief.assets[lead.KEY] = {}
+        brief.fields['access_scope'] = {'value': lead.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope', 'confidence': 'declared_default'}
+        CS._lead_explicit(brief, '')
+        self.assertNotIn('admin_requested', brief.assets[lead.KEY].get('defaults', {}))
+
     def test_q3_a_customers_own_access_answer_is_never_overwritten(self):
         from omni_prod import discovery as d
         from omni_prod.conversation.supervisor import ConversationSupervisor as CS

@@ -2865,8 +2865,10 @@ class ConversationSupervisor:
         held = brief.fields.get('access_scope') or {}
         # asked in a reply, after our declared default for who sees the list was set: not the request itself, and not the answer
         # to the access question (that stays add_login, as in #767)
-        later = (bool(admin) and not L.explicit_admin_login(text)
-                 and (held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT))
+        asked = admin or L.owner_signin_request(said)
+        later = (bool(asked) and not L.explicit_admin_login(text) and not L.owner_signin_request(text)
+                 and ((held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT) if admin
+                      else held.get('value') != 'add_login'))      # a natural wording is never recorded, so it is always said
         if later and 'admin_requested' not in defaults:
             # a LATER reply asks for the owner's own sign-in, which the platform cannot build yet (the build is blocked on it: a customer
             # who then cannot get past it is stuck, and no price comes): it is said in the summary and the site is built without one;

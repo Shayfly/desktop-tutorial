@@ -660,6 +660,22 @@ ADMIN_REQUEST_HE = ('ביקשתם כניסה לבעל העסק. את זה אי �
                     'ולא ייקראו באתר עד שתהיה כניסה')
 
 
+# the owner's own sign-in asked for in any plain wording of a reply ("אני רוצה כניסה לבעל העסק", "רק אני אתחבר כדי לראות את הפניות"): not a
+# stamp of anything (the platform cannot build it), only the reason to SAY that it cannot. The same words `_SIGN_CUE` reads as a contradiction.
+_OWNER_SIGNIN = re.compile(_W0 + r'[ובלכש]{0,2}ה?(?:כניסה\s+(?:ל|של\s+)?(?:מנהל|בעל|בעלים|אדמין)|(?:מנהל|אדמין|בעלים)\s+(?:נכנס|מתחבר|ייכנס)'
+                           r'|אתחבר|נתחבר|אכנס|(?:פאנל|אזור|איזור)\s+ניהול|מסך\s+ניהול|ממשק\s+ניהול)|\badmin\s+(?:panel|area|login)|\bi\s+(?:will\s+)?(?:log|sign)\s*in\b', re.I)
+
+
+def owner_signin_request(text: str) -> str | None:
+    """The quote of the first plain declarative sentence of `text` that asks for a sign-in for the owner, or None."""
+    text = text or ''
+    for a, b, _blocked in sentences(text, lenient=True):
+        sent = text[a:b]
+        if sent.strip() and positive(sent) and _OWNER_SIGNIN.search(_plain(sent)):
+            return _quote(sent.strip())
+    return None
+
+
 _PLAIN_NAME = re.compile(r'(?:^|\n)[ \t]*שם[ \t]*:[ \t]*([^\n,.–—:]{2,40}?)[ \t]*(?=[–—,.\n]|$)')
 _ADDRESS_LINE_MAX = 300     # a labelled address is one short line; a longer one is not read
 

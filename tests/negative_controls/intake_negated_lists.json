@@ -644,8 +644,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                 and (held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT))\n",
-     "new": "                 )\n"
+     "old": "(held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT) if admin\n",
+     "new": "True if admin\n"
     }
    ],
    "targets": [
@@ -670,6 +670,57 @@
    ],
    "expect_failed": [
     "test_q7_the_no_storage_cue_is_the_forms_own_submissions_only"
+   ]
+  },
+  {
+   "id": "NL39",
+   "what": "a natural owner sign-in reply is not said (only the #767 template is read)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        asked = admin or L.owner_signin_request(said)\n",
+     "new": "        asked = admin\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl5_a_natural_owner_sign_in_reply_is_said_too"
+   ],
+   "expect_failed": [
+    "test_bl5_a_natural_owner_sign_in_reply_is_said_too"
+   ]
+  },
+  {
+   "id": "NL40",
+   "what": "the declared line no longer says the site is built with no sign-in",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "לכן האתר ייבנה בלי כניסה",
+     "new": "לכן האתר ייבנה"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl5_the_promise_of_the_default_line_is_kept_by_the_reader"
+   ],
+   "expect_failed": [
+    "test_bl5_the_promise_of_the_default_line_is_kept_by_the_reader"
+   ]
+  },
+  {
+   "id": "NL41",
+   "what": "an admin sentence in the request itself is treated as a later reply",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " and not L.explicit_admin_login(text) and not L.owner_signin_request(text)\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_v2_an_admin_sentence_in_the_request_is_not_a_later_reply"
+   ],
+   "expect_failed": [
+    "test_v2_an_admin_sentence_in_the_request_is_not_a_later_reply"
    ]
   }
  ]
