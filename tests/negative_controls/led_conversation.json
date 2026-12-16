@@ -186,7 +186,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/model_led.py",
-     "old": "    over = [f for f in asked if counts.get(f, 0) >= LED_ASK_AT_MOST]",
+     "old": "    over = [f for f in asked if counts.get(f, 0) >= LED_ASK_AT_MOST or f in settled]",
      "new": "    over = []  # NEGATIVE CONTROL"
     }
    ],
@@ -401,6 +401,108 @@
    ],
    "expect_failed": [
     "test_h_a_call_whose_cost_is_unknown_is_counted_at_its_worst_case"
+   ]
+  },
+  {
+   "id": "LC24",
+   "what": "what the customer's own words exclude (sign-in, payments, personal data) is not read from their quote: the model asks it and the summary does not say it is theirs",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        quotes = ML.exclusion_quotes(said)\n        if not quotes:\n            return row",
+     "new": "        quotes = ML.exclusion_quotes(said)\n        if True:\n            return row"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::J_TheOwnersRestaurantBrief::test_j_summary_price_and_button_within_four_turns_and_no_question_about_what_the_customer_excluded"
+   ],
+   "expect_failed": [
+    "test_j_summary_price_and_button_within_four_turns_and_no_question_about_what_the_customer_excluded"
+   ]
+  },
+  {
+   "id": "LC25",
+   "what": "a question about what the customer excluded in their own words reaches them",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if reply and FC.excluded_topics(customer_said) & FC.sensitive_topics(FC.last_question(reply)):",
+     "new": "        if False and reply and FC.excluded_topics(customer_said) & FC.sensitive_topics(FC.last_question(reply)):"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::J_TheOwnersRestaurantBrief::test_j_even_when_the_model_asks_about_sign_in_the_question_is_dropped"
+   ],
+   "expect_failed": [
+    "test_j_even_when_the_model_asks_about_sign_in_the_question_is_dropped"
+   ]
+  },
+  {
+   "id": "LC26",
+   "what": "an item asked twice is not settled with its declared default: it stays open for a third question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if over or out_now:\n            if over:",
+     "new": "        if False and (over or out_now):\n            if over:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::K_AnItemAskedTwiceIsSettledNowAndEveryTurnIsLogged::test_k_the_item_asked_twice_gets_its_declared_default_and_the_summary_says_so"
+   ],
+   "expect_failed": [
+    "test_k_the_item_asked_twice_gets_its_declared_default_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "LC27",
+   "what": "the one line a turn for the logs of production is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        log.info('INTAKE_PROGRESS turn=",
+     "new": "        log.debug('INTAKE_PROGRESS turn="
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::K_AnItemAskedTwiceIsSettledNowAndEveryTurnIsLogged::test_k_one_log_line_a_turn_without_customer_text"
+   ],
+   "expect_failed": [
+    "test_k_one_log_line_a_turn_without_customer_text"
+   ]
+  },
+  {
+   "id": "LC28",
+   "what": "the led call grows back to 900 output tokens: its worst-case quote on the owner's profile passes the bound",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "LED_MAX_TOKENS = 700 ",
+     "new": "LED_MAX_TOKENS = 1100 "
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::N_TheQuoteOnTheOwnersProfile::test_n_a_led_call_with_the_owners_brief_quotes_under_the_per_call_bound_on_the_venice_profile"
+   ],
+   "expect_failed": [
+    "test_n_a_led_call_with_the_owners_brief_quotes_under_the_per_call_bound_on_the_venice_profile"
+   ]
+  },
+  {
+   "id": "LC29",
+   "what": "a customer who never answers an open item leaves the brief incomplete (the item is not closed by default)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        brief.open_material, brief.detector = [], True\n        brief.assets[L.KEY] = {**entry, 'closed': closed,",
+     "new": "        brief.detector = True\n        brief.assets[L.KEY] = {**entry, 'closed': closed,"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::M_EveryQuestionOfTheCatalogCanBeClosedByDefault::test_m_every_catalog_question_closes_when_it_is_never_answered"
+   ],
+   "expect_failed": [
+    "test_m_every_catalog_question_closes_when_it_is_never_answered"
    ]
   }
  ]

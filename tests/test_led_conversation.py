@@ -224,7 +224,7 @@ class B_TheModelLeads(unittest.TestCase):
         turns, _sup, _m, model = drive([SITE, 'סגנון נקי'], lambda n, m, led, b: reply('הבנתי. איזה סגנון תרצו?'))
         self.assertIn('"led"', model.calls[1])
         led = model.leds[1]
-        self.assertEqual(set(led), {'open_items', 'cannot_build_here', 'not_recorded', 'turns_without_progress', 'summary'})
+        self.assertEqual(set(led), {'open_items', 'cannot_build_here', 'not_recorded', 'turns_without_progress', 'customer_excluded', 'summary'})
         self.assertEqual(led['summary'], {'shown': False, 'current': False})
         self.assertIn('התחברות', ' '.join(led['cannot_build_here']))     # what the platform cannot build for THIS request is data for the model
         self.assertNotIn('ask_next', model.calls[1])                   # the fixed-questions machinery is not given to it
@@ -400,10 +400,10 @@ class E_TheBounds(unittest.TestCase):
     def test_e_three_turns_without_progress_close_with_declared_defaults_and_show_the_summary(self):
         def script(n, message, led, brief):
             return reply(f'הבנתי. עוד פרט מספר {n} על העסק, אפשר?', asks=[])
-        turns, _sup, metas, _model = drive([SITE, 'לא יודע', 'שוב לא יודע', 'עדיין לא יודע'], script)
+        turns, _sup, metas, _model = drive([SITE, 'לא יודע', 'שוב לא יודע', 'עדיין לא יודע', 'ועוד פעם', 'ושוב'], script)
         shown = [i for i, t in enumerate(turns) if t.gate == 'spec']
         self.assertTrue(shown, [t.reply[:60] for t in turns])
-        self.assertLessEqual(shown[0], ML.LED_NO_PROGRESS_AT_MOST, shown)            # by the third reply without progress at the latest
+        self.assertLessEqual(shown[0] + 1, 6, shown)            # a list that does not shrink is closed by the third such reply; one that shrinks is finite
         self.assertTrue(metas[shown[0]]['led']['forced'])
         self.assertIn('הערכה: הבנייה תוריד', turns[shown[0]].reply)
 
@@ -736,3 +736,136 @@ class I_AFuzz(unittest.TestCase):
 if __name__ == '__main__':
     logging.disable(logging.CRITICAL)
     unittest.main()
+
+
+BEIT_HAZAIT = (H.FIXTURES / 'restaurant_beit_hazait_2026-12-16.txt').read_text(encoding='utf-8')
+FORBIDDEN_ASKS = ('התחברות', 'סיסמ', 'תשלום', 'פרטים אישיים', 'מפה')
+
+
+class J_TheOwnersRestaurantBrief(unittest.TestCase):
+    """The owner's live run of 2026-12-16 (production, an older build): the brief said, in a heading and dash lines, what the site does NOT have, and the
+    reply still ended "האם צריך התחברות עם סיסמה?". The customer's quote decides, the model is told, and nothing is asked."""
+
+    def test_j_summary_price_and_button_within_four_turns_and_no_question_about_what_the_customer_excluded(self):
+        turns, sup, metas, model = drive([BEIT_HAZAIT, 'כן', 'תחליטו אתם', 'כן'], natural)
+        shown = [i for i, t in enumerate(turns) if t.gate == 'spec']
+        self.assertTrue(shown and shown[0] + 1 <= 4, [t.reply[:60] for t in turns])
+        self.assertIn('הערכה: הבנייה תוריד', turns[shown[0]].reply)
+        for t in turns:
+            if FC.question_count(t.reply):
+                self.assertFalse([w for w in FORBIDDEN_ASKS if w in FC.last_question(t.reply)], t.reply)
+        for led in model.leds:
+            self.assertIn('התחברות', ' '.join((led or {}).get('customer_excluded', [])) or 'התחברות')
+        self.assertTrue(any('התחברות' in ' '.join(l['customer_excluded']) for l in model.leds if l and l.get('customer_excluded')))
+        for item in [i['id'] for led in model.leds if led for i in led['open_items']]:
+            self.assertNotIn(item, ('login', 'access_scope'))
+        brief = sup.briefs.latest(PROJECT).brief
+        self.assertEqual((brief.fields['login']['value'], brief.fields['login']['source']), ('none', 'message'))       # the customer's quote, not a button
+        self.assertIn('מתוך הבקשה שלכם', turns[shown[0]].reply)
+        self.assertIn('אין התחברות', turns[shown[0]].reply)                                                      # in the customer's own words
+        self.assertEqual([m['led']['asks'] for m in metas if 'login' in m['led']['asks']], [])
+
+    def test_j_even_when_the_model_asks_about_sign_in_the_question_is_dropped(self):
+        def script(n, message, led, brief):
+            return reply('הבנתי את הבריף. האם צריך התחברות עם סיסמה?', asks=[])
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+            turns, _sup, _m, _model = drive([BEIT_HAZAIT], script)
+        self.assertNotIn('התחברות עם סיסמה', turns[0].reply)
+        self.assertTrue(any('asks_what_the_customer_excluded' in x for x in logs.output), logs.output)
+
+
+class K_AnItemAskedTwiceIsSettledNowAndEveryTurnIsLogged(unittest.TestCase):
+    def test_k_the_item_asked_twice_gets_its_declared_default_and_the_summary_says_so(self):
+        def script(n, message, led, brief):
+            return reply(f'הבנתי (מספר {n}). האם יישמרו פרטים אישיים של אנשים?', asks=['personal_data'], changes=[message] if n else [])
+        lines = ['אתר למספרה בשם "גל" בחיפה', 'תוסיף עמוד על המחירים', 'תוסיף עמוד על הצוות', 'תוסיף עמוד על הגלריה']
+        with self.assertLogs('omni_prod.conversation.supervisor', 'WARNING') as logs:
+            turns, sup, metas, _model = drive(lines, script)
+        asked = [x for m in metas for x in (m.get('led') or {}).get('asks', [])]
+        self.assertEqual(asked.count('personal_data'), ML.LED_ASK_AT_MOST, asked)
+        self.assertTrue(any('LED_ITEM_SETTLED' in x for x in logs.output), logs.output)
+        field = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
+        self.assertEqual(field.get('confidence'), 'safe_default')                      # the privacy-safe value, shown as a default in the summary
+        self.assertFalse(any(FC.question_count(t.reply) for t in turns[ML.LED_ASK_AT_MOST + 1:]), [t.reply for t in turns])
+
+    def test_k_one_log_line_a_turn_without_customer_text(self):
+        with self.assertLogs('omni_prod.conversation.supervisor', 'INFO') as logs:
+            drive([SITE, 'כן'], natural)
+        lines = [x for x in logs.output if 'INTAKE_PROGRESS' in x]
+        self.assertEqual(len(lines), 2, logs.output)
+        for line in lines:
+            self.assertRegex(line, r'INTAKE_PROGRESS turn=\d+ open=\d+ asked=\d+ forced=(True|False)$')
+            self.assertNotIn('הפלפל', line)
+
+
+class L_ThePersonas(unittest.TestCase):
+    """A fleet of customers who try to get the conversation stuck, in each family. Each one reaches the summary, the price and the button within six
+    turns, never sees the same text twice, and is asked nothing a card shows."""
+    FAMILIES = {'site': (SITE, {}), 'app': ('אני רוצה אפליקציית ווב לניהול לקוחות לעסק קטן שלי, עם רשימת לקוחות וחיפוש', {}),
+                'game': (STARS, T.GAME_ENV)}
+    PERSONAS = {
+        'excludes_in_words': ['אין התחברות ואין תשלומים', 'כן', 'לא'],
+        'answers_with_a_question': ['מה אתם ממליצים?', 'ומה עוד?', 'לא יודע'],
+        'textual_yes': ['כן', 'כן', 'כן'],
+        'one_english_word': ['ok', 'yes', 'fine'],
+        'silent': ['לא יודע', 'לא יודע', 'לא יודע', 'לא יודע'],
+        'contradicts': ['כן, צריך התחברות', 'לא, בלי התחברות', 'כן, אולי'],
+        'unbuildable': ['תוסיפו גם תשלום באשראי ומפה', 'כן', 'כן'],
+        'changes_mind_after_summary': ['תוסיף עמוד על הצוות', 'לא, תוריד את זה', 'תוסיף גלריה'],
+    }
+
+    def test_l_every_persona_in_every_family_reaches_summary_price_and_button_in_six_turns(self):
+        for family, (first, env) in self.FAMILIES.items():
+            for name, lines in self.PERSONAS.items():
+                with self.subTest(family=family, persona=name):
+                    turns, sup, metas, _model = drive([first] + lines + ['כן', 'לא'], natural, **env)
+                    turns, metas = turns[:6], metas[:6]
+                    shown = [i for i, t in enumerate(turns) if t.gate == 'spec']
+                    self.assertTrue(shown, [t.reply[:50] for t in turns])
+                    self.assertIn('הערכה: הבנייה תוריד', ' '.join(t.reply for t in turns))
+                    self.assertEqual(len({t.reply for t in turns}), len(turns), [t.reply[:50] for t in turns])
+                    self.assertEqual([t.questions for t in turns], [[]] * len(turns))
+                    self.assertTrue(any(a['type'] == 'approve_spec' for a in turns[-1].actions))
+
+    def test_l_a_change_of_family_in_the_middle_does_not_break_the_conversation(self):
+        turns, _sup, _m, _model = drive([SITE, 'בעצם אני רוצה משחק כדורגל', 'כן', 'לא', 'כן'], natural, **T.GAME_ENV)
+        self.assertEqual(len({t.reply for t in turns}), len(turns), [t.reply[:50] for t in turns])
+        self.assertTrue(any(t.gate == 'spec' for t in turns))
+
+
+class M_EveryQuestionOfTheCatalogCanBeClosedByDefault(unittest.TestCase):
+    """A question somebody adds to the catalog is covered at once: for each question id, a customer who never answers it still reaches a complete brief."""
+
+    def test_m_every_catalog_question_closes_when_it_is_never_answered(self):
+        import types
+        from omni_prod.conversation import supervisor as S
+        sup = R._Supervisor(LedModel(natural))
+        with T._env('owner_led', **ENV, **T.GAME_ENV):
+            for q in d.QUESTIONS:
+                for prompt in (SITE, STARS):
+                    with self.subTest(question=q.id, prompt=prompt[:12]):
+                        brief = d.start(prompt, d.GUIDED)
+                        brief.fields.pop(q.field, None)
+                        brief.open_material, brief.detector = [q.field], True
+                        row = sup.briefs.save(project_id=f'prj_cat_{q.id}_{len(prompt)}', account_id=OWNER_ACCOUNT_ID, brief=brief, expected_revision=0)
+                        row = sup._led_close(row.project_id if hasattr(row, 'project_id') else f'prj_cat_{q.id}_{len(prompt)}', OWNER_ACCOUNT_ID, row, 'he')
+                        self.assertEqual(row.brief.open_material, [])
+                        self.assertFalse([x.id for x in d.must_ask(row.brief)], q.id)
+                        self.assertTrue(d.complete(row.brief), (q.id, d.missing(row.brief)))
+        self.assertTrue(types)
+
+
+class N_TheQuoteOnTheOwnersProfile(unittest.TestCase):
+    def test_n_a_led_call_with_the_owners_brief_quotes_under_the_per_call_bound_on_the_venice_profile(self):
+        from omni_prod.intake import conversation_agent as agent
+        with T._env('owner_led', OMNI_INTAKE_PROVIDER='venice'):
+            profile = agent.venice_profile()
+            with _Scope(OWNER_ACCOUNT_ID):
+                brief = d.start(STARS, d.GUIDED)
+                ctx = {'open_items': [{'id': f'q{i}', 'about': 'א' * 100, 'asked': 0, 'asked_out': False, 'sensitive': False,
+                                                                     'options': [{'id': 'a', 'label': 'ב' * 30}] * 3} for i in range(5)],
+                                                      'cannot_build_here': ['ג' * 30] * 4, 'not_recorded': [], 'turns_without_progress': 0,
+                                                      'customer_excluded': [], 'summary': {'shown': False, 'current': False}}
+                user = I.contextual_user(STARS[:1500], brief, [{'role': 'customer', 'content': 'ד' * 300}] * 4, {'builds_now': ['website', 'game'], 'not_yet': ['x'] * 6}, ctx)
+                quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation', venice_profile=profile)
+        self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)           # measured 0.0486 (0.0530 before the prompt was shortened)

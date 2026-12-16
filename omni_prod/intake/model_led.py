@@ -30,8 +30,8 @@ from . import free_conversation as FC
 
 LED_ASK_AT_MOST = 2
 LED_NO_PROGRESS_AT_MOST = 3
-LED_CONTEXT_CHARS = 4500             # the context the model reads in a led turn (the worst-case quote must fit WRITER_CALL_MAX_USD)
-LED_MAX_TOKENS = 900                 # what a led reply may use: short prose + a few proposals / changes (the summary card is the platform's)
+LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn (the worst-case quote must fit WRITER_CALL_MAX_USD)
+LED_MAX_TOKENS = 700                 # what a led reply may use: short prose + a few proposals / changes (the summary card is the platform's)
 LED_PROMPT_VERSION = 'intake-prompt/9-led'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
@@ -40,27 +40,20 @@ LED_PROSE_CHARS = 700
 _LOG = logging.getLogger(__name__)
 
 LED_SYSTEM = (
-    ' LED MODE (the owner, 2026-12-16): you LEAD this conversation with the customer, like a person who follows their brief; the app only '
-    'checks what you write. Where these rules differ from the rules above, these win. '
-    '1. Besides the keys above, your JSON has three more: "ready" (bool), "asks" (a list of ids copied from context.led.open_items: the '
-    'items your reply asks about, [] when it asks nothing) and "changes" (a list of EXACT quotes copied from the CURRENT customer message: '
-    'every part of it that changes, adds or removes something about the product; [] when it does none). '
-    '2. Answer what the customer said, in their own words, and follow their brief. At most ONE question per reply, only about an item of '
-    'context.led.open_items whose asked_out is false; never the same thing twice in other words; when nothing important is open, ask '
-    'nothing. Never ask about something the request already states. '
-    '3. Set ready=true when nothing important is open, or when the customer wants to go on. The app then settles every open item with a '
-    'declared default and shows the summary, the price and the approve button itself; your reply then is 1-3 plain sentences: what will be '
-    'built, the decisions that matter and the defaults you rely on. No list, no price, no credits, no duration. '
-    '4. Whoever changes anything, before or after the summary (context.led.summary.shown), puts the exact words in "changes"; the app '
-    'updates the request and the summary from them, and your reply says in one sentence what changed. Never answer "I did not recognise a '
-    'change" to a real change. A message that only asks, thanks or agrees changes nothing: "changes" is []. '
-    '5. Never write a price, credits, a duration or a status; never say that something was approved, paid or started. '
-    '6. Whatever is in context.led.cannot_build_here or context.platform.not_yet is not built here: never promise it. Say plainly, once, '
-    'that it is not included and that everything else goes on without it; it never holds the customer, and it is never a reason to ask or to '
-    'wait. '
-    '7. A typed "yes" is not an approval: the button under the summary approves; say that once, never repeat it. '
-    '8. context.led.not_recorded are facts you proposed that were refused for lack of the customer\'s own words: do not state them as '
-    'decided, and ask only if it is an open item.')
+    ' LED MODE: you LEAD this conversation like a person who follows the customer\'s brief; the app only checks you. These rules win over the rules above. '
+    '1. Add three JSON keys: "ready" (bool), "asks" (ids copied from context.led.open_items that your reply asks about, [] if none), "changes" (EXACT quotes '
+    'from the CURRENT message of anything that changes, adds or removes something about the product; [] if none). '
+    '2. Answer what was said, in the customer\'s words. At most ONE question, only about an open item whose asked_out is false; never the same thing twice; '
+    'ask nothing when nothing important is open, or about what the request already states. '
+    '3. ready=true when nothing important is open or the customer wants to go on: the app then settles open items with declared defaults and shows the summary, '
+    'price and button itself; you write 1-3 plain sentences (what is built, the key decisions, the defaults you rely on): no list, no price, no credits. '
+    '4. A change, before or after the summary (context.led.summary.shown), goes in "changes" and your reply says in one sentence what changed; never say you '
+    'did not recognise a real change. A message that only asks, thanks or agrees changes nothing. '
+    '5. Never write a price, credits, duration or status; never say anything was approved, paid or started. '
+    '6. What is in context.led.cannot_build_here or context.platform.not_yet is not built here: never promise it; say once that it is not included and the rest '
+    'goes on; it never holds the customer. '
+    '7. A typed "yes" approves nothing: the button under the summary does; say so once. '
+    '8. context.led.not_recorded were refused for lack of the customer\'s words: do not state them as decided.')
 
 
 def system(base: str) -> str:
@@ -69,7 +62,7 @@ def system(base: str) -> str:
 
 
 def led_context(brief, history_messages, *, summary_fp: str | None, current_fp: str | None, cannot_build=(), not_recorded=(),
-                streak: int = 0, ask_counts: dict | None = None) -> dict:
+                streak: int = 0, ask_counts: dict | None = None, excluded=()) -> dict:
     """The `led` section of the context the model reads (data only): the open items with their plain question and options, what the platform
     does not build for this request, the facts refused last turn, and whether a summary was shown for the current request."""
     from .. import discovery as d
@@ -77,8 +70,9 @@ def led_context(brief, history_messages, *, summary_fp: str | None, current_fp: 
     items, seen = [], set()
     open_ids = list(dict.fromkeys(list(getattr(brief, 'open_material', None) or []) + [q.field for q in d.must_ask(brief)]))
     for f in open_ids:
-        if f in seen:
-            continue
+        held = (getattr(brief, 'fields', None) or {}).get(f) or {}
+        if f in seen or held.get('source') in ('answer', 'message') or held.get('confidence') in ('declared_default', 'safe_default'):
+            continue                            # decided already (the customer's words, or a declared default): it is not an open item
         seen.add(f)
         q = d.BY_ID.get(f)
         from .. import page_requirements as PR
@@ -87,10 +81,10 @@ def led_context(brief, history_messages, *, summary_fp: str | None, current_fp: 
                 'asked': counts.get(f, 0), 'asked_out': counts.get(f, 0) >= LED_ASK_AT_MOST,
                 'sensitive': bool(q is not None and not q.delegable)}
         if q is not None and q.options:
-            item['options'] = [{'id': o.value, 'label': o.he} for o in q.options][:6]
+            item['options'] = [{'id': o.value, 'label': o.he[:40]} for o in q.options][:3]
         items.append(item)
-    return {'open_items': items[:8], 'cannot_build_here': list(cannot_build)[:6], 'not_recorded': list(not_recorded)[:6],
-            'turns_without_progress': streak,
+    return {'open_items': items[:5], 'cannot_build_here': list(cannot_build)[:4], 'not_recorded': list(not_recorded)[:4],
+            'turns_without_progress': streak, 'customer_excluded': list(excluded)[:4],
             'summary': {'shown': summary_fp is not None, 'current': summary_fp is not None and summary_fp == current_fp}}
 
 
@@ -188,10 +182,10 @@ def asks_ids(raw, allowed) -> list[str]:
     return [x for x in dict.fromkeys(i for i in raw if isinstance(i, str)) if x in allowed][:3]
 
 
-def strip_over_asked(reply: str, asked: list[str], counts: dict) -> tuple[str, list[str]]:
+def strip_over_asked(reply: str, asked: list[str], counts: dict, settled=()) -> tuple[str, list[str]]:
     """(the reply, the ids stripped). A question about an item already asked LED_ASK_AT_MOST times is not asked again: its question
     sentences are removed from the reply (the item gets its declared default at the close)."""
-    over = [f for f in asked if counts.get(f, 0) >= LED_ASK_AT_MOST]
+    over = [f for f in asked if counts.get(f, 0) >= LED_ASK_AT_MOST or f in settled]
     if not over:
         return reply, []
     cut = FC.drop_questions(reply)
@@ -288,3 +282,33 @@ def failure_variant(lang: str, used: set) -> str | None:
         if normal(text) not in used:
             return text
     return None
+
+
+# What the customer's own words EXCLUDE ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): the deterministic negation reader (free_conversation.excluded_topics)
+# decides, never the model. The decision is the customer's quote, shown in the summary as "from your request", and it is never asked.
+EXCLUDED_NAMES = {'login': 'התחברות', 'payment': 'תשלומים', 'personal': 'איסוף פרטים אישיים'}
+_PIECE = re.compile(r'[;\n]+|(?<=[.!?])\s+|\s[-\u2013\u2014]\s')
+
+
+def exclusion_quotes(said: str) -> dict:
+    """{topic: the customer's own piece of text that excludes it}, for login, payment and personal data."""
+    out: dict = {}
+    for piece in _PIECE.split(said or ''):
+        piece = ' '.join(piece.split()).lstrip('-\u2013\u2022* ')
+        if not piece:
+            continue
+        topics = set(FC.excluded_topics(piece))
+        if _NO_COLLECT.search(piece):
+            topics.add('personal')              # "אין טופס שמאסף פרטים": nothing is collected from visitors
+        for topic in topics:
+            out.setdefault(topic, piece[:160])
+    return out
+
+
+_NO_COLLECT = re.compile(r'(?<![\w\u0590-\u05ff])(?:אין|בלי|ללא|לא)\s+(?:\S+\s+){0,2}?(?:ש?מאסף|ש?אוסף|ש?שומר|שמירת|איסוף)\s+(?:פרטים|מידע|נתונים)')
+
+
+def lowest_open(messages) -> int | None:
+    """The fewest open items any earlier led reply left (None before the first): a list that only moves up and down is no progress, only a new low is."""
+    seen = [rec['open'] for rec in stored(messages) if isinstance(rec.get('open'), int)]
+    return min(seen) if seen else None
