@@ -1447,6 +1447,500 @@
    "expect_failed": [
     "test_a_negation_carries_through_its_clause_and_through_or"
    ]
+  },
+  {
+   "id": "NC53",
+   "what": "the 64 KB cap is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (whole.length > CAP) return refuse(",
+     "new": "if (whole.length > CAP * 1000) return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_save_over_64_kb_is_refused_loudly_and_never_cut"
+   ],
+   "expect_failed": [
+    "test_a_save_over_64_kb_is_refused_loudly_and_never_cut"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "any key is accepted (the key shape is not checked)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (typeof key !== 'string' || !KEY_RE.test(key)) return refuse(",
+     "new": "if (typeof key !== 'string') return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ],
+   "expect_failed": [
+    "test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "a value that is undefined or a function is written as if it were JSON",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (typeof text !== 'string') return refuse(",
+     "new": "if (false) return refuse("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ],
+   "expect_failed": [
+    "test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "every game shares one save entry (the title is not part of the name)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "var name = 'studio-save-' + String(title || '').slice(0, 40)",
+     "new": "var name = 'studio-save-' + String('').slice(0, 40)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_game_never_reads_another_games_entry"
+   ],
+   "expect_failed": [
+    "test_a_game_never_reads_another_games_entry"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a write the browser refuses throws into the game (no private-mode catch)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "try { getStorage().setItem(name, whole); st.ok = true; return true; } catch (e) { st.ok = false; return false; }",
+     "new": "getStorage().setItem(name, whole); st.ok = true; return true;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_private_mode_is_a_flag_not_a_crash"
+   ],
+   "expect_failed": [
+    "test_private_mode_is_a_flag_not_a_crash"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a browser that keeps nothing still says saveOk is true (the read failure does not clear the flag)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "} catch (e) { st.ok = false; return {}; }",
+     "new": "} catch (e) { return {}; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_private_mode_is_a_flag_not_a_crash"
+   ],
+   "expect_failed": [
+    "test_private_mode_is_a_flag_not_a_crash"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "the probe's replays write to the device",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (!live) return true;           // a replay of the probe: it never reaches the device",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ],
+   "expect_failed": [
+    "test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a replay does not start from the saved state of its moment",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "replay: function () { if (!live) saved = JSON.parse(snap); },",
+     "new": "replay: function () {},"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ],
+   "expect_failed": [
+    "test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a damaged entry is trusted (every stored value is kept)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (KEY_RE.test(k) && typeof o[k] === 'string') out[k] = o[k];",
+     "new": "out[k] = o[k];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_a_damaged_entry_is_ignored_not_trusted"
+   ],
+   "expect_failed": [
+    "test_a_damaged_entry_is_ignored_not_trusted"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "the guard no longer refuses localStorage in a game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\blocalStorage\\b|",
+     "new": "(r'\\blocalStorageX\\b|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ],
+   "expect_failed": [
+    "test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "the guard refusal no longer names the allowed way (g.save)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "progress is g.save(key, value) and g.load(key, fallback))'",
+     "new": "progress is kept for you)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ],
+   "expect_failed": [
+    "test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "the prompt does not tell the model the 64 KB limit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "the WHOLE save of the game is at most 64 KB",
+     "new": "the WHOLE save of the game is small"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_prompt_teaches_the_api_and_its_limits"
+   ],
+   "expect_failed": [
+    "test_the_prompt_teaches_the_api_and_its_limits"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "the page is built without save.js (the kit calls an API that is not there)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')",
+     "new": "KIT_FILES = ('art.js', 'physics.js', 'studio.js')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ],
+   "expect_failed": [
+    "test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "the best-score key of games built before is renamed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "bestKey = 'studio-best-' + (def.title || '').slice(0, 40)",
+     "new": "bestKey = 'studio-score-' + (def.title || '').slice(0, 40)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ],
+   "expect_failed": [
+    "test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "a brief that asks for saved progress is never judged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if m is None or not wants_saved_progress(request):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "a game that has the g.save call in its code is refused anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if m['static_save'] or m['calls']['saves']:\n        return []",
+     "new": "if False:\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "a negated ask (\"without saving progress\") is judged as an ask",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):\n                continue\n            if _PROGRESS_WORDS",
+     "new": "            if _PROGRESS_WORDS"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "\"שומר\" (a goalkeeper, a guard) counts as a word of saving",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "|\\u05d6\\u05d5\\u05db\\u05e8(?:\\u05ea)?|",
+     "new": "|\\u05e9\\u05d5\\u05de\\u05e8|\\u05d6\\u05d5\\u05db\\u05e8(?:\\u05ea)?|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "a word of saving alone is an ask (no word of progress needed)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if _PROGRESS_WORDS.search(clause):\n                return True",
+     "new": "            return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_does_not_ask_or_refuses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "the builder's step does not add the save finding",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "extra = extra + P.missing_save(",
+     "new": "extra = extra + (lambda *a: [])("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ],
+   "expect_failed": [
+    "test_the_step_refuses_a_game_that_misses_it_and_names_the_fix"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "the canvas save() with no argument counts as a g.save call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_SAVE_CALL = re.compile(r'\\.\\s*save\\s*\\(\\s*[^)\\s]')",
+     "new": "_SAVE_CALL = re.compile(r'\\.\\s*save\\s*\\(')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ],
+   "expect_failed": [
+    "test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "a g.save in a comment or a text counts as a call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    code = re.sub(r'/\\*.*?\\*/', ' ', code, flags=re.S)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheBriefThatAsksForSavedProgress::test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ],
+   "expect_failed": [
+    "test_a_save_call_is_told_from_the_canvas_save_and_from_words"
+   ]
+  },
+  {
+   "id": "NCB27",
+   "what": "a game that saves and, after a reload, never loads is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if s2['loads'] == 0:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_saves_and_never_loads_is_found"
+   ],
+   "expect_failed": [
+    "test_a_game_that_saves_and_never_loads_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB28",
+   "what": "a game whose load finds nothing it saved is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    elif s2['hits'] == 0:\n",
+     "new": "    elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_loads_another_key_than_it_saved_is_not_restored"
+   ],
+   "expect_failed": [
+    "test_a_game_that_loads_another_key_than_it_saved_is_not_restored"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB29",
+   "what": "the kit's own round trip is not compared (a browser that drops the write passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if proof['ok'] and back['value'] != proof['want']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_browser_that_drops_what_the_kit_writes_is_found_by_the_kits_own_round_trip"
+   ],
+   "expect_failed": [
+    "test_a_browser_that_drops_what_the_kit_writes_is_found_by_the_kits_own_round_trip"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB30",
+   "what": "the probe's replays are not isolated from the device (a game that saves is not deterministic)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        page.evaluate('() => window.__studio.persist(false)')      # the replays start",
+     "new": "        pass      # the replays start"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_season_that_loads_and_saves_passes_and_the_round_trip_is_proven_on_the_real_kit"
+   ],
+   "expect_failed": [
+    "test_a_season_that_loads_and_saves_passes_and_the_round_trip_is_proven_on_the_real_kit"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB31",
+   "what": "a refused save (over 64 KB) is not reported",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    if st['rejected']:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off"
+   ],
+   "expect_failed": [
+    "test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB32",
+   "what": "the saved progress is read only after a start, not when the page opens (the reload does not restore the title screen)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "    saved = read();\n",
+     "new": "    saved = {};\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_the_value_comes_back_after_a_reload_in_the_page_itself"
+   ],
+   "expect_failed": [
+    "test_the_value_comes_back_after_a_reload_in_the_page_itself"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

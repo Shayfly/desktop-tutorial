@@ -588,3 +588,168 @@ class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ---- progress on the device: g.save / g.load (omni_prod/game_free/save.js, run here in node with a fake storage; the browser half is test_game_free_browser.py)
+import subprocess  # noqa: E402
+
+from omni_prod.game_free import probe as _P  # noqa: E402
+
+_NODE_HARNESS = r'''
+const fs = require('fs'), vm = require('vm');
+const ctx = { window: {} }; vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);
+const K = ctx.window.StudioSave;
+function store(opts) { opts = opts || {}; const m = new Map(); if (opts.init) Object.keys(opts.init).forEach(k => m.set(k, opts.init[k]));
+  return { m: m, get: function () { if (opts.deny) throw new Error('denied'); return { getItem: k => m.has(k) ? m.get(k) : null,
+    setItem: (k, v) => { if (opts.noWrite) throw new Error('quota'); m.set(k, String(v)); } }; } }; }
+const out = {};
+%s
+console.log(JSON.stringify(out));
+'''
+
+
+def node(body: str) -> dict:
+    r = subprocess.run(['node', '-e', _NODE_HARNESS % body, str(ROOT / 'omni_prod/game_free/save.js')], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-800:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+class TheSaveOfProgress(unittest.TestCase):
+    def test_what_is_saved_comes_back_in_a_new_visit_under_the_games_own_entry(self):
+        r = node("""const s = store(); const a = K.create(s.get, 'ליגת הכוכבים');
+          out.saved = a.save('season', { round: 5, table: [3, 1, 4], name: 'שלום' }); out.keys = Array.from(s.m.keys());
+          const b = K.create(s.get, 'ליגת הכוכבים'); out.back = b.load('season', null); out.missing = b.load('nope', 'fallback'); out.hits = b.stats().hits;""")
+        self.assertTrue(r['saved'])
+        self.assertEqual(r['keys'], ['studio-save-ליגת הכוכבים'])
+        self.assertEqual(r['back'], {'round': 5, 'table': [3, 1, 4], 'name': 'שלום'})
+        self.assertEqual((r['missing'], r['hits']), ('fallback', 1))
+
+    def test_a_save_over_64_kb_is_refused_loudly_and_never_cut(self):
+        r = node("""const s = store(); const a = K.create(s.get, 't'); a.save('keep', 'old');
+          out.big = a.save('big', 'x'.repeat(70000)); out.err = a.stats().error; out.rejected = a.stats().rejected; out.stored = s.m.get(a.name);
+          let lo = 0, hi = 70000; while (lo < hi) { const mid = (lo + hi + 1) >> 1; const t = K.create(store().get, 'edge'); if (t.save('k', 'a'.repeat(mid))) lo = mid; else hi = mid - 1; }
+          const e = store(); const t2 = K.create(e.get, 'edge'); out.edgeOk = t2.save('k', 'a'.repeat(lo)); out.edgeLen = e.m.get(t2.name).length; out.edgeNext = K.create(store().get, 'edge').save('k', 'a'.repeat(lo + 1));
+          out.cap = K.CAP;""")
+        self.assertFalse(r['big'])
+        self.assertIn('64 KB', r['err'])
+        self.assertEqual(r['rejected'], 1)
+        self.assertEqual(r['stored'], '{"keep":"\\"old\\""}', 'a refused save leaves the entry as it was')
+        self.assertEqual(r['cap'], 65536)
+        self.assertTrue(r['edgeOk'])
+        self.assertEqual(r['edgeLen'], 65536, 'the largest save that is kept is exactly the cap')
+        self.assertFalse(r['edgeNext'])
+
+    def test_a_bad_key_or_a_value_that_is_not_json_is_refused_and_counted(self):
+        r = node("""const s = store(); const a = K.create(s.get, 't'); const cyc = {}; cyc.me = cyc; const res = {};
+          [['', 1], ['a b', 1], ['x'.repeat(41), 1], [7, 1], ['ok', undefined], ['ok', function () {}], ['ok', cyc], ['__proto__x y', 1]].forEach((c, i) => { res[i] = a.save(c[0], c[1]); });
+          out.res = res; out.stats = a.stats(); out.stored = s.m.size; out.fine = a.save('x'.repeat(40), [1]); out.dotted = a.save('a.b-c_1', null);""")
+        self.assertTrue(all(v is False for v in r['res'].values()), r['res'])
+        self.assertEqual(r['stats']['rejected'], 8)
+        self.assertEqual(r['stored'], 0)
+        self.assertTrue(r['stats']['error'].startswith('g.save:'))
+        self.assertTrue(r['fine'] and r['dotted'])
+
+    def test_a_game_never_reads_another_games_entry(self):
+        r = node("""const s = store(); const a = K.create(s.get, 'Game A'), b = K.create(s.get, 'Game B');
+          a.save('k', 1); out.b = b.load('k', 'none'); b.save('k', 2); out.a = a.load('k', 'none'); out.keys = Array.from(s.m.keys()).sort();
+          out.a2 = K.create(s.get, 'Game A').load('k', 'none');""")
+        self.assertEqual((r['b'], r['a'], r['a2']), ('none', 1, 1))
+        self.assertEqual(r['keys'], ['studio-save-Game A', 'studio-save-Game B'])
+
+    def test_private_mode_is_a_flag_not_a_crash(self):
+        r = node("""const d = store({ deny: true }); const a = K.create(d.get, 't'); out.okAtStart = a.state.ok;
+          out.saved = a.save('season', { r: 2 }); out.back = a.load('season', null); out.okAfter = a.state.ok;
+          const q = store({ noWrite: true }); const b = K.create(q.get, 't'); out.okBefore = b.state.ok; out.saved2 = b.save('k', 1); out.okAfter2 = b.state.ok; out.back2 = b.load('k', 0);
+          const good = store(); const c = K.create(good.get, 't'); c.save('k', 1); out.okGood = c.state.ok;""")
+        self.assertFalse(r['okAtStart'])
+        self.assertFalse(r['saved'])
+        self.assertEqual(r['back'], {'r': 2}, 'the game still works for this visit, from memory')
+        self.assertTrue(r['okBefore'] and not r['okAfter2'] and not r['saved2'])
+        self.assertEqual(r['back2'], 1)
+        self.assertTrue(r['okGood'])
+
+    def test_the_probes_replays_never_reach_the_device_and_start_from_the_same_state(self):
+        r = node("""const s = store(); const a = K.create(s.get, 't'); a.save('n', 1); a.persist(false);
+          a.save('n', 99); a.replay(); out.afterReplay = a.load('n', 0); out.device = s.m.get(a.name); a.save('n', 5); a.replay(); out.again = a.load('n', 0);
+          a.persist(true); out.live = a.load('n', 0); out.deviceAfter = s.m.get(a.name);""")
+        self.assertEqual(r['afterReplay'], 1)
+        self.assertEqual(r['again'], 1)
+        self.assertEqual(r['device'], '{"n":"1"}')
+        self.assertEqual((r['live'], r['deviceAfter']), (1, '{"n":"1"}'))
+
+    def test_a_damaged_entry_is_ignored_not_trusted(self):
+        r = node("""const n = 'studio-save-t'; const a = K.create(store({ init: { [n]: '{not json' } }).get, 't'); out.garbage = a.load('k', 'fb');
+          const b = K.create(store({ init: { [n]: '[1,2]' } }).get, 't'); out.array = b.load('0', 'fb');
+          const c = K.create(store({ init: { [n]: JSON.stringify({ good: '1', num: 5, 'bad key': '2' }) } }).get, 't'); out.keys = c.stats().keys; out.good = c.load('good', 0); out.num = c.load('num', 'fb');""")
+        self.assertEqual((r['garbage'], r['array'], r['num']), ('fb', 'fb', 'fb'))
+        self.assertEqual((r['keys'], r['good']), (['good'], 1))
+
+    def test_the_kit_uses_this_file_and_the_best_score_key_is_unchanged(self):
+        from omni_prod.game_free import assemble
+        self.assertIn('StudioSave', STUDIO)
+        self.assertLess(STUDIO.index('window.StudioSave = '.replace('window.', 'root.')), STUDIO.index('window.StudioSave.create('), 'save.js comes before the kit that calls it')
+        self.assertEqual(assemble.KIT_FILES, ('art.js', 'physics.js', 'save.js', 'studio.js'))
+        kit = (ROOT / 'omni_prod/game_free/studio.js').read_text(encoding='utf-8')
+        self.assertIn("bestKey = 'studio-best-' + (def.title || '').slice(0, 40)", kit)         # games built before keep their best score
+        self.assertIn('localStorage.setItem(bestKey, String(g.best))', kit)
+
+    def test_the_guard_still_refuses_every_direct_storage_and_accepts_the_kits_save(self):
+        for what in ('localStorage.setItem("a", "b")', 'sessionStorage.x = 1', 'indexedDB.open("x")', 'caches.open("x")', 'window.localStorage'):
+            found = check_code(with_line(what))
+            self.assertTrue(any('storage' in f for f in found), (what, found))
+        self.assertTrue(any('g.save(key, value)' in f for f in check_code(with_line('localStorage.x = 1'))), 'the refusal names the way that is allowed')
+        self.assertEqual(check_code(with_line("var s = g.load('season', { round: 1 }); g.save('season', s); c.save(); c.restore(); g.saveOk;")), [])
+
+    def test_the_prompt_teaches_the_api_and_its_limits(self):
+        for word in ('g.save(key, value)', 'g.load(key, fallback)', 'g.saveOk', 'g.saveNote', '64 KB', 'g.saveError', 'season'):
+            self.assertIn(word, PR.API)
+        self.assertIn('progress goes through g.save / g.load', PR.API)
+        for member in ('save', 'load', 'saveOk', 'saveNote', 'saveError', 'saveCap'):
+            self.assertRegex(STUDIO, rf'\bg\.{member}\b|\b{member}\s*:')
+
+
+class TheBriefThatAsksForSavedProgress(unittest.TestCase):
+    def result(self, static_save=False, saves=0, static_load=False):
+        return {'ok': True, 'findings': [], 'measures': {'computer': {'save': {'static_save': static_save, 'static_load': static_load,
+                                                                             'calls': {'saves': saves, 'loads': 0, 'hits': 0, 'rejected': 0}, 'round_trip': 'not_needed'}}}}
+
+    def test_the_words_of_a_brief_that_wants_progress_kept(self):
+        for brief in ('משחק ליגת כדורגל, עונה של 26 מחזורים, התקדמות נשמרת במכשיר', 'העונה נשמרת ואפשר להמשיך מאיפה שעצרתי', 'שמירת התקדמות במכשיר', 'המשחק ישמור את הליגה',
+                      'a season game where progress is saved on the device', 'it should save the league', 'remembers my progress', 'keeps the progress between visits', 'saves where I left off'):
+            self.assertTrue(_P.wants_saved_progress(brief), brief)
+
+    def test_a_brief_that_does_not_ask_or_refuses_is_not_judged(self):
+        for brief in ('משחק פנדלים עם שוער שומר על השער', 'שומר השער נשמר בזיכרון של הקבוצה', 'שמור על הכדור', 'שומר הליגה נלחם בעונת הקיץ', 'המשחק מציג שיא', 'save the princess', 'without saving progress', 'בלי לשמור התקדמות',
+                      'no saving, no progress screen', "don't save the league", 'a high score table', ''):
+            self.assertFalse(_P.wants_saved_progress(brief), brief)
+
+    def test_a_game_that_never_calls_g_save_is_refused_and_one_that_has_the_call_is_not(self):
+        brief = 'ליגה עם עונה שלמה, התקדמות נשמרת במכשיר'
+        found = _P.missing_save(brief, self.result())
+        self.assertEqual([f['kind'] for f in found], ['save_missing'])
+        self.assertIn('g.save', found[0]['message'])
+        self.assertEqual(_P.missing_save(brief, self.result(static_save=True)), [])                # the call is in the code, the bot only never reached it
+        self.assertEqual(_P.missing_save(brief, self.result(saves=2)), [])
+        self.assertEqual(_P.missing_save('משחק ריצה מהיר', self.result()), [])                      # nothing was asked
+        self.assertEqual(_P.missing_save(brief, {'ok': True, 'findings': [], 'measures': {}}), [])  # no measure: nothing to judge
+
+    def test_the_step_refuses_a_game_that_misses_it_and_names_the_fix(self):
+        s = B.FreeState(build_id='b')
+        s.request = 'ליגה עם עונה, התקדמות נשמרת במכשיר'
+        repo = {f.path: f.content for f in B._patch(s, ('t', 'en', 'n', MINIMAL))}
+        res = dict({'ok': True, 'findings': []}, **self.result())
+        stage = B.FreeProbeExecutor(lambda page, files=None: res)
+        stage.state = s
+        rep = stage.execute(repository=repo, spec=None)
+        self.assertFalse(rep.passed)
+        self.assertIn('save_missing', rep.failures[0].message)
+        s.request = 'משחק ריצה'
+        self.assertTrue(stage.execute(repository=repo, spec=None).passed)
+
+    def test_a_save_call_is_told_from_the_canvas_save_and_from_words(self):
+        code = _P._code_words("""// g.save('x', 1) in a comment
+          var t = "we g.save('y', 2) here"; c.save(); c.restore(); /* g.load('z', 1) */ var u = 'g.load("q", 1)';""")
+        self.assertFalse(_P._SAVE_CALL.search(code) or _P._LOAD_CALL.search(code), code)
+        real = _P._code_words("g.state.s = g.load('season', {}); g.save('season', g.state.s); game.save(k, v);")
+        self.assertTrue(_P._SAVE_CALL.search(real) and _P._LOAD_CALL.search(real))

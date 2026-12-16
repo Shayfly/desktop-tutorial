@@ -17,6 +17,10 @@ touch screen:
   no_end_screen      the game ended and its end screen is not shown
   counter_out_of_range  a screen or the canvas shows a step past its own total ("stage 3 / 2"), read as the player SEES it (right-to-left text flips a spaced slash)
   counter_unchecked  more than 60 different step counters were drawn on the canvas; the rest could not be checked
+  save_rejected      g.save refused a key, a value or a save over 64 KB (the message says which)
+  save_missing       the brief asks the game to keep the player's progress on the device and the game never calls g.save (a word check on the brief, negations excluded)
+  save_never_loaded  the game saves and never loads (or, after a reload, no g.load ran): what it saved could never come back
+  save_not_restored  a reload of the page and the game's saved values did not come back (the game's own g.load, or the kit's own round trip in this browser)
   photo_not_loaded   a picture the customer gave does not load
   photo_unused       the customer gave a picture and the game never draws it
   art_not_loaded     a picture generated for the game (hero, stage background) does not load
@@ -168,6 +172,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         W, H = w['W'], w['H']
 
         page.evaluate('() => window.__studio.freeze(true)')
+        page.evaluate('() => window.__studio.persist(false)')      # the replays start from the saved state of this moment and write nothing to the device
 
         def play(script, steps=RUN_STEPS):
             page.evaluate('() => window.__studio.start()')
@@ -237,6 +242,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it visibly (on the canvas, at least 5% of its height): use Studio.art.sprite(c, g.hero(), x, feetY, height)')
         if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:
             bad('art_unused', 'stage backgrounds were generated for this game and the game never draws one visibly (at least half the canvas width): use Studio.art.backdrop(c, g, g.stage(i))')
+        _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
         if type(exc).__name__ == 'Error' and 'Page.evaluate:' in text:
@@ -412,6 +418,102 @@ def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tup
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         return probe_dir(d, launch=launch, passes=passes, bot=bot)
+
+
+_GAME_CODE = "() => { const s = document.scripts; return s.length ? s[s.length - 1].textContent : ''; }"
+_SAVE_CALL = re.compile(r'\.\s*save\s*\(\s*[^)\s]')          # g.save(key, value): c.save() of the canvas has no arguments
+_LOAD_CALL = re.compile(r'\.\s*load\s*\(\s*[^)\s]')
+SAVE_PROBE_KEY = '__probe'
+
+
+def _code_words(code: str) -> str:
+    """The game's code without block comments, line comments and the inside of quoted texts: a sentence the player reads is not a call."""
+    code = re.sub(r'/\*.*?\*/', ' ', code, flags=re.S)
+    code = re.sub(r'(?m)^\s*//.*$|(?<=[;{}\s])//[^\n]*$', ' ', code)
+    return re.sub(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"", "''", code)
+
+
+def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
+    """Progress on the device, on the real kit path. Runs on the computer pass only (one reload), and the kit's own round trip only for a game that
+    calls g.save or g.load, so a game that has nothing to save is played exactly as before. Findings: save_rejected, save_never_loaded, save_not_restored.
+    (save_missing, the brief's own words against these measures, is added by missing_save.)"""
+    if where != 'computer':
+        return
+    st = page.evaluate('() => window.__studio.stats().save')
+    code = _code_words(page.evaluate(_GAME_CODE) or '')
+    static = {'save': bool(_SAVE_CALL.search(code)), 'load': bool(_LOAD_CALL.search(code))}
+    m['save'] = {'static_save': static['save'], 'static_load': static['load'], 'calls': {k: st[k] for k in ('saves', 'loads', 'hits', 'rejected')}, 'round_trip': 'not_needed'}
+    if st['rejected']:
+        bad('save_rejected', f"{st['error']} ({st['rejected']} refused call(s)): the progress was NOT saved")
+    if not (static['save'] or static['load'] or st['saves'] or st['loads']):
+        return
+    page.evaluate('() => window.__studio.persist(true)')           # from here the plays write to the device's own entry
+    page.evaluate('() => window.__studio.start()')
+    page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
+    s1 = page.evaluate('() => window.__studio.stats().save')
+    proof = page.evaluate("() => window.__studio.saveProof('write')")
+    page.reload(wait_until='load')
+    page.wait_for_timeout(350)
+    if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+        bad('save_not_restored', 'after a reload of the page the game did not start again')
+        return
+    kept = set(page.evaluate('() => window.__studio.stats().save.keys'))
+    page.evaluate('() => window.__studio.start()')
+    page.evaluate('([n, s]) => window.__studio.run(n, s)', [120, []])
+    s2 = page.evaluate('() => window.__studio.stats().save')
+    back = page.evaluate("() => window.__studio.saveProof('read')")
+    m['save'].update({'calls_in_play': {k: s1[k] for k in ('saves', 'loads', 'hits', 'rejected')}, 'keys_saved': sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY),
+                      'keys_after_reload': sorted(k for k in kept if k != SAVE_PROBE_KEY), 'calls_after_reload': {k: s2[k] for k in ('saves', 'loads', 'hits', 'rejected')},
+                      'kit_round_trip': 'skipped' if not proof['ok'] else ('restored' if back['value'] == proof['want'] else 'lost')})
+    if proof['ok'] and back['value'] != proof['want']:
+        bad('save_not_restored', 'the kit saved a value, the page was reloaded and this browser did not give it back: what the game saves could not survive a reload here')
+    if s1['saves'] == 0:
+        m['save']['round_trip'] = 'the game never called g.save in the probe\'s play: only the kit\'s own round trip was proven'
+        if static['save'] and not static['load']:
+            bad('save_never_loaded', 'the game calls g.save and never g.load: what it saves can never come back (load it in init and show it)')
+        return
+    m['save']['round_trip'] = 'proven' if (s2['hits'] and not (set(s1['keys']) - {SAVE_PROBE_KEY} - kept)) else 'failed'
+    if s2['loads'] == 0:
+        bad('save_never_loaded', 'the game saved ' + ', '.join(sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY)) + ' and, after a reload, never called g.load: load it in init and show it')
+    elif set(s1['keys']) - {SAVE_PROBE_KEY} - kept:
+        bad('save_not_restored', 'after a reload these saved keys were gone: ' + ', '.join(sorted(set(s1['keys']) - {SAVE_PROBE_KEY} - kept)))
+    elif s2['hits'] == 0:
+        bad('save_not_restored', 'the game saved ' + ', '.join(sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY)) + ' and, after a reload, none of its g.load calls found a saved value: load with the same key you saved')
+
+
+# What counts as the brief asking the game to keep progress: a word of keeping (save, saved, remember, persist; the Hebrew forms of save) AND a word of progress or of the device in the SAME clause,
+# the keeper not negated (_negated_before). "שומר" (a guard, a goalkeeper) and "שיא" / "high score" are not asks: the kit keeps the best score for every game.
+_KEEP_WORDS = re.compile(
+    rf"(?<![\w{_HEB}])(?:saves?|saved|saving|persist(?:s|ed|ent)?|remember(?:s|ed)?|keeps?\s+(?:the\s+|their\s+|my\s+|your\s+)?(?:progress|season|league|career))(?![\w{_HEB}])"
+    rf"|{_HEB_PRE}(?:\u05e9\u05de\u05d9\u05e8\u05d4|\u05e9\u05de\u05d9\u05e8\u05ea|\u05e0\u05e9\u05de\u05e8(?:\u05ea|\u05d9\u05dd|\u05d5\u05ea)?|\u05d9\u05d9?\u05e9\u05de\u05e8(?:\u05d5)?|\u05ea\u05d9\u05e9\u05de\u05e8(?:\u05d5)?|\u05dc?\u05e9\u05de\u05d5\u05e8(?:\u05d4|\u05d9\u05dd|\u05d5\u05ea)?|\u05d9\u05e9\u05de\u05d5\u05e8|\u05ea\u05e9\u05de\u05d5\u05e8|\u05d6\u05d5\u05db\u05e8(?:\u05ea)?|\u05d9\u05d6\u05db\u05d5\u05e8|\u05dc\u05d6\u05db\u05d5\u05e8){_NOT_HEB_AFTER}", re.I)
+_PROGRESS_WORDS = re.compile(
+    rf"(?<![\w{_HEB}])(?:progress|season|league|career|levels?|achievements?|profile|device|game\s+state|where\s+(?:i|you|they|we)\s+left\s+off)(?![\w{_HEB}])"
+    rf"|{_HEB_PRE}(?:\u05d4\u05ea\u05e7\u05d3\u05de\u05d5\u05ea|\u05e2\u05d5\u05e0\u05d4|\u05e2\u05d5\u05e0\u05d5\u05ea|\u05dc\u05d9\u05d2\u05d4|\u05e7\u05e8\u05d9\u05d9\u05e8\u05d4|\u05e8\u05de\u05d4|\u05e8\u05de\u05d5\u05ea|\u05d4\u05d9\u05e9\u05d2\u05d9\u05dd|\u05de\u05db\u05e9\u05d9\u05e8|\u05de\u05d4\u05de\u05e7\u05d5\u05dd\s+\u05e9\u05e2\u05e6\u05e8|\u05de\u05d0\u05d9\u05e4\u05d4\s+\u05e9\u05e2\u05e6\u05e8|\u05de\u05d0\u05d9\u05e4\u05d4\s+\u05e9\u05d4\u05e4\u05e1\u05e7){_NOT_HEB_AFTER}", re.I)
+
+
+def wants_saved_progress(request: str) -> bool:
+    """Does the brief ask the game to keep the player's progress on the device? A word of keeping and a word of progress in one clause, the keeper not negated."""
+    text = request or ''
+    for clause in re.split(r"(?<=[.!?;\n\u2014])", text):
+        for keep in _KEEP_WORDS.finditer(clause):
+            head = clause[:keep.start()]
+            if _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):
+                continue
+            if _PROGRESS_WORDS.search(clause):
+                return True
+    return False
+
+
+def missing_save(request: str, result: dict) -> list[dict]:
+    """A WORD CHECK on the brief that FAILS the step: the customer asked the game to keep the player's progress on the device and the game never calls g.save
+    (the code has no g.save call and none ran). A game that saves but only on an event the probe's bot never reaches is NOT judged: the code has the call."""
+    m = ((result.get('measures') or {}).get('computer') or {}).get('save')
+    if m is None or not wants_saved_progress(request):
+        return []
+    if m['static_save'] or m['calls']['saves']:
+        return []
+    return [{'kind': 'save_missing', 'where': 'computer', 'message': 'the brief asks the game to keep the player\'s progress on the device and the game never calls g.save: '
+             "save the progress whenever it changes (g.save('season', {...})), load it in init (g.load('season', fallback)) and show it on the first screen"}]
 
 
 RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '

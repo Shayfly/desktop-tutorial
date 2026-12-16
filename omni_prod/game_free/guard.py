@@ -2,7 +2,7 @@
 
 The page runs in the customer's browser and in the build's preview, in the same origin as nothing else we own, and the game is
 written by a model from a customer's words. So the code gets no network, no way out of its canvas, no dynamic code, no storage
-of its own (the kit keeps one best-score key), no clock and no unseeded random (the probe replays a play and compares). This is
+of its own (the kit keeps one best-score key and one save entry: g.save / g.load), no clock and no unseeded random (the probe replays a play and compares). This is
 a text check over the code, not a sandbox: the page's own sandbox (iframe, CSP) is the wall; this is the reason a game that
 reaches for the wall is refused with a sentence the model can act on. Every finding names the line.
 """
@@ -18,7 +18,7 @@ _RULES = [
      'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch'),
     (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|\.constructor\b|__proto__|\bReflect\b|\bProxy\b|\bimportScripts\b|\bWorker\b|\bnew\s+Image\b|\bImage\s*\(', 'reaching the page, the prototype chain, a worker or an image by address is not allowed'),
     (r'__studio|\bStudio\s*\.\s*(?!game\b|art\b|tiles\b|moveBody\b|platformer\b|stepBody\b|overlap\b|ball\b|ease\b|clamp\b|lerp\b|physics\b|version\b)', 'the kit\'s own handles are not for the game'),
-    (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (best score is kept for you)'),
+    (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (the best score is kept for you; progress is g.save(key, value) and g.load(key, fallback))'),
     (r'Math\s*\.\s*random\s*\(', 'Math.random breaks replay: use g.rand() for the game and g.fx() for looks'),
     (r'\bDate\s*\.\s*now\s*\(|new\s+Date\b|performance\s*\.\s*now\s*\(', 'the clock breaks replay: use the dt of update and g.time'),
     (r'\brequestAnimationFrame\b|\bsetInterval\b|\bsetTimeout\b', 'the kit runs the loop: use update(g, dt, input) and g.after(seconds, fn)'),

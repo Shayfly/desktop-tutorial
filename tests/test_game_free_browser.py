@@ -8,6 +8,7 @@ where a skip fails (v24-ci has no Chromium).
 Mutations: tests/negative_controls/game_free.json (browser)."""
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -370,6 +371,8 @@ STICK_GAME = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press spac
               "c.fillStyle = '#ffcc00'; c.fillRect(g.state.x, 100, 60, 60); } });")
 
 
+
+
 import contextlib
 
 
@@ -399,6 +402,130 @@ def ending_probe(lose_text):
     with mock.patch.object(assemble, 'check_code', lambda c: []):
         page = assemble.build_page(code, title='t', lang='he')
     return P.probe_html(page, passes=('computer',))
+
+
+# ---- progress on the device (omni_prod/game_free/save.js + the probe's round trip), in a real Chromium on the real kit path
+COLOURS = "c.fillStyle = '#c0392b'; c.fillRect(0, 300, g.W, 60); c.fillStyle = '#27ae60'; c.fillRect(0, 360, g.W, 60); c.fillStyle = '#8e44ad'; c.fillRect(0, 420, g.W, 60); "
+
+
+def season_game(init="g.state.season = g.load('season', { round: 1 }); window.__g = g;", update="if (g.steps % 120 === 1) { g.state.season.round += 1; g.save('season', g.state.season); }"):
+    """A season: the round number is loaded in init, drawn, and saved every time it changes. Input moves the box (the probe needs an input that changes the picture)."""
+    return game(init=init + ' g.state.x = 50;', update="if (input.pointer.down) g.state.x = input.pointer.x; g.state.x += input.x * 3; " + update,
+                draw=COLOURS + "c.fillStyle = g.theme.accent; c.fillRect(g.state.x % 400, 100, 80, 80); g.gfx.text(c, 'R' + g.state.season.round, 60, 60, { size: 30, color: '#fff' });",
+                extra="controls: { move: 'lr', pointer: 'drag' },")
+
+
+@contextlib.contextmanager
+def served_page(code, init_script=None):
+    """The game's page served over HTTP (a real origin, so localStorage and a reload mean what they mean for a player), a desktop context, started."""
+    import tempfile
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='en')
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(page_html, encoding='utf-8')
+        server, url = P.serve_dir(d)
+        browser = P._launch(p)
+        try:
+            ctx = browser.new_context(viewport={'width': 1000, 'height': 600})
+            if init_script:
+                ctx.add_init_script(init_script)
+            page = ctx.new_page()
+            page.goto(url, wait_until='load')
+            page.wait_for_function('() => window.__studio')
+            yield page
+        finally:
+            browser.close()
+            server.shutdown()
+            server.server_close()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheSavedProgressSurvivesAReload(unittest.TestCase):
+    def probe(self, code, **kw):
+        return P.probe_html(raw(code), passes=('computer',), **kw)
+
+    def test_a_season_that_loads_and_saves_passes_and_the_round_trip_is_proven_on_the_real_kit(self):
+        r = self.probe(season_game())
+        self.assertEqual(kinds(r), set(), r['findings'])
+        sv = r['measures']['computer']['save']
+        self.assertEqual(sv['round_trip'], 'proven')
+        self.assertEqual(sv['kit_round_trip'], 'restored')
+        self.assertEqual(sv['keys_saved'], ['season'])
+        self.assertEqual(sv['keys_after_reload'], ['season'])
+        self.assertGreater(sv['calls_after_reload']['hits'], 0, 'after the reload the game\'s own g.load found what it saved')
+        self.assertGreater(sv['calls_in_play']['saves'], 0)
+
+    def test_the_value_comes_back_after_a_reload_in_the_page_itself(self):
+        with served_page(season_game()) as page:
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(600, [])')
+            before = page.evaluate('() => window.__g.state.season.round')
+            stored = page.evaluate("() => localStorage.getItem('studio-save-t')")
+            page.reload(wait_until='load')
+            page.wait_for_function('() => window.__studio')
+            after = page.evaluate('() => window.__g.state.season.round')
+            self.assertGreater(before, 3)
+            self.assertEqual(after, before, 'the loaded round is the round that was saved')
+            self.assertEqual(json.loads(stored)['season'], json.dumps({'round': before}, separators=(',', ':')))
+
+    def test_a_game_that_never_touches_save_is_played_as_before(self):
+        r = self.probe(game(update='if (input.pointer.down) g.state.x = input.pointer.x; g.state.x += input.x * 3;', extra="controls: { move: 'lr', pointer: 'drag' },",
+                            draw=COLOURS + "c.fillStyle = g.theme.accent; c.fillRect(g.state.x % 400, 100, 80, 80);"))
+        self.assertEqual(kinds(r), set(), r['findings'])
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'not_needed')
+        self.assertEqual(r['measures']['computer']['save']['calls'], {'saves': 0, 'loads': 0, 'hits': 0, 'rejected': 0})
+
+    def test_a_game_that_saves_and_never_loads_is_found(self):
+        r = self.probe(season_game(init="g.state.season = { round: 1 };"))
+        self.assertIn('save_never_loaded', kinds(r))
+        self.assertTrue(any('never called g.load' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_game_that_loads_another_key_than_it_saved_is_not_restored(self):
+        r = self.probe(season_game(init="g.state.season = g.load('seazon', { round: 1 });"))
+        self.assertIn('save_not_restored', kinds(r))
+
+    def test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off(self):
+        r = self.probe(season_game(update="if (g.steps === 5) g.save('big', 'x'.repeat(70000));"))
+        self.assertIn('save_rejected', kinds(r))
+        self.assertTrue(any('64 KB' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_browser_that_drops_what_the_kit_writes_is_found_by_the_kits_own_round_trip(self):
+        class Dropping:
+            def __init__(self, browser):
+                self._b = browser
+
+            def new_context(self, **kw):
+                ctx = self._b.new_context(**kw)
+                ctx.add_init_script('Storage.prototype.setItem = function () {};')            # a write that is accepted and kept nowhere
+                return ctx
+
+            def close(self):
+                self._b.close()
+        r = self.probe(season_game(update=''), launch=lambda p: Dropping(P._launch(p)))             # a game that only loads: the finding can come from the kit's own round trip alone
+        self.assertEqual([f['kind'] for f in r['findings']], ['save_not_restored'])
+        self.assertIn('the kit saved a value', r['findings'][0]['message'])
+        self.assertEqual(r['measures']['computer']['save']['kit_round_trip'], 'lost')
+
+    def test_in_private_mode_the_flag_is_false_the_game_runs_and_nothing_throws(self):
+        deny = "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } });"
+        with served_page(season_game(), init_script=deny) as page:
+            self.assertFalse(page.evaluate('() => window.__g.saveOk'))
+            self.assertFalse(page.evaluate("() => window.__g.save('k', 1)"))
+            self.assertEqual(page.evaluate("() => window.__g.load('k', 0)"), 1, 'from memory, for this visit')
+            self.assertTrue(page.evaluate('() => window.__g.saveNote.length > 5'))
+            page.evaluate('() => window.__studio.start()')
+            page.wait_for_timeout(500)
+            self.assertGreater(page.evaluate('() => window.__studio.stats().frames'), 10, 'the game keeps running')
+        with served_page(season_game()) as page:
+            self.assertTrue(page.evaluate('() => window.__g.saveOk'))
+
+    def test_a_game_saved_by_another_title_is_not_read(self):
+        with served_page(season_game()) as page:
+            page.evaluate("() => localStorage.setItem('studio-save-other game', JSON.stringify({ season: '{\"round\":99}' }))")
+            page.reload(wait_until='load')
+            page.wait_for_function('() => window.__studio')
+            self.assertEqual(page.evaluate('() => window.__g.state.season.round'), 1)
 
 
 if __name__ == '__main__':

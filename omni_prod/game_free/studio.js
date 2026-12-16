@@ -7,7 +7,7 @@
  * random source so a play can be replayed exactly (the probe plays every game twice and compares).
  *
  * Studio.game({...}) is the only entry point. Nothing here touches the network, the page outside the canvas, or storage but one
- * best-score key. Effects use their own random stream (g.fx), never the simulation's (g.rand), so juice cannot change a play.
+ * best-score key and one save entry per game (g.save / g.load: JSON, 64 KB at most, the kit is the only writer). Effects use their own random stream (g.fx), never the simulation's (g.rand), so juice cannot change a play.
  */
 (function () {
   'use strict';
@@ -16,9 +16,9 @@
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music'];
   var WORDS = {
-    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!' },
-    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!' },
-    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!' } };
+    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת (גלישה פרטית)' },
+    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ (وضع خاص)' },
+    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved (private mode)' } };
   var EASE = {
     linear: function (t) { return t; }, in: function (t) { return t * t; }, out: function (t) { return 1 - (1 - t) * (1 - t); },
     inOut: function (t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; },
@@ -301,6 +301,11 @@
     // ---- score, lives, end
     var extraStats = [], bestKey = 'studio-best-' + (def.title || '').slice(0, 40);
     try { g.best = parseInt(localStorage.getItem(bestKey) || '0', 10) || 0; } catch (e) { g.best = 0; }
+    // ---- save: the game's progress on this device (save.js: one JSON entry per game, 64 KB, refused loudly when it cannot be kept, the kit is the only writer)
+    var S = window.StudioSave.create(function () { return localStorage; }, def.title);
+    Object.defineProperties(g, { saveOk: { get: function () { return S.state.ok; }, enumerable: true },          // false when the browser keeps nothing (private mode): say so (g.saveNote)
+                                 saveError: { get: function () { return S.state.error; }, enumerable: true } });
+    g.saveNote = L.notsaved || ''; g.saveCap = S.cap; g.save = S.save; g.load = S.load;
     g.addScore = function (n, x, y) { g.score += n; if (x !== undefined) g.floatText(x, y, '+' + n); };
     g.stat = function (label, value) { for (var i = 0; i < extraStats.length; i++) if (extraStats[i][0] === label) { extraStats[i][1] = String(value); return; } extraStats.push([label, String(value)]); };   // one line per label: set it as often as you like
     g.hurt = function () { if (g.lives > 0) { g.lives -= 1; g.shake(0.5); g.flash('#ff2d55', 0.25); g.sound.play('hurt'); if (g.lives <= 0) g.lose(); } };
@@ -313,6 +318,7 @@
     }
     g.win = function () { finish(true); }; g.lose = function () { finish(false); };
     function begin() {
+      S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
@@ -385,7 +391,8 @@
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
-                                    safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
+                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
@@ -394,6 +401,10 @@
         Object.keys(held).forEach(function (k) { held[k] = false; }); render(); return g.status; },
       hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; },
       freeze: function (on) { frozen = !!on; },
+      // persist(false): plays the probe replays start from the saved state of that moment and write nothing to the device; persist(true): back to the device's own entry
+      persist: function (on) { S.persist(on); },
+      // one write through the same g.save the game uses, and the read of it after a reload: the proof that this browser keeps what the kit saves
+      saveProof: function (op) { return S.proof(op); },
       world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
