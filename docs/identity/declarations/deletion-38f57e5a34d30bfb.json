@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/lead.py",
+ "deleted_sha256": "a7c2a5b61dc19cd8b287c6b5534b8acaa940e665e04697d3c703420e06f0a734",
+ "reason": "The closed heading of the negated-list reader names any product noun (אתר, משחק, אפליקציה, מערכת, חנות, דף) instead of only 'באתר', and the payments template also accepts 'רכישות' / 'רכישות בתוך המשחק'; each replaced line keeps its check and only widens the words it accepts.",
+ "pr": "intake-no-loop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's own brief lists what his game does not have under 'מה אין במשחק' and the reader knew only 'מה אין באתר'; the two replaced lines are the heading and the payments template, widened, with a test and a control for each; the flag-gated lead reader only"
+}
