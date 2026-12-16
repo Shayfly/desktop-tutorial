@@ -416,7 +416,7 @@ def sentences(text: str):
             if p in old_para or _OLD_SITE.search(here) is not None or _OTHER_SITE.search(here) is not None:   # the paragraph is about another site
                 blocked = True
                 old_para.add(p)
-            if not blocked and ((k > 0 and paras[k - 1] == p and wide[k - 1]) or (k + 1 < len(real) and paras[k + 1] == p and wide[k + 1]) or later[k]):
+            if not blocked and ((k > 0 and wide[k - 1]) or (k + 1 < len(real) and wide[k + 1]) or later[k]):   # the IMMEDIATE neighbours cross a blank line or a heading (round 6); the wide rules stay inside the paragraph
                 blocked = True
         out.append((a, b, blocked))
     yield from out

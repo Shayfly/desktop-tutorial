@@ -1325,9 +1325,10 @@ class RoundFive(unittest.TestCase):
             self.assertIsNone(lead.explicit_personal_data(text), name)
         for name, (reader, text) in R5_OTHER.items():
             self.assertIsNone(getattr(lead, reader)(text), name)
-        # a heading or a blank line starts a new paragraph: a cue before it does not reach the sentence after it
-        self.assertIsNotNone(lead.explicit_personal_data('המתחרה שלנו בנה אתר מכוער.\n\nהרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.'))
-        self.assertIsNotNone(lead.explicit_personal_data('הרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.\n\nלא צריך את זה'))
+        # round 6: a blank line or a heading starts a new paragraph for the WIDE rules only (an other-site paragraph, a later take-back);
+        # the immediate neighbour sentence crosses it (RoundSix)
+        self.assertIsNotNone(lead.explicit_personal_data('המתחרה שלנו בנה אתר מכוער.\n\nהכל באתר בעברית.\n\nהרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.'))
+        self.assertIsNotNone(lead.explicit_personal_data('הרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.\n\nהכל באתר בעברית.\n\nלא צריך את זה.'))
 
     def test_s2_the_neutral_set_is_exactly_the_owners_sentences_and_a_take_back_comes_first(self):
         for neutral in ('בלי כניסה ובלי חשבון משתמש', 'אין תמונות מהלקוח', 'המבקרים רק ממלאים טופס, בלי חשבון',
@@ -1373,3 +1374,30 @@ class RoundFiveControls(unittest.TestCase):
     def test_a_take_back_inside_the_logo_sentence_is_read(self):
         self.assertIsNone(lead.logo_fallback('צור לוגו מינימליסטי, זה מיותר, אם אי אפשר השאר את השם בפונט יפה'))
         self.assertIsNotNone(lead.logo_fallback('צור לוגו מינימליסטי, אם אי אפשר השאר את השם בפונט יפה'))
+
+
+R6_ACROSS = {
+    'neg_before': 'את זה אנחנו לא רוצים באתר.\n\nטופס עם שם וטלפון בלבד.',
+    'take_back_after': 'טופס עם שם וטלפון בלבד.\n\nלא, סתם, תשכח מזה.',
+    'neg_heading': '## מה לא רוצים\n\nטופס עם שם וטלפון בלבד.',
+    'rival_heading': '## האתר של המתחרה\n\nטופס עם שם וטלפון בלבד.',
+    'old_heading': '## האתר הנוכחי\n\nטופס עם שם וטלפון בלבד.',
+    'en_before': 'We do not want that on the site.\n\nA form with name and phone only.',
+    'en_after': 'A form with name and phone only.\n\nNo, scratch that.',
+}
+
+
+class RoundSix(unittest.TestCase):
+    """Round 6 of the review of #767: the sentence right before or after a match is read across a blank line and a heading."""
+
+    def test_a_cue_in_the_neighbour_sentence_across_a_blank_line_or_a_heading_blocks_the_stamp(self):
+        for name, text in R6_ACROSS.items():
+            self.assertIsNone(lead.explicit_personal_data(text), name)
+
+    def test_the_owner_wording_under_an_affirmative_heading_still_stamps(self):
+        self.assertIsNotNone(lead.explicit_personal_data('## דרישות\n\nטופס עם שם וטלפון בלבד.'))
+        self.assertIsNotNone(lead.explicit_personal_data('טופס עם שם וטלפון בלבד.\n\nהכל באתר בעברית.'))
+
+    def test_a_list_item_under_a_plain_title_that_is_not_an_affirmative_heading_is_no_stamp(self):
+        for text in ('שלב ב׳\n- טופס עם שם וטלפון בלבד', 'גרסה 2\n- טופס עם שם וטלפון בלבד', 'Phase two\n- a form with name and phone only'):
+            self.assertIsNone(lead.explicit_personal_data(text), text)
