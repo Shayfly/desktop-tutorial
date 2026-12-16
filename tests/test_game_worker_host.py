@@ -38,6 +38,18 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         code, out, dotenv = run(OMNI_GAME_FREE='off')
         self.assertEqual(values(dotenv, 'OMNI_GAME_FREE'), ['off'])
 
+    def test_write_env_turns_the_free_studio_art_on_for_the_owner_only(self):
+        # The owner 2026-12-16: OMNI_GAME_FREE_ART=owner (the code default is off); WORKER_ENV wins, `off` reverts.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_ART'), ['owner'])
+        from omni_prod.game_studio_art import art_enabled
+        env = {'OMNI_GAME_FREE_ART': values(dotenv, 'OMNI_GAME_FREE_ART')[0]}
+        self.assertTrue(art_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(art_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_GAME_FREE_ART=off')
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_ART'), ['off'])
+
     def test_an_explicit_art_value_from_the_operator_is_kept(self):
         code, out, dotenv = run(overrides='OMNI_GAME_ART=procedural')
         self.assertEqual(code, 0, out)
