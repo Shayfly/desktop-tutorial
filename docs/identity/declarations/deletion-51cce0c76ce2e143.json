@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "a085b47a3be2de41375acb4bb5483036cf3a5ddc55336d9e46cdfa65d05e85a1",
+ "reason": "The question card printed the server's raw value for a text question (the answer box held it; the placeholder and the 'no preference' option printed q.recommended): the two lines now print what the helpers shownAnswer / shownRecommended return (an option's label, or nothing for an internal token); the answer collected is unchanged.",
+ "pr": "intake-card-labels",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's colours question showed the internal word 'category' to the customer; the two replaced lines of questionCard printed the raw server value and now print the option's words, with a test on the real payload in three languages, a browser check that fails without the fix, and five controls; nothing that is sent changed"
+}

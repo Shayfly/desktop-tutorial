@@ -27,8 +27,12 @@ def helpers() -> str:
     return '\n'.join(out)
 
 
-@unittest.skipUnless(shutil.which('node'), 'node is not installed')
 class TheScreensOwnHelpersOnTheRealQuestions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # no silent skip (law 5): without Node the test FAILS, it does not pass by not running
+        assert shutil.which('node'), 'node is required to run the screen helpers'
+
     def run_node(self, questions) -> list[dict]:
         script = helpers() + '\nconst qs = JSON.parse(process.argv[1]);\n' + '''
 const out = qs.map(q => ({
