@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "f0eddeb6876e3e9facc27ef1517680d4ba565b5f055ef1d01c19c3093b938152",
+ "reason": "Owner's order 2026-12-16 (תחבר): the one-call-per-brief opening writer (compose_opening, valid_opening, check_call_bound, EXTRA_* constants) is replaced by the per-turn model writer with a per-conversation cap (compose_reply, check_words, writer_bound); the claim regex for 'will not be' gets a lookahead (follow-up 3); the English fallback gets Arabic words (follow-up 4); ends_with_a_step reads Arabic verbs.",
+ "pr": "free-conversation-writer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the model writer of the owner's intake conversation replaces the fixed robotic texts, behind the off-by-default flag, with a per-conversation cost cap and every output checked; the deleted lines are the one-call-per-brief opening writer and its tests and controls, each replaced by a stricter successor (a per-turn writer with a cap, tests and controls of free_conversation_writer.json); the review of #778 hardened it further -- no check is removed"
+}
