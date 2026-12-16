@@ -124,6 +124,9 @@ def release(token) -> None:
 def enabled(account_id=None) -> bool:
     """The flag: '1' on for everyone, '0' or unset off, 'accounts' on only for the accounts in
     OMNI_INTAKE_AGENT_ACCOUNTS (comma separated). Any other value is an error, never a silent default."""
+    from . import free_conversation as FC
+    if FC.scoped():          # the free-conversation agent is the conversation agent, for the owner's account, with the flag on
+        return True
     value = os.environ.get(FLAG, '0').strip()
     if value not in ('0', '1', 'accounts'):
         raise ValueError(f'{FLAG} must be 0, 1 or accounts, not {value!r}')
@@ -525,6 +528,9 @@ def typed_choice(question, text: str, *, bare: bool = True) -> str | None:
     t = (text or '').strip().lower()
     if not words or not t:
         return None
+    from . import free_conversation as FC
+    if bare and FC.scoped() and question.id in FC.OFFERS and FC.offer_answer(question.id, explicit_yesno(t)):
+        return FC.offer_answer(question.id, explicit_yesno(t))     # the free-conversation agent asked it as an offer: yes / no answers it
     if question.id == 'access_scope':
         return access_scope_choice(t)
     if mixed_signal(question.id, t):
