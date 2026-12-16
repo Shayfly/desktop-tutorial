@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/free_conversation.json",
+ "deleted_sha256": "aa8b2173f4739e814dc8176a00b88cd56f4b25bf55e5973ddf1c81032f6d0fc5",
+ "reason": "Controls NC7, NC15, NC16, NC17, NC18, NC21, NC33, NC38, NC40 retargeted from the one-call opening writer and the old reopened() line to their successors in the per-turn writer; each still fails on its mutation (54/54 PASS).",
+ "pr": "free-conversation-writer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the model writer of the owner's intake conversation replaces the fixed robotic texts, behind the off-by-default flag, with a per-conversation cost cap and every output checked; the deleted lines are the one-call-per-brief opening writer and its tests and controls, each replaced by a stricter successor (a per-turn writer with a cap, tests T and controls NC of free_conversation_writer.json) -- no check is removed"
+}
