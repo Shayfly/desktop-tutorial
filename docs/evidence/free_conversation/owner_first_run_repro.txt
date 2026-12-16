@@ -1,0 +1,22 @@
+Reproduction of the owner's first run of the model writer (2026-12-16 17:21-17:22 UTC, flag OMNI_INTAKE_CONVERSATION=owner, a bare greeting "מה קורה" twice).
+The real ConversationSupervisor.turn, OMNI_INTAKE_MODEL=1, a scripted writer that answers like a natural model (an opening question), no network.
+Script: the two-turn drive in tests/test_free_conversation_writer.py (Q_TheOwnersFirstRun); same script on both trees.
+
+=== main 3c172a0b (before) ===
+TURN 1: reply='הסוכן לא הספיק לענות הפעם (העומס אצל ספק המודל). מה שכתבתם נשמר — שלחו שוב בעוד רגע, או כתבו עו'
+        model_words=False fc_call={'cost': '0.003', 'state': 'made', 'mode': 'reply', 'refused': 'no clear next step'}
+TURN 2: reply='לא זיהיתי שינוי מההודעה הקודמת. כתבו מה תרצו לשנות או להוסיף, או שאלו "מה חסר?".'
+        model_words=False fc_call={'cost': '0.003', 'state': 'made', 'mode': 'reply', 'refused': 'the question is not the one the layer holds open'}
+LOG: INTAKE_MODEL_FALLBACK project=prj_fcw kind=unavailable reservation=None note= | FC_WRITER_REFUSED no clear next step | INTAKE_MODEL_FALLBACK project=prj_fcw kind=unavailable reservation=None note= | FC_WRITER_REFUSED the question is not the one the layer holds open
+
+=== this branch (after) ===
+TURN 1: reply='היי! ספרו לי מה אתם רוצים ליצור, ולמי זה מיועד?'
+        model_words=True fc_call={'cost': '0.003', 'state': 'made', 'mode': 'reply'}
+TURN 2: reply='היי! ספרו לי מה אתם רוצים ליצור, ולמי זה מיועד?'
+        model_words=True fc_call={'cost': '0.003', 'state': 'made', 'mode': 'reply'}
+LOG: (nothing)
+
+Root cause: complexity.classify("מה קורה") = LOW and lanes.choose(LOW) = deterministic ("greeting: no model needed", no qualified low-risk lane): no model is asked
+and no reservation is made (INTAKE_MODEL_FALLBACK reservation=None). supervisor._requirements then took ANY non-model interpretation for "the model did not answer
+in time" (the branch `elif listening and OMNI_INTAKE_MODEL == '1' and not answers and interp is not None`), said so, cleared the question and left the writer a failure
+text as its draft and no open question. That branch is older than the writer and still runs for every other account.
