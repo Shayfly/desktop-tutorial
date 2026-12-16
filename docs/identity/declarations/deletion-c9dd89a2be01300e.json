@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-15",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it keeps hills out of the play area, finds an end card whose step counter passes its total, and tells the model both rules, none of it weakens a check."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it keeps hills out of the play area (the colour fades out by a fixed height whatever the model passes), finds a step counter that passes its total as the player SEES it (a spaced slash flips inside right-to-left text, so the kit now shows every counter left to right), and tells the model these rules; it adds checks and removes none, and it does not prove that the owner's own build is fixed (that build was not read)."
 }

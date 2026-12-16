@@ -366,7 +366,7 @@ jobs:
   # (tests/negative_controls/game_free.json, NCB1-NCB8). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
   game-free:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -407,14 +407,24 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
+      # Measured on #765 (run 49687879308): the one step with 13 browser controls took 9 min 49 s of its 10, so adding controls cannot fit it. Two steps, each with its own budget:
+      # the free-studio spec alone, then the generated-art spec (file-name prefixes: `game_free.json` is exactly that file; `game_free_art` and `game_free_rights` follow it).
       - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 15
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free.json
+      - name: Negative controls (browser, generated art)
         if: always()
         timeout-minutes: 10
         env:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free
+        run: python scripts/run_negative_controls.py game_free_art game_free_rights
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages

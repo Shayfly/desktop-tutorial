@@ -75,8 +75,9 @@ camera, its own way to win. A game is judged by someone holding a phone for 30 s
  - LOOK: a designed world, not coloured rectangles. Layered backgrounds with depth (gradients, parallax, haze), lighting (g.gfx.glow), soft shadows, a palette of 5-7 chosen colours with one
    accent, characters built from several shapes with a face or a silhouette that reads, motion on everything alive. Modern, polished, specific to the subject; never a flat 1980s look.
  - SOUND: a g.sound.play for every event, g.sound.tone for the sounds the presets do not have, and a music loop that fits the mood (tempo, scale, energy).
- - HONEST WORDS: any "stage N / M", "level N / M" or "wave N / M" on a screen comes from ONE variable for N and ONE for M, N counts from 1, N never passes M, and when the game has no
-   fixed number of stages it says "stage N" alone. A screen that says "stage 3 / 2" is a bug the customer sees at once.
+ - HONEST WORDS: any "stage N of M", "level N of M" or "wave N of M" on a screen comes from ONE variable for N and ONE for M, N counts from 1, N never passes M, and when the game has no
+   fixed number of stages it says "stage N" alone. Write the two numbers with Studio.counter(n, total): it returns the text "n / total" fixed in left-to-right order, because a plain
+   slash between two numbers is shown REVERSED inside right-to-left text ("2 / 3" reads as "3 / 2"). A screen that says "stage 3 / 2" is a bug the customer sees at once.
  - PROGRESSION: a learning curve in the first 20 seconds (one idea at a time), then rising difficulty, then a clear end: win or lose, with the reason visible. Something new every 15-20 seconds
    (a new obstacle, a speed change, a bonus, a boss). A run is 45-120 seconds. A simple player must be able to score and a good player must be rewarded (combos, precision, risk).
  - CONTROLS: one clear verb on a phone (drag, tap, hold, swipe), simple, forgiving (coyote time, input buffering, generous hitboxes), explained in texts.start. Playable with a keyboard too.

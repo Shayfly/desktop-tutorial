@@ -132,12 +132,13 @@
   // Rolling hills that scroll slower than the camera (parallax), lit from above; base = the y of their crest. They are BACKDROP: whatever the game
   // passes, the crest stays in the upper part of the screen (never below HILLS_LOW of the height, never above HILLS_HIGH) and the colour fades out
   // to nothing under it, so a layer can never become a wall across the play area (an owner's first build, 2026-12-15: stage 2 mountains covered it).
-  var HILLS_HIGH = 0.14, HILLS_LOW = 0.58, HILLS_FADE = 0.14;
+  var HILLS_HIGH = 0.14, HILLS_LOW = 0.58, HILLS_FADE_END = 0.62;
   function hills(c, g, layer, color, base, amp, speed, t) {
     amp = clamp(+amp || 0, 0, g.H * 0.12); var span = amp * 1.4;
     base = clamp(+base || 0, g.H * HILLS_HIGH + span, Math.max(g.H * HILLS_HIGH + span, g.H * HILLS_LOW - span));
-    var cx = ((g.cam && g.cam.x) || 0) * speed, fadeEnd = Math.min(g.H + 20, g.H * HILLS_LOW + g.H * HILLS_FADE), top = shade(color, 0.16), mid = shade(color, -0.14), a = hex(mid);
-    var gr = c.createLinearGradient(0, base - amp, 0, fadeEnd); gr.addColorStop(0, top); gr.addColorStop(0.55, mid); gr.addColorStop(1, 'rgba(' + Math.round(a[0]) + ',' + Math.round(a[1]) + ',' + Math.round(a[2]) + ',0)');
+    // The colour fades to nothing by an ABSOLUTE height (HILLS_FADE_END of the screen), whatever the crest and amplitude: a flat or sunken layer cannot stay opaque down the screen.
+    var cx = ((g.cam && g.cam.x) || 0) * speed, fadeEnd = g.H * HILLS_FADE_END, top = shade(color, 0.16), mid = shade(color, -0.14), a = hex(mid), y0 = Math.min(base - amp, fadeEnd - 2);
+    var gr = c.createLinearGradient(0, y0, 0, fadeEnd); gr.addColorStop(0, top); gr.addColorStop(0.5, mid); gr.addColorStop(1, 'rgba(' + Math.round(a[0]) + ',' + Math.round(a[1]) + ',' + Math.round(a[2]) + ',0)');
     c.beginPath(); c.moveTo(-20, fadeEnd);
     for (var x = -20; x <= g.W + 20; x += 16) { var p = x + cx; c.lineTo(x, base + Math.sin(p * 0.006 + layer * 2) * amp + Math.sin(p * 0.015 + layer) * amp * 0.4); }
     c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }

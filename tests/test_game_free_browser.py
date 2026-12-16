@@ -151,7 +151,12 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
 
     def test_the_hills_are_really_drawn_and_never_a_wall(self):
         for name, m in hills_seen().items():
+            if name in ('flat', 'sunk', 'stacked'):
+                continue                                                    # these only prove the fade (the flat-layer test); a flat strip is thin by design
             self.assertGreater(m['share'], 0.03, (name, 'the layer is drawn'))
+            if name == 'towering':
+                self.assertGreater(m['share'], 0.10, (name, 'a towering ask is capped to a hill with a real body, not a thin sliver'))
+                self.assertLess(m['first'], 0.25, (name, 'and it stays in the upper part of the screen'))
             self.assertLess(m['share'], 0.30, (name, 'and it is not a wall'))
 
     def test_an_end_card_that_says_stage_3_of_2_is_found(self):
@@ -161,6 +166,29 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
 
     def test_an_honest_counter_is_not_a_finding(self):
         self.assertNotIn('counter_out_of_range', kinds(ending_probe('שלב 2 / 3')))
+
+    def test_a_hebrew_end_card_shows_the_counter_left_to_right(self):
+        """Inside right-to-left text a spaced slash flips the two numbers ("2 / 3" shows as "3 / 2"): the kit isolates every counter, and the probe reads what is shown."""
+        for text, expect_left in (('שלב 2 / 3', '2'), ('שלב 3 / 2', '3'), ('גל 1 / 5', '1')):
+            rows = ending_rows(text)
+            self.assertEqual(len(rows), 1, (text, rows))
+            left = rows[0]['a'] if rows[0]['left_first'] else rows[0]['b']
+            self.assertEqual(left, expect_left, (text, rows))
+
+    def test_a_counter_drawn_on_the_canvas_is_isolated_and_checked(self):
+        honest = canvas_probe("c.fillText('גל 1 / 5', 40, 40);")
+        self.assertNotIn('counter_out_of_range', kinds(honest))
+        self.assertTrue(any('\u2066' in t for t in honest['measures']['computer']['counters']), honest['measures']['computer'])
+        self.assertIn('counter_out_of_range', kinds(canvas_probe("c.fillText('wave 5 / 1', 40, 40);")))
+        self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('Score 150/100', 40, 40);")))
+
+    def test_studio_counter_is_the_left_to_right_text(self):
+        self.assertEqual(canvas_value('Studio.counter(2, 3)'), '\u20662 / 3\u2069')
+
+    def test_flat_and_stacked_hills_fade_out_before_the_play_area(self):
+        for name in ('flat', 'sunk', 'stacked'):
+            m = hills_seen()[name]
+            self.assertLessEqual(m['last'], 0.62, (name, m))
 
     def test_a_page_with_no_game_is_no_studio(self):
         r = self.probe(game().replace('Studio.game(', 'var unused = (').replace('});', '});'))
@@ -173,12 +201,12 @@ HILLS_JS = """() => { const cv = document.getElementById('game'), c = cv.getCont
   return { first: first < 0 ? null : first / h, last: first < 0 ? null : last / h, share: rows.reduce((a, b) => a + b, 0) / (Math.ceil(w / 8) * h) }; }"""
 
 
-def hills_page(base, amp):
+def hills_page(base, amp, layers=1):
     """A pure green screen with ONE red hill layer drawn by the kit with the asked crest and amplitude (an owner's first build, 2026-12-15: stage 2's mountain
     layers covered the play area): what the screen shows is read back, so the test sees what a player sees."""
     return raw("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, "
                "update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#00ff00'; c.fillRect(0, 0, g.W, g.H); "
-               f"Studio.art.hills(c, g, 1, '#ff0000', {base}, {amp}, 0, g.time); }} }});")
+               f"for (var k = 0; k < {layers}; k++) Studio.art.hills(c, g, 1 + k, '#ff0000', {base}, {amp}, 0, g.time); }} }});")
 
 
 
@@ -193,14 +221,62 @@ def hills_seen():
         with sync_playwright() as p:
             browser = P._launch(p)
             page = browser.new_page(viewport={'width': 960, 'height': 540})
-            for name, base, amp in (('towering', 'g.H * 0.05', 'g.H * 0.9'), ('sunken', 'g.H * 0.95', 'g.H * 0.9'), ('gentle', 'g.H * 0.4', 'g.H * 0.05')):
-                page.set_content(hills_page(base, amp))
+            for name, base, amp in (('towering', 'g.H * 0.05', 'g.H * 0.9'), ('sunken', 'g.H * 0.95', 'g.H * 0.9'), ('gentle', 'g.H * 0.4', 'g.H * 0.05'),
+                                    ('flat', 'g.H * 0.58', '0'), ('sunk', 'g.H * 0.58', '-40'), ('stacked', 'g.H * 0.58', '0')):
+                page.set_content(hills_page(base, amp, 4 if name == 'stacked' else 1))
                 page.wait_for_function('() => window.__studio')
                 page.evaluate('() => window.__studio.start()')
                 page.wait_for_timeout(300)
                 _HILLS_SEEN[name] = page.evaluate(HILLS_JS)
             browser.close()
     return _HILLS_SEEN
+
+
+_VISUAL = P._VISUAL_COUNTERS
+
+
+def ending_rows(lose_text):
+    """The "n / m" pairs of the end card as a player sees them (the rectangles of the two numbers in Chromium)."""
+    code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
+            "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) g.lose(); }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='he')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        page = browser.new_page(viewport={'width': 960, 'height': 540})
+        page.set_content(page_html)
+        page.wait_for_function('() => window.__studio')
+        page.evaluate('() => window.__studio.start()')
+        page.evaluate('() => window.__studio.run(120, [])')
+        page.wait_for_timeout(1000)
+        rows = page.evaluate(_VISUAL)
+        browser.close()
+    return rows
+
+
+def canvas_probe(draw):
+    code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+            "init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); " + draw + " } });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page = assemble.build_page(code, title='t', lang='he')
+    return P.probe_html(page, passes=('computer',))
+
+
+def canvas_value(expr):
+    code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+            "init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) {} });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='en')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        page = browser.new_page()
+        page.set_content(page_html)
+        page.wait_for_function('() => window.__studio')
+        value = page.evaluate('() => ' + expr)
+        browser.close()
+    return value
 
 
 def ending_probe(lose_text):
