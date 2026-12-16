@@ -484,6 +484,7 @@ class TheSavedProgressSurvivesAReload(unittest.TestCase):
     def test_a_game_that_loads_another_key_than_it_saved_is_not_restored(self):
         r = self.probe(season_game(init="g.state.season = g.load('seazon', { round: 1 });"))
         self.assertIn('save_not_restored', kinds(r))
+        self.assertTrue(any('none of its g.load calls found a saved value' in f['message'] for f in r['findings']), r['findings'])       # this branch's own sentence, not another finding
 
     def test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off(self):
         r = self.probe(season_game(update="if (g.steps === 5) g.save('big', 'x'.repeat(70000));"))
