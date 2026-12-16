@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "a0e7620898668f8f8a9150837ba6e12d0eb26aaf8f18b676505cd71cb1ad6847",
+ "reason": "PR 776: twenty-seven becomes twenty-eight negative-controls shards (lines replaced by the same lines with the 28th shard; none: CI capacity; owner approved)",
+ "pr": "776",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: it keeps the negative-controls CI inside its 284 s cap with the headroom NC10 of nc_shards needs after PR 776 merged with main 690f04b9; the owner also approved the 28th shard on 2026-12-16 by answering \"1\" to the orchestrator's choice (relayed, not written on the PR)"
+}

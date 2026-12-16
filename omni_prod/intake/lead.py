@@ -355,9 +355,12 @@ _OTHER_SITE = re.compile(
     _W0 + r'(?:הקודמת|הקודם|הקודמים|שבנתה|שבנה|המתחר\w*|מתחר\w*|הישן|הישנה|הנוכחי|הנוכחית|הקיים|הקיימת|previous|former|competitors?|rivals?|our\s+current|old\s+site|existing\s+site|current\s+site)' + _W1, re.I)
 
 
-def _cue(sentence: str, *, wide: bool = True) -> bool:
+def _cue(sentence: str, *, wide: bool = True, lenient: bool = False) -> bool:
     """Does this NEIGHBOURING sentence or line say anything that takes a template match back or puts it in another site / a
-    hypothesis? `wide`: the whole cue set (the sentence right before or right after); not wide: only the take-backs."""
+    hypothesis? `wide`: the whole cue set (the sentence right before or right after); not wide: only the take-backs. `lenient`
+    (2026-12-16, only the readers of a LABELLED line: `explicit_form_fields`): the plain negation words of `_REJECT` are not a cue,
+    because a brief that says what it does not have puts such a sentence next to every fact ("בלי אנימציות כבדות", "ולא של
+    לקוחות"); a take-back, an example, a quote and another site still are."""
     sentence = _plain(sentence)
     if not sentence.strip():
         return False
@@ -365,19 +368,20 @@ def _cue(sentence: str, *, wide: bool = True) -> bool:
         return True       # a take-back first: nothing launders it
     if _neutral(sentence):
         return False
-    return wide and (_REJECT.search(sentence) is not None or _CONTEXT_CUE.search(sentence) is not None or _OLD_SITE.search(sentence) is not None)
+    return wide and ((not lenient and _REJECT.search(sentence) is not None) or _CONTEXT_CUE.search(sentence) is not None
+                     or _OLD_SITE.search(sentence) is not None or (lenient and (_OTHER_SITE.search(sentence) is not None or _NO_FORM.search(sentence) is not None)))
 
 _CUT_IN_LINE = re.compile(r'[.;!?]+')
 _ITEM_LINE = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+')
 
 
-def sentences(text: str):
+def sentences(text: str, *, lenient: bool = False):
     """(start, end, blocked) of each sentence of `text`, cut at . ; ! ? and a new line. `blocked` is true for a sentence that
     must not be read as a statement of the customer's own site: it ends with a question mark; it is a heading; it stands under
     a heading that is not AFFIRMATIVE (a colon heading or "#" heading: only the closed `_AFFIRM_HEADING` set is, "דברים שלא צריך
     באתר:" never) up to the next blank line or heading; it is a list item (a bullet or a numbered line) whose nearest line above
     that is not itself a list item is not an affirmative heading (a negative heading with no colon, a long one and a numbered
-    title are not); or the NEXT sentence takes it back (`_RETRACT`). Round 3, B-1. Linear."""
+    title are not); or the NEXT sentence takes it back (`_RETRACT`). Round 3, B-1. Linear. `lenient`: see `_cue`."""
     text = text or ''
     spans = []                       # (start, end, blocked, paragraph)
     prose_blocked = False            # inside a non-affirmative colon heading's section (until a blank line or another heading)
@@ -409,7 +413,7 @@ def sentences(text: str):
     pos = {i: k for k, i in enumerate(real)}
     segs = [text[spans[i][0]:spans[i][1]] for i in real]
     paras = [spans[i][3] for i in real]
-    wide = [_cue(x) for x in segs]
+    wide = [_cue(x, lenient=lenient) for x in segs]
     narrow = [_cue(x, wide=False) for x in segs]
     later = [False] * len(real)
     for k in range(len(real) - 2, -1, -1):
@@ -649,6 +653,35 @@ ACCESS_DEFAULT_EN = ('declared default: what visitors fill in the form is kept i
 ACCESS_DEFAULT_HE = ('ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים, והאתר הציבורי לא מציג את רשימת '
                      'המלאים אותו (ואם יש מקומות, מוצג רק מספר המקומות הפנויים). הרשימה תהיה זמינה כשיהיה באתר כניסה')
 
+ADMIN_LOGIN_DEFAULT_EN = ('declared default: you said customers do not sign in and said nothing about your own sign-in, so no sign-in is built. A sign-in '
+                          'cannot be built on this platform yet, and without one what visitors fill in the form is kept in the database but cannot be '
+                          'read on the site. If you want to sign in yourself, write it: it will be shown here as a request we cannot build yet')
+ADMIN_LOGIN_DEFAULT_HE = ('ברירת מחדל שקבענו: כתבתם שלקוחות לא מתחברים ולא כתבתם דבר על כניסה שלכם, ולכן לא נבנית כניסה. כרגע אי אפשר לבנות כניסה '
+                          'באתר, ובלי כניסה מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים אבל אי אפשר לקרוא אותו באתר. אם תרצו להיכנס בעצמכם, כתבו: '
+                          'זה יוצג כאן כבקשה שעדיין אי אפשר לבנות')
+
+
+ADMIN_REQUEST_EN = ('you asked for a sign-in for the business owner. That cannot be built on this platform yet, so the site is built with no sign-in, '
+                    'and what visitors fill in the form is kept in the database and cannot be read on the site until there is a sign-in')
+ADMIN_REQUEST_HE = ('ביקשתם כניסה לבעל העסק. את זה אי אפשר לבנות כרגע על הפלטפורמה, לכן האתר ייבנה בלי כניסה, והפניות מהטופס יישמרו '
+                    'ולא ייקראו באתר עד שתהיה כניסה')
+
+
+# the owner's own sign-in asked for in any plain wording of a reply ("אני רוצה כניסה לבעל העסק", "רק אני אתחבר כדי לראות את הפניות"): not a
+# stamp of anything (the platform cannot build it), only the reason to SAY that it cannot. The same words `_SIGN_CUE` reads as a contradiction.
+_OWNER_SIGNIN = re.compile(_W0 + r'[ובלכש]{0,2}ה?(?:כניסה\s+(?:ל|של\s+)?(?:מנהל|בעל|בעלים|אדמין)|(?:מנהל|אדמין|בעלים)\s+(?:נכנס|מתחבר|ייכנס)'
+                           r'|אתחבר|נתחבר|אכנס|(?:פאנל|אזור|איזור)\s+ניהול|מסך\s+ניהול|ממשק\s+ניהול)|\badmin\s+(?:panel|area|login)|\bi\s+(?:will\s+)?(?:log|sign)\s*in\b', re.I)
+
+
+def owner_signin_request(text: str) -> str | None:
+    """The quote of the first plain declarative sentence of `text` that asks for a sign-in for the owner, or None."""
+    text = text or ''
+    for a, b, _blocked in sentences(text, lenient=True):
+        sent = text[a:b]
+        if sent.strip() and positive(sent) and _OWNER_SIGNIN.search(_plain(sent)):
+            return _quote(sent.strip())
+    return None
+
 
 _PLAIN_NAME = re.compile(r'(?:^|\n)[ \t]*שם[ \t]*:[ \t]*([^\n,.–—:]{2,40}?)[ \t]*(?=[–—,.\n]|$)')
 _ADDRESS_LINE_MAX = 300     # a labelled address is one short line; a longer one is not read
@@ -752,6 +785,206 @@ def explicit_admin_login(text: str) -> str | None:
     """The quote of the first sentence of `_admin_quotes`, or None."""
     quotes = _admin_quotes(text)
     return quotes[0] if quotes else None
+
+
+# ---- 2026-12-16 (the owner's real test of the interior-design brief): three more readers, each a CLOSED template, none of them
+# touches the readers above.
+#
+# (1) "מה אין באתר, ובכוונה:" and the bullets under it. A bullet that is ONE of the templates of `_NONE_ATOMS` ("אין תשלומים ואין
+#     חנות", "אין הרשמה ואין התחברות ללקוחות", "אין איזור אישי ואין ניהול משתמשים") says what the site does NOT have. The
+#     polarity comes from the CLOSED heading `_NEG_HEAD`; any other heading, a list with none, a bullet with one more word: no read.
+#     Context is read as #767 reads it: a take-back (`_RETRACT`) inside the list or right after it, an example or a quote
+#     (`_CONTEXT_CUE`), another site (`_OLD_SITE`, `_OTHER_SITE`) in the heading, a bullet, the line before the heading or the line
+#     after the list, and the whole list is not read. A sentence ELSEWHERE that says somebody signs in or up, or pays (`_SIGN_CUE`,
+#     `_PAY_CUE`), is a contradiction: that kind is not read ("אפשר להירשם" and "login form" still ask).
+# (2) A customer-only negation ("אין התחברות ללקוחות") says nothing about the owner's own sign-in. DECISION (the safest): the site is
+#     built with no sign-in at all (login = none: nothing is built that is not asked for, and no admin area appears behind a
+#     password nobody chose), and the summary says so as a DECLARED DEFAULT next to the quote ("לא אמרתם דבר על כניסה למנהל"), with
+#     how to change it. A sentence of the request that names an admin sign-in is read by `explicit_admin_login` as before, and then
+#     there is no such default. The same sentence never settles who SEES the form's list: that stays D11's declared default.
+# (3) A labelled line "יצירת קשר: טופס עם שם, טלפון והודעה בלבד, וכפתור וואטסאפ" and the bullet "הטופס לא אוסף שום מידע מעבר לשם,
+#     לטלפון ולהודעה": the form keeps exactly those fields. Each alone settles personal_data = yes with its fields; two that name
+#     different fields settle nothing.
+_NEG_HEAD = re.compile(r'מה\s+(?:אין|לא)\s+באתר(?:\s*,?\s*ו?בכוונה)?')
+_VIS = r'(?:ל(?:לקוחות|מבקרים|גולשים|משתמשים)|של\s+ה?(?:לקוחות|מבקרים|גולשים|משתמשים))'
+_NONE_ATOMS = (
+    ('payments', re.compile(r'(?:תשלומים|תשלום(?:\s+באתר)?|חנות(?:\s+מקוונת)?|סליקה|עגלת\s+קניות)')),
+    ('signin', re.compile(r'(?:הרשמה|התחברות)(?:\s+' + _VIS + r')?')),
+    ('accounts', re.compile(r'(?:אזור|איזור)\s+אישי|חשבון(?:ות)?\s+(?:אישי(?:ים)?|משתמש(?:ים)?)|ניהול\s+משתמשים')),
+)
+_SIGN_CUE = re.compile(r'(?<![֐-׿\w])[ובלכש]{0,2}ה?(?:להירשם|הירשמו|נרשמ\w*|הרשמה|הרשמת|להתחבר|מתחבר\w*|התחבר\w*|סיסמ\w*|חשבון|חשבונות|(?:אזור|איזור)\s+(?:אישי|לקוחות|שלהם|פרטי)(?![֐-׿\w])|ניהול\s+משתמשים|משתמשים\s+רשומים|מנוי\w*|פורטל|קוד\s+(?:גישה|כניסה)|פאנל\s+ניהול|כניסה\s+(?:ל|של\s+)?(?:מנהל|בעל|בעלים|אדמין)|(?:מנהל|אדמין|בעלים)\s+(?:נכנס|מתחבר|ייכנס)|אתחבר|נתחבר|ייכנס\w*|(?:אנהל|ננהל)\s+(?:את\s+)?(?:ה)?אתר\s+(?:בעצמ\w*\s+)?(?:מ|ב)?(?:מסך|ממשק|לוח)\s+(?:ה)?(?:ניהול|בקרה)|(?:מסך|ממשק)\s+ניהול|לוח\s+בקרה)|\b(?:portal|private\s+area|(?:customer|client)s?\s+(?:area|portal)|admin\s+(?:panel|area)|dashboard|login|log[ -]?in|sign[ -]?(?:in|up)|register\w*|account\w*|password\w*)\b', re.I)
+_PAY_CUE = re.compile(r'(?<![֐-׿\w])[ובלכש]{0,2}ה?(?:(?:נמכור|למכור|אמכור|מוכרים)\s+(?:\S+\s+){0,2}(?:מוצרים|מוצר|קורסים|קורס|כרטיסים|שירותים|סחורה|תכשיטים|בגדים|ריהוט|רהיטים|שוברים|שובר|מנויים)|ישלמו|מקדמה|פייבוקס|(?:ב|דרך\s+|באמצעות\s+)ביט|לקנות|יקנו|תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה|אשראי|לשלם|לרכוש|קנייה|קניה)(?![֐-׿\w])|\b(?:paybox|gift\s+cards?|buy|sell\w*|purchase\w*|checkout|payments?|credit\s+card|pay)\b', re.I)
+_FIELD = r'(?:שם(?:\s+מלא)?|טלפון|נייד|מייל|אימייל|דוא"ל|הודעה)'
+_FIELD_NAMES = {'שם': 'שם', 'שם מלא': 'שם', 'טלפון': 'טלפון', 'נייד': 'טלפון', 'מייל': 'מייל', 'אימייל': 'מייל', 'דוא"ל': 'מייל', 'הודעה': 'הודעה'}
+_FIELDS = _FIELD + r'(?:(?:\s*,\s*|\s*ו-?\s*)' + _FIELD + r'){0,5}'
+_WHATSAPP = r'(?:\s*,?\s*ו(?:כפתור|קישור)\s+(?:וואטסאפ|ווטסאפ|וואטס\s?אפ))?'
+_CONTACT_LINE = re.compile(r'(?:יצירת\s+קשר|טופס\s+יצירת\s+קשר)\s*:\s*טופס\s+עם\s+(?P<list>' + _FIELDS + r')(?:\s+בלבד)?' + _WHATSAPP)
+_FORM_LIMIT = re.compile(r'ה?טופס\s+לא\s+אוסף\s+שום\s+(?:מידע|פרטים|דבר)\s+מעבר\s+(?P<list>ל?' + _FIELD + r'(?:(?:\s*,\s*|\s+)ו?ל?' + _FIELD + r'){0,5})')
+_FIELD_WORD = re.compile(_FIELD)
+_NO_FORM = re.compile(_W0 + r'(?:בלי|ללא|אין)\s+(?:את\s+ה)?טופס|no\s+(?:contact\s+)?form|without\s+(?:a\s+)?form', re.I)
+_NO_STORE = re.compile(_W0 + r'(?:(?:בלי|ללא)\s+(?:מסד|בסיס)\s+נתונים|(?:ה)?טופס\s+(?:רק\s+)?שולח\s+(?:רק\s+)?(?:ב)?מייל|(?:ה)?(?:פניות|פרטים|הודעות)\s+(?:נשלח\w*|יישלח\w*)\s+(?:אליי\s+)?(?:ב)?מייל|nothing\s+(?:is\s+)?stored|not\s+stored|submissions?\s+(?:are\s+)?e-?mailed|e-?mailed\s+to\s+me)', re.I)
+_AROUND = _CONTEXT_CUE   # the example / quote words of #767
+
+
+def _field_names(listed: str) -> list[str]:
+    out = []
+    for m in _FIELD_WORD.finditer(listed):
+        name = _FIELD_NAMES.get(' '.join(m.group(0).split()))
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+def _around(sentence: str) -> bool:
+    """A take-back, an example or a quote, or another site: the lines next to a list that make the list not the customer's own plan."""
+    sentence = _plain(sentence)
+    return bool(sentence.strip()) and (_RETRACT.search(sentence) is not None or _RETRACT_BARE.match(sentence.strip()) is not None
+                                       or _AROUND.search(sentence) is not None or _OLD_SITE.search(sentence) is not None
+                                       or _OTHER_SITE.search(sentence) is not None)
+
+
+def _none_bullet(core: str) -> list[tuple[str, str, str]] | None:
+    """[(kind, scope, the atom's own words)] of a bullet that is a template of `_NONE_ATOMS` ("אין X ואין Y"); None when any word is not one."""
+    core = core.strip(' .,;:!')
+    if not core.startswith('אין '):
+        return None
+    out = []
+    for part in re.split(r'\s+ו?אין\s+', core[len('אין '):]):
+        part = part.strip()
+        hit = next(((kind, rx.fullmatch(part)) for kind, rx in _NONE_ATOMS if rx.fullmatch(part)), None)
+        if hit is None:
+            return None
+        kind, m = hit
+        # a sign-up is the visitors' by nature; a bare "אין התחברות" ("no sign-in") names nobody: it is NOT scoped to customers
+        out.append((kind, 'all' if m.group(0) == 'התחברות' else 'customers', ' '.join(m.group(0).split())))
+    return out
+
+
+def _negative_sections(text: str) -> list[list[tuple[str, int]]]:
+    """[(bullet core, line number)] of each list: every list that stands under the closed heading `_NEG_HEAD` and is not taken back."""
+    lines = (text or '').split('\n')
+    found, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        words = ' '.join(re.sub(r'[#:*_\d.)(\-–]+', ' ', line).split())
+        if not (_heading(line) and _NEG_HEAD.fullmatch(words) and not _around(line)):
+            i += 1
+            continue
+        j = i + 1
+        while j < len(lines) and _ITEM_LINE.match(lines[j]):
+            j += 1
+        bullets = lines[i + 1:j]
+        before = next((x for x in reversed(lines[:i]) if x.strip()), '')
+        after = next((x for x in lines[j:] if x.strip()), '')
+        taken_back = any(_around(x) or _REJECT_MARKS.search(x) for x in bullets + [before, after])
+        if bullets and not taken_back:
+            found.append([(_core(b), i + 1 + n) for n, b in enumerate(bullets)])
+        i = max(j, i + 1)
+    return found
+
+
+_REJECT_MARKS = re.compile(r'(?:❌|🚫|✗|✘|~~)')
+
+
+def _outside(text: str, skip: set[int]) -> list[str]:
+    """The sentences of `text` that are not inside the lists `skip` (line numbers), as the readers' contradiction guard sees them."""
+    lines = (text or '').split('\n')
+    rest = '\n'.join('' if n in skip else line for n, line in enumerate(lines))
+    return [rest[a:b] for a, b, _blocked in sentences(rest) if rest[a:b].strip()]
+
+
+def explicit_exclusions(text: str) -> dict[str, dict]:
+    """{kind: {'quote', 'scope'}} for what the customer's own list says the site does NOT have ("מה אין באתר, ובכוונה:"): kinds
+    payments, signin (a sign-up or a sign-in), accounts. A kind another sentence of the text contradicts is left out. {} when nothing is read."""
+    text = text or ''
+    found: dict[str, dict] = {}
+    skip: set[int] = set()
+    for bullets in _negative_sections(text):
+        for core, line_no in bullets:
+            atoms = _none_bullet(core)
+            if not atoms:
+                continue                # a line that is not a template is read as any other sentence below
+            skip.add(line_no)
+            for kind, scope, words in atoms:
+                rec = found.setdefault(kind, {'quote': _quote(core.strip(' .,;:!')), 'scope': scope, 'words': []})
+                if words not in rec['words']:
+                    rec['words'].append(words)
+                if scope == 'all':
+                    rec['scope'] = 'all'
+    if not found:
+        return {}
+    outside = _outside(text, skip)
+    for kind in list(found):
+        cue = _PAY_CUE if kind == 'payments' else _SIGN_CUE
+        if any(positive(s) and cue.search(_plain(s)) for s in outside):
+            del found[kind]
+    return found
+
+
+def explicit_form_fields(text: str) -> tuple[list[str], list[str]] | None:
+    """(fields, quotes) when the customer's own text says the form keeps exactly these fields: the labelled line "יצירת קשר: טופס עם
+    שם, טלפון והודעה בלבד", and/or the bullet "הטופס לא אוסף שום מידע מעבר לשם, לטלפון ולהודעה" under `_NEG_HEAD`. A contact word
+    (a phone, a mobile, an email) must be among the fields; two statements that name different fields, or a text that says the site
+    keeps no personal data anywhere else, read nothing (None: the question is asked)."""
+    from . import conversation_agent as A
+    text = text or ''
+    said: list[tuple[list[str], str]] = []
+    for a, b, blocked in sentences(text, lenient=True):
+        core = _core(text[a:b])
+        m = None if blocked or not core or len(core) > _SENTENCE_MAX else _CONTACT_LINE.fullmatch(core)
+        if m and positive(core):
+            said.append((_field_names(m.group('list')), _quote(core.strip(' .,;:!'))))
+    skip: set[int] = set()
+    for bullets in _negative_sections(text):
+        for core, line_no in bullets:
+            m = _FORM_LIMIT.fullmatch(core.strip(' .,;:!'))
+            if m:
+                skip.add(line_no)
+                said.append((_field_names(m.group('list')), _quote(core.strip(' .,;:!'))))
+    if not said or any(set(f) != set(said[0][0]) for f, _q in said) or not any(re.search(_CONTACT, f) for f in said[0][0]):
+        return None
+    lines = text.split('\n')
+    rest = '\n'.join('' if n in skip else line for n, line in enumerate(lines))
+    if A.mixed_signal('personal_data', rest) or 'no' in A._clause_values('personal_data', rest) or _NO_STORE.search(_plain(rest)):
+        return None          # "the form only sends an email, no database": the site keeps nothing, so no sentence of ours says it does
+    return said[0][0], list(dict.fromkeys(q for _f, q in said))
+
+
+# the pictures that are examples: "תמונות הפרויקטים יהיו דוגמאות שתיצרו, ואני אחליף אותן בתמונות אמיתיות בהמשך" and a count of that
+# kind in the same request ("שישה פרויקטים"): the items are that many of the kind, numbered ("פרויקט 1" ... "פרויקט 6"), every one a
+# picture WE make; nothing else is invented. Fewer than two, more than twelve, or no count: not read (the question is asked).
+_NUMBER_WORDS = {'שניים': 2, 'שני': 2, 'שלושה': 3, 'ארבעה': 4, 'חמישה': 5, 'שישה': 6, 'שבעה': 7, 'שמונה': 8, 'תשעה': 9, 'עשרה': 10}
+_EXAMPLES = re.compile(r'תמונות\s+ה(?P<kind>[֐-׿]{3,20})\s+יהיו\s+דוגמאות\s+(?:ש(?:תיצרו|תצרו|תייצרו)|שאתם\s+תיצרו)'
+                       r'(?:\s*,\s*ו(?:אני|אנחנו)\s+(?:אחליף|נחליף)\s+אותן\s+בתמונות\s+(?:אמיתיות|שלנו)(?:\s+בהמשך)?)?')
+_COUNT = r'(?<![\d֐-׿\-])(?P<n>\d{1,2}|' + '|'.join(_NUMBER_WORDS) + r')\s+'
+
+
+def example_pictures(text: str) -> tuple[tuple[str, ...], str] | None:
+    """((items), quote) of the customer's own sentence that the pictures of a kind are examples we make, with that many items of the
+    kind named in the same request; None otherwise."""
+    text = text or ''
+    for a, b, blocked in sentences(text, lenient=True):
+        core = _core(text[a:b])
+        m = None if blocked or not core or len(core) > _SENTENCE_MAX else _EXAMPLES.fullmatch(core)
+        if not m:
+            continue
+        kind = m.group('kind')
+        counts = set()
+        for ca, cb, _cblocked in sentences(text, lenient=True):
+            sent = text[ca:cb]
+            hit = re.search(_COUNT + re.escape(kind) + r'(?![֐-׿])', sent)
+            if hit and positive(sent) and _OTHER_SITE.search(sent) is None and _OLD_SITE.search(sent) is None:
+                counts.add(_NUMBER_WORDS.get(hit.group('n')) or int(hit.group('n')))
+        if len(counts) != 1:
+            return None                  # no count, or two different counts: asked, never guessed
+        n = counts.pop()
+        one = _stem(kind)
+        if not 2 <= n <= 12 or len(one) < 3:
+            return None
+        items = tuple(f'{one} {i}' for i in range(1, n + 1))
+        from ..capability_planner import answer_items
+        return (items, _quote(core)) if tuple(answer_items(', '.join(items))) == items else None
+    return None
 
 
 _KIND_LIST = re.compile(r'כל\s+(?:סוג|סוגי)\s+[^\s(,.]+\s*\(([^)]{3,200})\)')

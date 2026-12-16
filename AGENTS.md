@@ -149,13 +149,13 @@ GitHub rule. "Not required" means a red result does not block a merge.
    - *Enforced today:* **PARTIAL.**
      - Every deleted line needs a declaration bound to the sha256 of exactly those lines (`scripts/deletions_declared.py`,
        job `light`, `v24-ci.yml:53-63`). `light` is not required, and the reviewer field is a string (law 7).
-     - The negative controls run in job `negative-controls` (`v24-ci.yml:211-265`), as twenty-seven parallel shards (three from the
+     - The negative controls run in job `negative-controls` (`v24-ci.yml:211-265`), as twenty-eight parallel shards (three from the
        change of 2026-11-26, four after #537's shard 2 took 14 min 45 s of its 18, five on 2026-11-30 after shards 1 and 2
        timed out at 18 min on #615, ten the same day after the repository went private, `ubuntu-latest` went from 4 to 2
        vCPU and shards 1, 2 and 5 of #617 timed out again; a spec over 120 measured seconds is also cut into parts of
        consecutive controls; fourteen after the ten of #621 planned 653 s each and left no room for growth; fifteen on
-       2026-12-04 after the bundle #639 planned 556 s in its slowest shard of fourteen; seventeen on 2026-12-05 when the cap became 284 s, the old 550 s in the new table's units; eighteen the same day after #647's 90 controls took the 16-shard mutant of NC6 over the cap; nineteen on 2026-12-07 after main 189bf3dd planned 280.27 s in its slowest shard of eighteen, 3.73 s under the 284 s cap (2.14 s under it with NC10's mutant), and 19 plan 265.45 s; twenty on 2026-12-13 after #712's new controls left 19 without headroom for NC10; twenty-one the same day after #741's 32 new controls left 20 without it; twenty-two on 2026-12-14 after #748's 16 new controls left 21 without it; twenty-three on 2026-12-15 after #750's 45 new controls planned 282.447 s at 22 in the merged tree, within NC10's headroom; twenty-seven on 2026-12-15, with the owner's approval the same day, after the cost table scripts/nc_spec_costs.json proved stale (a2_live_search 1 s planned against 340 s measured, auto_repair unlisted at 179 s planned against 364 s, 77 specs unlisted) and shard 18 timed out on #728, #729, #765 and #767: refreshed from main run 49632759259 the plan is 314.83 s at 23 shards, 278.5 s at 26 and 268.0 s at 27): the checks
-       `negative-controls (1)` to `negative-controls (27)`.
+       2026-12-04 after the bundle #639 planned 556 s in its slowest shard of fourteen; seventeen on 2026-12-05 when the cap became 284 s, the old 550 s in the new table's units; eighteen the same day after #647's 90 controls took the 16-shard mutant of NC6 over the cap; nineteen on 2026-12-07 after main 189bf3dd planned 280.27 s in its slowest shard of eighteen, 3.73 s under the 284 s cap (2.14 s under it with NC10's mutant), and 19 plan 265.45 s; twenty on 2026-12-13 after #712's new controls left 19 without headroom for NC10; twenty-one the same day after #741's 32 new controls left 20 without it; twenty-two on 2026-12-14 after #748's 16 new controls left 21 without it; twenty-three on 2026-12-15 after #750's 45 new controls planned 282.447 s at 22 in the merged tree, within NC10's headroom; twenty-eight on 2026-12-16 with the owner's approval (he answered "1" to the choice between a 28th shard and trimming controls) after PR #776 merged with main 690f04b9 planned 283.94 s at 27, 0.06 s under the cap and without NC10's headroom; twenty-seven on 2026-12-15, with the owner's approval the same day, after the cost table scripts/nc_spec_costs.json proved stale (a2_live_search 1 s planned against 340 s measured, auto_repair unlisted at 179 s planned against 364 s, 77 specs unlisted) and shard 18 timed out on #728, #729, #765 and #767: refreshed from main run 49632759259 the plan is 314.83 s at 23 shards, 278.5 s at 26 and 268.0 s at 27): the checks
+       `negative-controls (1)` to `negative-controls (28)`.
        None of them is required. The required `test` job only checks that the specs still apply
        (`tests/test_negative_controls_apply.py`).
      - The regression guardian keeps a minimum test count per area, but reads the minimum from the branch itself
@@ -163,7 +163,7 @@ GitHub rule. "Not required" means a red result does not block a merge.
      - A weakening that only adds lines passes every check: a new `skip`, `xfail`, `continue-on-error` or `|| true`.
    - *Missing:* a required check that diffs the PR against main and fails on new skip or xfail markers,
      `continue-on-error` or `|| true`, unless declared and signed. The regression floor should be read from main
-     (CLAUDE.md §4). `light` and the twenty-seven checks `negative-controls (1)` to `(27)` should be required. A rule
+     (CLAUDE.md §4). `light` and the twenty-eight checks `negative-controls (1)` to `(28)` should be required. A rule
      that required the old single check `negative-controls` would block every pull request: no job reports a check by
      that name any more.
 

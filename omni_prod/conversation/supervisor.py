@@ -241,6 +241,10 @@ _LEAD_LINES = {
            'personal_data': 'האתר שומר את מה שהמבקרים ממלאים בטופס',
            'access_scope': 'רק המנהל נכנס לאתר עם סיסמה, והמבקרים רק ממלאים טופס',
            'image_items': 'כל התמונות נוצרות על ידינו, לפי הרשימה: {value}',
+           'image_examples': 'התמונות ({value}) הן דוגמאות שניצור, ואתם מחליפים אותן בתמונות אמיתיות בהמשך',
+           'no_payments': 'אין באתר: {value}',
+           'no_signin': 'אין באתר: {value}',
+           'no_accounts': 'אין באתר: {value}',
            'photos': 'התמונות ({value}) נוצרות על ידינו, בלי לבחור תמונה מספרייה',
            'logo': 'לוגו: שם העסק בכתב יפה (לוגו מעוצב אפשר לבקש בהמשך)'},
     'en': {'from': 'From your request: {what}. As you wrote: «{quote}»',
@@ -248,6 +252,10 @@ _LEAD_LINES = {
            'personal_data': 'the site keeps what visitors fill in the form',
            'access_scope': 'only the manager signs in with a password; visitors only fill a form',
            'image_items': 'all the pictures are made by us, from the list: {value}',
+           'image_examples': 'the pictures ({value}) are examples we make, and you replace them with real pictures later',
+           'no_payments': 'not on the site: {value}',
+           'no_signin': 'not on the site: {value}',
+           'no_accounts': 'not on the site: {value}',
            'photos': 'the pictures ({value}) are made by us, no library photo to pick',
            'logo': 'logo: the business name in a nice font (a designed logo can be requested later)'}}
 
@@ -276,10 +284,14 @@ def _lead_lines(brief, lang: str) -> list[str]:
     words = _LEAD_LINES['he' if lang == 'he' else 'en']
     out = list(game)
     for field_, rec in (entry.get('fields') or {}).items():
-        if field_ in words:
+        key = 'image_examples' if field_ == 'image_items' and rec.get('examples') else field_
+        if key in words:
             quote = ' '.join(str(rec.get('quote') or '').split())
             # no quote is shown when the customer's own words are not available: never a line the server built, shown as theirs
-            out.append(words['from' if quote else 'from_plain'].format(what=words[field_].format(value=rec.get('value')), quote=quote))
+            what = words[key].format(value=rec.get('value'))
+            if rec.get('form_fields'):      # the fields of the form, as the customer wrote them (2026-12-16)
+                what += (': ' if lang == 'he' else ': ') + ', '.join(rec['form_fields'])
+            out.append(words['from' if quote else 'from_plain'].format(what=what, quote=quote))
     names = entry.get('closed_names') or {}
     for qid, times in (entry.get('closed') or {}).items():
         # the customer sees the question in words, never its internal id (round 3, N-3)
@@ -3003,6 +3015,14 @@ class ConversationSupervisor:
                                              'confidence': 'stated', 'explicit': found[1]}
             fields['personal_data'] = {'value': found[0], 'quote': found[1]}
             changed = True
+        form = None if found else L.explicit_form_fields(said)
+        if form and 'personal_data' not in brief.fields:
+            # 2026-12-16: "יצירת קשר: טופס עם שם, טלפון והודעה בלבד" / "הטופס לא אוסף שום מידע מעבר לשם, לטלפון ולהודעה": the form
+            # keeps exactly these fields (the summary lists them, with the customer's words)
+            brief.fields['personal_data'] = {'value': 'yes', 'source': 'message', 'question_id': 'personal_data',
+                                             'confidence': 'stated', 'explicit': form[1][0]}
+            fields['personal_data'] = {'value': 'yes', 'quote': ' | '.join(form[1]), 'form_fields': list(form[0])}
+            changed = True
         # the model's own reading counts as the answer when it QUOTES the customer's words (verbatim, in the request or this
         # reply) and those words do not also say the opposite: the same rule as the regex readers, with the model's reach
         for p in (getattr(interp, 'proposals', None) or ()):
@@ -3019,12 +3039,55 @@ class ConversationSupervisor:
             fields['personal_data'] = {'value': 'yes', 'quote': sees}
             changed = True
         admin = L.explicit_admin_login(said)
-        if admin and 'access_scope' not in brief.fields and (brief.fields.get('personal_data') or {}).get('value') == 'yes':
+        held = brief.fields.get('access_scope') or {}
+        # asked in a reply, after our declared default for who sees the list was set: not the request itself, and not the answer
+        # to the access question (that stays add_login, as in #767)
+        asked = admin or L.owner_signin_request(said)
+        later = (bool(asked) and not L.explicit_admin_login(text) and not L.owner_signin_request(text)
+                 and ((held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT) if admin
+                      else held.get('value') != 'add_login'))      # a natural wording is never recorded, so it is always said
+        if later and 'admin_requested' not in defaults:
+            # a LATER reply asks for the owner's own sign-in, which the platform cannot build yet (the build is blocked on it: a customer
+            # who then cannot get past it is stuck, and no price comes): it is said in the summary and the site is built without one;
+            # nothing is recorded as add_login. An admin sentence in the request itself keeps the pre-existing behaviour below.
+            defaults['admin_requested'] = {'en': L.ADMIN_REQUEST_EN, 'he': L.ADMIN_REQUEST_HE}
+            defaults.pop('admin_login', None)
+            changed = True
+        if admin and not later and 'access_scope' not in brief.fields and (brief.fields.get('personal_data') or {}).get('value') == 'yes':
             # "כניסה למנהל בלבד": the catalog's own option add_login ("you sign in, visitors only fill a form") IS this sentence
             brief.fields['access_scope'] = {'value': 'add_login', 'source': 'message', 'question_id': 'access_scope',
                                             'confidence': 'stated', 'explicit': admin}
             fields['access_scope'] = {'value': 'add_login', 'quote': admin}
             changed = True
+        excluded = L.explicit_exclusions(said)
+        withdrawn = set(entry.get('withdrawn') or [])
+        if admin:
+            excluded.pop('signin', None)       # the customer wrote a sign-in of their own: the default no sign-in is gone
+        for kind in withdrawn:
+            excluded.pop(kind, None)           # a take-back of an earlier turn is not in this turn's text: it is remembered
+        for gone in [k for k, rec in fields.items() if rec.get('excluded') and k[3:] not in excluded]:
+            # the text now says the opposite (a later reply): what an earlier turn recorded from it is withdrawn, never kept
+            if gone == 'no_signin':
+                mine_login = brief.fields.get('login') or {}
+                if mine_login.get('source') == 'message' and mine_login.get('explicit') == fields[gone].get('quote'):
+                    brief.fields.pop('login', None)
+                defaults.pop('admin_login', None)
+            fields.pop(gone)
+            withdrawn.add(gone[3:])
+            changed = True
+        for kind, rec in excluded.items():
+            if f'no_{kind}' not in fields:
+                fields[f'no_{kind}'] = {'value': ', '.join(rec['words']), 'quote': rec['quote'], 'excluded': True}
+                changed = True
+        signs = [excluded[k] for k in ('signin',) if k in excluded]
+        if signs and not admin and 'login' not in brief.fields:
+            # 2026-12-16: "אין הרשמה ואין התחברות ללקוחות": nobody signs in. A customer-only sentence says nothing of the owner's own
+            # sign-in, so the declared default is the safe one (no sign-in is built) and the summary says so, with how to change it
+            brief.fields['login'] = {'value': 'none', 'source': 'message', 'question_id': 'login', 'confidence': 'stated',
+                                     'explicit': signs[0]['quote']}
+            changed = True
+            if all(r['scope'] == 'customers' for r in signs):
+                defaults['admin_login'] = {'en': L.ADMIN_LOGIN_DEFAULT_EN, 'he': L.ADMIN_LOGIN_DEFAULT_HE}
         mine = brief.fields.get('personal_data') or {}
         v = brief.values()
         if (mine.get('explicit') and mine.get('value') == 'yes' and v.get('login') == 'none' and v.get('audience') in ('public', 'both')
@@ -3041,6 +3104,12 @@ class ConversationSupervisor:
             if line and d.record_picture_answer(brief, 'image_items', line):
                 fields['image_items'] = {'value': line, 'quote': L.picture_quote(text + '\n' + (message or '')) or ''}
                 changed = True
+        examples = (L.example_pictures(said) if 'image_items' not in (brief.assets.get('pictures') or {}) and 'image_items' not in fields
+                    and CP._picture_per_item(text) else None)
+        if examples and d.record_picture_answer(brief, 'image_items', ', '.join(examples[0])):
+            # 2026-12-16: "תמונות הפרויקטים יהיו דוגמאות שתיצרו" with "שישה פרויקטים": six pictures that are ours, not a question
+            fields['image_items'] = {'value': ', '.join(examples[0]), 'quote': examples[1], 'examples': True}
+            changed = True
         ours = L.all_pictures_ours(said)
         if ours and 'photos' not in fields:
             from .. import photo_picker as pp
@@ -3061,7 +3130,7 @@ class ConversationSupervisor:
             entry['reading'] = 'v2'                 # later readers of the approved text use this turn's exclusion list
             changed = True
         if changed:
-            brief.assets[L.KEY] = {**entry, 'fields': fields, 'defaults': defaults}
+            brief.assets[L.KEY] = {**entry, 'fields': fields, 'defaults': defaults, **({'withdrawn': sorted(withdrawn)} if withdrawn else {})}
         return changed
 
     def _volunteered(self, project_id, brief, message: str, lang: str) -> list[tuple[str, str]]:
