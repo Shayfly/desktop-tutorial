@@ -109,8 +109,10 @@ def trusted(text) -> bool:
     (a typed reading line, a forged marker block). With the flag on: true only when the text holds exactly ONE brief marker (a
     typed second marker makes the text untrusted) and, after it, the reading line carrying that marker's fingerprint. A line
     typed anywhere else (the request, a free-text answer) is plain text: nothing is switched on and the text is never rewritten.
-    KNOWN EXCEPTION, flag on only: a raw prompt that is ENTIRELY a forged marker block with a forged line (a customer-supplied
-    prompt to a build route) is trusted, because the fingerprint cannot be recomputed from the text and no server secret is
+    KNOWN EXCEPTION, flag on only, FOR ANY ACCOUNT WHILE THE FLAG IS ON IN THE PROCESS (round 4, S-1': `ProductArchitect.compile`
+    runs outside a turn and does not know the account; the repository sets the flag nowhere, no infra, workflow or vercel.json
+    entry, so it is on only where the owner enters it in the deployment's environment): a raw prompt that is ENTIRELY a forged
+    marker block with a forged line (a customer-supplied prompt to a build route) is trusted, because the fingerprint cannot be recomputed from the text and no server secret is
     involved; main trusts a forged "Customer exclusions v1" line in such a block the same way
     (`product_architect.read_customer_exclusions`). What it switches on is only the reading of the exclusions the same
     customer wrote. Pinned by tests/test_intake_explicit_brief.py (RoundThree)."""
@@ -214,9 +216,9 @@ _CONTACT = r'טלפון|נייד|מייל|אימייל|דוא"ל|e-?mail|phone'
 # templates below: an allowed opener from a small closed set, the content phrase, an optional tail ("בלבד" / "only" / "ותו לא").
 # Any other word before or after the content phrase: no stamp, and the question is asked as on main. Not a list of words that
 # CANCEL a sentence (that list can never be finished): a list of the sentences that COUNT. `positive` stays as a second layer.
-_OPEN_HE = (r'(?:(?:יהיה|יהיו|ייכלל|ייכללו|יכלול)\s+(?:באתר\s+)?|(?:האתר\s+(?:כולל|יכלול|יציע)|באתר\s+(?:יהיה|יהיו|יש))\s+'
-            r'|(?:יש|נדרש|נדרשת|צריך|צריכה|צריכים|רוצים|רוצה)\s+|(?:אנחנו|אנו)\s+רוצים\s+|אני\s+רוצה\s+)?')
-_OPEN_EN = (r'(?:(?:we|i)\s+want\s+|the\s+site\s+(?:has|will\s+have|includes|will\s+include)\s+|there\s+(?:will\s+be|is)\s+'
+_OPEN_HE = (r'(?:(?:יהיה|יהיו|ייכלל|ייכללו|יכלול)\s+(?:באתר\s+)?|(?:האתר\s+(?:כולל|יכלול|יציע)|באתר\s+(?:יהיה|יהיו))\s+'
+            r'|(?:נדרש|נדרשת|צריך|צריכה|צריכים|רוצים|רוצה)\s+|(?:אנחנו|אנו)\s+רוצים\s+|אני\s+רוצה\s+)?')
+_OPEN_EN = (r'(?:(?:we|i)\s+want\s+|the\s+site\s+(?:has|will\s+have|includes|will\s+include)\s+|there\s+will\s+be\s+'
             r'|include\s+|add\s+)?(?:an?\s+)?')
 _TAIL = r'(?:\s+(?:בלבד|ותו\s+לא|only))?'
 _FORM_CORE = (r'(?:טופס|form)(?:\s+(?:הרשמה|יצירת\s+קשר|פנייה|פניה|contact|sign-?up|registration))?\s+(?:עם|הכולל|with)\s+(?P<pair>'
@@ -234,8 +236,17 @@ _KEEPS_SAVED = re.compile(
 _BULLET_LEAD = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+')
 
 
+_INVISIBLE = re.compile('[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]')
+
+
+def _plain(text: str) -> str:
+    """`text` without the invisible direction and joiner marks ("לא<RLM> צריך" is "לא צריך")."""
+    return _INVISIBLE.sub('', text or '')
+
+
 def _core(sentence: str) -> str:
-    """One sentence as the templates see it: spaces collapsed, a leading bullet or number cut."""
+    """One sentence as the templates see it: spaces collapsed, a leading bullet or number cut. An invisible mark inside it is NOT
+    cut: a sentence with one is not a template match (the neighbours and `positive` do read through such marks)."""
     return _BULLET_LEAD.sub('', ' '.join((sentence or '').split())).strip()
 
 
@@ -270,8 +281,8 @@ _HEADING_MAX = 120
 # polarity that is not known, and what stands under it is never stamped ("דברים שלא צריך באתר" with no colon, a long heading,
 # "שלב ב׳:", "V2:").
 _AFFIRM_HEADING = re.compile(
-    r'(?:מה\s+)?(?:כן|כולל|שכן)(?:\s+(?:באתר|בו))?|האתר\s+(?:כולל|יכלול|צריך\s+לכלול)|באתר\s+(?:יהיה|יהיו|יש)|דרישות(?:\s+\S+)?|תכונות(?:\s+\S+)?'
-    r'|פונקציות|פיצ\'רים|יכולות|מה\s+(?:צריך|אנחנו\s+רוצים|אני\s+רוצה|רוצים)(?:\s+באתר)?|requirements|features|(?:the\s+)?site\s+(?:includes|has|should\s+have)'
+    r'(?:מה\s+)?(?:כן|כולל|שכן)(?:\s+(?:באתר|בו))?|האתר\s+(?:כולל|יכלול|צריך\s+לכלול)|באתר\s+(?:יהיה|יהיו|יש)|(?:דרישות|תכונות)(?:\s+(?:עיקריות|נדרשות|הנדרשות|חובה|מבוקשות|הכרחיות|האתר|לאתר|מהאתר))?'
+    r'|פונקציות|פיצ\'רים|יכולות|מה\s+(?:צריך|אנחנו\s+רוצים|אני\s+רוצה|רוצים)(?:\s+באתר)?|(?:(?:required|main|key|must-have)\s+)?(?:requirements|features)|(?:the\s+)?site\s+(?:includes|has|should\s+have)'
     r'|what\s+we\s+want|must[- ]haves?|include|included|in\s+scope', re.I)
 
 
@@ -289,9 +300,45 @@ def _affirmative_heading(line: str) -> bool:
 # the NEXT sentence takes it back ("זה מיותר", "לא צריך את זה", "not needed", "scratch that")
 _RETRACT = re.compile(_W0 + '(?:' + '|'.join((
     r'(?:את\s+)?זה\s+(?:לא|מיותר|בוטל)|זאת\s+(?:לא|מיותר)|מיותר(?:ים|ת|ה)?|לא\s+(?:צריך|צריכים|צריכה|נחוץ|נחוצה|רלוונטי|רלוונטית|משנה)'
-    r'|אין\s+(?:צורך|טעם)|ביטול|בטלו|תבטלו|תבטל|התעלמו|התעלם|תתעלמו|תתעלם|תשכחו|תשכח|שכחו|שכח|סליחה|טעיתי',
-    r'not\s+(?:needed|necessary|required|wanted)|unnecessary|overkill|nope|scratch\s+that|forget\s+(?:it|that|this)|ignore\s+(?:that|this|it)'
-    r'|never\s*mind|no\s+need|disregard|cancel(?:led)?|my\s+mistake|sorry')) + ')' + _W1, re.I)
+    r'|אין\s+(?:צורך|טעם)|ביטול|בטלו|תבטלו|תבטל|התעלמו|התעלם|תתעלמו|תתעלם|תשכחו|תשכח|שכחו|שכח|סליחה|טעיתי'
+    r'|לא\s+(?:רוצים|רוצה)|ממש\s+לא|(?:ל?הורי?ד|תורידו|תוריד)\w*(?:\s+אות\w+)?|(?:ל|ת)?(?:הסר|הוצ)\w*\s+אות\w+',
+    r'not\s+(?:needed|necessary|required|wanted|for\s+us)|unnecessary|overkill|nope|scratch\s+that|forget\s+(?:it|that|this)|ignore\s+(?:that|this|it)'
+    r'|never\s*mind|no\s+need|disregard|cancel(?:led)?|my\s+mistake|sorry|(?:do\s*n.?t|do\s+not)\s+want|drop\s+(?:it|that|this)|remove\s+(?:it|that|this)'
+    r'|get\s+rid\s+of|take\s+(?:it|that)\s+(?:out|off)')) + ')' + _W1, re.I)
+# a bare "לא" / "No." that opens a sentence is a retraction too
+_RETRACT_BARE = re.compile(r'^\W*(?:לא|no|nope)\W*(?:$|(?=\s))', re.I)
+# ---- round 4, B-1: the sentences AROUND a match are read too. A cue in the sentence before it or the one after it (a negator, a removal,
+# a competitor, an old site, an example, a hypothesis, a take-back) and the match is not the customer's own wish: no stamp.
+_CONTEXT_CUE = re.compile(_W0 + r'(?:נניח|לדוגמה|לדוגמא|דוגמה|למשל|ציטוט|הלקוח\s+כתב|נמחק\w*|נמחקים|are\s+deleted|for\s+example|e\.g\.|suppose|imagine|quote|quoted|the\s+client\s+wrote)' + _W1, re.I)
+# the paragraph (up to a blank line) after a sentence about the site the customer already HAS is about that site
+_OLD_SITE = re.compile(
+    _W0 + r'(?:ה?אתר\s+(?:ה)?(?:נוכחי|קיים|ישן|הנוכחי|הקיים|הישן)(?:\s+שלנו)?|האתר\s+שלנו\s+(?:היום|כיום|כרגע)|האתר\s+הנוכחי|אתר\s+קיים'
+    r'|(?:our|the|my)\s+(?:current|existing|old|present)\s+(?:web\s*)?site|current\s+(?:web\s*)?site|existing\s+(?:web\s*)?site)' + _W1, re.I)
+_AFTER_MAX = 3
+
+
+# the CLOSED set of neighbours that are plain facts of the same brief and never take anything back: a sentence made only of
+# sign-in words and negators ("בלי כניסה ובלי חשבון משתמש"), "no photos from the customer", and the logo's own condition ("אם אי אפשר,
+# השאר את השם בפונט יפה"). Each is in the owner's two briefs; nothing else is exempt (a negation anywhere else is a cue).
+_NEUTRAL = re.compile(r'אין\s+תמונות\s+מ(?:ה)?(?:לקוח(?:ות)?|לקוח)|no\s+(?:customer|client)\s+photos'
+                      r'|(?:ה)?(?:מבקרים|לקוחות|גולשים)\s+רק\s+ממלאים\s+טופס(?:\s*,?\s*בלי\s+חשבון(?:\s+משתמש)?)?', re.I)
+
+
+def _neutral(sentence: str) -> bool:
+    core = _core(sentence).strip(' .,;:!')
+    return bool(core) and (_admin_kinds(core) is not None or _NEUTRAL.fullmatch(core) is not None or (_purely_login(core) and re.search(r'כניסה|התחברות|חשבון|login|sign|account', core, re.I) is not None) or (_LOGO_COND.match(core) is not None and
+            _LOGO_NAME.search(core) is not None and _LOGO_FONT.search(core) is not None and len(core) <= 160))
+
+
+def _cue(sentence: str, *, wide: bool = True) -> bool:
+    """Does this NEIGHBOURING sentence or line say anything that takes a template match back or puts it in another site / a
+    hypothesis? `wide`: the whole cue set (the sentence right before or right after); not wide: only the take-backs."""
+    sentence = _plain(sentence)
+    if not sentence.strip() or _neutral(sentence):
+        return False
+    if _RETRACT.search(sentence) is not None or _RETRACT_BARE.match(sentence.strip()) is not None:
+        return True
+    return wide and (_REJECT.search(sentence) is not None or _CONTEXT_CUE.search(sentence) is not None or _OLD_SITE.search(sentence) is not None)
 
 _CUT_IN_LINE = re.compile(r'[.;!?]+')
 _ITEM_LINE = re.compile(r'^\s*(?:[•·*\-–]|\d+[.)])\s+')
@@ -305,17 +352,18 @@ def sentences(text: str):
     that is not itself a list item is not an affirmative heading (a negative heading with no colon, a long one and a numbered
     title are not); or the NEXT sentence takes it back (`_RETRACT`). Round 3, B-1. Linear."""
     text = text or ''
-    spans = []                       # (start, end, blocked)
+    spans = []                       # (start, end, blocked, paragraph)
     prose_blocked = False            # inside a non-affirmative colon heading's section (until a blank line or another heading)
     items_ok = False                 # the nearest non-item line above is an affirmative heading
-    base = 0
+    base, para = 0, 0
     for line in text.split('\n'):
         if not line.strip():
             prose_blocked = False
+            para += 1
         elif _heading(line):
             aff = _affirmative_heading(line)
             prose_blocked, items_ok = not aff, aff
-            spans.append((base, base + len(line), True))
+            spans.append((base, base + len(line), True, para))
         else:
             item = _ITEM_LINE.match(line) is not None
             blocked = prose_blocked or (item and not items_ok)
@@ -323,17 +371,30 @@ def sentences(text: str):
                 items_ok = False
             at = 0
             for m in _CUT_IN_LINE.finditer(line):
-                spans.append((base + at, base + m.start(), blocked or '?' in m.group(0)))
+                spans.append((base + at, base + m.start(), blocked or '?' in m.group(0), para))
                 at = m.end()
-            spans.append((base + at, base + len(line), blocked))
+            spans.append((base + at, base + len(line), blocked, para))
         base += len(line) + 1
-    nxt = None
+    # round 4, B-1: the sentences AROUND each one are read. `real`: the non-empty spans in order.
+    real = [i for i, (a, b, _x, _p) in enumerate(spans) if text[a:b].strip()]
+    pos = {i: k for k, i in enumerate(real)}
+    old_para: set[int] = set()
     out = []
-    for a, b, blocked in reversed(spans):          # one backward pass: the next NON-EMPTY sentence of each
-        out.append((a, b, blocked or (nxt is not None and _RETRACT.search(text[nxt[0]:nxt[1]]) is not None)))
-        if text[a:b].strip():
-            nxt = (a, b)
-    out.reverse()
+    for i, (a, b, blocked, p) in enumerate(spans):
+        if i in pos:
+            k = pos[i]
+            here = text[a:b]
+            if p in old_para or _OLD_SITE.search(here) is not None:     # the paragraph is about the site the customer already has
+                blocked = True
+                old_para.add(p)
+            if not blocked and k > 0 and _cue(text[spans[real[k - 1]][0]:spans[real[k - 1]][1]]):
+                blocked = True
+            if not blocked:
+                for j, nk in enumerate(real[k + 1:k + 1 + _AFTER_MAX]):
+                    if _cue(text[spans[nk][0]:spans[nk][1]], wide=(j == 0)):
+                        blocked = True
+                        break
+        out.append((a, b, blocked))
     yield from out
 
 
@@ -341,6 +402,7 @@ def positive(sentence: str, ended_by_question: bool = False, *, allow=()) -> boo
     """True when the sentence is a plain declarative statement: no question mark, no negation, condition, wish for later,
     other-site subject or exception anywhere in it. `allow`: spans (regexes) the caller's own phrase contains (the "לא" of
     "הלקוחות לא נכנסים"), cut out before the check."""
+    sentence = _plain(sentence)
     if ended_by_question or '?' in sentence or len(sentence) > _SENTENCE_MAX:
         return False
     for rx in allow:
@@ -357,7 +419,7 @@ def positive_text(text: str) -> str:
 
 def _trim(text: str, limit: int) -> str:
     """`text` cut at a word boundary with an ellipsis when it is longer than `limit` (a quote never ends in half a word)."""
-    text = ' '.join((text or '').split())
+    text = _core(text)
     if len(text) <= limit:
         return text
     cut_at = text.rfind(' ', 0, limit)
@@ -592,7 +654,7 @@ def plain_address(text: str) -> str | None:
 # noun: "רק המנהל מתחבר למערכת הסאונד", "רק אני מתחבר לוויפיי" and "הלקוחות לא מתחברים לחשמל" are not these.
 _ADMIN_NOUN_FOR = r'(?:מנהל|מנהלים|בעל\s+העסק|בעל\s+האתר|בעלים|אדמין)'          # "כניסה למנהל" / "כניסה של בעל האתר"
 _ADMIN_WHO = r'(?:מנהל|המנהל|בעל\s+העסק|בעל\s+האתר|הבעלים|בעלים|אדמין|האדמין)'      # the subject of "רק <who> מתחבר"
-_ADMIN_OBJECT = (r'(?:אזור\s+ה?ניהול|ממשק\s+ה?ניהול|לוח\s+ה?בקרה|דשבורד|מערכת\s+ה?ניהול|ניהול\s+האתר|הניהול|אתר|האתר)')
+_ADMIN_OBJECT = (r'(?:אזור\s+ה?ניהול|ממשק\s+ה?ניהול|לוח\s+ה?בקרה|דשבורד|מערכת\s+ה?ניהול|ניהול\s+האתר|הניהול)')
 _CLAUSE_KINDS = (
     ('only', re.compile(r'(?:כניסה|התחברות)\s+(?:רק\s+)?(?:ל|של\s+)' + _ADMIN_NOUN_FOR + r'(?:\s+בלבד)?')),
     ('only', re.compile(r'רק\s+(?:אני|' + _ADMIN_WHO + r')\s+(?:מתחבר|נכנס|יכול\s+להתחבר|יכול\s+להיכנס)\s+(?:ל|אל\s+)' + _ADMIN_OBJECT

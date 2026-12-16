@@ -668,7 +668,7 @@ class RoundTwoReaders(unittest.TestCase):
     def test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it(self):
         for text in NOT_ADMIN_R2:
             self.assertIsNone(lead.explicit_admin_login(text), text)
-        for text in ('כניסה למנהל בלבד.', 'רק אני מתחבר לאתר.', 'רק אני נכנס לדשבורד.', 'רק אני רואה את הפניות, עם סיסמת מנהל.'):
+        for text in ('כניסה למנהל בלבד.', 'רק אני מתחבר לאזור הניהול.', 'רק אני נכנס לדשבורד.', 'רק אני רואה את הפניות, עם סיסמת מנהל.'):
             self.assertIsNotNone(lead.explicit_admin_login(text), text)
 
     def test_bl2_end_to_end_a_kitchen_is_not_a_sign_in(self):
@@ -689,7 +689,9 @@ class RoundTwoReaders(unittest.TestCase):
         self.assertFalse(lead.model_quote(prop('access_scope', 'add_login', 'כניסה למנהל'), whole))          # a fragment of an accepted one
         self.assertFalse(lead.model_quote(prop('access_scope', 'add_login', 'כניסה למנהל בלבד'),
                                           whole + ' מנויי VIP מתחברים עם סיסמה.'))                           # the full reader refuses the text
-        pd = 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. אנחנו לא עושים סיסמאות.'
+        pd = 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. האתר יהיה בעברית. אנחנו לא עושים סיסמאות.'
+        self.assertFalse(lead.model_quote(prop('personal_data', 'yes', 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד'),
+                                          'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. אנחנו לא עושים סיסמאות.'))   # round 4: a negation right next to it
         self.assertTrue(lead.model_quote(prop('personal_data', 'yes', 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד'), pd))
         self.assertFalse(lead.model_quote(prop('personal_data', 'yes', 'טופס עם שם וטלפון בלבד'), pd))      # only part of the sentence
         self.assertFalse(lead.model_quote(prop('personal_data', 'yes', 'אנחנו לא עושים סיסמאות'), pd))
@@ -1036,10 +1038,11 @@ class RoundThree(unittest.TestCase):
         for name, text in R3_ADMIN.items():
             self.assertIsNone(lead.explicit_admin_login(text), name)
         for text in ('רק המנהל מתחבר למערכת הסאונד.', 'רק אני מתחבר.', 'רק אני נכנס עם סיסמה.', 'המבקרים לא מתחברים לרשת האלחוטית.',
-                     'רק אני מתחבר לוויפיי', 'רק אני נכנס לחשמל', 'כניסה למנהל בלבד, הלקוחות לא מתחברים לחשמל',
+                     'רק אני מתחבר לוויפיי', 'רק אני נכנס לחשמל', 'רק המנהל נכנס לאתר.', 'רק אני מתחבר לאתר',   # round 4, N-A: a bare "אתר" is also a building site
+                      'כניסה למנהל בלבד, הלקוחות לא מתחברים לחשמל',
                      'כניסה למנהל בלבד, הלקוחות לא נכנסים למטבח'):
             self.assertIsNone(lead.explicit_admin_login(text), text)
-        for text in ('רק המנהל מתחבר לאזור ניהול', 'רק אני מתחבר לאתר', 'כניסה למנהל בלבד, הלקוחות לא מתחברים לאתר', 'Only the owner can sign in to the dashboard'):
+        for text in ('רק המנהל מתחבר לאזור ניהול', 'רק אני מתחבר לאזור הניהול', 'כניסה למנהל בלבד, הלקוחות לא מתחברים לאתר', 'Only the owner can sign in to the dashboard'):
             self.assertIsNotNone(lead.explicit_admin_login(text), text)
 
     def test_b1_b2_end_to_end_on_the_real_route(self):
@@ -1057,7 +1060,10 @@ class RoundThree(unittest.TestCase):
         for name, extra in (('sound', 'רק המנהל מתחבר למערכת הסאונד.'), ('wifi', 'המבקרים לא מתחברים לרשת האלחוטית בסטודיו.')):
             brief = converse(studio + 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. ' + extra, turns=1,
                              approve=False)['supervisor'].briefs.latest('prj_w5').brief
-            self.assertEqual(brief.fields['personal_data']['value'], 'yes', name)         # the sentence that IS a template still stamps
+            if name == 'sound':
+                self.assertEqual(brief.fields['personal_data']['value'], 'yes', name)         # the sentence that IS a template still stamps
+            else:      # round 4: a negation in the very next sentence, whatever it is about, withholds the stamp (asked as on main)
+                self.assertNotEqual((brief.fields.get('personal_data') or {}).get('source'), 'message', name)
             self.assertNotEqual((brief.fields.get('access_scope') or {}).get('value'), 'add_login', name)
 
     def test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question(self):
@@ -1175,3 +1181,108 @@ class RoundThree(unittest.TestCase):
                     self.assertIn(reply.split('\n')[1].rstrip('.'), said)
             finally:
                 lead.leave(token)
+
+
+R4_PD = {
+    'prev_neg_sent': "יש דבר אחד שאנחנו ממש לא רוצים באתר. טופס עם שם וטלפון בלבד.",
+    'prev_neg_line': "דבר אחד שאנחנו ממש לא רוצים באתר\nטופס עם שם וטלפון בלבד",
+    'prev_competitor': "המתחרה שלנו בנה אתר מכוער. יש טופס עם שם וטלפון.",
+    'prev_old_site': "האתר הנוכחי שלנו גרוע. יש טופס עם שם וטלפון. רוצים להוריד אותו.",
+    'old_site_paragraph': "האתר הקיים שלנו ישן. הלקוחות מתקשרים.\nטופס עם שם וטלפון בלבד",
+    'prev_old_site_en': "Our current site is outdated. There is a form with name and phone. We want to drop it.",
+    'prev_hypo': "נניח לרגע את המצב הבא. טופס עם שם וטלפון בלבד.",
+    'prev_example_line': "לדוגמה\nטופס עם שם וטלפון בלבד",
+    'prev_example_en': "For example\na form with name and phone",
+    'next_dont_want': "טופס עם שם וטלפון בלבד. אנחנו לא רוצים את זה.",
+    'next_mamash_lo': "טופס עם שם וטלפון בלבד. ממש לא.",
+    'next_lo': "טופס עם שם וטלפון בלבד... לא.",
+    'next_not_for_us': "A form with name and phone only. Not for us.",
+    'next_dont_en': "A form with name and phone only. We don't want that.",
+    'next_drop_en': "A form with name and phone only. Drop it.",
+    'next_remove_he': "טופס עם שם וטלפון בלבד. רוצים להוריד אותו.",
+    'two_later': "טופס עם שם וטלפון בלבד. הלקוחות מתקשרים. לא צריך את זה.",
+    'two_later_bare': "טופס עם שם וטלפון בלבד. הלקוחות מתקשרים. לא.",
+    'two_later_rlm': "טופס עם שם וטלפון בלבד. הלקוחות מתקשרים. אין\u200f צורך בזה.",
+    'h_unneeded_feat': "תכונות מיותרות:\n- טופס עם שם וטלפון בלבד",
+    'h_rejected_req': "דרישות שנדחו:\n- טופס עם שם וטלפון בלבד",
+    'h_future_feat': "תכונות עתידיות:\n- טופס עם שם וטלפון בלבד",
+    'h_comp_feat': "פיצ'רים של המתחרים:\n- טופס עם שם וטלפון בלבד",
+    'there_is_he': "יש טופס עם שם וטלפון.",
+    'there_is_en': "There is a form with name and phone.",
+    'deleted': "הפרטים נמחקים מיד. טופס עם שם וטלפון בלבד",
+}
+R4_OTHER = {
+    'admin_prev_comp': ('explicit_admin_login', "המתחרה שלנו עשה כך. כניסה למנהל בלבד."),
+    'admin_prev_old': ('explicit_admin_login', "פעם זה היה ככה\nכניסה למנהל בלבד"),
+    'admin_en_old': ('explicit_admin_login', "Our old site worked like this. Login for the admin only."),
+    'admin_next': ('explicit_admin_login', "כניסה למנהל בלבד. אנחנו לא רוצים את זה."),
+    'admin_heading': ('explicit_admin_login', "תכונות מיותרות:\n- כניסה למנהל בלבד"),
+    'admin_site': ('explicit_admin_login', "רק המנהל נכנס לאתר."),
+    'pics_prev': ('all_pictures_ours', "את זה אנחנו לא רוצים. את כל התמונות צור בעצמך."),
+    'pics_next': ('all_pictures_ours', "את כל התמונות צור בעצמך. אנחנו לא רוצים את זה."),
+    'logo_prev': ('logo_fallback', "את זה אנחנו לא רוצים. צור לוגו מינימליסטי, אם אי אפשר השאר את השם בפונט יפה."),
+    'logo_next': ('logo_fallback', "צור לוגו מינימליסטי, אם אי אפשר השאר את השם בפונט יפה. אנחנו לא רוצים את זה."),
+}
+
+
+class RoundFour(unittest.TestCase):
+    """Round 4 of the review of #767: the sentences AROUND a template match are read too."""
+
+    def test_b1_no_row_of_the_review_stamps(self):
+        for name, text in R4_PD.items():
+            self.assertIsNone(lead.explicit_personal_data(text), name)
+        for name, (reader, text) in R4_OTHER.items():
+            self.assertIsNone(getattr(lead, reader)(text), name)
+        # the template that is the customer's own wish still stamps, with or without a plain neighbour, and without the bullet mark
+        self.assertEqual(lead.explicit_personal_data('הרשמה לשיעור היא טופס עם שם וטלפון בלבד. הכל באתר בעברית.')[1],
+                         'הרשמה לשיעור היא טופס עם שם וטלפון בלבד')
+        self.assertEqual(lead.explicit_personal_data('דרישות:\n- טופס עם שם וטלפון בלבד\n- גלריה')[1], 'טופס עם שם וטלפון בלבד')
+        self.assertEqual(lead.explicit_personal_data('דרישות עיקריות:\n- טופס עם שם וטלפון בלבד')[1], 'טופס עם שם וטלפון בלבד')
+        self.assertEqual(lead.explicit_personal_data('The site includes a form with name and phone only.')[1],
+                         'The site includes a form with name and phone only')
+
+    def test_the_review_table_end_to_end_is_asked_as_on_main(self):
+        studio = 'אני רוצה אתר תדמית לסטודיו יוגה בחיפה עם מערכת שעות. '
+        rows = (('redesign', 'אני רוצה לבנות מחדש את האתר של סטודיו היוגה שלנו בחיפה, עם מערכת שעות. האתר הנוכחי שלנו גרוע. יש טופס עם שם וטלפון. רוצים להוריד אותו, הלקוחות מתקשרים אלינו.', 'personal_data'),
+                ('next', studio + 'טופס עם שם וטלפון בלבד. אנחנו לא רוצים את זה, הלקוחות מתקשרים אלינו.', 'personal_data'),
+                ('heading', studio + '\nתכונות מיותרות:\n- טופס עם שם וטלפון בלבד\n- בלוג\nהלקוחות מתקשרים אלינו בטלפון.', 'personal_data'),
+                ('admin', studio + 'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. המתחרה שלנו עשה כך. כניסה למנהל בלבד.', 'access_scope'),
+                ('en', 'I want to rebuild the website of my yoga studio in Haifa with a class schedule. Our current site is outdated. There is a form with name and phone. We want to drop it, clients call us.', 'personal_data'))
+        for name, text, field in rows:
+            on = converse(text, turns=1, approve=False)
+            brief = on['supervisor'].briefs.latest('prj_w5').brief
+            self.assertNotEqual((brief.fields.get(field) or {}).get('source'), 'message', name)
+            self.assertNotIn(field, (brief.assets.get(lead.KEY) or {}).get('fields', {}), name)
+            self.assertEqual(questions(on), questions(converse(text, flag=None, turns=1, approve=False)), name)
+
+    def test_the_owners_two_briefs_still_stamp_with_every_quote_clean(self):
+        for name, text in (('ofek', OFEK), ('pilates', PILATES)):
+            self.assertIsNotNone(lead.explicit_personal_data(text), name)
+            self.assertIsNotNone(lead.all_pictures_ours(text), name)
+            self.assertIsNotNone(lead.logo_fallback(text), name)
+            self.assertIsNotNone(lead.picture_answer(text), name)
+            run = converse(text, turns=1, approve=False)
+            self.assertEqual(questions(run), [], name)
+            self.assertEqual(run['turns'][0].gate, 'spec', name)
+
+    def test_the_closed_neutral_neighbours_are_exactly_the_ones_of_the_owners_briefs(self):
+        for neutral in ('בלי כניסה ובלי חשבון משתמש', 'אין תמונות מהלקוח', 'המבקרים רק ממלאים טופס, בלי חשבון',
+                        'אם אי אפשר, השאר את השם בפונט יפה וכתוב לי שזה מה שקרה'):
+            self.assertTrue(lead._neutral(neutral), neutral)
+        for cue in ('לא', 'בלי בלוג', 'אין צורך בזה', 'אנחנו לא רוצים את זה', 'אם אפשר'):
+            self.assertFalse(lead._neutral(cue), cue)
+
+    def test_n_a_a_bare_site_is_not_an_admin_surface(self):
+        for text in ('רק המנהל נכנס לאתר.', 'רק אני מתחבר לאתר', 'רק הבעלים נכנס לאתר'):
+            self.assertIsNone(lead.explicit_admin_login(text), text)
+        for text in ('רק המנהל נכנס לאזור הניהול.', 'רק אני מתחבר ללוח הבקרה', 'רק אני מתחבר לממשק הניהול'):
+            self.assertIsNotNone(lead.explicit_admin_login(text), text)
+
+    def test_n_b_a_quote_has_no_bullet_mark(self):
+        for text in ('דרישות:\n- טופס עם שם וטלפון בלבד', 'דרישות:\n• טופס עם שם וטלפון בלבד', 'דרישות:\n1. טופס עם שם וטלפון בלבד'):
+            self.assertEqual(lead.explicit_personal_data(text)[1], 'טופס עם שם וטלפון בלבד', text)
+        self.assertEqual(lead.explicit_admin_login('דרישות:\n- כניסה למנהל בלבד'), 'כניסה למנהל בלבד')
+
+    def test_s1_prime_the_flag_on_exception_says_any_account(self):
+        self.assertIn('ANY ACCOUNT WHILE THE FLAG IS ON', lead.trusted.__doc__)
+        self.assertIn('the repository sets the flag nowhere', lead.trusted.__doc__)
