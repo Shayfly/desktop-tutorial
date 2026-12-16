@@ -120,6 +120,11 @@
     var L = WORDS[def.lang] || fail('lang must be he, ar or en');
     var T = def.texts; ['start', 'win', 'lose'].forEach(function (k) { if (typeof T[k] !== 'string' || !T[k].trim()) fail('texts.' + k + ' must be text'); });
     var rtl = def.lang !== 'en', theme = Object.assign({ bg: '#0b1020', text: '#ffffff', accent: '#ffd166' }, def.theme || {});
+    // "n / m" under right-to-left text: the spaced slash is neutral, so the bidi algorithm shows the two numbers in the REVERSE order ("2 / 3" reads as "3 / 2": an owner's wave
+    // counter looked like 5/1). Every counter the page or the canvas shows is wrapped in a left-to-right isolate (U+2066 .. U+2069), whoever wrote the string.
+    var LRI = '\u2066', PDI = '\u2069', COUNTER_RE = /(?<![\d\/\u2066]|\d\.)(\d{1,3})(\s*\/\s*)(\d{1,3})(?![\d\/]|\.\d)/g, counterTexts = {}, counterOverflow = false,
+        STEP_RE = /stage|level|wave|round|lap|chapter|step|part|\blv\b|\u05e9\u05dc\u05d1|\u05e8\u05de\u05d4|\u05d2\u05dc|\u05e1\u05d9\u05d1\u05d5\u05d1|\u05de\u05d7\u05d6\u05d5\u05e8|\u05e4\u05e8\u05e7|\u05de\u05e9\u05d9\u05de\u05d4|\u05e7\u05e8\u05d1/i;
+    function isolate(str) { return typeof str === 'string' ? str.replace(COUNTER_RE, LRI + '$1$2$3' + PDI) : str; }
     var ctl = Object.assign({ move: null, buttons: [], pointer: null }, def.controls || {});
     var canvas = document.getElementById('game'), c2 = canvas.getContext('2d'), ui = document.getElementById('ui');
     var g = { def: def, lang: def.lang, rtl: rtl, theme: theme, seed: def.seed || 1, status: 'title', score: 0, lives: def.lives === undefined ? 0 : def.lives, time: 0,
@@ -165,6 +170,11 @@
       var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
       return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
     c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } return rawDraw.apply(c2, arguments); };
+    var rawFillText = c2.fillText, rawStrokeText = c2.strokeText;
+    // A drawn string with a counter AND a step word is kept for the probe (at most 60 different ones; one more sets counterOverflow, which the probe reports: it is never dropped silently).
+    function textArgs(a) { var args = Array.prototype.slice.call(a); if (typeof args[0] === 'string') { args[0] = isolate(args[0]); if (args[0].indexOf(LRI) >= 0 && STEP_RE.test(args[0]) && !counterTexts[args[0]]) { if (Object.keys(counterTexts).length < 60) counterTexts[args[0]] = 1; else counterOverflow = true; } } return args; }
+    c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };
+    c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };
     var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
                   pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
     var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;
@@ -276,8 +286,8 @@
     muteBtn.addEventListener('click', function () { g.sound.setMuted(!g.sound.muted()); muteBtn.textContent = g.sound.muted() ? '🔇' : '🔊'; });
     pauseBtn.addEventListener('click', function () { togglePause(); });
     function show(title, text, btn, stats) {
-      sTitle.textContent = title; sText.textContent = text || ''; sBtn.textContent = btn; sStats.innerHTML = '';
-      (stats || []).forEach(function (s) { var d = document.createElement('div'); d.className = 'stat'; var a = document.createElement('span'), b = document.createElement('b'); a.textContent = s[0]; b.textContent = s[1]; d.appendChild(a); d.appendChild(b); sStats.appendChild(d); });
+      sTitle.textContent = isolate(title); sText.textContent = isolate(text || ''); sBtn.textContent = btn; sStats.innerHTML = '';
+      (stats || []).forEach(function (s) { var d = document.createElement('div'); d.className = 'stat'; var a = document.createElement('span'), b = document.createElement('b'); a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1])); d.appendChild(a); d.appendChild(b); sStats.appendChild(d); });
       screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
     }
     sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else begin(); });
@@ -368,7 +378,7 @@
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
-                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    counters: Object.keys(counterTexts), counters_overflow: counterOverflow, art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
@@ -387,7 +397,7 @@
     return g;
   }
 
-  window.Studio = { game: game, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
+  window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
                     tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
                     ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();

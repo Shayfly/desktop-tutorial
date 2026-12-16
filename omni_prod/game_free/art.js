@@ -129,10 +129,19 @@
       c.fillStyle = preset === 'sunset' ? '#ffd9a0' : '#fff7c2'; c.beginPath(); c.arc(sxn, syn, 34, 0, 7); c.fill();
       for (var k = 0; k < 6; k++) cloud(c, ((k * 260 - cx * (0.08 + k * 0.02)) % (g.W + 300) + g.W + 300) % (g.W + 300) - 100, 60 + (k % 3) * 55, 0.8 + (k % 2) * 0.35, t); }
   }
-  function hills(c, g, layer, color, base, amp, speed, t) { // rolling hills that scroll slower than the camera (parallax), lit from above; base = the y of their crest
-    var cx = ((g.cam && g.cam.x) || 0) * speed; c.beginPath(); c.moveTo(-20, g.H + 20);
+  // Rolling hills that scroll slower than the camera (parallax), lit from above; base = the y of their crest. They are BACKDROP: whatever the game
+  // passes, the crest stays in the upper part of the screen (never below HILLS_LOW of the height, never above HILLS_HIGH) and the colour fades out
+  // to nothing under it, so a layer can never become a wall across the play area (an owner's first build, 2026-12-15: stage 2 mountains covered it).
+  var HILLS_HIGH = 0.14, HILLS_LOW = 0.58, HILLS_FADE_END = 0.62;
+  function hills(c, g, layer, color, base, amp, speed, t) {
+    amp = clamp(+amp || 0, 0, g.H * 0.12); var span = amp * 1.4;
+    base = clamp(+base || 0, g.H * HILLS_HIGH + span, Math.max(g.H * HILLS_HIGH + span, g.H * HILLS_LOW - span));
+    // The colour fades to nothing by an ABSOLUTE height (HILLS_FADE_END of the screen), whatever the crest and amplitude: a flat or sunken layer cannot stay opaque down the screen.
+    var cx = ((g.cam && g.cam.x) || 0) * speed, fadeEnd = g.H * HILLS_FADE_END, top = shade(color, 0.16), mid = shade(color, -0.14), a = hex(mid), y0 = Math.min(base - amp, fadeEnd - 2);
+    var gr = c.createLinearGradient(0, y0, 0, fadeEnd); gr.addColorStop(0, top); gr.addColorStop(0.5, mid); gr.addColorStop(1, 'rgba(' + Math.round(a[0]) + ',' + Math.round(a[1]) + ',' + Math.round(a[2]) + ',0)');
+    c.beginPath(); c.moveTo(-20, fadeEnd);
     for (var x = -20; x <= g.W + 20; x += 16) { var p = x + cx; c.lineTo(x, base + Math.sin(p * 0.006 + layer * 2) * amp + Math.sin(p * 0.015 + layer) * amp * 0.4); }
-    c.lineTo(g.W + 20, g.H + 20); c.closePath(); c.fillStyle = lin(c, base - amp, base + amp * 4, shade(color, 0.16), shade(color, -0.14)); c.fill(); }
+    c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }
   function vignette(c, g, strength) { var gr = c.createRadialGradient(g.W / 2, g.H / 2, Math.min(g.W, g.H) * 0.35, g.W / 2, g.H / 2, Math.max(g.W, g.H) * 0.75); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,' + (strength === undefined ? 0.35 : strength) + ')');
     c.fillStyle = gr; c.fillRect(0, 0, g.W, g.H); }
   function lightRay(c, x, y, w, h, a) { var gr = c.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,255,' + (a || 0.12) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.5, y); c.lineTo(x + w, y + h); c.lineTo(x + w * 0.3, y + h); c.closePath(); c.fill(); }

@@ -316,6 +316,58 @@
    ]
   },
   {
+   "id": "NC19",
+   "what": "a counter past its own total is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)]",
+     "new": "if int(b) >= 1 and int(a) > int(b) + 99]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_a_step_past_its_own_total_is_found",
+    "test_the_other_forms_of_a_counter_are_found"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the model is not told that a step never passes its total",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N never passes M",
+     "new": "N may pass M"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_a_counter_is_one_variable_and_never_past_its_total"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the model is not told the hills are backdrop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "hills are BACKDROP",
+     "new": "hills are scenery"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_hills_are_backdrop_and_the_play_area_stays_clear"
+   ]
+  },
+  {
    "id": "NCB1",
    "what": "a game that reads the clock passes (determinism is compared nowhere)",
    "mutations": [
@@ -478,6 +530,405 @@
    ],
    "expect_failed": [
     "test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a counter with a zero total is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)",
+     "new": "if int(b) >= 0 and int(a) > int(b)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "direction marks are read as text, so a marked counter is missed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    clean = _BIDI_MARKS.sub('', text or '')",
+     "new": "    clean = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_the_other_forms_of_a_counter_are_found"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "what the player sees is ignored: the logical order decides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])",
+     "new": "left, right = r['a'], r['b']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a counter needs no step word: a date or a score is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])' + _STEP_WORD + r'[\\s:.\\-]*(",
+     "new": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])(?:' + _STEP_WORD + r')?[\\s:.\\-]*("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters",
+    "test_honest_words_are_not_findings",
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the prompt no longer tells the counter helper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "Write the two numbers with Studio.counter(n, total): it returns the text \"n / total\" fixed in left-to-right order, because a plain",
+     "new": "Write the two numbers plainly, because a plain"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the prompt loses the one-variable rule",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N counts from 1, N never passes M, and when the game has no",
+     "new": "N never passes M, and when the game has no"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the prompt loses where the hills are drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "so draw them first (after the sky, before every sprite and before the ground)",
+     "new": "so draw them"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_hills_rule_says_where_to_draw_them"
+   ]
+  },
+  {
+   "id": "NCB9",
+   "what": "the hills are not clamped (crest and amplitude), or not faded out by a fixed height (two mutations, each caught by its own test)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "    amp = clamp(+amp || 0, 0, g.H * 0.12); var span = amp * 1.4;\n    base = clamp(+base || 0, g.H * HILLS_HIGH + span, Math.max(g.H * HILLS_HIGH + span, g.H * HILLS_LOW - span));",
+     "new": "    amp = +amp || 0; var span = amp * 1.4;\n    base = +base || 0;"
+    },
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "fadeEnd = g.H * HILLS_FADE_END,",
+     "new": "fadeEnd = Math.min(g.H + 20, base + g.H * 0.2),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_flat_and_stacked_hills_fade_out_before_the_play_area",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
+   ],
+   "expect_failed": [
+    "test_flat_and_stacked_hills_fade_out_before_the_play_area",
+    "test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB10",
+   "what": "an end card that says stage 3 of 2 passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for counter in dict.fromkeys(seen + counter_out_of_range(es['title'] + '\\n' + es['text'])):",
+     "new": "for counter in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_an_end_card_that_says_stage_3_of_2_is_found"
+   ],
+   "expect_failed": [
+    "test_an_end_card_that_says_stage_3_of_2_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB11",
+   "what": "the kit does not isolate counters (end screen, canvas text, Studio.counter): three mutations, each caught by its own test",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "sTitle.textContent = isolate(title); sText.textContent = isolate(text || '');",
+     "new": "sTitle.textContent = title; sText.textContent = text || '';"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };",
+     "new": "c2.fillText = function () { return rawFillText.apply(c2, arguments); };"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "counter: function (n, total) { return '\\u2066' + n + ' / ' + total + '\\u2069'; }",
+     "new": "counter: function (n, total) { return n + ' / ' + total; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_counter_drawn_on_the_canvas_is_isolated_and_checked",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_hebrew_end_card_shows_the_counter_left_to_right",
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_studio_counter_is_the_left_to_right_text"
+   ],
+   "expect_failed": [
+    "test_a_counter_drawn_on_the_canvas_is_isolated_and_checked",
+    "test_a_hebrew_end_card_shows_the_counter_left_to_right",
+    "test_studio_counter_is_the_left_to_right_text"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB12",
+   "what": "a towering hill ask is not capped to a body in the upper part of the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "amp = clamp(+amp || 0, 0, g.H * 0.12);",
+     "new": "amp = clamp(+amp || 0, 0, g.H * 0.3);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB13",
+   "what": "the hills are never filled: nothing is drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; c.fill(); }",
+     "new": "c.lineTo(g.W + 20, fadeEnd); c.closePath(); c.fillStyle = gr; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the prompt loses the sentence that a wrong counter is a bug the customer sees at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "A screen that says \"stage 3 / 2\" is a bug the customer sees at once.",
+     "new": "(removed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NCB14",
+   "what": "the probe ignores what the player sees on the end card (the visual read decides nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "seen = visual_counter_out_of_range(page.evaluate(_VISUAL_COUNTERS))",
+     "new": "seen = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_what_is_shown_decides_when_the_kit_could_not_isolate_the_counter"
+   ],
+   "expect_failed": [
+    "test_what_is_shown_decides_when_the_kit_could_not_isolate_the_counter"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB15",
+   "what": "the stat boxes of the end card are not isolated",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1]));",
+     "new": "a.textContent = String(s[0]); b.textContent = String(s[1]);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_stat_boxes_of_the_end_card_show_a_counter_left_to_right"
+   ],
+   "expect_failed": [
+    "test_the_stat_boxes_of_the_end_card_show_a_counter_left_to_right"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB16",
+   "what": "strokeText is not isolated or recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };",
+     "new": "c2.strokeText = function () { return rawStrokeText.apply(c2, arguments); };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_counter_drawn_with_strokeText_alone_is_isolated_and_recorded"
+   ],
+   "expect_failed": [
+    "test_a_counter_drawn_with_strokeText_alone_is_isolated_and_recorded"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB17",
+   "what": "a counter before a full stop is not isolated",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(?![\\d\\/]|\\.\\d)/g",
+     "new": "(?![\\d\\/.])/g"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_a_counter_before_a_full_stop_is_isolated_and_judged_as_shown"
+   ],
+   "expect_failed": [
+    "test_a_counter_before_a_full_stop_is_isolated_and_judged_as_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB18",
+   "what": "every drawn counter is kept, step word or not",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "&& STEP_RE.test(args[0]) &&",
+     "new": "&&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_many_counters_are_never_dropped_silently"
+   ],
+   "expect_failed": [
+    "test_many_counters_are_never_dropped_silently"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB19",
+   "what": "a counter past the 60th is dropped silently",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "else counterOverflow = true;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_many_counters_are_never_dropped_silently"
+   ],
+   "expect_failed": [
+    "test_many_counters_are_never_dropped_silently"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB20",
+   "what": "the lowest crest of the hills goes from 58% to 70% of the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "HILLS_LOW = 0.58,",
+     "new": "HILLS_LOW = 0.70,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_hills_are_really_drawn_and_never_a_wall"
+   ],
+   "expect_failed": [
+    "test_the_hills_are_really_drawn_and_never_a_wall"
    ],
    "envs": [
     "browser"

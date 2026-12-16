@@ -14,6 +14,8 @@ touch screen:
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
   input_ignored      no input at all (keys, a drag, taps) changes the picture, against a play that does nothing
   no_end_screen      the game ended and its end screen is not shown
+  counter_out_of_range  a screen or the canvas shows a step past its own total ("stage 3 / 2"), read as the player SEES it (right-to-left text flips a spaced slash)
+  counter_unchecked  more than 60 different step counters were drawn on the canvas; the rest could not be checked
   photo_not_loaded   a picture the customer gave does not load
   photo_unused       the customer gave a picture and the game never draws it
   art_not_loaded     a picture generated for the game (hero, stage background) does not load
@@ -27,6 +29,7 @@ This file imports nothing of omni_prod: sandbox_script() stages its source into 
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -42,6 +45,13 @@ _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getCont
     seen.add((d[0] >> 2) + ',' + (d[1] >> 2) + ',' + (d[2] >> 2)); } return seen.size; }"""
 _SCREEN = """() => { const s = document.getElementById('screen'), r = s.getBoundingClientRect();
   return { shown: !s.hidden && getComputedStyle(s).display !== 'none' && r.width > 0, title: document.getElementById('screen-title').textContent, text: s.innerText }; }"""
+_VISUAL_COUNTERS = """() => { const rows = [], root = document.getElementById('screen'); if (!root) return rows;
+  const re = /(\\d{1,3})[\\s\\u200e\\u200f\\u2066-\\u2069]*\\/[\\s\\u200e\\u200f\\u2066-\\u2069]*(\\d{1,3})/g, walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.nodeValue; let m; re.lastIndex = 0;
+    while ((m = re.exec(t))) { const a0 = m.index, a1 = a0 + m[1].length, b1 = m.index + m[0].length, b0 = b1 - m[2].length, r1 = document.createRange(), r2 = document.createRange();
+      r1.setStart(n, a0); r1.setEnd(n, a1); r2.setStart(n, b0); r2.setEnd(n, b1);
+      rows.push({ a: m[1], b: m[2], left_first: r1.getBoundingClientRect().left < r2.getBoundingClientRect().left, context: t.slice(Math.max(0, a0 - 24), a0) }); } }
+  return rows; }"""
 _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
@@ -195,6 +205,15 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 m['bot']['end_screen'] = es['shown']
                 if not es['shown'] or not es['title'].strip():
                     bad('no_end_screen', f'the game ended ({status}) and its end screen with its words is not shown')
+                seen = visual_counter_out_of_range(page.evaluate(_VISUAL_COUNTERS))
+                for counter in dict.fromkeys(seen + counter_out_of_range(es['title'] + '\n' + es['text'])):
+                    bad('counter_out_of_range', f'the end screen shows "{counter}": a step number past its own total; count the steps from one to the total with one variable')
+            m['counters'] = bs.get('counters', [])
+            if bs.get('counters_overflow'):
+                bad('counter_unchecked', 'the game draws more than 60 different step counters on its canvas; only the first 60 could be checked: draw a counter from one variable, not one string per step')
+            for text in m['counters']:
+                for counter in counter_out_of_range(text):
+                    bad('counter_out_of_range', f'the game draws "{counter}" on its canvas: a step number past its own total; count the steps from one to the total with one variable')
         ph = page.evaluate('() => window.__studio.stats().photos')
         if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
             bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
@@ -269,6 +288,31 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
             server.shutdown()
             server.server_close()
     return {'ok': not findings, 'findings': findings, 'measures': measures}
+
+
+# A counter is a STEP WORD, then two whole numbers of at most three digits around a slash or "of"/"out of"/"מתוך"/"עד": "stage 3 / 2", "הגעת לשלב 3 / 2.", "גל 5 מתוך 1".
+# Dates ("31/12") and scores ("Score 150/100") carry no step word, so they are not counters. Direction marks (LRM, RLM, the isolates) are not text.
+_BIDI_MARKS = re.compile('[\u200e\u200f\u202a-\u202e\u2066-\u2069]')
+_STEP_WORD = (r'(?:[\u05d5\u05d4\u05d1\u05dc\u05db\u05de\u05e9]{0,2})?'
+              r'(?:stage|level|wave|round|lap|chapter|step|part|lv|\u05e9\u05dc\u05d1|\u05e8\u05de\u05d4|\u05d2\u05dc|\u05e1\u05d9\u05d1\u05d5\u05d1|\u05de\u05d7\u05d6\u05d5\u05e8|\u05e4\u05e8\u05e7|\u05de\u05e9\u05d9\u05de\u05d4|\u05e7\u05e8\u05d1)')
+_COUNTER = re.compile(r'(?<![\w\u0590-\u05ff])' + _STEP_WORD + r'[\s:.\-]*(\d{1,3})\s*(?:/|of|out of|\u05de\u05ea\u05d5\u05da|\u05e2\u05d3)\s*(\d{1,3})(?!\d|\s*/\s*\d|\.\d)', re.I)
+
+
+def counter_out_of_range(text: str) -> list[str]:
+    """The "step N / M" counters in a text whose N is past M ("stage 3 / 2", an owner's first build, 2026-12-15). M of 0 is not a total. Only the LOGICAL
+    text is read here; what a player SEES under right-to-left text is measured in the page (_VISUAL_COUNTERS), because a spaced slash flips there."""
+    clean = _BIDI_MARKS.sub('', text or '')
+    return [f'{a} / {b}' for a, b in _COUNTER.findall(clean) if int(b) >= 1 and int(a) > int(b)]
+
+
+def visual_counter_out_of_range(rows: list) -> list[str]:
+    """Rows from _VISUAL_COUNTERS: the numbers as the player sees them from left to right. A step word before them, and the left number past the right one, is a finding."""
+    out = []
+    for r in rows or []:
+        left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])
+        if _COUNTER.search(_BIDI_MARKS.sub('', r['context']) + f' {left} / {right}') and int(right) >= 1 and int(left) > int(right):
+            out.append(f'{left} / {right}')
+    return out
 
 
 def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:

@@ -426,5 +426,62 @@ class TheWorkersChoice(unittest.TestCase):
             self.assertIs(type(eng.game_state), GameState, (user, env))
 
 
+class TheEndCardCounter(unittest.TestCase):
+    """An owner's first free-studio build (2026-12-15) said "stage 3 / 2" on its end card while every test passed."""
+
+    def test_a_step_past_its_own_total_is_found(self):
+        from omni_prod.game_free import probe as P
+        self.assertEqual(P.counter_out_of_range('שלב 3 / 2'), ['3 / 2'])
+        self.assertEqual(P.counter_out_of_range('Level 10/9 done'), ['10 / 9'])
+        self.assertEqual(P.counter_out_of_range('wave 4 / 3 and wave 2 / 3'), ['4 / 3'])
+
+    def test_the_other_forms_of_a_counter_are_found(self):
+        from omni_prod.game_free import probe as P
+        self.assertEqual(P.counter_out_of_range('הגעת לשלב 3 / 2.'), ['3 / 2'])          # before a full stop
+        self.assertEqual(P.counter_out_of_range('גל 5 מתוך 1'), ['5 / 1'])
+        self.assertEqual(P.counter_out_of_range('wave 5 of 1'), ['5 / 1'])
+        self.assertEqual(P.counter_out_of_range('level \u200f3\u200e / 2'), ['3 / 2'])      # direction marks are not text
+        self.assertEqual(P.counter_out_of_range('stage \u20663 / 2\u2069'), ['3 / 2'])
+
+    def test_dates_scores_and_a_zero_total_are_not_counters(self):
+        from omni_prod.game_free import probe as P
+        for text in ('31/12', 'Score 150/100', 'ניקוד 150/100', 'stage 3 / 0', 'level 5 / 05', 'ended 31/12/2026'):
+            self.assertEqual(P.counter_out_of_range(text), [], text)
+
+    def test_what_the_player_sees_decides(self):
+        from omni_prod.game_free import probe as P
+        rows = [{'a': '2', 'b': '3', 'left_first': False, 'context': 'שלב '}]        # logical 2 / 3 drawn as "3 / 2": the player sees a step past its total
+        self.assertEqual(P.visual_counter_out_of_range(rows), ['3 / 2'])
+        rows = [{'a': '3', 'b': '2', 'left_first': False, 'context': 'שלב '}]        # logical 3 / 2 drawn as "2 / 3": the player sees an honest counter
+        self.assertEqual(P.visual_counter_out_of_range(rows), [])
+        self.assertEqual(P.visual_counter_out_of_range([{'a': '31', 'b': '12', 'left_first': True, 'context': 'ended '}]), [])
+
+    def test_honest_words_are_not_findings(self):
+        from omni_prod.game_free import probe as P
+        for text in ('שלב 2 / 3', 'Stage 3 / 3', 'score 5 / 10', '12/25/2024', '3/2/1', '1.5 / 1', '0 / 0', '', None):
+            self.assertEqual(P.counter_out_of_range(text), [], text)
+
+
+class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
+    def test_a_counter_is_one_variable_and_never_past_its_total(self):
+        self.assertIn('HONEST WORDS', PR.SYSTEM)
+        self.assertIn('N never passes M', PR.SYSTEM)
+
+    def test_the_prompt_names_the_counter_helper_and_not_the_spaced_form(self):
+        self.assertIn('Studio.counter(n, total)', PR.SYSTEM)
+        self.assertIn('REVERSED inside right-to-left text', PR.SYSTEM)
+        self.assertNotIn('"stage N / M"', PR.SYSTEM)
+        self.assertIn('N counts from 1', PR.SYSTEM)
+        self.assertIn('it says "stage N" alone', PR.SYSTEM)
+        self.assertIn('A screen that says "stage 3 / 2" is a bug the customer sees at once.', PR.SYSTEM)
+
+    def test_the_hills_rule_says_where_to_draw_them(self):
+        self.assertIn('draw them first (after the sky, before every sprite and before the ground)', PR.SYSTEM)
+
+    def test_hills_are_backdrop_and_the_play_area_stays_clear(self):
+        self.assertIn('hills are BACKDROP', PR.SYSTEM)
+        self.assertIn('keep the play area', PR.SYSTEM)
+
+
 if __name__ == '__main__':
     unittest.main()

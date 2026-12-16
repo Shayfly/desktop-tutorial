@@ -29,9 +29,12 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         step = STEPS['Negative controls (browser)']
         self.assertEqual(step['env']['NC_ENV'], 'browser')
         self.assertEqual(step['env']['NC_SCOPE'], 'declared')
-        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free')        # the prefix runs game_free.json and game_free_art.json, each once
+        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free.json')          # exactly this spec; the art specs have their own step and budget
+        art = STEPS['Negative controls (browser, generated art)']
+        self.assertEqual((art['env']['NC_ENV'], art['env']['NC_SCOPE']), ('browser', 'declared'))
+        self.assertEqual(art['run'].strip(), 'python scripts/run_negative_controls.py game_free_art game_free_rights')
         browser = [c['id'] for c in json.loads(SPEC.read_text(encoding='utf-8'))['controls'] if 'browser' in c.get('envs', ())]
-        self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8'])
+        self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8', 'NCB9', 'NCB10', 'NCB11', 'NCB12', 'NCB13', 'NCB14', 'NCB15', 'NCB16', 'NCB17', 'NCB18', 'NCB19', 'NCB20'])
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))
