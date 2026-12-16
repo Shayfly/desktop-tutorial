@@ -500,7 +500,7 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
             page.evaluate('() => window.__studio.run(120, [])')
             texts.append(page.evaluate('() => window.__studio.savedText()'))
             return (first, page.evaluate('() => window.__studio.hash()')), [json.loads(t) for t in texts]
-        on_saved, _ = look(json.dumps(shown))
+        on_saved, saved_texts = look(json.dumps(shown))
         on_blank, blank_saves = look('{}')
         for t in blank_saves:
             t.pop(SAVE_PROBE_KEY, None)
@@ -514,9 +514,16 @@ def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
             m['save']['round_trip'] = 'not_distinguishable'  # unchanged by the page and equal to what the game saves on a blank device: no claim either way
         else:
             m['save']['start_differs_on_saved_state'] = on_saved != on_blank
+            after_start = saved_texts[1]                     # what the game holds after two seconds of play from the saved state
+            for t in saved_texts:
+                t.pop(SAVE_PROBE_KEY, None)
             if on_saved == on_blank:
                 m['save']['round_trip'] = 'failed'
                 bad('save_not_restored', 'the game loads what it saved and then starts exactly as on a device with nothing saved: it throws the loaded state away (a later line of init overwrites it); start from what g.load returned')
+            elif after_start != shown and after_start in blank_saves:
+                # the first frame shows the loaded progress and then the game writes a blank save back (a reset in the first step or a timer of the first second): the loaded progress is lost
+                m['save']['round_trip'] = 'failed'
+                bad('save_not_restored', 'the game overwrote the saved progress right after it started (after two seconds it holds what a blank start holds: ' + json.dumps(after_start, ensure_ascii=False)[:120] + '): keep what g.load returned')
     if s2['recovered']:
         m['save']['round_trip'] = 'failed'
         bad('save_init_failed', "the game's init threw on its own saved data after a reload (" + (s2['init_error'] or 'no message') + '): a player who comes back with that save gets the game from its defaults. '

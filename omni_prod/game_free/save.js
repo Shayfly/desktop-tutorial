@@ -14,7 +14,7 @@
   var CAP = 65536, KEY_RE = /^[A-Za-z0-9_.-]{1,40}$/;
 
   function create(getStorage, title) {
-    var name = 'studio-save-' + String(title || '').slice(0, 40), saved = {}, live = true, snap = '{}', shadow = false, raw0 = null, bakName = 'studio-save-bak-' + String(title || '').slice(0, 40), bakLen = 0, st = { ok: true, error: '' },
+    var name = 'studio-save-' + String(title || '').slice(0, 40), saved = {}, live = true, snap = '{}', shadow = false, raw0 = null, bakName = 'studio-backup-' + String(title || '').slice(0, 40), bakLen = 0, bakSkipped = false, st = { ok: true, error: '' },
         n = { saves: 0, loads: 0, hits: 0, rejected: 0, firstError: '', writeFailed: 0, mismatched: 0, recovered: 0, initError: '' };
     function read() {
       var raw;
@@ -37,7 +37,7 @@
       if (typeof text !== 'string') return refuse('g.save: the value must be JSON (not undefined or a function)');
       var next = {}; Object.keys(saved).forEach(function (k) { next[k] = saved[k]; }); next[key] = text;
       var whole = JSON.stringify(next);
-      if (whole.length + bakLen > CAP) return refuse('g.save: the whole save would be ' + (whole.length + bakLen) + ' characters (a backup of an older save counts); at most ' + CAP + ' (64 KB): keep the progress compact (numbers and short lists, not copies of the world)');
+      if (whole.length > CAP) return refuse('g.save: the whole save would be ' + whole.length + ' characters; at most ' + CAP + ' (64 KB): keep the progress compact (numbers and short lists, not copies of the world)');
       saved = next; st.error = '';
       if (!live) return true;                     // a replay of the probe: it never reaches the device
       if (shadow) return false;                   // a game starting again from its defaults: the value is held in memory, it is NOT on the device
@@ -86,17 +86,21 @@
       text: function () { return JSON.stringify(saved); },
       // a game whose init threw on what it loaded starts again from its own defaults, IN MEMORY: while `on`, g.load answers the fallback and g.save never reaches the device; the player's entry stays
       // as it is until they really play and save. The error is kept so the probe can tell the game's author (it may be a bug that has nothing to do with saving).
-      // The FIRST restart also keeps one copy of the entry as the device held it, under its own key ('studio-save-bak-<title>'): a bug that only shows on the data of an older version must not cost the
-      // player a season at their first save. It is never overwritten, the game's g.load and g.save never see it, it counts in the game's 64 KB, and the kit has no screen to offer it back: the copy is
-      // there for a later fixed version or a person to restore.
+      // The FIRST restart also keeps one copy of the entry as the device held it, under its own key ('studio-backup-<title>': a prefix no game entry can have, since those start with 'studio-save-'):
+      // a bug that only shows on the data of an older version must not cost the player a season at their first save. It is never overwritten and the game's g.load and g.save never see it. It does NOT
+      // count in the game's 64 KB (a game that saves 40 KB keeps saving 40 KB); its own size is bounded instead: an entry over 64 KB gets no copy (backup_skipped in the stats). The kit has no screen to
+      // offer it back: it is there for a later fixed version or a person to restore.
       recover: function (on, message) {
         if (on) {
           n.recovered += 1; if (!n.initError) n.initError = String(message || '').slice(0, 200);
-          if (live && raw0 && !bakLen && raw0.length <= CAP) { try { getStorage().setItem(bakName, raw0); bakLen = raw0.length; } catch (e) { /* no room or no storage: the restart goes on without a copy */ } }
+          if (live && raw0 && !bakLen) {
+            if (raw0.length > CAP) bakSkipped = true;
+            else { try { getStorage().setItem(bakName, raw0); bakLen = raw0.length; } catch (e) { /* no room or no storage: the restart goes on without a copy */ } }
+          }
         }
         shadow = !!on;
       },
-      stats: function () { return { ok: st.ok, error: n.firstError, cap: CAP, saves: n.saves, loads: n.loads, hits: n.hits, rejected: n.rejected, write_failed: n.writeFailed, mismatched: n.mismatched, recovered: n.recovered, init_error: n.initError, backup: bakLen > 0, keys: Object.keys(saved), bytes: JSON.stringify(saved).length }; },
+      stats: function () { return { ok: st.ok, error: n.firstError, cap: CAP, saves: n.saves, loads: n.loads, hits: n.hits, rejected: n.rejected, write_failed: n.writeFailed, mismatched: n.mismatched, recovered: n.recovered, init_error: n.initError, backup: bakLen > 0, backup_skipped: bakSkipped, keys: Object.keys(saved), bytes: JSON.stringify(saved).length }; },
       proof: function (op) { var want = { n: 7, s: '\u05e9\u05dc\u05d5\u05dd \u2713', l: [1, 2, 3] };
         if (op === 'write') return { ok: save('__probe', want), error: st.error, want: want };
         return { value: load('__probe', null), want: want }; }

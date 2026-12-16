@@ -1454,7 +1454,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (whole.length + bakLen > CAP) return refuse(",
+     "old": "if (whole.length > CAP) return refuse(",
      "new": "if (whole.length > CAP * 1000) return refuse("
     }
    ],
@@ -2573,15 +2573,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (live && raw0 && !bakLen && raw0.length <= CAP) {",
+     "old": "if (live && raw0 && !bakLen) {",
      "new": "if (false) {"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
    ],
    "expect_failed": [
-    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
    ]
   },
   {
@@ -2590,32 +2590,32 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (live && raw0 && !bakLen && raw0.length <= CAP) {",
-     "new": "if (live && raw0 && raw0.length <= CAP) {"
+     "old": "if (live && raw0 && !bakLen) {",
+     "new": "if (live && raw0) {"
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
    ],
    "expect_failed": [
-    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
    ]
   },
   {
    "id": "NC102",
-   "what": "the backup does not count in the game's 64 KB",
+   "what": "the backup counts in the game's 64 KB (a 40 KB save is refused after a restart that copied a 40 KB entry)",
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (whole.length + bakLen > CAP) return refuse(",
-     "new": "if (whole.length > CAP) return refuse("
+     "old": "if (whole.length > CAP) return refuse(",
+     "new": "if (whole.length + bakLen > CAP) return refuse("
     }
    ],
    "targets": [
-    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
    ],
    "expect_failed": [
-    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap"
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
    ]
   },
   {
@@ -2678,7 +2678,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/save.js",
-     "old": "if (live && raw0 && !bakLen && raw0.length <= CAP) {",
+     "old": "if (live && raw0 && !bakLen) {",
      "new": "if (false) {"
     }
    ],
@@ -2707,6 +2707,80 @@
    ],
    "expect_failed": [
     "test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC105",
+   "what": "an entry over the cap gets a copy anyway (or no note that it was skipped)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "if (raw0.length > CAP) bakSkipped = true;",
+     "new": "if (raw0.length > CAP) { }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NC106",
+   "what": "the backup key can be a game entry (it shares the prefix of the save entries)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/save.js",
+     "old": "bakName = 'studio-backup-' + String(title || '').slice(0, 40)",
+     "new": "bakName = 'studio-save-bak-' + String(title || '').slice(0, 40)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheSaveOfProgress::test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap"
+   ]
+  },
+  {
+   "id": "NCB46",
+   "what": "a game that resets the season in its first step or in a timer of its first second is not found",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            elif after_start != shown and after_start in blank_saves:\n",
+     "new": "            elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_resets_the_season_right_after_it_started_is_found"
+   ],
+   "expect_failed": [
+    "test_a_game_that_resets_the_season_right_after_it_started_is_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCB47",
+   "what": "a game that saves any other value after it started (a higher round) is judged as a reset",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            elif after_start != shown and after_start in blank_saves:\n",
+     "new": "            elif after_start != shown:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheSavedProgressSurvivesAReload::test_a_game_that_saves_a_higher_value_after_it_started_is_not_judged_for_it"
+   ],
+   "expect_failed": [
+    "test_a_game_that_saves_a_higher_value_after_it_started_is_not_judged_for_it"
    ],
    "envs": [
     "browser"

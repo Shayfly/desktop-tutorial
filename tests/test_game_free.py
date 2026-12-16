@@ -752,23 +752,33 @@ class TheSaveOfProgress(unittest.TestCase):
         self.assertEqual(r['ctorKeys'], ['k'])
         self.assertFalse(r['protoOwn'])
 
-    def test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_counts_in_the_cap(self):
+    def test_the_first_restart_keeps_one_backup_of_the_old_entry_that_is_never_overwritten_and_is_outside_the_cap(self):
         r = node("""const orig = JSON.stringify({ season: '{"round":9}' }); const s = store({ init: { 'studio-save-t': orig } }); const a = K.create(s.get, 't');
-          a.recover(true, 'bug on old data'); a.recover(false); out.bak = s.m.get('studio-save-bak-t'); out.keys = a.stats().keys; out.hasBackup = a.stats().backup;
-          a.save('season', { round: 1 }); out.entryAfter = s.m.get('studio-save-t'); out.bakAfter = s.m.get('studio-save-bak-t');
-          s.m.set('studio-save-t', JSON.stringify({ season: '{"round":2}' })); const b = K.create(s.get, 't'); b.recover(true, 'again'); b.recover(false); out.bakStill = s.m.get('studio-save-bak-t');
+          a.recover(true, 'bug on old data'); a.recover(false); out.bak = s.m.get('studio-backup-t'); out.keys = a.stats().keys; out.hasBackup = a.stats().backup;
+          a.save('season', { round: 1 }); out.entryAfter = s.m.get('studio-save-t'); out.bakAfter = s.m.get('studio-backup-t');
+          s.m.set('studio-save-t', JSON.stringify({ season: '{"round":2}' })); const b = K.create(s.get, 't'); b.recover(true, 'again'); b.recover(false); out.bakStill = s.m.get('studio-backup-t');
+          // a game that saves 40 KB keeps saving 40 KB after a restart that copied a 40 KB entry
           const big = 'x'.repeat(40000); const s2 = store({ init: { 'studio-save-t': JSON.stringify({ k: JSON.stringify(big) }) } }); const c = K.create(s2.get, 't'); c.recover(true, 'e'); c.recover(false);
-          out.refusedWithBackup = c.save('other', 'y'.repeat(20000)); out.errMentionsBackup = /backup/.test(c.stats().error);
-          const rp = K.create(store({ init: { 'studio-save-t': orig } }).get, 't'); rp.persist(false); rp.recover(true, 'x'); out.replayBackup = rp.stats().backup;""")
+          out.bigSaveAfterBackup = c.save('k', big); out.bigBackupLen = (s2.m.get('studio-backup-t') || '').length;
+          // a foreign backup value of 70 KB (another tool, an older kit) blocks nothing
+          const s3 = store({ init: { 'studio-backup-t': 'z'.repeat(70000) } }); const d = K.create(s3.get, 't'); out.saveWithForeignBackup = d.save('k', big);
+          // an entry over the cap gets no copy and says so
+          const s4 = store({ init: { 'studio-save-t': 'q'.repeat(70000) } }); const e = K.create(s4.get, 't'); e.recover(true, 'x'); e.recover(false); out.skipped = e.stats().backup_skipped; out.noCopy = s4.m.has('studio-backup-t');
+          const rp = K.create(store({ init: { 'studio-save-t': orig } }).get, 't'); rp.persist(false); rp.recover(true, 'x'); out.replayBackup = rp.stats().backup;
+          const n1 = K.create(store().get, 'bak-t'); n1.save('k', 1); out.protoName = n1.name; out.backupNameOfT = 'studio-backup-t';""")
         self.assertEqual(r['bak'], '{"season":"{\\"round\\":9}"}', 'the copy is the entry exactly as the device held it')
         self.assertEqual(r['keys'], ['season'], 'the game never sees the backup')
         self.assertTrue(r['hasBackup'])
         self.assertEqual(r['entryAfter'], '{"season":"{\\"round\\":1}"}', 'the player plays and saves: the entry is replaced')
         self.assertEqual(r['bakAfter'], r['bak'], 'the backup keeps the old season')
         self.assertEqual(r['bakStill'], r['bak'], 'a later restart does not overwrite it')
-        self.assertFalse(r['refusedWithBackup'])
-        self.assertTrue(r['errMentionsBackup'], 'a backup counts in the game\'s 64 KB and the refusal says so')
+        self.assertTrue(r['bigSaveAfterBackup'], 'a 40 KB save still works after a restart that copied a 40 KB entry: the backup is outside the 64 KB')
+        self.assertGreater(r['bigBackupLen'], 40000)
+        self.assertTrue(r['saveWithForeignBackup'], 'a foreign 70 KB backup value blocks no save')
+        self.assertTrue(r['skipped'] and not r['noCopy'], 'an entry over the cap gets no copy and the stats say so')
         self.assertFalse(r['replayBackup'], 'a restart inside the probe\'s replays writes no backup to the device')
+        self.assertNotEqual(r['protoName'], r['backupNameOfT'], 'no game entry can be a backup key: the prefixes differ')
+        self.assertTrue(r['protoName'].startswith('studio-save-') and r['backupNameOfT'].startswith('studio-backup-'))
 
     def test_a_refused_write_says_why_in_save_error(self):
         r = node("""const q = K.create(store({ noWrite: true }).get, 't'); out.ok = q.save('k', 1); out.err = q.state.error; out.flag = q.state.ok;
