@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "b374db990bbfa4c146e6e498cccca1486d554571aaf6a912f06508957f8b0c3f",
+ "reason": "The call that resolves a brief's persistence decision now passes a storing-capability reading that ignores the strong cues for a game, so a game's own 'stores nothing' decision is no longer made stale by 'the progress is saved on the device'; the same call keeps every other argument.",
+ "pr": "intake-no-loop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the owner's live conversation looped on a question no answer could clear and this removes the dead end at its root; the changed lines only narrow what counts as a storing cue for a game or extend a test, no check is removed and each guard keeps its control"
+}
