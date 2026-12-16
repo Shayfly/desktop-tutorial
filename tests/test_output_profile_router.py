@@ -150,6 +150,7 @@ class Router(unittest.TestCase):
                 self.assertIsNone(t.unsupported)
                 self.assertIsNotNone(t.brief_row)
         self.assertEqual(classify_family('משחק דפדפן באתר לחברת משחקים'), 'game')    # the opening product wins
+        self.assertEqual(classify_family('שלום, משחק דפדפן באתר לחברת משחקים'), 'game')   # after a greeting too: the opening-product rule itself (a brief that opens with the game word is also a game by its own rule, `_OPENS_WITH_A_GAME`)
 
     def test_a_photo_caption_is_not_a_media_request(self):
         from omni_prod.intake.families import requested_family

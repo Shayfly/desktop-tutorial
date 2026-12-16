@@ -209,7 +209,7 @@ class B1_AGameThatAsksForAServerIsToldItIsNotBuilt(unittest.TestCase):
                                           writer=W.FakeModel(W.natural) if flag else None)
                 last = turns[-1]
                 self.assertEqual(last.gate, 'spec', (flag, extra, last.reply[-120:]))
-                self.assertIn('שמירה של עונה, התקדמות או ניקוד בשרת, בחשבון או בין מכשירים', last.reply)
+                self.assertIn('שמירה של עונה, התקדמות או ניקוד באינטרנט, בחשבון או בין מכשירים', last.reply)
                 self.assertNotIn(QUESTION, last.reply)
 
     def test_b1_a_game_that_asks_for_no_saving_gets_no_such_line(self):

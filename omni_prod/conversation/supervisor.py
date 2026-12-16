@@ -214,9 +214,9 @@ _ASK_ONE_AR = 'سؤال واحد قبل أن نتابع:'
 
 
 _GAME_STORAGE_NOTE = {
-    'he': 'שמירה של עונה, התקדמות או ניקוד בשרת, בחשבון או בין מכשירים עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.',
-    'en': 'Saving a season, progress or scores on a server, in an account or across devices is not available yet, so the game is built without it. It keeps only the best score, on the player\'s own device.',
-    'ar': 'حفظ الموسم أو التقدّم أو النتائج على خادم أو في حساب أو بين الأجهزة غير متاح بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
+    'he': 'שמירה של עונה, התקדמות או ניקוד באינטרנט, בחשבון או בין מכשירים עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.',
+    'en': 'Saving a season, progress or scores online, in an account or across devices is not available yet, so the game is built without it. It keeps only the best score, on the player\'s own device.',
+    'ar': 'حفظ الموسم أو التقدّم أو النتائج عبر الإنترنت أو في حساب أو بين الأجهزة غير متاح بعد، لذلك ستُبنى اللعبة بدونه. تحفظ اللعبة أعلى نتيجة فقط، على جهاز اللاعب.',
 }
 
 
