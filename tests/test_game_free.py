@@ -248,7 +248,17 @@ class TheBuilder(unittest.TestCase):
             B.FreeRepairer(_Gateway(answer()), self.state()).repair(spec=None, repo_summary={}, failures=[])
 
 
-PNG = b'\x89PNG\r\n\x1a\n' + b'x' * 40
+def _real_png() -> bytes:
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new('RGB', (16, 16), 'orange').save(out, format='PNG')
+    return out.getvalue()
+
+
+PNG = _real_png()
+from omni_prod import game_studio_art as _GA
+CARRIED = _GA.strip_photo(PNG, 'image/png')[0]          # a picture in the repository is the re-encoded one (no metadata)
 
 
 class ThePhotos(unittest.TestCase):
@@ -291,7 +301,7 @@ class ThePhotos(unittest.TestCase):
             seen['files'] = files
             return {'ok': True, 'findings': [], 'measures': {}}
         self.assertTrue(B.FreeProbeExecutor(probe).execute(repository=repo, spec=None).passed)
-        self.assertEqual(seen['files'], {'assets/148ai-photo-1.png': PNG})
+        self.assertEqual(seen['files'], {'assets/148ai-photo-1.png': CARRIED})
 
     def test_a_picture_that_is_not_what_it_says_fails_before_any_browser(self):
         s = B.FreeState(build_id='b', photos=((PNG, 'image/png', 'x'),))

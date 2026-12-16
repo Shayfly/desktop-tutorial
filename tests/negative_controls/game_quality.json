@@ -1,0 +1,314 @@
+{
+ "pr": "game-quality",
+ "sha256": [
+  "tests/test_game_quality.py",
+  "tests/test_game_quality_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the contract no longer asks that the last platformer level be harder than the first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "    if len(facts) >= 2 and hazards(facts[-1]) <= hazards(facts[0]):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractRefusesWhatMakesAGameGeneric"
+   ],
+   "expect_failed": [
+    "test_a_platformer_that_does_not_get_harder_is_refused"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "text the HUD cannot show readably is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "    if text < MIN_TEXT_CONTRAST:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractRefusesWhatMakesAGameGeneric"
+   ],
+   "expect_failed": [
+    "test_text_that_cannot_be_read_on_the_hud_is_refused"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a player the colour of its background is accepted (the shipped samples then pass too)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "        if c < MIN_OBJECT_CONTRAST:",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py"
+   ],
+   "expect_failed": [
+    "test_a_player_that_vanishes_into_the_background_is_refused",
+    "test_the_platformer_sample_player_is_nearly_invisible_on_its_background",
+    "test_the_runner_sample_enemy_is_hard_to_see_on_its_background",
+    "test_with_the_contract_on_a_weak_game_is_sent_back_once_with_the_findings"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "Hebrew texts written in English are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "        if not _SCRIPT[lang].search(t):",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractRefusesWhatMakesAGameGeneric"
+   ],
+   "expect_failed": [
+    "test_hebrew_texts_in_english_are_refused"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a one-level platformer is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "    if len(levels) < MIN_PLATFORMER_LEVELS:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractRefusesWhatMakesAGameGeneric"
+   ],
+   "expect_failed": [
+    "test_a_flat_platformer_levels_are_refused"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the builder never asks the contract about the model's answer (the design brief is sent, the answer is not checked)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        crewed = state.crew is not None",
+     "new": "        return defn, theme, hard, [], []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheBuilder"
+   ],
+   "expect_failed": [
+    "test_a_game_still_weak_after_the_one_corrective_call_is_taken_and_the_findings_are_kept",
+    "test_with_the_contract_on_a_weak_game_is_sent_back_once_with_the_findings"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the design brief is sent to every account, the contract off or not",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    system = _SYSTEM + (DESIGN_BRIEF if state.quality else '')",
+     "new": "    system = _SYSTEM + DESIGN_BRIEF  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheBuilder"
+   ],
+   "expect_failed": [
+    "test_with_the_contract_off_the_builder_is_what_it_was"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the contract is on for any account when the switch says owner",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheSwitch"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_and_owner_is_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a mistyped OMNI_GAME_QUALITY is read as something",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/quality.py",
+     "old": "    if raw not in QUALITY_MODES:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheSwitch"
+   ],
+   "expect_failed": [
+    "test_any_other_value_raises"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "polish: false is accepted as a second way to say absent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/schema.py",
+     "old": "defn['polish'] is not True:",
+     "new": "False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::ThePolishKey"
+   ],
+   "expect_failed": [
+    "test_polish_false_or_anything_else_is_refused"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the HUD is drawn at its old size with polish on (browser)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "function hudK() { return DEF.polish === true ?",
+     "new": "function hudK() { return false ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_hud_plate_is_really_drawn_taller_not_only_reported",
+    "test_the_hud_words_are_at_least_14_px_on_a_phone_held_upright"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the runner keeps drawing flat boxes with polish on (browser)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "  if (DEF.polish === true) runner.draw = function () {",
+     "new": "  if (false) runner.draw = function () {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_runner_draws_its_own_obstacle_and_ground_images"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the bigger HUD is drawn for every game, polish or not (browser)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/runtime.js",
+     "old": "function hudK() { return DEF.polish === true ?",
+     "new": "function hudK() { return true ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_hud_plate_is_really_drawn_taller_not_only_reported",
+    "test_without_polish_the_hud_is_what_it_was"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a schema-invalid corrective answer fails the build although the first answer was valid",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    if first is not None:                          # the first answer was valid",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheCorrectiveAnswerNeverCostsAValidGame"
+   ],
+   "expect_failed": [
+    "test_a_schema_invalid_corrective_answer_keeps_the_valid_first_answer_and_its_findings"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "with a design crew the contract asks the model for colours that contradict the customer's brief",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "design_findings(defn, theme, palette=not crewed)",
+     "new": "design_findings(defn, theme)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractAndTheDesignCrew"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_obeys_the_crew_is_taken_with_no_corrective_call_and_the_colour_findings_stay_open",
+    "test_an_answer_that_disobeys_the_crew_is_sent_back_with_the_crew_problems_and_no_colour_finding"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the design findings are not computed when the crew check fails",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "        if not state.quality or defn is None:",
+     "new": "        if not state.quality or defn is None or hard:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheContractAndTheDesignCrew"
+   ],
+   "expect_failed": [
+    "test_a_crew_drift_and_a_design_finding_go_in_the_same_single_corrective_call"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the worker no longer passes the owner's switch to the game builder",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "quality=quality_enabled(request.get('user_id')),",
+     "new": "quality=False,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_quality.py::TheWorkerSwitchesTheContractOn"
+   ],
+   "expect_failed": [
+    "test_the_owner_gets_the_contract_and_another_account_does_not"
+   ]
+  }
+ ]
+}

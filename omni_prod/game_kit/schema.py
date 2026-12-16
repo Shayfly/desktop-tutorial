@@ -11,7 +11,8 @@ import re
 SCHEMA = '148ai.game/1'
 KINDS = ('platformer', 'shooter', 'match', 'runner')
 SCHEMA_V3 = '148ai.game/3'      # the rider kind (game plan G4a): omni_prod/game_kit/rider.py
-SCHEMA_V2 = '148ai.game/2'      # adds the optional `art` block (S12.3): a version 1 definition still plays, with the flat look
+SCHEMA_V2 = '148ai.game/2'      # adds the optional `art` block (S12.3): a version 1 definition still plays, with the flat look;
+                                # and the optional `polish: true` (2026-12-12, OMNI_GAME_QUALITY): the runtime's legible HUD on a phone held upright and the runner's own art
 ART_ROLES = ('background', 'player', 'enemy', 'item', 'ground')
 ART_MAX_BYTES = 300_000          # one image file; the images of a game stay under ART_TOTAL_MAX_BYTES
 ART_TOTAL_MAX_BYTES = 1_200_000
@@ -142,11 +143,13 @@ def validate(defn: object) -> dict:
     if isinstance(defn, dict) and defn.get('schema') == SCHEMA_V2:
         # Version 2 = version 1 + the optional `art` block. The whole version 1 check runs on the rest, unchanged; a
         # version 1 file that carries `art` is refused by it below as an unknown key, never quietly accepted.
-        validate({**{k: v for k, v in defn.items() if k != 'art'}, 'schema': SCHEMA})
+        validate({**{k: v for k, v in defn.items() if k not in ('art', 'polish')}, 'schema': SCHEMA})
         if 'art' in defn:
             _art(problems, defn['art'])
-            if problems:
-                raise InvalidGame(problems)
+        if 'polish' in defn and defn['polish'] is not True:       # present means on: `false` would be a second way to say "absent"
+            problems.append(f"polish must be true when present, got {defn['polish']!r}")
+        if problems:
+            raise InvalidGame(problems)
         return defn
     if not _keys(problems, 'game', defn, TOP_KEYS):
         raise InvalidGame(problems)

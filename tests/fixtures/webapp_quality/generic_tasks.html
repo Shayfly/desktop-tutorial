@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ניהול משימות</title>
+<style>
+:root { --primary: #2563eb; --bg: #f6f7f9; --text: #1f2937; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Assistant", system-ui, sans-serif; background: #f6f7f9; color: #1f2937; line-height: 1.5; }
+header { background: #2563eb; color: #ffffff; padding: 16px 24px; }
+header h1 { margin: 0; font-size: 1.5rem; }
+.card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; margin: 16px auto; max-width: 1100px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+label { display: block; margin-bottom: 4px; color: #374151; font-weight: 600; }
+input, select { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 1rem; }
+button { background: #2563eb; color: #ffffff; border: 0; padding: 10px 18px; border-radius: 8px; cursor: pointer; transition: all .3s ease; }
+button.danger { background: #dc2626; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #eef2ff; text-align: start; padding: 10px; color: #1e3a8a; }
+td { padding: 10px; border-bottom: 1px solid #e5e7eb; color: #374151; }
+tr:nth-child(even) td { background: #f9fafb; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .85rem; }
+.badge.late { background: #fee2e2; color: #991b1b; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+[data-state] { padding: 12px; color: #6b7280; }
+</style>
+</head>
+<body>
+<header><h1>ניהול משימות</h1><p>כל המשימות של הצוות במקום אחד</p></header>
+<div class="card">
+  <h2>משימה חדשה</h2>
+  <form id="f" class="grid">
+    <div><label for="title">כותרת</label><input id="title" name="title" required></div>
+    <div><label for="owner_email">אימייל אחראי</label><input id="owner_email" name="owner_email" placeholder="אימייל"></div>
+    <div><label for="owner_phone">טלפון</label><input id="owner_phone" name="owner_phone" placeholder="טלפון"></div>
+    <div><button type="submit">הוספה</button></div>
+  </form>
+  <p role="status" id="msg"></p>
+</div>
+<div class="card">
+  <h2>רשימת משימות</h2>
+  <div data-state="loading">טוען משימות…</div>
+  <div data-state="empty" hidden>אין משימות עדיין. הוסיפו משימה ראשונה.</div>
+  <div data-state="error" hidden>לא הצלחנו לטעון את המשימות. <button type="button" id="retry">נסו שוב</button></div>
+  <table id="t"><thead><tr><th>כותרת</th><th>אחראי</th><th>סטטוס</th></tr></thead><tbody></tbody></table>
+</div>
+<script>
+async function load(){
+  try { const r = await fetch('/api/tasks'); if(!r.ok) throw new Error('bad'); const d = await r.json();
+    document.querySelector('[data-state=loading]').hidden = true;
+    document.querySelector('[data-state=empty]').hidden = d.length > 0;
+  } catch(e) { document.querySelector('[data-state=error]').hidden = false; }
+}
+document.getElementById('retry').onclick = load; load();
+</script>
+</body>
+</html>

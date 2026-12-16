@@ -17,6 +17,8 @@ touch screen:
   counter_out_of_range  the end screen says a step is past its own total ("stage 3 / 2")
   photo_not_loaded   a picture the customer gave does not load
   photo_unused       the customer gave a picture and the game never draws it
+  art_not_loaded     a picture generated for the game (hero, stage background) does not load
+  art_unused         generated art exists and the game never draws it
 
 It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
 Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
@@ -200,6 +202,15 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         ph = page.evaluate('() => window.__studio.stats().photos')
         if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
             bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
+        ar = page.evaluate('() => window.__studio.stats().art')
+        m['art'] = ar
+        hero, stg = ar['hero'], ar['stages']
+        if hero['declared'] and not hero['loaded'] or stg['declared'] and stg['loaded'] < stg['declared']:
+            bad('art_not_loaded', 'a picture generated for this game (the hero or a stage background) did not load: the file is missing or is not an image')
+        if hero['declared'] and hero['loaded'] and hero['draws'] == 0:
+            bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it visibly (on the canvas, at least 5% of its height): use Studio.art.sprite(c, g.hero(), x, feetY, height)')
+        if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:
+            bad('art_unused', 'stage backgrounds were generated for this game and the game never draws one visibly (at least half the canvas width): use Studio.art.backdrop(c, g, g.stage(i))')
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
         if type(exc).__name__ == 'Error' and 'Page.evaluate:' in text:

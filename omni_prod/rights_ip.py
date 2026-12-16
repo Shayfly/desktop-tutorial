@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from enum import Enum
+import bisect
 import json
 import re
 from typing import Iterable
@@ -145,7 +146,7 @@ _EXPLICIT_PATTERNS: tuple[tuple[RightKind, RiskLevel, str, str], ...] = (
     (RightKind.PERSONA_LIKENESS, RiskLevel.HIGH, r'(?:פנים של|דמות של|שייראה בדיוק כמו)\s*([^,.;\n]{2,80})', 'שימוש בדמות/פנים של אדם מזוהה דורש בדיקת זכויות והסכמה.'),
     (RightKind.COPYRIGHT, RiskLevel.HIGH, r'(?i)\b(?:copy|recreate|replicate|make an? exact version of)\s+([^,.;\n]{2,100})', 'Exact/substantially copied creative expression needs rights review.'),
     (RightKind.COPYRIGHT, RiskLevel.REVIEW, r'(?i)\b(?:in the style of|like)\s+([^,.;\n]{2,80})', 'Style/reference request should be converted to high-level attributes rather than copied expression or identity.'),
-    (RightKind.COPYRIGHT, RiskLevel.REVIEW, r'(?:בסגנון של|כמו)\s*([^,.;\n]{2,80})', 'יש להפוך את ההשראה למאפיינים כלליים וליצור ביטוי מקורי.'),
+    (RightKind.COPYRIGHT, RiskLevel.REVIEW, r'(?:בסגנון של|(?<![א-ת])[וש]?כמו(?![א-ת]))\s*([^,.;\n]{2,80})', 'יש להפוך את ההשראה למאפיינים כלליים וליצור ביטוי מקורי.'),
     (RightKind.TRADEMARK, RiskLevel.HIGH, r'(?i)\b(?:logo of|official logo of|use the brand|branded as)\s+([^,.;\n]{2,80})', 'Third-party brand/logo use needs trademark authorization/clearance.'),
     (RightKind.TRADEMARK, RiskLevel.HIGH, r'(?:לוגו של|המותג של|סמל של)\s*([^,.;\n]{2,80})', 'שימוש בלוגו/סימן של צד שלישי דורש הרשאה/בדיקה.'),
 )
@@ -154,6 +155,178 @@ _EXPLICIT_PATTERNS: tuple[tuple[RightKind, RiskLevel, str, str], ...] = (
 # to be exhaustive; live model/entity services should add findings, never remove these.
 _PERSON_HINTS = ('messi', 'ronaldo', 'taylor swift', 'drake', 'beyonce', 'ביונסה', 'מסי', 'רונאלדו')
 _BRAND_CHARACTER_HINTS = ('mario', 'pokemon', 'pokémon', 'disney', 'marvel', 'nike', 'adidas', 'superman', 'batman', 'מאריו', 'דיסני', 'מארוול')
+
+
+# A reference is a NAMED work. "like a quality children's game" names a category, not a work (2026-12-15: the owner's brief said
+# "כמו משחק ילדים איכותי" and the build stopped at REVIEW). A style/"like" match is dropped only when ALL of this holds, else the
+# finding stays (fail closed, when in doubt keep it). No list of words that mark a name can be closed in Hebrew or in lower-case English,
+# so what may FOLLOW the subject is an allow-list, and only on the same line:
+#   - every word of the subject is a generic category noun or a plain descriptor, and at least one is a category noun; the subject sits on
+#     one line, has no quote, digit, capitalised word or marker word ("של", "of", "by", "called", ...) and no letter that is neither Hebrew
+#     nor Latin and does not mix the two scripts; it was not cut by the 80-character cap;
+#   - what follows the subject on that line (cut at the next "label:" and at the end of the line, never read across a line) is empty, or a
+#     comma / full stop and then one of the benign openers _OPENERS ("בלי", "עם", "ללא", "without", "with", ...) and one clause up to the
+#     end of that sentence with no quote, digit, hint-list name, marker word, comma, other script, or capitalised word in the middle.
+#     ANY other word right after the subject (a name, "לדוגמה", "for example", a lower-case Latin name) keeps the finding.
+# Not closed, said plainly: a name written after an allowed opener ("עם סאבווי סרפרס", "with subway surfers") has no sign that it is a name.
+# "משחק ילדים" is also the Hebrew title of a film; it is treated as generic here, a judgement call for the owner.
+_GENERIC_NOUNS = frozenset({
+    'משחק', 'משחקים', 'אתר', 'אתרים', 'אפליקציה', 'אפליקציות', 'ציור', 'ציורים', 'עיצוב', 'איור', 'איורים',
+    'game', 'games', 'site', 'website', 'app', 'cartoon', 'drawing', 'drawings', 'design', 'illustration', 'style', 'look',
+})
+_GENERIC_FILLER = frozenset({
+    'ילדים', 'ילד', 'איכותי', 'איכותית', 'חמוד', 'חמודה', 'צבעוני', 'צבעונית', 'פשוט', 'פשוטה', 'נקי', 'נקייה', 'יפה', 'מצויר', 'מצוירת',
+    'מקצועי', 'מקצועית', 'מודרני', 'מודרנית', 'קלאסי', 'a', 'an', 'the', 'quality', 'cute', 'kids', "kid's", 'children', "children's",
+    'simple', 'clean', 'modern', 'professional', 'classic', 'nice', 'colorful', 'colourful', 'good', 'great', 'fun',
+    'ריצה', 'פאזל', 'לילדים', 'runner', 'puzzle', 'for',            # genre words of a game (not names): "משחק ריצה", "a puzzle game for kids"
+})
+_CAP = 80                                     # the {2,80} of the style patterns
+_AFTER = 200                                  # how far after the subject the line is read (the work stays linear)
+# a quote mark of any kind; a straight or curly apostrophe counts only when it is not inside a word (children's)
+_QUOTE = re.compile("[\"`\u00b4\u201c\u201d\u201e\u201f\u2018\u201a\u201b\u05f4\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f\u301d\u301e]"
+                    "|(?<![^\\W\\d_])['\u2019]|['\u2019](?![^\\W\\d_])")
+_MARKER = re.compile(
+    r'(?<![א-ת])ו?(?:למשל|כגון|כלומר|בשם|השם|שם|של|מאת|לדוגמה|לדוגמא|דוגמה|דוגמא|דוגמת|נגיד|מבית)(?![א-ת])'
+    r'|(?<![a-z])(?:e\.?\s?g|i\.?\s?e|such as|namely|called|named|by|of|from|based on|titled|for example|for instance|example|examples|name|names|ex|aka|say|think)(?![a-z])|:',
+    re.I)
+_HEB, _LAT = re.compile('[\u05d0-\u05ea]'), re.compile('[A-Za-z]')
+_CAPITALISED = re.compile(r'(?<![^\W\d_])[A-Z]')
+_LETTERS = re.compile(r"[A-Za-z\u05d0-\u05ea\s'\u2019-]*")      # a subject: Hebrew and Latin letters, spaces, a hyphen, an apostrophe
+_CLAUSE = re.compile(r"[A-Za-z\u05d0-\u05ea\s'\u2019-]*")
+# the benign words that may open what follows the subject (after a comma or a full stop)
+_OPENERS = re.compile(r'(?:ו?(?:בלי|עם|ללא|שיהיה|שיהיו|שקל|שלא|גם|לילדים|לכולם)|וגם|and|with|without|that|so|but|which|for kids|for everyone)(?![A-Za-z\u05d0-\u05ea])', re.I)
+_LABEL = re.compile(r'(?<!\S)[^\s:,.;!?]{1,15}:(?!\S)')
+# The plain fields of a brief. Only a label on this list ends what is read ("שליטה: נגיעה במסך"); any other "word:" next to the like-text
+# ("ref:", "hero:", "דמות:", "השראה:", "בסגנון:") may introduce a name, and the finding stays.
+_FIELD_ONE = frozenset({
+    'שליטה', 'מראה', 'קהל', 'גיל', 'מוזיקה', 'צליל', 'שם', 'סוג', 'פלטפורמה', 'שפה', 'מחיר', 'מטרה', 'שלבים', 'חיים', 'אויבים', 'כפתורים', 'בקרה', 'בקרות',
+    'controls', 'look', 'audience', 'age', 'music', 'sound', 'name', 'type', 'platform', 'language', 'price', 'goal', 'levels', 'lives', 'enemies', 'buttons', 'features',
+})
+_FIELD_TWO = frozenset({'קהל יעד', 'שם המשחק', 'סוג המשחק', 'target audience', 'game name'})
+_INVISIBLE = dict.fromkeys([0x200e, 0x200f, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, *range(0x202a, 0x202f), *range(0x2066, 0x206a)])
+
+
+_NUMBER_FIELDS = frozenset({'קהל', 'קהל יעד', 'audience', 'target audience', 'חיים', 'lives', 'שלבים', 'levels', 'מחיר', 'price', 'גיל', 'age'})
+
+
+def _label_of(text: str, m):
+    """(the field name, where the field starts) of a "word:" token; field name None when it is not a plain brief field."""
+    word = m.group()[:-1].lower()
+    prev = text[:m.start()].split()[-1:] or ['']
+    if f'{prev[0].lower()} {word}' in _FIELD_TWO:
+        return f'{prev[0].lower()} {word}', m.start() - len(prev[0]) - 1
+    if word in _FIELD_ONE:
+        return word, m.start()
+    return None, m.start()
+
+
+def _field_start(text: str):
+    """None: no label in the text. -1: a label that is not a plain brief field (it may introduce a name). Else: where the field starts."""
+    m = _LABEL.search(text)
+    if not m:
+        return None
+    name, start = _label_of(text, m)
+    return -1 if name is None else start
+
+
+def _fields_clean(tail: str, hebrew: bool) -> bool:
+    """The fields of a brief on one line, from the first label on: each is a plain brief field and its value holds no name signal (a quote, a
+    digit outside the number fields, a marker word, a hint name, a capitalised or mixed-script word, a trade-mark sign). The cut hides nothing."""
+    labels = list(_LABEL.finditer(tail))
+    for i, m in enumerate(labels):
+        name, _start = _label_of(tail, m)
+        if name is None:
+            return False
+        value = tail[m.end():labels[i + 1].start() if i + 1 < len(labels) else len(tail)]
+        value = re.split(r'[.!?]', value, maxsplit=1)[0]
+        if name in _NUMBER_FIELDS:
+            if re.search(r'\d{4,}', value):
+                return False                                 # a number field holds a short number or a range: "2048" is a title
+            value = _DIGIT.sub('', value)
+        if (_risky(value) or _CAPITALISED.search(value) or re.search('[\u2122\u00ae\u00a9]', value)
+                or (hebrew and _LAT.search(value)) or (not hebrew and _HEB.search(value)) or not _CLAUSE.fullmatch(re.sub(r'[,;]', ' ', value))):
+            return False
+    return True
+
+
+_DIGIT = re.compile(r'\d')
+_HINTS = re.compile('|'.join(re.escape(h) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS))
+
+
+def _words(low: str) -> list[str]:
+    return re.findall(r"[^\W\d_](?:[^\W\d_]|['\u2019](?=[^\W\d_]))*", low)
+
+
+def _risky(text: str) -> bool:
+    low = text.lower()
+    return bool(_QUOTE.search(text) or _DIGIT.search(text) or _MARKER.search(text) or _HINTS.search(low))
+
+
+def _follows_benignly(after: str, hebrew: bool, cut: bool = False) -> bool:
+    """What stands on the line after the subject: nothing, or a comma / full stop and a benign opener and one clause without a name signal."""
+    after = after.strip()
+    if not after:
+        return True
+    if after[0] not in ',.;':
+        return False
+    text = after[1:].strip()
+    if not text:
+        return True
+    if not _OPENERS.match(text):
+        return False
+    sentence = re.split(r'[.!?]', text, maxsplit=1)[0]
+    if cut and len(sentence) == len(text):
+        return False                                     # the sentence goes on past what is read: not shown to be benign
+    if _risky(sentence) or re.search(r'[,;:()\u2013\u2014]', sentence) or not _CLAUSE.fullmatch(sentence):
+        return False
+    if hebrew and _LAT.search(sentence) or not hebrew and _HEB.search(sentence):
+        return False                                     # a Latin word inside Hebrew text (or the reverse) is a name until shown otherwise
+    return not any(m.start() > 0 for m in _CAPITALISED.finditer(sentence))
+
+
+def _is_generic_reference(clean: str, match, breaks: tuple = ()) -> bool:
+    """`breaks`: the positions in `clean` where a line of the prompt starts (the prompt's lines were joined with spaces)."""
+    subject, start, end = match.group(1), match.start(1), match.end(1)
+    k = bisect.bisect_right(breaks, start)
+    line_end = breaks[k] - 1 if k < len(breaks) else len(clean)
+    if end > line_end:
+        return False                                     # the subject runs over a line break
+    after = clean[end:min(line_end, end + _AFTER)]
+    inner = _field_start(subject) if ':' in subject else None
+    if inner == -1:
+        return False                                     # "ref:", "hero:", "השראה:" inside the captured text
+    if inner is not None:                                # "...איכותי שליטה: נגיעה": the next field starts inside the captured text
+        if not _fields_clean(subject[inner:] + after, bool(_HEB.search(subject))):
+            return False                                 # a quoted, numbered or capitalised name inside the field is still a name
+        subject, after = subject[:inner], ''
+    elif len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
+        return False                                     # cut by the cap, not by punctuation: the text goes on
+    if _risky(subject) or not _LETTERS.fullmatch(subject):
+        return False
+    heb, lat = bool(_HEB.search(subject)), bool(_LAT.search(subject))
+    if heb and lat:
+        return False                                     # a Latin word inside Hebrew text is a name until shown otherwise
+    if _CAPITALISED.search(subject):
+        return False                                     # a capitalised word is a title
+    field = _field_start(after) if ':' in after else None
+    if field is not None:
+        before = after[:field].rstrip() if field != -1 else ''
+        if field == -1 or before and before[-1] not in '.!?' or not _fields_clean(after[field:], bool(_HEB.search(subject))):
+            return False                                 # a label that may introduce a name, one after a comma, or a field whose value holds a name
+        after = before                                   # the next field of a brief on the same line: not read
+    if not _follows_benignly(after, heb or not lat, end + _AFTER < line_end):
+        return False
+    words = _words(subject.lower())
+    if not words:
+        return False
+    nouns = 0
+    for w in words:
+        base = w[1:] if len(w) > 3 and w[0] in 'הו' and w[1:] in _GENERIC_NOUNS | _GENERIC_FILLER else w
+        if base in _GENERIC_NOUNS:
+            nouns += 1
+        elif base not in _GENERIC_FILLER:
+            return False
+    return nouns > 0
 
 
 class RightsEngine:
@@ -172,7 +345,15 @@ class RightsEngine:
     )
 
     def detect(self, prompt: str) -> tuple[RightsFinding, ...]:
+        prompt = prompt.translate(_INVISIBLE)    # direction and zero-width marks (copied from a chat or a document) are not part of a word
         clean = ' '.join(prompt.split())
+        breaks, pos = [], 0                      # where each line of the prompt starts in `clean`
+        for line in (' '.join(l.split()) for l in prompt.splitlines()):
+            if line:
+                if pos:
+                    breaks.append(pos)
+                pos += len(line) + 1
+        breaks = tuple(breaks)
         findings: list[RightsFinding] = []
         seen: set[tuple[str, str]] = set()
 
@@ -189,6 +370,8 @@ class RightsEngine:
 
         for kind, risk, pattern, safe in _EXPLICIT_PATTERNS:
             for match in re.finditer(pattern, clean):
+                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW and _is_generic_reference(clean, match, breaks):
+                    continue
                 add(kind, match.group(1), safe, risk, safe)
 
         low = clean.lower()
@@ -220,7 +403,7 @@ class RightsEngine:
         if not evidence.verified or evidence.right_kind != finding.right_kind:
             return False
         fs = finding.subject.lower().strip()
-        es = evidence.subject.lower().strip()
+        es = evidence.subject.translate(_INVISIBLE).lower().strip()
         return es in {'*', 'all', 'all authorized assets'} or fs == es or (len(es) >= 4 and es in fs) or (len(fs) >= 4 and fs in es)
 
     def assess(
@@ -269,7 +452,7 @@ class RightsEngine:
         creative attributes that can be independently re-designed.
         """
         findings = self.detect(prompt)
-        redacted = ' '.join(prompt.split())
+        redacted = ' '.join(prompt.translate(_INVISIBLE).split())
         for f in sorted(findings, key=lambda x: len(x.subject), reverse=True):
             redacted = re.sub(re.escape(f.subject), '[ORIGINAL_ELEMENT]', redacted, flags=re.IGNORECASE)
         return {

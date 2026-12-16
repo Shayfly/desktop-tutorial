@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "df7d1054985e3008a807869966e671958937986b4189e69f0e49a19cd30e3935",
+ "reason": "Owner order 2026-12-12 (game art with Google image models): the free-game browser test step line is replaced in place to also run tests/test_game_free_art_browser.py; no check is removed and no file deleted.",
+ "pr": "game-art-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it adds generated hero and stage art to the free-form game behind a flag that is off, with a recorded consent required before a person's photo is sent, per-picture and per-build quote caps checked before any request, and every carried photo re-encoded without EXIF (what the code does; routing the spend through the capability authorization path is a follow-up, not done)"
+}

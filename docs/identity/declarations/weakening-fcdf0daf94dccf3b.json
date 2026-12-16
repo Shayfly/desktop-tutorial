@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_quality_browser.py",
+ "line_sha256": "cefbfb55f72fd2ec7bd0e231d22b0a68a39a9ad4499db165236f3c1c75025584",
+ "count": 1,
+ "reason": "the browser test is skipped on a machine with no Chromium, as tests/test_game_kit.py is; browser-python's game-kit job fails on any skip, so it cannot be skipped where it matters",
+ "pr": "728",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds a tested design contract and a legible phone HUD for games, behind a flag that is off by default; every rewritten line is rewritten in place and a test and a negative control cover it (tests/test_game_quality*.py, tests/negative_controls/game_quality.json 13/13)."
+}

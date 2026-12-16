@@ -1712,9 +1712,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # never did: 0 of 5 production specs carried them, and SHARE failed all five (2026-11-19). The same list.
         from .skill_units.gate import WORKER_GATES, carry_rules
         carry_rules(engine, WORKER_GATES)
-        build_prompt = install_main_image(engine, prompt=build_prompt, pool=attempt_pool,
-                                          store=getattr(workspace, 'storage', None),
-                                          project_id=request.get('public_project_id'), account_id=str(request['user_id']))
+        if not carries_own_pictures(engine):       # a free-form game carries the customer's picture itself (game_free.builder)
+            build_prompt = install_main_image(engine, prompt=build_prompt, pool=attempt_pool,
+                                              store=getattr(workspace, 'storage', None),
+                                              project_id=request.get('public_project_id'), account_id=str(request['user_id']))
         # G8 (stage F): the product keeps answering under load; warns until it is calibrated
         from .runtime_load import install as install_runtime_load
         install_runtime_load(engine)
@@ -1727,6 +1728,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
         install_app_states(engine, prompt=prompt)
         carry_app_states_rule(engine)
+        # The owner 2026-12-12: the design-and-code contract of a web app, checked by a tool (flag OMNI_WEBAPP_QUALITY, off by
+        # default: then nothing is installed and the spec is unchanged). Warns until calibrated.
+        from .app_design import install as install_app_design, carry_rule as carry_app_design_rule
+        from .game_kit.builder import is_game_build as _is_game_build
+        install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
+        carry_app_design_rule(engine)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
@@ -2119,6 +2126,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     evidence['rtl_verify'] = rtl_verify_report(engine)        # warehouse 150: the right-to-left measurement (or NOT_RUN, and why)
     from .app_states import report as app_states_report
     evidence['app_states'] = app_states_report(engine)        # warehouse 130: app or not (and why), the three states
+    from .app_design import report as app_design_report
+    _app_design = app_design_report(engine)                   # 2026-12-12: only when OMNI_WEBAPP_QUALITY let the build through
+    if _app_design is not None:
+        evidence['app_design'] = _app_design
     from .click_flow import report as click_flow_report
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report
@@ -2143,6 +2154,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     return target.value
 
 
+def carries_own_pictures(engine) -> bool:
+    """True for a free-form game wired for the customer's pictures (generated art on, game_free.builder): it carries them itself, re-encoded, so the website's
+    "every uploaded photo is a visible <img>" step (uploaded_assets.install_main_image) must not run on it. False for every other engine, a free game with the art flag off included."""
+    return bool(getattr(engine, 'handles_uploaded_photos', False))
+
+
 def game_engine_for(jobs, build_id: str, engine, gateway):
     """The builder of the build's output profile (omni_prod/output_profile). A game (`canvas_game_v1`, S12.1) is built by the
     same AutonomousProductEngine with the game agents (omni_prod/game_kit/builder.py); every other build keeps `engine`
@@ -2165,7 +2182,32 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         recorder = getattr(gateway, 'recorder', None)
         def free_chain(stage):              # the production chain around the free stage, as the four-kind builder's below
             return _verification_executor(None, game_stage=stage)
+        photos, art_plan = [], None
+        from . import game_studio_art as GA
+        if GA.art_enabled(request.get('user_id')):
+            # ALL of the generated-art wiring is here, behind OMNI_GAME_FREE_ART=owner and the owner's account: with the flag off the free builder gets no photos and no
+            # plan, the request reaches it unchanged and the website's main-image step runs as before (tests/test_game_free_art.py::TestFlagOffIsMain).
+            from . import investor_app
+            pool = getattr(investor_app, '_v28_pool', None)
+            store = getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None)
+            if request.get('prompt') and GA.strip_bindings(request['prompt']) != request['prompt']:      # the approved request binds the customer's own picture(s)
+                photos = GA.photos_from_request(request, pool=pool, store=store)
+            # The photo goes to the provider with the owner's own consent recorded (game_studio_art.consent_text); with no provider configured the build stops here.
+            from .image_prompt import gateway_translator
+            from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
+            provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(pool), artifact_store=store)
+            if provider is None:
+                raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
+            # The binding carries the role the customer gave each picture: exactly one marked `person` is the one made into the hero; with none or several, which one
+            # shows the person is not known, so none is sent (every picture is carried as g.photo(i), re-encoded) and the report says why.
+            persons = [p for p in photos if len(p) > 3 and p[3] == 'person']
+            photo = (persons[0][0], persons[0][1]) if len(persons) == 1 else None
+            note = None if photo or not photos else (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '
+                                                     'which one shows the person is not known, so none was sent and no hero was made')
+            art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
+                                  consent=GA.consent_text(request.get('user_id')) if photo else None, photo_note=note)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
+                                photos=tuple(photos), art_plan=art_plan,
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None
@@ -2188,7 +2230,9 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
     from .investor_app import _verification_executor
+    from .game_kit.quality import quality_enabled
     return game_engine(gateway, build_id=build_id, art_source=source,
+                       quality=quality_enabled(request.get('user_id')),      # OMNI_GAME_QUALITY=owner: the design contract, the owner's account only
                        sandbox=remote_executor_from_env(),      # the worker has no browser: the game is played in the sandbox's
                        # the game goes through the production verification chain (gateway=None: no model review of a page the
                        # model never wrote as code), game_probe in the place of the site's behaviour plan and click-through

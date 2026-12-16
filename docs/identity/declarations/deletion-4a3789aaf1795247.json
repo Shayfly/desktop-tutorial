@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free.json",
+ "deleted_sha256": "5a77dbb9ae553c61f1cd2a41e21bbc76b666f800d1dd1944c289f365b339c2d1",
+ "reason": "Owner order 2026-12-12 (game art with Google image models): the NCB6 mutant line is replaced in place so it stays valid after the art counters were added to the else-chain; no control is removed.",
+ "pr": "game-art-v2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it adds generated hero and stage art to the free-form game behind a flag that is off, with a recorded consent required before a person's photo is sent, per-picture and per-build quote caps checked before any request, and every carried photo re-encoded without EXIF (what the code does; routing the spend through the capability authorization path is a follow-up, not done)"
+}
