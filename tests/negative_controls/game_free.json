@@ -334,64 +334,26 @@
    ]
   },
   {
-   "id": "NC22",
-   "what": "the counter check: a zero total, direction marks, the visual order or the step word is not respected (four mutations, each caught by its own test)",
+   "id": "NC20",
+   "what": "the model is not told that a step never passes its total",
    "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "if int(b) >= 1 and int(a) > int(b)",
-     "new": "if int(b) >= 0 and int(a) > int(b)"
-    },
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "    clean = _BIDI_MARKS.sub('', text or '')",
-     "new": "    clean = text or ''"
-    },
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])",
-     "new": "left, right = r['a'], r['b']"
-    },
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])' + _STEP_WORD + r'[\\s:.\\-]*(",
-     "new": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])(?:' + _STEP_WORD + r')?[\\s:.\\-]*("
-    }
-   ],
-   "targets": [
-    "tests/test_game_free.py::TheEndCardCounter"
-   ],
-   "expect_failed": [
-    "test_dates_scores_and_a_zero_total_are_not_counters",
-    "test_honest_words_are_not_findings",
-    "test_the_other_forms_of_a_counter_are_found",
-    "test_what_the_player_sees_decides"
-   ]
-  },
-  {
-   "id": "NC23",
-   "what": "the prompt loses a rule: hills are backdrop, the play area stays clear, the counter helper, the one-variable rule, or where the hills are drawn (five mutations, each caught by its own test)",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "Write the two numbers with Studio.counter(n, total): it returns the text \"n / total\" fixed in left-to-right order, because a plain",
-     "new": "Write the two numbers plainly, because a plain"
-    },
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "N counts from 1, N never passes M, and when the game has no",
-     "new": "N never passes M, and when the game has no"
-    },
-    {
-     "file": "omni_prod/game_free/prompt.py",
-     "old": "so draw them first (after the sky, before every sprite and before the ground)",
-     "new": "so draw them"
-    },
     {
      "file": "omni_prod/game_free/prompt.py",
      "old": "N never passes M",
      "new": "N may pass M"
-    },
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_a_counter_is_one_variable_and_never_past_its_total"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the model is not told the hills are backdrop",
+   "mutations": [
     {
      "file": "omni_prod/game_free/prompt.py",
      "old": "hills are BACKDROP",
@@ -402,10 +364,7 @@
     "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
    ],
    "expect_failed": [
-    "test_a_counter_is_one_variable_and_never_past_its_total",
-    "test_hills_are_backdrop_and_the_play_area_stays_clear",
-    "test_the_hills_rule_says_where_to_draw_them",
-    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+    "test_hills_are_backdrop_and_the_play_area_stays_clear"
    ]
   },
   {
@@ -574,6 +533,127 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a counter with a zero total is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if int(b) >= 1 and int(a) > int(b)",
+     "new": "if int(b) >= 0 and int(a) > int(b)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "direction marks are read as text, so a marked counter is missed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    clean = _BIDI_MARKS.sub('', text or '')",
+     "new": "    clean = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_the_other_forms_of_a_counter_are_found"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "what the player sees is ignored: the logical order decides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])",
+     "new": "left, right = r['a'], r['b']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a counter needs no step word: a date or a score is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])' + _STEP_WORD + r'[\\s:.\\-]*(",
+     "new": "_COUNTER = re.compile(r'(?<![\\w\\u0590-\\u05ff])(?:' + _STEP_WORD + r')?[\\s:.\\-]*("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::TheEndCardCounter"
+   ],
+   "expect_failed": [
+    "test_dates_scores_and_a_zero_total_are_not_counters",
+    "test_honest_words_are_not_findings",
+    "test_what_the_player_sees_decides"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the prompt no longer tells the counter helper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "Write the two numbers with Studio.counter(n, total): it returns the text \"n / total\" fixed in left-to-right order, because a plain",
+     "new": "Write the two numbers plainly, because a plain"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the prompt loses the one-variable rule",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "N counts from 1, N never passes M, and when the game has no",
+     "new": "N never passes M, and when the game has no"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_prompt_names_the_counter_helper_and_not_the_spaced_form"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the prompt loses where the hills are drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "so draw them first (after the sky, before every sprite and before the ground)",
+     "new": "so draw them"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_hills_rule_says_where_to_draw_them"
    ]
   },
   {
