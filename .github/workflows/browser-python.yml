@@ -390,7 +390,7 @@ jobs:
           exit 1
       - name: Free game tests
         timeout-minutes: 5
-        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py
       - name: No test may be skipped
         if: always()
         run: |

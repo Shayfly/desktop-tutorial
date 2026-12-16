@@ -277,6 +277,10 @@ class GoogleImageProvider:
             raise ValueError('The reference image is not a PNG, JPEG or WebP image') from None
         if mime != ref['mime'] or len(data) > MAX_REFERENCE_BYTES:
             raise ValueError('The reference image does not match its type or is over ' + str(MAX_REFERENCE_BYTES) + ' bytes')
+        if requirement.constraints.get('reference_shows_person'):
+            # a person's photo leaves the platform only with a recorded consent (who agreed, for what): no consent, nothing is sent
+            if not str(requirement.constraints.get('reference_consent') or '').strip():
+                raise PermissionError('a reference image that shows a person is sent to Google only with a recorded consent (constraints.reference_consent)')
         return ref['data'], mime, hashlib.sha256(data).hexdigest()
 
     def _generate(self, prompt, ratio, *, transparent=False, reference=None):
@@ -418,7 +422,12 @@ class GoogleImageProvider:
                 raise
             self.store.put_bytes(result_key, json.dumps(image).encode())
             self.journal.record_task(child_key, task)
-        self.store.put_bytes(manifest_key, json.dumps({'request_hash': digest, 'quantity': int(requirement.quantity)}).encode())
+        manifest = {'request_hash': digest, 'quantity': int(requirement.quantity)}
+        if reference is not None and requirement.constraints.get('reference_shows_person'):
+            # what left the platform, for the record: the picture's digest and the consent text, never its bytes
+            manifest['reference_sha256'] = reference[2]
+            manifest['reference_consent'] = str(requirement.constraints.get('reference_consent'))[:300]
+        self.store.put_bytes(manifest_key, json.dumps(manifest).encode())
         return ProviderTaskHandle(self.name, task, requirement.id, idempotency_key)
 
     def _check_handle(self, handle):

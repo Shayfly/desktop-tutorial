@@ -1,3 +1,9 @@
+# 2026-12-15 - Games: generated hero and stage art for the free-form studio (Claude Code; branch `claude/game-art-google-v2`, base main b5be55bc)
+
+- Order: the owner's, 2026-12-12 (via the coordinating session; decided 2026-12-15: one PR on main, reuse #751's reference image, add only the consent gate, EXIF strip, report, stage backgrounds and the wiring). Docs: `docs/work/game-free-studio.md`. Supersedes #736 and the local wiring branch.
+- Verified locally (changes of the 2026-12-15 review): `tests/test_game_free_art.py` + `tests/test_game_free.py` 93 passed; browser art tests 5 passed (one at a time); controls `game_free_art` A1-A32 32/32 and browser AB1-AB5 (see the PR for the run). Flag off = main for the worker and the free builder (TestFlagOffIsMain).
+- Privacy: a photo leaves only with a recorded consent, for the owner's account, re-encoded without metadata; the report says sent true/false/unknown with digests, never bytes.
+- NOT verified: a real Google call (no key, no paid call); the full local suite (CLAUDE.md section 2 rule 8, update of 2026-12-12); CI on the exact head SHA pending.
 # 2026-12-12 - Games: audit and a design contract for the owner's games (Claude Code; branch `claude/game-quality-design-contract`)
 
 - Order: the owner's "no generic results" of 2026-12-12 (`inbox/016` on `claude/owner-order-2026-12-12`; quoted in the audit). New customer-result task, own session and branch; no full local suite (CLAUDE.md section 2 rule 8, dated update 2026-12-12 on PR #726).
