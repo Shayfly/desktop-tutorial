@@ -16,7 +16,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_google_connector_itself_refuses_a_persons_reference_image_without_a_consent"
    ],
    "expect_failed": [
     "test_the_google_connector_itself_refuses_a_persons_reference_image_without_a_consent"
@@ -33,7 +33,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_connector_refuses_a_reference_image_that_is_not_the_type_it_says"
    ],
    "expect_failed": [
     "test_the_connector_refuses_a_reference_image_that_is_not_the_type_it_says"
@@ -50,7 +50,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_hero_request_carries_the_photo_and_the_backgrounds_carry_none",
+    "tests/test_game_free_art.py::test_the_photos_metadata_never_leaves_exif_and_gps_are_stripped"
    ],
    "expect_failed": [
     "test_the_hero_request_carries_the_photo_and_the_backgrounds_carry_none",
@@ -68,7 +69,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_photo_without_a_consent_is_not_sent_and_no_hero_is_made"
    ],
    "expect_failed": [
     "test_a_photo_without_a_consent_is_not_sent_and_no_hero_is_made"
@@ -85,7 +86,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_flag_has_two_values_and_an_unknown_one_raises"
    ],
    "expect_failed": [
     "test_the_flag_has_two_values_and_an_unknown_one_raises"
@@ -102,7 +103,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_only_the_owner_account_with_the_flag_on_may"
    ],
    "expect_failed": [
     "test_only_the_owner_account_with_the_flag_on_may"
@@ -119,7 +120,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_an_unpriced_quote_makes_no_request_either"
    ],
    "expect_failed": [
     "test_an_unpriced_quote_makes_no_request_either"
@@ -136,7 +137,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_hero_failure_after_the_request_left_says_sent_unknown"
    ],
    "expect_failed": [
     "test_a_hero_failure_after_the_request_left_says_sent_unknown"
@@ -153,7 +154,20 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_failed_background_is_recorded_and_absent_never_replaced",
+    "tests/test_game_free_art.py::test_a_hero_failure_after_the_request_left_says_sent_unknown",
+    "tests/test_game_free_art.py::test_a_picture_over_budget_is_recorded_and_never_carried",
+    "tests/test_game_free_art.py::test_a_picture_type_the_page_cannot_carry_is_recorded",
+    "tests/test_game_free_art.py::test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence",
+    "tests/test_game_free_art.py::test_a_provider_failure_reaches_the_build_evidence_not_only_the_log",
+    "tests/test_game_free_art.py::test_a_provider_that_did_not_succeed_is_recorded_with_its_status",
+    "tests/test_game_free_art.py::test_a_provider_that_returns_no_picture_is_recorded",
+    "tests/test_game_free_art.py::test_a_quote_of_100_usd_makes_no_request_at_all",
+    "tests/test_game_free_art.py::test_a_quote_over_the_cap_of_one_picture_but_under_the_build_cap_makes_no_request",
+    "tests/test_game_free_art.py::test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request",
+    "tests/test_game_free_art.py::test_an_unpriced_quote_makes_no_request_either",
+    "tests/test_game_free_art.py::test_the_art_of_one_build_stops_at_its_own_cap",
+    "tests/test_game_free_art.py::test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
    ],
    "expect_failed": [
     "test_a_failed_background_is_recorded_and_absent_never_replaced",
@@ -187,7 +201,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_photo_that_is_not_an_image_is_refused_and_nothing_is_sent",
+    "tests/test_game_free_art.py::test_the_photos_metadata_never_leaves_exif_and_gps_are_stripped"
    ],
    "expect_failed": [
     "test_a_photo_that_is_not_an_image_is_refused_and_nothing_is_sent",
@@ -205,7 +220,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told",
+    "tests/test_game_free_art.py::test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model"
    ],
    "expect_failed": [
     "test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told",
@@ -223,7 +239,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_repair_round_reuses_the_art_and_makes_no_second_call"
    ],
    "expect_failed": [
     "test_a_repair_round_reuses_the_art_and_makes_no_second_call"
@@ -240,7 +256,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_only_an_engine_that_says_so_carries_its_own_pictures"
    ],
    "expect_failed": [
     "test_only_an_engine_that_says_so_carries_its_own_pictures"
@@ -257,7 +273,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_worker_records_the_owners_consent_only_with_a_photo",
+    "tests/test_game_free_art.py::test_the_worker_sends_no_photo_when_two_are_marked_as_the_person_or_none_is"
    ],
    "expect_failed": [
     "test_the_worker_records_the_owners_consent_only_with_a_photo",
@@ -275,7 +292,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_worker_stops_when_art_is_on_and_no_image_provider_is_configured"
    ],
    "expect_failed": [
     "test_the_worker_stops_when_art_is_on_and_no_image_provider_is_configured"
@@ -292,7 +309,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told",
+    "tests/test_game_free_art.py::test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model",
+    "tests/test_game_free_art.py::test_the_designs_public_file_has_no_account_id_and_no_photo_digest",
+    "tests/test_game_free_art.py::test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so"
    ],
    "expect_failed": [
     "test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told",
@@ -379,7 +399,9 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::TestFlagOffIsMain::test_the_real_engine_is_not_marked_as_carrying_pictures",
+    "tests/test_game_free_art.py::test_the_worker_gives_the_builder_no_art_plan_when_the_flag_is_off",
+    "tests/test_game_free_art.py::TestFlagOffIsMain::test_the_worker_reads_no_upload_and_passes_no_photos_and_no_plan"
    ],
    "expect_failed": [
     "test_the_real_engine_is_not_marked_as_carrying_pictures",
@@ -398,7 +420,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::TestFlagOffIsMain::test_the_request_reaches_the_model_byte_for_byte"
    ],
    "expect_failed": [
     "test_the_request_reaches_the_model_byte_for_byte"
@@ -415,7 +437,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_picture_the_builder_carries_has_no_exif_and_no_gps"
    ],
    "expect_failed": [
     "test_a_picture_the_builder_carries_has_no_exif_and_no_gps"
@@ -432,7 +454,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_quote_over_the_cap_of_one_picture_but_under_the_build_cap_makes_no_request"
    ],
    "expect_failed": [
     "test_a_quote_over_the_cap_of_one_picture_but_under_the_build_cap_makes_no_request"
@@ -449,7 +471,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_art_of_one_build_stops_at_its_own_cap"
    ],
    "expect_failed": [
     "test_the_art_of_one_build_stops_at_its_own_cap"
@@ -466,7 +488,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_hero_is_a_lossless_png_within_the_weight_and_a_hero_that_cannot_fit_is_recorded"
    ],
    "expect_failed": [
     "test_a_hero_is_a_lossless_png_within_the_weight_and_a_hero_that_cannot_fit_is_recorded"
@@ -483,7 +505,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_picture_over_budget_is_recorded_and_never_carried",
+    "tests/test_game_free_art.py::test_a_stage_background_is_fitted_to_the_page_weight"
    ],
    "expect_failed": [
     "test_a_picture_over_budget_is_recorded_and_never_carried",
@@ -501,7 +524,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_picture_over_budget_is_recorded_and_never_carried"
    ],
    "expect_failed": [
     "test_a_picture_over_budget_is_recorded_and_never_carried"
@@ -518,7 +541,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_picture_type_the_page_cannot_carry_is_recorded"
    ],
    "expect_failed": [
     "test_a_picture_type_the_page_cannot_carry_is_recorded"
@@ -535,7 +558,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_provider_that_did_not_succeed_is_recorded_with_its_status"
    ],
    "expect_failed": [
     "test_a_provider_that_did_not_succeed_is_recorded_with_its_status"
@@ -552,7 +575,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_provider_that_returns_no_picture_is_recorded"
    ],
    "expect_failed": [
     "test_a_provider_that_returns_no_picture_is_recorded"
@@ -569,7 +592,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_picture_whose_digest_changed_since_the_brief_is_refused"
    ],
    "expect_failed": [
     "test_a_picture_whose_digest_changed_since_the_brief_is_refused"
@@ -586,7 +609,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_picture_that_is_not_this_customers_is_refused_not_skipped",
+    "tests/test_game_free_art.py::test_the_picture_is_read_for_the_requests_own_account_and_project"
    ],
    "expect_failed": [
     "test_a_picture_that_is_not_this_customers_is_refused_not_skipped",
@@ -604,7 +628,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_designs_public_file_has_no_account_id_and_no_photo_digest"
    ],
    "expect_failed": [
     "test_the_designs_public_file_has_no_account_id_and_no_photo_digest"
@@ -621,7 +645,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_worker_sends_no_photo_when_two_are_marked_as_the_person_or_none_is"
    ],
    "expect_failed": [
     "test_the_worker_sends_no_photo_when_two_are_marked_as_the_person_or_none_is"
@@ -638,7 +662,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence"
    ],
    "expect_failed": [
     "test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence"
@@ -695,7 +719,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request"
    ],
    "expect_failed": [
     "test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request[-5]",
@@ -714,7 +738,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request"
    ],
    "expect_failed": [
     "test_a_quote_that_is_not_a_finite_number_of_at_least_zero_makes_no_request[abc]"
@@ -731,7 +755,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_flag_off_first_model_call_has_no_art_in_its_system_prompt_or_its_input"
    ],
    "expect_failed": [
     "test_the_flag_off_first_model_call_has_no_art_in_its_system_prompt_or_its_input"
@@ -748,7 +772,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told"
    ],
    "expect_failed": [
     "test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told"
@@ -765,7 +789,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told"
    ],
    "expect_failed": [
     "test_a_second_picture_beside_the_hero_is_carried_and_the_model_and_the_report_are_told"
@@ -782,7 +806,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_picture_is_read_for_the_requests_own_account_and_project"
    ],
    "expect_failed": [
     "test_the_picture_is_read_for_the_requests_own_account_and_project"
@@ -799,7 +823,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_art.py"
+    "tests/test_game_free_art.py::test_the_reason_no_photo_was_sent_is_in_the_evidence_warning"
    ],
    "expect_failed": [
     "test_the_reason_no_photo_was_sent_is_in_the_evidence_warning"
