@@ -677,8 +677,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if built:\n                out.append((built, FC.DEFAULT_ANCHORS.get(qid, {}).get(FC._lang(lang), ())))",
-     "new": "            if False:  # NEGATIVE CONTROL\n                out.append((built, FC.DEFAULT_ANCHORS.get(qid, {}).get(FC._lang(lang), ())))"
+     "old": "            if built:\n                out.append(built)",
+     "new": "            if False:  # NEGATIVE CONTROL\n                out.append(built)"
     }
    ],
    "targets": [

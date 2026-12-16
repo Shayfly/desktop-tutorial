@@ -1017,8 +1017,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "else 'The question \"{q}\" went unanswered twice, so it was closed without an answer.').format(q=name), (name,)))",
-     "new": "else 'The question \"{q}\" went unanswered twice, so it was closed without an answer.').format(q=qid), (name,)))"
+     "old": "else 'The question \"{q}\" went unanswered twice, so it was closed without an answer.').format(q=name))",
+     "new": "else 'The question \"{q}\" went unanswered twice, so it was closed without an answer.').format(q=qid))"
     }
    ],
    "targets": [

@@ -26,6 +26,57 @@
   },
   {
    "id": "NC2",
+   "what": "BL-1: the writer pays although the interpretation would not (the model switch and the budgets are not read)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if self.intake_mode(project_id, account_id).mode != intake_mode.MODEL_WORKER:\n            return None",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return None"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_bl1_the_writer_pays_only_when_the_interpretation_would"
+   ],
+   "expect_failed": [
+    "test_bl1_the_writer_pays_only_when_the_interpretation_would"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "BL-2: the writer's reservation is keyed by a fresh key, so a resent turn pays twice",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_writer.py",
+     "old": "        if self.request_key:\n            return f'intake:{self.account_id}:{self.project_id}:fw:{self.request_key}:writer'[:300]",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return f'intake:{self.account_id}:{self.project_id}:fw:{self.request_key}:writer'[:300]"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_bl2_a_resent_turn_is_one_reservation_and_one_call"
+   ],
+   "expect_failed": [
+    "test_bl2_a_resent_turn_is_one_reservation_and_one_call"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "BL-2: the turn's request key never reaches the writer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        writer = self._fc_writer(project_id, request_key) if read_ok else None",
+     "new": "        writer = self._fc_writer(project_id, None) if read_ok else None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_bl2_the_turns_own_request_key_reaches_the_writer"
+   ],
+   "expect_failed": [
+    "test_bl2_the_turns_own_request_key_reaches_the_writer"
+   ]
+  },
+  {
+   "id": "NC5",
    "what": "the cap of the conversation ignores what was already spent (checked before each call)",
    "mutations": [
     {
@@ -42,7 +93,7 @@
    ]
   },
   {
-   "id": "NC3",
+   "id": "NC6",
    "what": "the per-call bound told to the writer is the whole cap",
    "mutations": [
     {
@@ -59,7 +110,7 @@
    ]
   },
   {
-   "id": "NC4",
+   "id": "NC7",
    "what": "a call that was made is not recorded on the reply, so the cap never counts it",
    "mutations": [
     {
@@ -76,8 +127,25 @@
    ]
   },
   {
-   "id": "NC5",
-   "what": "a model that asks a question already asked is not detected",
+   "id": "NC8",
+   "what": "a writer that raised is not counted at its worst case",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        return Composed(call=worst)\n    record = {'cost': str(cost)",
+     "new": "        return Composed()  # NEGATIVE CONTROL\n    record = {'cost': str(cost)"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case"
+   ],
+   "expect_failed": [
+    "test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "BL-3: a model that asks a question already asked is not detected",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
@@ -86,36 +154,87 @@
     }
    ],
    "targets": [
-    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_repeated_question_closes_the_conversation_loudly"
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_model_that_repeats_an_earlier_question_gets_the_fixed_words_that_turn"
    ],
    "expect_failed": [
-    "test_n_a_repeated_question_closes_the_conversation_loudly"
+    "test_n_a_model_that_repeats_an_earlier_question_gets_the_fixed_words_that_turn"
    ]
   },
   {
-   "id": "NC6",
-   "what": "a model's repeated question is detected but the conversation is not closed",
+   "id": "NC10",
+   "what": "BL-3 / SF-4: the model's question is not compared with the layer's (a tag question replaces the layer's, which the customer never sees)",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        elif c is not None and c.checked is not None and c.checked.repeat and not ready:",
-     "new": "        elif False:  # NEGATIVE CONTROL"
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        if not asks_the_open_question(text, meaning):",
+     "new": "        if False:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
-    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_repeated_question_closes_the_conversation_loudly"
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_writer_side_repeat_is_refused_and_never_closes_the_conversation"
    ],
    "expect_failed": [
-    "test_n_a_repeated_question_closes_the_conversation_loudly"
+    "test_n_a_writer_side_repeat_is_refused_and_never_closes_the_conversation"
    ]
   },
   {
-   "id": "NC7",
+   "id": "NC11",
+   "what": "SF-4: a question about something else passes as the open one",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        if not asks_the_open_question(text, meaning):",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf4_a_question_about_something_else_is_refused"
+   ],
+   "expect_failed": [
+    "test_sf4_a_question_about_something_else_is_refused"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "two questions are not cut to one",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if question_count(text) > MAX_QUESTIONS:\n        text, cut = keep_one_question(text), True",
+     "new": "    if False:  # NEGATIVE CONTROL\n        text, cut = keep_one_question(text), True"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_two_questions_are_cut_to_one"
+   ],
+   "expect_failed": [
+    "test_n_two_questions_are_cut_to_one"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "SF-3: two questions in one sentence count as one",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "                n += max(1, len(_INTERROG.findall(sentence)))",
+     "new": "                n += 1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf3_two_questions_in_one_sentence_or_by_other_means_are_refused"
+   ],
+   "expect_failed": [
+    "test_sf3_two_questions_in_one_sentence_or_by_other_means_are_refused"
+   ]
+  },
+  {
+   "id": "NC14",
    "what": "a sentence that says sound cannot be built is not dropped from the model's words",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    text, claims = drop_unfounded_claims(text, found=found)       # in every mode, the closing included (found by the fuzz, seed 10)",
+     "old": "    text, claims = drop_writer_claims(text, found=found, known=known)       # in every mode, the closing included (found by the fuzz, seed 10)",
      "new": "    claims = []  # NEGATIVE CONTROL"
     }
    ],
@@ -127,13 +246,13 @@
    ]
   },
   {
-   "id": "NC8",
+   "id": "NC15",
    "what": "the claim check skips the closing reply (found by the fuzz, seed 10)",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    text, claims = drop_unfounded_claims(text, found=found)       # in every mode, the closing included (found by the fuzz, seed 10)",
-     "new": "    text, claims = drop_unfounded_claims(text, found=found) if mode != 'closing' else (text, [])  # NEGATIVE CONTROL"
+     "old": "    text, claims = drop_writer_claims(text, found=found, known=known)       # in every mode, the closing included (found by the fuzz, seed 10)",
+     "new": "    text, claims = drop_writer_claims(text, found=found, known=known) if mode != 'closing' else (text, [])  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -144,7 +263,41 @@
    ]
   },
   {
-   "id": "NC9",
+   "id": "NC16",
+   "what": "SF-2: the wide claim check is off (a limit in words the narrow one does not know passes)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "            if sentence not in out and _WIDE_LIMIT.search(sentence) and (_wide_topics(sentence) - exempt):",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf2_a_capability_statement_about_sound_music_or_3d_is_dropped"
+   ],
+   "expect_failed": [
+    "test_sf2_a_capability_statement_about_sound_music_or_3d_is_dropped"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "SF-2: the customer's own limit (\"בלי מוזיקה\") is read back as a false claim",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "                exempt |= _wide_topics(sentence) | _topics(sentence)",
+     "new": "                pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf2_what_the_gate_found_and_what_the_customer_asked_for_is_not_a_claim"
+   ],
+   "expect_failed": [
+    "test_sf2_what_the_gate_found_and_what_the_customer_asked_for_is_not_a_claim"
+   ]
+  },
+  {
+   "id": "NC18",
    "what": "the sound that 'will not be too loud' is read as a claim that the platform has no sound (follow-up 3)",
    "mutations": [
     {
@@ -161,12 +314,12 @@
    ]
   },
   {
-   "id": "NC10",
+   "id": "NC19",
    "what": "a sensitive fact the model guesses is used",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')) | (sensitive_additions(text) - sensitive_topics(draft))",
+     "old": "    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')) | (sensitive_additions(text) - sensitive_additions(draft))",
      "new": "    guessed = set()  # NEGATIVE CONTROL"
     }
    ],
@@ -178,41 +331,160 @@
    ]
   },
   {
-   "id": "NC11",
-   "what": "a sensitive fact the customer excluded may be added by the model (only unknown topics are refused; found by the fuzz, seed 73)",
+   "id": "NC20",
+   "what": "BL-4: only unknown topics are refused; a sign-in the customer excluded may be added",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')) | (sensitive_additions(text) - sensitive_topics(draft))",
+     "old": "    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')) | (sensitive_additions(text) - sensitive_additions(draft))",
      "new": "    guessed = sensitive_topics(text) - sensitive_topics(f'{draft}\\n{known}')  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
-    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_an_addition_the_customer_excluded_is_refused_a_negation_is_not"
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_bl4_the_five_reviewed_guesses_never_reach_the_customer"
    ],
    "expect_failed": [
-    "test_n_an_addition_the_customer_excluded_is_refused_a_negation_is_not"
+    "test_bl4_the_five_reviewed_guesses_never_reach_the_customer"
    ]
   },
   {
-   "id": "NC12",
-   "what": "a reply in another language than the conversation's reaches the customer",
+   "id": "NC21",
+   "what": "BL-4: a stray 'לא' anywhere in the sentence switches the addition check off",
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if not _language_ok(text, lang):\n        return Words(problems=['not in the conversation\\'s language'])",
-     "new": "    if False:  # NEGATIVE CONTROL\n        return Words(problems=['not in the conversation\\'s language'])"
+     "old": "                    before = _WORD.findall(sentence[:m.start()])[-4:]",
+     "new": "                    before = _WORD.findall(sentence)  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
-    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_silence_noise_and_shape_fall_back_to_the_fixed_words"
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_bl4_a_stray_no_does_not_switch_the_check_off_and_a_real_negation_does_not_trip_it"
    ],
    "expect_failed": [
-    "test_n_silence_noise_and_shape_fall_back_to_the_fixed_words"
+    "test_bl4_a_stray_no_does_not_switch_the_check_off_and_a_real_negation_does_not_trip_it"
    ]
   },
   {
-   "id": "NC13",
+   "id": "NC22",
+   "what": "BL-4: a summary lead-in may mention a sensitive topic",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text) or sensitive_topics(text)):",
+     "new": "    if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text)):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_bl4_a_summary_lead_in_never_mentions_a_sensitive_topic"
+   ],
+   "expect_failed": [
+    "test_bl4_a_summary_lead_in_never_mentions_a_sensitive_topic"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "SF-5: a summary lead-in may carry a price or a status",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text) or sensitive_topics(text)):",
+     "new": "    if mode == 'lead_in' and (sensitive_topics(text)):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf5_a_lead_in_with_a_price_or_a_status_is_refused"
+   ],
+   "expect_failed": [
+    "test_sf5_a_lead_in_with_a_price_or_a_status_is_refused"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a reply in another language than the conversation's, or with an English word the customer never used, reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        return all(w.lower() in seen for w in re.findall(r'[A-Za-z]{3,}', text))",
+     "new": "        return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf_an_english_word_in_front_of_a_hebrew_reply_is_refused_unless_the_customer_used_it"
+   ],
+   "expect_failed": [
+    "test_sf_an_english_word_in_front_of_a_hebrew_reply_is_refused_unless_the_customer_used_it"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "SF-1: an unreadable store reads as no call made yet, so the cap does not count",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            self.store.messages_for(project_id, limit=500)\n            read_ok = True",
+     "new": "            read_ok = True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf1_an_unreadable_store_makes_no_call_and_says_so"
+   ],
+   "expect_failed": [
+    "test_sf1_an_unreadable_store_makes_no_call_and_says_so"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "SF-6: an Arabic next step is not seen as a next step",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "_AR_STEP = re.compile(r'(?<![\\w\\u0600-\\u06ff])(?:اكتبوا|",
+     "new": "_AR_STEP = re.compile(r'(?<![\\w\\u0600-\\u06ff])(?:zzzz|"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_sf6_an_arabic_statement_with_a_next_step_is_accepted_and_the_step_is_added_once"
+   ],
+   "expect_failed": [
+    "test_sf6_an_arabic_statement_with_a_next_step_is_accepted_and_the_step_is_added_once"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a closing that does not say it is closed passes",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    if mode == 'closing' and (asks is not None or asks_count(text) or not _CLOSING_CUE.search(text)):",
+     "new": "    if mode == 'closing' and (asks is not None or asks_count(text)):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_nits_a_closing_that_does_not_say_it_is_closed_and_a_hostile_asks_are_refused"
+   ],
+   "expect_failed": [
+    "test_nits_a_closing_that_does_not_say_it_is_closed_and_a_hostile_asks_are_refused"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the model's own token is logged unsanitised",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "    shown = re.sub(r'[^\\w:.\\-]', '?', str(asks))[:40] if asks is not None else None",
+     "new": "    shown = str(asks) if asks is not None else None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_free_conversation_writer.py::R_ReviewOf778::test_nits_a_closing_that_does_not_say_it_is_closed_and_a_hostile_asks_are_refused"
+   ],
+   "expect_failed": [
+    "test_nits_a_closing_that_does_not_say_it_is_closed_and_a_hostile_asks_are_refused"
+   ]
+  },
+  {
+   "id": "NC29",
    "what": "a summary turn with a gate is closed (mutant S6)",
    "mutations": [
     {
@@ -229,7 +501,7 @@
    ]
   },
   {
-   "id": "NC14",
+   "id": "NC30",
    "what": "an approve_build turn is closed (mutant S5)",
    "mutations": [
     {
@@ -246,7 +518,7 @@
    ]
   },
   {
-   "id": "NC15",
+   "id": "NC31",
    "what": "a show_plan turn is closed (mutant S5)",
    "mutations": [
     {
@@ -263,12 +535,12 @@
    ]
   },
   {
-   "id": "NC16",
+   "id": "NC32",
    "what": "the summary turn loses its text and keeps only the model's lead-in",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                reply = (words + '\\n\\n' + body).strip()",
+     "old": "                reply = (words + '\\n\\n' + reply).strip()          # the lead-in; the summary, its declared lines and its buttons stay whole",
      "new": "                reply = words  # NEGATIVE CONTROL"
     }
    ],
@@ -280,24 +552,7 @@
    ]
   },
   {
-   "id": "NC17",
-   "what": "a reworded declared line may drop the words that say what is built",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/free_conversation.py",
-     "old": "        if not _language_ok(new, lang) or any(a not in new for a in anchors) or sensitive_topics(new) - sensitive_topics(fixed):",
-     "new": "        if not _language_ok(new, lang) or sensitive_topics(new) - sensitive_topics(fixed):  # NEGATIVE CONTROL"
-    }
-   ],
-   "targets": [
-    "tests/test_free_conversation_writer.py::B_FullBriefs::test_b_a_declared_default_is_always_shown_in_the_summary_and_may_be_reworded_only_with_its_anchors"
-   ],
-   "expect_failed": [
-    "test_b_a_declared_default_is_always_shown_in_the_summary_and_may_be_reworded_only_with_its_anchors"
-   ]
-  },
-  {
-   "id": "NC18",
+   "id": "NC33",
    "what": "follow-up 1: a fair re-ask after a reopen is closed (the brief is compared with the start of the turn, not with the last ask)",
    "mutations": [
     {
@@ -314,7 +569,7 @@
    ]
   },
   {
-   "id": "NC19",
+   "id": "NC34",
    "what": "follow-up 1: what the brief held at each ask is not stored",
    "mutations": [
     {
@@ -331,7 +586,7 @@
    ]
   },
   {
-   "id": "NC20",
+   "id": "NC35",
    "what": "follow-up 4: Arabic gets the English wording",
    "mutations": [
     {
@@ -348,7 +603,7 @@
    ]
   },
   {
-   "id": "NC21",
+   "id": "NC36",
    "what": "the adapter makes a call quoted above the bound the conversation's cap allows",
    "mutations": [
     {
@@ -365,7 +620,7 @@
    ]
   },
   {
-   "id": "NC22",
+   "id": "NC37",
    "what": "the adapter takes a call whose cost is unknown as a cost",
    "mutations": [
     {
@@ -382,7 +637,7 @@
    ]
   },
   {
-   "id": "NC23",
+   "id": "NC38",
    "what": "the adapter keeps the money reserved when the queue is down",
    "mutations": [
     {
@@ -396,23 +651,6 @@
    ],
    "expect_failed": [
     "test_p_a_queue_that_is_down_gives_the_money_back"
-   ]
-  },
-  {
-   "id": "NC24",
-   "what": "a writer that raised is not counted at its worst case",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/free_conversation.py",
-     "old": "        return Composed(call=worst)\n    record = {'cost': str(cost)",
-     "new": "        return Composed()  # NEGATIVE CONTROL\n    record = {'cost': str(cost)"
-    }
-   ],
-   "targets": [
-    "tests/test_free_conversation_writer.py::N_AModelThatMisbehaves::test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case"
-   ],
-   "expect_failed": [
-    "test_n_a_model_that_raises_is_a_fixed_reply_and_the_worst_case"
    ]
   }
  ]

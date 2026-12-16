@@ -48,9 +48,13 @@ class ReservedFreeWriter:
         self.last_reservation_id: str | None = None
 
     def _key(self, user: str) -> str:
+        # the turn's own request_key (the client sends the same key again when a request is dropped): the same turn is ONE reservation, so
+        # a retry reuses it and makes no second paid call, whatever the state it was worded from (review of #778, BL-2). No key (a direct
+        # caller): a key of its own that no other call shares.
+        if self.request_key:
+            return f'intake:{self.account_id}:{self.project_id}:fw:{self.request_key}:writer'[:300]
         digest = hashlib.sha256(user.encode('utf-8')).hexdigest()[:24]
-        tail = self.request_key or hashlib.sha256(os.urandom(8)).hexdigest()[:16]
-        return f'intake:{self.account_id}:{self.project_id}:fw:{tail}:{digest}'[:300]
+        return f'intake:{self.account_id}:{self.project_id}:fw:{hashlib.sha256(os.urandom(8)).hexdigest()[:16]}:{digest}'[:300]
 
     def __call__(self, system: str, user: str, max_cost: Decimal) -> tuple[str, str]:
         self.last_reservation_id = None

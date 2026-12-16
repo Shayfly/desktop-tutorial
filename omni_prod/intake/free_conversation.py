@@ -123,10 +123,6 @@ DEFAULT_BUILT = {'personal_data': {'ar': 'لذلك لن تُحفظ بيانات 
                                    'en': 'So the site will not store visitors\' personal details: the safe default, which can be changed in the specification.'}}
 
 
-# The words a reworded line of "what is built in its place" must keep (free_writer reworded declared lines, `_declared_ok`)
-DEFAULT_ANCHORS = {'personal_data': {'he': ('פרטים אישיים',), 'en': ('personal details',), 'ar': ('بيانات شخصية',)}}
-
-
 def stamp(value) -> str | None:
     """A short fingerprint of a stated value (None for none), stored per fact on every reply: what the brief held when a question was asked."""
     import hashlib
@@ -324,9 +320,14 @@ def drop_unfounded_claims(text: str, *, found: tuple = ()) -> tuple[str, list[st
     return ('\n'.join(kept).strip() or text), claims
 
 
+_AR_STEP = re.compile(r'(?<![\w\u0600-\u06ff])(?:اكتبوا|أخبروني|اضغطوا|أجيبوا|افتحوا|اسألوا|أرسلوا|قولوا)(?![\w\u0600-\u06ff])')
+
+
 def ends_with_a_step(text: str, *, asks: bool, has_button: bool) -> bool:
     """A reply ends with one clear next step: a question, or a button (the approval), or a sentence that tells what to do."""
     last = (_split(text)[-1] or [''])[-1] if (text or '').strip() else ''     # the LAST sentence tells what to do
+    if _AR_STEP.search(last):          # an Arabic next step (review of #778, SF-6)
+        return True
     return asks or has_button or bool(re.search(r'(?<![\w\u0590-\u05ff])(?:כתבו|לחצו|ענו|שלחו|פתחו|שאלו|write|press|click|answer|open|tell\s+me|ask)(?![\w\u0590-\u05ff])', last, re.I))
 
 
@@ -356,7 +357,7 @@ WRITER_SYSTEM = (
     'You are the voice of a friendly, capable person who helps a customer describe the website or game they want built. You follow the '
     "customer's brief and never interrogate: you answer what they said, use their own facts, and ask only what is really missing.\n"
     'INPUT: one JSON object "state". OUTPUT: ONLY a JSON object {"reply": "<your words>", "asks": "<the id of the question you ask, or null>"}'
-    '; on a summary turn (state.mode = "lead_in") also "declared": a list with one reworded sentence for each item of state.declared_lines.\n'
+    '.\n'
     'RULES\n'
     '1. Write in state.language, in plain natural speech, as one person to another. Short: one to three sentences. No lists, no headings, no '
     'markdown, no emoji. Greet once, in the first reply only (state.conversation is empty).\n'
@@ -372,23 +373,30 @@ WRITER_SYSTEM = (
     'state.declared_defaults is not empty, say plainly what will be built in its place.\n'
     '6. state.draft is the fixed text the platform would have shown: it holds every fact you may use. Do not add facts, prices or promises.\n'
     '7. End with a question, or with one clear next step for the customer. If state.mode = "lead_in" a summary with its price and buttons '
-    'follows your words: write only one or two sentences that lead into it, and do not repeat it; for each item of state.declared_lines '
-    '(a question that was closed without an answer, and what is built in its place) put one reworded sentence in "declared", in the same '
-    'order, keeping the name of the question and what is built, with no question in it. If state.mode = "closing", say kindly that '
+    'follows your words: write only one or two sentences that lead into it, with no number, price or status (the summary says them), and '
+    'do not repeat it. If state.mode = "closing", say kindly that '
     'you will not ask again and where to go on (state.ask is null).')
 
 _FENCE = re.compile(r'```|\*\*|(?m:^\s*#{1,6}\s)|(?m:^\s*(?:[-*•]|\d+[.)])\s)')
-_SENSITIVE = {
-    'login': re.compile(r'התחברות|הרשמה|להירשם|חשבון\s+משתמש|סיסמ|\bsign[\s-]?(?:in|up)\b|\blog[\s-]?in\b|\bpassword|تسجيل\s+الدخول|كلمة\s+مرور', re.I),
-    'payment': re.compile(r'תשלום|תשלומים|כרטיס\s+אשראי|סליקה|\bpayments?\b|\bcheckout\b|\bcredit\s+card|الدفع|بطاقة\s+ائتمان', re.I),
-    'personal': re.compile(r'פרטים\s+אישיים|מידע\s+אישי|נתונים\s+אישיים|\bpersonal\s+(?:data|details|information)\b|بيانات\s+شخصية', re.I),
-}
+_INLINE_LIST = re.compile(r'(?:(?<=\s)|^)\d{1,2}[.)](?=\s)')          # "1) ... 2) ..." in the middle of a line is a list too
 _LETTERS = {'he': re.compile(r'[֐-׿]'), 'ar': re.compile(r'[؀-ۿ]'), 'en': re.compile(r'[A-Za-z]')}
 
-
-_ADD = re.compile(r'אוסיף|נוסיף|להוסיף|אכלול|נכלול|אבנה|נבנה|אאסוף|נאסוף|אשמור|נשמור|\bשומר(?:ים)?\b|\bיהיה\b|\bתהיה\b|\bיהיו\b|\bגם\b|'
-                  r'\badd(?:ing)?\b|\binclude|\bwill\s+(?:have|store|collect|be)\b|\bI\'ll\b|\bwe\'ll\b|سأضيف|سنضيف', re.I)
-_NEGATION = re.compile(r'\bבלי\b|\bאין\b|\bללא\b|\bלא\b|\bאי\b|\bno\b|\bnot\b|\bwithout\b|\bnever\b|بدون|\bلا\b', re.I)
+# What a model sentence may not say on its own (review of #778, BL-4): sign-in, payment, and what is stored about visitors. A TERM of a topic is
+# allowed in the model's words only when the customer's words or the layer's own text carry that topic; and a sentence that ADDS or stores it
+# ("נוסיף כניסה למשתמשים", "הטופס ישמור את הפרטים של המבקרים") is allowed only when the layer's own text says the same, unnegated -- the
+# customer's "בלי התחברות" is no licence for "אוסיף התחברות". Prefer a false refusal (the fixed words) to a false pass.
+_SENSITIVE = {
+    'login': re.compile(r'התחברות|הרשמה|להירשם|חשבון|כניסה\s+ל|אזור\s+אישי|משתמשים|סיסמ|\bsign[\s-]?(?:in|up)\b|\blog[\s-]?in\b|\bpassword|\baccount|تسجيل|كلمة\s+مرور|حساب|منطقة\s+شخصية', re.I),
+    'payment': re.compile(r'תשלום|תשלומים|לשלם|עגלת\s+קניות|עגלה|חנות|קנייה|רכישה|כרטיס\s+אשראי|סליקה|\bpayments?\b|\bpay\b|\bcheckout\b|\bcart\b|\bshop\b|'
+                          r'\bcredit\s+card|الدفع|سلة|متجر|بطاقة', re.I),
+    'personal': re.compile(r'פרטים\s+אישיים|מידע\s+אישי|נתונים\s+אישיים|הפרטים\s+של|פרטי\s+(?:ה)?(?:מבקרים|לקוחות|גולשים|פונים)|שם,?\s+טלפון|טלפון\s+ו?מייל|'
+                           r'מייל\s+של|\bpersonal\s+(?:data|details|information)\b|\bvisitors?\W+(?:data|details)|بيانات\s+شخصية|بيانات\s+الزوار', re.I),
+}
+_ADD = re.compile(r'אוסיף|נוסיף|להוסיף|אכלול|נכלול|אבנה|נבנה|נאסוף|אאסוף|יאסוף|אשמור|נשמור|ישמור|שומר(?:ים)?|יישמרו|יישמר|תישמר|יהיה|תהיה|יהיו|'
+                  r'ניתן\s+ל|אפשרות|נאפשר|אפשר\s+ל|יוכלו|\badd(?:ing)?\b|\binclude|\bstore|\bsave|\bcollect|\bwill\b|\bcan\b|\ballow|\bbuild|'
+                  r'سأضيف|سنضيف|سنبني|سيكون|سنحفظ|سنجمع', re.I)
+_NEGATOR = re.compile(r'^[שו]?(?:בלי|אין|ללא|לא|אל)$|^(?:no|not|never|without)$|^[وب]?(?:لا|لن|بدون)$', re.I)
+_WORD = re.compile(r'[\w֐-׿؀-ۿ\']+')
 
 
 def sensitive_topics(text: str) -> set[str]:
@@ -396,13 +404,19 @@ def sensitive_topics(text: str) -> set[str]:
 
 
 def sensitive_additions(text: str) -> set[str]:
-    """The sensitive topics a reply ADDS: a sentence that says it will be added, stored or included, with no negation in it ("אוסיף התחברות",
-    "יהיה גם תשלום"). The customer's own "אין התחברות" and the layer's "לא יישמרו פרטים אישיים" are not additions."""
+    """The sensitive topics a reply ADDS: a sentence with an adding or storing verb and a term of the topic that no negator stands in front of
+    (within four words, so a "לא" elsewhere in the sentence -- "זה לא מסובך" -- switches nothing off). "אין התחברות" and "לא יישמרו פרטים אישיים"
+    are not additions; "אוסיף התחברות עם סיסמה, זה לא מסובך" is."""
     out: set[str] = set()
     for line in _split(text):
         for sentence in line:
-            if _ADD.search(sentence) and not _NEGATION.search(sentence):
-                out |= sensitive_topics(sentence)
+            if not _ADD.search(sentence) or _ASK.search(sentence):        # a question asserts nothing
+                continue
+            for topic, rx in _SENSITIVE.items():
+                for m in rx.finditer(sentence):
+                    before = _WORD.findall(sentence[:m.start()])[-4:]
+                    if not any(_NEGATOR.match(w) for w in before):
+                        out.add(topic)
     return out
 
 
@@ -417,31 +431,135 @@ def drop_questions(text: str) -> str:
     return re.sub(r'\s*\n\s*', '\n', re.sub(r'[ \t]+', ' ', ''.join(out))).strip(' \n;,')
 
 
-def _language_ok(text: str, lang) -> bool:
+def _language_ok(text: str, lang, allowed: str = '') -> bool:
+    """The conversation's language: at least 60% of the letters, and, in Hebrew or Arabic, no Latin word the customer or the layer did not use
+    ("Sure!" in front of a Hebrew reply passed the ratio: found by the fuzz, seed 11). Names and brands the customer wrote may stay."""
     lg = _lang(lang)
-    letters = len(re.findall(r'[A-Za-z֐-׿؀-ۿ]', text))
-    return letters > 0 and len(_LETTERS[lg].findall(text)) / letters >= 0.6
+    letters = len(re.findall(r'[A-Za-z\u0590-\u05ff\u0600-\u06ff]', text))
+    if not letters or len(_LETTERS[lg].findall(text)) / letters < 0.6:
+        return False
+    if lg != 'en':
+        seen = (allowed or '').lower()
+        return all(w.lower() in seen for w in re.findall(r'[A-Za-z]{3,}', text))
+    return True
+
+
+# One question means one: "?" is not the only sign (review of #778, SF-3). An interrogative word that opens a clause counts (two in one
+# sentence are two questions), so does "ספרו לי ..." and a list numbered inside a line. Used on the model's words only.
+_INTERROG = re.compile(r'(?<![\w֐-׿])ו?(?:מה|מי|איך|איפה|כמה|מתי|למה|האם|איזה|איזו|אילו|מדוע)(?![\w֐-׿])|'
+                       r'\b(?:what|which|how|why|when|where|who|do\s+you|are\s+you|would\s+you|can\s+you)\b|'
+                       r'(?<![\w؀-ۿ])(?:هل|ماذا|كيف|لماذا|متى|أين|كم)(?![\w؀-ۿ])', re.I)
+_ASK_OPEN = re.compile(r'^\s*(?:ו?(?:מה|מי|איך|איפה|כמה|מתי|למה|האם|איזה|איזו|אילו|מדוע)\b|(?:what|which|how|why|when|where|who|do|are|would|can)\b|'
+                       r'(?:هل|ماذا|كيف|لماذا|متى|أين|كم)\b)', re.I)
+_ASK_TELL = re.compile(r'(?<![\w֐-׿])(?:ספרו|אמרו|תגידו|תאמרו|שלחו)\s+(?:לי|לנו)(?![\w֐-׿])|\btell\s+me\b|\bplease\s+tell\b|أخبروني|قولوا\s+لي', re.I)
+
+
+def asks_count(text: str) -> int:
+    n = 0
+    for line in _split(text):
+        for sentence in line:
+            if _ASK.search(sentence):
+                n += max(1, len(_INTERROG.findall(sentence)))
+            elif _ASK_OPEN.match(sentence) or _ASK_TELL.search(sentence):
+                n += 1
+    return n
+
+
+_STOP = frozenset('שלכם שלך אתם אתן יש לכם לכן לי זה זאת הוא היא מה מי איך כמה האם אתה את על עם כדי גם או אבל כי אם לא כן ספרו אמרו כתבו אפשר the and you your for that this what how are have'.split())
+_PREFIX = re.compile(r'^[ולבהמשכ]{1,2}(?=\w{3})')
+
+
+def _stems(text: str) -> set[str]:
+    out = set()
+    for w in re.findall(r'[A-Za-z֐-׿؀-ۿ]{3,}', (text or '').lower()):
+        if w in _STOP:
+            continue
+        out.add(w)
+        out.add(_PREFIX.sub('', w))
+    return out - _STOP
+
+
+def asks_the_open_question(text: str, meaning: str) -> bool:
+    """The model's question is about what the layer holds open (review of #778, SF-4): its words share a content word with the layer's own
+    question. "איזה צבע אתם הכי אוהבים?" for an open "מה שם העסק?" shares none, and burns the question that was never asked."""
+    sentence = last_question(text) or text
+    return bool(_stems(sentence) & _stems(meaning))
+
+
+# A sentence about sound, music, 3D, animation or graphics that sets a limit, in words the narrow claim check does not know (SF-2), Arabic too.
+_WIDE_TOPICS = {'sound': re.compile(r'סאונד|צליל|מוזיק|שקט\s+לגמרי|\bsound|\bmusic|\baudio|\bsilent|صوت|الصوت|موسيق|أصوات', re.I),
+                '3d': re.compile(r'תלת|\b3d\b|three[- ]d\b|ثلاثي\s+الأبعاد|ثلاثية', re.I),
+                'animation': re.compile(r'אנימציה|\banimation|رسوم\s+متحركة', re.I),
+                'graphics': re.compile(r'גרפיק|\bgraphics|رسوميات', re.I)}
+_WIDE_LIMIT = re.compile(r'בלי|ללא|בחוץ|מעבר\s+ל|נוותר|נשמיט|שקט\s+לגמרי|אי\s+אפשר|לא\s+(?:נבנה|נכלול|נוסיף|נעשה|נתמוך)|\bwithout\b|\bbeyond\b|\bleave\s+out|\bleft\s+out|\bsilent\b|'
+                         r'\bno\s+(?:sound|music|audio|3d)|\bnot\s+(?:include|support|build)|بدون|خارج|لا\s+(?:يمكن|نستطيع|نبني|ندعم)|غير\s+(?:مدعوم|متاح|ممكن)|لن\s+(?:نبني|نضيف|يكون)', re.I)
+
+
+def _wide_topics(sentence: str) -> set[str]:
+    return {k for k, rx in _WIDE_TOPICS.items() if rx.search(sentence)}
+
+
+def writer_claims(text: str, found: tuple = (), known: str = '') -> list[str]:
+    """The sentences of the model's words that say a topic cannot be built: the narrow check (`false_claims`) and the wide one above, except a
+    topic the gate found this turn, and a limit the customer's own words set (they asked for "בלי מוזיקה": saying it back is no claim)."""
+    exempt = set(found)
+    for line in _split(known):
+        for sentence in line:
+            if _WIDE_LIMIT.search(sentence):
+                exempt |= _wide_topics(sentence) | _topics(sentence)
+    out = list(false_claims(text, tuple(exempt)))
+    for line in _split(text):
+        for sentence in line:
+            if sentence not in out and _WIDE_LIMIT.search(sentence) and (_wide_topics(sentence) - exempt):
+                out.append(sentence)
+            elif sentence not in out and re.search(r'שקט\s+לגמרי', sentence) and 'sound' not in exempt:
+                out.append(sentence)
+    return out
+
+
+def drop_writer_claims(text: str, *, found: tuple = (), known: str = '') -> tuple[str, list[str]]:
+    claims = writer_claims(text, found, known)
+    if not claims:
+        return text, []
+    kept = []
+    for line in _split(text):
+        row = ' '.join(s for s in line if s not in claims)
+        if row.strip():
+            kept.append(row)
+    return '\n'.join(kept).strip(), claims
+
+
+# A summary's lead-in says nothing about money or status (SF-5): the price, the buttons and what was approved are the layer's.
+_LEAD_FORBIDDEN = re.compile(r'\d|[₪$€]|שקל|ש"ח|דולר|מחיר|עלות|עולה|קרדיט|\busd\b|\bprice|\bcost|אישרתם|אושר|התחיל|הבנייה|נבנה\b|נבנית|שולם|חויב|'
+                             r'\bapproved|\bstarted|\bpaid|\bcharged|سعر|تكلفة|اعتمدتم|بدأ', re.I)
+_CLOSING_CUE = re.compile(r'לא\s+(?:אשאל|אחזור|אמשיך|חוזר|שואל)|עוצר|עצרתי|סגרתי|נסגר|סגור|\bnot\s+(?:ask|repeat)|\bstop|\bclosed|لن\s+(?:أسأل|أكرر)|أتوقف|أغلقت', re.I)
 
 
 class Words:
-    """What the checks of a model reply decided: `text` (None = refused), what it `asks`, why it was refused, and whether the model repeated a
-    question (the conversation is then closed, loudly -- never a silent loop)."""
-    __slots__ = ('text', 'asks', 'declared', 'problems', 'repeat', 'dropped', 'cut')
+    """What the checks of a model reply decided: `text` (None = refused), what it `asks`, why it was refused, and whether the refusal was a
+    repeated question (a refusal like any other: the fixed words are shown, nothing is closed -- review of #778, BL-3)."""
+    __slots__ = ('text', 'asks', 'problems', 'repeat', 'dropped', 'cut')
 
-    def __init__(self, text=None, asks=None, declared=None, problems=(), repeat=False, dropped=0, cut=False):
-        self.text, self.asks, self.declared = text, asks, declared
+    def __init__(self, text=None, asks=None, problems=(), repeat=False, dropped=0, cut=False):
+        self.text, self.asks = text, asks
         self.problems, self.repeat, self.dropped, self.cut = list(problems), repeat, dropped, cut
 
 
-def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), draft: str = '', known: str = '',
-                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False, declared_specs: tuple = ()) -> Words:
-    """Every check a model reply must pass. `raw` is the writer's text (a JSON envelope). Refused = Words(text=None, problems=[...]).
+def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), draft: str = '', known: str = '', meaning: str = '',
+                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False) -> Words:
+    """Every check a model reply must pass. `raw` is the writer's text (a JSON envelope). Refused = Words(text=None, problems=[...]); the
+    customer then sees the fixed words of the layer, and NOTHING is closed or recorded as asked that was not shown.
       the envelope  -- {"reply": str, "asks": id|null}; anything else is refused (plain prose is never a reply: 2026-11-29)
-      repeat        -- it asks a question already asked (an id in `before`, or its wording equals an earlier question): closes, loudly
-      one question  -- more than one is cut to one; exactly one when the layer holds a question open, none when it holds none
-      claims        -- a sentence that says sound / music / 3D / graphics cannot be built is dropped unless the gate found it (`found`)
-      silent guess  -- a sign-in, payment or personal-data statement that neither the customer, the draft nor the history holds is refused
-      shape         -- no list, no markdown, the conversation's language, short, and it ends with one clear next step"""
+      repeat        -- it asks a question already asked (an id in `before`, or its wording equals an earlier question): refused
+      one question  -- "?" sentences are cut to one; an interrogative word, "ספרו לי" or a list inside a line counts too (two in one sentence is
+                       refused); exactly the open one when the layer holds a question open (it must share a content word with the layer's own
+                       question), none when it holds none
+      claims        -- a sentence that says sound / music / 3D / graphics cannot be built is dropped unless the gate found it (`found`) or the
+                       customer set that limit themself
+      silent guess  -- a sign-in, payment or personal-data TERM the customer and the layer never used is refused, and so is a sentence that ADDS
+                       or stores one that the layer's own text does not say (a stray "לא" elsewhere in the sentence switches nothing off)
+      shape         -- no list, no markdown, the conversation's language, short, one clear next step; a summary's lead-in has no number, price or
+                       status word; a closing says it is closed"""
     import json
     try:
         data = json.loads(raw) if isinstance(raw, str) else raw
@@ -452,67 +570,51 @@ def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), 
     asks = data.get('asks')
     if asks is not None and not isinstance(asks, str):
         return Words(problems=['asks is not an id or null'])
+    shown = re.sub(r'[^\w:.\-]', '?', str(asks))[:40] if asks is not None else None       # what the model wrote, as a log-safe token
     text = data['reply'].strip()
-    problems: list[str] = []
     if len(text) > MAX_REPLY_CHARS.get(mode, MAX_REPLY_CHARS['reply']):
         return Words(problems=['too long'])
-    if _FENCE.search(text) or '{' in text or '}' in text:
+    if _FENCE.search(text) or len(_INLINE_LIST.findall(text)) >= 2 or '{' in text or '}' in text:
         return Words(problems=['a list, markdown or a JSON leftover'])
-    if not _language_ok(text, lang):
+    if not _language_ok(text, lang, f'{draft}\n{known}'):
         return Words(problems=['not in the conversation\'s language'])
-    # a repeated question: by id (the model says what it asks) and by its wording
+    if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text) or sensitive_topics(text)):
+        return Words(problems=['a number, a price, a status word or a sensitive topic in a summary lead-in'])
     mid = model_question_id(keep_one_question(text))
     if (asks and asks != ask_id and asks in before) or (mid and mid in prior_questions and ask_id not in before):
         return Words(problems=['repeats a question already asked'], repeat=True)
-    if mode == 'closing' and (asks is not None or question_count(text)):
-        return Words(problems=['asks while closing'])
+    if mode == 'closing' and (asks is not None or asks_count(text) or not _CLOSING_CUE.search(text)):
+        return Words(problems=['a closing that asks, or does not say that it is closed'])
     if ask_id is not None and asks != ask_id and mode != 'closing':
-        return Words(problems=[f'asks {asks!r}, the layer holds {ask_id!r} open'])
+        return Words(problems=[f'asks {shown!r}, the layer holds {ask_id!r} open'])
     if ask_id is None and asks is not None:
-        return Words(problems=[f'asks {asks!r}, the layer holds nothing open'])
+        return Words(problems=[f'asks {shown!r}, the layer holds nothing open'])
     cut = False
     if question_count(text) > MAX_QUESTIONS:
         text, cut = keep_one_question(text), True
-    if ask_id is None and question_count(text):
+    if ask_id is None and asks_count(text):
         text = drop_questions(text)
-        if not text:
-            return Words(problems=['nothing but a question while none is open'])
-    if ask_id is not None and question_count(text) != 1:
-        return Words(problems=['the open question is not asked'])
-    text, claims = drop_unfounded_claims(text, found=found)       # in every mode, the closing included (found by the fuzz, seed 10)
+        if not text or asks_count(text):
+            return Words(problems=['a question while none is open'])
+    if ask_id is not None and mode != 'closing':
+        if asks_count(text) != 1:
+            return Words(problems=['not exactly one question'])
+        if not asks_the_open_question(text, meaning):
+            return Words(problems=['the question is not the one the layer holds open'])
+    text, claims = drop_writer_claims(text, found=found, known=known)       # in every mode, the closing included (found by the fuzz, seed 10)
     dropped = len(claims)
-    if dropped and (not text.strip() or (ask_id is not None and question_count(text) != 1)):
+    if dropped and (not text.strip() or (ask_id is not None and asks_count(text) != 1)):
         return Words(problems=['a claim that cannot be built was all of the reply'], dropped=dropped)
-    # a sensitive fact is never guessed: not one that nothing the customer, the layer or the history holds, and not one ADDED that the layer's
-    # own text does not carry (a customer's "אין התחברות" is no licence to say "אוסיף התחברות"; found by the fuzz, seed 73)
-    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\n{known}')) | (sensitive_additions(text) - sensitive_topics(draft))
+    guessed = (sensitive_topics(text) - sensitive_topics(f'{draft}\n{known}')) | (sensitive_additions(text) - sensitive_additions(draft))
     if guessed:
         return Words(problems=['guesses a sensitive fact: ' + ','.join(sorted(guessed))])
-    if not ends_with_a_step(text, asks=question_count(text) > 0, has_button=has_button):
+    if not ends_with_a_step(text, asks=asks_count(text) > 0, has_button=has_button):
         return Words(problems=['no clear next step'])
-    declared = data.get('declared')
-    if declared_specs:
-        declared = _declared_ok(declared, declared_specs, lang)
-    return Words(text=text, asks=asks, declared=declared, problems=problems, dropped=dropped, cut=cut)
-
-
-def _declared_ok(declared, specs, lang):
-    """The reworded sentences of the summary's declared lines (the closed question and what is built in its place), or None -- then the fixed
-    lines stay. Each one must keep its anchors (the question's name, the fact that is built), ask nothing and add no sensitive topic."""
-    if not isinstance(declared, list) or len(declared) != len(specs):
-        return None
-    out = []
-    for new, (fixed, anchors) in zip(declared, specs):
-        if not isinstance(new, str) or not new.strip() or len(new) > 320 or question_count(new) or _FENCE.search(new) or '{' in new:
-            return None
-        if not _language_ok(new, lang) or any(a not in new for a in anchors) or sensitive_topics(new) - sensitive_topics(fixed):
-            return None
-        out.append(new.strip())
-    return out
+    return Words(text=text, asks=asks, dropped=dropped, cut=cut)
 
 
 def writer_state(*, lang, mode: str, message: str, history, stated: dict, statements: dict, ask: dict | None, draft: str,
-                 cannot_build, declared_defaults, closed, already_asked, declared_lines=()) -> dict:
+                 cannot_build, declared_defaults, closed, already_asked) -> dict:
     """The structured state the model words a reply from. Nothing else reaches the model (no account, no project id, no other customer)."""
     def cut(v, n):
         return ' '.join(str(v).split())[:n]
@@ -520,8 +622,7 @@ def writer_state(*, lang, mode: str, message: str, history, stated: dict, statem
             'conversation': [{'role': r, 'text': cut(t, 280)} for r, t in list(history)[-6:]],
             'stated': {k: cut(v, 140) for k, v in list(stated.items())[:30]}, 'game_statements': {k: cut(v, 200) for k, v in statements.items()},
             'ask': ask, 'draft': cut(draft, MAX_STATE_CHARS), 'can_build': list(CAN_BUILD), 'cannot_build': [cut(x, 120) for x in cannot_build],
-            'declared_defaults': [cut(x, 200) for x in declared_defaults], 'closed': sorted(closed), 'already_asked': sorted(already_asked),
-            'declared_lines': [fixed for fixed, _a in declared_lines]}
+            'declared_defaults': [cut(x, 200) for x in declared_defaults], 'closed': sorted(closed), 'already_asked': sorted(already_asked)}
 
 
 def calls_made(messages) -> tuple[int, Decimal]:
