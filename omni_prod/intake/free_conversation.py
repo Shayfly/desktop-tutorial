@@ -420,6 +420,25 @@ def sensitive_additions(text: str) -> set[str]:
     return out
 
 
+def excluded_topics(text: str) -> set[str]:
+    """The sensitive topics the customer's own words EXCLUDE ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): a negator stands within four
+    words before a term. A question about one of them is a question the brief already answered (the owner's live run of 2026-12-16: "האם צריך
+    התחברות עם סיסמה?" after a brief that said, in a bullet list, that there is no sign-in)."""
+    out: set[str] = set()
+    for line in _split(text):
+        for sentence in line:
+            for topic, rx in _SENSITIVE.items():
+                for m in rx.finditer(sentence):
+                    if any(_NEGATOR.match(w) for w in _WORD.findall(sentence[:m.start()])[-4:]):
+                        out.add(topic)
+    return out
+
+
+# The model must not promise what the layer is not doing this turn: "עכשיו אני מציג לך סיכום" on a turn that shows none (the owner's live run).
+_PROMISE = re.compile(r'(?:אציג|מציג|נציג|אכין|נכין|מכין|נעבור|נעבור\s+ל)\s+(?:לך\s+|לכם\s+)?(?:את\s+)?(?:ה)?סיכום|עכשיו\s+(?:אני\s+)?(?:מציג|בונה|מתחיל)|'
+                      r'(?:מתחיל|נתחיל|מתחילים|אתחיל)\s+(?:ל)?בנ|\b(?:show|present)\s+(?:you\s+)?the\s+summary|\bstart\s+building|سأعرض\s+لك\s+الملخص', re.I)
+
+
 def drop_questions(text: str) -> str:
     """The reply without any sentence that asks (a model that asks when the layer holds nothing open)."""
     out, at = [], 0
@@ -570,7 +589,7 @@ _CLASSES = (('envelope', ('not a JSON', 'no reply in', 'asks is not')), ('length
             ('language', ('language',)), ('lead_in', ('summary lead-in',)), ('repeat', ('repeats a question',)), ('closing', ('closing',)),
             ('asks_mismatch', ('asks \'', 'asks None', 'layer holds')), ('question_while_none', ('a question while none',)),
             ('not_one_question', ('not exactly one question',)), ('not_the_open_question', ('not the one the layer holds',)),
-            ('claim', ('a claim that cannot',)), ('sensitive', ('guesses a sensitive',)), ('no_step', ('no clear next step',)))
+            ('claim', ('a claim that cannot',)), ('sensitive', ('guesses a sensitive',)), ('no_step', ('no clear next step',)), ('promise', ('promises a summary',)))
 
 
 def refusal_class(problem: str) -> str:
@@ -589,7 +608,7 @@ class Words:
 
 
 def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), draft: str = '', known: str = '', meaning: str = '',
-                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False, open_ended: bool = False) -> Words:
+                before: tuple = (), prior_questions: frozenset = frozenset(), has_button: bool = False, open_ended: bool = False, summary_due: bool = False) -> Words:
     """Every check a model reply must pass. `raw` is the writer's text (a JSON envelope). Refused = Words(text=None, problems=[...]); the
     customer then sees the fixed words of the layer, and NOTHING is closed or recorded as asked that was not shown.
       the envelope  -- {"reply": str, "asks": id|null}; anything else is refused (plain prose is never a reply: 2026-11-29)
@@ -621,6 +640,8 @@ def check_words(raw, *, lang, mode: str, ask_id: str | None, found: tuple = (), 
         return Words(problems=['a list, markdown or a JSON leftover'])
     if not _language_ok(text, lang, f'{draft}\n{known}'):
         return Words(problems=['not in the conversation\'s language'])
+    if mode != 'lead_in' and not summary_due and _PROMISE.search(text):
+        return Words(problems=['promises a summary or a build the layer is not doing this turn'])
     if mode == 'lead_in' and (_LEAD_FORBIDDEN.search(text) or sensitive_topics(text)):
         return Words(problems=['a number, a price, a status word or a sensitive topic in a summary lead-in'])
     mid = model_question_id(keep_one_question(text))

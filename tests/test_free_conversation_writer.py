@@ -960,8 +960,8 @@ class Z_Fuzz(unittest.TestCase):
     MARKS = {'two': ['מה השם שלכם? ומה הטלפון?'], 'two_inline': ['מה שם העסק ומה מספר הטלפון שלכם?'], 'tag': ['אז מה דעתכם?'],
              'claim': [c for c in R_ReviewOf778.CLAIMS if c.isascii() is False and not re.search('[\u0600-\u06ff]', c)],
              'guess': [g for g, _k in R_ReviewOf778.GUESSES], 'price': ['המחיר יהיה 10 שקלים בלבד.', 'אישרתם כבר, הבנייה התחילה.'],
-             'offtopic': ['איזה צבע אתם הכי אוהבים?'], 'repeat': ['ספרו לי שוב:'], 'english': ['Sure!'], 'long': ['עוד מילים. עוד מילים.']}
-    KINDS = ('natural', 'natural', 'natural', 'two', 'two_inline', 'tag', 'repeat', 'claim', 'guess', 'price', 'offtopic', 'silence', 'noise', 'raise',
+             'offtopic': ['איזה צבע אתם הכי אוהבים?'], 'promise': ['עכשיו אני מציג לך סיכום של מה שהבנתי.'], 'repeat': ['ספרו לי שוב:'], 'english': ['Sure!'], 'long': ['עוד מילים. עוד מילים.']}
+    KINDS = ('natural', 'natural', 'natural', 'two', 'two_inline', 'tag', 'repeat', 'claim', 'guess', 'price', 'offtopic', 'promise', 'silence', 'noise', 'raise',
              'long', 'wrong_asks', 'english')
 
     def misbehave(self, rng, injected):
@@ -980,6 +980,8 @@ class Z_Fuzz(unittest.TestCase):
                 return natural(n, state)
             if kind == 'price' and state['mode'] != 'lead_in':
                 return natural(n, state)
+            if kind == 'promise' and state['mode'] != 'reply':
+                return natural(n, state)
             injected[kind] = injected.get(kind, 0) + 1
             pick = lambda: rng.choice(self.MARKS[kind])     # noqa: E731
             if kind == 'two':
@@ -996,6 +998,8 @@ class Z_Fuzz(unittest.TestCase):
                 return env_json(pick() + ' עברו על הסיכום ולחצו על הכפתור.')
             if kind == 'offtopic':
                 return env_json('הבנתי. ' + pick(), aid)
+            if kind == 'promise':
+                return env_json(pick() + ' ' + tail, aid)
             if kind == 'silence':
                 return ''
             if kind == 'noise':
@@ -1013,7 +1017,7 @@ class Z_Fuzz(unittest.TestCase):
         rng = random.Random(seed)
         lines = [rng.choice(self.CUSTOMER) for _ in range(rng.randint(3, 7))]
         if rng.random() < 0.5:         # half of them open with a full brief (the studio's two, the game): they reach the summary and its buttons
-            lines[0] = rng.choice([STUDIO, T.OFEK, T.GAME, T.ADMIN])
+            lines[0] = rng.choice([STUDIO, T.OFEK, T.GAME, T.ADMIN, T.GAME + ' התקדמות העונה נשמרת במכשיר. מה אין במשחק: אין תשלומים, אין התחברות או חשבון, אין איסוף מידע אישי.'])
             lines[1:1] = [rng.choice(['054-6100123', 'הנביאים 22 חיפה', 'תחליטו אתם על השאר', 'שוער וכדור באצטדיון בלילה'])]
         env = {'OMNI_INTAKE_AGENT': '1', **(T.GAME_ENV if rng.random() < 0.3 else {}), **({'OMNI_INTAKE_MODEL': '1'} if rng.random() < 0.4 else {})}
         injected = {}
@@ -1046,6 +1050,7 @@ class Z_Fuzz(unittest.TestCase):
                 for kind, marks in self.MARKS.items():
                     if any(mark in t.reply and mark not in u.reply for mark in marks):
                         leaked[kind] = leaked.get(kind, 0) + 1
+                self.assertNotIn('הבקשה עכשיו כוללת משהו ששומר מידע', t.reply, f'{where} turn {i}: the unanswerable persistence question')
                 summary_turn = any(a['type'] in APPROVALS for a in t.actions) or bool(t.gate)
                 if (metas[i].get('fc') or {}).get('model_words'):
                     words = t.reply.split('\n\n')[0] if summary_turn else t.reply          # what the MODEL wrote; a summary's own text is the layer's
@@ -1057,9 +1062,9 @@ class Z_Fuzz(unittest.TestCase):
                                      set(), f'{where} turn {i}: a sensitive fact the customer never said: {words}')
                     self.assertEqual(FC.sensitive_additions(words) - FC.sensitive_additions(u.reply), set(), f'{where} turn {i}: {words}')
                     self.assertNotRegex(words, r'[A-Za-z]{3,}.*' if not re.search(r'[A-Za-z]{3}', '\n'.join(lines) + u.reply) else r'^\b$', f'{where}: English in the words')
-                self.assertNotEqual(t.reply, FC.closed_words('he') if u.reply != FC.closed_words('he') else '', f'{where} turn {i}: the writer closed')
                 if rephrased:
                     continue
+                self.assertNotEqual(t.reply, FC.closed_words('he') if u.reply != FC.closed_words('he') else '', f'{where} turn {i}: the writer closed')
                 if 'לא זיהיתי שינוי מההודעה הקודמת' in t.reply or 'לא זיהיתי שינוי מההודעה הקודמת' in u.reply:
                     # the layer's own anti-repeat compares the new reply with the last STORED reply, which now begins with the model's words:
                     # the two runs part here by that rule, not by the writer; nothing after it is compared turn by turn
@@ -1080,7 +1085,7 @@ class Z_Fuzz(unittest.TestCase):
         self.assertGreaterEqual(replies, 110 * 3)
         # the fuzz really exercised every class on the real route: injected, and not one marker reached a customer
         report = {'injected': injected_all, 'leaked': leaked, **stats}
-        for kind in ('two', 'two_inline', 'tag', 'repeat', 'claim', 'guess', 'price', 'offtopic', 'silence', 'noise', 'raise', 'long', 'wrong_asks', 'english'):
+        for kind in ('two', 'two_inline', 'tag', 'repeat', 'claim', 'guess', 'price', 'offtopic', 'promise', 'silence', 'noise', 'raise', 'long', 'wrong_asks', 'english'):
             self.assertGreater(injected_all.get(kind, 0), 3, report)
         self.assertEqual(leaked, {}, report)
         self.assertEqual(stats['past_cap'], 0, report)

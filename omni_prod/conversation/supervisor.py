@@ -785,6 +785,9 @@ _SITE_LANG_NOW = {'he': 'שפת האתר עודכנה ל{language}. אפשר ל�
 _SITE_LANG_NAME = {'he': 'עברית', 'en': 'English'}      # only Hebrew and English are site languages, and a pick moves the site to the language picked, which is the conversation's
 
 
+_PERSISTENCE_ASKS = ('persistence', 'persistence_stale')     # the contract questions that have no reader for a typed answer
+
+
 class ConversationSupervisor:
     def __init__(self, *, briefs, store, gateway=None, architect: ChiefArchitect | None = None, credits: int | None = None,
                  budget_usd: Decimal = Decimal('0.50'), context=None, worker_interpreter=None,
@@ -2586,6 +2589,13 @@ class ConversationSupervisor:
         said = [m for m in messages if m.get('role') == 'assistant']
         before = [x for m in said for x in ((m.get('interpretation') or {}).get('asked') or ())]
         asking = [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ())
+        contract_q = (turn.interpretation or {}).get('contract_asked')
+        if contract_q in _PERSISTENCE_ASKS and contract_q not in asking and not turn.questions:
+            # the build contract's own persistence question, asked in words: nothing the customer types is read as its answer (it has no card
+            # for a game and nowhere to record one), so it was never counted, and it came back for ever (the owner's live run of
+            # 2026-12-16). It is recorded as asked like any question: the second time it would come, the conversation is closed, loudly.
+            turn.asked_in_words = list(getattr(turn, 'asked_in_words', None) or ()) + [contract_q]
+            asking = asking + [contract_q]
         if len(set(asking)) > FC.MAX_QUESTIONS:
             # ONE question per reply: the first in the catalog's own order (sign-in, then personal details) is the one recorded as
             # asked; the others stay open in the brief and come one at a time, each when it is its turn
@@ -2666,6 +2676,15 @@ class ConversationSupervisor:
         if dropped:
             log.error('FC_CLAIM_DROPPED project=%s sentences=%s', project_id, len(dropped))
             record['dropped_claims'] = len(dropped)
+        if getattr(turn, 'fc_model_words', False) and not ready and not asking and FC.question_count(reply):
+            # the model's own question about a sign-in, a payment or visitor data the customer EXCLUDED in their own words is a question the
+            # brief already answered: it is not asked (the owner's live run: "האם צריך התחברות עם סיסמה?" after "אין התחברות")
+            said_by_customer = '\n'.join([m.get('content') or '' for m in messages if m.get('role') == 'customer'] + [message or ''])
+            if FC.excluded_topics(said_by_customer) & FC.sensitive_topics(FC.last_question(reply)):
+                trimmed = FC.drop_questions(reply)
+                if trimmed:
+                    reply = trimmed
+                    record['dropped_settled_question'] = True
         first = not said
         asks = FC.question_count(reply) > 0
         if asks and not asking and turn.intent != 'missing' and getattr(turn, 'fc_model_words', False) and not ready:
@@ -2776,7 +2795,7 @@ class ConversationSupervisor:
         known = '\n'.join([x[1] for x in spoken if x[0] == 'customer'] + [message or ''] + list(stated.values()))
         prior = frozenset(q for q in (FC.model_question_id(x[1]) for x in spoken if x[0] == 'assistant') if q)
         c = FC.compose_reply(writer, state, messages, lang=lang, ask_id=ask_id, found=found, draft=draft, known=known,
-                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, meaning=(ask or {}).get('meaning', ''), open_ended=ask_id == _SUBJECT_ID)
+                             before=tuple(before), prior_questions=prior, has_button=bool(turn.actions) or ready, meaning=(ask or {}).get('meaning', ''), open_ended=ask_id == _SUBJECT_ID, summary_due=ready)
         if c.call is not None:
             turn.interpretation = {**(turn.interpretation or {}), 'fc_call': c.call}      # every call that was made is counted, used or not
         return c
