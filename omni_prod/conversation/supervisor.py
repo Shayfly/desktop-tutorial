@@ -231,17 +231,28 @@ def _picture_notes(brief, lang: str) -> list[str]:
 
 _LEAD_LINES = {
     'he': {'from': 'מתוך הבקשה שלכם: {what}. כפי שכתבתם: «{quote}»',
+           'from_plain': 'מתוך הבקשה שלכם: {what}',
            'personal_data': 'האתר שומר את מה שהמבקרים ממלאים בטופס',
            'access_scope': 'רק המנהל נכנס לאתר עם סיסמה, והמבקרים רק ממלאים טופס',
            'image_items': 'כל התמונות נוצרות על ידינו, לפי הרשימה: {value}',
            'photos': 'התמונות ({value}) נוצרות על ידינו, בלי לבחור תמונה מספרייה',
            'logo': 'לוגו: שם העסק בכתב יפה (לוגו מעוצב אפשר לבקש בהמשך)'},
     'en': {'from': 'From your request: {what}. As you wrote: «{quote}»',
+           'from_plain': 'From your request: {what}',
            'personal_data': 'the site keeps what visitors fill in the form',
            'access_scope': 'only the manager signs in with a password; visitors only fill a form',
            'image_items': 'all the pictures are made by us, from the list: {value}',
            'photos': 'the pictures ({value}) are made by us, no library photo to pick',
            'logo': 'logo: the business name in a nice font (a designed logo can be requested later)'}}
+
+
+def _plain_question(q, lang: str) -> str:
+    """The question in the customer's words (its own text, one line), never its id."""
+    try:
+        text = ' '.join(str(q.text(lang)).split())
+    except Exception:
+        text = ''
+    return text[:120] if text and re.search(r'[\u0590-\u05FFA-Za-z]', text) else ''
 
 
 def _lead_lines(brief, lang: str) -> list[str]:
@@ -254,10 +265,16 @@ def _lead_lines(brief, lang: str) -> list[str]:
     out = []
     for field_, rec in (entry.get('fields') or {}).items():
         if field_ in words:
-            out.append(words['from'].format(what=words[field_].format(value=rec.get('value')), quote=rec.get('quote', '')))
+            quote = ' '.join(str(rec.get('quote') or '').split())
+            # no quote is shown when the customer's own words are not available: never a line the server built, shown as theirs
+            out.append(words['from' if quote else 'from_plain'].format(what=words[field_].format(value=rec.get('value')), quote=quote))
+    names = entry.get('closed_names') or {}
     for qid in (entry.get('closed') or {}):
+        # the customer sees the question in words, never its internal id (round 3, N-3)
+        name = ((names.get(qid) or {}).get('he' if lang == 'he' else 'en')
+                or ('אחת השאלות' if lang == 'he' else 'one of the questions'))
         out.append(('לא נענתה השאלה "{q}" אחרי שתי פעמים, ולכן נסגרה בלי תשובה.' if lang == 'he'
-                    else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=qid))
+                    else 'The question "{q}" went unanswered twice, so it was closed without an answer.').format(q=name))
     for _key, said in (entry.get('defaults') or {}).items():
         out.append(said['he' if lang == 'he' else 'en'] + '.')
     return out
@@ -1888,7 +1905,7 @@ class ConversationSupervisor:
         for qid, value in answers.items():
             brief = intake_agent.answer_question(brief, qid, value)
         sensitive = bool(lane and lane.get('requires_explicit_confirmation'))
-        if L.scoped() and interp is not None and message and re.search(L.NO_QUESTIONS_RX, message, re.I):
+        if L.scoped() and interp is not None and message and L.no_questions(message):
             interp.delegate_rest = True     # V2 WIP-5: "אל תשאל" / "תחליט בעצמך" hands the delegable choices to us (a sensitive one it never covers)
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
@@ -2500,7 +2517,11 @@ class ConversationSupervisor:
                 if not L.DONE_CLAIM.search(sentence):
                     kept.append(sentence)
                     continue
-                rest = [c for c in L.clauses(sentence) if '?' in c or not L.DONE_CLAIM.search(c)]
+                parts = L.clauses(sentence)
+                asks = any('?' in c for c in parts)
+                # a claim clause that names what is still missing ("הכל ברור חוץ ממספר הטלפון") is kept, unless the question itself is in the
+                # sentence (then the question says it)
+                rest = [c for c in parts if '?' in c or not (L.DONE_CLAIM.search(c) and (asks or L.only_a_claim(c)))]
                 tail = ' '.join(rest).strip(' ,;:—–')
                 if tail:
                     kept.append(tail[0].upper() + tail[1:] if tail[0].isascii() else tail)
@@ -2768,6 +2789,7 @@ class ConversationSupervisor:
         left without a value (skipped) and the summary says it was not answered. Never a silent default."""
         entry = dict(brief.assets.get(L.KEY) or {})
         closed, defaults = dict(entry.get('closed') or {}), dict(entry.get('defaults') or {})
+        names = dict(entry.get('closed_names') or {})
         changed = False
         for q in list(res.asked):
             if q.id in brief.fields or q.id in brief.skipped or self._times_asked(project_id, q.id) < L.SHOW_LIMIT:
@@ -2780,9 +2802,10 @@ class ConversationSupervisor:
             else:
                 brief.skipped.append(q.id)
             closed[q.id] = L.SHOW_LIMIT
+            names[q.id] = {'he': _plain_question(q, 'he'), 'en': _plain_question(q, 'en')}
             changed = True
         if changed:
-            brief.assets[L.KEY] = {**entry, 'closed': closed, 'defaults': defaults}
+            brief.assets[L.KEY] = {**entry, 'closed': closed, 'closed_names': names, 'defaults': defaults}
         return changed
 
     @staticmethod
@@ -2839,7 +2862,7 @@ class ConversationSupervisor:
                 and (CP._picture_per_item(text) or L.picture_answer_message(message))):
             line = L.picture_answer(text) or L.picture_answer_message(message)
             if line and d.record_picture_answer(brief, 'image_items', line):
-                fields['image_items'] = {'value': line, 'quote': L.picture_quote(text + '\n' + (message or '')) or line}
+                fields['image_items'] = {'value': line, 'quote': L.picture_quote(text + '\n' + (message or '')) or ''}
                 changed = True
         ours = L.all_pictures_ours(said)
         if ours and 'photos' not in fields:

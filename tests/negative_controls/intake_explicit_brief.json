@@ -19,19 +19,22 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_b1_b2_end_to_end_on_the_real_route",
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
+    "test_n1_the_end_to_end_picture_line_never_shows_the_server_list_as_the_customers_words",
     "test_n2_cash_is_not_wanted_only_checkout",
     "test_n3_a_planted_system_line_changes_nothing",
     "test_p1_the_pilates_brief",
     "test_p1_the_stored_declared_default_is_in_the_approved_text",
     "test_p1_the_studio_brief",
     "test_p2_no_sensitive_question_and_the_maps_finding_is_said",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
     "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
-    "test_the_models_reading_answers_only_when_its_quote_passes_the_reader",
+    "test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
   },
@@ -52,12 +55,15 @@
     "test_b_no_topic_is_asked_on_the_studio_brief_and_nothing_twice",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
+    "test_n1_the_end_to_end_picture_line_never_shows_the_server_list_as_the_customers_words",
     "test_p1_the_pilates_brief",
     "test_p1_the_studio_brief",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
     "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
     "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation",
-    "test_the_owners_pasted_answers_are_answers"
+    "test_the_owners_pasted_answers_are_answers",
+    "test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question"
    ]
   },
   {
@@ -78,14 +84,17 @@
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_n1_payments_stay_blocked_with_no_questions_and_a_form",
+    "test_n1_the_end_to_end_picture_line_never_shows_the_server_list_as_the_customers_words",
     "test_n2_cash_is_not_wanted_only_checkout",
     "test_n3_a_planted_system_line_changes_nothing",
     "test_p1_the_pilates_brief",
     "test_p1_the_stored_declared_default_is_in_the_approved_text",
     "test_p1_the_studio_brief",
     "test_p2_no_sensitive_question_and_the_maps_finding_is_said",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
-    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try"
+    "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
+    "test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question"
    ]
   },
   {
@@ -106,9 +115,11 @@
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_p1_the_studio_brief",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
     "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
     "test_the_linear_forms_read_what_the_old_ones_read",
+    "test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
   },
@@ -130,8 +141,10 @@
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_p1_the_studio_brief",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
     "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
+    "test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
   },
@@ -141,15 +154,16 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if L.scoped() and interp is not None and message and re.search(L.NO_QUESTIONS_RX, message, re.I):",
-     "new": "if False and L.scoped() and interp is not None and message and re.search(L.NO_QUESTIONS_RX, message, re.I):  # NEGATIVE CONTROL"
+     "old": "if L.scoped() and interp is not None and message and L.no_questions(message):",
+     "new": "if False and L.scoped() and interp is not None and message and L.no_questions(message):"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_no_questions_hands_the_delegable_choices_over_and_only_for_the_owner"
+    "test_no_questions_hands_the_delegable_choices_over_and_only_for_the_owner",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -158,17 +172,20 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "        phrase = _admin_phrase(sent)\n",
-     "new": "        phrase = None  # NEGATIVE CONTROL\n"
+     "old": "        if _admin_only_kinds(_admin_kinds(sent)):\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_b2_a_sign_in_of_the_admin_to_the_management_or_the_site_and_only_that",
     "test_b3_no_question_condition_competitor_or_exception_is_read_as_admin_only",
     "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
     "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
+    "test_the_owners_pasted_answers_are_answers",
     "test_the_sentences_are_read",
     "test_zero_login_questions_and_no_question_asked_twice"
    ]
@@ -187,6 +204,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_n3_a_closed_question_records_its_plain_name",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s7_the_repeat_bound_through_the_real_store_and_its_window",
     "test_the_repeat_bound_closes_loudly",
     "test_the_repeat_bound_is_the_topic_not_the_wording"
@@ -206,6 +225,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_n3_a_closed_question_records_its_plain_name",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s7_the_repeat_bound_through_the_real_store_and_its_window",
     "test_the_repeat_bound_closes_loudly",
     "test_the_repeat_bound_is_the_topic_not_the_wording"
@@ -217,20 +238,20 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "        if m and re.search(_CONTACT, m.group(0), re.I):\n            return True",
-     "new": "        if m:  # NEGATIVE CONTROL\n            return True"
+     "old": "        if m and re.search(_CONTACT, m.group('pair'), re.I):\n            return True",
+     "new": "        if m:\n            return True"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_a_name_alone_or_a_negated_form_is_no_personal_data"
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC11",
-   "what": "WIP-5 (review B1): the positive-only check is gone: a negated, questioned, conditional or competitor sentence is read as an answer",
+   "what": "WIP-5 (review B1, round 3): the positive-only check is gone: the free tail of a picture sentence (the one place it still guards) says \"remove\", \"the competitor\", \"not\"",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
@@ -242,15 +263,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_a_name_alone_or_a_negated_form_is_no_personal_data",
-    "test_b1_end_to_end_the_brief_that_says_no_forms_is_not_stamped",
-    "test_b1_no_negation_question_condition_or_competitor_is_read_as_personal_data",
-    "test_b3_no_question_condition_competitor_or_exception_is_read_as_admin_only",
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
-    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
-    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
-    "test_s4_pictures_and_logo_respect_negation_and_the_full_stop",
-    "test_the_sentences_are_read"
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -267,6 +281,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list",
     "test_w_the_compile_of_an_approved_request_outside_a_turn_reads_the_owner_list",
     "test_w_the_flagged_turn_stamps_only_a_request_with_the_new_forms"
@@ -286,6 +301,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list"
    ]
   },
@@ -304,6 +320,7 @@
    ],
    "expect_failed": [
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation"
    ]
   },
@@ -313,20 +330,22 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "    text = text or ''\n    parts = [(text[a:b], q) for a, b, q in sentences(text)]",
-     "new": "    return None  # NEGATIVE CONTROL\n    text = text or ''\n    parts = [(text[a:b], q) for a, b, q in sentences(text)]"
+     "old": "    text = text or ''\n    parts = [(_core(text[a:b]), q) for a, b, q in sentences(text)]",
+     "new": "    return None\n    text = text or ''\n    parts = [(_core(text[a:b]), q) for a, b, q in sentences(text)]"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_b1_pictures_and_logo_are_templates_too",
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
     "test_s4_pictures_and_logo_respect_negation_and_the_full_stop",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
     "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try",
-    "test_the_linear_forms_read_what_the_old_ones_read"
+    "test_the_linear_forms_read_what_the_old_ones_read",
+    "test_the_owners_two_briefs_still_stamp_and_end_the_first_turn_with_no_question"
    ]
   },
   {
@@ -343,6 +362,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_the_owners_pasted_answers_are_answers"
    ]
   },
@@ -352,15 +372,15 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "    if not (_MADE_BY_US.search(text) and _PICTURE_FOR_EACH.search(text)):\n        return None",
-     "new": "    return None  # NEGATIVE CONTROL\n    if False:\n        return None"
+     "old": "    if not text:\n        return None\n    items: list[str] = []\n    for m in _KIND_LIST",
+     "new": "    if False:\n        return None\n    items: list[str] = []\n    for m in _KIND_LIST"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_the_owners_pasted_answers_are_answers"
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -377,6 +397,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s7_the_repeat_bound_through_the_real_store_and_its_window",
     "test_the_repeat_bound_is_the_topic_not_the_wording"
    ]
@@ -415,6 +436,8 @@
    ],
    "expect_failed": [
     "test_a_turn_with_questions_never_says_there_is_nothing_more_to_ask",
+    "test_n4_a_sentence_that_names_what_is_still_missing_is_kept",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s3_the_contradiction_guard_removes_only_the_claim",
     "test_sf2_a_question_is_never_removed"
    ]
@@ -433,6 +456,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s7_the_repeat_bound_through_the_real_store_and_its_window",
     "test_the_flag_takes_effect_on_the_next_turn_of_an_existing_conversation"
    ]
@@ -443,15 +467,17 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "        elif not blocked and positive(sent, False) and _LOGIN_WORDS.search(sent):\n            return []\n",
-     "new": "        elif False:  # NEGATIVE CONTROL\n            return []\n"
+     "old": "        elif positive(sent, False) and _LOGIN_WORDS.search(sent):\n            return []\n",
+     "new": "        elif False:\n            return []\n"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl3_a_model_quote_is_one_whole_accepted_sentence"
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -468,7 +494,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_each_runs_within_a_bound_on_adversarial_input"
+    "test_each_runs_within_a_bound_on_adversarial_input",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -490,7 +517,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_each_runs_within_a_bound_on_adversarial_input"
+    "test_each_runs_within_a_bound_on_adversarial_input",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -507,7 +535,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_each_runs_within_a_bound_on_adversarial_input"
+    "test_each_runs_within_a_bound_on_adversarial_input",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -525,7 +554,9 @@
    ],
    "expect_failed": [
     "test_a_free_text_answer_with_the_line_changes_nothing_and_is_not_rewritten",
-    "test_a_typed_line_after_a_typed_marker_is_nothing"
+    "test_a_typed_line_after_a_typed_marker_is_nothing",
+    "test_flag_off_the_crafted_conversations_are_the_switch_held_false_and_other_accounts_are_main",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -534,14 +565,16 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                rest = [c for c in L.clauses(sentence) if '?' in c or not L.DONE_CLAIM.search(c)]",
-     "new": "                rest = []  # NEGATIVE CONTROL"
+     "old": "                rest = [c for c in parts if '?' in c or not (L.DONE_CLAIM.search(c) and (asks or L.only_a_claim(c)))]",
+     "new": "                rest = []"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_n4_a_sentence_that_names_what_is_still_missing_is_kept",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s3_the_contradiction_guard_removes_only_the_claim",
     "test_sf2_a_question_is_never_removed"
    ]
@@ -552,15 +585,18 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "    m = _GENERATE_ALL.search(positive_text(text))\n    return ' '.join(m.group(0).split()) if m else None",
-     "new": "    m = _GENERATE_ALL.search(text or '')  # NEGATIVE CONTROL\n    return ' '.join(m.group(0).split()) if m else None"
+     "old": "    for _core_, m in _ours_sentences(text, _ALL_OURS):\n        return ' '.join(m.group('head').split())\n",
+     "new": "    m = _ALL_OURS.search(text or '')\n    if m:\n        return ' '.join(m.group('head').split())\n"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
     "test_bl1_the_other_readers_follow_the_same_context",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s4_pictures_and_logo_respect_negation_and_the_full_stop"
    ]
   },
@@ -570,16 +606,15 @@
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "        if font and positive(scope[:cond.start()], q if scope is sent else False) and positive(scope[cond.end():], False):",
-     "new": "        if font:  # NEGATIVE CONTROL"
+     "old": "        if font and positive(scope[:cond.start()], False) and positive(scope[cond.end():], False) and _RETRACT.search(scope) is None:",
+     "new": "        if font:"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_the_other_readers_follow_the_same_context",
-    "test_s4_pictures_and_logo_respect_negation_and_the_full_stop"
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -598,6 +633,7 @@
    "expect_failed": [
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets",
     "test_sf3_the_logo_line_says_what_the_build_gets_and_not_a_try"
    ]
@@ -616,24 +652,26 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s6_the_worker_reads_the_approved_text_with_the_turns_list_and_only_that_list"
    ]
   },
   {
    "id": "NC33",
-   "what": "WIP-5 (round 2, BL-2): an admin-only reading ignores a person who signs in in the SAME sentence",
+   "what": "WIP-5 (round 3, B-2): a clause of an admin sentence that is no template (another site, a wifi, a kitchen) is skipped instead of refusing the sentence",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "            if _LOGIN_WORDS.search(_without_admin_phrase(sent)):\n                return []\n",
-     "new": "            if False:  # NEGATIVE CONTROL\n                return []\n"
+     "old": "        if kind is None:\n            return None\n        kinds.add(kind)",
+     "new": "        if kind is None:\n            continue\n        kinds.add(kind)"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it"
+    "test_b2_a_sign_in_of_the_admin_to_the_management_or_the_site_and_only_that",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -651,7 +689,8 @@
    ],
    "expect_failed": [
     "test_a_forged_marker_inside_a_free_text_answer_of_a_stamped_brief_makes_the_text_untrusted",
-    "test_a_typed_line_after_a_typed_marker_is_nothing"
+    "test_a_typed_line_after_a_typed_marker_is_nothing",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -660,14 +699,15 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if '?' in c or not L.DONE_CLAIM.search(c)]",
-     "new": "if not L.DONE_CLAIM.search(c)]  # NEGATIVE CONTROL"
+     "old": "                rest = [c for c in parts if '?' in c or not (L.DONE_CLAIM.search(c) and (asks or L.only_a_claim(c)))]",
+     "new": "                rest = [c for c in parts if not (L.DONE_CLAIM.search(c) and (asks or L.only_a_claim(c)))]"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_sf2_a_question_is_never_removed"
    ]
   },
@@ -685,6 +725,7 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_sf2_a_question_is_never_removed"
    ]
   },
@@ -704,30 +745,36 @@
    "expect_failed": [
     "test_c_the_picture_and_logo_cards_come_pre_resolved_from_the_brief",
     "test_every_stamped_item_is_shown_with_the_customers_own_words",
+    "test_n1_a_quote_is_the_customers_words_or_absent_and_a_long_one_ends_in_an_ellipsis",
+    "test_n1_the_end_to_end_picture_line_never_shows_the_server_list_as_the_customers_words",
     "test_p1_the_pilates_brief",
     "test_p1_the_studio_brief",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
     "test_s5_the_logo_card_is_not_closed_and_the_summary_says_what_the_build_gets"
    ]
   },
   {
    "id": "NC38",
-   "what": "WIP-5 (round 2, BL-1): a negative heading does not reach the bullets under it",
+   "what": "WIP-5 (round 3, B-1): a colon heading that is not affirmative does not reach the lines under it",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "            negative = _REJECT.search(line) is not None\n",
-     "new": "            negative = False  # NEGATIVE CONTROL\n"
+     "old": "            prose_blocked, items_ok = not aff, aff\n",
+     "new": "            prose_blocked, items_ok = False, True\n"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_b1_no_sentence_the_review_found_stamps_personal_data",
+    "test_b1_the_next_sentence_taking_it_back_and_the_heading_are_read",
     "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
     "test_bl1_end_to_end_a_bullet_under_a_negative_heading_is_asked_as_on_main",
     "test_bl1_the_heading_holds_until_a_blank_line_or_a_positive_heading",
     "test_bl1_the_other_readers_follow_the_same_context",
-    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it"
+    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -744,12 +791,13 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC40",
-   "what": "WIP-5 (round 2, BL-1): removal, replacement and avoid verbs are not negative",
+   "what": "WIP-5 (round 2, BL-1): removal, replacement and avoid verbs are not negative -- in the free tail of a picture sentence (round 3: the templates guard the other readers)",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
@@ -761,13 +809,13 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read",
-    "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it"
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC41",
-   "what": "WIP-5 (round 2, BL-1): a competitor or an old site written with the definite article is read as the customer's own site",
+   "what": "WIP-5 (round 2, BL-1): a competitor or an old site written with the definite article is read as the customer's own site -- in the free tail of a picture sentence (round 3: the templates guard the other readers)",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
@@ -779,12 +827,13 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC42",
-   "what": "WIP-5 (round 2, BL-1): a site that is gone (old, former, was) is read as the customer's own site",
+   "what": "WIP-5 (round 2, BL-1): a site that is gone (old, former, was) is read as the customer's own site -- in the free tail of a picture sentence (round 3: the templates guard the other readers)",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
@@ -796,12 +845,13 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC43",
-   "what": "WIP-5 (round 2, BL-1): a struck-out or crossed-out item is read as wanted",
+   "what": "WIP-5 (round 2, BL-1): a struck-out or crossed-out item is read as wanted -- in the free tail of a picture sentence (round 3: the templates guard the other readers)",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
@@ -813,12 +863,13 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC44",
-   "what": "WIP-5 (round 2, BL-1): English removal and avoid words (Remove, Avoid, Skip, instead of, out of scope) are not negative",
+   "what": "WIP-5 (round 2, BL-1): English removal and avoid words (Remove, Avoid, Skip, instead of, out of scope) are not negative -- in the free tail of a picture sentence (round 3: the templates guard the other readers)",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
@@ -830,42 +881,45 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl1_a_negative_heading_a_removal_verb_a_competitor_or_a_struck_item_is_never_read"
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC45",
-   "what": "WIP-5 (round 2, BL-2): customers who 'do not enter' anything (the kitchen) are read as 'do not sign in'",
+   "what": "WIP-5 (round 3, B-2): the customers' side of an admin sentence may name any object (the kitchen, the power): only the site or the management is a sign-in",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "לא\\s+(?:מתחברים|נכנסים\\s+(?:למערכת|לחשבון|עם\\s+סיסמ\\w*))'",
-     "new": "לא\\s+(?:מתחברים|נכנסים)'  # NEGATIVE CONTROL"
+     "old": "r'(?:ה)?(?:לקוחות|מבקרים|גולשים|משתמשים)\\s+לא\\s+(?:מתחברים|נכנסים)(?:\\s+(?:ל|אל\\s+)(?:אתר|האתר|אזור\\s+ה?ניהול|מערכת\\s+ה?ניהול))?'",
+     "new": "r'(?:ה)?(?:לקוחות|מבקרים|גולשים|משתמשים)\\s+לא\\s+(?:מתחברים|נכנסים)(?:\\s+\\S+)?'"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "tests.test_intake_explicit_brief"
+    "test_b2_a_sign_in_of_the_admin_to_the_management_or_the_site_and_only_that",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
    "id": "NC46",
-   "what": "WIP-5 (round 2, BL-2): a bare 'only I enter' (no login noun) is read as an admin-only sign-in",
+   "what": "WIP-5 (round 3, B-2): the object of 'only I sign in to ...' may be anything (the wifi, the power): not only a management or site noun",
    "mutations": [
     {
      "file": "omni_prod/intake/lead.py",
-     "old": "נכנס(?:ת|ים)?\\s+(?:עם\\s+סיסמ\\w*|ל' + _ADMIN_NOUN + r'))',",
-     "new": "נכנס(?:ת|ים)?)',  # NEGATIVE CONTROL"
+     "old": "|ניהול\\s+האתר|הניהול|אתר|האתר)')",
+     "new": "|ניהול\\s+האתר|הניהול|אתר|האתר|\\S+)')"
     }
    ],
    "targets": [
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
+    "test_b2_a_sign_in_of_the_admin_to_the_management_or_the_site_and_only_that",
     "test_bl2_a_real_login_noun_is_required_and_another_party_who_signs_in_blocks_it",
-    "test_the_sentences_are_read"
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -882,7 +936,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl3_a_model_quote_is_one_whole_accepted_sentence"
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -899,7 +954,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_bl3_a_model_quote_is_one_whole_accepted_sentence"
+    "test_bl3_a_model_quote_is_one_whole_accepted_sentence",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -916,7 +972,8 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_each_runs_within_a_bound_on_adversarial_input"
+    "test_each_runs_within_a_bound_on_adversarial_input",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   },
   {
@@ -933,7 +990,277 @@
     "tests/test_intake_explicit_brief.py"
    ],
    "expect_failed": [
-    "test_n4_a_store_error_is_logged_loudly_and_the_question_is_asked"
+    "test_n4_a_store_error_is_logged_loudly_and_the_question_is_asked",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "WIP-5 (round 3, B-1): the personal-data templates are searched in the sentence, not matched against the WHOLE sentence: one word of another meaning around the phrase stamps",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        m = rx.fullmatch(core)\n        if m and re.search(_CONTACT",
+     "new": "        m = rx.search(core)\n        if m and re.search(_CONTACT"
+    },
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return _KEEPS_SAVED.fullmatch(core) is not None",
+     "new": "    return _KEEPS_SAVED.search(core) is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_b2_end_to_end_on_the_real_route",
+    "test_b1_no_sentence_the_review_found_stamps_personal_data",
+    "test_b1_the_whole_sentence_is_the_template_one_more_word_before_or_after_is_no_stamp",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "WIP-5 (round 3, B-1): the NEXT sentence that takes it back (\"לא צריך את זה\", \"scratch that\") does not block the sentence before it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        out.append((a, b, blocked or (nxt is not None and _RETRACT.search(text[nxt[0]:nxt[1]]) is not None)))",
+     "new": "        out.append((a, b, blocked))"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_b2_end_to_end_on_the_real_route",
+    "test_b1_no_sentence_the_review_found_stamps_personal_data",
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_b1_the_next_sentence_taking_it_back_and_the_heading_are_read",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "WIP-5 (round 3, B-1): every colon heading without a negator counts as affirmative (an unknown heading is not)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return bool(_AFFIRM_HEADING.fullmatch(words)) and _REJECT.search(words) is None",
+     "new": "    return _REJECT.search(words) is None"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_no_sentence_the_review_found_stamps_personal_data",
+    "test_b1_the_next_sentence_taking_it_back_and_the_heading_are_read",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "WIP-5 (round 3, B-1): a list item under a title or a negative heading with no colon is read as the customer's own site",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            blocked = prose_blocked or (item and not items_ok)\n",
+     "new": "            blocked = prose_blocked\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_b2_end_to_end_on_the_real_route",
+    "test_b1_no_sentence_the_review_found_stamps_personal_data",
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_b1_the_next_sentence_taking_it_back_and_the_heading_are_read",
+    "test_b2_a_sign_in_of_the_admin_to_the_management_or_the_site_and_only_that",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "WIP-5 (round 3, B-1): the picture request is searched anywhere in the sentence instead of at its start (\"נניח ש...\", \"Don't ...\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        m = None if blocked or not core or len(core) > _SENTENCE_MAX else rx.fullmatch(core)\n",
+     "new": "        m = None if blocked or not core or len(core) > _SENTENCE_MAX else rx.search(core)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses",
+    "test_s4_pictures_and_logo_respect_negation_and_the_full_stop"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "WIP-5 (round 3, B-1): a short negated fragment right before the picture request (\"שום תמונה.\") does not block it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if m and _tail_ok(m) and not short_no:\n",
+     "new": "        if m and _tail_ok(m):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "WIP-5 (round 3, B-1): the logo request is searched anywhere in the sentence instead of at its start",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if q or len(sent) > _SENTENCE_MAX or _LOGO_HEAD.match(sent) is None:",
+     "new": "        if q or len(sent) > _SENTENCE_MAX or _LOGO_HEAD.search(sent) is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "WIP-5 (round 3, S-1): a reading line is trusted with the flag off or unset in the process",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if not _flag_on() or not isinstance(text, str) or READING_LINE not in text:",
+     "new": "    if not isinstance(text, str) or READING_LINE not in text:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_s1_the_flag_off_reads_no_text_as_trusted_and_the_flag_on_exception_is_pinned",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "WIP-5 (round 3, N-2): \"do not ask\" in an instruction about the site's own form is read as the delegation of OUR questions",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if re.search(NO_QUESTIONS_RX, sentence, re.I) and not _ABOUT_THE_SITE.search(sentence):",
+     "new": "        if re.search(NO_QUESTIONS_RX, sentence, re.I):"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_n2_an_instruction_about_the_sites_form_is_not_a_delegation",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "WIP-5 (round 3, N-3): the summary names a closed question by its internal id",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "else 'The question \"{q}\" went unanswered twice, so it was closed without an answer.').format(q=name))",
+     "new": "else 'The question \"{q}\" went unanswered twice, so it was closed without an answer.').format(q=qid))"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_n3_the_summary_never_shows_an_internal_id",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "WIP-5 (round 3, N-1): a summary line with no quote of the customer's words still prints the quote marks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "words['from' if quote else 'from_plain']",
+     "new": "words['from']"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_n1_a_quote_is_the_customers_words_or_absent_and_a_long_one_ends_in_an_ellipsis",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "WIP-5 (round 3, N-1): a long quote is cut in the middle of a word with no ellipsis",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return text[:cut_at if cut_at > limit // 2 else limit].rstrip(' ,;:-') + '…'",
+     "new": "    return text[:limit]"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_n1_a_quote_is_the_customers_words_or_absent_and_a_long_one_ends_in_an_ellipsis",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "WIP-5 (round 3, N-4): a claim clause that names what is still missing is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return DONE_CLAIM.search(clause) is not None and _EXCEPTION.search(clause) is None",
+     "new": "    return DONE_CLAIM.search(clause) is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_n4_a_sentence_that_names_what_is_still_missing_is_kept",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "WIP-5 (round 3, B-1): the free tail of a picture sentence may take the sentence back (\"זה מיותר\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return tail is None or (positive(tail) and _RETRACT.search(tail) is None)",
+     "new": "    return tail is None or positive(tail)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py"
+   ],
+   "expect_failed": [
+    "test_b1_pictures_and_logo_are_templates_too",
+    "test_b1_the_free_tail_of_a_picture_sentence_is_the_one_place_the_reject_list_still_guards",
+    "test_s2_every_mutation_of_my_controls_that_targets_python_parses"
    ]
   }
  ]
