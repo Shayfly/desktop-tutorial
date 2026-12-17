@@ -16,6 +16,15 @@ PROMPT_TARGET_CHARS = 45_000     # a design decision for EVERY account, the owne
 # The one list of the kit's handles a game may call. prompt.py teaches them, studio.js exports them, the rule below refuses the rest; tests/test_game_free.py keeps the three equal
 # (2026-12-17: the prompt taught Studio.counter while this list lacked it, so every game that followed the prompt was refused).
 ALLOWED_HANDLES = ('game', 'art', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')
+# The words the checker refuses as words wherever they stand, a game's own variable or field name included (a top-level var of that name IS the global, or the word is
+# the way to it). The prompt tells the model not to use them (prompt.py builds its line from this tuple) and the finding says how to rename (2026-12-17: the owner's football
+# game; a league game keeps a `history`, a quiz a `window`, a travel game a `location`). tests/test_game_free_reserved_names.py keeps this list, the rules and the prompt equal.
+RESERVED_NAMES = ('window', 'document', 'location', 'history', 'caches', 'navigator', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'postMessage', 'Reflect', 'Proxy', 'Worker',
+                  'WebSocket', 'EventSource', 'XMLHttpRequest', 'importScripts', 'sendBeacon', 'webkitAudioContext', 'AudioContext', 'requestAnimationFrame', 'setTimeout', 'setInterval',
+                  '__proto__', '__studio', 'StudioSave', 'insertAdjacent')
+RESERVED_PROPERTIES = ('constructor',)        # refused only as a property that is READ (`x.constructor`); a class may still declare `constructor(){ ... }`
+RENAME_HINT = (" If this is your own variable or field, rename it: 'history' to 'timeline', 'window' to 'timeWindow', 'location' to 'place', "
+               "'document' to 'paper', 'caches' to 'stash', 'navigator' to 'guide'.")
 _RULES = [
     (r'\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\s*\(|\bimport\s+[\w{*]', 'network and module loading are not available: the game is one file'),
     (r'\beval\s*\(|new\s+Function\b|\bFunction\s*\(|setTimeout\s*\(\s*[\'"`]|setInterval\s*\(\s*[\'"`]', 'dynamic code (eval, new Function, string timers) is not allowed'),
@@ -120,7 +129,9 @@ def check_code(code: str, max_chars: int = MAX_CODE_CHARS) -> list[str]:
         for rx, why in _COMPILED:
             m = rx.search(line)
             if m:
-                problems.append(f'line {n}: {m.group(0).strip()!r}: {why}')
+                word = re.sub(r'[^\w$]', '', m.group(0))
+                hint = ('' if why.endswith('.') else '.') + RENAME_HINT if word in RESERVED_NAMES else ''
+                problems.append(f'line {n}: {m.group(0).strip()!r}: {why}{hint}')
     # a closing script tag or comment opener inside a string would end the page's script block: that one is checked on the raw text
     if re.search(r'</\s*script|<!--', code, re.I):
         problems.append('the code holds "</script" or "<!--" (even inside a text); write that text another way')

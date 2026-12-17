@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/guard.py",
+ "deleted_sha256": "714d37819dd731fcca42f9da418739b3426acff40d16ab20273a34889c9a2033",
+ "reason": "Lines replaced, not removed: the word list and the hint of the checker's finding (guard.py), the prompt's builder line and its RESERVED WORDS paragraph (prompt.py); no rule changed (PR 799)",
+ "pr": "799",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the model is told which words the checker refuses as names and the finding says how to rename, and no rule of the checker changed (test_the_checker_is_not_loosened_by_this_change)"
+}

@@ -1,7 +1,7 @@
 """What the model is told when it writes a free-form game: the Studio kit's API, the rules the guard enforces, and the bar."""
 from __future__ import annotations
 
-from .guard import PROMPT_TARGET_CHARS
+from .guard import PROMPT_TARGET_CHARS, RESERVED_NAMES, RESERVED_PROPERTIES
 
 API = r"""
 THE KIT. You write ONE JavaScript file that calls Studio.game({...}) exactly once. The kit owns the page, the canvas, the loop, input, sound, effects and the
@@ -75,9 +75,13 @@ game and g.fx() for looks), no Date/performance clock (use dt and g.time), no se
 no </script or <!-- anywhere, even in a text. One file of about @@TARGET@@ characters or fewer (a file much longer than that is refused: write shared helpers instead of repeating drawing code, and keep comments short). No imports. Pictures are drawn with code: paths, gradients, shapes, glow, particles.
 Then a browser plays your game on a computer and on a phone both ways, twice with the same seed (the pictures must be identical), with keys, drags and taps (some input must change the picture),
 and reads the HUD size and the end screen: findings come back to you.
+RESERVED WORDS: the checker refuses these words wherever they stand, as the name of YOUR OWN variable, function or field too (a league keeps a `history`, a quiz a `window`, a trip a `location`: refused):
+@@RESERVED@@.
+Name them another way: `timeline` for a history, `timeWindow` for a window of time, `place` for a location, `paper` for a document, `stash` for caches.
+Never READ the property @@PROPERTIES@@ of anything (a class may DECLARE its own `constructor() { ... }`; reading `x.constructor` is what is refused): build another one with the class's own name, `new Enemy(...)`.
 """
 
-API = API.replace('@@TARGET@@', f'{PROMPT_TARGET_CHARS:,}')
+API = API.replace('@@TARGET@@', f'{PROMPT_TARGET_CHARS:,}').replace('@@RESERVED@@', ', '.join(RESERVED_NAMES)).replace('@@PROPERTIES@@', ', '.join('`.' + w + '`' for w in RESERVED_PROPERTIES))
 
 BAR = r"""
 THE BAR. The customer asked for a game in free words. A game that uses the art library and the physics is judged against the casual games of the 2000s and today (a coloured rectangle, a bare circle or a flat 1980s sprite is a failure). Make THAT game: take its subject, its sport, its world, its genre seriously, and invent the mechanic that fits it. Do not
