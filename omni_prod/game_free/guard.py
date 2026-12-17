@@ -12,7 +12,7 @@ import re
 
 MAX_CODE_CHARS = 60_000      # a heuristic, not a wall: 16,000 output tokens held a 64,058-character game on 2026-12-17 (the owner's football game), so the old reason ("16,000 tokens are about 50,000 characters") was wrong. The page's iframe sandbox and CSP are the wall.
 OWNER_MAX_CODE_CHARS = 120_000   # the owner's account only (pricing.owner_account), by his word of 2026-12-17: no limit that cuts what he builds; see builder.limits_for
-PROMPT_TARGET_CHARS = 45_000     # what the prompt asks for: the one number the prompt and the repair instruction share, well under both ceilings, so a model that overshoots by a third still passes
+PROMPT_TARGET_CHARS = 45_000     # a design decision for EVERY account, the owner's too (a first answer of about this size plays well and costs less); it is not a ceiling and not what a repair cuts to (builder.shorten_note cuts to 85% of the account's own ceiling). What the prompt asks for: the one number the prompt and the repair instruction share, well under both ceilings, so a model that overshoots by a third still passes
 # The one list of the kit's handles a game may call. prompt.py teaches them, studio.js exports them, the rule below refuses the rest; tests/test_game_free.py keeps the three equal
 # (2026-12-17: the prompt taught Studio.counter while this list lacked it, so every game that followed the prompt was refused).
 ALLOWED_HANDLES = ('game', 'art', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')

@@ -27,7 +27,7 @@ from ..repository_patch import parse_patch
 from . import probe as P
 from .. import game_studio_art as GA
 from .assemble import build_page, core
-from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, PROMPT_TARGET_CHARS, check_code
+from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
@@ -54,6 +54,17 @@ OWNER_OUTPUT_TOKENS = 40000       # the owner's account: room for a 120,000-char
 REJECTED_ROUNDS = 3               # answers the checker may refuse, in a row, before the build stops with GameCodeRejected: each one goes back to the model as a repair round
 UNCHECKED_PAGE = ('<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="game"></canvas>'
                   '<p>this game was refused by the checker and is not played</p></body></html>\n')
+
+
+def unchecked_page(code: str) -> str:
+    """The page of a game the checker refused. It is never served and never played (FreeProbeExecutor refuses it first), and it holds nothing that runs: the code
+    is only TEXT of a script of type text/plain. It carries the code so that the sandbox's own test of the files (test_game.py: the page carries the code it plays)
+    passes and the verification chain goes on to the stage that says WHY the checker refused (the production chain stops at its threshold otherwise: review of
+    #793, S-1). A code with a script-closing tag cannot be held inside a script element: that one gets the page without it."""
+    if re.search(r'</\s*script|<!--', code, re.I):
+        return UNCHECKED_PAGE
+    return ('<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="game"></canvas>'
+            '<p>this game was refused by the checker and is not played</p>\n<script type="text/plain" id="refused-game">\n' + code + '\n</script></body></html>\n')
 
 
 def limits_for(owner: bool) -> tuple[int, int]:
@@ -105,7 +116,7 @@ def shorten_note(code: str, max_chars: int) -> str:
     n = len(code)
     if n <= max_chars:
         return ''
-    target = min(PROMPT_TARGET_CHARS, int(max_chars * 0.85))
+    target = int(max_chars * 0.85)          # 85% of THIS account's ceiling: 51,000 for a customer, 102,000 for the owner (his big game keeps its features; the prompt's 45,000 is the design target of a first answer, not what a repair cuts to)
     return (f' SIZE: your game code is {n:,} characters and the checker refuses more than {max_chars:,}. Return it at about {target:,} characters or fewer, '
             f'which means removing at least {n - target:,} characters ({(n - target) * 100 // n}%). First cut what the player never sees: dead and unused code, repeated blocks '
             'folded into one shared helper, long comments, duplicated drawing code. Keep every feature, every stage and the look. It is ONE file: do not split it, shorten it.')
@@ -234,7 +245,7 @@ def _files(state: FreeState) -> dict[str, str]:
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
     art = {'hero': state.art.hero, 'stages': list(state.art.stages)} if state.art else None
-    return {**carried, **art_files, PAGE_FILE: (UNCHECKED_PAGE if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
+    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
                                     **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n'}
@@ -285,6 +296,10 @@ class FreeRepairer:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
+        if self.state.rejection:
+            # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
+            # says why, and its failure is the same every round): the size, the handle, the line (review of #793, S-1)
+            findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
         return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
             'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])})))
