@@ -450,5 +450,17 @@ def chosen_said(field: str, value, lang: str):
 ACCESS_SAID = {
     'he': 'ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר אצלנו, והאתר הציבורי לא מציג את רשימת המלאים אותו (ואם יש מקומות, מוצג רק מספר המקומות '
           'הפנויים). הערך שנבחר: בלי רשימה גלויה באתר. אפשר לבחור אחרת בשיחה.',
-    'en': 'A declared default: what visitors fill in the form is kept with us, and the public site never shows the list of who filled it in (where there are '
-          'places, only the number of free places). The value chosen: no visible list on the site. You can choose otherwise in the chat.'}
+    # the build prompt (discovery.py, "Access (declared default ...)") cuts the length of "declared default: " from this text: the same prefix as main's
+    'en': 'declared default: what visitors fill in the form is kept with us, and the public site never shows the list of who filled it in (where there are '
+          'places, only the number of free places). The value chosen: no visible list on the site. You can choose otherwise in the chat'}
+
+
+def access_said(quote: str = '') -> dict:
+    """The access default as the card says it; with the customer's own words when they answered the question in a way no option reads (round 8)."""
+    if not quote:
+        return dict(ACCESS_SAID)
+    q = ' '.join(str(quote).split())[:160].replace('"', "'")
+    he = ACCESS_SAID['he'].split(': ', 1)[1]
+    en = ACCESS_SAID['en'].split(': ', 1)[1]
+    return {'he': f'כתבתם: «{q}», ולכן נבחרה ברירת מחדל: {he}',
+            'en': f'declared default: you wrote: "{q}", so a default was chosen: {en}'}

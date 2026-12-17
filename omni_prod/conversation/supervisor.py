@@ -2059,6 +2059,13 @@ class ConversationSupervisor:
         sensitive = bool(lane and lane.get('requires_explicit_confirmation'))
         if L.scoped() and interp is not None and message and L.no_questions(message):
             interp.delegate_rest = True     # V2 WIP-5: "אל תשאל" / "תחליט בעצמך" hands the delegable choices to us (a sensitive one it never covers)
+        if led_typed and interp is not None and row is not None:
+            # round 8: a message that answers the access question ("רק אני צריך לראות את הרשימה") is about WHO SEES the list: its audience / sign-in readings
+            # are dropped, exactly as `main` drops them while that question is awaited (the audience stays what the request said)
+            _last = next((str(m.get('content') or '') for m in reversed(led_messages) if m.get('role') == 'assistant'), '')
+            _prev = next((rec for rec in reversed(ML.stored(led_messages)) if rec), {})
+            if 'access_scope' in (_prev.get('asks') or ()) or d.BY_ID['access_scope'].he[:40] in _last:
+                interp.proposals = [p for p in interp.proposals if p.field not in ('audience', 'login')]
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
@@ -2808,6 +2815,15 @@ class ConversationSupervisor:
                 got[qid] = value
         got = {k: v for k, v in got.items() if k in self._LED_SENSITIVE and v in {o.value for o in d.BY_ID[k].options}}
         if not got:
+            if any(q.id == 'access_scope' for q in awaited) and (row.brief.fields.get('access_scope') or {}).get('source') != 'answer':
+                # round 8: an answer to the access question that no option reads ("לא יודע", "תחליטו אתם", free words) is not replaced in silence:
+                # the declared default that follows says what they wrote
+                entry = dict(row.brief.assets.get(L.KEY) or {})
+                quote = ' '.join(message.split())[:160]
+                if entry.get('access_said') != quote:
+                    brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+                    brief.assets[L.KEY] = {**entry, 'access_said': quote}
+                    return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision), False
             return row, False
         direct, proposal = self._propose_sensitive({k: v for k, v in got.items() if k != 'access_scope'}, awaited, message, lines)
         if 'access_scope' in got:       # a choice of one of the three options the question itself lists, by its number or its own words: the customer's decision
@@ -2819,11 +2835,14 @@ class ConversationSupervisor:
         for field_, value in direct.items():
             if (brief.fields.get(field_) or {}).get('value') == value and (brief.fields.get(field_) or {}).get('source') == 'answer':
                 continue
-            if field_ == 'access_scope' and 'login' not in brief.fields:
+            if field_ == 'access_scope' and (brief.fields.get('login') or {}).get('source') not in ('answer', 'message'):
                 # round 7: like `main`, a site whose customer never mentioned a sign-in is "no sign-in" (a default) BEFORE the access answer is applied;
                 # without it the catalog's own rule (the access question applies only with login none) drops the answer again in silence
                 brief.fields['login'] = {'value': 'none', 'source': 'default', 'question_id': 'login', 'confidence': 'inferred'}
             brief = d.answer(brief, {field_: value})
+            if field_ == 'access_scope' and 'access_scope' not in brief.fields:
+                # a sign-in the customer WANTS keeps the access question not applicable: their answer is not applied, and it is not lost in silence either
+                entry = {**entry, 'access_said': ' '.join(message.split())[:160]}
             proposed.pop(field_, None)
             changed = True
         if proposal and proposal[0] not in direct:
@@ -2899,7 +2918,6 @@ class ConversationSupervisor:
             log.error('LED_NOT_COMPLETE project=%s missing=%s', project_id, d.missing(row.brief))
             return row, None, 'incomplete'
         row = self._led_exclude(project_id, account_id, row, lang)
-        row = self._led_close(project_id, account_id, row, lang)        # round 6: the exclusion of a sign-in can open the access question and drop a field again; the close is idempotent
         turn.brief_row = row
         feas = self._feasibility(row)
         if not feas.get('buildable'):
@@ -2961,11 +2979,16 @@ class ConversationSupervisor:
         # round 5, B-1/B-3: personal data kept + no sign-in + outside visitors is the contradiction `main` settles by ASKING who sees the list and, when the
         # question stays unanswered, by the declared default L.ACCESS_DEFAULT (said in the summary with its value). The led close takes the same default,
         # never a silent one, and only when the customer has not decided it
-        if (d.contradictions(brief) and 'access_scope' not in brief.fields
+        vals = brief.values()
+        if (vals.get('personal_data') == 'yes' and vals.get('audience') in ('public', 'both') and 'access_scope' not in brief.fields
                 and (only is None or 'access_scope' in only or 'personal_data' in only)):
+            # round 8: whatever the sign-in decision is (none, excluded, or wanted), kept details + outside visitors + no decision on who sees the list
+            # get the declared default, as `main` gives it; an unset sign-in is "none" (inferred) exactly as `main` writes it
+            if 'login' not in brief.fields:
+                brief.fields['login'] = {'value': 'none', 'source': 'default', 'question_id': 'login', 'confidence': 'inferred'}
             brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
                                             'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
-            defaults['access_scope'] = dict(ML.ACCESS_SAID)
+            defaults['access_scope'] = ML.access_said(entry.get('access_said') or '')
             closed['access_scope'] = 'led'
             names['access_scope'] = {'he': _plain_question(d.BY_ID['access_scope'], 'he'), 'en': _plain_question(d.BY_ID['access_scope'], 'en')}
         if only is not None:
@@ -3014,6 +3037,15 @@ class ConversationSupervisor:
         if 'login' in tokens:
             brief.fields['login'] = {'value': 'none', 'source': 'default', 'question_id': 'login', 'confidence': 'declared_default',
                                      'explicit': 'declared: sign-in is not built here; the product is built without it'}
+        if 'login' in tokens and (brief.fields.get('access_scope') or {}).get('value') == 'add_login':
+            # round 8: "(2) you sign in with a password" cannot be built here; it never blocks the button: the access is settled by the declared default and
+            # the card says what they chose and why it was not kept
+            choice = next(o for o in d.BY_ID['access_scope'].options if o.value == 'add_login')
+            brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
+                                            'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
+            entry = dict(brief.assets.get(L.KEY) or {})
+            entry['defaults'] = {**(entry.get('defaults') or {}), 'access_scope': ML.access_said(d._label(d.BY_ID['access_scope'], 'add_login', lang).split(': ', 1)[-1])}
+            brief.assets[L.KEY] = entry
         caps = [ML.CAP_KEYS[t] for t in tokens if t in ML.CAP_KEYS]
         if caps:
             brief.hints['declined'] = ','.join(dict.fromkeys(d._csv(brief, 'declined') + caps))       # the build's own exclusion line

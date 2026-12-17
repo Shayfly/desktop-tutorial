@@ -1215,9 +1215,13 @@ class S_Round7(unittest.TestCase):
         self.assertEqual(got['access_scope'], ('internal_link', 'answer'), got)
         self.assertEqual(got['login'], ('none', 'default'), got)
 
-    def test_s_two_is_the_sign_in_answer_like_main(self):
-        got, _t = self._fields('2')
-        self.assertEqual(got['access_scope'], ('add_login', 'answer'), got)
+    def test_s_two_is_a_sign_in_that_cannot_be_built_so_it_never_blocks_and_the_card_says_what_was_chosen(self):
+        got, turns = self._fields('2')
+        self.assertEqual(got['access_scope'][0], 'declared_default', got)        # main keeps add_login and is blocked; the led conversation declares it
+        self.assertEqual(got['login'][0], 'none', got)
+        summary = summary_turns(turns)
+        self.assertTrue(summary, [t.reply for t in turns])
+        self.assertIn('כתבתם', ' '.join(_card(summary[0])['notes']))
 
     def test_s_three_is_do_not_keep_details_and_personal_data_goes_to_no(self):
         got, _t = self._fields('3')
@@ -1234,3 +1238,100 @@ class S_Round7(unittest.TestCase):
         turns, _s, _m, _x = drive([SALON, 'תסכמו'], TestScripts.ready_after_one)
         notes = ' '.join(_card(summary_turns(turns)[0])['notes'])
         self.assertIn('יאסוף פרטים אישיים', notes)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------------------------
+# Round 8: the 42 combinations of the access / personal-data / sign-in decisions (sign-in not mentioned / excluded / wanted x details collected or not x
+# the answer: 1, 2, 3, "I do not know", "you decide", free words for option 2, free words for option 1). The expected end state is
+# (login, personal_data, access_scope, content_only). Cells marked INTENTIONAL differ from the `owner` flag ON PURPOSE, and each says why; every other
+# cell is what `main` gives for the same situation (verified by hand against main's flow where its access question is shown: 1 = internal_link and
+# personal_data yes, 3 = personal_data no, an answer nobody can read = the declared default).
+_TABLE_BASE = 'אני רוצה אתר למספרה שלי בשם "מספרת דנה". עם לוח שעות וטלפון 03-5551234. האתר פתוח לכל הציבור. '
+_TABLE_LOGIN = {'none': '', 'excluded': 'אין התחברות. ', 'wanted': 'צריך התחברות עם סיסמה לעובדים. '}
+_TABLE_DETAILS = {'yes': 'ויש הרשמה לתור עם שם וטלפון.', 'no': ''}
+_TABLE_ANSWER = {'1': '1', '2': '2', '3': '3', 'idk': 'לא יודע', 'decide': 'תחליטו אתם',
+                 'opt2': 'שהמבקרים רק ימלאו טופס ואני אכנס עם סיסמה', 'opt1': 'רק אני צריך לראות את הרשימה'}
+_EXPECTED = {
+    'none|yes|1': ('none', 'yes', 'internal_link', None),
+    'none|yes|2': ('none', 'yes', 'declared_default', None),
+    'none|yes|3': ('none', 'no', None, None),
+    'none|yes|idk': ('none', 'yes', 'declared_default', None),
+    'none|yes|decide': ('none', 'yes', 'declared_default', None),
+    'none|yes|opt2': ('none', 'yes', 'declared_default', None),
+    'none|yes|opt1': ('none', 'yes', 'declared_default', None),
+    'none|no|1': ('none', 'yes', 'internal_link', None),
+    'none|no|2': ('none', 'yes', 'declared_default', None),
+    'none|no|3': ('none', 'no', None, 'yes'),
+    'none|no|idk': ('none', 'no', None, 'yes'),
+    'none|no|decide': ('none', 'no', None, 'yes'),
+    'none|no|opt2': ('none', 'yes', 'declared_default', None),
+    'none|no|opt1': ('none', 'no', None, 'yes'),
+    'excluded|yes|1': ('none', 'yes', 'internal_link', None),
+    'excluded|yes|2': ('none', 'yes', 'declared_default', None),
+    'excluded|yes|3': ('none', 'no', None, None),
+    'excluded|yes|idk': ('none', 'yes', 'declared_default', None),
+    'excluded|yes|decide': ('none', 'yes', 'declared_default', None),
+    'excluded|yes|opt2': ('none', 'yes', 'declared_default', None),
+    'excluded|yes|opt1': ('none', 'yes', 'declared_default', None),
+    'excluded|no|1': ('none', 'yes', 'internal_link', None),
+    'excluded|no|2': ('none', 'yes', 'declared_default', None),
+    'excluded|no|3': ('none', 'no', None, 'yes'),
+    'excluded|no|idk': ('none', 'no', None, 'yes'),
+    'excluded|no|decide': ('none', 'no', None, 'yes'),
+    'excluded|no|opt2': ('none', 'yes', 'declared_default', None),
+    'excluded|no|opt1': ('none', 'no', None, 'yes'),
+    'wanted|yes|1': ('none', 'yes', 'declared_default', None),
+    'wanted|yes|2': ('none', 'yes', 'declared_default', None),
+    'wanted|yes|3': ('none', 'no', None, None),
+    'wanted|yes|idk': ('none', 'yes', 'declared_default', None),
+    'wanted|yes|decide': ('none', 'yes', 'declared_default', None),
+    'wanted|yes|opt2': ('none', 'yes', 'declared_default', None),
+    'wanted|yes|opt1': ('none', 'yes', 'declared_default', None),
+    'wanted|no|1': ('none', 'yes', 'declared_default', None),
+    'wanted|no|2': ('none', 'yes', 'declared_default', None),
+    'wanted|no|3': ('none', 'no', None, None),
+    'wanted|no|idk': ('none', 'no', None, None),
+    'wanted|no|decide': ('none', 'no', None, None),
+    'wanted|no|opt2': ('none', 'yes', 'declared_default', None),
+    'wanted|no|opt1': ('none', 'no', None, None),
+}
+
+
+def _intentional(login: str, answer: str) -> str:
+    """Why a cell differs from `main` on purpose, or ''."""
+    if answer in ('2', 'opt2'):
+        return 'a sign-in for the owner cannot be built here: main is blocked, the led conversation declares it not included and settles access by the default'
+    if login == 'wanted':
+        return 'a sign-in the customer asked for cannot be built here: it is declared not included (login none), main keeps login=simple and is blocked'
+    return ''
+
+
+class T_Round8Table(unittest.TestCase):
+    def test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button(self):
+        self.assertEqual(len(_EXPECTED), 42)
+        for key, expected in _EXPECTED.items():
+            login, details, answer = key.split('|')
+            with self.subTest(cell=key, intentional=_intentional(login, answer) or None):
+                turns, sup, _m, _x = drive([_TABLE_BASE + _TABLE_LOGIN[login] + _TABLE_DETAILS[details], _TABLE_ANSWER[answer], 'תסכמו'],
+                                           _model_puts_the_access_question)
+                brief = sup.briefs.latest(PROJECT).brief
+                got = tuple((brief.fields.get(k) or {}).get('value') for k in ('login', 'personal_data', 'access_scope', 'content_only'))
+                self.assertEqual(got, expected, key)
+                self.assertTrue(summary_turns(turns), key)
+
+    def test_t_an_unreadable_answer_is_quoted_on_the_card_with_the_default_it_got(self):
+        for text in ('לא יודע', 'תחליטו אתם'):
+            turns, _s, _m, _x = drive([_TABLE_BASE + 'ויש הרשמה לתור עם שם וטלפון.', text, 'תסכמו'], _model_puts_the_access_question)
+            notes = ' '.join(_card(summary_turns(turns)[0])['notes'])
+            self.assertIn(f'כתבתם: «{text}»', notes)
+            self.assertIn('הערך שנבחר', notes)
+            self.assertNotIn('מסד הנתונים', notes)
+
+    def test_t_the_build_prompt_line_of_the_access_default_is_cut_at_the_same_prefix_as_main(self):
+        from omni_prod import discovery as disc
+        turns, sup, _m, _x = drive([_TABLE_BASE + 'ויש הרשמה לתור עם שם וטלפון.', 'תסכמו'], TestScripts.ready_after_one)
+        text = disc.requirements_text(sup.briefs.latest(PROJECT).brief)
+        self.assertIn('Access (declared default, said in the approved summary): what visitors fill in', text)
+        self.assertNotIn('A declared default', text)
+        _t, sup2, _m, _x = drive([_TABLE_BASE + 'ויש הרשמה לתור עם שם וטלפון.', 'לא יודע', 'תסכמו'], _model_puts_the_access_question)
+        self.assertIn('Access (declared default, said in the approved summary): you wrote', disc.requirements_text(sup2.briefs.latest(PROJECT).brief))

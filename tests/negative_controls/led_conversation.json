@@ -814,25 +814,6 @@
    ]
   },
   {
-   "id": "LC49",
-   "what": "the access contradiction (no sign-in + personal data + outside visitors) is left unsettled: no summary",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if (d.contradictions(brief) and 'access_scope' not in brief.fields",
-     "new": "        if (False and d.contradictions(brief) and 'access_scope' not in brief.fields"
-    }
-   ],
-   "targets": [
-    "tests/test_led_conversation.py::Q_Round5::test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary",
-    "tests/test_led_conversation.py::Q_Round5::test_q_the_access_default_is_declared_on_the_card_with_its_value"
-   ],
-   "expect_failed": [
-    "test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary",
-    "test_q_the_access_default_is_declared_on_the_card_with_its_value"
-   ]
-  },
-  {
    "id": "LC50",
    "what": "the contract persistence default says \"stores nothing\" although the customer asked to keep details",
    "mutations": [
@@ -886,30 +867,13 @@
    ]
   },
   {
-   "id": "LC54",
-   "what": "the close is not repeated after the exclusion of a sign-in: the summary loses its button (a blocked text)",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        row = self._led_close(project_id, account_id, row, lang)        # round 6",
-     "new": "        row = row        # round 6"
-    }
-   ],
-   "targets": [
-    "tests/test_led_conversation.py::R_Round6::test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
-   ],
-   "expect_failed": [
-    "test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
-   ]
-  },
-  {
    "id": "LC55",
    "what": "the access default on the card says a platform word (the database)",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            defaults['access_scope'] = dict(ML.ACCESS_SAID)",
-     "new": "            defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}"
+     "file": "omni_prod/intake/model_led.py",
+     "old": "ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר אצלנו, והאתר",
+     "new": "ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר במסד הנתונים, והאתר"
     }
    ],
    "targets": [
@@ -925,17 +889,106 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if field_ == 'access_scope' and 'login' not in brief.fields:",
+     "old": "            if field_ == 'access_scope' and (brief.fields.get('login') or {}).get('source') not in ('answer', 'message'):",
      "new": "            if False:"
     }
    ],
    "targets": [
     "tests/test_led_conversation.py::S_Round7::test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first",
-    "tests/test_led_conversation.py::S_Round7::test_s_two_is_the_sign_in_answer_like_main"
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
    ],
    "expect_failed": [
     "test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first",
-    "test_s_two_is_the_sign_in_answer_like_main"
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ]
+  },
+  {
+   "id": "LC57",
+   "what": "kept details + outside visitors + no decision on who sees the list get no declared default (no Access line in the build)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (vals.get('personal_data') == 'yes' and vals.get('audience')",
+     "new": "        if (False and vals.get('personal_data') == 'yes' and vals.get('audience')"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "tests/test_led_conversation.py::Q_Round5::test_q_the_access_default_is_declared_on_the_card_with_its_value"
+   ],
+   "expect_failed": [
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "test_q_the_access_default_is_declared_on_the_card_with_its_value"
+   ]
+  },
+  {
+   "id": "LC58",
+   "what": "an answer nobody can read is replaced by the default without saying what the customer wrote",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            defaults['access_scope'] = ML.access_said(entry.get('access_said') or '')",
+     "new": "            defaults['access_scope'] = dict(ML.ACCESS_SAID)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_an_unreadable_answer_is_quoted_on_the_card_with_the_default_it_got"
+   ],
+   "expect_failed": [
+    "test_t_an_unreadable_answer_is_quoted_on_the_card_with_the_default_it_got"
+   ]
+  },
+  {
+   "id": "LC59",
+   "what": "a sign-in answer (2) that cannot be built blocks the button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if 'login' in tokens and (brief.fields.get('access_scope') or {}).get('value') == 'add_login':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "tests/test_led_conversation.py::S_Round7::test_s_two_is_a_sign_in_that_cannot_be_built_so_it_never_blocks_and_the_card_says_what_was_chosen"
+   ],
+   "expect_failed": [
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button",
+    "test_s_two_is_a_sign_in_that_cannot_be_built_so_it_never_blocks_and_the_card_says_what_was_chosen"
+   ]
+  },
+  {
+   "id": "LC60",
+   "what": "the answer to the access question changes the audience of the request (it is read as a new request)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                interp.proposals = [p for p in interp.proposals if p.field not in ('audience', 'login')]",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ],
+   "expect_failed": [
+    "test_t_every_combination_ends_where_the_table_says_and_always_has_a_summary_with_a_button"
+   ]
+  },
+  {
+   "id": "LC62",
+   "what": "the English access default does not start like main's: the build prompt line is cut wrongly",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    'en': 'declared default: what visitors fill in the form is kept with us",
+     "new": "    'en': 'A declared default: what visitors fill in the form is kept with us"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::T_Round8Table::test_t_the_build_prompt_line_of_the_access_default_is_cut_at_the_same_prefix_as_main"
+   ],
+   "expect_failed": [
+    "test_t_the_build_prompt_line_of_the_access_default_is_cut_at_the_same_prefix_as_main"
    ]
   }
  ]
