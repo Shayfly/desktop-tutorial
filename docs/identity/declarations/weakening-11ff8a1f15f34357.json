@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_image_reading_pg.py",
+ "line_sha256": "9a2ee5045957933a8594777fa69b6c91a7eaf136a1e45faf4f1c941e56d2d6c6",
+ "count": 1,
+ "reason": "the real-PostgreSQL test of the owner's picture reading skips on a machine with no PostgreSQL, exactly as tests/test_shot_fix_pg.py does; intake-budget-pg.yml provides PostgreSQL and fails the job when any test was skipped, so it cannot be skipped where it matters (run locally: 9 passed on PostgreSQL 16.15)",
+ "pr": "unopened",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "NOT SIGNED. Prepared by Claude Code in the session of 2026-12-17 for the new task P1+P2 of the owner's picture reading (docs/design/model_led_phase2_2026-12-17.md section 9). The coordinator's order for this task is not to sign in the owner's name, so the reviewer is pending and the owner signs reviewer shai himself (CLAUDE.md section 8)."
+}

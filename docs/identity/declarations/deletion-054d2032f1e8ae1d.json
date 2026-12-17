@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "7b78fe693d4086250e9cfecb920072f174e7648d22f6a8a2ae7859ffefa549cc",
+ "reason": "v28_attachment_upload: the lines of the old upload (account, repo.create, return public(row)) are rewritten around the same calls so the owner's flagged reading can run after the picture is stored; with the flag off and for every other account the response is the old one (tests/test_image_reading_upload.py, controls IR10-IR12)",
+ "pr": "unopened",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "NOT SIGNED. Prepared by Claude Code in the session of 2026-12-17 for the new task P1+P2 of the owner's picture reading (docs/design/model_led_phase2_2026-12-17.md section 9). The coordinator's order for this task is not to sign in the owner's name, so the reviewer is pending and the owner signs reviewer shai himself (CLAUDE.md section 8)."
+}
