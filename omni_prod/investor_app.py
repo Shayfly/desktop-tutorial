@@ -2817,7 +2817,11 @@ def _conversation_message(m: dict) -> dict:
             'attachments': (m.get('interpretation') or {}).get('attachments') or [],
             # the owner, 2026-11-26: a bound that applied to this turn, in the customer's words (never silent)
             'notices': (m.get('interpretation') or {}).get('notices') or [],
-            'ai_status': _conversation_message_status(m)}
+            'ai_status': _conversation_message_status(m),
+            # the owner's led conversation (OMNI_INTAKE_CONVERSATION=owner_led, his account only): the model is the conversation, so the screen shows no mode line
+            # ("מצב שאלון מובנה — שיחת AI אינה פעילה כרגע") and no interpreter note for it. That line is chosen from `chat.interpreter` = `_intake_mode`, a pre-check
+            # of the environment and the spend, not from what answered (2026-12-17: it said "not active" over a reply the model wrote and was paid for)
+            'led': bool((m.get('interpretation') or {}).get('led'))}
 
 
 def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bool = False) -> dict:
@@ -2863,6 +2867,9 @@ def _conversation_message_status(message: dict) -> str:
     interpreter = str(message.get('interpreter') or '')
     if interpretation.get('limit'):
         return 'limit'           # the conversation stopped at a limit and says so; not "built from fixed rules"
+    if interpretation.get('led'):
+        # the owner's led conversation: a turn the model could not answer says one true sentence (supervisor._led_failed); it is never labelled "built from fixed rules"
+        return 'model' if interpreter.startswith(('model:', 'model+')) else 'led'
     if interpreter.startswith(('model:', 'model+')):
         return 'model'
     if lane in ('standard', 'escalated'):

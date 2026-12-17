@@ -1870,6 +1870,12 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
             turn.interpretation = {**(turn.interpretation or {}), 'interpreter': interp.interpreter}
+            if getattr(interp, 'led_attempts', None) is not None:
+                # a led call (`_led_retry` ran): a question answered by the model, or a refused product type, ends the turn here, BEFORE `_led_reply` records
+                # the call, so the conversation's bound would never count it (review of 8c03e2ee, B-1)
+                record = ConversationSupervisor._led_call_record(interp, None)
+                if record:
+                    turn.interpretation = {**turn.interpretation, 'fc_call': record}
         return turn
 
     def _route_output(self, row, message, lang, account_id=None, model_family=None) -> Turn | None:
@@ -1951,7 +1957,7 @@ class ConversationSupervisor:
             # closing reply (D10 review). Decided before the lane and the quote.
             if led_typed and not closed:
                 try:       # the same bounds as the writer of #778 (estimates), checked BEFORE the call, failing closed
-                    led_bound = FC.writer_bound(led_messages)
+                    led_bound = ML.led_bound(led_messages)
                 except FC.CallBoundExceeded as exc:
                     logging.getLogger(__name__).error('LED_CALL_BOUND project=%s %s', project_id, exc)
             led_capped = led_typed and not closed and led_bound is None
@@ -1965,13 +1971,13 @@ class ConversationSupervisor:
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
-                if hasattr(source, 'max_quote_usd'):
-                    source.max_quote_usd = led_bound      # a quote above what is left of the conversation's cap is refused before any call
-                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):
-                    logging.getLogger(__name__).error('LED_NO_QUOTE_BOUND project=%s: %s cannot be given the call bound; no call is made',
-                                                      project_id, type(source).__name__)
-                    source = _AtLimit('budget', 'a led call without a quote bound is refused', source='led_cap')
+                # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
+                # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
+                # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
+                # stay: they are accounting and the loop's limit, not a refusal of the owner's answer on a quote.
             interp = source.interpret(message, row.brief if row else None)
+            if led_typed and not closed and not led_capped:
+                interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2574,27 +2580,59 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
+        """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
+        answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
+        allowance and a key of its own (a new reservation, a new settled cost). Every call is counted against the conversation's bound before it is made.
+        The returned interpretation is the LAST attempt's; the earlier ones are on `led_attempts` (their cost and number are recorded with the turn)."""
+        log = logging.getLogger(__name__)
+        tries = [interp]
+        for n, tokens in enumerate(ML.LED_RETRY_TOKENS, start=1):
+            if not ML.retry_wanted(tries[-1]) or _provider_refused(tries[-1]):
+                break
+            spent = ML.attempts_record(tries)
+            try:
+                ML.led_bound([*led_messages, {'role': 'assistant', 'interpretation': {'fc_call': spent}}] if spent else led_messages)
+            except FC.CallBoundExceeded as exc:
+                log.error('LED_RETRY_BOUND project=%s attempt=%s %s', project_id, n, exc)
+                break
+            again = self._interpreter(project_id, account_id, f'{request_key}:retry{n}' if request_key else None, task=(lane.get('task') or 'conversation'))
+            if again is source or not hasattr(again, 'led_max_tokens'):
+                break                                          # the same route object (no key of its own) or a route that cannot take an allowance
+            again.history, again.platform, again.led = source.history, source.platform, getattr(source, 'led', None)
+            again.led_max_tokens = tokens
+            kind, note = _model_failure(tries[-1])
+            log.warning('LED_RETRY project=%s attempt=%s after=%s max_tokens=%s note=%s', project_id, n, kind, tokens, note)
+            tries.append(again.interpret(message, brief))
+        final = tries[-1]
+        final.led_attempts = tries[:-1]
+        return final
+
     @staticmethod
     def _led_call_record(interp, bound) -> dict | None:
-        """The call this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
-        worst case (the bound it was told) when the cost is unknown or the call failed. None when no paid call was made."""
-        if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
-            return None
+        """The call(s) this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
+        worst case (the bound it was told) when the cost is unknown or the call failed; a turn that asked the model again records them all (`calls`).
+        None when no paid call was made."""
+        if getattr(interp, 'led_attempts', None):
+            return ML.attempts_record([*interp.led_attempts, interp])
+        if interp is None or not getattr(interp, 'reservation_id', None):
+            return None               # no reservation, no paid call (a turn closed at a limit, or read by the rules, is not counted as a call)
         try:
             cost = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             if cost is not None and (not cost.is_finite() or cost < 0):
                 cost = None
         except Exception:
             cost = None
-        record = {'cost': str(cost if cost is not None else (bound or FC.WRITER_CALL_MAX_USD)), 'mode': 'led',
+        record = {'cost': str(cost if cost is not None else (bound or ML.LED_CALL_MAX_USD)), 'mode': 'led',
                   'state': 'made' if cost is not None else 'attempted'}
         if getattr(interp, 'reservation_id', None):
             record['reservation_id'] = interp.reservation_id
         return record
 
     def _led_capped(self, project_id, account_id, row, lang, T, turn):
-        """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
-        one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model."""
+        """The conversation's own bound (its calls or its money, ML.led_bound) was reached: the platform says what happened in one line and, when the
+        request names what is wanted, closes with the summary, the price and the button, built from the brief with no model. This is the loop's limit
+        being said, never a ready-made text in place of a model answer (that case is `_led_failed`, after the model was asked again)."""
         log = logging.getLogger(__name__)
         log.error('LED_CAPPED project=%s', project_id)
         turn.questions, turn.asked_in_words = [], []
@@ -2611,21 +2649,20 @@ class ConversationSupervisor:
         return turn
 
     def _led_failed(self, project_id, turn, row, interp, lang, T):
-        """F1-F4: the model gave nothing usable. A plain message, no question, no default invented; the facts the reading half validated stand."""
+        """The model gave nothing usable even after it was asked again (`_led_retry`). The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל": no ready-made
+        answer, no summary built from rules in its place, no "the provider is busy" and no mode label; ONE true sentence, and the facts the reading half
+        validated stand. A refusal of the provider (no credit, a refused key) is said as it is."""
         log = logging.getLogger(__name__)
         refused = _provider_refused(interp)
         kind, note = _model_failure(interp)
-        turn.reply = T[dict(refused='model_refused', cut='model_cut', garbled='model_garbled').get(kind, 'model_unavailable')]
+        turn.reply = T['model_refused'] if refused else ML.no_answer(lang, self._messages(project_id))
         turn.questions, turn.asked_in_words = [], []
-        used = ML.previous_replies(self._messages(project_id))
-        if ML.normal(turn.reply) in used:          # the same failure again: never the same text twice, and never "nothing changed"
-            turn.reply = ML.failure_variant(lang, used) or turn.reply
         if os.getenv('OMNI_INTAKE_MODEL') != '1':
             log.error('LED_MODEL_OFF project=%s: the led conversation needs the model route (OMNI_INTAKE_MODEL=1)', project_id)
         if refused:
             log.error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
-        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s note=%s', project_id, kind,
-                  getattr(interp, 'reservation_id', None), note)
+        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s attempts=%s note=%s', project_id, kind,
+                  getattr(interp, 'reservation_id', None), 1 + len(getattr(interp, 'led_attempts', None) or ()), note)
         turn.interpretation = {**(turn.interpretation or {}), 'led': {'failed': kind, 'question': False, 'progress': False}}
         turn.brief_row = row
         return turn
@@ -3482,6 +3519,8 @@ class ConversationSupervisor:
         """The model's words for this reply, checked (free_conversation.compose_reply), or None when no writer is set. The call that was made
         is recorded on the reply (`fc_call`) whatever came of it, so the conversation's cap counts it."""
         writer = self._fc_writer(project_id, request_key) if read_ok else None
+        if writer is not None and FC.led():
+            writer = None      # a led turn: the model's own reply stands, no second model call words it (it doubled the calls of a question turn, review of 8c03e2ee B-1)
         if writer is None:
             return None
         brief = turn.brief_row.brief if turn.brief_row is not None else None

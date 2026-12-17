@@ -90,9 +90,9 @@ http = TestClient(app.app, base_url='http://platform.test')
 def conversation(lang: str) -> dict:
     row = repo.latest(PROJECT)
     return {'turn': None, 'messages': [
-        {'id': 1, 'role': 'customer', 'content': TEXT, 'brief_revision': 1, 'intent': None, 'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok'},
+        {'id': 1, 'role': 'customer', 'content': TEXT, 'brief_revision': 1, 'intent': None, 'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok', 'led': False},
         {'id': 2, 'role': 'assistant', 'content': 'הבנתי. אפשר לבחור כאן תמונות ולוגו לאתר.', 'brief_revision': 1, 'intent': None,
-         'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok'}],
+         'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok', 'led': False}],
         'history': {'has_older': False, 'before': None}, 'limits': {'message_chars': 20000},
         'discovery': app._discovery_view(row, lang), 'plan': None, 'plan_id': None, 'interpreter': 'deterministic'}
 

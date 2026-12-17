@@ -20,7 +20,7 @@ def message(m):
     meta = m.get('interpretation') or {}
     return {'id': m.get('id'), 'role': m['role'], 'content': m['content'], 'brief_revision': m['brief_revision'],
             'intent': meta.get('intent'), 'actions': meta.get('actions') or [], 'attachments': meta.get('attachments') or [],
-            'notices': meta.get('notices') or [], 'ai_status': 'ok'}
+            'notices': meta.get('notices') or [], 'ai_status': 'ok', 'led': bool(meta.get('led'))}
 
 
 EARLIER = {'he': ('אתר למספרה שלי', 'האתר נבנה. אפשר לראות אותו כאן, ולצלם כל דבר שלא נראה נכון.'),
