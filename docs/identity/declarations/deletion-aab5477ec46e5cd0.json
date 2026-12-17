@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_led_conversation.py",
+ "deleted_sha256": "f73ea01b940e823c176160a032f60f15061cd0970618fc2de531025390718bda",
+ "reason": "assertions of the old led bounds (0.25 x 2, 24 calls, 0.4999, WRITER_CALL_MAX_USD) rewritten to the owner's led bounds; the tests still check that the call and money bound stays",
+ "pr": "791",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's order of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\") lifts the length and cost limits of his led conversation, which cut the model's JSON in production; the loop's bound stays."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "db64b32b0f396ac38fb4991405a93221db64280fce58ecb3811537f2b0609898",
+ "reason": "two lines rewritten in place: the led turn's call bound is ML.led_bound (the owner's bounds) and an unknown-cost led call is recorded at LED_CALL_MAX_USD; flag off and every other account are unchanged",
+ "pr": "791",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's order of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\") lifts the length and cost limits of his led conversation, which cut the model's JSON in production; the loop's bound stays."
+}

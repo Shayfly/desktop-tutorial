@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "4fdad62c4a1f1c7eca4cf504148e532d9c51aa5051e5e88148bde69b6c0173b3",
+ "reason": "the body of writer_bound rewritten in place to take the three bounds as keyword arguments whose defaults are the writer's own constants; every existing caller and the writer's behaviour are unchanged",
+ "pr": "791",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's order of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\") lifts the length and cost limits of his led conversation, which cut the model's JSON in production; the loop's bound stays."
+}
