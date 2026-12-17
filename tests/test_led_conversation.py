@@ -1186,3 +1186,51 @@ class R_Round6(unittest.TestCase):
         notes = ' '.join(_card(summary_turns(turns)[0])['notes'])
         self.assertIn('הערך שנבחר', notes)
         self.assertNotIn('מסד הנתונים', notes)
+
+
+SALON = 'אני רוצה אתר למספרה שלי בשם "מספרת דנה". עם לוח שעות, טלפון 03-5551234, והרשמה לתור עם שם וטלפון. האתר פתוח לכל הציבור.'
+
+
+def _model_puts_the_access_question(n, message, led, brief):
+    """The model's own initiative: the catalog's access question in words (asks nothing by id), then it follows the brief."""
+    if led is None:
+        return reply('הבנתי.')
+    if n == 0:
+        return reply('הבנתי. ' + d.BY_ID['access_scope'].he)
+    if led['summary']['shown'] and led['summary']['current']:
+        return reply(f'הכפתור מאשר ({n}).')
+    return reply('מסכם.', ready=True)
+
+
+class S_Round7(unittest.TestCase):
+    """The re-review of e4040a07: an access answer is kept when the customer never mentioned a sign-in (the catalog drops it when login is not "none")."""
+
+    def _fields(self, answer, brief=SALON):
+        _t, sup, _m, _x = drive([brief, answer, 'תסכמו'], _model_puts_the_access_question)
+        row = sup.briefs.latest(PROJECT)
+        return {k: ((row.brief.fields.get(k) or {}).get('value'), (row.brief.fields.get(k) or {}).get('source')) for k in ('personal_data', 'access_scope', 'login')}, _t
+
+    def test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first(self):
+        got, _t = self._fields('1')
+        self.assertEqual(got['access_scope'], ('internal_link', 'answer'), got)
+        self.assertEqual(got['login'], ('none', 'default'), got)
+
+    def test_s_two_is_the_sign_in_answer_like_main(self):
+        got, _t = self._fields('2')
+        self.assertEqual(got['access_scope'], ('add_login', 'answer'), got)
+
+    def test_s_three_is_do_not_keep_details_and_personal_data_goes_to_no(self):
+        got, _t = self._fields('3')
+        self.assertEqual(got['personal_data'], ('no', 'answer'), got)
+
+    def test_s_the_summary_after_an_access_answer_has_its_button_and_lists_no_sign_in(self):
+        _got, turns = self._fields('1')
+        summary = summary_turns(turns)
+        self.assertTrue(summary, [t.reply for t in turns])
+        text = json.dumps(_card(summary[0]), ensure_ascii=False)
+        self.assertNotIn('התחברות', text)
+
+    def test_s_a_customer_who_collects_details_and_never_answers_gets_the_value_chosen_on_the_card(self):
+        turns, _s, _m, _x = drive([SALON, 'תסכמו'], TestScripts.ready_after_one)
+        notes = ' '.join(_card(summary_turns(turns)[0])['notes'])
+        self.assertIn('יאסוף פרטים אישיים', notes)

@@ -918,6 +918,25 @@
    "expect_failed": [
     "test_r_the_access_default_on_the_card_has_no_platform_word"
    ]
+  },
+  {
+   "id": "LC56",
+   "what": "an access answer of a customer who never mentioned a sign-in is dropped by the catalog (login is not \"none\" yet)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if field_ == 'access_scope' and 'login' not in brief.fields:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::S_Round7::test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first",
+    "tests/test_led_conversation.py::S_Round7::test_s_two_is_the_sign_in_answer_like_main"
+   ],
+   "expect_failed": [
+    "test_s_one_is_the_internal_link_answer_with_no_sign_in_written_first",
+    "test_s_two_is_the_sign_in_answer_like_main"
+   ]
   }
  ]
 }

@@ -2819,6 +2819,10 @@ class ConversationSupervisor:
         for field_, value in direct.items():
             if (brief.fields.get(field_) or {}).get('value') == value and (brief.fields.get(field_) or {}).get('source') == 'answer':
                 continue
+            if field_ == 'access_scope' and 'login' not in brief.fields:
+                # round 7: like `main`, a site whose customer never mentioned a sign-in is "no sign-in" (a default) BEFORE the access answer is applied;
+                # without it the catalog's own rule (the access question applies only with login none) drops the answer again in silence
+                brief.fields['login'] = {'value': 'none', 'source': 'default', 'question_id': 'login', 'confidence': 'inferred'}
             brief = d.answer(brief, {field_: value})
             proposed.pop(field_, None)
             changed = True
