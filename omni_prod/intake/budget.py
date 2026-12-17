@@ -298,9 +298,10 @@ def _res(row) -> Reservation:
 # The project scope's name: 'project' (the conversation's own), and the direction sketch's two (S6.3): the company's
 # first sketch of a project (capped at $0.10 in all) and a further one the customer pays for; and 'shot-fix' (warehouse 124):
 # a customer's screenshot round, which is NOT a turn of the conversation (the turn counter and the conversation's cost cap
-# read only the 'project' scope); and 'image-read' (2026-12-17): the one reading of a picture the owner uploads, likewise not a turn.
-# Any other value raises.
-PURPOSES = ('project', 'sketch-free', 'sketch-paid', 'shot-fix', 'image-read')
+# read only the 'project' scope). Any other value raises.
+PURPOSES = ('project', 'sketch-free', 'sketch-paid', 'shot-fix')
+# 2026-12-17: 'image-read' -- the one reading of a picture the owner uploads (image_reading.py); like 'shot-fix' it is not a turn of the conversation
+PURPOSES = PURPOSES + ('image-read',)
 
 
 def scopes_for(account_id: str, project_id: str, lane: str, campaign_id: str | None, caps: Caps,
