@@ -77,20 +77,19 @@
   },
   {
    "id": "NC5",
-   "what": "new this.constructor(x) is refused again",
+   "what": "a .constructor is no longer refused",
    "mutations": [
     {
      "file": "omni_prod/game_free/guard.py",
-     "old": "return not (m.group(0).rstrip().endswith('(') and",
-     "new": "return not (False and"
+     "old": "(r'\\.constructor\\b', 'the constructor chain",
+     "new": "(r'\\.constructorX\\b', 'the constructor chain"
     }
    ],
    "targets": [
-    "tests/test_game_free_genres.py::TheGenreCorpus"
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
    ],
    "expect_failed": [
-    "test_every_valid_game_of_the_corpus_is_accepted",
-    "test_the_idioms_that_were_refused_by_mistake_are_accepted"
+    "test_every_access_to_a_global_is_refused"
    ]
   },
   {
@@ -130,12 +129,12 @@
   },
   {
    "id": "NC8",
-   "what": "a call to .constructor( is no longer refused",
+   "what": "this.location (and the other members of a global-ish receiver) is no longer refused",
    "mutations": [
     {
      "file": "omni_prod/game_free/guard.py",
-     "old": "constructor\\b|\\(|\\[|\\.\\s*(prototype",
-     "new": "constructor\\b|\\(X|\\[|\\.\\s*(prototype"
+     "old": "(location|history|document|window|top|parent|self|frames|opener|caches|Worker|Reflect|Proxy|Image|navigator|globalThis|open|postMessage|defaultView)\\b'",
+     "new": "(locationX|historyX|documentX|windowX|topX|parentX|selfX|framesX|openerX|cachesX|WorkerX|ReflectX|ProxyX|ImageX|navigatorX|globalThisX|openX|postMessageX|defaultViewX)\\b'"
     }
    ],
    "targets": [
@@ -164,12 +163,12 @@
   },
   {
    "id": "NC10",
-   "what": "top.location is no longer refused",
+   "what": "copying the window into a variable (var t = self) is no longer refused",
    "mutations": [
     {
      "file": "omni_prod/game_free/guard.py",
-     "old": "G + r'(self|top|parent|frames|opener)\\s*\\.",
-     "new": "G + r'(selfX|topX|parentX|framesX|openerX)\\s*\\."
+     "old": "(?<![=!<>])=(?!=)\\s*(self|globalThis",
+     "new": "(?<![=!<>])=(?!=)\\s*(selfX|globalThisX"
     }
    ],
    "targets": [
@@ -178,6 +177,40 @@
    "expect_failed": [
     "test_every_access_to_a_global_is_refused"
    ]
+  },
+  {
+   "id": "NC11",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'(?<![\\w$.])this\\b(?!\\s*\\.)'",
+     "new": "(r'(?<![\\w$.])thisX\\b(?!\\s*\\.)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ],
+   "what": "`this` taken as a value (var w = this) is no longer refused"
+  },
+  {
+   "id": "NC12",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\.\\s*(document|navigator|globalThis|defaultView|ownerDocument)\\b'",
+     "new": "(r'\\.\\s*(documentX|navigatorX|globalThisX|defaultViewX|ownerDocumentX)\\b'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ],
+   "what": ".document reached through any object is no longer refused"
   }
  ]
 }

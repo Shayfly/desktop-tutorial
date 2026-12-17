@@ -5,7 +5,7 @@ Studio.game({
   controls: { pointer: 'tap', buttons: [{ name: 'action', label: 'Go', aria: 'go' }], move: 'lr' }, theme: { bg: '#101820', text: '#ffffff', accent: '#ffd166' },
   init: function (g) {
     var s = g.state;
-    var self = { x: g.W / 2, y: g.H - 60, hp: 3 }; s.ship = self; s.bullets = []; s.pool = []; s.history = [];
+    var ship = { x: g.W / 2, y: g.H - 60, hp: 3 }; s.ship = ship; s.bullets = []; s.pool = []; s.history = [];
   },
   update: function (g, dt, input) {
     var s = g.state;

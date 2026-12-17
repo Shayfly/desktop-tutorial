@@ -26,9 +26,7 @@ def _not_a_key(line: str, m) -> bool:
     return not (re.match(r'\s*:(?!:)', after) and (before == '' or before[-1] in '{,'))
 
 
-def _not_new_this(line: str, m) -> bool:
-    """`new this.constructor(x)` makes another of the same class (a clone), and is the one use of .constructor( that is not a way to Function; any other receiver is refused."""
-    return not (m.group(0).rstrip().endswith('(') and re.search(r'\bnew\s+this$', line[:m.start()]))
+GLOBALISH = 'this|self|globalThis|window|top|parent|frames|opener'      # names that can be the global object, or a way to another window
 
 
 _RULES = [
@@ -40,11 +38,15 @@ _RULES = [
     (G + r'(document|window|globalThis|navigator)\b', 'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch.' + RENAME, _not_a_key),
     (G + r'location\s*[.=\[](?!=)', 'the page and the browser belong to the kit (location).' + RENAME, _not_a_key),
     (G + r'history\s*[.\[]', 'the page and the browser belong to the kit (history).' + RENAME, _not_a_key),
-    (G + r'(self|top|parent|frames|opener)\s*\.\s*(top|parent|opener|location|document|window|open|postMessage|frames|self)\b', 'the page and the browser belong to the kit: no reaching another window'),
-    (r'\bthis\s*\.\s*(document|globalThis|navigator|defaultView)\b', 'the page and the browser belong to the kit: the global object is not reachable through this'),
+    # What reaches the global object by another road is refused as the old rules did, so that narrowing a name to "an access as a global" does not open an alias (review of #797, B-1):
+    # a global-ish receiver with any of its dangerous members, the global object (or `this`) put into a variable, a value or a destructuring, and the DOM-only members after any dot.
+    (r'(?<![\w$])(' + GLOBALISH + r')\s*\.\s*(location|history|document|window|top|parent|self|frames|opener|caches|Worker|Reflect|Proxy|Image|navigator|globalThis|open|postMessage|defaultView)\b', 'the page and the browser belong to the kit: no reaching the window, its location or another window.' + RENAME),
+    (r'\.\s*(document|navigator|globalThis|defaultView|ownerDocument)\b', 'the page and the browser belong to the kit: the document and the global object are not reachable through any object'),
+    (r'(?<![\w$.])this\b(?!\s*\.)', 'the global object may not be taken as a value: `this` is only for this.field (a global alias reaches the page)'),
+    (r'(?<![=!<>])=(?!=)\s*(self|globalThis|window|top|parent|frames|opener)\s*(?:[;,)}\]]|$)|:\s*(' + GLOBALISH + r')\s*[,}]', 'the window may not be copied into a variable, a field or a destructuring (a global alias reaches the page).' + RENAME),
     (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|__proto__|' + G + r'(Reflect|Proxy|Worker)\b|\bnew\s+Image\b|' + G + r'Image\s*\(',
      'reaching the page, the prototype chain, a worker or an image by address is not allowed.' + RENAME),
-    (r'\.\s*constructor\s*(\.\s*constructor\b|\(|\[|\.\s*(prototype|call|apply|bind)\b)|(?<![\w$.])constructor\s*\[', 'the constructor chain reaches Function and the global object: not allowed (this.constructor and new this.constructor(x) are fine)', _not_new_this),
+    (r'\.constructor\b', 'the constructor chain reaches Function and the global object: not allowed'),
     (r'__studio|\bStudioSave\b|\bStudio\s*\.\s*(?!(?:' + '|'.join(ALLOWED_HANDLES) + r')\b)\w*', 'the kit\'s own handles are not for the game: the game may use only Studio.' + ', Studio.'.join(ALLOWED_HANDLES)),
     (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|' + G + r'caches\s*\.\s*(open|match|keys|has|delete)\b|\b(self|window|globalThis)\s*\.\s*caches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (the best score is kept for you; progress is g.save(key, value) and g.load(key, fallback))'),
     (r'Math\s*\.\s*random\s*\(', 'Math.random breaks replay: use g.rand() for the game and g.fx() for looks'),

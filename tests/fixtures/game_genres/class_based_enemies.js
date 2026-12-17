@@ -1,11 +1,11 @@
-// Roguelike with small classes: an enemy base class and this.constructor to clone a prototype enemy.
+// Roguelike with small classes: an enemy base class with this.field in its methods and a clone() that makes another one.
 Studio.game({
   title: 'class based enemies', lang: 'en', seed: 3,
   texts: { start: 'Tap to play it now', win: 'You win', lose: 'Try again' },
   controls: { pointer: 'tap', buttons: [{ name: 'action', label: 'Go', aria: 'go' }], move: 'lr' }, theme: { bg: '#101820', text: '#ffffff', accent: '#ffd166' },
   init: function (g) {
     var s = g.state;
-    function Enemy(x) { this.x = x; this.hp = 2; } Enemy.prototype.clone = function () { return new this.constructor(this.x + 10); };
+    function Enemy(x) { this.x = x; this.hp = 2; } Enemy.prototype.clone = function () { return new Enemy(this.x + 10); };
     s.proto = new Enemy(0); s.list = [s.proto]; s.history = [];
   },
   update: function (g, dt, input) {

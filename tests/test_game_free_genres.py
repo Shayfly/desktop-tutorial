@@ -28,7 +28,7 @@ class TheGenreCorpus(unittest.TestCase):
 
     def test_the_idioms_that_were_refused_by_mistake_are_accepted(self):
         for line in ['g.state.history.push(1);', 'g.state.window = 3;', 'team.location = 0;', 'for (i = n; i-->0;) {}', 'var o = { window: 3, location: 1, history: [] };',
-                     'var a = this.constructor.name;', 'var b = new this.constructor(1);', 'var c = s.caches.size;', 'var d = g.state.Worker;']:
+                     'var c = s.caches.size;', 'var d = g.state.Worker;', 'this.hp = 3; this.x += 1;']:
             with self.subTest(line):
                 self.assertEqual(_with(line), [], line)
 
@@ -39,7 +39,12 @@ class TheRealAccessIsStillRefused(unittest.TestCase):
                      'history.pushState(1);', 'history.back();', 'top.location = 1;', 'self.top.location = 1;', 'parent.document.x = 1;', 'self.caches.open("x");', 'caches.open("x");',
                      'this.document.x = 1;', 'x = cond ? window : 1;', 'var w = new Worker("x");', 'Reflect.get(a, "b");', 'new Proxy({}, {});', 'new Image();', 'localStorage.x = 1;',
                      'fetch("/x");', 'eval("1");', 'var f = new Function("1");', '[].constructor.constructor("return 1")();', '(function () {}).constructor("return 1")();',
-                     'var f = new g.fn.constructor("return 1");', 'parent.postMessage(1, "*");', '-->']:
+                     'var f = new g.fn.constructor("return 1");', 'parent.postMessage(1, "*");', '-->',
+                     # review of #797 (B-1): the same words by another road
+                     'this.location.href = "https://phish.invalid/x";', 'var w = this; w.document.title = "x";', 'const { document: d } = this;', 'this.top.location = "x";',
+                     'this.parent.document.x = 1;', 'this.caches.open("x");', 'var t = self; t.parent.location = "x";', 'var t = self; new t.Image();', 'var t = self; t.Reflect.get(a, "b");',
+                     'var t = self; new t.Proxy({}, {});', 'var { top: t } = self;', 'var x = { window: self }; x.window.document.write("x");',
+                     '(function () { return this; })().document.cookie;', 'Math.max.constructor("return 1")();', 'var F = Math.max.constructor;', 'var q = this;', 'f(this);', 'var o = g.state; o.document.cookie;', 'var o = g.state; o.navigator.sendBeacon("x");']:
             with self.subTest(line):
                 self.assertTrue(_with('\n' + line), line)
 
