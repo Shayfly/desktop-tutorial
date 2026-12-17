@@ -2594,18 +2594,27 @@ class ConversationSupervisor:
 
     def _led_capped(self, project_id, account_id, row, lang, T, turn, cut=False):
         """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
-        one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model."""
+        one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model.
+        `cut`: the model's answer was cut at its output allowance (2026-12-17); on the FIRST turn the summary is built from the request, on a later turn the
+        message just written was not taken in, and the text says so (different words each time)."""
         log = logging.getLogger(__name__)
-        log.error('LED_CAPPED project=%s', project_id)
+        if not cut:
+            log.error('LED_CAPPED project=%s', project_id)
         turn.questions, turn.asked_in_words = [], []
         lines, note = None, None
         if row is not None and self._fc_subject_named(project_id, row.brief, ''):
             row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
         turn.brief_row = row
         said = ML.say((ML.CUT_SAID if cut else ML.CAP_SAID) if lines is not None else (ML.CUT_NO_SUMMARY if cut else ML.CAP_NO_SUMMARY), lang)
+        if cut:
+            earlier = ML.previous_replies(self._messages(project_id))
+            if any(rec for rec in ML.stored(self._messages(project_id))):          # a later turn: the new message was not taken in
+                said = ML.cut_later(lang, earlier)
+            elif ML.normal(said) in earlier:
+                said = ML.cut_later(lang, earlier)
         turn.reply = '\n'.join([said, *(lines or [])]).strip()
         carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
-        turn.interpretation = {**(turn.interpretation or {}), 'led': {'capped': True, 'question': False, 'progress': False,
+        turn.interpretation = {**(turn.interpretation or {}), 'led': {('cut' if cut else 'capped'): True, 'question': False, 'progress': False,
                                                                        **({'summary_fp': row.fingerprint} if carried else {}),
                                                                        **({'note': note} if note else {})}}
         return turn

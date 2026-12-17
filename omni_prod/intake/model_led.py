@@ -492,3 +492,36 @@ CUT_SAID = {'he': 'התשובה שלי נחתכה באמצע הפעם, אז אנ
 CUT_NO_SUMMARY = {'he': 'התשובה שלי נחתכה באמצע הפעם, ועוד לא הבנתי מספיק כדי לסכם. כתבו לי שוב את מה שחשוב לכם, בקצרה, ואמשיך משם.',
                   'en': 'My answer was cut off this time, and I do not yet understand enough to summarise. Write again what matters to you, briefly, and I go on from there.',
                   'ar': 'انقطعت إجابتي في منتصفها هذه المرة، ولم أفهم بعد ما يكفي للتلخيص. اكتبوا لي مجدداً ما يهمكم باختصار وسأتابع من هناك.'}
+
+
+# round 11 (S-2): a cut on a LATER turn means the message the customer just wrote was NOT taken in; the summary under it is the earlier one. Said so, in
+# different words each time (never the same text twice), and without "you can approve" as if everything had been received.
+CUT_LATER = {
+    'he': ('מה שכתבתם עכשיו לא נקלט, כי התשובה שלי נחתכה באמצע. כתבו אותו שוב, בקצרה. מה שמוצג מתחת הוא מה שסוכם קודם, לא כולל ההודעה הזאת.',
+           'ההודעה האחרונה שלכם לא נקלטה: גם הפעם התשובה שלי נחתכה. נסו לנסח אותה שוב בכמה מילים. הסיכום שמתחת הוא עדיין הקודם.',
+           'עוד פעם לא הצלחתי לקלוט את מה שכתבתם, התשובה נחתכה. חלקו אותו להודעה קצרה אחת בכל פעם. הסיכום שמתחת לא כולל אותו.'),
+    'en': ('What you just wrote was not taken in, because my answer was cut off. Write it again, briefly. What is shown below is what was agreed earlier, without this message.',
+           'Your last message was not taken in: my answer was cut off again. Try it again in a few words. The summary below is still the earlier one.',
+           'Again I could not take in what you wrote, the answer was cut. Send it as one short message at a time. The summary below does not include it.'),
+    'ar': ('ما كتبتموه الآن لم يُستوعب لأن إجابتي انقطعت في منتصفها. اكتبوه مجدداً باختصار. ما يظهر أدناه هو ما اتُّفق عليه سابقاً دون هذه الرسالة.',
+           'رسالتكم الأخيرة لم تُستوعب: انقطعت إجابتي مرة أخرى. جرّبوا صياغتها بكلمات قليلة. الملخص أدناه ما زال السابق.',
+           'مرة أخرى لم أستطع استيعاب ما كتبتموه، فقد انقطعت الإجابة. أرسلوه في رسالة قصيرة واحدة في كل مرة. الملخص أدناه لا يتضمنه.')}
+
+
+def cut_later(lang: str, used: set) -> str:
+    """The text of a cut turn that comes after the first: one that was not said yet in this conversation (a cut turn's reply is this text FOLLOWED by the
+    summary, so a text counts as said when an earlier reply starts with it), then the last with its attempt number."""
+    key = lang if lang in ('he', 'ar') else 'en'
+
+    def said(text):
+        n = normal(text)
+        return any(u.startswith(n) for u in used)
+    for text in CUT_LATER[key]:
+        if not said(text):
+            return text
+    n = len(used) + 1
+    while True:
+        text = _FAILURE_COUNT[key].format(n=n) + CUT_LATER[key][-1]
+        if not said(text):
+            return text
+        n += 1

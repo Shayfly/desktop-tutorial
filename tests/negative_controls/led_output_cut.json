@@ -27,8 +27,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "        partial = complete_members(cut_text)",
-     "new": "        partial = {}"
+     "old": "        partial, unfinished = complete_members_ex(cut_text)",
+     "new": "        partial, unfinished = {}, None"
     }
    ],
    "targets": [
@@ -44,7 +44,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "            if text[pos] == '[':\n                items, p = [], pos + 1",
+     "old": "            if text[pos] == '[' and key in ('proposals', 'requirements'):\n                items, p = [], pos + 1",
      "new": "            if False:\n                items, p = [], pos + 1"
     }
    ],
@@ -91,6 +91,131 @@
    ],
    "expect_failed": [
     "test_h_the_led_rules_state_the_output_budget_and_the_version_moved"
+   ]
+  },
+  {
+   "id": "LO6",
+   "what": "a cut changes/asks list is half used and the reply written before it is shown (the customer reads a change that was never recorded)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        list_lost = unfinished in ('changes', 'asks', 'ready') or",
+     "new": "        list_lost = False and"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_j_an_asks_list_cut_is_not_used_either",
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
+   ],
+   "expect_failed": [
+    "test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
+    "test_j_an_asks_list_cut_is_not_used_either",
+    "test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
+    "test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
+   ]
+  },
+  {
+   "id": "LO7",
+   "what": "a cut is used for any finish reason (T3's rejection of a malformed answer is bypassed)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "(getattr(exc, 'last_diagnostic', None) or {}).get('finish_reason') == 'max_tokens':",
+     "new": "True:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ],
+   "expect_failed": [
+    "test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LO8",
+   "what": "a cut answer is used in every flag, not only in the led conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    if (led or getattr(exc, 'led_conversation', False)) and cut_text.startswith('{') and",
+     "new": "    if cut_text.startswith('{') and"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ],
+   "expect_failed": [
+    "test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LO9",
+   "what": "a number cut at the end of the text is read as a number (-3e2 as -3)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        if end >= n and not isinstance(value, (str, list, dict)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_m_a_number_cut_at_the_end_is_not_a_number"
+   ],
+   "expect_failed": [
+    "test_m_a_number_cut_at_the_end_is_not_a_number"
+   ]
+  },
+  {
+   "id": "LO10",
+   "what": "cuts in a row say the same text and promise that everything was taken in",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if any(rec for rec in ML.stored(self._messages(project_id))):          # a later turn: the new message was not taken in",
+     "new": "            if False:          # a later turn: the new message was not taken in"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
+   ],
+   "expect_failed": [
+    "test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
+   ]
+  },
+  {
+   "id": "LO11",
+   "what": "a cut turn is recorded and logged as the cost cap",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "{('cut' if cut else 'capped'): True,",
+     "new": "{'capped': True,"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
+   ],
+   "expect_failed": [
+    "test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
+   ]
+  },
+  {
+   "id": "LO12",
+   "what": "a cut turn logs LED_CAPPED (the cost cap) in the production log",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not cut:\n            log.error('LED_CAPPED project=%s', project_id)",
+     "new": "        if True:\n            log.error('LED_CAPPED project=%s', project_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
+   ],
+   "expect_failed": [
+    "test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
    ]
   }
  ]

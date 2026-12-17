@@ -23,6 +23,13 @@ from omni_prod import discovery as d  # noqa: E402
 from omni_prod.intake import interpreter as I  # noqa: E402
 from omni_prod.intake import model_led as ML  # noqa: E402
 from omni_prod.intake import reservation_worker as RW  # noqa: E402
+from contextlib import contextmanager  # noqa: E402
+
+
+@contextmanager
+def T_env(extra):
+    with L.T._env('owner_led', **L.ENV, **extra):
+        yield
 
 # the shape of the production answer: the reply and the first proposal are whole, the next proposal is cut in the middle of a Hebrew string
 CUT = ('{"reply": "הבנתי: אתר למסעדה בית הזית עם תפריט, שעות פתיחה והזמנת שולחן. אסכם בהמשך את מה שייבנה ואת מה שלא.", "ready": false, '
@@ -40,8 +47,8 @@ class A_TheCutAnswerIsKept(unittest.TestCase):
 
     def test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals(self):
         exc = type('Err', (RuntimeError,), {})('all model routes failed: x: model did not return valid JSON (Unterminated string; finish_reason=max_tokens)')
-        exc.last_raw = CUT
-        raw = RW.raw_from_failed_output(exc, 'res_1', 'אתר למסעדה')
+        exc.last_raw, exc.last_diagnostic = CUT, {'finish_reason': 'max_tokens'}
+        raw = RW.raw_from_failed_output(exc, 'res_1', 'אתר למסעדה', led=True)
         self.assertIsNotNone(raw)
         self.assertIn('בית הזית', raw['reply'])
         self.assertEqual([p['field'] for p in raw['proposals']], ['goal'])
@@ -50,8 +57,8 @@ class A_TheCutAnswerIsKept(unittest.TestCase):
 
     def test_c_an_answer_that_is_not_json_is_never_a_reply(self):
         exc = type('Err', (RuntimeError,), {})('all model routes failed')
-        exc.last_raw = 'ONLY JSON? Yes. Generating JSON.'
-        self.assertIsNone(RW.raw_from_failed_output(exc, 'res_2', 'שלום'))
+        exc.last_raw, exc.last_diagnostic = 'ONLY JSON? Yes. Generating JSON.', {'finish_reason': 'max_tokens'}
+        self.assertIsNone(RW.raw_from_failed_output(exc, 'res_2', 'שלום', led=True))
 
     def test_d_the_router_keeps_the_cut_answer_on_its_aggregate_error(self):
         from omni_prod.model_catalog import CatalogModel
@@ -70,6 +77,125 @@ class A_TheCutAnswerIsKept(unittest.TestCase):
             with self.assertRaises(ModelGatewayError) as ctx:
                 gw.complete_json(system='s', user='u', max_tokens=100, task='conversation')
         self.assertEqual(ctx.exception.last_raw, CUT)
+
+
+def _exc(raw, finish='max_tokens'):
+    exc = type('Err', (RuntimeError,), {})('all model routes failed: x: model did not return valid JSON (finish_reason=%s)' % finish)
+    exc.last_raw, exc.last_diagnostic = raw, {'finish_reason': finish}
+    return exc
+
+
+class D_NothingHalfWrittenIsUsed(unittest.TestCase):
+    """Round 11 (the separate review of 925801b9)."""
+    REPLY = '"reply": "שיניתי: הצבע כחול, והוספתי עמוד מחירון מפורט לאתר שלכם.", '
+
+    def test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used(self):          # B-1
+        text = '{' + self.REPLY + '"ready": false, "asks": [], "changes": ["תשנו את הצבע לכחול", "ותוסיפו עמוד מחירון מפו'
+        self.assertIsNone(RW.raw_from_failed_output(_exc(text), 'r', 'תשנו את הצבע לכחול ותוסיפו עמוד מחירון מפורט', led=True))
+        self.assertEqual(RW.complete_members_ex(text)[1], 'changes')
+        self.assertNotIn('changes', RW.complete_members(text))
+
+    def test_j_an_asks_list_cut_is_not_used_either(self):
+        text = '{' + self.REPLY + '"asks": ["address", "ho'
+        self.assertIsNone(RW.raw_from_failed_output(_exc(text), 'r', 'שלום, אתר למסעדה', led=True))
+
+    def test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change(self):
+        text = '{' + self.REPLY + '"ready": false'
+        self.assertIsNone(RW.raw_from_failed_output(_exc(text), 'r', 'תוסיפו עמוד מחירון', led=True))
+        self.assertIsNotNone(RW.raw_from_failed_output(_exc('{' + self.REPLY + '"ready": false, "changes": [], "proposals": [{"field": "g'), 'r', 'אתר למסעדה', led=True))  # a closed empty list: whole
+
+    def test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation(self):                          # S-1
+        text = '{' + self.REPLY + '"changes": [], "proposals": [{"field": "goal", "value": "x", "evi'
+        self.assertIsNotNone(RW.raw_from_failed_output(_exc(text), 'r', 'אתר למסעדה', led=True))
+        self.assertIsNone(RW.raw_from_failed_output(_exc(text), 'r', 'אתר למסעדה', led=False))                   # flag off / owner: the answer stays rejected
+        self.assertIsNone(RW.raw_from_failed_output(_exc(text, finish='end_turn'), 'r', 'אתר למסעדה', led=True))   # T3's rejection of a malformed answer stands
+        two = '{' + self.REPLY + '"changes": []}{"reply": "אובייקט שני סותר שנדחה בכוונה", "ready": true}'
+        self.assertIsNone(RW.raw_from_failed_output(_exc(two, finish='end_turn'), 'r', 'אתר למסעדה', led=True))
+
+    def test_m_a_number_cut_at_the_end_is_not_a_number(self):                                                     # N-1
+        body = '{"reply": "' + 'א' * 30 + '", "score": -3'
+        members, unfinished = RW.complete_members_ex(body)
+        self.assertNotIn('score', members)
+        self.assertEqual(unfinished, 'score')
+        self.assertEqual(RW.complete_members(body + ', "x": 1}')['score'], -3)
+        self.assertNotIn('ready', RW.complete_members('{"reply": "' + 'א' * 30 + '", "ready": tr'))
+
+
+class E_AFullLedTurnThroughARealCut(unittest.TestCase):
+    """N-3: the real router (its error carries the cut answer), the real `raw_from_failed_output`, the real reservation reading of `ReservedWorkerInterpreter`
+    and the real supervisor. The stand-ins are the provider's HTTP answer and the table behind the reservation (the same ones as H_TheMoney)."""
+    ENV = L.H_TheMoney.MODEL_ON
+
+    class CutService(L.LedService):
+        def __init__(self, raws):
+            super().__init__([])
+            self.cut_raws = raws
+
+        def get(self, rid, account_id=None):
+            from omni_prod.intake import budget as B
+            from omni_prod.model_catalog import CatalogModel
+            from omni_prod.model_gateway import ModelEndpoint, ModelGatewayError, ModelJSONRejected
+            from omni_prod.model_policy import ModelUsePolicy
+            from omni_prod.model_router import ModelOption, RoutingPolicy
+            from omni_prod.routed_gateway import RoutedModelGateway
+            n = int(rid.replace('irs_led', ''))
+            raw_text = self.cut_raws[min(n, len(self.cut_raws) - 1)]
+            route = CatalogModel(endpoint=ModelEndpoint(name='only', base_url='https://x.invalid', model='claude-sonnet-5-5', api_key='k', external=True),
+                                 option=ModelOption('p', 'only', 90, 1000, Decimal('1'), Decimal('1')), max_output_tokens=4000, api_key_env='K')
+            gw = RoutedModelGateway(ranked=(route,), routing_policy=RoutingPolicy(minimum_quality=0, prefer_cost=True),
+                                    policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('10'),
+                                                          max_external_calls_per_build=10))
+            rejected = ModelJSONRejected('model did not return valid JSON (Unterminated string; finish_reason=max_tokens)', raw=raw_text,
+                                         diagnostic={'finish_reason': 'max_tokens'})
+            error = None
+            with mock.patch.object(gw, '_attempt', side_effect=rejected):
+                try:
+                    gw.complete_json(system='s', user='u', max_tokens=700, task='conversation')
+                except ModelGatewayError as exc:
+                    error, raw = f'{type(exc).__name__}: {str(exc)[:300]}', RW.raw_from_failed_output(exc, rid, self.last_message, led=True)
+            ok = raw is not None
+            return B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'), B.SETTLED, B.ESTIMATED, Decimal('0.0187'), None, None, 'anthropic',
+                                 'claude-sonnet-5-5', {'ok': ok, 'raw': raw if ok else None, 'error': None if ok else error})
+
+    def _turns(self, raws, messages):
+        from omni_prod.conversation import supervisor as S
+        svc = self.CutService(raws)
+        with T_env(self.ENV):
+            base = L.R._Supervisor(L.H.ScriptedModel())
+            sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
+            out = []
+            for i, m in enumerate(messages):
+                svc.last_message = m
+                out.append(sup.turn(project_id=L.PROJECT, account_id=L.OWNER_ACCOUNT_ID, message=m, lang='he', request_key=f'rk{i}'))
+        return out, sup
+
+    def test_n_a_reply_whole_before_the_cut_stands_and_its_whole_facts_are_used(self):
+        with self.assertLogs('omni_prod', 'ERROR') as logs:
+            turns, _s = self._turns([CUT], [L.SITE])
+        self.assertIn('בית הזית', turns[0].reply)
+        self.assertNotIn('העומס', turns[0].reply)
+        self.assertTrue(any('INTAKE_MODEL_OUTPUT_CUT' in x for x in logs.output), logs.output)
+
+    def test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply(self):
+        text = '{' + D_NothingHalfWrittenIsUsed.REPLY + '"ready": false, "changes": ["תשנו את הצבע לכחול", "ותוסיפו עמוד מחירון מפו'
+        with self.assertLogs('omni_prod', 'ERROR') as logs:
+            turns, _s = self._turns([text], [L.SITE])
+        self.assertTrue(turns[0].reply.startswith(ML.CUT_SAID['he']), turns[0].reply)
+        self.assertNotIn('מחירון', turns[0].reply)
+        self.assertFalse(any('LED_CAPPED' in x for x in logs.output), logs.output)      # N-2: a cut is not the cost cap
+
+    def test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed(self):     # S-2
+        text = '{"reply": "' + 'א' * 5      # nothing whole at all
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, sup = self._turns([text], [L.SITE, 'תוסיפו גלריה', 'תוסיפו פינת ילדים', 'תוסיפו מפה'])
+        texts = [ML.normal(t.reply) for t in turns]
+        self.assertEqual(len(set(texts)), len(texts), texts)
+        for t in turns[1:]:
+            self.assertNotIn('לא זיהיתי שינוי', t.reply)
+            self.assertNotIn('אפשר לאשר', t.reply)
+            self.assertTrue(any(w in t.reply for w in ('לא נקלט', 'לא הצלחתי לקלוט')), t.reply)
+        metas = [m.get('interpretation') or {} for m in sup.store.messages_for(L.PROJECT, limit=50) if m['role'] == 'assistant']
+        self.assertTrue(all(m['led'].get('cut') and not m['led'].get('capped') for m in metas), metas)      # N-2: recorded as a cut, not as the cap
 
 
 class B_TheCustomerNeverHearsThatTheProviderIsBusy(unittest.TestCase):
