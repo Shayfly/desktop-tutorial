@@ -837,18 +837,25 @@ class CapabilityPlanner:
         lined = request_text(full_prompt) if full_prompt else prompt
         left_out: tuple[str, ...] = ()               # pictures left out before anything is paid (generated_images.left_out_note)
         from .image_match import judgeable
-        # A GAME's pictures come from the game's own pipeline (game_free art / game_kit art, wired in worker_tasks.game_engine_for),
-        # never from this generic hero and icon: the generic picture was judged against the game's name and failed the whole
-        # build (production 2026-12-17). Said, never silent: a warning, and a left-out row the customer's evidence view shows.
+        # A game built by the FREE path (OMNI_GAME_FREE on: game_free.builder.free_game_engine, chosen in
+        # worker_tasks.game_engine_for) makes its pictures itself (game_studio_art with an art plan, else drawn in code), and a
+        # generic hero or icon cannot pass its acceptance: the assembled page holds no <img> for GeneratedImagesExecutor to
+        # find. The generic picture was judged against the game's name and failed the build (production 2026-12-17). Left out,
+        # said, never silent: a warning and a left-out row the customer's evidence view shows. The old four-kind (kit) game
+        # keeps its hero as on main -- a known boundary: the account is not known here, so with OMNI_GAME_FREE=owner every
+        # game compiled in that environment is read as free.
         game_art = False
         if IMAGE_KEY in requested and image_asks:
             from .intake.families import read_output_type
-            if read_output_type(full_prompt or "") == "game":
-                from .generated_images import LEFT_OUT_GAME_ART, left_out_note
+            from .game_free.flag import free_mode
+            if read_output_type(full_prompt or "") == "game" and free_mode() != "off":
+                from .game_studio_art import art_mode
+                from .generated_images import LEFT_OUT_GAME_ART, LEFT_OUT_GAME_CODE, left_out_note
+                why = LEFT_OUT_GAME_ART if art_mode() != "off" else LEFT_OUT_GAME_CODE
                 shown = game_subject(full_prompt or "") or "המשחק"
-                left_out += tuple(left_out_note(picture=kind, subject=shown, why=LEFT_OUT_GAME_ART) for kind in image_asks)
-                logging.getLogger(__name__).warning("IMAGE_LEFT_OUT_GAME_ART kinds=%s: the game's art is made by the game's own pipeline",
-                                                    ",".join(image_asks))
+                left_out += tuple(left_out_note(picture=kind, subject=shown, why=why) for kind in image_asks)
+                logging.getLogger(__name__).warning("IMAGE_LEFT_OUT_GAME_ART kinds=%s why=%s: the free game makes its own pictures",
+                                                    ",".join(image_asks), why)
                 image_asks.clear()
                 requested.pop(IMAGE_KEY)
                 game_art = True

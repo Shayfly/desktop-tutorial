@@ -328,7 +328,8 @@ def judge_context(plan, prompt: str) -> dict:
 LEFT_OUT_NOTE = 'image-left-out:'
 LEFT_OUT_UNJUDGEABLE = 'unjudgeable'      # under three letters (subject and description together): nobody can say whether it matches
 LEFT_OUT_PROMPT = 'prompt'                # its English prompt could not be made
-LEFT_OUT_GAME_ART = 'game-art'            # a game's art comes from the game's own pipeline, not from the generic hero or icon
+LEFT_OUT_GAME_ART = 'game-art'            # a free game's art is made by the game's own pipeline, not by the generic hero or icon
+LEFT_OUT_GAME_CODE = 'game-code'          # a free game with no art plan (the art flag is off) is drawn in code
 LEFT_OUT_OVER_CAP = 'over-cap'            # past the hard cap of pictures in one build (capability_planner.MAX_IMAGES_PER_BUILD)
 
 
