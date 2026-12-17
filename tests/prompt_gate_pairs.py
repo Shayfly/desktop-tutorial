@@ -896,16 +896,56 @@ BRAND_LOGO = Pair(
                  'the guard names the character it refused and says what to do')))
 
 
+# =========================================================================================================== 10. free-form game
+def _gf():
+    from omni_prod.game_free import guard, prompt
+    return guard, prompt
+
+
+def game_code_problems(code: str) -> list:
+    return [{'why': p, 'at': p} for p in _gf()[0].check_code(code)]
+
+
+def studio_handle_sample(name: str) -> list:
+    return game_code_problems('Studio.game({title:"t",lang:"en",init:function(g){var u = Studio.' + name + ';}});')
+
+
+GAME_FREE = Pair(
+    key='game_free', name='free-form game (game_free.prompt) vs game_free.guard.check_code',
+    modules=('omni_prod.game_free.prompt',),
+    prompts={'SYSTEM': lambda: _gf()[1].SYSTEM},
+    gate='game_free.guard.check_code',
+    # the genre corpus (twelve games written as a model writes them) is owned by the guard session's branch and is not duplicated here
+    checks=(
+        Number('SYSTEM', r'about ([\d,]+) characters or fewer', lambda: _gf()[0].PROMPT_TARGET_CHARS, 'the size the game code is asked to keep'),
+        Handles('SYSTEM', r'\bStudio\.([a-z][a-zA-Z]+)\b', studio_handle_sample, 8, 'the Studio handles the prompt teaches'),
+        Messages((('a clock', 'Studio.game({update:function(){var t = Date.now();}});', 'Date.now'),), game_code_problems,
+                 'the guard names the text it refused')),
+    unclaimed=tuple(('SYSTEM', m, r) for m, r in (
+        ('1-60', 'title length: read by the builder, not by guard.check_code; no pair for the builder yet'),
+        ('1-40', 'save key length: judged by the kit in the browser probe, not by the text guard'),
+        ('at most 64', 'save size (64 KB): judged by the kit in the browser probe, not by the text guard'),
+        ('60-180', 'music bpm: kit option, judged in the browser, not by the text guard'),
+        ('3-5', 'design-notes sentence count: guidance, no gate reads it'),
+        ('2 sentences', 'start text length: guidance, no gate reads it'),
+        ('800-1500', 'world size in units: a description of the screen, not a limit a gate enforces'),
+        ('700-1500', 'world size in units: a description of the screen, not a limit a gate enforces'),
+        ('30 seconds', 'how a game is judged: guidance about the player, not a limit'),
+        ('5 seconds', 'how a game is judged: guidance about the player, not a limit'),
+        ('5-7', 'palette size: design guidance, no gate reads it'),
+        ('20 seconds', 'learning-curve guidance, no gate reads it'),
+        ('15-20', 'pacing guidance, no gate reads it'),
+        ('45-120', 'run length guidance, no gate reads it'))))
+
+
 # =========================================================================================================== the registry
 PAIRS = (PAGE_DEVELOPER, PAGE_REVIEWER, CREW_REVIEWER, ART_DIRECTOR, CONTENT_COPY, IMAGE_PROMPT, SHOT_FIX, GAME_KIT, AGENTIC_REPAIR,
-         BRAND_LOGO)
+         BRAND_LOGO, GAME_FREE)
 
 # A module that owns a prompt (a module-level *SYSTEM* constant or an inline system= text) and is in no pair above. Each carries its
 # reason; the coverage test refuses a reason that is empty or short, a module that owns no prompt any more, and a module that is
 # in a pair as well. The first pairs were chosen by the audit of 2026-12-17; the modules below have no pair yet.
 EXEMPT = {
-    'omni_prod.game_free.prompt': 'its pair and its genre corpus wait for the game-build-size pull request (guard.py and prompt.py '
-                                  'are being changed there); registered when that merges',
     'omni_prod.autonomous_agents': 'five code-generation prompts judged by the sandbox, not by a validator of the answer: no gate to pair yet',
     'omni_prod.design_review': 'a vision review whose answer is read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.g_apple.reviewers': 'reviewer prompts whose answers are read by g_apple.static; no pair registered yet (follow-up)',
