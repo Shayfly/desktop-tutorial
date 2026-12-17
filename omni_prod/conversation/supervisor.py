@@ -331,6 +331,14 @@ def _lead_lines(brief, lang: str) -> list[str]:
     named = [t for t in d._csv(brief, 'led_not_built') if t in ML.NOT_BUILT_NAMES and t not in ML.CAP_KEYS] if FC.led() else []
     if named:         # review of #788, B-2: what is NOT built is a note of the CARD the customer approves, not only a line of the bubble the card replaces
         out.append(ML.NOT_BUILT_LINE[lang if lang in ('he', 'ar') else 'en'].format(names=', '.join(ML.name_of(t, lang) for t in named)))
+    if FC.led():          # round 9: a typed answer to the access / personal-data question is said on the card as what it means for the site
+        acc, pd, lg = (brief.fields.get(k) or {} for k in ('access_scope', 'personal_data', 'login'))
+        chosen = (ML.chosen_note('access_scope', acc.get('value'), lang) if acc.get('source') == 'answer' else None) or \
+            (ML.chosen_note('personal_data', pd.get('value'), lang) if pd.get('source') == 'answer' and pd.get('value') == 'no' else None)
+        if chosen:
+            out.append(chosen)
+        if (acc.get('source') == 'answer' or pd.get('source') == 'answer') and lg.get('value') == 'none' and lg.get('confidence') == 'inferred':
+            out.append(ML.LOGIN_NONE_SAID['he' if lang == 'he' else 'en'])
     if not entry:
         return out
     words = _LEAD_LINES['he' if lang == 'he' else 'en']
@@ -2918,6 +2926,7 @@ class ConversationSupervisor:
             log.error('LED_NOT_COMPLETE project=%s missing=%s', project_id, d.missing(row.brief))
             return row, None, 'incomplete'
         row = self._led_exclude(project_id, account_id, row, lang)
+        row = self._led_close(project_id, account_id, row, lang)        # the exclusion of a sign-in can open the access question or drop a field again; the close is idempotent
         turn.brief_row = row
         feas = self._feasibility(row)
         if not feas.get('buildable'):

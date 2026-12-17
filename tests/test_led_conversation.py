@@ -1180,6 +1180,8 @@ class R_Round6(unittest.TestCase):
             elif 'אי אפשר לבנות כרגע' in t.reply:
                 self.fail(t.reply)         # "something cannot be built" with no button is the blocked summary the conversation never shows
         self.assertTrue(shown)
+        self.assertFalse([t.reply for t in turns if 'אין עדיין כפתור אישור' in t.reply], 'a turn that says there is no approve button yet')
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in turns[5].actions), turns[5].reply)      # the turn of the answer "1" has its button
 
     def test_r_the_access_default_on_the_card_has_no_platform_word(self):
         turns, _s, _m, _x = drive([NEG_THEN_FORM, 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון', 'תסכמו'], natural)
@@ -1232,7 +1234,7 @@ class S_Round7(unittest.TestCase):
         summary = summary_turns(turns)
         self.assertTrue(summary, [t.reply for t in turns])
         text = json.dumps(_card(summary[0]), ensure_ascii=False)
-        self.assertNotIn('התחברות', text)
+        self.assertNotIn('התחברות וחשבונות משתמשים', text)          # no sign-in is listed as included or as cut; the card says "בלי התחברות" (round 9)
 
     def test_s_a_customer_who_collects_details_and_never_answers_gets_the_value_chosen_on_the_card(self):
         turns, _s, _m, _x = drive([SALON, 'תסכמו'], TestScripts.ready_after_one)
@@ -1335,3 +1337,29 @@ class T_Round8Table(unittest.TestCase):
         self.assertNotIn('A declared default', text)
         _t, sup2, _m, _x = drive([_TABLE_BASE + 'ויש הרשמה לתור עם שם וטלפון.', 'לא יודע', 'תסכמו'], _model_puts_the_access_question)
         self.assertIn('Access (declared default, said in the approved summary): you wrote', disc.requirements_text(sup2.briefs.latest(PROJECT).brief))
+
+
+class U_Round9(unittest.TestCase):
+    """The re-review of 8f4d6adf: the card the customer approves says what a typed access answer chose (the payload, not only the field values)."""
+
+    def _notes(self, answer):
+        turns, _s, _m, _x = drive([SALON, answer, 'תסכמו'], _model_puts_the_access_question)
+        return ' '.join(_card(summary_turns(turns)[0])['notes'])
+
+    def test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in(self):
+        notes = self._notes('1')
+        self.assertIn('בחרתם: האתר הוא כלי פנימי', notes)
+        self.assertIn('אין עמודים ציבוריים', notes)
+        self.assertIn('בלי התחברות', notes)
+
+    def test_u_three_says_in_so_many_words_that_the_details_are_not_kept(self):
+        notes = self._notes('3')
+        self.assertIn('הפרטים (למשל שם וטלפון) לא יישמרו', notes)
+
+    def test_u_two_and_every_unreadable_answer_say_what_the_customer_wrote_and_the_value_chosen(self):
+        for answer in ('2', 'לא יודע', 'תחליטו אתם', 'שהמבקרים רק ימלאו טופס ואני אכנס עם סיסמה', 'רק אני צריך לראות את הרשימה'):
+            with self.subTest(answer=answer):
+                notes = self._notes(answer)
+                self.assertIn('כתבתם', notes)
+                self.assertIn('הערך שנבחר', notes)
+                self.assertNotIn('מסד הנתונים', notes)

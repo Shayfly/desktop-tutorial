@@ -990,6 +990,59 @@
    "expect_failed": [
     "test_t_the_build_prompt_line_of_the_access_default_is_cut_at_the_same_prefix_as_main"
    ]
+  },
+  {
+   "id": "LC54",
+   "what": "the close is not repeated after the exclusion of a sign-in: the summary loses its button (\"one decision the system cannot make\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        row = self._led_close(project_id, account_id, row, lang)        # the exclusion of a sign-in can open",
+     "new": "        row = row        # the exclusion of a sign-in can open"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
+   ],
+   "expect_failed": [
+    "test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
+   ]
+  },
+  {
+   "id": "LC63",
+   "what": "a typed access answer (1 or 3) is not said on the card the customer approves",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if chosen:\n            out.append(chosen)",
+     "new": "        if False:\n            out.append(chosen)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::U_Round9::test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in",
+    "tests/test_led_conversation.py::U_Round9::test_u_three_says_in_so_many_words_that_the_details_are_not_kept"
+   ],
+   "expect_failed": [
+    "test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in",
+    "test_u_three_says_in_so_many_words_that_the_details_are_not_kept"
+   ]
+  },
+  {
+   "id": "LC64",
+   "what": "the sign-in derived as \"none\" by an access answer is not said on the card",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (acc.get('source') == 'answer' or pd.get('source') == 'answer') and lg.get('value') == 'none'",
+     "new": "        if False and (acc.get('source') == 'answer' or pd.get('source') == 'answer') and lg.get('value') == 'none'"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::U_Round9::test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in"
+   ],
+   "expect_failed": [
+    "test_u_one_says_there_are_no_public_pages_and_that_there_is_no_sign_in"
+   ]
   }
  ]
 }

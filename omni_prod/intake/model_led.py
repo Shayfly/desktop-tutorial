@@ -464,3 +464,19 @@ def access_said(quote: str = '') -> dict:
     en = ACCESS_SAID['en'].split(': ', 1)[1]
     return {'he': f'כתבתם: «{q}», ולכן נבחרה ברירת מחדל: {he}',
             'en': f'declared default: you wrote: "{q}", so a default was chosen: {en}'}
+
+
+# round 9: what a typed access / personal-data answer chose is a note of the CARD the customer approves, said as what it means for the site (no platform word)
+ACCESS_CHOSEN = {
+    'internal_link': {'he': 'בחרתם: האתר הוא כלי פנימי, רק אתם מקבלים את הקישור. הערך שנבחר: אין עמודים ציבוריים באתר, גם אם ביקשתם אתר פתוח לציבור.',
+                      'en': 'You chose: an internal tool, only you get the link. The value chosen: there are no public pages, even if you asked for a site open to the public.'},
+    'no_personal': {'he': 'בחרתם: לא לשמור פרטים אישיים. הערך שנבחר: הפרטים (למשל שם וטלפון) לא יישמרו, גם אם הבקשה כללה טופס הרשמה.',
+                    'en': 'You chose: do not keep personal details. The value chosen: the details (for example name and phone) are not kept, even if the request included a sign-up form.'}}
+PERSONAL_NO_CHOSEN = ACCESS_CHOSEN['no_personal']
+LOGIN_NONE_SAID = {'he': 'בלי התחברות: האתר ייבנה בלי כניסה עם סיסמה.', 'en': 'No sign-in: the site is built without a password sign-in.'}
+
+
+def chosen_note(field: str, value, lang: str):
+    said = {('access_scope', 'internal_link'): ACCESS_CHOSEN['internal_link'], ('access_scope', 'no_personal'): ACCESS_CHOSEN['no_personal'],
+            ('personal_data', 'no'): PERSONAL_NO_CHOSEN}.get((field, value))
+    return said['he' if lang == 'he' else 'en'] if said else None
