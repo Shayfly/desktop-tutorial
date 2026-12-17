@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/guard.py",
+ "deleted_sha256": "77bc314ef188724c7e5e02808df4d6539840bd616e3277416f52e9f94198aefd",
+ "reason": "Rule lines of the checker replaced, not removed: the broad word-anywhere matches (history, window, location, caches, Worker, Reflect, Proxy, .constructor, -->) became accesses as a global; every real access is still refused (PR 797)",
+ "pr": "797",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: good games of every genre (history, window, location as the game's own fields) are no longer refused, and no security refusal is weakened (30 cases and 10 controls)"
+}
