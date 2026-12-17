@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "6408d4f03d5cebc50eea75fee6a7021c8f2eff1b02fe3ce76c2a1c3d5523e8a4",
+ "reason": "lines of the turn path rewritten in place to keep the led scope (enter_led / leave_led) and to skip the writer in a led turn, one summary line (_lead_lines) given a branch for the led close, and, in round 4 of #788, the line that ends a declared default's sentence and the head of _lead_lines (the not-included note of the card); the flag-off lines are the same",
+ "pr": "788",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds the model-led intake conversation (the owner's order of 2026-12-16), behind a flag that is off by default and only for the owner's account; every rewritten line is rewritten in place so that the flag-off behaviour is unchanged (identity 444 cases, 0 differ against main 53a6fe84, flag off and owner) and tests/test_led_conversation.py and tests/negative_controls/led_conversation.json (46/46) cover the new lines."
+}

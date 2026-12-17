@@ -124,6 +124,16 @@ _EXPLICIT_USER_INTENT = {
 }
 
 
+def _asked(prompt: str) -> str:
+    """V2 WIP-1: what the customer asked for is the prompt without what they excluded ("אל תבנו סליקה" is no ask for a
+    checkout). Main reads the raw text; only the owner's flagged turn reads the filtered one."""
+    from .intake import lead
+    if not lead.reads(prompt):
+        return prompt
+    from .intake.contract import strip_negated
+    return strip_negated(prompt)
+
+
 # The explicit-payment guard must distinguish "אל תבנה תשלום באתר" from
 # "צריך תשלום באתר". A broad negation search would also misread "לא רק
 # תשלום" and "לא מתכוון לוותר על תשלום" as exclusions.
@@ -172,9 +182,10 @@ def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
             # A phrase such as "אל תבנה תשלום באתר" contains the same words as
             # an explicit payment request. The guard protects actual requests,
             # not matches inside a customer's exclusion.
-            if not any(not _excluded_payment_match(prompt, match) for match in rule.finditer(prompt)):
+            asked = _asked(prompt)
+            if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):
                 rule = None
-        if status == "not_required" and rule and rule.search(prompt):
+        if status == "not_required" and rule and rule.search(_asked(prompt)):
             continue
         out[key] = status
     return out

@@ -1,0 +1,639 @@
+"""free_probe: a free-form game is played in a real Chromium before anyone calls it ready.
+
+The model wrote the rules, so there is no contract to search and no promise of "winnable" to prove. What can be proven for ANY game
+written against the Studio kit is proven here, on a computer's width with a keyboard and on a phone's width held both ways with a
+touch screen:
+
+  page_error         an uncaught exception or a console error (the game, or the kit refusing its definition)
+  no_studio          the page has no Studio game: the code never called Studio.game
+  blank_canvas       the canvas shows one flat colour once the game is running
+  slow               fewer than 30 frames in a second
+  play_area_small    the game fills less than 85% of the screen (it letterboxes itself into a strip), or its canvas covers less than 85% of the window
+  missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
+  hud_unreadable     the HUD's words are smaller than 14 physical pixels
+  no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
+  nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
+  input_ignored      no input at all (keys, a drag, taps) changes the picture, against a play that does nothing
+  no_end_screen      the game ended and its end screen is not shown
+  counter_out_of_range  a screen or the canvas shows a step past its own total ("stage 3 / 2"), read as the player SEES it (right-to-left text flips a spaced slash)
+  counter_unchecked  more than 60 different step counters were drawn on the canvas; the rest could not be checked
+  save_rejected      g.save refused a key, a value or a save over 64 KB (the message says which)
+  save_missing       the brief asks the game to keep the player's progress on the device and the game never calls g.save (a word check on the brief, negations excluded)
+  save_never_loaded  the game saves and never loads (or, after a reload, no g.load ran): what it saved could never come back
+  save_not_restored  a reload of the page and the game's saved values did not come back (the game's own g.load, or the kit's own round trip in this browser)
+  photo_not_loaded   a picture the customer gave does not load
+  photo_unused       the customer gave a picture and the game never draws it
+  art_not_loaded     a picture generated for the game (hero, stage background) does not load
+  art_unused         generated art exists and the game never draws it
+
+It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
+Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
+
+This file imports nothing of omni_prod: sandbox_script() stages its source into the browser sandbox and runs it there.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+DESKTOP = {'width': 1280, 'height': 800}
+PHONE = {'width': 390, 'height': 844}
+PHONE_SIDEWAYS = {'width': 844, 'height': 390}
+MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
+RUN_STEPS = 150
+PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
+
+_NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
+  for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
+    seen.add((d[0] >> 2) + ',' + (d[1] >> 2) + ',' + (d[2] >> 2)); } return seen.size; }"""
+_SCREEN = """() => { const s = document.getElementById('screen'), r = s.getBoundingClientRect();
+  return { shown: !s.hidden && getComputedStyle(s).display !== 'none' && r.width > 0, title: document.getElementById('screen-title').textContent, text: s.innerText }; }"""
+_VISUAL_COUNTERS = """() => { const rows = [], root = document.getElementById('screen'); if (!root) return rows;
+  const re = /(\\d{1,3})[\\s\\u200e\\u200f\\u2066-\\u2069]*\\/[\\s\\u200e\\u200f\\u2066-\\u2069]*(\\d{1,3})/g, walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.nodeValue; let m; re.lastIndex = 0;
+    while ((m = re.exec(t))) { const a0 = m.index, a1 = a0 + m[1].length, b1 = m.index + m[0].length, b0 = b1 - m[2].length, r1 = document.createRange(), r2 = document.createRange();
+      r1.setStart(n, a0); r1.setEnd(n, a1); r2.setStart(n, b0); r2.setEnd(n, b1);
+      rows.push({ a: m[1], b: m[2], left_first: r1.getBoundingClientRect().left < r2.getBoundingClientRect().left, context: t.slice(Math.max(0, a0 - 24), a0) }); } }
+  return rows; }"""
+_CANVAS_BOX = """() => { const r = document.getElementById('game').getBoundingClientRect(), v = window.visualViewport;
+  return { cw: r.width, ch: r.height, vw: v ? v.width : innerWidth, vh: v ? v.height : innerHeight }; }"""
+_STICK_VISIBLE = """() => { const e = document.querySelector('.stick'); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+  return s.display !== 'none' && s.visibility !== 'hidden' && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"""
+_BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
+  return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+           visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
+
+
+def _chromium():
+    from playwright.sync_api import sync_playwright
+    return sync_playwright
+
+
+def _launch(p):
+    exe = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH')
+    kw = {'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}
+    if exe:
+        kw['executable_path'] = exe
+    return p.chromium.launch(**kw)
+
+
+def _scripts(W: float, H: float, kind: str) -> list[tuple[str, list]]:
+    """The inputs tried against a quiet play: held keys, a tap, drags. Coordinates are world units."""
+    return [
+        ('left', [[5, 'left', True], [100, 'left', False]]),
+        ('right', [[5, 'right', True], [100, 'right', False]]),
+        ('up', [[5, 'up', True], [90, 'up', False]]),
+        ('down', [[5, 'down', True], [90, 'down', False]]),
+        ('action', [[5, 'action', True], [30, 'action', False], [60, 'action', True], [80, 'action', False]]),
+        ('action2', [[5, 'action2', True], [40, 'action2', False]]),
+        ('drag', [[3, 'pointer', W * .5, H * .75, True], [20, 'pointer', W * .35, H * .55, True], [45, 'pointer', W * .25, H * .35, True], [60, 'pointer', W * .25, H * .35, False]]),
+        ('drag2', [[3, 'pointer', W * .3, H * .6, True], [25, 'pointer', W * .7, H * .5, True], [50, 'pointer', W * .8, H * .3, True], [70, 'pointer', W * .8, H * .3, False]]),
+        ('tap', [[10, 'pointer', W * .5, H * .5, True], [14, 'pointer', W * .5, H * .5, False], [50, 'pointer', W * .3, H * .4, True], [54, 'pointer', W * .3, H * .4, False]]),
+    ]
+
+
+def _bot(W: float, H: float, seconds: int = 90) -> list:
+    """A deliberately simple player, the same every time: keys and drags in a repeating pattern. It does not know the game."""
+    out, t, i = [], 5, 0
+    names = ['left', 'right', 'up', 'down']
+    while t < seconds * 60:
+        k = names[i % 4]
+        out += [[t, k, True], [t + 25, k, False]]
+        if i % 3 == 0:
+            out += [[t + 8, 'action', True], [t + 14, 'action', False]]
+        if i % 5 == 0:
+            out += [[t + 4, 'pointer', W * (.2 + .15 * (i % 5)), H * (.3 + .1 * (i % 4)), True], [t + 20, 'pointer', W * (.8 - .1 * (i % 4)), H * .5, True], [t + 26, 'pointer', W * .5, H * .5, False]]
+        t += 32
+        i += 1
+    return sorted(out, key=lambda e: e[0])
+
+
+def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: bool = True) -> tuple[list[dict], dict]:
+    findings, m = [], {}
+
+    def bad(kind, msg):
+        findings.append({'kind': kind, 'where': where, 'message': msg})
+    vp = (PHONE_SIDEWAYS if sideways else PHONE) if phone else DESKTOP
+    ctx = browser.new_context(viewport=vp, has_touch=phone, is_mobile=phone, device_scale_factor=1)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)[:300]))
+    page.on('console', lambda msg: errors.append(msg.text[:300]) if msg.type == 'error' else None)
+    try:
+        page.goto(url, wait_until='load')
+        page.wait_for_timeout(350)
+        if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+            bad('no_studio', 'the page has no running Studio game' + (f': {errors[0]}' if errors else ''))
+            return findings + [{'kind': 'page_error', 'where': where, 'message': e} for e in errors[:3]], m
+        scr = page.evaluate(_SCREEN)
+        if not scr['shown'] or not scr['text'].strip():
+            bad('page_error', 'the start screen is not shown with its words')
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(1100)
+        st = page.evaluate('() => window.__studio.stats()')
+        w = page.evaluate('() => window.__studio.world()')
+        m['stats'] = {k: st[k] for k in ('status', 'frames', 'W', 'H', 'hudPx', 'touch')}
+        if st['status'] != 'playing':
+            bad('page_error', f"the game is {st['status']!r} one second after it started, with no input")
+        if page.evaluate(_NOT_BLANK) < 4:
+            bad('blank_canvas', 'the canvas shows (almost) one colour while the game runs')
+        f0 = page.evaluate('() => window.__studio.stats().frames')
+        page.wait_for_timeout(1000)
+        fps = page.evaluate('() => window.__studio.stats().frames') - f0
+        m['fps'] = fps
+        if fps < MIN_FPS:
+            bad('slow', f'{fps} frames in one second; at least {MIN_FPS}')
+        cw, ch = vp['width'], vp['height']
+        frac = (w['W'] * w['s']) * (w['H'] * w['s']) / (cw * ch)
+        m['area'] = round(frac, 3)
+        if frac < MIN_AREA:
+            bad('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
+        box = page.evaluate(_CANVAS_BOX)
+        cover = (box['cw'] * box['ch']) / max(1.0, box['vw'] * box['vh'])
+        m['canvas_cover'] = round(cover, 3)
+        if cover < MIN_AREA:
+            bad('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
+        if st['hudPx'] < MIN_HUD_PX - 0.01:
+            bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
+        if phone:
+            ctl = st['controls']
+            btns = [b for b in page.evaluate(_BUTTONS) if b['visible']]
+            m['buttons'] = len(btns)
+            m['controls'] = {'move': ctl['move'], 'buttons': len(btns), 'pointer': ctl['pointer'], 'stick_visible': page.evaluate(_STICK_VISIBLE)}
+            if not btns and not ctl['pointer'] and ctl['move'] != 'stick':
+                bad('no_touch_controls', 'on a phone there is no on-screen button, no stick and no pointer control: the game cannot be played')
+            for b in btns:
+                if min(b['w'], b['h']) < MIN_TARGET_PX or not b['inside']:
+                    bad('no_touch_controls', f"a control is {min(b['w'], b['h']):.0f} px or outside the screen; at least {MIN_TARGET_PX} px and inside")
+                    break
+        # determinism and input effect: the same seed, scripted input, the picture compared
+        W, H = w['W'], w['H']
+
+        page.evaluate('() => window.__studio.freeze(true)')
+        page.evaluate('() => window.__studio.persist(false)')      # the replays start from the saved state of this moment and write nothing to the device
+
+        def play(script, steps=RUN_STEPS):
+            page.evaluate('() => window.__studio.start()')
+            status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [steps, script])
+            return page.evaluate('() => window.__studio.hash()'), status
+        idle1, _ = play([])
+        idle2, _ = play([])
+        if idle1 != idle2:
+            bad('nondeterministic', 'the same seed and no input gave two different pictures: a clock or Math.random is in the game')
+        changed = []
+        usable = None
+        if phone:        # a phone has no keyboard: only the inputs the game declared for a finger count as an answer
+            ctl = st['controls']
+            usable = set()
+            if ctl['pointer']:
+                usable |= {'drag', 'drag2', 'tap'}
+            if ctl['move'] in ('lr', 'dpad', 'stick'):
+                usable |= {'left', 'right'} | ({'up', 'down'} if ctl['move'] in ('dpad', 'stick') else set())
+            usable |= {n for n in ctl.get('buttonNames', []) if n in ('action', 'action2')}
+        for name, script in _scripts(W, H, ''):
+            if usable is not None and name not in usable:
+                continue
+            h, _ = play(script)
+            h2, _ = play(script)
+            if h != h2:
+                bad('nondeterministic', f'the same seed and the same input ({name}) gave two different pictures')
+                break
+            if h != idle1:
+                changed.append(name)
+        m['inputs_that_change_the_picture'] = changed
+        if not changed:
+            bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
+        ph = page.evaluate('() => window.__studio.stats().photos')
+        m['photos'] = ph
+        if ph['declared'] and ph['loaded'] < ph['declared']:
+            bad('photo_not_loaded', f"{ph['declared'] - ph['loaded']} of the customer's {ph['declared']} picture(s) did not load: the file is missing or is not an image")
+        # a simple bot, for measures: does the game end, does the score move
+        if bot:
+            page.evaluate('() => window.__studio.start()')
+            status = page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
+            bs = page.evaluate('() => window.__studio.stats()')
+            m['bot'] = {'status': status, 'score': bs['score'], 'seconds': round(bs['time'], 1)}
+            if status in ('won', 'lost'):
+                page.wait_for_timeout(900)
+                es = page.evaluate(_SCREEN)
+                m['bot']['end_screen'] = es['shown']
+                if not es['shown'] or not es['title'].strip():
+                    bad('no_end_screen', f'the game ended ({status}) and its end screen with its words is not shown')
+                seen = visual_counter_out_of_range(page.evaluate(_VISUAL_COUNTERS))
+                for counter in dict.fromkeys(seen + counter_out_of_range(es['title'] + '\n' + es['text'])):
+                    bad('counter_out_of_range', f'the end screen shows "{counter}": a step number past its own total; count the steps from one to the total with one variable')
+            m['counters'] = bs.get('counters', [])
+            if bs.get('counters_overflow'):
+                bad('counter_unchecked', 'the game draws more than 60 different step counters on its canvas; only the first 60 could be checked: draw a counter from one variable, not one string per step')
+            for text in m['counters']:
+                for counter in counter_out_of_range(text):
+                    bad('counter_out_of_range', f'the game draws "{counter}" on its canvas: a step number past its own total; count the steps from one to the total with one variable')
+        ph = page.evaluate('() => window.__studio.stats().photos')
+        if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
+            bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
+        ar = page.evaluate('() => window.__studio.stats().art')
+        m['art'] = ar
+        hero, stg = ar['hero'], ar['stages']
+        if hero['declared'] and not hero['loaded'] or stg['declared'] and stg['loaded'] < stg['declared']:
+            bad('art_not_loaded', 'a picture generated for this game (the hero or a stage background) did not load: the file is missing or is not an image')
+        if hero['declared'] and hero['loaded'] and hero['draws'] == 0:
+            bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it visibly (on the canvas, at least 5% of its height): use Studio.art.sprite(c, g.hero(), x, feetY, height)')
+        if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:
+            bad('art_unused', 'stage backgrounds were generated for this game and the game never draws one visibly (at least half the canvas width): use Studio.art.backdrop(c, g, g.stage(i))')
+        _save_checks(page, bad, m, W, H, where)
+    except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
+        text = str(exc)
+        if type(exc).__name__ == 'Error' and 'Page.evaluate:' in text:
+            # the game's own code threw inside a step the probe asked for (update or draw): that IS a fact about the game
+            bad('page_error', 'the game threw: ' + text.split('Page.evaluate:', 1)[1].strip().splitlines()[0][:300])
+        else:
+            bad('page_error', f'{PROBE_FAILED}{type(exc).__name__}: {text[:300]}')
+    finally:
+        ctx.close()
+    for e in errors[:4]:
+        findings.append({'kind': 'page_error', 'where': where, 'message': e})
+    return findings, m
+
+
+PASSES = (('computer', False, False), ('phone', True, False), ('phone_sideways', True, True))
+
+
+def serve_dir(directory: str):
+    """The game's folder over HTTP on a free local port, as a deployment serves it: from a file:// address the customer's pictures are
+    cross-origin and taint the canvas the probe reads. The browser's own request for /favicon.ico is answered 204 (not the game's error)."""
+    import functools
+    import http.server
+    import threading
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == '/favicon.ico':
+                self.send_response(204)
+                self.end_headers()
+            else:
+                super().do_GET()
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=directory))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f'http://127.0.0.1:{server.server_port}/index.html'
+
+
+def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True) -> dict:
+    """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
+    server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
+    if (Path(directory) / 'assets').is_dir():
+        server, url = serve_dir(directory)
+    try:
+        with _chromium()() as p:
+            browser = (launch or _launch)(p)
+            try:
+                findings, measures = [], {}
+                for where, phone, sideways in PASSES:
+                    if passes and where not in passes:
+                        continue
+                    f, m = _run(browser, url, phone=phone, sideways=sideways, where=where, bot=bot)
+                    findings += f
+                    measures[where] = m
+            finally:
+                browser.close()
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+    return {'ok': not findings, 'findings': findings, 'measures': measures}
+
+
+# A counter is a STEP WORD, then two whole numbers of at most three digits around a slash or "of"/"out of"/"מתוך"/"עד": "stage 3 / 2", "הגעת לשלב 3 / 2.", "גל 5 מתוך 1".
+# Dates ("31/12") and scores ("Score 150/100") carry no step word, so they are not counters. Direction marks (LRM, RLM, the isolates) are not text.
+_BIDI_MARKS = re.compile('[\u200e\u200f\u202a-\u202e\u2066-\u2069]')
+_STEP_WORD = (r'(?:[\u05d5\u05d4\u05d1\u05dc\u05db\u05de\u05e9]{0,2})?'
+              r'(?:stage|level|wave|round|lap|chapter|step|part|lv|\u05e9\u05dc\u05d1|\u05e8\u05de\u05d4|\u05d2\u05dc|\u05e1\u05d9\u05d1\u05d5\u05d1|\u05de\u05d7\u05d6\u05d5\u05e8|\u05e4\u05e8\u05e7|\u05de\u05e9\u05d9\u05de\u05d4|\u05e7\u05e8\u05d1)')
+_COUNTER = re.compile(r'(?<![\w\u0590-\u05ff])' + _STEP_WORD + r'[\s:.\-]*(\d{1,3})\s*(?:/|of|out of|\u05de\u05ea\u05d5\u05da|\u05e2\u05d3)\s*(\d{1,3})(?!\d|\s*/\s*\d|\.\d)', re.I)
+
+
+def counter_out_of_range(text: str) -> list[str]:
+    """The "step N / M" counters in a text whose N is past M ("stage 3 / 2", an owner's first build, 2026-12-15). M of 0 is not a total. Only the LOGICAL
+    text is read here; what a player SEES under right-to-left text is measured in the page (_VISUAL_COUNTERS), because a spaced slash flips there."""
+    clean = _BIDI_MARKS.sub('', text or '')
+    return [f'{a} / {b}' for a, b in _COUNTER.findall(clean) if int(b) >= 1 and int(a) > int(b)]
+
+
+def visual_counter_out_of_range(rows: list) -> list[str]:
+    """Rows from _VISUAL_COUNTERS: the numbers as the player sees them from left to right. A step word before them, and the left number past the right one, is a finding."""
+    out = []
+    for r in rows or []:
+        left, right = (r['a'], r['b']) if r['left_first'] else (r['b'], r['a'])
+        if _COUNTER.search(_BIDI_MARKS.sub('', r['context']) + f' {left} / {right}') and int(right) >= 1 and int(left) > int(right):
+            out.append(f'{left} / {right}')
+    return out
+
+
+# The brief's own words. Hebrew words are anchored: no Hebrew letter before (but up to two prefix letters: ב ל ה ו כ מ ש) and none after, so "לוחצים על המסך" (press the screen),
+# "משחק חצים" (an archery game) and "קשת וחצים" (a bow and arrows) are not a joystick; "arrows" count only as controls (keys, buttons, direction arrows, "arrows to move").
+# A NEGATED mention is not judged (the customer said they do not want one): see _negated_before below for what counts.
+_HEB = '\u05d0-\u05ea'
+_APOS = "['\u2019\u05f3\u05f4\u02bc`]?"
+_HEB_PRE = rf'(?<![{_HEB}])[\u05d1\u05dc\u05d4\u05d5\u05db\u05de\u05e9]{{0,2}}'
+_NOT_HEB_AFTER = rf'(?![{_HEB}])'
+_STICK_WORDS = re.compile(
+    rf"(?<![a-z])(?:joy[\s-]?sticks?|d[\s-]?pads?|thumb ?sticks?)(?![a-z])|{_HEB_PRE}\u05d2{_APOS}\u05d5\u05d9\u05e1\u05d8\u05d9\u05e7(?:\u05d9\u05dd)?{_NOT_HEB_AFTER}", re.I)
+_ARROW_WORDS = re.compile(
+    rf"(?<![a-z])(?:direction(?:al)?\s+(?:pads?|buttons?|keys)|arrow\s+(?:pads?|buttons?|keys)|arrows?\s+to\s+move|move(?:s|ment)?\s+with\s+(?:the\s+)?arrows?|on-?screen\s+arrows?"
+    rf"|arrows?\s+on\s+(?:the\s+)?screen)(?![a-z])"
+    rf"|{_HEB_PRE}(?:\u05db\u05e4\u05ea\u05d5\u05e8\u05d9?|\u05d7\u05d9\u05e6\u05d9)\s+\u05db\u05d9\u05d5\u05d5\u05df{_NOT_HEB_AFTER}"
+    rf"|{_HEB_PRE}(?:\u05de\u05e7\u05e9\u05d9|\u05db\u05e4\u05ea\u05d5\u05e8\u05d9|\u05dc\u05d7\u05e6\u05e0\u05d9)\s+\u05d4?(?:\u05d7\u05e6\u05d9\u05dd|\u05d7\u05d9\u05e6\u05d9\u05dd){_NOT_HEB_AFTER}", re.I)
+_WORD_EDGE = rf"(?<![\w{_HEB}])"
+_WORD_END = rf"(?![\w{_HEB}])"
+_CLAUSE_BREAK = re.compile(r"[.!?;:,\n\u2014]")
+_TOKEN = re.compile(rf"[\w{_HEB}]+(?:['\u2019][\w{_HEB}]+)?")
+# A negator counts only when it stands DIRECTLY before the word: at most three filler words between ("לא רוצה ג'ויסטיק", "בלי שום ג'ויסטיק", "I don't want a joystick"). Any other word in between
+# ("לא קשה לילדים עם ג'ויסטיק", "no ads and a joystick", "I do not mind a joystick", "a non-stop runner with a joystick") ends the negation: the brief asks for it. A second word joined to a negated
+# one by "או" / "or" / a comma ("בלי ג'ויסטיק או כפתורי כיוון", "no joystick, d-pad") is negated too. When in doubt the request is judged: an unrecognised negation costs only a joystick the
+# customer refused, a skipped request leaves a game without its control. Known gap: a negation AFTER the word ("ג'ויסטיק? לא, רק נגיעה") is still judged.
+_NEGATOR_WORDS = frozenset("""\u05dc\u05d0 \u05d5\u05dc\u05d0 \u05d1\u05dc\u05d9 \u05d5\u05d1\u05dc\u05d9 \u05dc\u05dc\u05d0 \u05d5\u05dc\u05dc\u05d0 \u05d1\u05dc\u05d0 \u05d5\u05d1\u05dc\u05d0 \u05d0\u05d9\u05df \u05d5\u05d0\u05d9\u05df
+    no not without never nor neither don't dont doesn't didn't isn't aren't won't can't cannot""".split())
+_FILLER_WORDS = frozenset("""\u05e8\u05d5\u05e6\u05d4 \u05e8\u05d5\u05e6\u05d9\u05dd \u05e8\u05d5\u05e6\u05d5\u05ea \u05e6\u05e8\u05d9\u05da \u05e6\u05e8\u05d9\u05db\u05d4 \u05e6\u05e8\u05d9\u05db\u05d9\u05dd \u05e6\u05e8\u05d9\u05db\u05d5\u05ea
+    \u05e6\u05d5\u05e8\u05da \u05d7\u05d9\u05d9\u05d1 \u05d7\u05d9\u05d9\u05d1\u05d9\u05dd \u05e9\u05d9\u05d4\u05d9\u05d4 \u05e9\u05d9\u05d4\u05d9\u05d5 \u05e9\u05ea\u05d4\u05d9\u05d4 \u05e9\u05d5\u05dd \u05d0\u05e3 \u05d1\u05db\u05dc\u05dc \u05d0\u05e4\u05d9\u05dc\u05d5 \u05dc\u05d9 \u05dc\u05e0\u05d5 \u05d0\u05ea \u05db\u05dc
+    a an any the to for want wants wanted need needs use have having get there be add adding""".split())
+_CONNECTORS = re.compile(r"\s*(?:\u05d0\u05d5|or|nor)\s+", re.I)          # only these carry a negation from one word to the next; a bare comma, "and", "also", "instead", "only" do not
+
+
+def _negated_before(clause: str) -> bool:
+    """Does a negator stand directly before the end of `clause`, with at most three filler words between?"""
+    words = [w.lower().replace('\u2019', "'") for w in _TOKEN.findall(clause)]
+    skipped = 0
+    while words and skipped < 3 and words[-1] in _FILLER_WORDS:
+        words.pop()
+        skipped += 1
+    return bool(words) and words[-1] in _NEGATOR_WORDS
+
+
+def _wanted(request: str) -> tuple[bool, bool]:
+    """(asks for a stick, asks for direction buttons or arrows): the words of the brief that are not negated."""
+    text = request or ''
+    found = sorted([(m.start(), m.end(), 'stick') for m in _STICK_WORDS.finditer(text)] + [(m.start(), m.end(), 'arrows') for m in _ARROW_WORDS.finditer(text)])
+    wants, previous = {'stick': False, 'arrows': False}, None          # previous: (end, negated) of the word before this one
+    for start, end, kind in found:
+        head = text[:start]
+        negated = _negated_before(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):])
+        if not negated and previous and previous[1] and _CONNECTORS.fullmatch(text[previous[0]:start]):
+            negated = True
+        if not negated:
+            wants[kind] = True
+        previous = (end, negated)
+    return wants['stick'], wants['arrows']
+
+
+def missing_move_control(request: str, result: dict) -> list[dict]:
+    """A WORD CHECK on the brief that FAILS the step (the model is then asked to add the control): the customer asked for a joystick / D-pad, or for direction buttons / arrow keys,
+    and the game, played on a phone, shows no on-screen movement control. A joystick or D-pad asks for a visible stick or a direction pad; direction buttons or arrows are also met
+    by left/right buttons. A word match can be wrong, which is why the words are anchored and a negated mention is not judged. Returns the findings to add (empty when nothing is missing)."""
+    wants_stick, wants_arrows = _wanted(request)
+    if not (wants_stick or wants_arrows):
+        return []
+    out = []
+    for where, m in (result.get('measures') or {}).items():
+        c = (m or {}).get('controls')
+        if c is None:
+            continue
+        shown = (c['move'] == 'stick' and c['stick_visible']) or c['move'] == 'dpad' or (not wants_stick and c['move'] == 'lr')
+        if not shown:
+            out.append({'kind': 'missing_move_control', 'where': where, 'message': 'the brief asks for a joystick or direction buttons and the game shows no on-screen movement control on a phone: '
+                        "set controls: { move: 'stick' } (a joystick, shown at the bottom left at rest) or { move: 'dpad' } (direction buttons)"})
+    return out
+
+
+def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:
+    """`files` are the other files of the game ({'assets/148ai-photo-1.jpg': bytes}), written next to the page so its pictures load as they will."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        for name, data in (files or {}).items():
+            target = (Path(d) / name).resolve()
+            if Path(d).resolve() not in target.parents:
+                raise ValueError(f'free_probe: {name!r} is outside the game')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        return probe_dir(d, launch=launch, passes=passes, bot=bot)
+
+
+_GAME_CODE = "() => { const s = document.scripts; return s.length ? s[s.length - 1].textContent : ''; }"
+_SAVE_CALL = re.compile(r'\.\s*save\s*\(\s*[^)\s]')          # g.save(key, value): c.save() of the canvas has no arguments
+_LOAD_CALL = re.compile(r'\.\s*load\s*\(\s*[^)\s]')
+SAVE_PROBE_KEY = '__probe'
+
+
+def _code_words(code: str) -> str:
+    """The game's code without block comments, line comments and the inside of quoted texts: a sentence the player reads is not a call."""
+    code = re.sub(r'/\*.*?\*/', ' ', code, flags=re.S)
+    code = re.sub(r'(?m)^\s*//.*$|(?<=[;{}\s])//[^\n]*$', ' ', code)
+    return re.sub(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"", "''", code)
+
+
+def _save_checks(page, bad, m: dict, W: float, H: float, where: str) -> None:
+    """Progress on the device, on the real kit path. Runs on the computer pass only (one reload), and the kit's own round trip only for a game that
+    calls g.save or g.load, so a game that has nothing to save is played exactly as before. Findings: save_rejected, save_never_loaded, save_not_restored.
+    (save_missing, the brief's own words against these measures, is added by missing_save.)"""
+    if where != 'computer':
+        return
+    st = page.evaluate('() => window.__studio.stats().save')
+    code = _code_words(page.evaluate(_GAME_CODE) or '')
+    static = {'save': bool(_SAVE_CALL.search(code)), 'load': bool(_LOAD_CALL.search(code))}
+    m['save'] = {'static_save': static['save'], 'static_load': static['load'], 'calls': {k: st[k] for k in ('saves', 'loads', 'hits', 'rejected')}, 'round_trip': 'not_needed'}
+    if st['rejected']:
+        bad('save_rejected', f"{st['error']} ({st['rejected']} refused call(s)): the progress was NOT saved")
+    if not (static['save'] or static['load'] or st['saves'] or st['loads']):
+        return
+    page.evaluate('() => window.__studio.persist(true)')           # from here the plays write to the device's own entry
+    page.evaluate('() => window.__studio.start()')
+    page.evaluate('([n, s]) => window.__studio.run(n, s)', [60 * 120, _bot(W, H)])
+    s1 = page.evaluate('() => window.__studio.stats().save')
+    proof = page.evaluate("() => window.__studio.saveProof('write')")
+    before_reload = json.loads(page.evaluate('() => window.__studio.savedText()'))             # what the device holds the moment before the page is opened again
+    before_reload.pop(SAVE_PROBE_KEY, None)
+    page.reload(wait_until='load')
+    page.wait_for_timeout(350)
+    if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+        bad('save_not_restored', 'after a reload of the page the game did not start again')
+        return
+    kept = set(page.evaluate('() => window.__studio.stats().save.keys'))
+    on_device = json.loads(page.evaluate('() => window.__studio.savedText()'))          # what the device held when the page came back, before any new play
+    on_device.pop(SAVE_PROBE_KEY, None)
+    page.evaluate('() => window.__studio.start()')
+    page.evaluate('([n, s]) => window.__studio.run(n, s)', [120, []])
+    s2 = page.evaluate('() => window.__studio.stats().save')
+    back = page.evaluate("() => window.__studio.saveProof('read')")
+    m['save'].update({'calls_in_play': {k: s1[k] for k in ('saves', 'loads', 'hits', 'rejected')}, 'keys_saved': sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY),
+                      'keys_after_reload': sorted(k for k in kept if k != SAVE_PROBE_KEY), 'calls_after_reload': {k: s2[k] for k in ('saves', 'loads', 'hits', 'rejected')},
+                      'kit_round_trip': 'skipped' if not proof['ok'] else ('restored' if back['value'] == proof['want'] else 'lost')})
+    if proof['ok'] and back['value'] != proof['want']:
+        bad('save_not_restored', 'the kit saved a value, the page was reloaded and this browser did not give it back: what the game saves could not survive a reload here')
+    if s1['saves'] == 0:
+        m['save']['round_trip'] = 'the game never called g.save in the probe\'s play: only the kit\'s own round trip was proven'
+        if static['save'] and not static['load']:
+            bad('save_never_loaded', 'the game calls g.save and never g.load: what it saves can never come back (load it in init and show it)')
+        return
+    m['save']['round_trip'] = 'proven' if (s2['hits'] and not (set(s1['keys']) - {SAVE_PROBE_KEY} - kept)) else 'failed'
+    if s2['loads'] == 0:
+        bad('save_never_loaded', 'the game saved ' + ', '.join(sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY)) + ' and, after a reload, never called g.load: load it in init and show it')
+    elif set(s1['keys']) - {SAVE_PROBE_KEY} - kept:
+        bad('save_not_restored', 'after a reload these saved keys were gone: ' + ', '.join(sorted(set(s1['keys']) - {SAVE_PROBE_KEY} - kept)))
+    elif s2['hits'] == 0:
+        bad('save_not_restored', 'the game saved ' + ', '.join(sorted(k for k in s1['keys'] if k != SAVE_PROBE_KEY)) + ' and, after a reload, none of its g.load calls found a saved value: load with the same key you saved')
+    else:
+        # it loaded what it saved: does the game USE it? A start on the device's saved state is compared with a start on a blank device (the same seed, nothing reaches the device): the same
+        # picture at the start and after two seconds means the game threw the loaded state away (init loads and then overwrites it). It is only judged when the two can be told apart: when what is
+        # saved equals what the game itself saves on a blank device (a season still at round 1) AND the page's own opening did not change it, the check is skipped, never guessed. A state that the game shows only after a press IS judged: the prompt tells the model to show the loaded state on the first screen.
+        shown = on_device
+
+        def look(text):
+            page.evaluate('() => window.__studio.freeze(true)')
+            page.evaluate('(t) => window.__studio.useSaved(t)', text)
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(0, [])')
+            first = page.evaluate('() => window.__studio.hash()')
+            texts = [page.evaluate('() => window.__studio.savedText()')]
+            page.evaluate('() => window.__studio.run(120, [])')
+            texts.append(page.evaluate('() => window.__studio.savedText()'))
+            return (first, page.evaluate('() => window.__studio.hash()')), [json.loads(t) for t in texts]
+        on_saved, saved_texts = look(json.dumps(shown))
+        on_blank, blank_saves = look('{}')
+        for t in blank_saves:
+            t.pop(SAVE_PROBE_KEY, None)
+        if s2['recovered']:
+            pass                                             # init threw on the saved state: reported below as save_init_failed; the two starts are not comparable
+        elif shown != before_reload and shown in blank_saves:
+            # opening the page rewrote the saved progress to what the game saves on a blank device (a season that starts again at round 1 on every visit): the player's progress is lost on load
+            m['save']['round_trip'] = 'failed'
+            bad('save_not_restored', 'the game overwrote the saved progress when the page opened (what the device held before: ' + json.dumps(before_reload, ensure_ascii=False)[:120] + '): it must keep what g.load returns, not start again')
+        elif shown in blank_saves:
+            m['save']['round_trip'] = 'not_distinguishable'  # unchanged by the page and equal to what the game saves on a blank device: no claim either way
+        else:
+            m['save']['start_differs_on_saved_state'] = on_saved != on_blank
+            after_start = saved_texts[1]                     # what the game holds after two seconds of play from the saved state
+            for t in saved_texts:
+                t.pop(SAVE_PROBE_KEY, None)
+            if on_saved == on_blank:
+                m['save']['round_trip'] = 'failed'
+                bad('save_not_restored', 'the game loads what it saved and then starts exactly as on a device with nothing saved: it throws the loaded state away (a later line of init overwrites it); start from what g.load returned')
+            elif after_start != shown and after_start in blank_saves:
+                # the first frame shows the loaded progress and then the game writes a blank save back (a reset in the first step or a timer of the first second): the loaded progress is lost
+                m['save']['round_trip'] = 'failed'
+                bad('save_not_restored', 'the game overwrote the saved progress right after it started (after two seconds it holds what a blank start holds: ' + json.dumps(after_start, ensure_ascii=False)[:120] + '): keep what g.load returned')
+    if s2['recovered']:
+        m['save']['round_trip'] = 'failed'
+        bad('save_init_failed', "the game's init threw on its own saved data after a reload (" + (s2['init_error'] or 'no message') + '): a player who comes back with that save gets the game from its defaults. '
+            'Read what g.load returns defensively (give it the full current shape as the fallback) and fix the line that threw; the saved entry is left on the device')
+
+
+# What counts as the brief asking the game to keep the PLAYER's progress on the device. A word of keeping alone is not an ask ("the goalkeeper saves penalties", "save the princess", "save the world in
+# 10 levels", "remember: the league has 14 teams", "a save point"): the keeping must be of progress, of a season or a league that is the player's, or of where the player stopped. Four families of
+# patterns (English, Hebrew, Arabic, "where I left off"); a NEGATED keeper ("without saving progress", "בלי לשמור התקדמות") is not an ask (_negated_before, and the Arabic negators below). A brief in other
+# words passes unjudged: the check can miss, which is cheaper than failing a build for a game nobody asked to save.
+_EN_VERB = r"(?:sav(?:e|es|ed|ing)|stor(?:e|es|ed|ing)|keep(?:s|ing)?|remember(?:s|ed|ing)?|persist(?:s|ed|ing)?|retain(?:s|ed|ing)?)"
+_EN_DET = r"(?:(?:my|your|their|his|her|the|a|all|each|every|player'?s?|the\s+player'?s?|user'?s?)\s+){0,2}"
+_EN_OWN = r"(?:my|your|their|his|her|player'?s?|the\s+player'?s?|each\s+player'?s?|user'?s?)\s+"
+_EN_STRONG = r"(?:(?:game\s+)?progress|game\s+state|state\s+of\s+the\s+game|(?:league\s+)?standings|achievements?|profile|stats|statistics|(?:game\s+)?data|levels?\s+(?:completed|reached|passed|cleared))"
+_EN_WEAK = r"(?:season|league|career|levels?|stages?|(?:league\s+)?table)"
+_EN_DEVICE = r"(?:on|in|to)\s+(?:the\s+|my\s+|their\s+|your\s+|a\s+)?(?:device|phone|browser|local\s*storage)"
+_EN_ASKS = (
+    rf"(?<![\w']){_EN_VERB}\s+{_EN_DET}{_EN_STRONG}(?![\w])",                                                  # "save my progress", "keeps the progress between visits"
+    rf"(?<![\w']){_EN_VERB}\s+{_EN_OWN}(?:\w+\s+)?{_EN_WEAK}(?![\w])",                                          # "save my league", "remember your season" (a possessive: "save the league" is a story)
+    rf"(?<![\w'])keep(?:s|ing)?\s+track\s+of\s+{_EN_DET}(?:\w+\s+){{0,2}}?(?:{_EN_STRONG}|{_EN_WEAK})(?![\w])",  # "keep track of my league standings"
+    rf"(?<![\w])(?:{_EN_STRONG}|{_EN_WEAK})\s+(?:is|are|gets?|should\s+be|must\s+be|will\s+be|needs?\s+to\s+be|has\s+to\s+be|be|should|must|will|needs?\s+to|has\s+to)\s+(?:be\s+)?(?:automatically\s+)?(?:saved|stored|kept|remembered|persist(?:ed)?|carr(?:y|ied)\s+over)(?![\w])"
+    rf"(?:\s+{_EN_DEVICE}|\s+between\s+(?:visits|sessions|plays)|\s+locally|\s+automatically|(?=[\s.,;!?]|$))",
+    rf"(?<![\w])(?:saved?|stored?|kept)\s+{_EN_DEVICE}(?![\w])|(?<![\w])(?:save|store)s?\s+(?:locally|on\s+(?:the\s+)?device)(?![\w])",   # "saved on the device"
+    r"(?<![\w])(?:continue|resume|pick\s+up|carry\s+on|saves?|remembers?)\s+(?:from\s+)?where\s+(?:i|you|they|we|the\s+player|a\s+player|users?)\s+(?:left|stopped)(?:\s+off)?(?![\w])",
+)
+_HEN = r"ה?(?:התקדמות|עונות|עונה|ליגה|קריירה|שלבים|שלב|הישגים|מצב\s+המשחק|טבלה|דירוג|נתונים|תוצאות|מחזורים|מחזור|רמות|רמה)"
+_HE_ASKS = (
+    rf"{_HEB_PRE}(?:שמירת|שמירה\s+של|שמירה)\s+{_HEN}{_NOT_HEB_AFTER}",                                          # "שמירת התקדמות", "שמירת שלבים שעברתי" ("שמירה על הכדור" is a guard)
+    rf"{_HEB_PRE}{_HEN}{_NOT_HEB_AFTER}\s+(?:[{_HEB}]+\s+){{0,2}}?(?:נשמר(?:ת|ים|ות)?|תישמר(?:ו)?|יישמר(?:ו)?|ישמרו)(?![{_HEB}])",          # "התקדמות נשמרת", "העונה נשמרת"
+    rf"{_HEB_PRE}(?:לשמור|ישמור|תשמור|ישמרו)\s+(?:(?:לי|לנו|להם)\s+)?(?:את\s+)?{_HEN}{_NOT_HEB_AFTER}",
+    rf"{_HEB_PRE}(?:שומר|שומרת|שומרים)\s+את\s+{_HEN}{_NOT_HEB_AFTER}",                                          # "שומר" alone is a goalkeeper or a guard: only with its object "את ה..."
+    rf"{_HEB_PRE}(?:לזכור|יזכור|תזכור|זוכר|זוכרת)\s+(?:את\s+)?(?:{_HEN}{_NOT_HEB_AFTER}|באיזה\s+(?:שלב|רמה|מחזור)|איפה|מאיפה)",
+    rf"{_HEB_PRE}(?:להמשיך|ממשיכים|ממשיך|המשך)\s+מ(?:איפה|המקום)\s+ש(?:עצר|הפסק)[{_HEB}]*",
+    rf"{_HEB_PRE}(?:להמשיך|נמשיך|ממשיכים)\s+את\s+{_HEN}{_NOT_HEB_AFTER}(?:\s+[{_HEB}]+){{0,2}}\s+אחר\s+כך",                                  # "שיהיה אפשר להמשיך את העונה אחר כך"
+    rf"{_HEB_PRE}(?:נשמר(?:ת|ים|ות)?|תישמר|יישמר|לשמור|ישמור|שמירה)[^.!?;\n]{{0,25}}?(?:במכשיר|בדפדפן|בטלפון)",
+)
+_AR_N = r"(?:ال)?(?:تقدم|تقدّم|موسم|دوري|مراحل|مرحلة|مستويات|مستوى|إنجازات|انجازات|نتائج|ترتيب|بيانات|حالة\s+اللعبة)"
+_AR_ASKS = (
+    rf"(?<![\w])(?:حفظ|يحفظ|تحفظ|احفظ|يُحفظ|تُحفظ)\s+(?:\w+\s+){{0,2}}?{_AR_N}(?![\w])",                      # "يتم حفظ تقدم الموسم على الجهاز"
+    rf"(?<![\w]){_AR_N}\s+(?:\w+\s+){{0,2}}?(?:محفوظ(?:ة|ين)?|يُحفظ|يحفظ|تُحفظ|تحفظ)(?![\w])",
+    rf"(?<![\w])(?:يتذكر|تتذكر|تذكر)\s+(?:\w+\s+){{0,2}}?(?:مرحلة|المرحلة|التقدم|الموسم)(?![\w])",
+    r"(?<![\w])حفظ[^.!?؟\n]{0,25}?(?:على|في)\s+(?:هذا\s+)?الجهاز",
+)
+_SAVE_ASKS = [re.compile(p, re.I) for p in (*_EN_ASKS, *_HE_ASKS, *_AR_ASKS)]
+_AR_NEGATORS = frozenset("بدون بلا دون لا ليس عدم".split())
+
+
+def _negated_save(clause: str) -> bool:
+    """A negator directly before the keeper (the joystick check's own rule, plus the Arabic negators)."""
+    if _negated_before(clause):
+        return True
+    words = _TOKEN.findall(clause)
+    return bool(words) and words[-1] in _AR_NEGATORS
+
+
+def wants_saved_progress(request: str) -> bool:
+    """Does the brief ask the game to keep the player's progress on the device? A keeper in the game's or the player's context (see above), not negated. A QUESTION that the brief answers with a "no"
+    in its next clause ("שומרים את הטבלה? לא צריך", "save the table? no need") is not an ask either."""
+    clauses = re.split(r"(?<=[.!?;:\n\u2014])", request or '')
+    for i, clause in enumerate(clauses):
+        for pattern in _SAVE_ASKS:
+            for hit in pattern.finditer(clause):
+                head = clause[:hit.start()]
+                if _negated_save(head[max((b.end() for b in _CLAUSE_BREAK.finditer(head)), default=0):]):
+                    continue
+                following = _TOKEN.findall(clauses[i + 1].lower())[:1] if i + 1 < len(clauses) else []
+                if clause.rstrip().endswith('?') and following and (following[0] in _NEGATOR_WORDS or following[0] in _AR_NEGATORS):
+                    continue
+                return True
+    return False
+
+
+def missing_save(request: str, result: dict) -> list[dict]:
+    """A WORD CHECK on the brief that FAILS the step: the customer asked the game to keep the player's progress on the device and the game never calls g.save
+    (the code has no g.save call and none ran). A game that saves but only on an event the probe's bot never reaches is NOT judged: the code has the call."""
+    m = ((result.get('measures') or {}).get('computer') or {}).get('save')
+    if m is None or not wants_saved_progress(request):
+        return []
+    if m['static_save'] or m['calls']['saves']:
+        return []
+    return [{'kind': 'save_missing', 'where': 'computer', 'message': 'the brief asks the game to keep the player\'s progress on the device and the game never calls g.save: '
+             "save the progress whenever it changes (g.save('season', {...})), load it in init (g.load('season', fallback)) and show it on the first screen"}]
+
+
+RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '
+_FUTURE = 'from __future__ import annotations\n'
+_MAIN = '''
+
+if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
+    import json as _json
+    print(%r + _json.dumps(probe_dir('.'), ensure_ascii=False))
+''' % RESULT_PREFIX
+
+
+def sandbox_script() -> str:
+    """This file's own source plus a main, for omni_prod.sandbox_script.staged_script (the sandbox runs the code the tests run)."""
+    src = Path(__file__).read_text(encoding='utf-8')
+    if _FUTURE not in src:
+        raise RuntimeError('free_probe: the source no longer starts with its __future__ import; sandbox_script must follow')
+    return src.replace(_FUTURE, '', 1) + _MAIN
+
+
+def parse_result(stdout: str) -> dict | None:
+    import json
+    for line in reversed((stdout or '').splitlines()):
+        if line.startswith(RESULT_PREFIX):
+            try:
+                out = json.loads(line[len(RESULT_PREFIX):])
+            except ValueError:
+                return None
+            return out if (isinstance(out, dict) and isinstance(out.get('ok'), bool) and isinstance(out.get('findings'), list)
+                           and isinstance(out.get('measures'), dict)) else None
+    return None

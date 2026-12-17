@@ -44,6 +44,17 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              the code builder builds from it (site_content/crew_stage.py). 'owner' also needs
                                              crew_on() (OMNI_SITE_CREW=owner and the owner's account); there is no 'all'.
 
+  OMNI_SITE_CREW_CODE_REVIEW = off | owner (default off; any other value raises) -- the crew's reviewer on the code builder
+                                             (one-route PR 2): after the build passed every gate, a vision model judges visual
+                                             QA's screenshots of it against the art director's brief and may return it to the
+                                             developer at most twice; a revision ships only when it passes every gate again
+                                             (site_content/crew_review.py). 'owner' also needs crew_code_on() and the brief.
+  OMNI_SITE_CREW_GAME = off | owner        (default off; any other value raises) -- the crew on the 2D game builder (the owner,
+                                             2026-12-14, of games: "צוות העיצוב יתחיל לעבוד על זה"): the art director writes
+                                             the game's brief first, on the `game` profile, and the game's definition must hold
+                                             its colours, sound and art style (site_content/crew_game.py). 'owner' also needs
+                                             crew_on(); there is no 'all'.
+
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
 (tests/test_site_content_route.py). Every other legacy decision names its reason too (decide()); there is no silent
@@ -160,6 +171,18 @@ def crew_code_mode() -> str:
     return value
 
 
+CREW_CODE_REVIEW_FLAG = 'OMNI_SITE_CREW_CODE_REVIEW'
+CREW_CODE_REVIEW_MODES = ('off', 'owner')
+
+
+def crew_code_review_mode() -> str:
+    """OMNI_SITE_CREW_CODE_REVIEW: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(CREW_CODE_REVIEW_FLAG, 'off').strip().lower()
+    if value not in CREW_CODE_REVIEW_MODES:
+        raise ValueError(f'{CREW_CODE_REVIEW_FLAG} must be one of {CREW_CODE_REVIEW_MODES}, not {value!r}')
+    return value
+
+
 def crew_code_on(account_id) -> bool:
     """Whether the crew works on this account's code-builder builds: OMNI_SITE_CREW_CODE is 'owner' AND crew_on() (the
     website crew's own flag and the owner's account). Both flags are read first, so a bad value of either raises whatever
@@ -167,6 +190,27 @@ def crew_code_on(account_id) -> bool:
     code = crew_code_mode()
     crew = crew_on(account_id)
     return code == 'owner' and crew
+
+
+CREW_GAME_FLAG = 'OMNI_SITE_CREW_GAME'
+CREW_GAME_MODES = ('off', 'owner')
+
+
+def crew_game_mode() -> str:
+    """OMNI_SITE_CREW_GAME: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(CREW_GAME_FLAG, 'off').strip().lower()
+    if value not in CREW_GAME_MODES:
+        raise ValueError(f'{CREW_GAME_FLAG} must be one of {CREW_GAME_MODES}, not {value!r}')
+    return value
+
+
+def crew_game_on(account_id) -> bool:
+    """Whether the crew works on this account's game builds: OMNI_SITE_CREW_GAME is 'owner' AND crew_on() (the website
+    crew's own flag and the owner's account). Both flags are read first, so a bad value of either raises whatever the
+    account."""
+    game = crew_game_mode()
+    crew = crew_on(account_id)
+    return game == 'owner' and crew
 
 
 def accounts() -> set[str]:
@@ -429,9 +473,17 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     The decision is logged (SITE_ROUTE) and kept on the engine for the evidence on every build."""
     core = getattr(engine, 'core', engine)
     if 'game_state' in vars(core):       # a game (canvas_game_v1) has no site content to write; set on the instance by game_engine, never by a double's auto attribute
+        if crew_game_on(_account(request)):        # a bad OMNI_SITE_CREW_GAME or OMNI_SITE_CREW value raises here
+            # the game builder: the art director's brief is its first stage (crew_game.py), wrapped around the game's
+            # architect before any install below wraps it; the route is kept so the evidence carries the crew
+            core.site_route = route = Route(LEGACY, 'game')
+            from . import crew_game
+            crew_game.install(engine, prompt=prompt, gateway=gateway)
+            return route
         return Route(LEGACY, 'game')
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
+    crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
     if route.route != ROUTE:
         core.site_route = route
@@ -442,6 +494,10 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
             # install below wraps it
             from . import crew_stage
             crew_stage.install(engine, prompt=prompt, gateway=gateway)
+            if crew_review and core.site_crew_code.get('status') == 'installed':
+                # ... and its reviewer looks at the built product after every gate passed (crew_review.py; run by the worker)
+                from . import crew_review as review_stage
+                review_stage.install(engine, gateway=gateway)
         return route
     # Everything that can raise is resolved before the engine is touched (a bad OMNI_GATE_SITE_PARITY value raises
     # here, and the engine stays exactly as it was: never a half-installed route); then all parts are set together.
@@ -502,9 +558,21 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
 def resume_crew(engine, spec, *, prompt: str | None = None) -> bool:
     """A build resumed from its checkpoint (worker_tasks): the brief the stored spec carries is restored and the gate
     re-locked, with no call (crew_stage.resume), also when the crew is not installed on this run; `prompt` is the approved
-    request. False, touching nothing, when the spec carries no brief and the crew is not installed."""
+    request. False, touching nothing, when the spec carries no brief and the crew is not installed. A game is the game
+    crew's (crew_game.resume, its own requirement id): each builder's crew reads only its own brief, never another's."""
+    if 'game_state' in vars(getattr(engine, 'core', engine)):
+        from .crew_game import resume as resume_game
+        return resume_game(engine, spec, prompt=prompt)
     from .crew_stage import resume
     return resume(engine, spec, prompt=prompt)
+
+
+def review_crew(engine, result, *, resumed_stage: str | None = None):
+    """The worker's call after engine.build (worker_tasks): the crew's reviewer on the code builder looks at the passed
+    product and may return it to the developer (crew_review.run). The same result object back when the reviewer is not
+    installed on this build; otherwise the result, replaced only by a revision that passed every gate again."""
+    from .crew_review import run
+    return run(engine, result, resumed_stage=resumed_stage)
 
 
 def on_route(engine) -> bool:
@@ -536,6 +604,14 @@ def report(engine) -> dict | None:
     if route.route != ROUTE:
         from .crew_stage import report as crew_code_report
         crew = crew_code_report(core)          # None unless the crew was installed on this code-builder build
+        if crew is not None:
+            from .crew_review import report as crew_review_report
+            review = crew_review_report(core)  # None unless the crew's reviewer was installed (OMNI_SITE_CREW_CODE_REVIEW)
+            if review is not None:
+                crew['review'] = review
+            out['crew'] = crew
+        from .crew_game import report as crew_game_report
+        crew = crew_game_report(core)          # None unless the crew was installed on this game build
         if crew is not None:
             out['crew'] = crew
     if route.route == ROUTE:

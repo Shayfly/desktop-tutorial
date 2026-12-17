@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_image_provider_google_only.py",
+ "deleted_sha256": "bbbf5c7bb51209def6a4b45a6f1549065c43baa86fec9416f4b4021a4848b34a",
+ "reason": "the Google game-art test asks the background role: a sprite is now a transparent request of the transparent model, tested in tests/test_game_art_google_transparent.py",
+ "pr": "claude/google-game-art-transparent",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני מורה לך לחתום. תמזג מה שצריך\"); precedent #371; the author did not decide this: the owner did"
+}

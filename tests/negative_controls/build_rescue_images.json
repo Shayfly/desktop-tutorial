@@ -1,0 +1,723 @@
+{
+ "pr": "build-rescue-images",
+ "sha256": [
+  "omni_prod/generated_images.py",
+  "omni_prod/autonomous_core.py",
+  "omni_prod/pricing.py",
+  "omni_prod/build_announcement.py",
+  "omni_prod/worker_tasks.py",
+  "tests/test_build_rescue.py",
+  "tests/fixtures/build_rescue_bld_590d9bc2.json",
+  "tests/fixtures/build_rescue_flag_off_main_618c0b8c.json",
+  "tests/fixtures/pilates_brief_owner_2026-12-14.txt"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A: the transform no longer resolves a marker built at run time (main's behaviour with the flag on)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "        if self.rescue:\n            repo, rows = resolve_runtime_markers(repo, self._images)\n",
+     "new": "        if False:\n            repo, rows = resolve_runtime_markers(repo, self._images)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_every_served_image_src_is_a_file_of_the_repository",
+    "test_images_reach_the_page_in_round_0",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A: the placement check stops reading a src helper call as the image",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "helpers.get(call.group(1), {}).get('kind') == 'src'",
+     "new": "helpers.get(call.group(1), {}).get('kind') == 'tag'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_images_reach_the_page_in_round_0",
+    "test_the_allowlisted_forms_are_accepted",
+    "test_the_genuine_forms_are_still_resolved",
+    "test_the_genuine_forms_still_count_even_when_wrapped",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "A: the JavaScript template form ${n} is no longer resolved",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                ok = q == '`'\n",
+     "new": "                ok = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_template_forms",
+    "test_the_allowlisted_forms_are_accepted",
+    "test_the_genuine_forms_still_count_even_when_wrapped"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "A: a reference with the wrong extension is left pointing at a file that does not exist",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            if img is None or ref == img.uri:\n",
+     "new": "            if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_wrong_extension_points_at_the_real_file_and_a_url_is_never_touched"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "B: the strategy never switches (main: the same first failure every round)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if strat['stuck'] >= STRATEGY_STUCK_ROUNDS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_on",
+    "test_on_stops_after_four_rounds_on_its_best_version",
+    "test_the_owner_gets_the_evidence",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "B: after the switch the repairer still gets the resisted failure first",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "    return others + resisted + [note]\n",
+     "new": "    return failures + [note]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "B: the loop never stops early after the switch (all six paid rounds)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "    if strat['idle'] >= STRATEGY_IDLE_ROUNDS:\n",
+     "new": "    if strat['idle'] >= 99:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_on",
+    "test_on_stops_after_four_rounds_on_its_best_version",
+    "test_the_owner_gets_the_evidence"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "N: the strategy runs with the flag off (flag-off identity broken)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                 if getattr(self, 'repair_strategy', False) else None)\n",
+     "new": "                 if True else None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_another_account_with_the_flag_on_builds_exactly_as_main",
+    "test_identical_to_main",
+    "test_off",
+    "test_off_pays_all_six_rounds",
+    "test_production_failure_reproduced"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "flag: an unknown value is read as off (a silent default)",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    if raw not in ('off', 'owner'):\n        raise ValueError",
+     "new": "    if False:\n        raise ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises",
+    "test_invalid_flag_keeps_the_announcement"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "flag: owner turns the rescue on for every account",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    return raw == 'owner' and owner_account(account_id)\n",
+     "new": "    return raw == 'owner'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_and_owner_is_his_account_only",
+    "test_another_account_with_the_flag_on_builds_exactly_as_main",
+    "test_off_and_other_accounts_keep_the_old_sentence"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "C: the owner still reads only the general sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "    parts = [R['one_check'] if n == 1 else R['checks'].format(n=n)]\n",
+     "new": "    parts = [general]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_each_failed_check_is_counted_once",
+    "test_owner_reads_what_was_built_and_how_many_checks_failed"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "worker: install_build_rescue no longer reads the flag: the rescue runs for every account, flag off included",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if not build_rescue((request or {}).get('user_id')):\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_another_account_with_the_flag_on_builds_exactly_as_main",
+    "test_identical_to_main",
+    "test_off",
+    "test_off_pays_all_six_rounds",
+    "test_production_failure_reproduced"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "B: the strategy is not in the checkpoint, so a resumed build starts it over",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                out['loop']['notes']['strategy'] = dict(strat)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_on"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "F2: a brace template without the f prefix or .format is rewritten as if it formatted the number",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                ok = q != '`' and fmt is not None and (not var or var == fmt.group(1))\n",
+     "new": "                ok = q != '`'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_m2_braces_without_the_f_prefix"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "F2: %d without a % operator is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                ok = 'f' not in prefix and q != '`' and re.match(r'\\s*%\\s*(\\w+)', after) is not None\n",
+     "new": "                ok = 'f' not in prefix and q != '`'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_percent_d_with_no_percent_operator"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "F2: a path after the number ({n}/../..) is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            if m.end() < end and text[m.end()] not in _AFTER_OK:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_m4_a_path_after_the_number",
+    "test_s1_a_space_after_the_number_in_a_tag_helper"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "F2: a scheme before the marker is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "            if m.start() > start and text[m.start() - 1] not in _BEFORE_OK:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_scheme_before_the_marker"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "F2: a helper that returns more than the path counts as the image",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                if not in_tag and (ref.start(), ref.end()) == (start, end) \\\n                        and _src_helper(path, text, name, first, start, end):\n",
+     "new": "                if not in_tag and _src_helper(path, text, name, first, start, end):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_path_helper_returns_the_path_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "F6: a file name inside an external URL is rewritten",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "(?<![^\"\\'(=\\s])(?P<pre>",
+     "new": "(?P<pre>"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_m5_an_external_url_with_the_same_file_name"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "SF2: a space is allowed again after the number: a '..' can follow the rewritten address",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "frozenset('\"\\')>')",
+     "new": "frozenset('\"\\' )>\\t')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_s1_a_space_after_the_number_in_a_tag_helper"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "SF2: a helper counts as the image when its string is the path, whatever else it returns (the allowlist is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                if not in_tag and (ref.start(), ref.end()) == (start, end) \\\n                        and _src_helper(path, text, name, first, start, end):\n",
+     "new": "                if not in_tag:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
+    "test_a_path_helper_returns_the_path_and_nothing_else",
+    "test_b1_to_b8_python",
+    "test_j1_j2_javascript_newline_continuations",
+    "test_r1_a_helper_that_returns_more_than_the_path",
+    "test_s5_a_helper_that_appends_a_path",
+    "test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "SF2: the rewritten address names a file the repository does not hold",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "new = new[:p0] + 'assets/148ai-image-' + new[a:b] + '.' + exts[0] + new[b:]",
+     "new": "new = new[:p0] + 'assets/148ai-image-' + new[a:b] + '.gif' + new[b:]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_every_served_image_src_is_a_file_of_the_repository",
+    "test_images_reach_the_page_in_round_0",
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted",
+    "test_template_forms",
+    "test_the_allowlisted_forms_are_accepted",
+    "test_the_genuine_forms_are_still_resolved",
+    "test_the_genuine_forms_still_count_even_when_wrapped",
+    "test_the_repair_changes_target_and_fixes_the_other_gate"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "SF-A: a Python helper counts as the image whatever its return continues with on the next line (the parse-tree check is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "return _py_src_helper(text, name, first, a, end + q)",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_helper_that_returns_a_conditional_value_is_not_the_path",
+    "test_b1_to_b8_python",
+    "test_r1_a_helper_that_returns_more_than_the_path",
+    "test_s5_a_helper_that_appends_a_path",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "SF-A: a JS helper counts as the image whatever follows the literal (the end-of-statement check is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "return _js_src_helper(text, name, first, text[start - q:end + q], start - q)",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_j1_j2_javascript_newline_continuations",
+    "test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "SF-A: a JS return whose next line starts with an operator, a dot or a quote is read as ended",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if not nxt or (nxt[0] not in ')};' and not _CONTINUES.match(nxt)):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_j1_j2_javascript_newline_continuations"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "SF-1: a JS block helper's tail after the closing parenthesis is not read (`) + '.png'` is accepted)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if re.match(r'\\s*\\}', after):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_j1_j2_javascript_newline_continuations",
+    "test_sf1_a_closing_parenthesis_then_an_operator_on_the_next_line_javascript"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "SF-2: the Python bound-once check inside the helper's file is off (`bound != 1`), and the repo-wide count adds 1 per .py file instead of its bindings; the cross-file Python case alone is NC32",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if bound != 1 or len(tops) != 1 or any(",
+     "new": "if len(tops) != 1 or any("
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "total += _py_bound_count(ast.parse(source), name)",
+     "new": "total += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_the_comment_stripper_does_not_hide_a_binding",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "SF-2: a Python helper's body may hold more than the one return",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if len(body) != 1 or not isinstance(body[0], ast.Return)",
+     "new": "if len(body) < 1 or not isinstance(body[0], ast.Return)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "SF-2: a decorated Python helper is credited (a decorator can change the value)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if (top.decorator_list if isinstance(top, ast.FunctionDef) else []) or args.vararg",
+     "new": "if args.vararg"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "SF-2: a JS name bound more than once is credited (in-file and repo-wide JS checks off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    if _js_bound_count(text, name) != 1:\n",
+     "new": "    if _js_bound_count(text, name) < 1:\n"
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "total += _js_bound_count(source, name)",
+     "new": "total += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted",
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "SF-2: a Python parameter reassigned or a walrus in the helper is credited",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "or any(isinstance(n, ast.NamedExpr) for n in ast.walk(tops[0])):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_sf2_another_functions_return_is_never_credited_to_the_helper"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "Round 5: a helper name bound again in another file is still credited (the repo-wide bound-once check is off)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    return total == 1\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_the_comment_stripper_does_not_hide_a_binding",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "Round 5: JS and HTML bindings of the name are not counted across files",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "total += _js_bound_count(source, name)",
+     "new": "total += 0"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round5_a_name_bound_in_another_file_is_not_a_helper",
+    "test_round6_the_comment_stripper_does_not_hide_a_binding",
+    "test_round6_typescript_and_default_parameter_bindings_are_counted",
+    "test_the_allowlisted_forms_are_accepted",
+    "test_the_genuine_forms_still_count_even_when_wrapped"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "Round 5: a helper that returns the whole <img> tag is credited again (no structural check)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                # a template inside an <img> tag (a helper that returns the whole tag) is not credited: no structural check\n",
+     "new": "                if in_tag:\n                    found[name] = {'kind': 'tag', 'alt': True}\n"
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    return 'no_alt' if used else 'missing'\n\n\n# ------------------------------------------------------------------ OMNI_BUILD_RESCUE=owner: markers built at run time",
+     "new": "    if any(h['kind'] == 'tag' for h in helpers.values()):\n        return 'ok'\n    return 'no_alt' if used else 'missing'\n\n\n# ------------------------------------------------------------------ OMNI_BUILD_RESCUE=owner: markers built at run time"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_a_tag_helper_is_not_credited",
+    "test_round5_tag_helpers_are_refused"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "Round 6: a function declaration is not counted as a JS binding (TypeScript return type, generics, default parameter with a call)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    at |= {m.start(1) for m in re.finditer(r'\\bfunction\\s*\\*?\\s*(' + n + r')(?![\\w$])', text)}\n",
+     "new": "    at |= set()\n"
+    },
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "(?:<[^>\\n]*>)?\\s*\\((?:[^()]|\\([^()]*\\))*\\)\\s*(?::[^{;=\\n]*)?\\{', text)}",
+     "new": "\\s*\\([^()]*\\)\\s*\\{', text)}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_typescript_and_default_parameter_bindings_are_counted"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "Round 6: Python bindings are counted on the comment-stripped text again",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "_py_bound_count(ast.parse(source), name)",
+     "new": "_py_bound_count(ast.parse(_strip_comments(path, source) or source), name)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_the_comment_stripper_does_not_hide_a_binding"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "Round 6: JS bindings are counted on the comment-stripped text again",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "total += _js_bound_count(source, name) ",
+     "new": "total += _js_bound_count(_strip_comments(path, source) or source, name) "
+    }
+   ],
+   "targets": [
+    "tests/test_build_rescue.py"
+   ],
+   "expect_failed": [
+    "test_round6_the_comment_stripper_does_not_hide_a_binding"
+   ]
+  }
+ ]
+}

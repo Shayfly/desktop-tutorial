@@ -1,0 +1,635 @@
+{
+ "pr": "v2-wip0-intake-lead",
+ "sha256": [
+  "tests/intake_lead_cases.py",
+  "tests/test_env_example_intake.py",
+  "tests/test_intake_lead.py",
+  "tests/test_intake_lead_corpus.py",
+  "tests/test_intake_negation.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the flag's gate is removed: every account gets the meter, whatever the flag says (PLAN_V2 WIP-0's mutation)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return mode() == 'owner' and owner_account(account_id)",
+     "new": "    return True  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py",
+    "tests/test_intake_lead_corpus.py"
+   ],
+   "expect_failed": [
+    "test_identity_over_the_corpus",
+    "test_n4_on_another_account_gets_main_byte_for_byte",
+    "test_n5_off_the_owner_gets_main_byte_for_byte",
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the flag check is removed: the owner's account gets the meter with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return mode() == 'owner' and owner_account(account_id)",
+     "new": "    return owner_account(account_id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n5_off_the_owner_gets_main_byte_for_byte",
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the owner check is removed: every account gets the meter with the flag on",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    return mode() == 'owner' and owner_account(account_id)",
+     "new": "    return mode() == 'owner'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n4_on_another_account_gets_main_byte_for_byte"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unknown value of the flag is accepted silently (read as off)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if raw.strip() not in VALUES:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n7_an_unknown_value_raises_on_every_turn_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the turn does not read the flag before it writes: an unknown value raises only after the customer's message is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        L.mode()\n        token = agent.for_account(account_id)",
+     "new": "        token = agent.for_account(account_id)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n7_an_unknown_value_raises_on_every_turn_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the meter counts only this reply, not the conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            shown[key] = shown.get(key, 0) + 1",
+     "new": "            shown[key] = 1  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_p0_the_meter_counts_every_showing_of_the_conversation"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "repeated_block ignores the plan's limit of two showings",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            'repeated_block': sum(max(0, n - SHOW_LIMIT) for n in blocks.values()), 'block_shows': blocks,",
+     "new": "            'repeated_block': 0, 'block_shows': blocks,  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_blocker_past_the_limit_is_repeated"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "re_asked_settled never sees a settled field",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            if key in settled or field_ in settled:",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_question_about_a_settled_field_is_re_asked"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "excluded_in_spec never reports an exclusion the contract still carries",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            'excluded_in_spec': sorted(k for k in excluded if k in carried), 'ms_per_turn': ms}",
+     "new": "            'excluded_in_spec': [], 'ms_per_turn': ms}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_an_exclusion_the_contract_still_carries_is_in_the_spec"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "ms_per_turn is not measured",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "        ms.append(round((_seconds(m['created_at'], f'message {i}')",
+     "new": "        list().append(round((_seconds(m['created_at'], f'message {i}')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_question_about_a_settled_field_is_re_asked",
+    "test_run_scenario_reports_the_meter",
+    "test_the_clock_of_a_database_row_is_read"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the harness never presses the approval, so the gate-2 plan and its price are not compared",
+   "mutations": [
+    {
+     "file": "tests/intake_lead_cases.py",
+     "old": "                     max_turns=max_turns, approve=True)",
+     "new": "                     max_turns=max_turns, approve=False)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the example turns the flag on",
+   "mutations": [
+    {
+     "file": ".env.example",
+     "old": "OMNI_INTAKE_LEAD=0\n",
+     "new": "OMNI_INTAKE_LEAD=owner\n"
+    }
+   ],
+   "targets": [
+    "tests/test_env_example_intake.py"
+   ],
+   "expect_failed": [
+    "test_the_lead_flag_is_documented_off_with_its_values"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the flag-off path stores something main does not (the reviewer's mutation of #756): the off branch differs from main",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "**({'lead': self._lead_meter(project_id, turn)} if L.active(account_id) else {}),",
+     "new": "**({'lead': self._lead_meter(project_id, turn)} if L.active(account_id) else {'lead_off': 1}),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py",
+    "tests/test_intake_lead_corpus.py"
+   ],
+   "expect_failed": [
+    "test_identity_over_the_corpus",
+    "test_p0_on_the_owner_gets_the_same_conversation_and_the_meter"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "questions_asked counts a quoted hint ('שאלו \"מה חסר?\"') as a question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "    return sum(1 for s in _sentences(_QUOTED.sub(' ', _before_summary(reply or ''))) if _QUESTION.search(s))",
+     "new": "    return sum(1 for s in _sentences(_before_summary(reply or '')) if _QUESTION.search(s))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_quoted_hint_is_not_a_question"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a database clock (timestamptz) is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "    if isinstance(value, _dt.datetime):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_the_clock_of_a_database_row_is_read"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a row without a clock is skipped silently",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "        if 'created_at' not in m or m['created_at'] is None:\n            raise MeasureError(",
+     "new": "        if 'created_at' not in m or m['created_at'] is None:\n            continue  # NEGATIVE CONTROL\n            raise MeasureError("
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_clock_is_an_error"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "asked_after_answer never sees a question asked again after its numbered answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation_rehearsal.py",
+     "old": "            if key in answered and key in asked_now:",
+     "new": "            if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_a_question_asked_again_after_its_numbered_answer"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "an empty value of the flag is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if raw is None:",
+     "new": "    if raw is None or not raw.strip():  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_n7_an_unknown_value_raises_on_every_turn_before_anything_is_stored"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the meter does not say that its read was cut",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if read_limit is not None and len(previous) >= read_limit:",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_the_meter_says_when_its_read_was_cut"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a test of the set pins one main's sha again (review of #756, S1): it would go red for every later PR that changes an intake reply on purpose",
+   "mutations": [
+    {
+     "file": "tests/intake_lead_cases.py",
+     "old": "OTHER = 'usr_not_the_owner'",
+     "new": "OTHER = 'usr_not_the_owner'\nIDENTITY_MAIN = '618c0b8cedefc079a2cd8c0d089f249b394621c4'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_lead.py"
+   ],
+   "expect_failed": [
+    "test_no_test_of_this_set_pins_a_main"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "V2 WIP-1 (PLAN_V2 NC1): \"אל תבנ\" is deleted from the exclusion list: \"אל תבנו תשלום\" is a requirement again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "אל\\s+(?:תבנה|תבנו|תוסיף|",
+     "new": "אל\\s+(?:תוסיף|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner",
+    "test_p1_the_login_forms_read_none_for_the_owner_and_a_login_on_main",
+    "test_p3_an_exclusion_is_not_built"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "V2 WIP-1 (PLAN_V2 NC2): the semantic guard reads the raw text, not the text without the exclusions",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "rule.search(_asked(prompt))",
+     "new": "rule.search(prompt)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheNegatives"
+   ],
+   "expect_failed": [
+    "test_the_guard_reads_what_the_customer_asked_not_what_they_excluded"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "V2 WIP-1: the interpreter keeps the login rule of main in the owner's turn: \"אל תבנו התחברות\" is a login again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "(RULES_LEAD if lead.scoped() else RULES)",
+     "new": "RULES"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus::test_p1_the_login_forms_read_none_for_the_owner_and_a_login_on_main"
+   ],
+   "expect_failed": [
+    "test_p1_the_login_forms_read_none_for_the_owner_and_a_login_on_main"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "V2 WIP-1: \"לא נצטרך\" is deleted from the exclusion list",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "לא\\s+(?:נצטרך|",
+     "new": "לא\\s+(?:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner",
+    "test_p1_the_login_forms_read_none_for_the_owner_and_a_login_on_main",
+    "test_p3_an_exclusion_is_not_built"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "V2 WIP-1: a negation crosses a line again (a blank joins a newline)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "r'(?:[ \\t]+|[ \\t]*[-–][ \\t]*)'",
+     "new": "r'(?:\\s+|[ \\t]*[-–][ \\t]*)'"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheLines"
+   ],
+   "expect_failed": [
+    "test_n5_a_negation_does_not_cross_a_line_or_a_numbered_item"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "V2 WIP-1: a negation crosses the next numbered item",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "|\\d+\\s*[.)]|(?:אלא",
+     "new": "|(?:אלא"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheLines"
+   ],
+   "expect_failed": [
+    "test_n5_a_negation_does_not_cross_a_line_or_a_numbered_item"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "V2 WIP-1: \"אלא\" / \"אבל\" / \"רק\" no longer end an exclusion: the alternative after it is excluded too",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "|(?:אלא|אבל|רק)(?![\\w\\u0590-\\u05FF])|'",
+     "new": "|'"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheNegatives"
+   ],
+   "expect_failed": [
+    "test_n2_an_alternative_after_an_exclusion_stays"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "V2 WIP-1: the scope is on for every account (the owner check and the flag are gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "_SCOPE.set(os.environ.get(FLAG, '0').strip() == 'owner' and bool(owner_account(account_id)))",
+     "new": "_SCOPE.set(True)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheScope",
+    "tests/test_intake_negation.py::TheCorpus::test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "V2 WIP-1: the exclusion list is read outside the scope too (main's own list is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "    if lead.reads(text):\n        global _LEAD_NEGATION",
+     "new": "    if True:\n        global _LEAD_NEGATION"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus::test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner",
+    "tests/test_intake_negation.py::TheScope"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner",
+    "test_the_scope_ends_with_the_turn"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "V2 WIP-1: the turn does not leave its scope: the next call outside a turn reads V2's list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if scope is not None:\n                L.leave(scope)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheScope"
+   ],
+   "expect_failed": [
+    "test_the_scope_ends_with_the_turn"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "V2 WIP-1 (review of #762, F1): the stop list for an affirmative clause is empty: \"אל תבנו גלריה ותוסיפו סליקה\" excludes the checkout",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "ו?(?:תוסיפו?|תבנה|תבנו|תכלול|תכללו|תשימו?|תעשו|תצרפו|תכניסו|נוסיף|נשמח|נרצה|נצטרך|רוצים)(?![\\u0590-\\u05FF])",
+     "new": "(?!)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f1_an_affirmative_clause_joined_by_vav_is_not_excluded",
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f1_the_guard_does_not_accept_not_required_for_a_payment_the_customer_asked_for"
+   ],
+   "expect_failed": [
+    "test_f1_an_affirmative_clause_joined_by_vav_is_not_excluded",
+    "test_f1_the_guard_does_not_accept_not_required_for_a_payment_the_customer_asked_for"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "V2 WIP-1 (review of #762, F2): the login rule no longer reads what follows the excluded word",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "(?<![\\u0590-\\u05FF])ו?(?:תוסיפ\\w*|",
+     "new": "(?<![\\u0590-\\u05FF])ו?(?:ZZZ\\w*|"
+    },
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "|נרצה|רוצים|נצטרך)\\s+(?:\\S+\\s+){0,2}?(?:התחברות",
+     "new": ")\\s+(?:\\S+\\s+){0,2}?(?:התחברות"
+    },
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "(?![\\s\\S]*?(?<!אל )",
+     "new": "(?![^\\n]*?(?<!אל )"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f2_the_login_rule_reads_what_follows_the_excluded_word"
+   ],
+   "expect_failed": [
+    "test_f2_the_login_rule_reads_what_follows_the_excluded_word"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "V2 WIP-1 (review of #762, F3): approve_spec is not in the turn scope: gate 2 reads main's list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    @_in_lead_scope\n    def approve_spec(",
+     "new": "    def approve_spec("
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheAffirmativeThatFollows::test_f3_approval_reads_the_same_list_as_the_turn"
+   ],
+   "expect_failed": [
+    "test_f3_approval_reads_the_same_list_as_the_turn"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "V2 WIP-1 (review of #762, nit): \"תכלול / תכללו / תעשה / תעשו\" are deleted from the exclusion list",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|תכלול|תכללו|תעשה|תעשו)",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus::test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "V2 WIP-1 (review of #762, nit): \"נזדקק\" is deleted from the exclusion list",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:נצטרך|נזדקק|",
+     "new": "(?:נצטרך|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negation.py::TheCorpus::test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_p1_every_exclusion_of_the_corpus_is_read_for_the_owner_and_only_for_the_owner"
+   ]
+  }
+ ]
+}

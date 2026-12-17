@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/contract.py",
+ "deleted_sha256": "5af92511e2361501e6994ebfb9927cbd271ebcb5bd45d81602372d35dbdb3696",
+ "reason": "V2 WIP-5 review: the guard 'if lead.scoped():' becomes 'if lead.reads(text):' so the exclusion list applies to a stamped brief in the worker as well as to the owner's flagged turn; with the flag off and no marker lead.reads is false exactly where scoped() was",
+ "pr": "v2-wip5-explicit-brief",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-15",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

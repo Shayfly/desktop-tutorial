@@ -380,7 +380,20 @@ class ProductArchitect:
         self.brain = brain or OmniUniversalBrain()
         self.architect_agent = architect_agent
 
-    def compile(
+    def compile(self, prompt: str, **kw) -> BuildContract:
+        # V2 WIP-5: a request approved in the owner's flagged turn carries the server's reading line (bound to the approved text's
+        # fingerprint, `lead.trusted`); it is compiled with that turn's exclusion list wherever it runs (the build route, the plan
+        # preview, the worker). Any other prompt, a typed line included: main's list.
+        from .intake import lead
+        if not lead.trusted(prompt or ""):
+            return self._compile(prompt, **kw)
+        token = lead._EXCL.set(True)       # the exclusion list only: no other reader of the owner's scope is switched on here
+        try:
+            return self._compile(prompt, **kw)
+        finally:
+            lead._EXCL.reset(token)
+
+    def _compile(
         self,
         prompt: str,
         *,
@@ -438,12 +451,19 @@ class ProductArchitect:
         strong = P.strong_cues(intent)
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, clean)
         pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined)
+        # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
+        # canvas_game_v1 is one page and its progress stays on the device). Its words "נשמרת במכשיר" are no storing cue: read as one they made
+        # that platform decision STALE, the contract asked "האם האתר שומר מידע?" -- a question for which a game has no card, no field
+        # (`content_only` is a web-only question and is dropped on save) and no reader: it came back for ever (the owner's live run of
+        # 2026-12-16 ~20:02, five or more times, with the same answers; reproduced on main with every flag off).
+        from .intake.families import read_output_type as _read_output_type
+        strong_for_storing = () if _read_output_type(clean) == 'game' else strong
         resolved = P.resolve(
             P.read_decision(clean, legacy_content_only=no_login_early and content_only_approved(clean)),
             strong=strong,
             keyword_requirements=self._infer_data_requirements(intent, decision.plan.modules),
             capabilities=P.storing_capabilities(roles=roles, infrastructure_kinds=[r.kind for r in pre_infra],
-                                                integrations=pre_integrations, strong=strong))
+                                                integrations=pre_integrations, strong=strong_for_storing))
         # Only a CUSTOMER decision makes a content-only site (never defaulted, never delegated -- the rule since
         # 2026-10). A keyword 'none' carries no data requirement but is not READY: the decision is asked (8.2).
         content_only = no_login_early and resolved.persistence == P.NONE and resolved.source == P.CUSTOMER

@@ -1,0 +1,667 @@
+"""The free-form game kit and its probe, in a real Chromium (omni_prod/game_free). Browser-only: runs in browser-python's `game-free` job,
+where a skip fails (v24-ci has no Chromium).
+
+ - both reference games (a ski slalom and a penalty shoot-out: two different games written against the kit) pass the probe on a computer, a
+   phone and a phone sideways, and fill the screen both ways round;
+ - every fault the probe exists to catch is planted in a page and must be reported: a game that reads the clock, one that ignores every
+   input, one that draws nothing, one that throws, one with no way to play on a phone, one that is too slow, a page with no game at all.
+Mutations: tests/negative_controls/game_free.json (browser)."""
+from __future__ import annotations
+
+import json
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from omni_prod.game_free import assemble
+from omni_prod.game_free import probe as P
+
+try:
+    from playwright.sync_api import sync_playwright  # noqa: F401
+    HAVE_BROWSER = True
+except ImportError:          # pragma: no cover
+    HAVE_BROWSER = False
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = {n: (ROOT / f'omni_prod/game_free/samples/{n}.js').read_text(encoding='utf-8') for n in ('ski', 'penalty', 'hero')}
+TITLES = {'ski': 'מורד הקרח', 'penalty': 'דו-קרב פנדלים', 'hero': 'סופר גיבור'}
+PHOTO = b'\x89PNG\r\n\x1a\n' + bytes.fromhex('0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201a5f645400000000049454e44ae426082')   # a 1x1 PNG
+
+
+def game(update='', draw="c.fillStyle = g.theme.accent; c.fillRect(g.state.x, 100, 80, 80);", extra='controls: { pointer: "drag" },', init='g.state.x = 50;'):
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, "
+            + extra + " init: function (g) { " + init + " }, update: function (g, dt, input) { " + update + " }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); " + draw + " } });")
+
+
+def raw(code):
+    """The page of `code` with the guard bypassed: the probe must catch these even when the guard did not."""
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        return assemble.build_page(code, title='t', lang='en')
+
+
+def kinds(result):
+    broken = [f for f in result['findings'] if f['message'].startswith(P.PROBE_FAILED)]
+    assert not broken, f'the probe itself failed, which proves nothing about the game: {broken}'
+    return {f['kind'] for f in result['findings']}
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheReferenceGamesPassTheProbe(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.results = {n: P.probe_html(assemble.build_page(c, title=TITLES[n], lang='he')) for n, c in SAMPLES.items()}
+        cls.hero_photo = P.probe_html(assemble.build_page(SAMPLES['hero'], title='h', lang='he', photos=('assets/148ai-photo-1.png',)), files={'assets/148ai-photo-1.png': PHOTO})
+
+    def test_both_pass_with_no_finding(self):
+        for n, r in self.results.items():
+            self.assertEqual(r['findings'], [], n)
+            self.assertTrue(r['ok'], n)
+
+    def test_each_fills_the_screen_in_every_orientation_and_reads_on_a_phone(self):
+        for n, r in self.results.items():
+            for where, m in r['measures'].items():
+                self.assertGreaterEqual(m['area'], 0.99, (n, where))
+                self.assertGreaterEqual(m['stats']['hudPx'], 14, (n, where))
+                self.assertGreaterEqual(m['fps'], 30, (n, where))
+
+    def test_input_changes_the_picture_and_the_games_differ_in_how_they_are_played(self):
+        got = {n: tuple(r['measures']['computer']['inputs_that_change_the_picture']) for n, r in self.results.items()}
+        self.assertTrue(all(got.values()), got)
+        self.assertGreaterEqual(len(set(got.values())), 2, 'different games answer different inputs')
+
+    def test_the_hero_game_with_a_customers_picture_passes_and_draws_it(self):
+        self.assertEqual(self.hero_photo['findings'], [])
+        ph = self.hero_photo['measures']['computer']['photos']
+        self.assertEqual((ph['declared'], ph['loaded']), (1, 1))
+        self.assertGreater(ph['draws'], 0)
+
+    def test_a_game_that_ends_under_a_simple_bot_shows_its_end_screen(self):
+        ended = 0
+        for n, r in self.results.items():
+            bot = r['measures']['computer']['bot']          # a measure, not a promise: a long level need not end under a bot that knows nothing
+            self.assertIn(bot['status'], ('won', 'lost', 'playing'), n)
+            if bot['status'] != 'playing':
+                ended += 1
+                self.assertTrue(bot['end_screen'], n)
+        self.assertGreaterEqual(ended, 2, 'the ski and the penalty games end under the bot')
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ThePlantedFaultsAreAllCaught(unittest.TestCase):
+    def probe(self, code, passes=('computer',), **kw):
+        return P.probe_html(raw(code), passes=passes, bot=False, **kw)
+
+    def test_a_game_that_reads_the_clock_is_not_deterministic(self):
+        r = self.probe(game(update='g.state.x = 50 + Math.random() * 100; input.x;'))
+        self.assertIn('nondeterministic', kinds(r))
+
+    def test_a_game_that_ignores_every_input_is_input_ignored(self):
+        r = self.probe(game(update='g.state.x = 50 + Math.sin(g.time) * 40;'))
+        self.assertIn('input_ignored', kinds(r))
+        self.assertNotIn('nondeterministic', kinds(r))
+
+    def test_a_game_that_draws_nothing_is_blank(self):
+        r = self.probe(game(draw='').replace("c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H);", ''))
+        self.assertIn('blank_canvas', kinds(r))
+
+    def test_a_game_that_throws_is_a_page_error(self):
+        r = self.probe(game(update='if (g.steps > 20) throw new Error("boom");'))
+        self.assertIn('page_error', kinds(r))
+        self.assertTrue(any('boom' in f['message'] for f in r['findings']))
+
+    def test_a_game_with_no_way_to_play_on_a_phone_is_refused_there_only(self):
+        r = self.probe(game(update='g.state.x += input.x * 3;', extra=''), passes=('computer', 'phone', 'phone_sideways'))
+        bad = [f for f in r['findings'] if f['kind'] == 'no_touch_controls']
+        self.assertTrue(bad)
+        self.assertEqual({f['where'] for f in bad}, {'phone', 'phone_sideways'})
+
+    def test_a_keyboard_only_game_that_declares_a_pointer_does_not_pass_the_phone(self):
+        # review of the free studio: on a phone only what a finger can do counts, not the keys the game reads
+        code = game(update='g.state.x += input.x * 3;', extra='controls: { pointer: "tap" },')
+        self.assertNotIn('input_ignored', kinds(self.probe(code)))
+        r = self.probe(code, passes=('phone',))
+        self.assertIn('input_ignored', kinds(r))
+
+    def test_a_game_with_too_small_buttons_is_refused(self):
+        code = game(update='g.state.x += input.x * 3;', extra='controls: { buttons: [{ name: "action", label: "x" }] },')
+        self.assertNotIn('no_touch_controls', kinds(self.probe(code, passes=('phone',))))
+        small = raw(code).replace('.tb.act{width:88px;height:88px', '.tb.act{width:30px;height:30px')
+        self.assertIn('no_touch_controls', kinds(P.probe_html(small, passes=('phone',))))
+
+    def test_a_slow_game_is_slow(self):
+        # the cost is in draw(), which runs once per frame: each draw takes 60 ms of wall-clock time whatever the machine (a fixed amount of rasterising was
+        # ~16 fps here and over 30 fps on a faster CI runner, 2026-12-15, run 49601322511), so at most ~16 frames a second
+        heavy = "var t0 = performance.now(); while (performance.now() - t0 < 60) {} c.fillRect(0, 0, 10, 10);"
+        r = self.probe(game(update='g.state.x = 5 + (g.steps % 7); input.x;', draw=heavy))
+        self.assertIn('slow', kinds(r))
+
+    def test_a_picture_the_game_never_draws_is_photo_unused(self):
+        page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
+        self.assertIn('photo_unused', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO}, passes=('computer',), bot=False)))
+
+    def test_a_picture_that_is_not_an_image_is_photo_not_loaded(self):
+        page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
+        self.assertIn('photo_not_loaded', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': b'not an image'}, passes=('computer',), bot=False)))
+
+    def test_whatever_the_game_asks_the_hills_stay_in_the_upper_part_of_the_screen(self):
+        for name, m in hills_seen().items():
+            if m['first'] is None:
+                continue                                                    # nothing drawn: the next test says so
+            self.assertGreaterEqual(m['first'], 0.10, (name, m))            # never a wall from the top edge
+            self.assertLessEqual(m['last'], 0.62, (name, m))                # nothing opaque in the lower part, where the player plays
+
+    def test_the_hills_are_really_drawn_and_never_a_wall(self):
+        for name, m in hills_seen().items():
+            if name in ('flat', 'sunk', 'stacked'):
+                continue                                                    # these only prove the fade (the flat-layer test); a flat strip is thin by design
+            self.assertGreater(m['share'], 0.03, (name, 'the layer is drawn'))
+            if name == 'sunken':
+                self.assertLess(m['first'], 0.35, (name, 'a sunken ask is lifted into the upper part of the screen'))
+                self.assertGreater(m['share'], 0.06, (name, 'and keeps a body'))
+            if name == 'towering':
+                self.assertGreater(m['share'], 0.10, (name, 'a towering ask is capped to a hill with a real body, not a thin sliver'))
+                self.assertLess(m['first'], 0.25, (name, 'and it stays in the upper part of the screen'))
+            self.assertLess(m['share'], 0.30, (name, 'and it is not a wall'))
+
+    def test_an_end_card_that_says_stage_3_of_2_is_found(self):
+        r = ending_probe('שלב 3 / 2')
+        self.assertIn('counter_out_of_range', kinds(r))
+        self.assertEqual(r['measures']['computer']['bot']['status'], 'lost')
+
+    def test_an_honest_counter_is_not_a_finding(self):
+        self.assertNotIn('counter_out_of_range', kinds(ending_probe('שלב 2 / 3')))
+
+    def test_a_hebrew_end_card_shows_the_counter_left_to_right(self):
+        """Inside right-to-left text a spaced slash flips the two numbers ("2 / 3" shows as "3 / 2"): the kit isolates every counter, and the probe reads what is shown."""
+        for text, expect_left in (('שלב 2 / 3', '2'), ('שלב 3 / 2', '3'), ('גל 1 / 5', '1')):
+            rows = ending_rows(text)
+            self.assertEqual(len(rows), 1, (text, rows))
+            left = rows[0]['a'] if rows[0]['left_first'] else rows[0]['b']
+            self.assertEqual(left, expect_left, (text, rows))
+
+    def test_a_counter_drawn_on_the_canvas_is_isolated_and_checked(self):
+        honest = canvas_probe("c.fillText('גל 1 / 5', 40, 40);")
+        self.assertNotIn('counter_out_of_range', kinds(honest))
+        self.assertTrue(any('\u2066' in t for t in honest['measures']['computer']['counters']), honest['measures']['computer'])
+        self.assertIn('counter_out_of_range', kinds(canvas_probe("c.fillText('wave 5 / 1', 40, 40);")))
+        self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('Score 150/100', 40, 40);")))
+
+    def test_a_counter_before_a_full_stop_is_isolated_and_judged_as_shown(self):
+        """The full stop after the counter ("הגעת לשלב 2 / 3.") used to keep it from being isolated: it showed as "3 / 2" and the honest card was flagged."""
+        rows = ending_rows('הגעת לשלב 2 / 3.')
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0]['left_first'], rows)
+        self.assertNotIn('counter_out_of_range', kinds(ending_probe('הגעת לשלב 2 / 3.')))
+        self.assertIn('counter_out_of_range', kinds(ending_probe('הגעת לשלב 3 / 2.')))
+        self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('גל 1 / 5.', 40, 40);")))
+        self.assertIn('counter_out_of_range', kinds(canvas_probe("c.fillText('wave 5 / 1.', 40, 40);")))
+
+    def test_what_is_shown_decides_when_the_kit_could_not_isolate_the_counter(self):
+        """A right-to-left mark between the number and the slash defeats the kit's isolate: the logical text says "2 / 3" and the screen shows "3 / 2"; the probe judges the screen."""
+        rows = ending_rows('שלב 2\u200f / 3')
+        self.assertEqual(len(rows), 1, rows)
+        self.assertFalse(rows[0]['left_first'], rows)
+        self.assertIn('counter_out_of_range', kinds(ending_probe('שלב 2\u200f / 3')))
+
+    def test_the_stat_boxes_of_the_end_card_show_a_counter_left_to_right(self):
+        rows = ending_rows('lost', stat="g.stat('x', '2 / 3');")
+        self.assertEqual([r['a'] for r in rows if r['left_first']], ['2'], rows)
+
+    def test_a_counter_drawn_with_strokeText_alone_is_isolated_and_recorded(self):
+        r = canvas_probe("c.strokeText('גל 1 / 5', 40, 40);")
+        self.assertTrue(any('\u2066' in t for t in r['measures']['computer']['counters']), r['measures']['computer'])
+
+    def test_many_counters_are_never_dropped_silently(self):
+        coins = canvas_probe("for (var i = 0; i < 70; i++) c.fillText('coins ' + i + ' / 100', 40, 40 + i); c.fillText('wave 5 / 1', 40, 20);")
+        self.assertIn('counter_out_of_range', kinds(coins))                      # 70 other counters (no step word) do not hide the wrong one
+        many = canvas_probe("for (var i = 0; i < 70; i++) c.fillText('wave ' + (i % 5 + 1) + ' of ' + i + ' / ' + (i + 100), 40, 40 + i);")
+        self.assertIn('counter_unchecked', kinds(many))
+
+    def test_word_counters_on_the_canvas_are_checked_too(self):
+        for text in ('גל 5 מתוך 1', 'wave 5 of 1'):
+            self.assertIn('counter_out_of_range', kinds(canvas_probe(f"c.fillText('{text}', 40, 40);")), text)
+        self.assertNotIn('counter_out_of_range', kinds(canvas_probe("c.fillText('גל 1 מתוך 5', 40, 40);")))
+
+    def test_a_joystick_is_visible_at_rest_on_a_phone_and_floats_under_the_finger(self):
+        for w, h in ((844, 390), (390, 844)):
+            with phone_page(w, h, STICK_GAME) as page:
+                rest = page.evaluate(P._STICK_VISIBLE)
+                self.assertTrue(rest, (w, h, 'the joystick is shown before any touch'))
+                before = page.evaluate("() => { const r = document.querySelector('.stick').getBoundingClientRect(); return [r.left, r.top]; }")
+                page.touchscreen.tap(60, 60)               # a tap under the thumb zone keeps it visible
+                page.evaluate("() => document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown', { clientX: 90, clientY: 120, pointerId: 7, bubbles: true }))")
+                moved = page.evaluate("() => { const r = document.querySelector('.stick').getBoundingClientRect(); return [r.left, r.top]; }")
+                self.assertNotEqual(before, moved, (w, h, 'it floats under the finger'))
+                page.evaluate("() => document.getElementById('game').dispatchEvent(new PointerEvent('pointerup', { clientX: 90, clientY: 120, pointerId: 7, bubbles: true }))")
+                self.assertTrue(page.evaluate(P._STICK_VISIBLE), (w, h, 'and comes back to rest when it is let go'))
+
+    def test_a_stick_only_game_keeps_the_world_clear_of_the_joystick_at_rest(self):
+        """With no buttons the kit used to reserve nothing at the bottom, and the joystick now shown at rest (112 px plus its margin) covered the game."""
+        for w, h in ((844, 390), (390, 844)):
+            with phone_page(w, h, STICK_GAME) as page:
+                st = page.evaluate('() => window.__studio.stats()')
+                self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 140, (w, h, st['safe'], st['scale']))
+                # a phone with a home bar: the joystick at rest stands above the bottom inset, so the world reserves that inset as well
+                page.evaluate("() => { document.getElementById('studio-safe-probe').style.paddingBottom = '34px'; window.dispatchEvent(new Event('resize')); }")
+                st = page.evaluate('() => window.__studio.stats()')
+                self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 34 + 132 - 1, (w, h, 'with a 34 px inset', st['safe'], st['scale']))
+
+    def test_the_canvas_covers_the_window_on_a_phone_both_ways_and_after_a_turn_with_no_resize_event(self):
+        for w, h in ((844, 390), (390, 844)):
+            with phone_page(w, h, STICK_GAME) as page:
+                box = page.evaluate(P._CANVAS_BOX)
+                self.assertGreaterEqual(box['cw'] * box['ch'] / (box['vw'] * box['vh']), 0.97, (w, h, box))
+        with phone_page(390, 844, STICK_GAME) as page:
+            # the phone turned, the page was not told (no resize event yet, or a stale size): the next frame must fit it
+            page.evaluate("() => { Object.defineProperty(window, 'innerWidth', { get: () => 844, configurable: true }); Object.defineProperty(window, 'innerHeight', { get: () => 390, configurable: true }); }")
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), '844px')
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.height"), '390px')
+
+    def test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area(self):
+        """What the player sees is measured, not only the world the kit declares: a canvas drawn at half the window's height is a strip."""
+        with mock.patch.object(assemble, 'check_code', lambda c: []):
+            page_html = assemble.build_page(STICK_GAME, title='t', lang='he')
+        broken = page_html.replace("canvas.style.height = ch + 'px';", "canvas.style.height = (ch / 2) + 'px';")
+        self.assertNotEqual(broken, page_html)
+        r = P.probe_html(broken, passes=('computer',), bot=False)
+        self.assertIn('play_area_small', kinds(r), r['findings'])
+        self.assertLess(r['measures']['computer']['canvas_cover'], 0.6)
+        self.assertNotIn('play_area_small', kinds(P.probe_html(page_html, passes=('computer',), bot=False)))
+
+    def test_studio_counter_is_the_left_to_right_text(self):
+        self.assertEqual(canvas_value('Studio.counter(2, 3)'), '\u20662 / 3\u2069')
+
+    def test_flat_and_stacked_hills_fade_out_before_the_play_area(self):
+        for name in ('flat', 'sunk', 'stacked'):
+            m = hills_seen()[name]
+            self.assertLessEqual(m['last'], 0.62, (name, m))
+
+    def test_a_page_with_no_game_is_no_studio(self):
+        r = self.probe(game().replace('Studio.game(', 'var unused = (').replace('});', '});'))
+        self.assertIn('no_studio', kinds(r))
+
+
+HILLS_JS = """() => { const cv = document.getElementById('game'), c = cv.getContext('2d'), w = cv.width, h = cv.height, d = c.getImageData(0, 0, w, h).data; let rows = [];
+  for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x += 8) { const i = (y * w + x) * 4; if (d[i] > 150 && d[i + 1] < 100) r++; } rows.push(r); }
+  const first = rows.findIndex(v => v > 0), last = rows.length - 1 - [...rows].reverse().findIndex(v => v > 0);
+  return { first: first < 0 ? null : first / h, last: first < 0 ? null : last / h, share: rows.reduce((a, b) => a + b, 0) / (Math.ceil(w / 8) * h) }; }"""
+
+
+def hills_page(base, amp, layers=1):
+    """A pure green screen with ONE red hill layer drawn by the kit with the asked crest and amplitude (an owner's first build, 2026-12-15: stage 2's mountain
+    layers covered the play area): what the screen shows is read back, so the test sees what a player sees."""
+    return raw("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, "
+               "update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#00ff00'; c.fillRect(0, 0, g.W, g.H); "
+               f"for (var k = 0; k < {layers}; k++) Studio.art.hills(c, g, 1 + k, '#ff0000', {base}, {amp}, 0, g.time); }} }});")
+
+
+
+
+_HILLS_SEEN: dict = {}
+
+
+def hills_seen():
+    """What a player sees of one red hill layer on a green screen, for three hostile asks (cached: one browser, three pages)."""
+    if not _HILLS_SEEN:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = P._launch(p)
+            page = browser.new_page(viewport={'width': 960, 'height': 540})
+            for name, base, amp in (('towering', 'g.H * 0.05', 'g.H * 0.9'), ('sunken', 'g.H * 0.95', 'g.H * 0.9'), ('gentle', 'g.H * 0.4', 'g.H * 0.05'),
+                                    ('flat', 'g.H * 0.58', '0'), ('sunk', 'g.H * 0.58', '-40'), ('stacked', 'g.H * 0.58', '0')):
+                page.set_content(hills_page(base, amp, 4 if name == 'stacked' else 1))
+                page.wait_for_function('() => window.__studio')
+                page.evaluate('() => window.__studio.start()')
+                page.wait_for_timeout(300)
+                _HILLS_SEEN[name] = page.evaluate(HILLS_JS)
+            browser.close()
+    return _HILLS_SEEN
+
+
+_VISUAL = P._VISUAL_COUNTERS
+
+
+def ending_rows(lose_text, stat=''):
+    """The "n / m" pairs of the end card as a player sees them (the rectangles of the two numbers in Chromium)."""
+    code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
+            "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) { " + stat + " g.lose(); } }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='he')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        page = browser.new_page(viewport={'width': 960, 'height': 540})
+        page.set_content(page_html)
+        page.wait_for_function('() => window.__studio')
+        page.evaluate('() => window.__studio.start()')
+        page.evaluate('() => window.__studio.run(120, [])')
+        page.wait_for_timeout(1000)
+        rows = page.evaluate(_VISUAL)
+        browser.close()
+    return rows
+
+
+def canvas_probe(draw):
+    code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+            "init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); " + draw + " } });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page = assemble.build_page(code, title='t', lang='he')
+    return P.probe_html(page, passes=('computer',))
+
+
+def canvas_value(expr):
+    code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+            "init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) {} });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='en')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        page = browser.new_page()
+        page.set_content(page_html)
+        page.wait_for_function('() => window.__studio')
+        value = page.evaluate('() => ' + expr)
+        browser.close()
+    return value
+
+
+STICK_GAME = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, controls: { move: 'stick' }, "
+              "init: function (g) { g.state.x = 50; }, update: function (g, dt, input) { g.state.x += input.x * 3; }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
+              "c.fillStyle = '#ffcc00'; c.fillRect(g.state.x, 100, 60, 60); } });")
+
+
+
+
+import contextlib
+
+
+@contextlib.contextmanager
+def phone_page(width, height, code):
+    """The kit's page in a touch phone context of the given size (CSS pixels), started."""
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='he')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        ctx = browser.new_context(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        page = ctx.new_page()
+        page.set_content(page_html)
+        page.wait_for_function('() => window.__studio')
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(500)
+        try:
+            yield page
+        finally:
+            browser.close()
+
+
+def ending_probe(lose_text):
+    code = ("Studio.game({ title: 't', lang: 'he', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: " + repr(lose_text) + " }, "
+            "init: function (g) {}, update: function (g, dt, input) { if (g.steps > 40) g.lose(); }, draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); } });")
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page = assemble.build_page(code, title='t', lang='he')
+    return P.probe_html(page, passes=('computer',))
+
+
+# ---- progress on the device (omni_prod/game_free/save.js + the probe's round trip), in a real Chromium on the real kit path
+COLOURS = "c.fillStyle = '#c0392b'; c.fillRect(0, 300, g.W, 60); c.fillStyle = '#27ae60'; c.fillRect(0, 360, g.W, 60); c.fillStyle = '#8e44ad'; c.fillRect(0, 420, g.W, 60); "
+
+
+def season_game(init="g.state.season = g.load('season', { round: 1 }); window.__g = g;", update="if (g.steps % 120 === 1) { g.state.season.round += 1; g.save('season', g.state.season); }"):
+    """A season: the round number is loaded in init, drawn, and saved every time it changes. Input moves the box (the probe needs an input that changes the picture)."""
+    return game(init=init + ' g.state.x = 50;', update="if (input.pointer.down) g.state.x = input.pointer.x; g.state.x += input.x * 3; " + update,
+                draw=COLOURS + "c.fillStyle = g.theme.accent; c.fillRect(g.state.x % 400, 100, 80, 80); g.gfx.text(c, 'R' + g.state.season.round, 60, 60, { size: 30, color: '#fff' });",
+                extra="controls: { move: 'lr', pointer: 'drag' },")
+
+
+@contextlib.contextmanager
+def served_page(code, init_script=None, wait=True):
+    """The game's page served over HTTP (a real origin, so localStorage and a reload mean what they mean for a player), a desktop context, started."""
+    import tempfile
+    with mock.patch.object(assemble, 'check_code', lambda c: []):
+        page_html = assemble.build_page(code, title='t', lang='en')
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(page_html, encoding='utf-8')
+        server, url = P.serve_dir(d)
+        browser = P._launch(p)
+        try:
+            ctx = browser.new_context(viewport={'width': 1000, 'height': 600})
+            if init_script:
+                ctx.add_init_script(init_script)
+            page = ctx.new_page()
+            page.errors = []
+            page.on('pageerror', lambda e: page.errors.append(str(e)))
+            page.goto(url, wait_until='load')
+            if wait:
+                page.wait_for_function('() => window.__studio')
+            yield page
+        finally:
+            browser.close()
+            server.shutdown()
+            server.server_close()
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheSavedProgressSurvivesAReload(unittest.TestCase):
+    def probe(self, code, **kw):
+        return P.probe_html(raw(code), passes=('computer',), **kw)
+
+    def test_a_season_that_loads_and_saves_passes_and_the_round_trip_is_proven_on_the_real_kit(self):
+        r = self.probe(season_game())
+        self.assertEqual(kinds(r), set(), r['findings'])
+        sv = r['measures']['computer']['save']
+        self.assertEqual(sv['round_trip'], 'proven')
+        self.assertEqual(sv['kit_round_trip'], 'restored')
+        self.assertEqual(sv['keys_saved'], ['season'])
+        self.assertEqual(sv['keys_after_reload'], ['season'])
+        self.assertGreater(sv['calls_after_reload']['hits'], 0, 'after the reload the game\'s own g.load found what it saved')
+        self.assertGreater(sv['calls_in_play']['saves'], 0)
+
+    def test_the_value_comes_back_after_a_reload_in_the_page_itself(self):
+        with served_page(season_game()) as page:
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(600, [])')
+            before = page.evaluate('() => window.__g.state.season.round')
+            stored = page.evaluate("() => localStorage.getItem('studio-save-t')")
+            page.reload(wait_until='load')
+            page.wait_for_function('() => window.__studio')
+            after = page.evaluate('() => window.__g.state.season.round')
+            self.assertGreater(before, 3)
+            self.assertEqual(after, before, 'the loaded round is the round that was saved')
+            self.assertEqual(json.loads(stored)['season'], json.dumps({'round': before}, separators=(',', ':')))
+
+    def test_a_game_that_never_touches_save_is_played_as_before(self):
+        r = self.probe(game(update='if (input.pointer.down) g.state.x = input.pointer.x; g.state.x += input.x * 3;', extra="controls: { move: 'lr', pointer: 'drag' },",
+                            draw=COLOURS + "c.fillStyle = g.theme.accent; c.fillRect(g.state.x % 400, 100, 80, 80);"))
+        self.assertEqual(kinds(r), set(), r['findings'])
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'not_needed')
+        self.assertEqual(r['measures']['computer']['save']['calls'], {'saves': 0, 'loads': 0, 'hits': 0, 'rejected': 0})
+
+    def test_a_game_that_saves_and_never_loads_is_found(self):
+        r = self.probe(season_game(init="g.state.season = { round: 1 };"))
+        self.assertIn('save_never_loaded', kinds(r))
+        self.assertTrue(any('never called g.load' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_game_that_loads_another_key_than_it_saved_is_not_restored(self):
+        r = self.probe(season_game(init="g.state.season = g.load('seazon', { round: 1 });"))
+        self.assertIn('save_not_restored', kinds(r))
+        self.assertTrue(any('none of its g.load calls found a saved value' in f['message'] for f in r['findings']), r['findings'])       # this branch's own sentence, not another finding
+
+    def test_a_save_over_64_kb_is_a_finding_and_the_game_is_not_cut_off(self):
+        r = self.probe(season_game(update="if (g.steps === 5) g.save('big', 'x'.repeat(70000));"))
+        self.assertIn('save_rejected', kinds(r))
+        self.assertTrue(any('64 KB' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_browser_that_drops_what_the_kit_writes_is_found_by_the_kits_own_round_trip(self):
+        class Dropping:
+            def __init__(self, browser):
+                self._b = browser
+
+            def new_context(self, **kw):
+                ctx = self._b.new_context(**kw)
+                ctx.add_init_script('Storage.prototype.setItem = function () {};')            # a write that is accepted and kept nowhere
+                return ctx
+
+            def close(self):
+                self._b.close()
+        r = self.probe(season_game(update=''), launch=lambda p: Dropping(P._launch(p)))             # a game that only loads: the finding can come from the kit's own round trip alone
+        self.assertEqual([f['kind'] for f in r['findings']], ['save_not_restored'])
+        self.assertIn('the kit saved a value', r['findings'][0]['message'])
+        self.assertEqual(r['measures']['computer']['save']['kit_round_trip'], 'lost')
+
+    def test_a_game_that_throws_away_what_it_loaded_is_found(self):
+        r = self.probe(season_game(init="g.state.season = g.load('season', { round: 1 }); g.state.season = { round: 1 }; window.__g = g;"))
+        self.assertIn('save_not_restored', kinds(r))
+        self.assertTrue(any('throws the loaded state away' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_season_that_shows_what_it_loaded_is_not_that(self):
+        r = self.probe(season_game())
+        self.assertTrue(r['measures']['computer']['save']['start_differs_on_saved_state'])
+        self.assertFalse(any('throws the loaded state away' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_an_updated_game_starts_on_the_save_of_its_older_shape(self):
+        old_save = "localStorage.setItem('studio-save-t', JSON.stringify({ season: JSON.stringify({ round: 7 }) }));"          # what version 1 saved: no table
+        v2 = season_game(init="g.state.season = g.load('season', { round: 1, table: [] }); g.state.rows = g.state.season.table.map(function (x) { return x; }); window.__g = g;")
+        with served_page(v2, init_script=old_save) as page:
+            self.assertTrue(page.evaluate('() => !!window.__studio'), 'version 2 starts on version 1\'s save')
+            self.assertEqual(page.evaluate('() => window.__g.state.season'), {'round': 7, 'table': []}, 'the old value is kept and the new key comes from the fallback')
+            self.assertEqual(page.evaluate('() => window.__studio.stats().save.recovered'), 0)
+
+    def test_an_init_that_still_throws_on_what_it_loaded_starts_again_from_defaults_and_the_device_keeps_the_save(self):
+        seed_entry = json.dumps({'season': json.dumps({'round': 7})})
+        seeded = "localStorage.setItem('studio-save-t', " + json.dumps(seed_entry) + ");"
+        game_code = season_game(init="var s = g.load('season', { round: 1 }); if (s.round > 5) throw new Error('boom'); g.state.season = s; window.__g = g;")
+        with served_page(game_code, init_script=seeded) as page:
+            self.assertEqual(page.evaluate('() => window.__g.state.season'), {'round': 1}, 'the game starts from its own defaults')
+            self.assertEqual(page.evaluate('() => window.__studio.stats().save.recovered'), 1)
+            self.assertIn('boom', page.evaluate('() => window.__studio.stats().save.init_error'))
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-save-t')"), seed_entry, 'the player\'s saved entry is still on the device')
+            page.evaluate('() => window.__studio.freeze(true)')
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(0, [])')
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-save-t')"), seed_entry, 'starting again does not touch it')
+            page.evaluate('() => window.__studio.run(300, [])')
+            self.assertNotEqual(page.evaluate("() => localStorage.getItem('studio-save-t')"), seed_entry, 'it is replaced only when the player really plays and the game saves')
+        always = season_game(init="g.load('season', { round: 1 }); throw new Error('always');")
+        with served_page(always, init_script=seeded, wait=False) as page:
+            page.wait_for_timeout(600)
+            self.assertTrue(any('init failed before the start screen: always' in e for e in page.errors), page.errors)         # a second throw is the game's own and is not hidden
+
+    def test_a_fixed_version_reads_the_season_a_failing_version_left_on_the_device(self):
+        seed_entry = json.dumps({'season': json.dumps({'round': 7, 'table': [{'name': 'a'}]})})
+        seeded = "localStorage.setItem('studio-save-t', " + json.dumps(seed_entry) + ");"
+        v2 = season_game(init="var s = g.load('season', { round: 1, table: [] }); g.state.rows = s.table.map(function (r) { return r.gd.toFixed(1); }); g.state.season = s; window.__g = g;")      # a row without gd throws
+        v3 = season_game(init="var s = g.load('season', { round: 1, table: [{ name: '', gd: 0 }] }); g.state.rows = s.table.map(function (r) { return r.gd.toFixed(1); }); g.state.season = s; window.__g = g;")
+        with served_page(v2, init_script=seeded) as page:
+            self.assertEqual(page.evaluate('() => window.__studio.stats().save.recovered'), 1, 'version 2 throws on the old rows and starts again')
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-save-t')"), seed_entry)
+        with served_page(v3, init_script=seeded) as page:
+            self.assertEqual(page.evaluate('() => window.__studio.stats().save.recovered'), 0)
+            self.assertEqual(page.evaluate('() => window.__g.state.season'), {'round': 7, 'table': [{'name': 'a', 'gd': 0}]}, 'the corrected version completes the rows and the original season survived')
+
+    def test_an_init_that_throws_on_the_saved_state_is_a_finding_with_the_errors_own_words(self):
+        r = self.probe(season_game(init="var s = g.load('season', { round: 1 }); if (s.round > 1) { g.undefinedHelper(); } g.state.season = s; window.__g = g;"))
+        self.assertIn('save_init_failed', kinds(r))
+        found = [f for f in r['findings'] if f['kind'] == 'save_init_failed']
+        self.assertTrue(any('undefinedHelper' in f['message'] for f in found), found)
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'failed')
+
+    def test_a_game_whose_saved_state_is_what_it_saves_on_a_blank_device_is_not_judged(self):
+        # the round only advances after a long play, so what the bot leaves on the device is what a blank start saves: the two starts cannot be told apart
+        flat = season_game(update="if (g.steps === 1) g.save('season', g.state.season);")
+        r = self.probe(flat)
+        self.assertEqual(kinds(r), set(), r['findings'])
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'not_distinguishable')
+
+    def test_a_game_that_starts_again_at_round_one_on_every_visit_is_found_before_it_can_pass_as_not_distinguishable(self):
+        # opening the page rewrites the device to what a blank start saves: the player loses the season on every visit
+        again = season_game(init="var old = g.load('season', { round: 1 }); g.state.season = { round: 1 }; g.save('season', g.state.season); window.__g = g;")
+        r = self.probe(again)
+        self.assertTrue(any('overwrote the saved progress when the page opened' in f['message'] for f in r['findings']), r['findings'])
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'failed')
+        reset = season_game(init="g.state.season = g.load('season', { round: 1 }); if (g.state.season.round > 1) { g.state.season = { round: 1 }; } g.save('season', g.state.season); window.__g = g;")
+        r = self.probe(reset)
+        self.assertTrue(any('overwrote the saved progress when the page opened' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_game_that_resets_the_season_right_after_it_started_is_found(self):
+        first_step = season_game(update="if (g.steps === 1) { g.state.season = { round: 1 }; g.save('season', g.state.season); } else if (g.steps % 120 === 1) { g.state.season.round += 1; g.save('season', g.state.season); }")
+        r = self.probe(first_step)
+        self.assertTrue(any('overwrote the saved progress right after it started' in f['message'] for f in r['findings']), r['findings'])
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'failed')
+        timer = season_game(init="g.state.season = g.load('season', { round: 1 }); g.after(1, function () { g.state.season = { round: 1 }; g.save('season', g.state.season); }); window.__g = g;")
+        r = self.probe(timer)
+        self.assertTrue(any('overwrote the saved progress right after it started' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_a_game_that_saves_a_higher_value_after_it_started_is_not_judged_for_it(self):
+        r = self.probe(season_game())          # the round advances and is saved in the first step: higher than what was loaded
+        self.assertFalse(any('overwrote' in f['message'] for f in r['findings']), r['findings'])
+        self.assertEqual(kinds(r), set(), r['findings'])
+
+    def test_a_game_that_saves_the_same_value_again_when_the_page_opens_is_not_judged_for_it(self):
+        r = self.probe(season_game(init="g.state.season = g.load('season', { round: 1 }); g.save('season', g.state.season); window.__g = g;"))
+        self.assertFalse(any('overwrote' in f['message'] for f in r['findings']), r['findings'])
+        self.assertEqual(kinds(r), set(), r['findings'])
+
+    def test_the_first_restart_keeps_a_backup_of_the_older_save_that_the_players_next_save_does_not_replace(self):
+        seed_entry = json.dumps({'season': json.dumps({'round': 9})})
+        seeded = "if (localStorage.getItem('studio-backup-t') === null && !window.name) { localStorage.setItem('studio-save-t', " + json.dumps(seed_entry) + "); }"
+        buggy = season_game(init="var s = g.load('season', { round: 1 }); if (s.round > 5) { g.undefinedHelper(); } g.state.season = s; window.__g = g;")
+        with served_page(buggy, init_script=seeded) as page:
+            self.assertEqual(page.evaluate('() => window.__studio.stats().save.recovered'), 1)
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-backup-t')"), seed_entry, 'the older save is copied before anything is written')
+            page.evaluate('() => window.__studio.freeze(true)')
+            page.evaluate('() => window.__studio.start()')
+            page.evaluate('() => window.__studio.run(300, [])')
+            self.assertNotEqual(page.evaluate("() => localStorage.getItem('studio-save-t')"), seed_entry, 'the player played and saved: the entry changed')
+            self.assertEqual(page.evaluate("() => localStorage.getItem('studio-backup-t')"), seed_entry, 'the copy still holds round 9')
+
+    def test_a_game_that_throws_away_what_it_loaded_does_not_report_a_proven_round_trip(self):
+        r = self.probe(season_game(init="g.state.season = g.load('season', { round: 1 }); g.state.season = { round: 1 }; window.__g = g;"))
+        self.assertIn('save_not_restored', kinds(r))
+        self.assertEqual(r['measures']['computer']['save']['round_trip'], 'failed')
+
+    def test_the_page_holds_no_save_module_for_a_game_to_wrap(self):
+        with served_page(season_game()) as page:
+            self.assertEqual(page.evaluate('() => [typeof StudioSave, typeof window.StudioSave]'), ['undefined', 'undefined'])
+            self.assertTrue(page.evaluate("() => window.__g.save('k', 1)"), 'the kit itself still saves')
+
+    def test_saved_keys_that_are_gone_after_a_reload_are_found(self):
+        class Forgetting:
+            def __init__(self, browser):
+                self._b = browser
+
+            def new_context(self, **kw):
+                ctx = self._b.new_context(**kw)
+                ctx.add_init_script("if (window.name === 'seen') { localStorage.clear(); } window.name = 'seen';")       # the second load of the page finds nothing
+                return ctx
+
+            def close(self):
+                self._b.close()
+        r = self.probe(season_game(), launch=lambda p: Forgetting(P._launch(p)))
+        self.assertTrue(any('these saved keys were gone: season' in f['message'] for f in r['findings']), r['findings'])
+
+    def test_in_private_mode_the_flag_is_false_the_game_runs_and_nothing_throws(self):
+        deny = "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } });"
+        with served_page(season_game(), init_script=deny) as page:
+            self.assertFalse(page.evaluate('() => window.__g.saveOk'))
+            self.assertFalse(page.evaluate("() => window.__g.save('k', 1)"))
+            self.assertEqual(page.evaluate("() => window.__g.load('k', 0)"), 1, 'from memory, for this visit')
+            self.assertTrue(page.evaluate('() => window.__g.saveNote.length > 5'))
+            page.evaluate('() => window.__studio.start()')
+            page.wait_for_timeout(500)
+            self.assertGreater(page.evaluate('() => window.__studio.stats().frames'), 10, 'the game keeps running')
+        with served_page(season_game()) as page:
+            self.assertTrue(page.evaluate('() => window.__g.saveOk'))
+
+    def test_a_game_saved_by_another_title_is_not_read(self):
+        with served_page(season_game()) as page:
+            page.evaluate("() => localStorage.setItem('studio-save-other game', JSON.stringify({ season: '{\"round\":99}' }))")
+            page.reload(wait_until='load')
+            page.wait_for_function('() => window.__studio')
+            self.assertEqual(page.evaluate('() => window.__g.state.season.round'), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -144,9 +144,35 @@ _NEGATION = re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|ל�
                        r'(?:\s+|\s*[-–]\s*)(?:(?!צריך|רוצה|חייב|need|want)[^.,;:\n]){0,60}', re.I)
 
 
+# V2 WIP-1 (the owner's flag, lead.scoped()): the same list with the exclusions main does not read ("אל תבנו ...", "לא נצטרך
+# ..."), and a negation that ends where its line ends (a blank or a tab joins, a newline never) and where the next numbered
+# item ("2." / "2)") or an alternative ("אלא", "אבל", "רק") begins. The list is one place (lead.EXCLUDE_VERBS) for the
+# interpreter and the semantic guard too.
+# review of #762, F1: an affirmative clause joined by "ו" ("אל תבנו גלריה ותוסיפו סליקה") is not part of the exclusion. A verb
+# of asking (not the one of a new "אל" / "לא" exclusion that follows) ends it.
+_AFFIRM = (r'(?<!אל )(?<!לא )(?<![\u0590-\u05FF])ו?(?:תוסיפו?|תבנה|תבנו|תכלול|תכללו|תשימו?|תעשו|תצרפו|תכניסו|נוסיף|נשמח|נרצה|נצטרך|רוצים)(?![\u0590-\u05FF])')
+
+
+def _lead_negation():
+    from .lead import EXCLUDE_VERBS
+    return re.compile(r'(?:(?<![\w\u0590-\u05FF])ו?(?:בלי|ללא|אין|לא צריך|לא רוצה|לא יהיה|לא כולל|לא נדרש|לא נדרשת|'
+                      + EXCLUDE_VERBS + r')|\b(?:without|no))'
+                      r'(?:[ \t]+|[ \t]*[-–][ \t]*)'
+                      r'(?:(?!צריך|רוצה|חייב|need|want|\d+\s*[.)]|(?:אלא|אבל|רק)(?![\w\u0590-\u05FF])|' + _AFFIRM + r')[^.,;:\n]){0,60}', re.I)
+
+
+_LEAD_NEGATION = None
+
+
 def strip_negated(text: str) -> str:
     """2026-11-09 ("בלי הרשמה, בלי התחברות ובלי תשלום" became a payments integration that blocked the build):
     what the customer explicitly excludes is not a requirement."""
+    from . import lead
+    if lead.reads(text):
+        global _LEAD_NEGATION
+        if _LEAD_NEGATION is None:
+            _LEAD_NEGATION = _lead_negation()
+        return _LEAD_NEGATION.sub(' ', text or '')
     return _NEGATION.sub(' ', text or '')
 
 
@@ -195,9 +221,12 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
     decided = _semantic(getattr(brief, 'semantic_decisions', None) or (), prompt=brief.prompt)
     _cap = {'payments': 'integration.payment', 'sms': 'integration.messaging', 'email': 'integration.email',
             'maps': 'integration.maps'}
+    # the model-led conversation (owner_led) declares what this platform does not build for this request and builds it WITHOUT: the stored
+    # hint `led_not_built` (integration kinds: payments, maps, sms, email, calendar, ai_model) is the customer's declared exclusion; only that conversation writes it, so every other brief is read as before
+    not_built = set(d._csv(brief, 'led_not_built'))
     integrations = [{'kind': k, 'detected_from': 'request text', 'status': 'requires capability check'}
                     for k, pat in _INTEGRATION_WORDS if re.search(pat, integ_text, re.I)
-                    and decided.get(_cap.get(k, '')) != 'not_required']
+                    and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built]
     reqs = fr + nfr
     content_only = d._content_only(v, login)
     ac = [{'id': 'AC1', 'covers': 'F1',

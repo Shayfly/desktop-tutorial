@@ -1720,6 +1720,17 @@ async function requestBriefPlan(open = true) {
     if (current() && message) message.textContent = explain(e);
   }
 }
+// The owner's colours question (2026-12-16) showed the word "category" in the answer box and in the "no preference" option: the server's value for
+// "by the type of business" is an internal token, never words. What the box SHOWS is the option's label; what is SENT stays the stored value: the box
+// keeps it in data-raw, and collectAnswers sends it as long as the shown words were not edited (so an unchanged form sends nothing new, review of #786).
+// Only a value that is one of THIS question's own options is translated; whatever the customer wrote is shown and sent exactly as written.
+function optionLabel(q, v) { const o = ((q && q.options) || []).find(x => x.value === v); return o ? o.label : ''; }
+function shownAnswer(q, v) { return (v && v !== '__delegate__') ? (optionLabel(q, v) || String(v)) : ''; }
+function shownRecommended(q) {
+  const v = q.recommended;
+  if (!v) return '';
+  return q.kind === 'choice' ? optionLabel(q, v) : (optionLabel(q, v) || String(v));
+}
 function questionCard(q, current) {
   const name = `q_${q.id}`;
   const chosen = current !== undefined ? current : (q.suggested || '');
@@ -1745,10 +1756,12 @@ function questionCard(q, current) {
         h('span', {}, o.label, (q.suggested === o.value && current === undefined) ? h('small', {}, ' ' + t('suggestedFromRequest')) : null)));
     }
   } else {
-    kids.push(h('textarea', { name, rows: 2, maxlength: 2000, placeholder: q.id === 'color' ? t('colourExample') : q.recommended || '' }, chosen && chosen !== '__delegate__' ? chosen : ''));
+    const box = h('textarea', { name, rows: 2, maxlength: 2000, placeholder: q.id === 'color' ? t('colourExample') : shownRecommended(q) }, shownAnswer(q, chosen));
+    box.dataset.raw = chosen && chosen !== '__delegate__' ? chosen : ''; box.dataset.shown = shownAnswer(q, chosen);
+    kids.push(box);
   }
   if (q.delegable) {
-    const rec = q.kind === 'choice' ? ((q.options.find(o => o.value === q.recommended) || {}).label || '') : (q.recommended || '');
+    const rec = shownRecommended(q);
     kids.push(h('label', { class: 'opt delegate' }, h('input', { type: 'radio', name: q.kind === 'choice' ? name : `${name}_d`, value: '__delegate__', checked:chosen==='__delegate__' }),
       h('span', {}, t('delegate'), rec ? h('small', {}, ' ' + t('delegateWill')(rec)) : null)));
   }
@@ -1763,7 +1776,9 @@ function collectAnswers(root, { skip = false } = {}) {
       const c = fs.querySelector('input[type=radio]:checked'); v = c ? c.value : '';
     } else {
       const d = fs.querySelector(`input[name="q_${id}_d"]:checked`);
-      v = d ? '__delegate__' : (fs.querySelector('textarea').value || '').trim();
+      const box = fs.querySelector('textarea');
+      v = d ? '__delegate__' : (box.value || '').trim();
+      if (!d && box.dataset.raw && v === (box.dataset.shown || '').trim()) v = box.dataset.raw;      // the shown words were not edited: the stored value stands
     }
     if (skip && fs.dataset.delegable) v = '';
     if (!v && !fs.dataset.delegable) missing.push(fs.querySelector('legend').textContent);

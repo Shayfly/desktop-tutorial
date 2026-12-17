@@ -40,6 +40,14 @@ class TheIntakeBudgetsAreDocumented(unittest.TestCase):
         from omni_prod.intake import mode as M
         self.assertFalse({'prompt', 'message', 'quote', 'estimate'} & set(inspect.signature(M.resolve).parameters))
 
+    def test_the_lead_flag_is_documented_off_with_its_values(self):
+        # V2 WIP-0 (the owner, 2026-12-14): the example says the flag, off, and both values the code accepts
+        from omni_prod.intake import lead
+        example = (ROOT / '.env.example').read_text(encoding='utf-8')
+        self.assertEqual(re.search(rf'(?m)^{lead.FLAG}=(.*)$', example).group(1), '0')
+        self.assertEqual(lead.VALUES, ('0', 'owner'))
+        self.assertIn('owner = on for the owner\'s account only', example)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "b7b40c9fc84b8ca4d4a0660efc221d88f2c6e9a20edb483e631bae5e41d4035c",
+ "reason": "Owner's order 2026-12-16 (תחבר): the tail of _fc_finish calls the per-turn writer instead of the one-call opening; reopened() compares with what the brief held at the last ask (follow-up 1); a repeat is never closed by the writer; the next step is not appended twice.",
+ "pr": "free-conversation-writer",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; the model writer of the owner's intake conversation replaces the fixed robotic texts, behind the off-by-default flag, with a per-conversation cost cap and every output checked; the deleted lines are the one-call-per-brief opening writer and its tests and controls, each replaced by a stricter successor (a per-turn writer with a cap, tests and controls of free_conversation_writer.json); the review of #778 hardened it further -- no check is removed"
+}

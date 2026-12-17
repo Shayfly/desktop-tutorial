@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/prompt.py",
+ "deleted_sha256": "d1fe734af4d7d50cfb92d8fcfeb4efe26327bcb07ad0ad90f9806303e7eb89a6",
+ "reason": "the rules line now says storage goes through g.save / g.load; same rules otherwise",
+ "pr": "game-kit-save",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; one prompt sentence reworded; every rule it listed is still listed; a test pins the new sentence"
+}

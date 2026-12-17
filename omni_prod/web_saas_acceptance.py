@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Mapping, Protocol, Sequence
 from urllib import error as urlerror
 from urllib import request as urlrequest
+from urllib.parse import urljoin, urlparse
 
 
 WEB_SAAS_REQUIRED_KINDS: tuple[str, ...] = (
@@ -162,12 +163,53 @@ class HttpTransport(Protocol):
                 json_body: Any = None, timeout_seconds: float = 10.0) -> HttpResponse: ...
 
 
+class ForeignRedirectRefused(RuntimeError):
+    """A preview answered with a redirect that leaves the origin (scheme, host, port) it was asked at.
+    The client runs on the worker host, so following it would read host-local or other customers' services."""
+
+
+def _origin(url):
+    parts = urlparse(url)
+    scheme = (parts.scheme or '').lower()
+    try:
+        port = parts.port
+    except ValueError as exc:  # a malformed port in a Location header is a refused target, not a crash
+        raise ForeignRedirectRefused(f'preview redirect refused: malformed port in {url.split("?")[0]}') from exc
+    if port is None:
+        port = {'http': 80, 'https': 443}.get(scheme)
+    return scheme, (parts.hostname or '').lower(), port
+
+
+class SameOriginRedirectHandler(urlrequest.HTTPRedirectHandler):
+    """Follows a redirect only inside the origin of the request it answers; any other target is refused
+    loudly. urllib already bounds the chain (max_redirections), so the loop is bounded."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        try:
+            foreign = _origin(target) != _origin(req.full_url)
+        except ForeignRedirectRefused:
+            fp.close()
+            raise
+        if foreign:
+            fp.close()  # urllib skips its own close of the 3xx response when this raises
+            raise ForeignRedirectRefused(
+                f'preview redirect refused: {req.full_url.split("?")[0]} -> {target.split("?")[0]} '
+                f'(leaves origin {_origin(req.full_url)[0]}://{_origin(req.full_url)[1]}:{_origin(req.full_url)[2]})')
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def same_origin_opener(*handlers):
+    """build_opener whose redirect handler is SameOriginRedirectHandler (replaces urllib's default one)."""
+    return urlrequest.build_opener(SameOriginRedirectHandler(), *handlers)
+
+
 class UrllibSessionTransport:
     """Stateful stdlib HTTP client: preserves cookies across persona steps."""
 
     def __init__(self):
         jar = http.cookiejar.CookieJar()
-        self._opener = urlrequest.build_opener(urlrequest.HTTPCookieProcessor(jar))
+        self._opener = same_origin_opener(urlrequest.HTTPCookieProcessor(jar))
 
     def request(self, *, method: str, url: str, headers: Mapping[str, str] | None = None,
                 json_body: Any = None, timeout_seconds: float = 10.0) -> HttpResponse:

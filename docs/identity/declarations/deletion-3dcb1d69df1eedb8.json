@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "36e8552facd26ef3756f0f1f53ab105d4b73612acc2e2251220106edfd88df74",
+ "reason": "Review fixes on lines #782 added: the open-opener goal check (whitelist + blacklist replaces the noun substring), whole-pleasantry dropping, excluded_topics reads explicit negation only (uncertainty and a taken-back negation are not exclusions), promise regex with word boundaries and a later-promise exemption.",
+ "pr": "intake-no-loop",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; review of #782 and #783 fixes on lines #782 added; honest scope: for the opener the overlap check is replaced by a goal-interrogative whitelist plus a contact-data blacklist, a pleasantry is dropped only whole, uncertainty is no exclusion and the promise check has word boundaries; each replaced line keeps a check with its own test and control"
+}

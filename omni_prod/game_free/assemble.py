@@ -1,0 +1,102 @@
+"""The kit and a game's code -> one self-contained HTML page. No network, no other file: it opens from a file, a preview or a
+deployment the same way, on a phone and on a computer. The game's code goes in its own script block after the kit's."""
+from __future__ import annotations
+
+import html
+import json
+import re
+from pathlib import Path
+
+from .guard import check_code
+
+KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
+STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
+if '</script' in STUDIO.lower() or '<!--' in STUDIO:
+    raise RuntimeError('the kit holds a script-closing tag or a comment opener: the page would swallow itself')
+
+CSS = """
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05070d;touch-action:none;-webkit-user-select:none;user-select:none;
+-webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#fff}
+#game{display:block;width:100vw;height:100vh}
+#screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;
+background:radial-gradient(ellipse at 50% 40%,rgba(10,14,30,.55),rgba(3,5,12,.88));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#screen[hidden]{display:none}
+#screen-title{margin:0;font-size:clamp(30px,7vw,64px);line-height:1.05;font-weight:800;letter-spacing:-.01em;
+background:linear-gradient(180deg,#fff,#ffd166);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 6px 30px rgba(255,209,102,.25)}
+#screen-text{margin:0;font-size:clamp(17px,2.8vw,24px);max-width:38ch;line-height:1.5;opacity:.92}
+#screen-stats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:92px;padding:10px 16px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14)}
+.stat span{font-size:13px;opacity:.7}.stat b{font-size:26px}
+#screen-btn{font:inherit;font-size:22px;font-weight:800;min-width:200px;min-height:60px;border:0;border-radius:18px;padding:0 34px;cursor:pointer;color:#0b1020;
+background:linear-gradient(180deg,#fff,#ffd166);box-shadow:0 10px 30px rgba(255,209,102,.35),inset 0 -3px 0 rgba(0,0,0,.12);transition:transform .12s}
+#screen-btn:active{transform:scale(.96)}#screen-btn:focus-visible{outline:4px solid #fff;outline-offset:4px}
+.chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);
+color:#fff;font-size:20px;line-height:1;backdrop-filter:blur(4px);cursor:pointer}
+html[dir=rtl] #mute{left:max(10px,env(safe-area-inset-left))}html[dir=rtl] #pausebtn{left:calc(max(10px,env(safe-area-inset-left)) + 58px)}
+html[dir=ltr] #mute{right:max(10px,env(safe-area-inset-right))}html[dir=ltr] #pausebtn{right:calc(max(10px,env(safe-area-inset-right)) + 58px)}
+#touch{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;direction:ltr;
+padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#touch[hidden]{display:none}.padside{display:flex;gap:14px}
+.tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,14,30,.4);color:#fff;font-size:28px;line-height:1;
+touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
+.stick{position:fixed;width:112px;height:112px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);pointer-events:none}
+.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.5}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55)}
+"""
+
+
+# The wall of the page itself: the page may run its own inline script and style and show its own pictures, and nothing else. No network of any
+# kind, no frames, no forms, no objects. A game that reaches past the guard's text check still meets this (the browser enforces it).
+CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; "
+       "media-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
+
+
+ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
+
+
+def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None) -> str:
+    """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
+    `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
+    art = art or {}
+    if set(art) - {'hero', 'stages'}:
+        raise ValueError(f'art has only hero and stages, not {sorted(set(art) - {"hero", "stages"})}')
+    for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
+        if not ART_PATH.match(p):
+            raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
+    for p in photos:
+        if not PHOTO_PATH.match(p):
+            raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
+    if lang not in ('he', 'ar', 'en'):
+        raise ValueError(f'lang must be he, ar or en, not {lang!r}')
+    problems = check_code(code)
+    if problems:
+        raise ValueError('the game code is refused: ' + '; '.join(problems))
+    direction = 'ltr' if lang == 'en' else 'rtl'
+    t = html.escape(title)
+    return (
+        '<!doctype html>\n'
+        f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">\n'
+        f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
+        f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'
+        '<div id="screen" role="dialog" aria-live="polite"><h1 id="screen-title"></h1><p id="screen-text"></p><div id="screen-stats"></div>'
+        '<button id="screen-btn" type="button"></button></div>\n'
+        '<button id="mute" class="chip" type="button">🔊</button><button id="pausebtn" class="chip" type="button">⏸</button>\n'
+        '<div id="touch" hidden></div>\n'
+        + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
+        + (f'<script>window.__art = {json.dumps({k: v for k, v in art.items() if v})};</script>\n' if any(art.values()) else '') +
+        f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
+
+
+def core(page: str) -> str | None:
+    """The part of a page that must be exactly the assembler's: the kit's script block and the game's own, in that order. The platform's
+    own transforms add to a page (a share preview's meta tags after the title, the brand part) and that is allowed; what the model may not
+    change by hand, and the repair loop may not be asked to change, is the code that plays."""
+    opening = '<script>' + STUDIO + '</script>\n<script>\n'
+    start = page.find(opening)
+    if start < 0:
+        return None
+    end = page.find('\n</script>', start + len(opening))
+    return page[start:end + len('\n</script>')] if end > 0 else None

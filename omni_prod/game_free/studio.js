@@ -1,0 +1,435 @@
+/* 148AI Studio: the kit a free-form game is written against (2026-12-12, owner: "no templates, a game written freely").
+ *
+ * The model writes the game itself (rules, look, feel) as JavaScript and calls this kit for everything that is hard to get right
+ * and must be right on every game: a screen-filling canvas on a phone held either way, a fixed 60 Hz step, input from a keyboard,
+ * a mouse, a finger and on-screen controls, particles, screen shake, hit-stop, tweens, a camera, synthesized sound and music with
+ * real envelopes, start / pause / end screens in Hebrew, Arabic or English, a HUD that is readable on any background, and a seeded
+ * random source so a play can be replayed exactly (the probe plays every game twice and compares).
+ *
+ * Studio.game({...}) is the only entry point. Nothing here touches the network, the page outside the canvas, or storage but one
+ * best-score key and one save entry per game (g.save / g.load: JSON, 64 KB at most, the kit is the only writer). Effects use their own random stream (g.fx), never the simulation's (g.rand), so juice cannot change a play.
+ */
+(function () {
+  'use strict';
+  var STEP = 1 / 60;
+  var SAVE_KIT = window.StudioSave;           // taken before any game code runs, then removed from the page: a game cannot wrap it to reach the storage the kit hands it
+  try { delete window.StudioSave; } catch (e) { window.StudioSave = undefined; }
+  var KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+               Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
+  var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music'];
+  var WORDS = {
+    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
+    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز' },
+    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device' } };
+  var EASE = {
+    linear: function (t) { return t; }, in: function (t) { return t * t; }, out: function (t) { return 1 - (1 - t) * (1 - t); },
+    inOut: function (t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; },
+    outBack: function (t) { var c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+    outElastic: function (t) { return t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3)) + 1; },
+    outBounce: function (t) { var n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75;
+      if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; } };
+
+  function fail(msg) { throw new Error('Studio: ' + msg); }
+  function rng(seed) { var s = (seed >>> 0) || 1;
+    return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  // ---------------------------------------------------------------- sound
+  function makeAudio(g) {
+    var ctx = null, master = null, broken = false, played = 0, muted = false, musicOn = null;
+    function ensure() {
+      if (broken || ctx) return ctx;
+      try { var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9;
+        var comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination); }
+      catch (e) { broken = true; ctx = null; }
+      return ctx;
+    }
+    function noiseBuf() { var c = ctx, b = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate), d = b.getChannelData(0);
+      var r = rng(7); for (var i = 0; i < d.length; i++) d[i] = r() * 2 - 1; return b; }
+    // spec: {type, freq, to, dur, vol, attack, release, noise, cutoff, delay}. Frequencies glide freq -> to over dur.
+    function voice(spec, at) {
+      if (!ensure() || broken || g.def.sound === false) return;
+      try {
+        var t0 = (at || ctx.currentTime) + (spec.delay || 0), dur = spec.dur || 0.15, att = spec.attack || 0.004, rel = spec.release || Math.min(0.12, dur * 0.6);
+        var vol = (spec.vol === undefined ? 0.25 : spec.vol), out = ctx.createGain();
+        out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + att);
+        out.gain.setValueAtTime(Math.max(0.0002, vol), t0 + Math.max(att, dur - rel)); out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        var tail = out;
+        if (spec.cutoff) { var f = ctx.createBiquadFilter(); f.type = spec.filter || 'lowpass'; f.frequency.setValueAtTime(spec.cutoff, t0);
+          if (spec.cutoffTo) f.frequency.exponentialRampToValueAtTime(spec.cutoffTo, t0 + dur); f.connect(out); tail = f; }
+        if (spec.noise) { var n = ctx.createBufferSource(); n.buffer = noiseBuf(); n.loop = true; n.connect(tail); n.start(t0); n.stop(t0 + dur + 0.05); }
+        if (spec.freq) { var o = ctx.createOscillator(); o.type = spec.type || 'sine'; o.frequency.setValueAtTime(spec.freq, t0);
+          if (spec.to) o.frequency.exponentialRampToValueAtTime(Math.max(20, spec.to), t0 + dur); o.connect(tail); o.start(t0); o.stop(t0 + dur + 0.05); }
+        out.connect(master); played += 1;
+      } catch (e) { broken = true; }
+    }
+    var PRESET = {
+      coin: [{ type: 'triangle', freq: 880, to: 1320, dur: 0.12, vol: 0.2 }, { type: 'sine', freq: 1760, dur: 0.18, vol: 0.12, delay: 0.06 }],
+      jump: [{ type: 'square', freq: 260, to: 620, dur: 0.16, vol: 0.09, cutoff: 2400 }],
+      land: [{ type: 'sine', freq: 120, to: 50, dur: 0.1, vol: 0.3 }, { noise: 1, dur: 0.06, vol: 0.08, cutoff: 900 }],
+      hit: [{ noise: 1, dur: 0.18, vol: 0.28, cutoff: 1800, cutoffTo: 200 }, { type: 'sawtooth', freq: 200, to: 60, dur: 0.18, vol: 0.18 }],
+      hurt: [{ type: 'sawtooth', freq: 420, to: 90, dur: 0.32, vol: 0.2, cutoff: 1500 }, { noise: 1, dur: 0.12, vol: 0.12, cutoff: 1200 }],
+      shoot: [{ type: 'square', freq: 900, to: 180, dur: 0.13, vol: 0.08, cutoff: 3000 }],
+      explode: [{ noise: 1, dur: 0.5, vol: 0.4, cutoff: 2200, cutoffTo: 80 }, { type: 'sine', freq: 90, to: 30, dur: 0.45, vol: 0.4 }],
+      powerup: [{ type: 'triangle', freq: 392, dur: 0.1, vol: 0.2 }, { type: 'triangle', freq: 523, dur: 0.1, vol: 0.2, delay: 0.08 }, { type: 'triangle', freq: 784, dur: 0.22, vol: 0.2, delay: 0.16 }],
+      win: [{ type: 'triangle', freq: 523, dur: 0.16, vol: 0.22 }, { type: 'triangle', freq: 659, dur: 0.16, vol: 0.22, delay: 0.14 },
+            { type: 'triangle', freq: 784, dur: 0.16, vol: 0.22, delay: 0.28 }, { type: 'triangle', freq: 1047, dur: 0.5, vol: 0.24, delay: 0.42 }],
+      lose: [{ type: 'sawtooth', freq: 330, to: 110, dur: 0.7, vol: 0.16, cutoff: 1200, cutoffTo: 200 }],
+      click: [{ type: 'sine', freq: 640, to: 480, dur: 0.05, vol: 0.14 }],
+      whistle: [{ type: 'sine', freq: 2900, to: 2750, dur: 0.45, vol: 0.12, attack: 0.02 }, { noise: 1, dur: 0.45, vol: 0.04, cutoff: 3500, filter: 'bandpass' }],
+      kick: [{ type: 'sine', freq: 150, to: 45, dur: 0.14, vol: 0.5 }, { noise: 1, dur: 0.05, vol: 0.14, cutoff: 800 }],
+      splash: [{ noise: 1, dur: 0.4, vol: 0.22, cutoff: 3000, cutoffTo: 400 }],
+      swoosh: [{ noise: 1, dur: 0.22, vol: 0.12, cutoff: 600, cutoffTo: 4000, filter: 'bandpass' }],
+      crowd: [{ noise: 1, dur: 1.2, vol: 0.1, cutoff: 900, attack: 0.3, release: 0.6, filter: 'bandpass' }] };
+    var SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11], pent: [0, 3, 5, 7, 10], lydian: [0, 2, 4, 6, 7, 9, 11] };
+    function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+    var api = {
+      play: function (name) { var p = PRESET[name]; if (!p) fail('no sound named ' + name + '; names: ' + Object.keys(PRESET).join(', ')); p.forEach(function (s) { voice(s); }); },
+      tone: function (spec) { voice(spec); },
+      names: function () { return Object.keys(PRESET); },
+      // A seeded generative loop: a bass line, a soft arpeggio and a pulse, in a scale. {bpm, root (MIDI note), scale, energy 0..1}
+      music: function (o) {
+        o = o || {}; api.stopMusic();
+        if (!ensure() || broken || g.def.sound === false || g.def.music === false) return;
+        var bpm = clamp(o.bpm || 104, 60, 180), root = o.root || 48, sc = SCALES[o.scale || 'minor'] || fail('music scale: ' + Object.keys(SCALES).join(', '));
+        var energy = clamp(o.energy === undefined ? 0.6 : o.energy, 0, 1), r = rng(g.seed + 99), beat = 60 / bpm, bar = 0, nextAt = ctx.currentTime + 0.1, step = 0;
+        var deg = [0, 0, 3, 4, 0, 5, 3, 4];
+        musicOn = setInterval(function () {
+          if (!ctx || g.status === 'paused') return;
+          while (nextAt < ctx.currentTime + 0.4) {
+            var s = step % 8, chord = deg[Math.floor(step / 8) % deg.length], bassN = root + sc[chord % sc.length] - 12;
+            if (s % 4 === 0) voice({ type: 'triangle', freq: hz(bassN), dur: beat * 1.8, vol: 0.12, attack: 0.01, cutoff: 700 }, nextAt);
+            if (energy > 0.3 && s % 2 === 1) voice({ type: 'sine', freq: hz(root + sc[(chord + (r() * 4 | 0) * 2) % sc.length] + 12), dur: beat * 0.7, vol: 0.05 * energy + 0.02, cutoff: 2200 }, nextAt);
+            if (energy > 0.5 && s % 2 === 0) voice({ noise: 1, dur: 0.04, vol: 0.025 * energy, cutoff: 7000, filter: 'highpass' }, nextAt);
+            nextAt += beat / 2; step += 1;
+          }
+        }, 60);
+      },
+      stopMusic: function () { if (musicOn) { clearInterval(musicOn); musicOn = null; } },
+      setMuted: function (m) { muted = !!m; if (master) master.gain.value = muted ? 0 : 0.9; },
+      muted: function () { return muted; },
+      unlock: function () { if (ensure() && ctx.state === 'suspended') ctx.resume(); },
+      info: function () { return { played: played, broken: broken, music: !!musicOn, muted: muted }; } };
+    return api;
+  }
+
+  // ---------------------------------------------------------------- the game object
+  function game(def) {
+    if (!def || typeof def !== 'object') fail('Studio.game needs an object');
+    Object.keys(def).forEach(function (k) { if (DEF_KEYS.indexOf(k) < 0) fail('unknown key ' + k + '; allowed: ' + DEF_KEYS.join(', ')); });
+    ['title', 'lang', 'texts', 'init', 'update', 'draw'].forEach(function (k) { if (def[k] === undefined) fail('missing ' + k); });
+    var L = WORDS[def.lang] || fail('lang must be he, ar or en');
+    var T = def.texts; ['start', 'win', 'lose'].forEach(function (k) { if (typeof T[k] !== 'string' || !T[k].trim()) fail('texts.' + k + ' must be text'); });
+    var rtl = def.lang !== 'en', theme = Object.assign({ bg: '#0b1020', text: '#ffffff', accent: '#ffd166' }, def.theme || {});
+    // "n / m" under right-to-left text: the spaced slash is neutral, so the bidi algorithm shows the two numbers in the REVERSE order ("2 / 3" reads as "3 / 2": an owner's wave
+    // counter looked like 5/1). Every counter the page or the canvas shows is wrapped in a left-to-right isolate (U+2066 .. U+2069), whoever wrote the string.
+    var LRI = '\u2066', PDI = '\u2069', COUNTER_RE = /(?<![\d\/\u2066]|\d\.)(\d{1,3})(\s*\/\s*)(\d{1,3})(?![\d\/]|\.\d)/g, counterTexts = {}, counterOverflow = false,
+        WORD_COUNTER_RE = /\d\s*(?:of|out of|\u05de\u05ea\u05d5\u05da|\u05e2\u05d3)\s*\d/i,
+        STEP_RE = /stage|level|wave|round|lap|chapter|step|part|\blv\b|\u05e9\u05dc\u05d1|\u05e8\u05de\u05d4|\u05d2\u05dc|\u05e1\u05d9\u05d1\u05d5\u05d1|\u05de\u05d7\u05d6\u05d5\u05e8|\u05e4\u05e8\u05e7|\u05de\u05e9\u05d9\u05de\u05d4|\u05e7\u05e8\u05d1/i;
+    function isolate(str) { return typeof str === 'string' ? str.replace(COUNTER_RE, LRI + '$1$2$3' + PDI) : str; }
+    var ctl = Object.assign({ move: null, buttons: [], pointer: null }, def.controls || {});
+    var canvas = document.getElementById('game'), c2 = canvas.getContext('2d'), ui = document.getElementById('ui');
+    var g = { def: def, lang: def.lang, rtl: rtl, theme: theme, seed: def.seed || 1, status: 'title', score: 0, lives: def.lives === undefined ? 0 : def.lives, time: 0,
+              W: 960, H: 540, scale: 1, steps: 0, frames: 0, state: {}, cam: { x: 0, y: 0, zoom: 1 }, best: 0, isTouch: false };
+    g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9);
+    g.randInt = function (a, b) { return a + Math.floor(g.rand() * (b - a + 1)); };
+    g.pick = function (arr) { return arr[Math.floor(g.rand() * arr.length)]; };
+    g.clamp = clamp; g.lerp = lerp; g.ease = EASE;
+    g.sound = makeAudio(g);
+    // the customer's own pictures (a photo of a child, a pet, a logo), carried as files next to the page: g.photo(i) is an Image once loaded, else null
+    g.photos = (window.__photos || []).map(function (src) { var im = new Image(); im.src = src; return im; });
+    g.photo = function (i) { var im = g.photos[i]; return im && im.complete && im.naturalWidth ? im : null; };
+    // generated art (omni_prod/game_studio_art.py): a cartoon hero on a flat green that is keyed out here, and illustrated stage backgrounds
+    var ART = window.__art || {}, stageImgs = (ART.stages || []).map(function (src) { var im = new Image(); im.src = src; return im; });
+    var heroImg = ART.hero ? (function () { var im = new Image(); im.src = ART.hero; return im; })() : null, heroKeyed = null;
+    function ready(im) { return !!im && im.complete && im.naturalWidth > 0; }
+    function keyOut(img) {       // chroma key: green out, a soft edge, the green spill taken off the edge, and the tight box of what is left
+      var s = Math.min(1, 720 / img.naturalHeight), w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var x = cv.getContext('2d'); x.drawImage(img, 0, 0, w, h);
+      var d = x.getImageData(0, 0, w, h), p = d.data, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      for (var i = 0; i < p.length; i += 4) {
+        var r = p[i], gr = p[i + 1], b = p[i + 2], dom = gr - Math.max(r, b), a = 255;
+        if (gr > 90 && dom > 36) a = Math.round(255 * clamp(1 - (dom - 36) / 70, 0, 1));
+        if (a > 0 && a < 255 || dom > 14) p[i + 1] = Math.min(gr, Math.max(r, b) + 8);      // despill
+        p[i + 3] = a;
+        if (a > 40) { var px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+      }
+      x.putImageData(d, 0, 0); cv.bbox = x1 > x0 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : { x: 0, y: 0, w: w, h: h };
+      return cv; }
+    g.hero = function () { if (heroKeyed) return heroKeyed; if (!ready(heroImg)) return null; try { heroKeyed = keyOut(heroImg); } catch (e) { heroKeyed = null; } return heroKeyed; };
+    g.stage = function (i) { var im = stageImgs[i]; return ready(im) ? im : null; };
+    g.stageCount = stageImgs.length;
+    var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
+    // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
+    // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
+    function seen(a, minH, minW) {
+      var n = a.length, dx, dy, dw, dh, m; if (n >= 9) { dx = a[5]; dy = a[6]; dw = a[7]; dh = a[8]; } else if (n >= 5) { dx = a[1]; dy = a[2]; dw = a[3]; dh = a[4]; } else { dx = a[1]; dy = a[2]; dw = a[0].width; dh = a[0].height; }
+      if (![dx, dy, dw, dh].every(isFinite)) return false;
+      try { m = c2.getTransform(); } catch (e) { return false; }
+      var xs = [], ys = [], cs = [[dx, dy], [dx + dw, dy], [dx, dy + dh], [dx + dw, dy + dh]], i, p;
+      for (i = 0; i < 4; i++) { p = m.transformPoint({ x: cs[i][0], y: cs[i][1] }); xs.push(p.x); ys.push(p.y); }
+      var cw = c2.canvas.width, ch = c2.canvas.height;
+      var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
+      return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } return rawDraw.apply(c2, arguments); };
+    var rawFillText = c2.fillText, rawStrokeText = c2.strokeText;
+    // A drawn string with a counter AND a step word is kept for the probe (at most 60 different ones; one more sets counterOverflow, which the probe reports: it is never dropped silently).
+    function textArgs(a) { var args = Array.prototype.slice.call(a); if (typeof args[0] === 'string') { args[0] = isolate(args[0]); if ((args[0].indexOf(LRI) >= 0 || WORD_COUNTER_RE.test(args[0])) && STEP_RE.test(args[0]) && !counterTexts[args[0]]) { if (Object.keys(counterTexts).length < 60) counterTexts[args[0]] = 1; else counterOverflow = true; } } return args; }
+    c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };
+    c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };
+    var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
+                  pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
+    var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;
+    input.pressed = function (n) { return !!edge[n]; };
+    g.input = input;
+
+    // ---- effects (their own random stream; none of this touches the simulation)
+    var parts = [], floats = [], tweens = [], timers = [], shakeT = 0, shakeX = 0, shakeY = 0, hitstop = 0, flashes = [];
+    g.burst = function (x, y, o) { o = o || {}; var n = o.n || 14, sp = o.speed || 220, life = o.life || 0.6, a0 = o.angle === undefined ? 0 : o.angle, spread = o.spread === undefined ? Math.PI * 2 : o.spread;
+      for (var i = 0; i < n; i++) { var a = a0 + (g.fx() - 0.5) * spread, v = sp * (0.35 + g.fx() * 0.65);
+        parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: o.gravity === undefined ? 600 : o.gravity, t: life * (0.6 + g.fx() * 0.4), life: life,
+                     s: (o.size || 5) * (0.6 + g.fx() * 0.8), c: Array.isArray(o.color) ? o.color[Math.floor(g.fx() * o.color.length)] : (o.color || theme.accent), shape: o.shape || 'circle', glow: !!o.glow }); } };
+    g.floatText = function (x, y, text, o) { o = o || {}; floats.push({ x: x, y: y, text: String(text), t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 }); };
+    g.shake = function (amount) { shakeT = Math.min(1, shakeT + (amount === undefined ? 0.4 : amount)); };
+    g.hitstop = function (ms) { hitstop = Math.max(hitstop, (ms || 60) / 1000); };
+    g.flash = function (color, alpha) { flashes.push({ c: color || '#fff', a: alpha === undefined ? 0.35 : alpha }); };
+    g.tween = function (obj, to, dur, ease, done) { var from = {}; Object.keys(to).forEach(function (k) { from[k] = obj[k]; });
+      tweens.push({ o: obj, from: from, to: to, t: 0, d: Math.max(0.001, dur || 0.3), e: EASE[ease || 'out'] || fail('ease: ' + Object.keys(EASE).join(', ')), done: done }); };
+    g.after = function (sec, fn) { timers.push({ t: sec, fn: fn }); };
+    g.camFollow = function (x, y, k) { k = k === undefined ? 0.12 : k; g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
+
+    // ---- drawing helpers
+    var gfx = g.gfx = {
+      rrect: function (c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); },
+      circle: function (c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); },
+      glow: function (c, x, y, r, color, alpha) { var gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, color); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        c.save(); c.globalAlpha = alpha === undefined ? 0.5 : alpha; c.globalCompositeOperation = 'lighter'; c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore(); },
+      vgrad: function (c, y0, y1, stops) { var gr = c.createLinearGradient(0, y0, 0, y1); stops.forEach(function (s, i) { gr.addColorStop(s[0], s[1]); }); return gr; },
+      shadow: function (c, x, y, rx, ry, alpha) { c.save(); c.globalAlpha = alpha === undefined ? 0.3 : alpha; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.restore(); },
+      text: function (c, str, x, y, o) { o = o || {}; c.save(); c.font = (o.weight || 700) + ' ' + (o.size || 24) + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+        c.direction = rtl ? 'rtl' : 'ltr'; c.textAlign = o.align || 'center'; c.textBaseline = o.base || 'middle';
+        if (o.stroke !== false) { c.lineWidth = (o.size || 24) / 6; c.lineJoin = 'round'; c.strokeStyle = o.strokeColor || 'rgba(0,0,0,0.65)'; c.strokeText(str, x, y); }
+        c.fillStyle = o.color || theme.text; c.fillText(str, x, y); c.restore(); } };
+
+    // ---- view: the canvas fills the window, and the world is as tall or as wide as the window is
+    var view = { s: 1, cw: 0, ch: 0, dpr: 1 }, padOn = false;
+    var BASE = 600, onResize = null;
+    // the bottom safe-area inset of the device (a notch phone's home bar), read from a hidden probe element: the joystick at rest stands above it (assemble.py .stick.rest)
+    var safeProbe = document.createElement('div'); safeProbe.id = 'studio-safe-probe'; safeProbe.setAttribute('aria-hidden', 'true');
+    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(safeProbe);
+    function insetBottom() { return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0; }
+    function fit() {
+      var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
+      var W, H;
+      if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
+      canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
+      g.W = W; g.H = H; g.scale = view.s;
+      g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
+      if (onResize) onResize(g);
+    }
+    var vox = 0, voy = 0;
+    function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
+    function toWorld(cx, cy) { return { x: (cx - vox) / view.s / g.cam.zoom + g.cam.x, y: (cy - voy) / view.s / g.cam.zoom + g.cam.y }; }
+    g.onResize = function (fn) { onResize = fn; };
+
+    // ---- keyboard, pointer, on-screen controls
+    window.addEventListener('keydown', function (e) {
+      if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); e.preventDefault(); return; }
+      var k = KEYS[e.code]; if (!k) return; e.preventDefault(); g.sound.unlock();
+      if (!held[k]) edge[k] = true; held[k] = true;
+      if (g.status === 'title' && (k === 'action')) begin();
+    });
+    window.addEventListener('keyup', function (e) { var k = KEYS[e.code]; if (k) { held[k] = false; e.preventDefault(); } });
+    window.addEventListener('blur', function () { held = {}; });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && g.status === 'playing') togglePause(); });
+    var swipeStart = null;
+    canvas.addEventListener('pointerdown', function (e) {
+      g.sound.unlock(); g.isTouch = g.isTouch || e.pointerType === 'touch'; var p = toWorld(e.clientX, e.clientY);
+      var ptr = input.pointer; ptr.x = p.x; ptr.y = p.y; ptr.down = true; ptr.justDown = true; ptr.id = e.pointerId; swipeStart = { x: p.x, y: p.y, t: g.time };
+      if (ctl.move === 'stick' && g.isTouch && e.clientX < view.cw * 0.55) { stick.on = true; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer has none to capture */ }
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
+      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r);
+        stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
+    });
+    function pointerUp(e) {
+      var ptr = input.pointer, p = toWorld(e.clientX, e.clientY); ptr.down = false; ptr.justUp = true; ptr.x = p.x; ptr.y = p.y;
+      if (swipeStart) { var dx = p.x - swipeStart.x, dy = p.y - swipeStart.y; if (Math.hypot(dx, dy) > 40) input.swipe = { dx: dx, dy: dy, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up') }; swipeStart = null; }
+      if (stick.on && e.pointerId === stick.id) { stick.on = false; stick.x = stick.y = 0; hideStick(); }
+    }
+    canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
+
+    var pad = document.getElementById('touch'), stickEl = null, knobEl = null;
+    function showStick() { if (!stickEl) return; stickEl.classList.remove('rest'); stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - 56) + 'px'; stickEl.hidden = false; moveKnob(); }
+    function hideStick() { if (stickEl) { stickEl.classList.add('rest'); stickEl.style.left = ''; stickEl.style.top = ''; stickEl.hidden = false; moveKnob(); } }
+    function moveKnob() { if (knobEl) knobEl.style.transform = 'translate(' + (stick.x * 40) + 'px,' + (stick.y * 40) + 'px)'; }
+    function button(label, aria, name, cls) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'tb ' + (cls || ''); b.textContent = label; b.setAttribute('aria-label', aria || name);
+      var on = function (e) { e.preventDefault(); g.sound.unlock(); if (!held[name]) edge[name] = true; held[name] = true; b.classList.add('on'); };
+      var off = function (e) { e.preventDefault(); held[name] = false; b.classList.remove('on'); };
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      return b; }
+    var touchCapable = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    function buildPad() {
+      if (!touchCapable) return; g.isTouch = true; var left = document.createElement('div'), right = document.createElement('div');
+      left.className = 'padside'; right.className = 'padside right';
+      var mv = ctl.move;
+      if (mv === 'lr') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
+      else if (mv === 'dpad') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▲', 'up', 'up', 'dir')); left.appendChild(button('▼', 'down', 'down', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
+      else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest';      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
+         knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
+      (ctl.buttons || []).forEach(function (b) { if (['action', 'action2'].indexOf(b.name) < 0) fail('a button is named action or action2'); right.appendChild(button(b.label || '●', b.aria || b.name, b.name, 'act')); });
+      if (left.children.length) pad.appendChild(left); if (right.children.length) pad.appendChild(right);
+      pad.hidden = !(left.children.length || right.children.length); padOn = !pad.hidden; fit();
+    }
+    var screenEl = document.getElementById('screen'), sTitle = document.getElementById('screen-title'), sText = document.getElementById('screen-text'),
+        sStats = document.getElementById('screen-stats'), sBtn = document.getElementById('screen-btn'), muteBtn = document.getElementById('mute'), pauseBtn = document.getElementById('pausebtn');
+    muteBtn.setAttribute('aria-label', L.mute); pauseBtn.setAttribute('aria-label', L.pause);
+    muteBtn.addEventListener('click', function () { g.sound.setMuted(!g.sound.muted()); muteBtn.textContent = g.sound.muted() ? '🔇' : '🔊'; });
+    pauseBtn.addEventListener('click', function () { togglePause(); });
+    function show(title, text, btn, stats) {
+      sTitle.textContent = isolate(title); sText.textContent = isolate(text || ''); sBtn.textContent = btn; sStats.innerHTML = '';
+      (stats || []).forEach(function (s) { var d = document.createElement('div'); d.className = 'stat'; var a = document.createElement('span'), b = document.createElement('b'); a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1])); d.appendChild(a); d.appendChild(b); sStats.appendChild(d); });
+      screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
+    }
+    sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else begin(); });
+
+    // ---- score, lives, end
+    var extraStats = [], bestKey = 'studio-best-' + (def.title || '').slice(0, 40);
+    try { g.best = parseInt(localStorage.getItem(bestKey) || '0', 10) || 0; } catch (e) { g.best = 0; }
+    // ---- save: the game's progress on this device (save.js: one JSON entry per game, 64 KB, refused loudly when it cannot be kept, the kit is the only writer)
+    var S = SAVE_KIT.create(function () { return localStorage; }, def.title);
+    Object.defineProperties(g, { saveOk: { get: function () { return S.state.ok; }, enumerable: true },          // false when the browser keeps nothing (private mode): say so (g.saveNote)
+                                 saveError: { get: function () { return S.state.error; }, enumerable: true } });
+    g.saveNote = L.notsaved || ''; g.saveCap = S.cap; g.save = S.save; g.load = S.load;
+    g.addScore = function (n, x, y) { g.score += n; if (x !== undefined) g.floatText(x, y, '+' + n); };
+    g.stat = function (label, value) { for (var i = 0; i < extraStats.length; i++) if (extraStats[i][0] === label) { extraStats[i][1] = String(value); return; } extraStats.push([label, String(value)]); };   // one line per label: set it as often as you like
+    g.hurt = function () { if (g.lives > 0) { g.lives -= 1; g.shake(0.5); g.flash('#ff2d55', 0.25); g.sound.play('hurt'); if (g.lives <= 0) g.lose(); } };
+    function finish(won) {
+      if (g.status !== 'playing') return; g.status = won ? 'won' : 'lost'; g.sound.stopMusic(); g.sound.play(won ? 'win' : 'lose');
+      var nb = g.score > g.best; if (nb) { g.best = g.score; try { localStorage.setItem(bestKey, String(g.best)); } catch (e) { /* private mode */ } }
+      var stats = [[L.score, g.score], [L.best, g.best]].concat(extraStats); extraStats = [];
+      if (def.onEnd) def.onEnd(g, won);
+      setTimeout(function () { if (g.status === (won ? 'won' : 'lost')) show(won ? T.win : T.lose, nb ? L.newbest : '', L.again, stats); }, 450);
+    }
+    g.win = function () { finish(true); }; g.lose = function () { finish(false); };
+    // An update can change the shape of what the last version saved. g.load completes and checks the shape; if init still throws on what it loaded, init runs again from the game's own defaults,
+    // in memory only (the player's saved entry stays on the device until they really play and save), and the error is kept for the probe. A second throw is the game's own and goes on as before.
+    function runInit() {
+      var before = S.stats().hits;
+      try { def.init(g); return; } catch (e) { if (S.stats().hits === before) throw e; S.recover(true, e && e.message); }
+      try { g.state = {}; def.init(g); } finally { S.recover(false); }
+    }
+    function begin() {
+      S.replay();        // a replay starts from the same saved state every time
+      g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
+      parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
+      Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
+      var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
+      screenEl.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
+    }
+    function togglePause() {
+      if (g.status === 'playing') { g.status = 'paused'; show(L.paused, '', L.resume); }
+      else if (g.status === 'paused') { g.status = 'playing'; screenEl.hidden = true; }
+    }
+
+    // ---- the step and the frame
+    function readInput() {
+      var kx = (held.right ? 1 : 0) - (held.left ? 1 : 0), ky = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+      input.left = !!held.left || stick.x < -0.35; input.right = !!held.right || stick.x > 0.35; input.up = !!held.up || stick.y < -0.35; input.down = !!held.down || stick.y > 0.35;
+      input.x = clamp(kx + (stick.on ? stick.x : 0), -1, 1); input.y = clamp(ky + (stick.on ? stick.y : 0), -1, 1);
+      input.action = !!held.action; input.action2 = !!held.action2;
+    }
+    function step() {
+      if (g.status !== 'playing') return;
+      if (hitstop > 0) { hitstop -= STEP; return; }
+      readInput(); g.steps += 1; g.time += STEP;
+      if (def.timeLimit && g.time >= def.timeLimit) { def.update(g, STEP, input); return g.lose(); }
+      def.update(g, STEP, input);
+      // effects advance with the step so a replay at any speed looks the same
+      for (var i = tweens.length - 1; i >= 0; i--) { var tw = tweens[i]; tw.t += STEP; var k = Math.min(1, tw.t / tw.d), e = tw.e(k);
+        Object.keys(tw.to).forEach(function (key) { tw.o[key] = lerp(tw.from[key], tw.to[key], e); }); if (k >= 1) { tweens.splice(i, 1); if (tw.done) tw.done(); } }
+      for (i = timers.length - 1; i >= 0; i--) { timers[i].t -= STEP; if (timers[i].t <= 0) { var f = timers[i].fn; timers.splice(i, 1); f(g); } }
+      for (i = parts.length - 1; i >= 0; i--) { var p = parts[i]; p.vy += p.g * STEP; p.x += p.vx * STEP; p.y += p.vy * STEP; p.t -= STEP; if (p.t <= 0) parts.splice(i, 1); }
+      for (i = floats.length - 1; i >= 0; i--) { floats[i].t -= STEP; floats[i].y -= 40 * STEP; if (floats[i].t <= 0) floats.splice(i, 1); }
+      shakeT = Math.max(0, shakeT - STEP * 1.8); flashes = flashes.map(function (f) { return { c: f.c, a: f.a - STEP * 1.6 }; }).filter(function (f) { return f.a > 0; });
+      input.pointer.justDown = false; input.pointer.justUp = false; input.pointer.dx = 0; input.pointer.dy = 0; input.swipe = null; edge = {};
+    }
+    function drawHUD(c) {
+      var phys = 17, size = Math.max(22, phys / view.s), pad8 = size * 0.7, parts2 = [L.score + ' ' + g.score];
+      if (def.lives !== undefined) parts2.push('♥'.repeat(Math.max(0, g.lives)));
+      if (def.timeLimit) parts2.push(L.time + ' ' + Math.max(0, Math.ceil(def.timeLimit - g.time)));
+      if (g.best) parts2.push(L.best + ' ' + g.best);
+      var line = parts2.join('   ·   '); gfx.text(c, line, rtl ? g.W - pad8 : pad8, pad8 + size * 0.5, { size: size, align: rtl ? 'right' : 'left', color: theme.text });
+    }
+    function render() {
+      var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
+      applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
+      c.save(); c.beginPath(); c.rect(0, 0, g.W, g.H); c.clip();
+      if (shakeT > 0) { var m = shakeT * shakeT * 22; shakeX = Math.sin(g.steps * 12.9898) * m; shakeY = Math.cos(g.steps * 78.233) * m; c.translate(shakeX, shakeY); }   // a function of the step: a render never consumes the effects' random stream
+      c.save(); c.scale(g.cam.zoom, g.cam.zoom); c.translate(-g.cam.x, -g.cam.y);
+      if (g.status !== 'title') def.draw(g, c); else if (def.draw) { try { def.draw(g, c); } catch (e) { /* a title screen before init draws nothing */ } }
+      parts.forEach(function (p) { c.globalAlpha = clamp(p.t / p.life, 0, 1); c.fillStyle = p.c;
+        if (p.glow) gfx.glow(c, p.x, p.y, p.s * 4, p.c, c.globalAlpha * 0.6);
+        if (p.shape === 'square') c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); else { c.beginPath(); c.arc(p.x, p.y, p.s / 2, 0, 7); c.fill(); } });
+      c.globalAlpha = 1; floats.forEach(function (f) { c.globalAlpha = clamp(f.t / f.life * 1.6, 0, 1); gfx.text(c, f.text, f.x, f.y, { size: f.size, color: f.c }); }); c.globalAlpha = 1;
+      c.restore();
+      flashes.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; c.fillRect(0, 0, g.W, g.H); }); c.globalAlpha = 1;
+      if (def.drawUI) def.drawUI(g, c);
+      if (g.status !== 'title') drawHUD(c);
+      c.restore();
+    }
+    var last = performance.now(), acc = 0, frozen = false;
+    function frame(now) {
+      if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
+      acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
+      if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
+      while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
+      g.frames += 1; render(); requestAnimationFrame(frame);
+    }
+
+    // ---- what the probe may read and drive (read-only state, a deterministic stepper)
+    var script = null;
+    window.__studio = Object.freeze({
+      status: function () { return g.status; },
+      stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
+                                    touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
+                                    safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
+                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+      start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
+      // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
+      run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
+        for (var s = 0; s < n && g.status === 'playing'; s++, at++) { while (i < sc.length && sc[i][0] <= at) { var e = sc[i++]; if (e[1] === 'pointer') { var P = input.pointer; P.x = e[2]; P.y = e[3]; P.down = !!e[4]; P.justDown = !!e[4]; P.justUp = !e[4]; }
+              else { if (e[2] && !held[e[1]]) edge[e[1]] = true; held[e[1]] = !!e[2]; } } step(); }
+        Object.keys(held).forEach(function (k) { held[k] = false; }); render(); return g.status; },
+      hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; },
+      freeze: function (on) { frozen = !!on; },
+      // persist(false): plays the probe replays start from the saved state of that moment and write nothing to the device; persist(true): back to the device's own entry
+      persist: function (on) { S.persist(on); },
+      // one write through the same g.save the game uses, and the read of it after a reload: the proof that this browser keeps what the kit saves
+      saveProof: function (op) { return S.proof(op); },
+      // the saved state as text, and a start on a given saved state (nothing reaches the device): the probe compares a start on what was loaded with a start on a blank device
+      savedText: function () { return S.text(); },
+      useSaved: function (text) { S.useSaved(text); },
+      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
+
+    window.addEventListener('resize', function () { fit(); applyView(); });
+    window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { fit(); applyView(); });
+    fit(); applyView(); buildPad();
+    document.title = def.title; show(def.title, T.start, L.start);
+    try { runInit(); } catch (e) { fail('init failed before the start screen: ' + e.message); }
+    requestAnimationFrame(frame);
+    return g;
+  }
+
+  window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
+                    tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
+                    ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
+})();

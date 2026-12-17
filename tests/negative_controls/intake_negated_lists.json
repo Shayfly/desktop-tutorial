@@ -1,0 +1,727 @@
+{
+ "pr": "lead-reader-negated-lists",
+ "sha256": [
+  "tests/test_intake_negated_lists.py",
+  "tests/fixtures/ofek_interior_studio_brief_owner_2026-12-16.txt"
+ ],
+ "controls": [
+  {
+   "id": "NL1",
+   "what": "the list of what the site does NOT have is not read: the summary loses the quotes and the sign-in answer is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        excluded = L.explicit_exclusions(said)\n",
+     "new": "        excluded = {}  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_brief_holds_the_answers",
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_summary_says_each_one_with_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_the_brief_holds_the_answers",
+    "test_the_summary_says_each_one_with_the_customers_words"
+   ]
+  },
+  {
+   "id": "NL2",
+   "what": "the labelled form line and the limit bullet are not read: the personal-data question returns",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        form = None if found else L.explicit_form_fields(said)\n",
+     "new": "        form = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_no_sensitive_picture_payment_or_access_question_in_any_turn",
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_brief_holds_the_answers",
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_summary_says_each_one_with_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_no_sensitive_picture_payment_or_access_question_in_any_turn",
+    "test_the_brief_holds_the_answers",
+    "test_the_summary_says_each_one_with_the_customers_words"
+   ]
+  },
+  {
+   "id": "NL3",
+   "what": "the example pictures are not recorded: the picture-items question returns",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if examples and d.record_picture_answer(",
+     "new": "        if False and examples and d.record_picture_answer("
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_no_sensitive_picture_payment_or_access_question_in_any_turn",
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_brief_holds_the_answers",
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_summary_says_each_one_with_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_no_sensitive_picture_payment_or_access_question_in_any_turn",
+    "test_the_brief_holds_the_answers",
+    "test_the_summary_says_each_one_with_the_customers_words"
+   ]
+  },
+  {
+   "id": "NL4",
+   "what": "the customer-only negation settles the owner's sign-in silently: no declared default in the summary",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                defaults['admin_login'] = {'en': L.ADMIN_LOGIN_DEFAULT_EN, 'he': L.ADMIN_LOGIN_DEFAULT_HE}\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_brief_holds_the_answers",
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_summary_says_each_one_with_the_customers_words",
+    "tests/test_intake_negated_lists.py::R2CustomerOnlyNegation::test_the_decision_is_a_declared_default_not_a_silent_one"
+   ],
+   "expect_failed": [
+    "test_the_brief_holds_the_answers",
+    "test_the_summary_says_each_one_with_the_customers_words",
+    "test_the_decision_is_a_declared_default_not_a_silent_one"
+   ]
+  },
+  {
+   "id": "NL5",
+   "what": "the heading is not checked: a list under any heading says what the site does not have",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "_NEG_HEAD.fullmatch(words) and not _around(line)",
+     "new": "True and not _around(line)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N2TheContextRules::test_only_the_closed_heading_and_the_closed_templates"
+   ],
+   "expect_failed": [
+    "test_only_the_closed_heading_and_the_closed_templates"
+   ]
+  },
+  {
+   "id": "NL6",
+   "what": "a take-back, an example or another site next to the list is not read: the list counts",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        taken_back = any(_around(x) or _REJECT_MARKS.search(x) for x in bullets + [before, after])\n",
+     "new": "        taken_back = False  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N2TheContextRules::test_an_example_a_quote_or_another_site_is_not_the_customers_plan",
+    "tests/test_intake_negated_lists.py::N2TheContextRules::test_a_take_back_is_read"
+   ],
+   "expect_failed": [
+    "test_an_example_a_quote_or_another_site_is_not_the_customers_plan",
+    "test_a_take_back_is_read"
+   ]
+  },
+  {
+   "id": "NL7",
+   "what": "a sign-up or a sign-in elsewhere does not contradict the list: the sign-in is stamped as none",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if any(positive(s) and cue.search(_plain(s)) for s in outside):\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N1AContradictionAnywhereElse::test_a_sign_up_or_a_login_form_elsewhere_is_not_overridden",
+    "tests/test_intake_negated_lists.py::N1AContradictionAnywhereElse::test_a_sign_in_contradicts_the_sign_in_and_the_personal_area_but_not_the_payments"
+   ],
+   "expect_failed": [
+    "test_a_sign_up_or_a_login_form_elsewhere_is_not_overridden",
+    "test_a_sign_in_contradicts_the_sign_in_and_the_personal_area_but_not_the_payments"
+   ]
+  },
+  {
+   "id": "NL8",
+   "what": "two statements of the form's fields that differ settle the first one",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "any(set(f) != set(said[0][0]) for f, _q in said)",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N3TheFormsFields::test_two_statements_that_differ_settle_nothing"
+   ],
+   "expect_failed": [
+    "test_two_statements_that_differ_settle_nothing"
+   ]
+  },
+  {
+   "id": "NL9",
+   "what": "a form with a name and a message (no way to reach the person) is personal data",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "not any(re.search(_CONTACT, f) for f in said[0][0])",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N3TheFormsFields::test_a_name_alone_or_no_way_to_reach_the_person_is_no_personal_data"
+   ],
+   "expect_failed": [
+    "test_a_name_alone_or_no_way_to_reach_the_person_is_no_personal_data"
+   ]
+  },
+  {
+   "id": "NL10",
+   "what": "a text that says the site keeps no personal data is overridden by the form line",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "    if A.mixed_signal('personal_data', rest) or 'no' in A._clause_values('personal_data', rest) or _NO_STORE.search(_plain(rest)):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N3TheFormsFields::test_a_text_that_says_the_site_keeps_nothing_is_not_overridden",
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
+   ],
+   "expect_failed": [
+    "test_a_text_that_says_the_site_keeps_nothing_is_not_overridden",
+    "test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
+   ]
+  },
+  {
+   "id": "NL11",
+   "what": "a bare 'no sign-in' is scoped to customers: the owner default is said when nobody was named",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "'all' if m.group(0) == 'התחברות' else 'customers'",
+     "new": "'customers'"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R2CustomerOnlyNegation::test_a_bare_no_sign_in_names_nobody_so_no_owner_default"
+   ],
+   "expect_failed": [
+    "test_a_bare_no_sign_in_names_nobody_so_no_owner_default"
+   ]
+  },
+  {
+   "id": "NL12",
+   "what": "the neighbours of the labelled line count plain negation words again: the owner's brief is blocked by 'בלי אנימציות כבדות'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "((not lenient and _REJECT.search(sentence) is not None)",
+     "new": "((_REJECT.search(sentence) is not None)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_readers_read_the_brief",
+    "tests/test_intake_negated_lists.py::N3TheFormsFields::test_the_context_of_the_line_is_read_but_a_neighbouring_negation_is_not_a_cue"
+   ],
+   "expect_failed": [
+    "test_the_readers_read_the_brief",
+    "test_the_context_of_the_line_is_read_but_a_neighbouring_negation_is_not_a_cue"
+   ]
+  },
+  {
+   "id": "NL13",
+   "what": "a count of one (or thirty) is accepted as the number of example pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if not 2 <= n <= 12 or len(one) < 3:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N4ExamplePictures::test_not_read"
+   ],
+   "expect_failed": [
+    "test_not_read"
+   ]
+  },
+  {
+   "id": "NL14",
+   "what": "the same quote is shown twice (the request is read twice: once as the brief, once as the reply)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "list(dict.fromkeys(q for _f, q in said))",
+     "new": "[q for _f, q in said]"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R1TheOwnersBrief::test_the_readers_read_the_brief"
+   ],
+   "expect_failed": [
+    "test_the_readers_read_the_brief"
+   ]
+  },
+  {
+   "id": "NL16",
+   "what": "the payment guard does not know a shop or a cart: a sentence that says the site has one does not cancel the bullet",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "תשלום|תשלומים|חנות|חנויות|קניות|עגלה|עגלת|סליקה",
+     "new": "תשלום|תשלומים|סליקה"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f1_the_guard_knows_its_own_atoms"
+   ],
+   "expect_failed": [
+    "test_f1_the_guard_knows_its_own_atoms"
+   ]
+  },
+  {
+   "id": "NL17",
+   "what": "every line of the list is skipped by the contradiction guard, so a yes line inside it is never read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            atoms = _none_bullet(core)\n            if not atoms:",
+     "new": "            skip.add(line_no)\n            atoms = _none_bullet(core)\n            if not atoms:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f2_a_yes_line_inside_the_list_is_read_too"
+   ],
+   "expect_failed": [
+    "test_f2_a_yes_line_inside_the_list_is_read_too"
+   ]
+  },
+  {
+   "id": "NL18",
+   "what": "the count of the example pictures is read from any sentence: another site's, or the past",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "            if hit and positive(sent) and _OTHER_SITE.search(sent) is None and _OLD_SITE.search(sent) is None:",
+     "new": "            if hit:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f3_the_count_is_the_customers_own_plain_sentence"
+   ],
+   "expect_failed": [
+    "test_f3_the_count_is_the_customers_own_plain_sentence"
+   ]
+  },
+  {
+   "id": "NL19",
+   "what": "two different counts: one of them is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "        if len(counts) != 1:",
+     "new": "        if len(counts) < 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f3_the_count_is_the_customers_own_plain_sentence"
+   ],
+   "expect_failed": [
+    "test_f3_the_count_is_the_customers_own_plain_sentence"
+   ]
+  },
+  {
+   "id": "NL20",
+   "what": "a plain 'no form' next to the labelled line does not cancel it",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(_OTHER_SITE.search(sentence) is not None or _NO_FORM.search(sentence) is not None)",
+     "new": "(_OTHER_SITE.search(sentence) is not None)"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f4_a_plain_no_form_next_to_the_line_cancels_it"
+   ],
+   "expect_failed": [
+    "test_f4_a_plain_no_form_next_to_the_line_cancels_it"
+   ]
+  },
+  {
+   "id": "NL21",
+   "what": "a later reply that says the opposite does not withdraw the sign-in record",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if gone == 'no_signin':",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f6_a_later_reply_that_says_the_opposite_withdraws_the_record"
+   ],
+   "expect_failed": [
+    "test_f6_a_later_reply_that_says_the_opposite_withdraws_the_record"
+   ]
+  },
+  {
+   "id": "NL22",
+   "what": "a personal-area-only bullet settles the customers' sign-in and says the customers do not sign in",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "for k in ('signin',) if k in excluded]",
+     "new": "for k in ('signin', 'accounts') if k in excluded]"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N6TheReviewOfTheFirstCommit::test_f5_the_summary_says_only_what_was_written"
+   ],
+   "expect_failed": [
+    "test_f5_the_summary_says_only_what_was_written"
+   ]
+  },
+  {
+   "id": "NL23",
+   "what": "a withdrawn exclusion is not remembered: the next turn stamps it again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            withdrawn.add(gone[3:])\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn"
+   ],
+   "expect_failed": [
+    "test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn"
+   ]
+  },
+  {
+   "id": "NL24",
+   "what": "a later admin sentence leaves the earlier sign-in stamp in the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    brief.fields.pop('login', None)\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn",
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ],
+   "expect_failed": [
+    "test_bl1_a_withdrawn_exclusion_is_not_stamped_again_on_the_next_turn",
+    "test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ]
+  },
+  {
+   "id": "NL25",
+   "what": "a customer portal is not a sign-in to the guard",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|פורטל|",
+     "new": "|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf1_the_guard_knows_the_paraphrases"
+   ],
+   "expect_failed": [
+    "test_sf1_the_guard_knows_the_paraphrases"
+   ]
+  },
+  {
+   "id": "NL26",
+   "what": "selling courses does not cancel 'no payments'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "נמכור|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf1_the_guard_knows_the_paraphrases"
+   ],
+   "expect_failed": [
+    "test_sf1_the_guard_knows_the_paraphrases"
+   ]
+  },
+  {
+   "id": "NL27",
+   "what": "a form that only sends an email is read as keeping personal data",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": " or _NO_STORE.search(_plain(rest))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
+   ],
+   "expect_failed": [
+    "test_sf2_a_form_that_only_sends_an_email_keeps_nothing"
+   ]
+  },
+  {
+   "id": "NL28",
+   "what": "a bare 'no sign-in' gets the customers-only default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if all(r['scope'] == 'customers' for r in signs):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf3_a_bare_no_sign_in_gets_no_customers_only_default_on_the_supervisor"
+   ],
+   "expect_failed": [
+    "test_sf3_a_bare_no_sign_in_gets_no_customers_only_default_on_the_supervisor"
+   ]
+  },
+  {
+   "id": "NL29",
+   "what": "a struck line elsewhere in the list does not take the list back",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "any(_around(x) or _REJECT_MARKS.search(x) for x in bullets + [before, after])",
+     "new": "any(_around(x) for x in bullets + [before, after])"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_sf3_a_struck_line_elsewhere_in_the_list_takes_the_whole_list_back"
+   ],
+   "expect_failed": [
+    "test_sf3_a_struck_line_elsewhere_in_the_list_takes_the_whole_list_back"
+   ]
+  },
+  {
+   "id": "NL31",
+   "what": "the declared default promises that a sign-in will be added",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "כרגע אי אפשר לבנות כניסה ",
+     "new": "כרגע נבנית כניסה "
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl3_the_default_line_says_plainly_that_a_sign_in_cannot_be_built_and_the_list_cannot_be_read"
+   ],
+   "expect_failed": [
+    "test_bl3_the_default_line_says_plainly_that_a_sign_in_cannot_be_built_and_the_list_cannot_be_read"
+   ]
+  },
+  {
+   "id": "NL32",
+   "what": "'מי שיכנס לאתר' (whoever enters the site) is a sign-in cue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|ייכנס\\w*",
+     "new": "|ייכנס\\w*|יכנס\\w*"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ],
+   "expect_failed": [
+    "test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ]
+  },
+  {
+   "id": "NL33",
+   "what": "'I will manage the site from an admin screen' is no cue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:אנהל|ננהל)\\s+",
+     "new": "(?:אנהלX|ננהלX)\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ],
+   "expect_failed": [
+    "test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ]
+  },
+  {
+   "id": "NL34",
+   "what": "'we want to sell products on the site' does not cancel 'no payments'",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:נמכור|למכור|אמכור|מוכרים)\\s+",
+     "new": "(?:נמכור|אמכור|מוכרים)\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ],
+   "expect_failed": [
+    "test_sf5_a_site_managed_by_the_owner_and_things_for_sale"
+   ]
+  },
+  {
+   "id": "NL35",
+   "what": "a colour called Bit is a payment cue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:ב|דרך\\s+|באמצעות\\s+)ביט",
+     "new": "ביט"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ],
+   "expect_failed": [
+    "test_sf4_ordinary_words_of_a_design_brief_are_no_cue"
+   ]
+  },
+  {
+   "id": "NL36",
+   "what": "BOTH admin guards removed together (the cue and the stamp guard): a later admin sentence leaves the stamp and the default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if admin:\n            excluded.pop('signin', None)",
+     "new": "        if False:\n            excluded.pop('signin', None)"
+    },
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if signs and not admin and 'login' not in brief.fields:",
+     "new": "if signs and 'login' not in brief.fields:"
+    },
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "|כניסה\\s+(?:ל|של\\s+)?(?:מנהל|בעל|בעלים|אדמין)|",
+     "new": "|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::R2CustomerOnlyNegation::test_an_admin_sentence_takes_the_default_away"
+   ],
+   "expect_failed": [
+    "test_an_admin_sentence_takes_the_default_away"
+   ]
+  },
+  {
+   "id": "NL30",
+   "what": "a later admin reply is not said in the summary (and add_login is recorded, which blocks the build for good)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if later and 'admin_requested' not in defaults:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl4_a_later_admin_reply_is_said_not_recorded_as_add_login",
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl4_the_customer_is_never_stuck_on_the_real_route",
+    "tests/test_intake_negated_lists.py::N7TheOrchestratorsReview::test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ],
+   "expect_failed": [
+    "test_bl4_a_later_admin_reply_is_said_not_recorded_as_add_login",
+    "test_bl4_the_customer_is_never_stuck_on_the_real_route",
+    "test_bl2_a_later_admin_sentence_undoes_the_stamp_and_the_default"
+   ]
+  },
+  {
+   "id": "NL37",
+   "what": "a customer's own answer to the access question is treated as a later request: not add_login any more (the pasted-answer test of #767 fails)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(held.get('source'), held.get('value')) == ('default', L.ACCESS_DEFAULT) if admin\n",
+     "new": "True if admin\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_explicit_brief.py::OwnerScreenshots::test_the_owners_pasted_answers_are_answers"
+   ],
+   "expect_failed": [
+    "test_the_owners_pasted_answers_are_answers"
+   ]
+  },
+  {
+   "id": "NL38",
+   "what": "the no-storage cue is wide: any 'not kept' sentence cancels the form",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "(?:(?:בלי|ללא)\\s+(?:מסד|בסיס)\\s+נתונים|",
+     "new": "(?:לא\\s+שומר\\w*|(?:בלי|ללא)\\s+(?:מסד|בסיס)\\s+נתונים|"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_q7_the_no_storage_cue_is_the_forms_own_submissions_only"
+   ],
+   "expect_failed": [
+    "test_q7_the_no_storage_cue_is_the_forms_own_submissions_only"
+   ]
+  },
+  {
+   "id": "NL39",
+   "what": "a natural owner sign-in reply is not said (only the #767 template is read)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        asked = admin or L.owner_signin_request(said)\n",
+     "new": "        asked = admin\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl5_a_natural_owner_sign_in_reply_is_said_too"
+   ],
+   "expect_failed": [
+    "test_bl5_a_natural_owner_sign_in_reply_is_said_too"
+   ]
+  },
+  {
+   "id": "NL40",
+   "what": "the declared line no longer says the site is built with no sign-in",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "לכן האתר ייבנה בלי כניסה",
+     "new": "לכן האתר ייבנה"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_bl5_the_promise_of_the_default_line_is_kept_by_the_reader"
+   ],
+   "expect_failed": [
+    "test_bl5_the_promise_of_the_default_line_is_kept_by_the_reader"
+   ]
+  },
+  {
+   "id": "NL41",
+   "what": "an admin sentence in the request itself is treated as a later reply",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " and not L.explicit_admin_login(text) and not L.owner_signin_request(text)\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_negated_lists.py::N8SecondReview::test_v2_an_admin_sentence_in_the_request_is_not_a_later_reply"
+   ],
+   "expect_failed": [
+    "test_v2_an_admin_sentence_in_the_request_is_not_a_later_reply"
+   ]
+  }
+ ]
+}

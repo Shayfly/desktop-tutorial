@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "5ee8d51b5288d962455a032d23367e36990d8a046320de3adac7e74adaf06488",
+ "reason": "Review of 2026-12-16 on #770: the assertion of the browser-controls step follows the split into two steps, and the list of declared browser controls grows to NCB20; nothing is loosened.",
+ "pr": "game-free-visual-guards",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it makes the free studio show every step counter that the end screen, the stat boxes and the canvas text calls draw left to right under right-to-left text (a counter drawn off the visible canvas is not looked at), finds a counter that passes its total as the player sees it, and fades the hills out by a fixed height; it adds checks and controls and removes none, and it splits the browser controls into two steps with their own budgets because one step for 24 browser controls would need about 9.6 of its 10 minutes (measured on run 49687879308: 13 controls took 5 min 13 s, about 24 s each; the job limit 40 is the sum of the step limits 9 + 5 + 15 + 10 + 1); it does not prove that the owner's own build is fixed (that build was not read)"
+}

@@ -11,7 +11,7 @@
       "mutations": [
         {
           "file": "omni_prod/semantic_capabilities.py",
-          "old": "if not any(not _excluded_payment_match(prompt, match) for match in rule.finditer(prompt)):",
+          "old": "if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
           "new": "if False:  # NEGATIVE CONTROL"
         }
       ],
@@ -28,7 +28,7 @@
       "mutations": [
         {
           "file": "omni_prod/semantic_capabilities.py",
-          "old": "if not any(not _excluded_payment_match(prompt, match) for match in rule.finditer(prompt)):",
+          "old": "if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
           "new": "if True:  # NEGATIVE CONTROL"
         }
       ],

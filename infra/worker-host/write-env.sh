@@ -118,9 +118,23 @@ grep -q '^OMNI_EXTERNAL_CALLS_PER_BUILD=.' .env || echo "OMNI_EXTERNAL_CALLS_PER
 # issue repo and no token. A value from WORKER_ENV or a secret wins; the code default (unset = off) is unchanged.
 grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> .env
 # The owner 2026-11-29 (games for him first): the 2D game builder is on for HIS account only (OMNI_OUTPUT_GAME=owner; the
-# code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART is deliberately
-# not written: unset = deterministic art, no model, no spend (provider art is a separate decision).
+# code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART: see the Google
+# image block below (2026-12-14, `owner`).
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
+# The owner 2026-12-15 ("מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום"): the web-app design-and-code contract (omni_prod/app_design) is on for
+# HIS account only (OMNI_WEBAPP_QUALITY=owner; the code default is off, `all` is a separate decision). A value from WORKER_ENV or a
+# secret wins. The gate warns (CALIBRATING); the generator is told the contract.
+grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo "OMNI_WEBAPP_QUALITY=owner" >> .env
+# The owner 2026-12-15 ("מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום"): the free game studio
+# (omni_prod/game_free, #732) is on for HIS account only (OMNI_GAME_FREE=owner: pricing.owner_account, never a list; the code
+# default is off, there is no `all`, an unknown value raises). A value from WORKER_ENV or a secret wins; `off` in
+# WORKER_ENV_OVERRIDES and a redeploy turns it off. Not widened until S1 and S2 of #732 are fixed.
+grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
+# The owner 2026-12-16 ("יש אישור לא צריך מפתח כבר יש"): real generated art for the free game studio (omni_prod/game_studio_art, #765) is on
+# for HIS account only (OMNI_GAME_FREE_ART=owner: pricing.owner_account, never a list; the code default is off). Caps stay in the code:
+# $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
+# WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
+grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
 # The owner 2026-12-12 ("תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה"): Google (Nano Banana) is the image
 # provider of the worker. The model is gemini-nano-banana-2.1 (first of DIRECT_IMAGE_MODELS in omni_prod/model_discovery.py and the
 # successor named for imagen-4.0 in omni_prod/intelligence/lifecycle.py). With OMNI_GOOGLE_IMAGE_MODEL set the code never calls
@@ -132,6 +146,15 @@ grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_MODEL=gemin
 grep -q '^OMNI_GOOGLE_IMAGE_MAXIMUM_USD=.' .env || echo "OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.0336" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_PRICE_SOURCE=.' .env || echo "OMNI_GOOGLE_IMAGE_PRICE_SOURCE=https://ai.google.dev/gemini-api/docs/pricing" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=.' .env || echo "OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true" >> .env
+# The owner 2026-12-14 ("תחבר את גוגל, את הגרפיקת משחקים ומה שצריך"): Google draws the art of HIS 2D games (OMNI_GAME_ART=owner:
+# provider art for the owner's account alone, every other account keeps the deterministic art; the code default stays
+# procedural; an unknown value raises). The sprites (player, enemy, item) are transparent PNGs from the transparent model
+# (gemini-nano-banana-3, native alpha; a game asks it only through OMNI_GAME_ART), at the owner's approved 1K price 0.0336 an
+# image (2026-12-13; Google lists the same 1K price for this model). At most 5 images a game: 5 x 0.0336 = 0.168 USD.
+# A value from WORKER_ENV or a secret wins; OMNI_GAME_ART=procedural in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_ART=.' .env || echo "OMNI_GAME_ART=owner" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL=gemini-nano-banana-3" >> .env
+grep -q '^OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD=.' .env || echo "OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD=0.0336" >> .env
 # GEMINI_API_KEY may also be its own GitHub secret; when set it replaces the WORKER_ENV value, when empty the WORKER_ENV value stays.
 if [ -n "${GEMINI_API_KEY:-}" ]; then
   sed -i '/^GEMINI_API_KEY=/d' .env
@@ -158,6 +181,17 @@ grep -q '^OMNI_SITE_CREW=.' .env || echo "OMNI_SITE_CREW=owner" >> .env
 # The owner 2026-12-14 ("the design crew must be in EVERY build ... Unify the routes into ONE route"): the crew also works on
 # the code builder (omni_prod/site_content/crew_stage.py), for the OWNER's account alone (it needs OMNI_SITE_CREW=owner too).
 grep -q '^OMNI_SITE_CREW_CODE=.' .env || echo "OMNI_SITE_CREW_CODE=owner" >> .env
+# One-route PR 2: the crew's reviewer looks at the code builder's product after every gate passed and may return it to the
+# developer twice (omni_prod/site_content/crew_review.py), for the OWNER's account alone (it needs OMNI_SITE_CREW_CODE=owner).
+grep -q '^OMNI_SITE_CREW_CODE_REVIEW=.' .env || echo "OMNI_SITE_CREW_CODE_REVIEW=owner" >> .env
+# The owner 2026-12-14 (build bld_590d9bc2, brief "image repair"): the build rescue (omni_prod/pricing.build_rescue: image markers
+# built at run time, a rotating repair strategy, the A26 phone-scanner guard, a specific customer message) works on the OWNER's
+# account alone (the code has no `all`; an unknown value raises; the code default is off). A value from WORKER_ENV or a secret
+# wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_BUILD_RESCUE=.' .env || echo "OMNI_BUILD_RESCUE=owner" >> .env
+# The owner 2026-12-14, of games ("צוות העיצוב יתחיל לעבוד על זה"): the crew's art director also briefs the 2D game builder
+# (omni_prod/site_content/crew_game.py), for the OWNER's account alone (it needs OMNI_SITE_CREW=owner too).
+grep -q '^OMNI_SITE_CREW_GAME=.' .env || echo "OMNI_SITE_CREW_GAME=owner" >> .env
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/intake_lead.json",
+ "deleted_sha256": "bd44c9beaeb5b972a84205455eb3465f3554fb66057da4c4227d7d6a67d165f6",
+ "reason": "V2 WIP-1: the spec adds controls NC21-NC30 and the new test file to its sha256 list; the removed line is the previous last list entry (comma added), and the closing of the controls array.",
+ "pr": "v2-wip1-negation",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-14",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did"
+}

@@ -92,6 +92,7 @@ def prompt_rule() -> str:
 # ------------------------------------------------------------------ the scan of the text a customer reads
 
 CUSTOMER_TEXT = ('omni_prod/intake/venice.py', 'omni_prod/intake/approval_flow.py', 'omni_prod/intake/interpreter.py',
+                 'omni_prod/intake/model_led.py',        # the model-led conversation's own sentences
                  'omni_prod/conversation/supervisor.py', 'omni_prod/discovery.py', 'omni_prod/window_catalog.py',
                  'omni_prod/build_readiness.py', 'omni_prod/build_announcement.py', 'omni_prod/assets/app.js',
                  'omni_prod/gate_words.py',        # every blocking finding, in the customer's words (warehouse 132)
@@ -102,6 +103,7 @@ CUSTOMER_TEXT = ('omni_prod/intake/venice.py', 'omni_prod/intake/approval_flow.p
                  'omni_prod/page_requirements.py')      # warehouse 122: the required-field questions and the marked defaults
 # The conversation-and-approval route: here the count is zero, not a ratchet (the owner, 2026-11-22: "this is the heart").
 CONVERSATION = ('omni_prod/intake/venice.py', 'omni_prod/intake/approval_flow.py', 'omni_prod/intake/interpreter.py',
+                'omni_prod/intake/model_led.py',
                 'omni_prod/conversation/supervisor.py', 'omni_prod/discovery.py', 'omni_prod/window_catalog.py',
                 # 2026-11-23: the spec card writes the words of the approval screen itself (the owner's example)
                 'omni_prod/conversation/spec_card.py',
@@ -115,6 +117,10 @@ CONVERSATION = ('omni_prod/intake/venice.py', 'omni_prod/intake/approval_flow.py
                 'omni_prod/page_requirements.py')
 # A string that is not shown to the customer although it holds a platform word, with the reason.
 NOT_SHOWN = {
+    ('omni_prod/intake/model_led.py', 'קרדיט'):
+        'a regex that DROPS a sentence of the model that says credits (the platform alone says the price): it is read, never shown',
+    ('omni_prod/intake/model_led.py', 'קרדיטים'):
+        'the same regex: the plural form of the word it drops',
     ('omni_prod/conversation/supervisor.py', 'קרדיטים'):
         'the cost-intent regex reads the CUSTOMER\'s message: a customer who types "קרדיטים" is asking the price',
 }

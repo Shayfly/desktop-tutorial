@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "135ef5c28e72773fe9136ca717bb7340be5563f1453f16072d789a4751a14359",
+ "reason": "Review request of 2026-12-16: the list of declared browser controls grows to NCB24; nothing is loosened.",
+ "pr": "game-free-controls-layout",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it shows the joystick at rest so a child sees it, re-fits the canvas to the window, checks word counters on the canvas and flags a brief that asks for a joystick with no on-screen movement control (a word check, not a proof); it adds checks and controls and removes none; the black band and the thin strip of the owner's screenshot were not reproduced and are not claimed fixed"
+}

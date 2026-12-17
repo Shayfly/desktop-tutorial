@@ -41,6 +41,7 @@ OWNER = {
     # a non-mandatory requirement with no criterion of its own -- what is checked of it is DESIGN-CONTRACT and the gate
     'DESIGN-BRIEF': 'platform',
     'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
+    'DESIGN-BRIEF-GAME': 'platform',               # the game builder's own (crew_game.REQUIREMENT)
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)
@@ -96,9 +97,11 @@ OWNER = {
     'gate-SITE_STRUCTURE': 'platform',        # a multi-page site's pages, menu and links against its plan (site_plan.check_site)
     # app builds only (omni_prod/app_states, warehouse 130): never installed on this route; listed so no id is unowned
     'gate-APP_STATES-': 'platform',
+    'gate-APP_DESIGN-': 'platform',           # app builds only (omni_prod/app_design, flag OMNI_WEBAPP_QUALITY): never on this route
     # warehouse 148 (omni_prod/click_flow): every action of a built page is clicked in a browser
     'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
+    'APP-DESIGN': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',

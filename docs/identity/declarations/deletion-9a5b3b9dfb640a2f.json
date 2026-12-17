@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/worker_route.py",
+ "deleted_sha256": "e5aaf297b895482fe8c2645844976bee1a7405ffe0f4aa80426dd99c8d7c4495",
+ "reason": "the quote, the reservation payload and the import line use the mode's system text, max tokens and prompt version, and a quote above the led bound is refused; with the flag off the payload is byte-identical",
+ "pr": "788",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds the model-led intake conversation (the owner's order of 2026-12-16), behind a flag that is off by default and only for the owner's account; every rewritten line is rewritten in place so that the flag-off behaviour is unchanged (identity 444 cases, 0 differ against main 53a6fe84) and tests/test_led_conversation.py and tests/negative_controls/led_conversation.json (23/23) cover the new lines."
+}

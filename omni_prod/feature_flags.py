@@ -48,3 +48,25 @@ def output_rollout(kind: str, account_id=None) -> bool:
         from .pricing import owner_account
         return owner_account(account_id)
     return False
+
+
+# ---- web-app quality contract (the owner, 2026-12-12; docs/work/web-app-quality-audit.md) --------------------------------
+# OMNI_WEBAPP_QUALITY = off | owner | all, default off. On, a web-app build is checked by the APP_DESIGN gate
+# (omni_prod/app_design) and its generator is told the design-and-code contract. Off, nothing is installed and the spec and
+# the build evidence are byte for byte what they were. `owner` is the owner's account only (pricing.owner_account, as
+# OMNI_OUTPUT_GAME). Any other value raises -- a mistyped rollout is never read as `off` or as `all`.
+def webapp_quality_mode() -> str:
+    mode = (os.getenv('OMNI_WEBAPP_QUALITY') or 'off').strip().lower()
+    if mode in OUTPUT_ROLLOUTS:
+        return mode
+    raise ValueError(f'OMNI_WEBAPP_QUALITY must be one of {list(OUTPUT_ROLLOUTS)}, not {mode!r}')
+
+
+def webapp_quality(account_id=None) -> bool:
+    mode = webapp_quality_mode()
+    if mode == 'all':
+        return True
+    if mode == 'owner':
+        from .pricing import owner_account as _is_the_owner
+        return _is_the_owner(account_id)
+    return False
