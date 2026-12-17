@@ -46,6 +46,16 @@ class TheReservedNames(unittest.TestCase):
         for old, new in (('history', 'timeline'), ('window', 'timeWindow'), ('location', 'place')):
             self.assertIn(f'`{new}` for a {"window of time" if old == "window" else old}', PR.SYSTEM)
 
+    def test_the_prompt_says_both_ways_what_is_refused_of_a_constructor(self):
+        # review of #799: the prompt must not push the model away from ES6 classes: reading `.constructor` is refused, declaring a constructor is not
+        self.assertTrue(G.check_code(M + 'var k = x.constructor;'))
+        self.assertEqual(G.check_code(M + 'class Enemy { constructor(x) { this.x = x; } clone() { return new Enemy(this.x + 1); } }'), [])
+        for w in G.RESERVED_PROPERTIES:
+            self.assertIn('`.' + w + '`', PR.SYSTEM)
+            self.assertNotIn(w, G.RESERVED_NAMES)                # a name that is refused only as a property is not told as a name that is refused everywhere
+        self.assertIn('DECLARE its own `constructor() { ... }`', PR.SYSTEM)
+        self.assertNotIn('@@', PR.SYSTEM)
+
     def test_a_finding_on_a_reserved_word_says_how_to_rename_it(self):
         found = G.check_code(M + 'var history = []; history.push(1);')
         self.assertTrue(found)

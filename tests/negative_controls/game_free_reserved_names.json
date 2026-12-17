@@ -45,8 +45,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/guard.py",
-     "old": "hint = ('' if why.endswith('.') else '.') + RENAME_HINT if re.sub",
-     "new": "hint = '' if re.sub"
+     "old": "hint = ('' if why.endswith('.') else '.') + RENAME_HINT if word in RESERVED_NAMES else ''",
+     "new": "hint = '' if word in RESERVED_NAMES else ''"
     }
    ],
    "targets": [
@@ -54,6 +54,23 @@
    ],
    "expect_failed": [
     "test_a_finding_on_a_reserved_word_says_how_to_rename_it"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the prompt tells the model that a constructor is refused everywhere (it only refuses reading .constructor), pushing it away from classes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "'__proto__', '__studio', 'StudioSave', 'insertAdjacent')\nRESERVED_PROPERTIES",
+     "new": "'__proto__', 'constructor', '__studio', 'StudioSave', 'insertAdjacent')\nRESERVED_PROPERTIES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_reserved_names.py::TheReservedNames"
+   ],
+   "expect_failed": [
+    "test_the_prompt_says_both_ways_what_is_refused_of_a_constructor"
    ]
   }
  ]

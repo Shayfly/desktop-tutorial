@@ -21,9 +21,10 @@ ALLOWED_HANDLES = ('game', 'art', 'tiles', 'moveBody', 'platformer', 'stepBody',
 # game; a league game keeps a `history`, a quiz a `window`, a travel game a `location`). tests/test_game_free_reserved_names.py keeps this list, the rules and the prompt equal.
 RESERVED_NAMES = ('window', 'document', 'location', 'history', 'caches', 'navigator', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'postMessage', 'Reflect', 'Proxy', 'Worker',
                   'WebSocket', 'EventSource', 'XMLHttpRequest', 'importScripts', 'sendBeacon', 'webkitAudioContext', 'AudioContext', 'requestAnimationFrame', 'setTimeout', 'setInterval',
-                  'constructor', '__proto__', '__studio', 'StudioSave', 'insertAdjacent')
+                  '__proto__', '__studio', 'StudioSave', 'insertAdjacent')
+RESERVED_PROPERTIES = ('constructor',)        # refused only as a property that is READ (`x.constructor`); a class may still declare `constructor(){ ... }`
 RENAME_HINT = (" If this is your own variable or field, rename it: 'history' to 'timeline', 'window' to 'timeWindow', 'location' to 'place', "
-               "'document' to 'paper', 'caches' to 'stash', 'navigator' to 'guide', 'constructor' to 'builder'.")
+               "'document' to 'paper', 'caches' to 'stash', 'navigator' to 'guide'.")
 _RULES = [
     (r'\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\s*\(|\bimport\s+[\w{*]', 'network and module loading are not available: the game is one file'),
     (r'\beval\s*\(|new\s+Function\b|\bFunction\s*\(|setTimeout\s*\(\s*[\'"`]|setInterval\s*\(\s*[\'"`]', 'dynamic code (eval, new Function, string timers) is not allowed'),
@@ -128,7 +129,8 @@ def check_code(code: str, max_chars: int = MAX_CODE_CHARS) -> list[str]:
         for rx, why in _COMPILED:
             m = rx.search(line)
             if m:
-                hint = ('' if why.endswith('.') else '.') + RENAME_HINT if re.sub(r'[^\w$]', '', m.group(0)) in RESERVED_NAMES else ''
+                word = re.sub(r'[^\w$]', '', m.group(0))
+                hint = ('' if why.endswith('.') else '.') + RENAME_HINT if word in RESERVED_NAMES else ''
                 problems.append(f'line {n}: {m.group(0).strip()!r}: {why}{hint}')
     # a closing script tag or comment opener inside a string would end the page's script block: that one is checked on the raw text
     if re.search(r'</\s*script|<!--', code, re.I):
