@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/led_conversation.json",
+ "deleted_sha256": "e90d34e69eca2169c043ec9f1bef53b9775868ee67ba6333bce5924b4f2b8ead",
+ "reason": "LC19, LC22 and LC18 mutation strings follow the renamed bound and the new failure sentence; LC28 now grows the allowance to the model's 64000 so the 0.50 bound still refuses it; LC20 follows the renamed test; LC38 and LC45 are removed with the behaviour they controlled (a route without a quote bound, the numbered failure wording)",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\" and \"תמיד המודל צריך להיות פעיל\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
+}

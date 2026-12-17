@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "24b9fc37862adea85e196a9af26cdcde1d483a978676f43780407681ac478eaa",
+ "reason": "the led turn's call bound, the quote bound before a led call, the record of a led call (all its calls), _led_capped and _led_failed rewritten for the owner's orders of 2026-12-17; the cut-turn plumbing removed; flag off and every other account unchanged",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\", \"תמיד המודל צריך להיות פעיל\", and the 29th shard: \"לגבי המקטע תעשה 1.\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
+}

@@ -7,5 +7,5 @@
  "author": "claude",
  "reviewer": "shai",
  "reviewed_at": "2026-12-17",
- "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's first real led turn on production (2026-12-17) failed with finish_reason=max_tokens and the customer was told the provider was busy; the one rewritten line is the signature of raw_from_failed_output (a led parameter added, default False, so every existing caller is unchanged); the cut answer is used only for the led conversation and only at finish_reason=max_tokens; tests/test_led_output_cut.py with tests/negative_controls/led_output_cut.json (12/12) cover the new lines, and identity is 444 cases with 0 differ for flag off and owner."
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\", \"תמיד המודל צריך להיות פעיל\", and the 29th shard: \"לגבי המקטע תעשה 1.\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
 }
