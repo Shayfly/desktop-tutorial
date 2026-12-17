@@ -1,0 +1,152 @@
+{
+ "pr": "led-output-cut",
+ "sha256": [
+  "tests/test_led_output_cut.py"
+ ],
+ "controls": [
+  {
+   "id": "LO1",
+   "what": "the router keeps no cut answer on its aggregate error (the cut JSON is thrown away, the customer hears \"busy\")",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        error.last_raw = getattr(last_error, 'raw', None)",
+     "new": "        error.last_raw = None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_d_the_router_keeps_the_cut_answer_on_its_aggregate_error"
+   ],
+   "expect_failed": [
+    "test_d_the_router_keeps_the_cut_answer_on_its_aggregate_error"
+   ]
+  },
+  {
+   "id": "LO2",
+   "what": "the whole members of a cut answer are not used (no reply, no proposals)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        partial, unfinished = complete_members_ex(cut_text)",
+     "new": "        partial, unfinished = {}, None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ],
+   "expect_failed": [
+    "test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ]
+  },
+  {
+   "id": "LO3",
+   "what": "an unfinished array loses its whole elements too",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "            if text[pos] == '[' and key in ('proposals', 'requirements'):\n                items, p = [], pos + 1",
+     "new": "            if False:\n                items, p = [], pos + 1"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_a_the_whole_members_of_a_cut_object_are_kept_and_the_unfinished_one_is_not",
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ],
+   "expect_failed": [
+    "test_a_the_whole_members_of_a_cut_object_are_kept_and_the_unfinished_one_is_not",
+    "test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ]
+  },
+  {
+   "id": "LO5",
+   "what": "the led rules do not ask for a short output",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "the whole JSON under 450 tokens",
+     "new": "the whole JSON under 4500 tokens"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::C_TheOutputIsAskedToBeShort::test_h_the_led_rules_state_the_output_budget_and_the_version_moved"
+   ],
+   "expect_failed": [
+    "test_h_the_led_rules_state_the_output_budget_and_the_version_moved"
+   ]
+  },
+  {
+   "id": "LO6",
+   "what": "a cut changes/asks list, or none at all, is half used and the reply written before it is shown (the customer reads a change that was never recorded)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        list_lost = unfinished is not None and unfinished != 'proposals' and unfinished != 'requirements' or 'changes' not in partial",
+     "new": "        list_lost = False"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_j_an_asks_list_cut_is_not_used_either",
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list"
+   ],
+   "expect_failed": [
+    "test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
+    "test_j_an_asks_list_cut_is_not_used_either",
+    "test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
+    "test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list"
+   ]
+  },
+  {
+   "id": "LO7",
+   "what": "a cut is used for any finish reason (T3's rejection of a malformed answer is bypassed)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "(getattr(exc, 'last_diagnostic', None) or {}).get('finish_reason') == 'max_tokens':",
+     "new": "True:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ],
+   "expect_failed": [
+    "test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LO8",
+   "what": "a cut answer is used in every flag, not only in the led conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    if (led or getattr(exc, 'led_conversation', False)) and cut_text.startswith('{') and",
+     "new": "    if cut_text.startswith('{') and"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ],
+   "expect_failed": [
+    "test_l_only_a_cut_at_max_tokens_is_used_and_only_in_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LO9",
+   "what": "a number cut at the end of the text is read as a number (-3e2 as -3)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        if end >= n and not isinstance(value, (str, list, dict)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_m_a_number_cut_at_the_end_is_not_a_number"
+   ],
+   "expect_failed": [
+    "test_m_a_number_cut_at_the_end_is_not_a_number"
+   ]
+  }
+ ]
+}

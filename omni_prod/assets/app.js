@@ -3585,6 +3585,7 @@ function failureSuperseded(m, build) {
   const own = (m.actions || []).find(a => kinds.includes(a.type) && a.build_id);
   return Boolean(own && build && build.id && String(build.status).toLowerCase() === 'ready' && build.id !== own.build_id);
 }
+function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -3592,7 +3593,7 @@ function renderChat() {
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)
     kids.push(h('button', { type: 'button', class: 'secondary loadEarlier', id: 'loadEarlier', disabled: olderBusy, onclick: loadEarlier },
       olderBusy ? t('loadingEarlier') : t('loadEarlier')));
-  if(S.chat && S.chat.interpreter) kids.push(h('p',{class:'chatMode hint'},
+  if(S.chat && S.chat.interpreter && !ledChat()) kids.push(h('p',{class:'chatMode hint'},      // the owner's led conversation (a message with `led`) shows no mode label
     S.chat.interpreter==='model-via-worker'?t('aiMode'):t('guidedMode')));
   const welcome = !msgs.length;
   $('chatForm').classList.toggle('composerHero', welcome);   // the empty conversation: the input is the main thing on the screen
@@ -3691,7 +3692,7 @@ function renderArch() {
         ownerView() ? h('details', {}, h('summary', {}, t('techDetails')),
           `${x.item}: ${x.reason}`, x.alternative ? ` — ${x.alternative}` : '') : null)))) : null,
     h('div', { class: 'layers' }, layers),
-    (S.chat && S.chat.interpreter === 'deterministic') ? h('p', { class: 'hint' }, t('interpreterNote')) : null);
+    (S.chat && S.chat.interpreter === 'deterministic' && !ledChat()) ? h('p', { class: 'hint' }, t('interpreterNote')) : null);
 }
 // 2026-11-14 (Michael b2): the plan refusal names the subscription's own reason (b.detail, the closed list of
 // build_readiness.PLAN_REASONS), never a generic line that contradicts it ('does not authorize variable cost').

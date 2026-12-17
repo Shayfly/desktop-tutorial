@@ -80,8 +80,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/assemble.py",
-     "old": "    problems = check_code(code, max_chars)\n    if problems:",
-     "new": "    problems = []\n    if problems:"
+     "old": "    problems = check_code(code) if max_chars == MAX_CODE_CHARS else check_code(code, max_chars)",
+     "new": "    problems = []"
     }
    ],
    "targets": [
