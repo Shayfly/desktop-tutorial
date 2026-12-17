@@ -1595,6 +1595,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                     carried_budget = build_checkpoint.resume_budget(
                         gateway, attempt_pool, build_id, worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None))
         if capability_stage is not None:
+            # a free game (game_engine_for's own test) makes its pictures itself: no generic hero or icon is made for it, said not silent
+            from .generated_images import without_free_game_pictures
+            capability_plan = without_free_game_pictures(capability_plan, request=request, prompt=prompt)
             _report_phase(jobs, build_id, 'ASSETS', 'generating and verifying required assets')
             # #324 (Michael 2026-11-13): an image is generated from an ENGLISH prompt translated once from the brief
             # (saved, never translated again) with a fixed negative list. The translation is a call through THIS

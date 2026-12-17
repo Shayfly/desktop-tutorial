@@ -29,8 +29,10 @@ from omni_prod import image_retry as R
 from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
 from omni_prod.capability_planner import game_subject, is_style_only, read_picture_answer
 from omni_prod.image_prompt import final_prompt, prepare_image_prompts
+from omni_prod.pricing import OWNER_ACCOUNT_ID
 from omni_prod.product_architect import ProductArchitect
 
+OWNER = OWNER_ACCOUNT_ID
 ROOT = Path(__file__).resolve().parents[1]
 STYLE = 'איור דו-ממדי ברזולוציה גבוהה ובדמויות מספיק גדולות כדי לראות את התנועה וההבעה שלהן במסך טלפון'
 NAME = 'קו לילה | NIGHTLINE'
@@ -177,59 +179,85 @@ class TestNoRetryWithoutAConcreteSubject(unittest.TestCase):
 
 
 
-class TestAGamesArtIsNotAGenericPicture(unittest.TestCase):
-    """The owner's order of 2026-12-17, narrowed by the coordinator: a game built by the FREE path (OMNI_GAME_FREE on) makes its
-    pictures itself, so the generic hero and icon (media.image.generate) are not planned for it -- left out, said, never silent.
-    The old four-kind (kit) game and a site are unchanged."""
+class TestAFreeGamesArtIsNotAGenericPicture(unittest.TestCase):
+    """The owner's order of 2026-12-17: a game built by the FREE path makes its pictures itself, so the generic hero and icon
+    (media.image.generate) are not made for it -- left out, said, never silent. The decision is the WORKER's
+    (generated_images.without_free_game_pictures, called in worker_tasks before the capability stage), with the flags and the
+    account the worker has; the contract's compile step, on another host, plans the pictures as on main."""
 
-    FREE = {'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'off'}
+    GAME = {'build_contract': {'output_family': 'game'}}
 
-    def env(self, **extra):
-        patch = mock.patch.dict(os.environ, {**self.FREE, **extra})
+    def setUp(self):
+        patch = mock.patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'off'})
         patch.start()
         self.addCleanup(patch.stop)
 
-    def compile(self, prompt):
+    def compiled(self, prompt):
         return ProductArchitect().compile(prompt, project_id='prj_game_art', contract_version=1).capability_plan
 
-    def left_out(self, **extra):
-        self.env(**extra)
-        with self.assertLogs('omni_prod.capability_planner', 'WARNING') as logs:
-            plan = self.compile(approved(STYLE))
-        self.assertEqual([r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
-        self.assertTrue(any('IMAGE_LEFT_OUT_GAME_ART' in line for line in logs.output), logs.output)
-        return plan, G.left_out_rows(plan)
+    def images(self, plan):
+        return [r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY]
 
-    def test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code(self):
-        _plan, rows = self.left_out()
-        self.assertTrue(rows and all(r['why'] == G.LEFT_OUT_GAME_CODE and r['left_out'] for r in rows), rows)
+    def worker_plan(self, *, account=OWNER, request=None, prompt=None, **env):
+        """The plan the worker builds from: the compiled one, then the worker's own filter with this build's flags and account."""
+        prompt = prompt or approved(STYLE)
+        compiled = self.compiled(prompt)
+        with mock.patch.dict(os.environ, env):
+            return compiled, G.without_free_game_pictures(compiled, request={'user_id': account, **(request or self.GAME)}, prompt=prompt)
+
+    def test_the_compile_step_still_plans_a_games_hero_and_icon_whatever_its_flags(self):
+        for flags in ({}, {'OMNI_GAME_FREE': 'off'}):
+            with mock.patch.dict(os.environ, flags):
+                plan = self.compiled(approved(STYLE))
+            kinds = sorted(G._kind(r.purpose) for r in self.images(plan))
+            self.assertEqual(kinds, ['hero', 'icon'], flags)
+
+    def test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code(self):
+        compiled, plan = self.worker_plan()
+        self.assertEqual(self.images(plan), [])
+        rows = G.left_out_rows(plan)
+        self.assertEqual(sorted(r['picture'] for r in rows), ['hero', 'icon'])
+        self.assertTrue(all(r['why'] == G.LEFT_OUT_GAME_CODE and r['left_out'] for r in rows), rows)
         self.assertIn('NIGHTLINE', rows[0]['subject'])
+        self.assertEqual(len(plan.requirements), len(compiled.requirements) - 2)
 
-    def test_a_free_game_with_an_art_plan_has_no_generic_image_and_says_its_art_is_made_by_the_game(self):
-        _plan, rows = self.left_out(OMNI_GAME_FREE_ART='owner')
-        self.assertTrue(rows and all(r['why'] == G.LEFT_OUT_GAME_ART for r in rows), rows)
+    def test_the_owners_free_game_with_an_art_plan_says_its_art_is_made_by_the_game(self):
+        _compiled, plan = self.worker_plan(OMNI_GAME_FREE_ART='owner')
+        self.assertTrue(all(r['why'] == G.LEFT_OUT_GAME_ART for r in G.left_out_rows(plan)))
 
-    def test_the_old_kit_game_still_plans_its_hero(self):
-        self.env(OMNI_GAME_FREE='off')
-        plan = self.compile(approved(STYLE))
-        self.assertEqual(len([r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY and G._kind(r.purpose) == 'hero']), 1)
-        self.assertEqual([r for r in G.left_out_rows(plan) if r['why'].startswith('game-')], [])
+    def test_the_left_out_is_a_warning_and_a_row_of_the_evidence(self):
+        with self.assertLogs('omni_prod.generated_images', 'WARNING') as logs:
+            _compiled, plan = self.worker_plan()
+        self.assertTrue(any('IMAGE_LEFT_OUT_GAME_ART' in line for line in logs.output), logs.output)
+        rows = G.rate_limited_rows(plan, {'requirements': []})                  # what worker_tasks adds to the image evidence
+        self.assertEqual(sorted(r['picture'] for r in rows), ['hero', 'icon'])
 
-    def test_a_site_with_a_picture_answer_still_plans_its_hero(self):
-        self.env()
-        plan = self.compile(site_approved('מסעדה איטלקית עם פסטה על שולחן עץ'))
-        heroes = [r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY and G._kind(r.purpose) == 'hero']
-        self.assertEqual(len(heroes), 1)
-        self.assertEqual(heroes[0].constraints['subject'], 'מסעדה איטלקית עם פסטה על שולחן עץ')
-        self.assertEqual([r for r in G.left_out_rows(plan) if r['why'].startswith('game-')], [])
+    def test_every_other_build_keeps_the_plan_as_compiled(self):
+        compiled = self.compiled(approved(STYLE))
+        for label, account, request, env in (('another account', 'usr_someone_else', None, {}),
+                                             ('the free flag off', OWNER, None, {'OMNI_GAME_FREE': 'off'}),
+                                             ('a build that is not a game', OWNER, {'build_contract': {'output_family': 'website'}}, {})):
+            with mock.patch.dict(os.environ, env):
+                got = G.without_free_game_pictures(compiled, request={'user_id': account, **(request or self.GAME)}, prompt=approved(STYLE))
+            self.assertIs(got, compiled, label)
+        site = self.compiled(site_approved('מסעדה איטלקית עם פסטה על שולחן עץ'))
+        self.assertIs(G.without_free_game_pictures(site, request={'user_id': OWNER, 'build_contract': {'output_family': 'website'}},
+                                                   prompt=''), site)
+        self.assertEqual(len([r for r in self.images(site) if G._kind(r.purpose) == 'hero']), 1)
 
     def test_install_makes_no_acceptance_for_a_free_game_plan(self):
-        plan, _rows = self.left_out()
+        _compiled, plan = self.worker_plan()
         inner = object()
         engine = SimpleNamespace(executor=inner)
         self.assertEqual(G.install(engine, prompt='the prompt', plan=plan, evidence=None, store=None), 'the prompt')
         self.assertIs(engine.executor, inner)                      # no GeneratedImagesExecutor wraps the game's chain
         self.assertFalse(hasattr(engine, 'generated_images'))
+
+    def test_the_worker_filters_the_plan_before_the_capability_stage_makes_a_picture(self):
+        src = (ROOT / 'omni_prod' / 'worker_tasks.py').read_text(encoding='utf-8')
+        call = src.index('capability_plan = without_free_game_pictures(capability_plan, request=request, prompt=prompt)')
+        self.assertLess(call, src.index('prepare_image_prompts(\n                capability_plan'))
+        self.assertLess(call, src.index('capability_stage.prepare('))
 
     def test_the_evidence_view_says_both_reasons_in_three_languages(self):
         src = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')

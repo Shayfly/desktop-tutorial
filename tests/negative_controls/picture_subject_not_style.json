@@ -6,7 +6,8 @@
     "omni_prod/image_prompt.py",
     "omni_prod/image_retry.py",
     "omni_prod/generated_images.py",
-    "omni_prod/game_studio_art.py"
+    "omni_prod/game_studio_art.py",
+    "omni_prod/worker_tasks.py"
   ],
   "controls": [
     {
@@ -96,53 +97,53 @@
     },
     {
       "id": "NC6",
-      "what": "a free game's generic hero and icon are planned again (the exclusion is off)",
+      "what": "the worker's filter leaves a free game's generic hero and icon in the plan",
       "mutations": [
         {
-          "file": "omni_prod/capability_planner.py",
-          "old": "if read_output_type(full_prompt or \"\") == \"game\" and free_mode() != \"off\":",
-          "new": "if False:  # NEGATIVE CONTROL"
+          "file": "omni_prod/generated_images.py",
+          "old": "if not images or not is_game_build(request) or not free_enabled(account):",
+          "new": "if True:  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
-        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
       ],
       "expect_failed": [
-        "test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+        "test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
       ]
     },
     {
       "id": "NC7",
-      "what": "the exclusion covers the old kit game too (it reads output family only, not the free path)",
+      "what": "the filter ignores the free flag and the account: every game, the kit game and another account's too, loses its pictures",
       "mutations": [
         {
-          "file": "omni_prod/capability_planner.py",
-          "old": " == \"game\" and free_mode() != \"off\":",
-          "new": " == \"game\":"
+          "file": "omni_prod/generated_images.py",
+          "old": "if not images or not is_game_build(request) or not free_enabled(account):",
+          "new": "if not images or not is_game_build(request):"
         }
       ],
       "targets": [
-        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_the_old_kit_game_still_plans_its_hero"
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_every_other_build_keeps_the_plan_as_compiled"
       ],
       "expect_failed": [
-        "test_the_old_kit_game_still_plans_its_hero"
+        "test_every_other_build_keeps_the_plan_as_compiled"
       ]
     },
     {
       "id": "NC8",
-      "what": "a free game with no art plan is told its art is made by the game's pipeline (the art flag is not read)",
+      "what": "a free game with no art plan is told its art is made by the game's pipeline (the worker's art flag is not read)",
       "mutations": [
         {
-          "file": "omni_prod/capability_planner.py",
-          "old": "why = LEFT_OUT_GAME_ART if art_mode() != \"off\" else LEFT_OUT_GAME_CODE",
+          "file": "omni_prod/generated_images.py",
+          "old": "why = LEFT_OUT_GAME_ART if art_enabled(account) else LEFT_OUT_GAME_CODE",
           "new": "why = LEFT_OUT_GAME_ART"
         }
       ],
       "targets": [
-        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
       ],
       "expect_failed": [
-        "test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+        "test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
       ]
     },
     {
@@ -160,6 +161,23 @@
       ],
       "expect_failed": [
         "test_the_subject_is_first_and_survives_a_long_brief"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the worker no longer calls the filter before the capability stage (the pictures are made and paid for)",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "capability_plan = without_free_game_pictures(capability_plan, request=request, prompt=prompt)",
+          "new": "pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_the_worker_filters_the_plan_before_the_capability_stage_makes_a_picture"
+      ],
+      "expect_failed": [
+        "test_the_worker_filters_the_plan_before_the_capability_stage_makes_a_picture"
       ]
     }
   ]
