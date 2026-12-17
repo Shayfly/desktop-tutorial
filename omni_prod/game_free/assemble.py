@@ -69,7 +69,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
             raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
     if lang not in ('he', 'ar', 'en'):
         raise ValueError(f'lang must be he, ar or en, not {lang!r}')
-    problems = check_code(code, max_chars)
+    problems = check_code(code) if max_chars == MAX_CODE_CHARS else check_code(code, max_chars)      # the default ceiling is called as before (the browser tests replace check_code with a one-argument function)
     if problems:
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
