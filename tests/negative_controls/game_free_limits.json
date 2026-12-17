@@ -40,6 +40,186 @@
    "expect_failed": [
     "test_a_handle_the_game_may_not_use_is_named_in_the_finding"
    ]
+  },
+  {
+   "id": "NC3",
+   "what": "every account gets the owner's 120,000 characters and 40,000 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if owner else (MAX_CODE_CHARS, OUTPUT_TOKENS)",
+     "new": "if True else (MAX_CODE_CHARS, OUTPUT_TOKENS)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheSizeLimit"
+   ],
+   "expect_failed": [
+    "test_a_customers_game_over_60000_is_refused_and_the_owners_is_not",
+    "test_only_the_owners_account_gets_the_larger_limits",
+    "test_the_corrective_call_is_told_the_real_size_the_target_and_how_much_to_remove"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the repair round is not told the size",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])",
+     "new": "'instruction': FIX"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_code_refused_twice_goes_to_the_engines_repair_round_and_is_repaired"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the size note does not say how much to remove",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "which means removing at least {n - target:,} characters",
+     "new": "which means removing at least {n:,} characters"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheSizeLimit"
+   ],
+   "expect_failed": [
+    "test_the_corrective_call_is_told_the_real_size_the_target_and_how_much_to_remove"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a second refusal raises out of the engine again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if state.rejected_rounds <= 0:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_a_good_answer_after_a_refused_one_resets_the_count",
+    "test_after_the_rounds_it_raises_game_code_rejected_and_the_worker_names_it",
+    "test_an_answer_with_no_code_cannot_be_repaired_and_stops_at_once",
+    "test_code_refused_twice_goes_to_the_engines_repair_round_and_is_repaired",
+    "test_the_owners_70000_character_game_builds_through_the_whole_engine_and_a_customers_does_not_pass_unrepaired",
+    "test_the_refused_code_is_never_served_or_played"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "refused answers in a row are not bounded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if state.rejections > state.rejected_rounds or lenient is None:",
+     "new": "if lenient is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_after_the_rounds_it_raises_game_code_rejected_and_the_worker_names_it"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a refused game is reported as worker_exception again",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return 'model_game_rejected'",
+     "new": "        return 'worker_exception'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_after_the_rounds_it_raises_game_code_rejected_and_the_worker_names_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "refused code is put in the page (and would be served)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "(UNCHECKED_PAGE if state.rejection else build_page(",
+     "new": "(UNCHECKED_PAGE if False else build_page("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_after_the_rounds_it_raises_game_code_rejected_and_the_worker_names_it",
+    "test_code_refused_twice_goes_to_the_engines_repair_round_and_is_repaired",
+    "test_the_owners_70000_character_game_builds_through_the_whole_engine_and_a_customers_does_not_pass_unrepaired",
+    "test_the_refused_code_is_never_served_or_played"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the executor checks the owner's game against the customer ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])",
+     "new": "max_chars=MAX_CODE_CHARS)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_the_owners_70000_character_game_builds_through_the_whole_engine_and_a_customers_does_not_pass_unrepaired"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the prompt states a number of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "about @@TARGET@@ characters",
+     "new": "about 55,000 characters"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheSizeLimit"
+   ],
+   "expect_failed": [
+    "test_the_prompt_and_the_repair_share_one_target_under_both_ceilings"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the worker does not tell the builder whose account it is",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "owner=_owner_account(request.get('user_id')),",
+     "new": "owner=False,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheWorkersOwnerChoice"
+   ],
+   "expect_failed": [
+    "test_the_workers_free_engine_is_the_owners_only_for_his_account"
+   ]
   }
  ]
 }

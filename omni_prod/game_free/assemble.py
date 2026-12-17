@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from .guard import check_code
+from .guard import MAX_CODE_CHARS, check_code
 
 KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
 STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
@@ -55,7 +55,7 @@ PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
 ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
 
 
-def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None) -> str:
+def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
@@ -69,7 +69,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
             raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
     if lang not in ('he', 'ar', 'en'):
         raise ValueError(f'lang must be he, ar or en, not {lang!r}')
-    problems = check_code(code)
+    problems = check_code(code, max_chars)
     if problems:
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
