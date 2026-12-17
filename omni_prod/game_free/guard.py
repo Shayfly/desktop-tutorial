@@ -11,13 +11,16 @@ from __future__ import annotations
 import re
 
 MAX_CODE_CHARS = 60_000      # 16,000 output tokens are about 50,000 characters of JSON: more than this cannot be a complete answer
+# The one list of the kit's handles a game may call. prompt.py teaches them, studio.js exports them, the rule below refuses the rest; tests/test_game_free.py keeps the three equal
+# (2026-12-17: the prompt taught Studio.counter while this list lacked it, so every game that followed the prompt was refused).
+ALLOWED_HANDLES = ('game', 'art', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')
 _RULES = [
     (r'\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\s*\(|\bimport\s+[\w{*]', 'network and module loading are not available: the game is one file'),
     (r'\beval\s*\(|new\s+Function\b|\bFunction\s*\(|setTimeout\s*\(\s*[\'"`]|setInterval\s*\(\s*[\'"`]', 'dynamic code (eval, new Function, string timers) is not allowed'),
     (r'\b(document|window|globalThis|navigator)\b|\blocation\s*[.=\[]|\bhistory\s*\.|\b(self|top|parent|frames|opener)\s*\.\s*(top|parent|opener|location|document|window|open|postMessage|frames|self)\b',
      'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch'),
     (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|\.constructor\b|__proto__|\bReflect\b|\bProxy\b|\bimportScripts\b|\bWorker\b|\bnew\s+Image\b|\bImage\s*\(', 'reaching the page, the prototype chain, a worker or an image by address is not allowed'),
-    (r'__studio|\bStudioSave\b|\bStudio\s*\.\s*(?!game\b|art\b|tiles\b|moveBody\b|platformer\b|stepBody\b|overlap\b|ball\b|ease\b|clamp\b|lerp\b|physics\b|version\b)', 'the kit\'s own handles are not for the game'),
+    (r'__studio|\bStudioSave\b|\bStudio\s*\.\s*(?!(?:' + '|'.join(ALLOWED_HANDLES) + r')\b)\w*', 'the kit\'s own handles are not for the game: the game may use only Studio.' + ', Studio.'.join(ALLOWED_HANDLES)),
     (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (the best score is kept for you; progress is g.save(key, value) and g.load(key, fallback))'),
     (r'Math\s*\.\s*random\s*\(', 'Math.random breaks replay: use g.rand() for the game and g.fx() for looks'),
     (r'\bDate\s*\.\s*now\s*\(|new\s+Date\b|performance\s*\.\s*now\s*\(', 'the clock breaks replay: use the dt of update and g.time'),

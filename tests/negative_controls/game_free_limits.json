@@ -1,0 +1,45 @@
+{
+ "pr": "game-build-size-and-handles",
+ "sha256": [
+  "tests/test_game_free_limits.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the guard refuses Studio.counter again, which the prompt teaches (the owner's football game, 2026-12-17)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "'version', 'counter')",
+     "new": "'version')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheHandles"
+   ],
+   "expect_failed": [
+    "test_every_handle_the_prompt_teaches_is_allowed_by_the_guard",
+    "test_every_handle_the_kit_exports_is_allowed_by_the_guard",
+    "test_a_game_that_counts_stages_with_the_kits_counter_is_accepted",
+    "test_a_handle_the_game_may_not_use_is_named_in_the_finding"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the finding names only 'Studio.', not the handle the game used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "+ r')\\b)\\w*', 'the kit",
+     "new": "+ r')\\b)', 'the kit"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheHandles"
+   ],
+   "expect_failed": [
+    "test_a_handle_the_game_may_not_use_is_named_in_the_finding"
+   ]
+  }
+ ]
+}
