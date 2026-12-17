@@ -80,7 +80,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/assemble.py",
-     "old": "    problems = check_code(code)\n    if problems:",
+     "old": "    problems = check_code(code, max_chars)\n    if problems:",
      "new": "    problems = []\n    if problems:"
     }
    ],
@@ -287,8 +287,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "json.dumps(user, ensure_ascii=False), max_tokens=16000)",
-     "new": "json.dumps(user, ensure_ascii=False), max_tokens=1600000)"
+     "old": "json.dumps(user, ensure_ascii=False), max_tokens=tokens)",
+     "new": "json.dumps(user, ensure_ascii=False), max_tokens=tokens * 100)"
     }
    ],
    "targets": [
@@ -304,8 +304,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "json.dumps(fix, ensure_ascii=False), max_tokens=16000)",
-     "new": "json.dumps(fix, ensure_ascii=False), max_tokens=1600000)"
+     "old": "json.dumps(fix, ensure_ascii=False), max_tokens=tokens)",
+     "new": "json.dumps(fix, ensure_ascii=False), max_tokens=tokens * 100)"
     }
    ],
    "targets": [
