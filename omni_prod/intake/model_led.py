@@ -222,6 +222,10 @@ DEFAULT_PERSISTENCE = {
     'he': 'האתר לא שומר מידע מהמבקרים: זו ברירת מחדל מוצהרת, ואפשר לשנות אותה בשיחה.',
     'en': 'The site stores nothing from visitors: a declared default, which you can change in the chat.',
     'ar': 'الموقع لا يحفظ أي معلومات من الزوار: افتراض معلن، ويمكنكم تغييره في المحادثة.'}
+DEFAULT_RECORDS = {
+    'he': 'האתר שומר את מה שהמבקרים ממלאים, כמו שכתבתם: זו ברירת מחדל מוצהרת, ואפשר לשנות אותה בשיחה.',
+    'en': 'The site keeps what visitors fill in, as you wrote: a declared default, which you can change in the chat.',
+    'ar': 'الموقع يحفظ ما يملؤه الزوار كما كتبتم: افتراض معلن، ويمكنكم تغييره في المحادثة.'}
 NOTES = {
     'incomplete': {'he': 'עדיין חסר משהו שאי אפשר להשלים לבד, ולכן אין עדיין סיכום. כתבו לי מה לשנות או להוסיף.',
                    'en': 'Something is still missing that cannot be settled by default, so there is no summary yet. Tell me what to change or add.',
@@ -409,18 +413,23 @@ def proposed_said(field: str, value: str, quote: str) -> dict:
 
 
 def collect_quote(said: str):
-    """The customer's own piece that says the site COLLECTS personal details ("טופס הרשמה עם שם וטלפון"), the last one if a later piece did not take it
-    back, else None. A sensitive item their words state is never closed with the opposite default (review of #788, B-1)."""
+    """The customer's own words that say the site COLLECTS personal details ("טופס הרשמה עם שם וטלפון"), the last one if a later piece did not take it
+    back, else None. The pieces are cut at "but / except / a comma" so that "אין טופס שמאסף פרטים, אבל יש טופס הרשמה עם שם וטלפון" is read as a
+    negation FOLLOWED BY a statement (round 5, B-1): a positive piece is one with the names of details and no negator of its own."""
     found = None
     for piece in _PIECE.split(said or ''):
-        piece = ' '.join(piece.split()).lstrip('-\u2013\u2022* ')
-        if not piece:
-            continue
-        if _POS_PERSONAL.search(piece) and clean_negation(piece) and not _NO_COLLECT.search(piece):
-            found = piece[:160]
-        elif _NO_COLLECT.search(piece):
-            found = None
+        for sub in re.split(r'\s*(?:,|(?<![\w\u0590-\u05ff])(?:אבל|אלא|but)(?![\w\u0590-\u05ff]))\s*', piece or ''):
+            sub = ' '.join(sub.split()).lstrip('-\u2013\u2022* ')
+            if not sub:
+                continue
+            if _NO_COLLECT.search(sub):
+                found = None
+            elif _POS_PERSONAL.search(sub) and not _SUB_NEG.search(sub):
+                found = sub[:160]
     return found
+
+
+_SUB_NEG = re.compile(r'(?<![\w\u0590-\u05ff])(?:אין|בלי|ללא|לא|אל)(?![\w\u0590-\u05ff])')
 
 
 # the value a declared default CHOSE, said next to the line that says it was not decided (review of #788 nit: the sign-in line did not name the value)

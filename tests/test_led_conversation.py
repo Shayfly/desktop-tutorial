@@ -1063,3 +1063,56 @@ class TestScripts:
     @staticmethod
     def ready_after_one(n, message, led, brief):
         return reply('הבנתי, מסעדה. איזה סגנון תרצו?') if n == 0 else reply('מצוין, אסכם.', ready=True)
+
+
+GYM_B = 'אני רוצה אתר לחדר כושר שלי בשם "כוח". עם לוח שעות, טלפון 03-5551234. '
+NEG_THEN_FORM = GYM_B + 'אין התחברות ואין טופס שמאסף פרטים.'
+
+
+class Q_Round5(unittest.TestCase):
+    """The re-review of bfb4195c: a detail that was asked for stays asked for, and a negation taken back takes its derived defaults with it."""
+
+    def test_q_a_form_that_collects_after_a_negation_in_the_same_message_is_not_closed_with_no(self):          # B-1
+        said = GYM_B + 'אין טופס שמאסף פרטים, אבל יש טופס הרשמה לתור עם שם וטלפון.'
+        self.assertIsNotNone(ML.collect_quote(said))
+        for dont_know in ('לא יודע', 'לא בטוח', 'תחליטו אתם'):
+            with self.subTest(answer=dont_know):
+                turns, sup, _m, _x = drive([said, 'כן', dont_know], _asks_personal)
+                held = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
+                self.assertEqual(held.get('value'), 'yes', held)
+                self.assertNotEqual(held.get('confidence'), 'safe_default')
+
+    def test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary(self):          # B-3
+        lines = [NEG_THEN_FORM, 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון', '1', 'רק אנחנו רואים אותם, זה כלי פנימי', 'תסכמו', 'תסכמו']
+        turns, sup, _m, _x = drive(lines, natural)
+        brief = sup.briefs.latest(PROJECT).brief
+        self.assertTrue(summary_turns(turns), [t.reply for t in turns])
+        self.assertLessEqual(turns.index(summary_turns(turns)[0]), 5)
+        self.assertEqual((brief.fields.get('personal_data') or {}).get('value'), 'yes')
+        self.assertIn('הרשמה', (brief.fields.get('personal_data') or {}).get('explicit') or '')           # a bare "1" never replaces their words
+        self.assertNotEqual((brief.fields.get('content_only') or {}).get('value'), 'yes')            # the derived "stores nothing" went with the negation
+        self.assertIsNotNone(brief.fields.get('access_scope'))                                       # the access decision is settled, with its value on the card
+        self.assertEqual(d.contradictions(brief), [])
+        texts = [ML.normal(t.reply) for t in turns]
+        self.assertEqual(len(set(texts)), len(texts), texts)                                         # no text twice
+
+    def test_q_the_access_default_is_declared_on_the_card_with_its_value(self):
+        turns, _s, _m, _x = drive([NEG_THEN_FORM, 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון', 'תסכמו'], natural)
+        notes = ' '.join(_card(summary_turns(turns)[0])['notes'])
+        self.assertIn('ברירת מחדל שקבענו', notes)
+        self.assertIn('כפי שכתבתם', notes)
+
+    def test_q_a_summary_already_shown_is_reissued_when_the_negation_is_taken_back(self):                    # B-3, after the summary
+        turns, sup, _m, _x = drive([NEG_THEN_FORM, 'תסכמו', 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון'], natural)
+        last = turns[-1]
+        self.assertEqual(last.gate, 'spec')
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in last.actions))
+        brief = sup.briefs.latest(PROJECT).brief
+        self.assertEqual((brief.fields.get('content_only') or {}).get('value'), 'no')
+        self.assertEqual(d.contradictions(brief), [])
+
+    def test_q_a_bare_answer_never_replaces_the_words_of_the_request_as_the_quote(self):
+        _t, sup, _m, _x = drive([GYM_FORM, '1', 'תסכמו'], _asks_personal)
+        held = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
+        self.assertEqual(held.get('value'), 'yes', held)
+        self.assertIn('הרשמה', held.get('explicit') or '')

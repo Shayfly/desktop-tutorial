@@ -2946,6 +2946,16 @@ class ConversationSupervisor:
                     brief.fields['personal_data'] = {'value': 'no', 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}
             else:
                 self._lead_close(project_id, q, brief, closed, defaults, names, 'led')
+        # round 5, B-1/B-3: personal data kept + no sign-in + outside visitors is the contradiction `main` settles by ASKING who sees the list and, when the
+        # question stays unanswered, by the declared default L.ACCESS_DEFAULT (said in the summary with its value). The led close takes the same default,
+        # never a silent one, and only when the customer has not decided it
+        if (d.contradictions(brief) and 'access_scope' not in brief.fields
+                and (only is None or 'access_scope' in only or 'personal_data' in only)):
+            brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
+                                            'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
+            defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}
+            closed['access_scope'] = 'led'
+            names['access_scope'] = {'he': _plain_question(d.BY_ID['access_scope'], 'he'), 'en': _plain_question(d.BY_ID['access_scope'], 'en')}
         if only is not None:
             brief.open_material = [f for f in (brief.open_material or ()) if f not in only]
             brief.assets[L.KEY] = {**entry, 'closed': closed, 'closed_names': names, 'defaults': defaults}
@@ -2963,9 +2973,11 @@ class ConversationSupervisor:
                 if oq.id in d.PICTURE_QUESTIONS:       # the contract's picture questions have their own stated default (said in the summary)
                     changed = d.record_picture_answer(brief, oq.id, None) or changed
                 elif card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':
-                    brief.fields[field] = {'value': 'yes', 'source': 'default', 'question_id': card.id, 'confidence': 'declared_default',
-                                           'explicit': 'declared default: the site stores nothing from visitors'}
-                    defaults[field] = ML.DEFAULT_PERSISTENCE
+                    keeps = (brief.fields.get('personal_data') or {}).get('value') == 'yes'       # round 5: their words keep details -> the site keeps records
+                    brief.fields[field] = {'value': 'no' if keeps else 'yes', 'source': 'default', 'question_id': card.id, 'confidence': 'declared_default',
+                                           'explicit': ('declared default: the site keeps what visitors fill in, as the request says' if keeps
+                                                        else 'declared default: the site stores nothing from visitors')}
+                    defaults[field] = ML.DEFAULT_RECORDS if keeps else ML.DEFAULT_PERSISTENCE
                     changed = True
             if not changed:
                 break

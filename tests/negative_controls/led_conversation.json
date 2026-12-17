@@ -169,8 +169,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                elif card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':\n                    brief.fields[field] = {'value': 'yes'",
-     "new": "                elif False and card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':  # NEGATIVE CONTROL\n                    brief.fields[field] = {'value': 'yes'"
+     "old": "                elif card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':\n                    keeps =",
+     "new": "                elif False and card is not None and (brief.fields.get(field) or {}).get('source') != 'answer':  # NEGATIVE CONTROL\n                    keeps ="
     }
    ],
    "targets": [
@@ -794,6 +794,59 @@
    ],
    "expect_failed": [
     "test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion"
+   ]
+  },
+  {
+   "id": "LC47",
+   "what": "\"there is no collecting form, but there is a sign-up form with name and phone\" is read as a negation only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "            elif _POS_PERSONAL.search(sub) and not _SUB_NEG.search(sub):",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::Q_Round5::test_q_a_form_that_collects_after_a_negation_in_the_same_message_is_not_closed_with_no"
+   ],
+   "expect_failed": [
+    "test_q_a_form_that_collects_after_a_negation_in_the_same_message_is_not_closed_with_no"
+   ]
+  },
+  {
+   "id": "LC49",
+   "what": "the access contradiction (no sign-in + personal data + outside visitors) is left unsettled: no summary",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (d.contradictions(brief) and 'access_scope' not in brief.fields",
+     "new": "        if (False and d.contradictions(brief) and 'access_scope' not in brief.fields"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::Q_Round5::test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary",
+    "tests/test_led_conversation.py::Q_Round5::test_q_the_access_default_is_declared_on_the_card_with_its_value"
+   ],
+   "expect_failed": [
+    "test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary",
+    "test_q_the_access_default_is_declared_on_the_card_with_its_value"
+   ]
+  },
+  {
+   "id": "LC50",
+   "what": "the contract persistence default says \"stores nothing\" although the customer asked to keep details",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "{'value': 'no' if keeps else 'yes', 'source': 'default'",
+     "new": "{'value': 'yes', 'source': 'default'"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::Q_Round5::test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary"
+   ],
+   "expect_failed": [
+    "test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary"
    ]
   }
  ]
