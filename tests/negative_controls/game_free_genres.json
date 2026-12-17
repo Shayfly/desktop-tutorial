@@ -1,0 +1,216 @@
+{
+ "pr": "game-guard-global-access-only",
+ "sha256": [
+  "tests/test_game_free_genres.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "window, document and navigator are refused as a field name again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(G + r'(document|window|globalThis|navigator)\\b'",
+     "new": "(r'\\b(document|window|globalThis|navigator)\\b'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheGenreCorpus"
+   ],
+   "expect_failed": [
+    "test_every_valid_game_of_the_corpus_is_accepted",
+    "test_the_idioms_that_were_refused_by_mistake_are_accepted"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "history is refused as a field name again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "G + r'history\\s*[.\\[]'",
+     "new": "r'\\bhistory\\s*[.\\[]'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheGenreCorpus"
+   ],
+   "expect_failed": [
+    "test_every_valid_game_of_the_corpus_is_accepted",
+    "test_the_idioms_that_were_refused_by_mistake_are_accepted"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "location is refused as a field name again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "G + r'location\\s*[.=\\[](?!=)'",
+     "new": "r'\\blocation\\s*[.=\\[](?!=)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheGenreCorpus"
+   ],
+   "expect_failed": [
+    "test_every_valid_game_of_the_corpus_is_accepted",
+    "test_the_idioms_that_were_refused_by_mistake_are_accepted"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "--> is refused anywhere in the code again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "|^\\s*-->'",
+     "new": "|-->'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheGenreCorpus"
+   ],
+   "expect_failed": [
+    "test_the_idioms_that_were_refused_by_mistake_are_accepted"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a .constructor is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\.constructor\\b', 'the constructor chain",
+     "new": "(r'\\.constructorX\\b', 'the constructor chain"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "an object key named window is refused again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "return not (re.match(r'\\s*:(?!:)', after) and (before == '' or before[-1] in '{,'))",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheGenreCorpus"
+   ],
+   "expect_failed": [
+    "test_every_valid_game_of_the_corpus_is_accepted",
+    "test_the_idioms_that_were_refused_by_mistake_are_accepted"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the global window is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(G + r'(document|window|globalThis|navigator)\\b'",
+     "new": "(G + r'(documentX|windowX|globalThisX|navigatorX)\\b'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "this.location (and the other members of a global-ish receiver) is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(location|history|document|window|top|parent|self|frames|opener|caches|Worker|Reflect|Proxy|Image|navigator|globalThis|open|postMessage|defaultView)\\b'",
+     "new": "(locationX|historyX|documentX|windowX|topX|parentX|selfX|framesX|openerX|cachesX|WorkerX|ReflectX|ProxyX|ImageX|navigatorX|globalThisX|openX|postMessageX|defaultViewX)\\b'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a variable with a global name is refused with no rename hint",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "RENAME = \" If this is your own variable or field, rename it",
+     "new": "RENAME = \" If this is your own thing, change it"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_a_variable_with_a_global_name_gets_a_rename_hint"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "copying the window into a variable (var t = self) is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(?<![=!<>])=(?!=)\\s*(self|globalThis",
+     "new": "(?<![=!<>])=(?!=)\\s*(selfX|globalThisX"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ]
+  },
+  {
+   "id": "NC11",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'(?<![\\w$.])this\\b(?!\\s*\\.)'",
+     "new": "(r'(?<![\\w$.])thisX\\b(?!\\s*\\.)'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ],
+   "what": "`this` taken as a value (var w = this) is no longer refused"
+  },
+  {
+   "id": "NC12",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "(r'\\.\\s*(document|navigator|globalThis|defaultView|ownerDocument)\\b'",
+     "new": "(r'\\.\\s*(documentX|navigatorX|globalThisX|defaultViewX|ownerDocumentX)\\b'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_genres.py::TheRealAccessIsStillRefused"
+   ],
+   "expect_failed": [
+    "test_every_access_to_a_global_is_refused"
+   ],
+   "what": ".document reached through any object is no longer refused"
+  }
+ ]
+}

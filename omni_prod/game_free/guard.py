@@ -16,23 +16,48 @@ PROMPT_TARGET_CHARS = 45_000     # a design decision for EVERY account, the owne
 # The one list of the kit's handles a game may call. prompt.py teaches them, studio.js exports them, the rule below refuses the rest; tests/test_game_free.py keeps the three equal
 # (2026-12-17: the prompt taught Studio.counter while this list lacked it, so every game that followed the prompt was refused).
 ALLOWED_HANDLES = ('game', 'art', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')
+G = r'(?<![\w$.])'              # a name that starts an expression: not after a dot and not the tail of a longer name
+RENAME = " If this is your own variable or field, rename it (for example 'history' to 'timeline', 'window' to 'timeWindow', 'location' to 'place')."
+
+
+def _not_a_key(line: str, m) -> bool:
+    """True when the match is a key of an object literal ({ window: 3 } or a line that starts with it), not an access to a global."""
+    before, after = line[:m.start()].rstrip(), line[m.end():]
+    return not (re.match(r'\s*:(?!:)', after) and (before == '' or before[-1] in '{,'))
+
+
+GLOBALISH = 'this|self|globalThis|window|top|parent|frames|opener'      # names that can be the global object, or a way to another window
+
+
 _RULES = [
     (r'\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\s*\(|\bimport\s+[\w{*]', 'network and module loading are not available: the game is one file'),
     (r'\beval\s*\(|new\s+Function\b|\bFunction\s*\(|setTimeout\s*\(\s*[\'"`]|setInterval\s*\(\s*[\'"`]', 'dynamic code (eval, new Function, string timers) is not allowed'),
-    (r'\b(document|window|globalThis|navigator)\b|\blocation\s*[.=\[]|\bhistory\s*\.|\b(self|top|parent|frames|opener)\s*\.\s*(top|parent|opener|location|document|window|open|postMessage|frames|self)\b',
-     'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch'),
-    (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|\.constructor\b|__proto__|\bReflect\b|\bProxy\b|\bimportScripts\b|\bWorker\b|\bnew\s+Image\b|\bImage\s*\(', 'reaching the page, the prototype chain, a worker or an image by address is not allowed'),
+    # Only an access AS A GLOBAL is refused (2026-12-17, the genre corpus of tests/fixtures/game_genres): the name at the start of an expression, not after a dot
+    # (g.state.window, team.location, x.history.push are the game's own fields), not as a key of an object literal ({ window: 3 }). A variable of the game's own with one of
+    # these names is refused too, because a top-level var of that name IS the global: the finding says so and names a rename.
+    (G + r'(document|window|globalThis|navigator)\b', 'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch.' + RENAME, _not_a_key),
+    (G + r'location\s*[.=\[](?!=)', 'the page and the browser belong to the kit (location).' + RENAME, _not_a_key),
+    (G + r'history\s*[.\[]', 'the page and the browser belong to the kit (history).' + RENAME, _not_a_key),
+    # What reaches the global object by another road is refused as the old rules did, so that narrowing a name to "an access as a global" does not open an alias (review of #797, B-1):
+    # a global-ish receiver with any of its dangerous members, the global object (or `this`) put into a variable, a value or a destructuring, and the DOM-only members after any dot.
+    (r'(?<![\w$])(' + GLOBALISH + r')\s*\.\s*(location|history|document|window|top|parent|self|frames|opener|caches|Worker|Reflect|Proxy|Image|navigator|globalThis|open|postMessage|defaultView)\b', 'the page and the browser belong to the kit: no reaching the window, its location or another window.' + RENAME),
+    (r'\.\s*(document|navigator|globalThis|defaultView|ownerDocument)\b', 'the page and the browser belong to the kit: the document and the global object are not reachable through any object'),
+    (r'(?<![\w$.])this\b(?!\s*\.)', 'the global object may not be taken as a value: `this` is only for this.field (a global alias reaches the page)'),
+    (r'(?<![=!<>])=(?!=)\s*(self|globalThis|window|top|parent|frames|opener)\s*(?:[;,)}\]]|$)|:\s*(' + GLOBALISH + r')\s*[,}]', 'the window may not be copied into a variable, a field or a destructuring (a global alias reaches the page).' + RENAME),
+    (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|__proto__|' + G + r'(Reflect|Proxy|Worker)\b|\bnew\s+Image\b|' + G + r'Image\s*\(',
+     'reaching the page, the prototype chain, a worker or an image by address is not allowed.' + RENAME),
+    (r'\.constructor\b', 'the constructor chain reaches Function and the global object: not allowed'),
     (r'__studio|\bStudioSave\b|\bStudio\s*\.\s*(?!(?:' + '|'.join(ALLOWED_HANDLES) + r')\b)\w*', 'the kit\'s own handles are not for the game: the game may use only Studio.' + ', Studio.'.join(ALLOWED_HANDLES)),
-    (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (the best score is kept for you; progress is g.save(key, value) and g.load(key, fallback))'),
+    (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|' + G + r'caches\s*\.\s*(open|match|keys|has|delete)\b|\b(self|window|globalThis)\s*\.\s*caches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (the best score is kept for you; progress is g.save(key, value) and g.load(key, fallback))'),
     (r'Math\s*\.\s*random\s*\(', 'Math.random breaks replay: use g.rand() for the game and g.fx() for looks'),
     (r'\bDate\s*\.\s*now\s*\(|new\s+Date\b|performance\s*\.\s*now\s*\(', 'the clock breaks replay: use the dt of update and g.time'),
     (r'\brequestAnimationFrame\b|\bsetInterval\b|\bsetTimeout\b', 'the kit runs the loop: use update(g, dt, input) and g.after(seconds, fn)'),
     (r'https?://|//[a-z0-9.-]+\.[a-z]{2,}/|\burl\s*\(\s*[\'"]?(https?:|//|data:)', 'no external address: every picture is drawn or comes from the kit'),
-    (r'</\s*script|<!--|-->', 'the code may not hold a script-closing or comment tag'),
+    (r'</\s*script|<!--|^\s*-->', 'the code may not hold a script-closing or comment tag (a line may not start with -->)'),
     (r'\bdocument\s*\.\s*(createElement|body|head|getElementById|querySelector)|\.innerHTML\b|\binsertAdjacent', 'the page belongs to the kit: draw on the canvas context you are given'),
     (r'\bAudioContext\b|webkitAudioContext', 'sound goes through g.sound (play, tone, music)'),
 ]
-_COMPILED = [(re.compile(p), why) for p, why in _RULES]
+_COMPILED = [(re.compile(r[0]), r[1], r[2] if len(r) > 2 else None) for r in _RULES]
 
 
 _REGEX_AFTER = set('(=:,[!&|?{};+-*%<>~^')
@@ -117,8 +142,8 @@ def check_code(code: str, max_chars: int = MAX_CODE_CHARS) -> list[str]:
         problems.append('Studio.game must be called exactly once')
     bare = _strip(code)
     for n, line in enumerate(bare.split('\n'), 1):
-        for rx, why in _COMPILED:
-            m = rx.search(line)
+        for rx, why, keep in _COMPILED:
+            m = next((x for x in rx.finditer(line) if keep is None or keep(line, x)), None)
             if m:
                 problems.append(f'line {n}: {m.group(0).strip()!r}: {why}')
     # a closing script tag or comment opener inside a string would end the page's script block: that one is checked on the raw text
