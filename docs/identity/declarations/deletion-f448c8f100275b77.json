@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_visual_qa.py",
+ "deleted_sha256": "7fd2a8ba58712147b0be87a23319cf0490ab436e61bced2dbe00ee2cf821b6a3",
+ "reason": "One line replaced, not removed: the test page that logged an error from a 2000 ms timer is replaced by a page that logs it when the server has seen a second visitor, so the check no longer depends on how long the scan took (PR 801)",
+ "pr": "801",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "UNSIGNED: the coordinator ordered no signature; waiting for the owner or the reviewer"
+}
