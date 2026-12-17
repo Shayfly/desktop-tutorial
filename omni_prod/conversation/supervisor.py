@@ -1907,7 +1907,6 @@ class ConversationSupervisor:
         from ..intake import lanes
         led_typed = self._led_typed(project_id, message, answers, attachments)      # the model leads this turn (owner_led, typed text only)
         led_prev_fp = row.fingerprint if row is not None else None
-        led_prev_sig = self._led_content_sig(row.brief) if row is not None else None      # what the customer's words put in the request, not the bookkeeping
         led_messages = self._messages(project_id) if led_typed else []
         led_ctx, led_bound = None, None
         image_defaulted = None
@@ -1971,6 +1970,8 @@ class ConversationSupervisor:
                 # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
                 # stay: they are accounting and the loop's limit, not a refusal of the owner's answer on a quote.
             interp = source.interpret(message, row.brief if row else None)
+            if led_typed and not closed and not led_capped:
+                interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2235,7 +2236,7 @@ class ConversationSupervisor:
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         turn.gaps = gaps
         if led_typed:
-            return self._led_reply(project_id=project_id, account_id=account_id, row=row, prev_fp=led_prev_fp, prev_sig=led_prev_sig, message=message, lang=lang, T=T,
+            return self._led_reply(project_id=project_id, account_id=account_id, row=row, prev_fp=led_prev_fp, message=message, lang=lang, T=T,
                                    request_key=request_key, interp=interp, res=res, turn=turn, answers=answers, messages=led_messages,
                                    led_ctx=led_ctx, bound=led_bound)
         if message and (answers or engaged):
@@ -2573,10 +2574,41 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
+        """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
+        answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
+        allowance and a key of its own (a new reservation, a new settled cost). Every call is counted against the conversation's bound before it is made.
+        The returned interpretation is the LAST attempt's; the earlier ones are on `led_attempts` (their cost and number are recorded with the turn)."""
+        log = logging.getLogger(__name__)
+        tries = [interp]
+        for n, tokens in enumerate(ML.LED_RETRY_TOKENS, start=1):
+            if not ML.retry_wanted(tries[-1]) or _provider_refused(tries[-1]):
+                break
+            spent = ML.attempts_record(tries)
+            try:
+                ML.led_bound([*led_messages, {'role': 'assistant', 'interpretation': {'fc_call': spent}}] if spent else led_messages)
+            except FC.CallBoundExceeded as exc:
+                log.error('LED_RETRY_BOUND project=%s attempt=%s %s', project_id, n, exc)
+                break
+            again = self._interpreter(project_id, account_id, f'{request_key}:retry{n}' if request_key else None, task=(lane.get('task') or 'conversation'))
+            if again is source or not hasattr(again, 'led_max_tokens'):
+                break                                          # the same route object (no key of its own) or a route that cannot take an allowance
+            again.history, again.platform, again.led = source.history, source.platform, getattr(source, 'led', None)
+            again.led_max_tokens = tokens
+            kind, note = _model_failure(tries[-1])
+            log.warning('LED_RETRY project=%s attempt=%s after=%s max_tokens=%s note=%s', project_id, n, kind, tokens, note)
+            tries.append(again.interpret(message, brief))
+        final = tries[-1]
+        final.led_attempts = tries[:-1]
+        return final
+
     @staticmethod
     def _led_call_record(interp, bound) -> dict | None:
-        """The call this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
-        worst case (the bound it was told) when the cost is unknown or the call failed. None when no paid call was made."""
+        """The call(s) this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
+        worst case (the bound it was told) when the cost is unknown or the call failed; a turn that asked the model again records them all (`calls`).
+        None when no paid call was made."""
+        if getattr(interp, 'led_attempts', None):
+            return ML.attempts_record([*interp.led_attempts, interp])
         if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
             return None
         try:
@@ -2591,86 +2623,45 @@ class ConversationSupervisor:
             record['reservation_id'] = interp.reservation_id
         return record
 
-    @staticmethod
-    def _led_message_in_brief(row, message) -> bool:
-        """Is the customer's message (4 characters or more) already in the request or in a field they wrote (an answer, a reading of their words)? A cut
-        turn must not say "not taken in" about words the summary under it shows (round 14, S-2: a free sentence the reader wrote into `content`)."""
-        if row is None or not message:
-            return False
-        def norm(text):
-            return ' '.join(re.sub(r'[\W_]+', ' ', str(text or ''), flags=re.U).split()).lower()      # punctuation and spacing are no difference
-        said = norm(message)
-        if len(said) < 4:
-            return False
-        held = [row.brief.prompt] + [str(v.get('value')) for v in (row.brief.fields or {}).values() if isinstance(v, dict) and v.get('source') != 'default']
-        return said in norm('\n'.join(held))
-
-    @staticmethod
-    def _led_content_sig(brief) -> str:
-        """What the customer's WORDS put in the brief: the request text and the facts read from it (a sentence the reader wrote into a field is found by
-        `_led_message_in_brief`, a deterministic reading by `res.applied`); never the platform's bookkeeping
-        (`assets.facts.page_asked` is a record of what was asked, the lead record is the defaults and closings, the hints and the open material), which
-        moves on every turn: the fingerprint moved for "ומה עם המחיר?" with nothing taken from it (round 14)."""
-        import hashlib
-        assets = {k: v for k, v in (brief.assets or {}).items() if k != L.KEY}
-        facts = {k: v for k, v in dict(assets.get('facts') or {}).items() if k != 'page_asked'}
-        assets['facts'] = facts
-        return hashlib.sha256(json.dumps([brief.prompt, assets], sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
-
-    def _led_capped(self, project_id, account_id, row, lang, T, turn, cut=False, took=False, message=''):
-        """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
-        one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model.
-        `cut`: the model's answer was cut at its output allowance (2026-12-17); on the FIRST turn the summary is built from the request, on a later turn the
-        message just written was not taken in, and the text says so (different words each time)."""
+    def _led_capped(self, project_id, account_id, row, lang, T, turn):
+        """The conversation's own bound (its calls or its money, ML.led_bound) was reached: the platform says what happened in one line and, when the
+        request names what is wanted, closes with the summary, the price and the button, built from the brief with no model. This is the loop's limit
+        being said, never a ready-made text in place of a model answer (that case is `_led_failed`, after the model was asked again)."""
         log = logging.getLogger(__name__)
-        if not cut:
-            log.error('LED_CAPPED project=%s', project_id)
+        log.error('LED_CAPPED project=%s', project_id)
         turn.questions, turn.asked_in_words = [], []
         lines, note = None, None
-        took_something = took or self._led_message_in_brief(row, message)        # the reading half took a fact from this message (res.applied / res.corrected), not the brief's own bookkeeping
         if row is not None and self._fc_subject_named(project_id, row.brief, ''):
             row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
         turn.brief_row = row
-        said = ML.say((ML.CUT_SAID if cut else ML.CAP_SAID) if lines is not None else (ML.CUT_NO_SUMMARY if cut else ML.CAP_NO_SUMMARY), lang)
-        if cut and lines is not None:
-            msgs = self._messages(project_id)
-            earlier = ML.previous_replies(msgs)
-            if any(rec for rec in ML.stored(msgs) if rec):
-                # EVERY turn after the first: the message just written is not in the summary unless the reader took something from it, and the text says which
-                # (round 13: only the very first turn, whose summary is built from the request itself, says "what I understood so far")
-                shown_before = any(rec.get('summary_fp') for rec in ML.stored(msgs) if rec)       # a summary with a button was shown on an earlier turn
-                table = ML.CUT_PARTLY if took_something else (ML.CUT_LATER if shown_before else ML.CUT_LATER_FIRST)
-                said = ML.cut_later(lang, earlier, table)
-            elif ML.normal(said) in earlier:
-                said = ML.cut_later(lang, earlier)
+        said = ML.say(ML.CAP_SAID if lines is not None else ML.CAP_NO_SUMMARY, lang)
         turn.reply = '\n'.join([said, *(lines or [])]).strip()
         carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
-        turn.interpretation = {**(turn.interpretation or {}), 'led': {('cut' if cut else 'capped'): True, 'question': False, 'progress': False,
+        turn.interpretation = {**(turn.interpretation or {}), 'led': {'capped': True, 'question': False, 'progress': False,
                                                                        **({'summary_fp': row.fingerprint} if carried else {}),
                                                                        **({'note': note} if note else {})}}
         return turn
 
     def _led_failed(self, project_id, turn, row, interp, lang, T):
-        """F1-F4: the model gave nothing usable. A plain message, no question, no default invented; the facts the reading half validated stand."""
+        """The model gave nothing usable even after it was asked again (`_led_retry`). The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל": no ready-made
+        answer, no summary built from rules in its place, no "the provider is busy" and no mode label; ONE true sentence, and the facts the reading half
+        validated stand. A refusal of the provider (no credit, a refused key) is said as it is."""
         log = logging.getLogger(__name__)
         refused = _provider_refused(interp)
         kind, note = _model_failure(interp)
-        turn.reply = T[dict(refused='model_refused', cut='model_cut', garbled='model_garbled').get(kind, 'model_unavailable')]
+        turn.reply = T['model_refused'] if refused else ML.no_answer(lang, self._messages(project_id))
         turn.questions, turn.asked_in_words = [], []
-        used = ML.previous_replies(self._messages(project_id))
-        if ML.normal(turn.reply) in used:          # the same failure again: never the same text twice, and never "nothing changed"
-            turn.reply = ML.failure_variant(lang, used) or turn.reply
         if os.getenv('OMNI_INTAKE_MODEL') != '1':
             log.error('LED_MODEL_OFF project=%s: the led conversation needs the model route (OMNI_INTAKE_MODEL=1)', project_id)
         if refused:
             log.error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
-        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s note=%s', project_id, kind,
-                  getattr(interp, 'reservation_id', None), note)
+        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s attempts=%s note=%s', project_id, kind,
+                  getattr(interp, 'reservation_id', None), 1 + len(getattr(interp, 'led_attempts', None) or ()), note)
         turn.interpretation = {**(turn.interpretation or {}), 'led': {'failed': kind, 'question': False, 'progress': False}}
         turn.brief_row = row
         return turn
 
-    def _led_reply(self, *, project_id, account_id, row, prev_fp, message, lang, T, request_key, interp, res, turn, answers, messages, prev_sig=None,
+    def _led_reply(self, *, project_id, account_id, row, prev_fp, message, lang, T, request_key, interp, res, turn, answers, messages,
                    led_ctx, bound) -> Turn:
         """The conducting half of a led turn (the model's reply stands). The reading half of `_requirements` already ran: the validated facts
         are in the saved brief `row`."""
@@ -2688,9 +2679,6 @@ class ConversationSupervisor:
         if limit is not None:
             return self._closing_turn(project_id, turn, row, limit, [], lang, T)
         if not (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip()):
-            if _model_failure(interp)[0] == 'cut' or any('finish_reason=max_tokens' in str(n) for n in (getattr(interp, 'dropped', None) or ())):          # cut at its output allowance, nothing whole to use: said as it is, with the summary the brief supports
-                logging.getLogger(__name__).error('LED_OUTPUT_CUT project=%s', project_id)
-                return self._led_capped(project_id, account_id, row, lang, T, turn, cut=True, took=bool(res is not None and (res.applied or res.corrected)) or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig), message=message)
             return self._led_failed(project_id, turn, row, interp, lang, T)
 
         # 0. the reading half fills defaults the brief then drops again (a game is given an audience, `_drop_inapplicable` takes it away): that

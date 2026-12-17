@@ -492,6 +492,7 @@ class F_Failures(unittest.TestCase):
         self.assertEqual([t.questions for t in turns], [[], []])
         self.assertEqual([FC.question_count(t.reply) for t in turns], [0, 0])
         self.assertNotEqual(turns[0].reply, turns[1].reply)
+        self.assertEqual([t.reply for t in turns], [ML.NO_ANSWER['he'][0], ML.NO_ANSWER['he'][1]])        # one true sentence, no summary, no mode label
         self.assertTrue(any('LED_MODEL_OFF' in x for x in logs.output), logs.output)
 
     def test_f_a_garbled_model_answer_is_a_plain_message_and_the_facts_that_validated_stand(self):
@@ -1044,11 +1045,12 @@ class P_Round4(unittest.TestCase):
         turns, _s, metas, _x = drive([SITE, 'תוסיף גלריה'], script)
         self.assertTrue(metas[1]['led']['progress'])
 
-    def test_p_a_failure_never_says_the_same_text_twice_however_many_times(self):                              # S-4
+    def test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times(self):                      # S-4
         with self.assertLogs('omni_prod', 'ERROR'):
             turns, _s, _m, _x = drive([SITE, 'כן', 'כן', 'כן', 'כן', 'כן', 'כן', 'כן'], None, model=ModelOff())
         texts = [ML.normal(t.reply) for t in turns]
-        self.assertEqual(len(set(texts)), len(texts), texts)
+        self.assertTrue(all(a != b for a, b in zip(texts, texts[1:])), texts)
+        self.assertTrue({ML.normal(x) for x in ML.NO_ANSWER['he']} <= set(texts), texts)       # the three wordings are used in turn, never numbered
 
     def test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion(self):
         for text in ('אין בעיה שתהיה התחברות', 'לא יהיה אתר בלי התחברות', 'אסור שיהיה אתר בלי התחברות', 'בלי התחברות זה לא יעבוד, צריך התחברות',

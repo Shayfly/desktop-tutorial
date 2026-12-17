@@ -40,12 +40,55 @@ LED_MAX_TOKENS = 4000                # what a led reply may use; the catalogue's
 LED_CALL_MAX_USD = Decimal('0.50')   # what a call of unknown cost counts as against the cap (its worst case). It no longer refuses a call: the quote before a led call blocks nothing (the owner, 2026-12-17: "תבטל את זה"); was the quote bound 0.05
 LED_CONVERSATION_CAP_USD = Decimal('5.00')   # was 0.50
 LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the money says)
+# The owner, 2026-12-17 (relayed): "תמיד המודל צריך להיות פעיל, אין מצב כזה שלא!!!" When a led call fails or is cut, the MODEL is asked again, silently,
+# before anything else is said: at most this many more calls in one turn, each with a higher output allowance than the one before. Every attempt is a
+# call of its own (its own reservation, its own settled cost) and is counted against the conversation's bound like any other.
+LED_RETRY_TOKENS = (8000, 16000)
 LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
 LED_PROSE_CHARS = 700
 
 _LOG = logging.getLogger(__name__)
+
+
+def attempts_record(interps) -> dict | None:
+    """The `fc_call` record of ONE turn's model calls (the first call and every silent retry): the sum of what they cost (a call of unknown cost counts
+    at LED_CALL_MAX_USD, its worst case) and how many were made. None when no paid call was made."""
+    cost, calls, last, unknown = Decimal('0'), 0, None, False
+    for interp in interps:
+        if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
+            continue
+        try:
+            one = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+            if one is not None and (not one.is_finite() or one < 0):
+                one = None
+        except Exception:
+            one = None
+        unknown = unknown or one is None
+        cost += LED_CALL_MAX_USD if one is None else one
+        calls += 1
+        last = getattr(interp, 'reservation_id', None) or last
+    if not calls:
+        return None
+    record = {'cost': str(cost), 'mode': 'led', 'state': 'attempted' if unknown else 'made'}
+    if calls > 1:
+        record['calls'] = calls
+    if last:
+        record['reservation_id'] = last
+    return record
+
+
+def retry_wanted(interp) -> bool:
+    """Did a led call end with nothing to use, so that the model should be asked again (silently, before any text is said)? A call that was made
+    (a reservation exists) and gave no usable reply, whose failure is not a refusal of the provider (no credit, a refused key: asking again
+    cannot help) and not a limit of the conversation (a budget, a turn cap, the call bound)."""
+    if interp is None or getattr(interp, 'limit', None) is not None or not getattr(interp, 'reservation_id', None):
+        return False
+    if str(getattr(interp, 'interpreter', '')).startswith('model') and str(getattr(interp, 'reply', '') or '').strip():
+        return False
+    notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
+    return not any('above the bound' in n for n in notes)
 
 
 def led_bound(messages) -> Decimal:
@@ -294,41 +337,6 @@ def point_at_button(lang: str, used: set) -> str | None:
     return None
 
 
-# The model gave nothing usable twice (or more) in a row: the platform's message never repeats word for word, and it never claims "nothing changed".
-FAILURE_AGAIN = {
-    'he': ('עדיין לא הצלחתי לענות. מה שכתבתם נשמר ושום דבר לא חויב. אפשר לשלוח שוב בעוד רגע.',
-           'ניסיתי שוב ועדיין לא הצלחתי. מה שכתבתם נשמר. נסו שוב מאוחר יותר, או כתבו את אותו דבר במילים אחרות.',
-           'גם הפעם לא הגעתי לתשובה. כל מה שכתבתם שמור, ואין חיוב. אפשר לחכות כמה דקות ולכתוב לי שוב.',
-           'המערכת עדיין לא מגיבה אליי. הבקשה שלכם שמורה כמו שהיא. נסו שוב קצת מאוחר יותר.',
-           'לא הצלחתי גם בניסיון הזה, והבקשה נשארת שמורה. כשתרצו, כתבו לי שוב ואמשיך מאותו מקום.'),
-    'en': ('I still could not answer. What you wrote is saved and nothing was charged. You can send it again in a moment.',
-           'I tried again and still could not. What you wrote is saved. Try again later, or write the same thing in other words.',
-           'Again no answer from me. All you wrote is kept and nothing is charged. Wait a few minutes and write to me again.',
-           'The system is still not answering me. Your request is kept as it is. Please try again a little later.',
-           'I could not this time either, and your request stays saved. Write to me again whenever you like and I go on from here.'),
-    'ar': ('ما زلت غير قادر على الرد. ما كتبتموه محفوظ ولم يُحتسب أي شيء. يمكنكم إرساله مرة أخرى بعد قليل.',
-           'حاولت مرة أخرى وما زلت غير قادر. ما كتبتموه محفوظ. جرّبوا لاحقاً، أو اكتبوا الشيء نفسه بكلمات أخرى.',
-           'لم أصل إلى إجابة هذه المرة أيضاً. كل ما كتبتموه محفوظ ولا يوجد أي خصم. انتظروا بضع دقائق واكتبوا لي مجدداً.',
-           'النظام ما زال لا يستجيب لي. طلبكم محفوظ كما هو. حاولوا مرة أخرى بعد قليل.',
-           'لم أنجح في هذه المحاولة أيضاً، وطلبكم يبقى محفوظاً. اكتبوا لي متى شئتم وسأتابع من هنا.')}
-_FAILURE_COUNT = {'he': 'ניסיון {n}: ', 'en': 'Attempt {n}: ', 'ar': 'المحاولة {n}: '}
-
-
-def failure_variant(lang: str, used: set) -> str:
-    """A failure text never said before in this conversation: the wordings in turn, then (the wordings used up) the last one with its attempt number --
-    never the same text twice, whatever the number of failures (review of #788, S-4)."""
-    key = lang if lang in ('he', 'ar') else 'en'
-    for text in FAILURE_AGAIN[key]:
-        if normal(text) not in used:
-            return text
-    n = len(used) + 1
-    while True:
-        text = _FAILURE_COUNT[key].format(n=n) + FAILURE_AGAIN[key][-1]
-        if normal(text) not in used:
-            return text
-        n += 1
-
-
 # What the customer's own words EXCLUDE ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): the deterministic negation reader (free_conversation.excluded_topics)
 # decides, never the model. The decision is the customer's quote, shown in the summary as "from your request", and it is never asked.
 EXCLUDED_NAMES = {'login': 'התחברות', 'payment': 'תשלומים', 'personal': 'איסוף פרטים אישיים'}
@@ -497,72 +505,23 @@ def chosen_note(field: str, value, lang: str):
     return said['he' if lang == 'he' else 'en'] if said else None
 
 
-# 2026-12-17 (production, the owner's first led turn): the model's JSON was cut at its output allowance (finish_reason=max_tokens). The customer is told
-# what happened in one true line and gets the summary the brief supports, never "the provider is busy".
-CUT_SAID = {'he': 'התשובה שלי נחתכה באמצע הפעם, אז אני מציג כאן את מה שהבנתי עד עכשיו. אפשר לאשר, או לכתוב לי מה לשנות.',
-            'en': 'My answer was cut off this time, so I show here what I understood so far. You can approve it, or tell me what to change.',
-            'ar': 'انقطعت إجابتي في منتصفها هذه المرة، لذلك أعرض هنا ما فهمته حتى الآن. يمكنكم الموافقة، أو كتابة ما تريدون تغييره.'}
-CUT_NO_SUMMARY = {'he': 'התשובה שלי נחתכה באמצע הפעם, ועוד לא הבנתי מספיק כדי לסכם. כתבו לי שוב את מה שחשוב לכם, בקצרה, ואמשיך משם.',
-                  'en': 'My answer was cut off this time, and I do not yet understand enough to summarise. Write again what matters to you, briefly, and I go on from there.',
-                  'ar': 'انقطعت إجابتي في منتصفها هذه المرة، ولم أفهم بعد ما يكفي للتلخيص. اكتبوا لي مجدداً ما يهمكم باختصار وسأتابع من هناك.'}
+# 2026-12-17 (production, the owner's first led turns): the model's JSON was cut at its output allowance, and the owner, "תמיד המודל צריך להיות פעיל".
+# The model is asked again, silently (supervisor._led_retry); only when every attempt failed the customer hears ONE true sentence: no ready-made answer,
+# no summary built from rules in its place, no "the provider is busy", no mode label.
+NO_ANSWER = {'he': ('המודל לא ענה הפעם. שלחו שוב את ההודעה.',
+                    'גם הפעם המודל לא ענה. אפשר לשלוח את ההודעה שוב.',
+                    'שוב לא הגיעה תשובה מהמודל. נסו לשלוח את ההודעה עוד פעם.'),
+             'en': ('The model did not answer this time. Please send your message again.',
+                    'The model did not answer this time either. You can send your message again.',
+                    'Again no answer came from the model. Please try sending your message once more.'),
+             'ar': ('لم يردّ النموذج هذه المرة. أرسلوا رسالتكم مرة أخرى.',
+                    'لم يردّ النموذج هذه المرة أيضاً. يمكنكم إرسال رسالتكم مجدداً.',
+                    'لم تصل إجابة من النموذج مرة أخرى. جرّبوا إرسال رسالتكم مرة أخرى.')}
 
 
-# round 11 (S-2): a cut on a LATER turn means the message the customer just wrote was NOT taken in; the summary under it is the earlier one. Said so, in
-# different words each time (never the same text twice), and without "you can approve" as if everything had been received.
-CUT_LATER = {
-    'he': ('מה שכתבתם עכשיו לא נקלט, כי התשובה שלי נחתכה באמצע. כתבו אותו שוב, בקצרה. מה שמוצג מתחת הוא מה שסוכם קודם, לא כולל ההודעה הזאת.',
-           'ההודעה האחרונה שלכם לא נקלטה: גם הפעם התשובה שלי נחתכה. נסו לנסח אותה שוב בכמה מילים. הסיכום שמתחת הוא עדיין הקודם.',
-           'עוד פעם לא הצלחתי לקלוט את מה שכתבתם, התשובה נחתכה. חלקו אותו להודעה קצרה אחת בכל פעם. הסיכום שמתחת לא כולל אותו.'),
-    'en': ('What you just wrote was not taken in, because my answer was cut off. Write it again, briefly. What is shown below is what was agreed earlier, without this message.',
-           'Your last message was not taken in: my answer was cut off again. Try it again in a few words. The summary below is still the earlier one.',
-           'Again I could not take in what you wrote, the answer was cut. Send it as one short message at a time. The summary below does not include it.'),
-    'ar': ('ما كتبتموه الآن لم يُستوعب لأن إجابتي انقطعت في منتصفها. اكتبوه مجدداً باختصار. ما يظهر أدناه هو ما اتُّفق عليه سابقاً دون هذه الرسالة.',
-           'رسالتكم الأخيرة لم تُستوعب: انقطعت إجابتي مرة أخرى. جرّبوا صياغتها بكلمات قليلة. الملخص أدناه ما زال السابق.',
-           'مرة أخرى لم أستطع استيعاب ما كتبتموه، فقد انقطعت الإجابة. أرسلوه في رسالة قصيرة واحدة في كل مرة. الملخص أدناه لا يتضمنه.')}
-
-
-def cut_later(lang: str, used: set, table=None) -> str:
-    """The text of a cut turn that comes after the first: one that was not said yet in this conversation (a cut turn's reply is this text FOLLOWED by the
-    summary, so a text counts as said when an earlier reply starts with it), then the last with its attempt number."""
-    key = lang if lang in ('he', 'ar') else 'en'
-
-    def said(text):
-        n = normal(text)
-        return any(u.startswith(n) for u in used)
-    table = table or CUT_LATER
-    for text in table[key]:
-        if not said(text):
-            return text
-    n = len(used) + 1
-    while True:
-        text = _FAILURE_COUNT[key].format(n=n) + table[key][-1]
-        if not said(text):
-            return text
-        n += 1
-
-
-# round 12 (S-3): when the deterministic reader DID take something from this message (the brief changed this turn), a cut turn must not say it was not taken in
-CUT_PARTLY = {
-    'he': ('התשובה שלי נחתכה באמצע, ואני לא בטוח שקלטתי את ההודעה האחרונה שלכם במלואה. בדקו בסיכום שמתחת, ואם משהו חסר כתבו אותו שוב, בקצרה.',
-           'שוב התשובה שלי נחתכה. חלק מההודעה האחרונה כנראה נקלט, אבל לא בטוח שכולה. עברו על הסיכום שמתחת והוסיפו מה שחסר.',
-           'התשובה נחתכה גם הפעם, וייתכן שההודעה שלכם נקלטה רק בחלקה. הסיכום שמתחת מציג את מה שנקלט, ואפשר להשלים אותו בהודעה קצרה.'),
-    'en': ('My answer was cut off, and I am not sure I took in your last message in full. Check the summary below, and if something is missing write it again, briefly.',
-           'My answer was cut off again. Part of your last message was probably taken in, but I am not sure all of it was. Go over the summary below and add what is missing.',
-           'The answer was cut off this time too, and your message may have been taken in only in part. The summary below shows what was taken in; you can complete it in a short message.'),
-    'ar': ('انقطعت إجابتي، ولست متأكداً أنني استوعبت رسالتكم الأخيرة بالكامل. راجعوا الملخص أدناه، وإن كان ينقص شيء فاكتبوه مجدداً باختصار.',
-           'انقطعت إجابتي مرة أخرى. ربما استُوعب جزء من رسالتكم الأخيرة لكنني لست متأكداً من استيعابها كلها. راجعوا الملخص أدناه وأضيفوا ما ينقص.',
-           'انقطعت الإجابة هذه المرة أيضاً، وربما استُوعبت رسالتكم جزئياً فقط. الملخص أدناه يعرض ما استُوعب، ويمكنكم إكماله برسالة قصيرة.')}
-
-
-# round 13 (B-2): a cut turn after the first, with a summary shown for the FIRST time now (none was shown before), and nothing taken from the message: it says
-# the message was not taken in, and the summary under it is what was understood so far (never "what was agreed earlier": nothing was)
-CUT_LATER_FIRST = {
-    'he': ('מה שכתבתם עכשיו לא נקלט, כי התשובה שלי נחתכה באמצע. כתבו אותו שוב, בקצרה. מה שמוצג מתחת הוא מה שהבנתי עד עכשיו, בלי ההודעה הזאת.',
-           'ההודעה האחרונה שלכם לא נקלטה: התשובה שלי נחתכה. נסו לנסח אותה שוב בכמה מילים. הסיכום שמתחת הוא מה שהבנתי לפני כן.',
-           'עוד פעם התשובה נחתכה ולא קלטתי את מה שכתבתם. שלחו אותו שוב, קצר. הסיכום שמתחת לא כולל אותו.'),
-    'en': ('What you just wrote was not taken in, because my answer was cut off. Write it again, briefly. What is shown below is what I understood so far, without this message.',
-           'Your last message was not taken in: my answer was cut off. Try it again in a few words. The summary below is what I understood before.',
-           'My answer was cut off again and I did not take in what you wrote. Send it again, short. The summary below does not include it.'),
-    'ar': ('ما كتبتموه الآن لم يُستوعب لأن إجابتي انقطعت في منتصفها. اكتبوه مجدداً باختصار. ما يظهر أدناه هو ما فهمته حتى الآن دون هذه الرسالة.',
-           'رسالتكم الأخيرة لم تُستوعب: انقطعت إجابتي. جرّبوا صياغتها بكلمات قليلة. الملخص أدناه هو ما فهمته من قبل.',
-           'انقطعت الإجابة مرة أخرى ولم أستوعب ما كتبتموه. أرسلوه مجدداً باختصار. الملخص أدناه لا يتضمنه.')}
+def no_answer(lang: str, messages) -> str:
+    """The one sentence of a final failure: the first wording not said yet in this conversation, then the wordings in turn (never numbered)."""
+    table = NO_ANSWER[lang if lang in ('he', 'ar') else 'en']
+    used = previous_replies(messages)
+    said = sum(1 for text in table if normal(text) in used)
+    return next((text for text in table if normal(text) not in used), table[said % len(table)])

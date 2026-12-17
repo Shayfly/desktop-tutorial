@@ -58,25 +58,6 @@
    ]
   },
   {
-   "id": "LO4",
-   "what": "a cut turn is told as \"the provider is busy\": the cut is not recognised in the led conversation",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "or any('finish_reason=max_tokens' in str(n)",
-     "new": "or any('NEVER' in str(n)"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::B_TheCustomerNeverHearsThatTheProviderIsBusy::test_e_a_cut_turn_with_a_named_subject_shows_the_summary_the_price_and_the_button_with_one_true_sentence",
-    "tests/test_led_output_cut.py::B_TheCustomerNeverHearsThatTheProviderIsBusy::test_f_a_cut_turn_with_nothing_understood_says_so_and_asks_for_the_request_again"
-   ],
-   "expect_failed": [
-    "test_e_a_cut_turn_with_a_named_subject_shows_the_summary_the_price_and_the_button_with_one_true_sentence",
-    "test_f_a_cut_turn_with_nothing_understood_says_so_and_asks_for_the_request_again"
-   ]
-  },
-  {
    "id": "LO5",
    "what": "the led rules do not ask for a short output",
    "mutations": [
@@ -107,15 +88,13 @@
     "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
     "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_j_an_asks_list_cut_is_not_used_either",
     "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
-    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list",
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list"
    ],
    "expect_failed": [
     "test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
     "test_j_an_asks_list_cut_is_not_used_either",
     "test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
-    "test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list",
-    "test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
+    "test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list"
    ]
   },
   {
@@ -167,161 +146,6 @@
    ],
    "expect_failed": [
     "test_m_a_number_cut_at_the_end_is_not_a_number"
-   ]
-  },
-  {
-   "id": "LO10",
-   "what": "cuts in a row say the same text and promise that everything was taken in",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if any(rec for rec in ML.stored(msgs) if rec):",
-     "new": "            if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
-   ],
-   "expect_failed": [
-    "test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
-   ]
-  },
-  {
-   "id": "LO11",
-   "what": "a cut turn is recorded and logged as the cost cap",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "{('cut' if cut else 'capped'): True,",
-     "new": "{'capped': True,"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
-   ],
-   "expect_failed": [
-    "test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed"
-   ]
-  },
-  {
-   "id": "LO12",
-   "what": "a cut turn logs LED_CAPPED (the cost cap) in the production log",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if not cut:\n            log.error('LED_CAPPED project=%s', project_id)",
-     "new": "        if True:\n            log.error('LED_CAPPED project=%s', project_id)"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
-   ],
-   "expect_failed": [
-    "test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
-   ]
-  },
-  {
-   "id": "LO13",
-   "what": "a cut turn on which no summary was shown before says what was agreed earlier (nothing was)",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "shown_before = any(rec.get('summary_fp') for rec in ML.stored(msgs) if rec)",
-     "new": "shown_before = any(rec for rec in ML.stored(msgs) if rec)"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve"
-   ],
-   "expect_failed": [
-    "test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve"
-   ]
-  },
-  {
-   "id": "LO14",
-   "what": "a cut turn says the message was not taken in although the reader took something from it",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "table = ML.CUT_PARTLY if took_something else",
-     "new": "table = None if took_something else"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
-   ],
-   "expect_failed": [
-    "test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
-   ]
-  },
-  {
-   "id": "LO15",
-   "what": "a cut turn after the first, with a summary shown for the first time, says \"what was agreed earlier\" and invites to approve although nothing was",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "(ML.CUT_LATER if shown_before else ML.CUT_LATER_FIRST)",
-     "new": "(ML.CUT_LATER if shown_before else ML.CUT_LATER)"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve",
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_t_a_typed_access_answer_on_a_cut_turn_is_said_not_to_have_been_taken_in"
-   ],
-   "expect_failed": [
-    "test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve",
-    "test_t_a_typed_access_answer_on_a_cut_turn_is_said_not_to_have_been_taken_in"
-   ]
-  },
-  {
-   "id": "LO16",
-   "what": "a fact the reader took from the message is not noticed on a cut turn (the text says it was not taken in)",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": " or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig)",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
-   ],
-   "expect_failed": [
-    "test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
-   ]
-  },
-  {
-   "id": "LO17",
-   "what": "the platform's own record of what it asked (page_asked) counts as something taken from the message",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "if k != 'page_asked'}",
-     "new": "}"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved"
-   ],
-   "expect_failed": [
-    "test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved"
-   ]
-  },
-  {
-   "id": "LO19",
-   "what": "a cut turn says \"not taken in\" about a sentence the summary under it shows",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        return said in norm('\\n'.join(held))",
-     "new": "        return False"
-    }
-   ],
-   "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_w_the_text_never_denies_a_message_the_summary_shows"
-   ],
-   "expect_failed": [
-    "test_w_the_text_never_denies_a_message_the_summary_shows"
    ]
   }
  ]

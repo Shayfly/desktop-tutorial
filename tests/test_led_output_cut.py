@@ -180,6 +180,7 @@ class E_AFullLedTurnThroughARealCut(unittest.TestCase):
     def _turns(self, raws, messages):
         from omni_prod.conversation import supervisor as S
         svc = self.CutService(raws)
+        self.last_service = svc
         with T_env(self.ENV):
             base = L.R._Supervisor(L.H.ScriptedModel())
             sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
@@ -196,101 +197,69 @@ class E_AFullLedTurnThroughARealCut(unittest.TestCase):
         self.assertNotIn('העומס', turns[0].reply)
         self.assertTrue(any('INTAKE_MODEL_OUTPUT_CUT' in x for x in logs.output), logs.output)
 
-    def test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply(self):
-        text = '{' + D_NothingHalfWrittenIsUsed.REPLY + '"ready": false, "changes": ["תשנו את הצבע לכחול", "ותוסיפו עמוד מחירון מפו'
-        with self.assertLogs('omni_prod', 'ERROR') as logs:
-            turns, _s = self._turns([text], [L.SITE])
-        self.assertTrue(turns[0].reply.startswith(ML.CUT_SAID['he']), turns[0].reply)
-        self.assertNotIn('מחירון', turns[0].reply)
-        self.assertFalse(any('LED_CAPPED' in x for x in logs.output), logs.output)      # N-2: a cut is not the cost cap
+    # The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A call that gave nothing usable is NOT answered with a ready-made text: the model is asked again,
+    # silently, with a higher allowance each time; only when every attempt failed does the customer hear one true sentence.
+    NOTHING_WHOLE = '{"reply": "הבנתי את הבקשה: אתר למסעדה בית הזית עם תפריט ושע'                # cut inside the reply string: nothing whole
+    WHOLE = {'reply': 'הבנתי: אתר למסעדה בית הזית. איזה סגנון תרצו?', 'proposals': [], 'asks': [], 'ready': False, 'changes': []}
 
-    def test_p_cuts_in_a_row_never_say_the_same_text_never_promise_everything_was_taken_in_and_never_say_nothing_changed(self):     # S-2
-        text = '{"reply": "' + 'א' * 5      # nothing whole at all
-        with self.assertLogs('omni_prod', 'ERROR'):
-            turns, sup = self._turns([text], [L.SITE, 'תוסיפו גלריה', 'תוסיפו פינת ילדים', 'תוסיפו מפה'])
-        texts = [ML.normal(t.reply) for t in turns]
-        self.assertEqual(len(set(texts)), len(texts), texts)
-        for t in turns[1:]:
-            self.assertNotIn('לא זיהיתי שינוי', t.reply)
-            self.assertNotIn('אפשר לאשר', t.reply)
-            self.assertTrue(any(w in t.reply for w in ('לא נקלט', 'לא הצלחתי לקלוט')), t.reply)
-        metas = [m.get('interpretation') or {} for m in sup.store.messages_for(L.PROJECT, limit=50) if m['role'] == 'assistant']
-        self.assertTrue(all(m['led'].get('cut') and not m['led'].get('capped') for m in metas), metas)      # N-2: recorded as a cut, not as the cap
+    def _costs(self, sup):
+        msgs = [m for m in sup.store.messages_for(L.PROJECT, limit=20) if m['role'] == 'assistant']
+        return [(m['interpretation'] or {}).get('fc_call') for m in msgs]
 
+    def test_o_a_cut_with_nothing_whole_is_answered_by_the_model_asked_again_with_a_higher_allowance(self):
+        with self.assertLogs('omni_prod', 'WARNING') as logs:
+            turns, sup = self._turns([self.NOTHING_WHOLE, self.WHOLE], [L.SITE])
+        self.assertEqual(turns[0].reply, self.WHOLE['reply'])                         # the model's own words, not a text of the platform
+        self.assertTrue(any('LED_RETRY' in x and 'max_tokens=8000' in x for x in logs.output), logs.output)
+        record = self._costs(sup)[0]
+        self.assertEqual((record['calls'], record['cost'], record['state']), (2, '0.0374', 'made'))      # both calls are counted, at their settled cost
 
-    def test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in(self):          # round 12, S-3
-        text = '{"reply": "' + 'א' * 5
-        with self.assertLogs('omni_prod', 'ERROR'):
-            turns, _s = self._turns([text], [L.SITE, 'הכתובת שלנו רחוב הרצל 5 תל אביב'])
-        self.assertTrue(any(turns[1].reply.startswith(t) for t in ML.CUT_PARTLY['he']), turns[1].reply)
-        self.assertNotIn('לא נקלט', turns[1].reply)
+    def test_p_two_cuts_then_a_whole_answer_use_three_calls_with_allowances_4000_8000_16000(self):
+        with self.assertLogs('omni_prod', 'WARNING'):
+            turns, sup = self._turns([self.NOTHING_WHOLE, self.NOTHING_WHOLE, self.WHOLE], [L.SITE])
+        self.assertEqual(turns[0].reply, self.WHOLE['reply'])
+        self.assertEqual([r['payload']['max_tokens'] for r in self.last_service.reserved], [4000, 8000, 16000])
+        self.assertEqual(self._costs(sup)[0]['calls'], 3)
 
-    def test_r_a_cut_before_any_summary_was_shown_never_says_what_was_agreed_earlier(self):                       # round 12, nit
-        text = '{"reply": "' + 'א' * 5
-        with self.assertLogs('omni_prod', 'ERROR'):
-            turns, _s = self._turns([text], ['שלום', L.SITE])
-        self.assertEqual(turns[0].reply, ML.CUT_NO_SUMMARY['he'])
-        self.assertTrue(any(turns[1].reply.startswith(t) for t in ML.CUT_PARTLY['he']), turns[1].reply)      # the request itself was read from this message: partly taken in
-        self.assertNotIn('סוכם קודם', turns[1].reply)
+    def test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules(self):
+        with self.assertLogs('omni_prod', 'WARNING') as logs:
+            turns, sup = self._turns([self.NOTHING_WHOLE], [L.SITE])
+        self.assertEqual(turns[0].reply, ML.NO_ANSWER['he'][0])
+        self.assertFalse(any(a['type'] == 'approve_spec' for a in turns[0].actions), turns[0].actions)      # no summary, price or button in place of the model
+        for word in ('מכללים', 'העומס', 'ספק', 'מצב שאלון', 'נחתכה'):
+            self.assertNotIn(word, turns[0].reply)
+        self.assertEqual(len(self.last_service.reserved), 3)                            # the first call and two silent retries, never a fourth
+        self.assertEqual(self._costs(sup)[0]['calls'], 3)
+        self.assertTrue(any('INTAKE_MODEL_FALLBACK' in x and 'attempts=3' in x for x in logs.output), logs.output)
 
+    def test_r_a_retry_is_not_made_when_the_bound_of_the_conversation_would_be_passed(self):
+        from omni_prod.conversation import supervisor as S
+        svc = self.CutService([self.NOTHING_WHOLE])
+        self.last_service = svc
+        with T_env(self.ENV):
+            base = L.R._Supervisor(L.H.ScriptedModel())
+            sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
+            for n in range(ML.LED_MAX_CALLS - 1):                                       # one call left in the conversation: the first call is the last
+                sup.store.add_message(project_id=L.PROJECT, account_id=L.OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
+                                      interpretation={'fc_call': {'cost': '0', 'state': 'made', 'mode': 'led'}})
+            svc.last_message = L.SITE
+            with self.assertLogs('omni_prod', 'ERROR') as logs:
+                turn = sup.turn(project_id=L.PROJECT, account_id=L.OWNER_ACCOUNT_ID, message=L.SITE, lang='he', request_key='rk-last')
+        self.assertEqual(len(svc.reserved), 1)
+        self.assertTrue(any('LED_RETRY_BOUND' in x for x in logs.output), logs.output)
+        self.assertEqual(turn.reply, ML.NO_ANSWER['he'][0])
 
-    def test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve(self):          # round 13, B-2 (a)
-        whole = {'reply': 'הבנתי, מסעדה. איזה סגנון תרצו?', 'proposals': [], 'asks': [], 'ready': False, 'changes': []}
-        cut = '{"reply": "' + 'א' * 5
-        with self.assertLogs('omni_prod', 'ERROR'):
-            turns, _s = self._turns([whole, cut], [L.SITE, 'בעצם תוסיפו עמוד מחירון מפורט'])
-        reply = turns[1].reply
-        self.assertFalse(reply.startswith(ML.CUT_SAID['he']), reply)
-        self.assertNotIn('אפשר לאשר', reply)
-        self.assertNotIn('סוכם קודם', reply)
-        self.assertTrue(any(reply.startswith(t) for t in (*ML.CUT_LATER_FIRST['he'], *ML.CUT_PARTLY['he'])), reply)      # "not taken in" / "partly"
-
-    def test_t_a_typed_access_answer_on_a_cut_turn_is_said_not_to_have_been_taken_in(self):                      # round 13, B-2 (b)
-        from omni_prod import discovery as disc
-        whole = {'reply': 'הבנתי. ' + disc.BY_ID['access_scope'].he, 'proposals': [], 'asks': [], 'ready': False, 'changes': []}
-        cut = '{"reply": "' + 'א' * 5
-        with self.assertLogs('omni_prod', 'ERROR'):
-            turns, sup = self._turns([whole, cut], [L.SITE, '1'])
-        reply = turns[1].reply
-        self.assertFalse(reply.startswith(ML.CUT_SAID['he']), reply)
-        self.assertNotIn('אפשר לאשר', reply)
-        self.assertTrue(any(reply.startswith(t) for t in (*ML.CUT_LATER_FIRST['he'], *ML.CUT_PARTLY['he'])), reply)
-        held = sup.briefs.latest(L.PROJECT).brief.fields.get('access_scope') or {}
-        self.assertNotEqual(held.get('value'), 'internal_link')                       # the answer was not applied, and the text does not pretend it was
-
-
-    B1 = 'אתר למספרה בשם "גל" בחיפה עם גלריה ומחירים. אין התחברות ואין טופס.'
-    B2 = 'אתר למספרה בשם "גל" בחיפה, פתוח לכל הציבור, לקוחות נרשמים לתור עם שם וטלפון.'
-
-    def _kind(self, reply):
-        for name, table in (('partly', ML.CUT_PARTLY), ('later', ML.CUT_LATER), ('first', ML.CUT_LATER_FIRST)):
-            if any(reply.startswith(t) for t in table['he']):
-                return name
-        return '?'
-
-    def test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved(self):        # round 14, S-1
-        text = '{"reply": "' + 'א' * 5
-        for message in ('כן', '1', 'בלי גלריה', 'תשנו את השם ל"דנה"'):
-            with self.subTest(message=message), self.assertLogs('omni_prod', 'ERROR'):
-                turns, _s = self._turns([text], [self.B1, message])
-            self.assertEqual(self._kind(turns[1].reply), 'later', (message, turns[1].reply))
-
-    def test_v_a_cut_turn_that_took_a_fact_from_the_message_says_partly(self):
-        text = '{"reply": "' + 'א' * 5
-        for message in ('הטלפון שלנו 03-1234567', 'בצבע כחול', 'הכתובת רחוב הרצל 5 תל אביב'):
-            with self.subTest(message=message), self.assertLogs('omni_prod', 'ERROR'):
-                turns, _s = self._turns([text], [self.B1, message])
-            self.assertEqual(self._kind(turns[1].reply), 'partly', (message, turns[1].reply))
-
-    def test_w_the_text_never_denies_a_message_the_summary_shows(self):                                         # round 14, S-2
-        text = '{"reply": "' + 'א' * 5
-        message = 'בעצם תוסיפו עמוד מחירון מפורט'
-        with self.assertLogs('omni_prod', 'ERROR'):
-            turns, sup = self._turns([text], [self.B2, message, message, message])
-        held = (sup.briefs.latest(L.PROJECT).brief.fields.get('content') or {}).get('value')
-        self.assertEqual(held, message)                                  # the reader wrote the sentence into the request, as it always did
-        for t in turns[1:]:
-            self.assertEqual(self._kind(t.reply), 'partly', t.reply)   # so the text never says that it was not taken in
+    def test_s_the_flag_owner_is_not_a_led_turn_and_never_retries(self):
+        from omni_prod.conversation import supervisor as S
+        svc = self.CutService([self.NOTHING_WHOLE])
+        self.last_service = svc
+        with L.T._env('owner', **L.ENV, **self.ENV):
+            base = L.R._Supervisor(L.H.ScriptedModel())
+            sup = S.ConversationSupervisor(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
+            svc.last_message = L.SITE
+            sup.turn(project_id=L.PROJECT, account_id=L.OWNER_ACCOUNT_ID, message=L.SITE, lang='he', request_key='rk-owner')
+        self.assertTrue(svc.reserved)
+        self.assertFalse(any(':retry' in r['idempotency_key'] for r in svc.reserved), [r['idempotency_key'] for r in svc.reserved])      # no silent retry outside the led conversation
 
 
 class B_TheCustomerNeverHearsThatTheProviderIsBusy(unittest.TestCase):
@@ -310,22 +279,6 @@ class B_TheCustomerNeverHearsThatTheProviderIsBusy(unittest.TestCase):
                 base.dropped.append(B_TheCustomerNeverHearsThatTheProviderIsBusy.NOTE)
                 return base
         return L.drive(lines, None, model=Cut())
-
-    def test_e_a_cut_turn_with_a_named_subject_shows_the_summary_the_price_and_the_button_with_one_true_sentence(self):
-        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
-            turns, _sup, _m, _x = self._drive([L.SITE])
-        reply = turns[0].reply
-        self.assertTrue(reply.startswith(ML.CUT_SAID['he']), reply)
-        self.assertNotIn('העומס', reply)
-        self.assertNotIn('ספק', reply)
-        self.assertTrue(any(a['type'] == 'approve_spec' for a in turns[0].actions), reply)      # the button is there
-        self.assertTrue(any('LED_OUTPUT_CUT' in x for x in logs.output), logs.output)
-
-    def test_f_a_cut_turn_with_nothing_understood_says_so_and_asks_for_the_request_again(self):
-        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
-            turns, _sup, _m, _x = self._drive(['שלום'])
-        self.assertEqual(turns[0].reply, ML.CUT_NO_SUMMARY['he'])
-        self.assertFalse(any(a['type'] == 'approve_spec' for a in turns[0].actions))
 
     def test_g_the_flag_off_still_says_what_it_said_for_the_same_failure(self):
         from omni_prod.conversation import supervisor as S

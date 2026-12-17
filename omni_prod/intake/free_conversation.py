@@ -760,7 +760,10 @@ def calls_made(messages) -> tuple[int, Decimal]:
     for m in messages:
         meta = (m.get('interpretation') or {}).get('fc_call') if m.get('role') == 'assistant' else None
         if meta:
-            n += 1
+            calls = meta.get('calls', 1)           # a led turn that asked the model again records every call it made (model_led.attempts_record)
+            if isinstance(calls, bool) or not isinstance(calls, int) or not 1 <= calls <= 20:
+                raise ValueError('a stored count of calls that is not a whole number from 1 to 20')
+            n += calls
             c = Decimal(str(meta.get('cost') or '0'))
             if not c.is_finite() or c < 0:
                 raise ValueError('a stored cost that is not a non-negative number')

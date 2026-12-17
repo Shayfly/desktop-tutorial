@@ -318,19 +318,21 @@
   },
   {
    "id": "LC18",
-   "what": "the same failure text is sent twice in a row",
+   "what": "the same failure sentence is sent twice in a row (the wordings are not used in turn)",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if ML.normal(turn.reply) in used:          # the same failure again",
-     "new": "        if False:          # NEGATIVE CONTROL: the same failure again"
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return next((text for text in table if normal(text) not in used), table[said % len(table)])",
+     "new": "    return table[0]  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
-    "tests/test_led_conversation.py::F_Failures::test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text"
+    "tests/test_led_conversation.py::F_Failures::test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text",
+    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
    ],
    "expect_failed": [
-    "test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text"
+    "test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text",
+    "test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
    ]
   },
   {
@@ -743,23 +745,6 @@
    ],
    "expect_failed": [
     "test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open"
-   ]
-  },
-  {
-   "id": "LC45",
-   "what": "after the wordings are used up a failure repeats the first text",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/model_led.py",
-     "old": "    n = len(used) + 1\n    while True:\n        text = _FAILURE_COUNT[key].format(n=n) + FAILURE_AGAIN[key][-1]\n        if normal(text) not in used:\n            return text\n        n += 1",
-     "new": "    return FAILURE_AGAIN[key][0]"
-    }
-   ],
-   "targets": [
-    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_however_many_times"
-   ],
-   "expect_failed": [
-    "test_p_a_failure_never_says_the_same_text_twice_however_many_times"
    ]
   },
   {
