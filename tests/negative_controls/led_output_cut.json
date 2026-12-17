@@ -95,24 +95,26 @@
   },
   {
    "id": "LO6",
-   "what": "a cut changes/asks list is half used and the reply written before it is shown (the customer reads a change that was never recorded)",
+   "what": "a cut changes/asks list, or none at all, is half used and the reply written before it is shown (the customer reads a change that was never recorded)",
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "        list_lost = unfinished in ('changes', 'asks', 'ready') or",
-     "new": "        list_lost = False and"
+     "old": "        list_lost = unfinished is not None and unfinished != 'proposals' and unfinished != 'requirements' or 'changes' not in partial",
+     "new": "        list_lost = False"
     }
    ],
    "targets": [
     "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
     "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_j_an_asks_list_cut_is_not_used_either",
     "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
+    "tests/test_led_output_cut.py::D_NothingHalfWrittenIsUsed::test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list",
     "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
    ],
    "expect_failed": [
     "test_i_a_changes_list_cut_in_its_second_string_is_not_half_used_and_its_reply_is_not_used",
     "test_j_an_asks_list_cut_is_not_used_either",
     "test_k_a_reply_with_no_changes_list_at_all_is_not_used_when_the_message_asks_for_a_change",
+    "test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list",
     "test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
    ]
   },
@@ -173,8 +175,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if any(rec for rec in ML.stored(self._messages(project_id))):          # a later turn: the new message was not taken in",
-     "new": "            if False:          # a later turn: the new message was not taken in"
+     "old": "            if shown_before:",
+     "new": "            if False:"
     }
    ],
    "targets": [
@@ -216,6 +218,40 @@
    ],
    "expect_failed": [
     "test_o_a_cut_in_the_changes_list_says_the_message_was_not_taken_in_and_never_the_claim_of_the_reply"
+   ]
+  },
+  {
+   "id": "LO13",
+   "what": "a cut turn on which no summary was shown before says what was agreed earlier (nothing was)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            shown_before = any(rec.get('summary_fp') for rec in ML.stored(msgs) if rec)",
+     "new": "            shown_before = any(rec for rec in ML.stored(msgs) if rec)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_r_a_cut_before_any_summary_was_shown_never_says_what_was_agreed_earlier"
+   ],
+   "expect_failed": [
+    "test_r_a_cut_before_any_summary_was_shown_never_says_what_was_agreed_earlier"
+   ]
+  },
+  {
+   "id": "LO14",
+   "what": "a cut turn says the message was not taken in although the reader took something from it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "ML.CUT_PARTLY if took_something else None)",
+     "new": "None)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
+   ],
+   "expect_failed": [
+    "test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
    ]
   }
  ]

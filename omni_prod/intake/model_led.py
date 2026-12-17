@@ -508,7 +508,7 @@ CUT_LATER = {
            'مرة أخرى لم أستطع استيعاب ما كتبتموه، فقد انقطعت الإجابة. أرسلوه في رسالة قصيرة واحدة في كل مرة. الملخص أدناه لا يتضمنه.')}
 
 
-def cut_later(lang: str, used: set) -> str:
+def cut_later(lang: str, used: set, table=None) -> str:
     """The text of a cut turn that comes after the first: one that was not said yet in this conversation (a cut turn's reply is this text FOLLOWED by the
     summary, so a text counts as said when an earlier reply starts with it), then the last with its attempt number."""
     key = lang if lang in ('he', 'ar') else 'en'
@@ -516,12 +516,26 @@ def cut_later(lang: str, used: set) -> str:
     def said(text):
         n = normal(text)
         return any(u.startswith(n) for u in used)
-    for text in CUT_LATER[key]:
+    table = table or CUT_LATER
+    for text in table[key]:
         if not said(text):
             return text
     n = len(used) + 1
     while True:
-        text = _FAILURE_COUNT[key].format(n=n) + CUT_LATER[key][-1]
+        text = _FAILURE_COUNT[key].format(n=n) + table[key][-1]
         if not said(text):
             return text
         n += 1
+
+
+# round 12 (S-3): when the deterministic reader DID take something from this message (the brief changed this turn), a cut turn must not say it was not taken in
+CUT_PARTLY = {
+    'he': ('התשובה שלי נחתכה באמצע, ואני לא בטוח שקלטתי את ההודעה האחרונה שלכם במלואה. בדקו בסיכום שמתחת, ואם משהו חסר כתבו אותו שוב, בקצרה.',
+           'שוב התשובה שלי נחתכה. חלק מההודעה האחרונה כנראה נקלט, אבל לא בטוח שכולה. עברו על הסיכום שמתחת והוסיפו מה שחסר.',
+           'התשובה נחתכה גם הפעם, וייתכן שההודעה שלכם נקלטה רק בחלקה. הסיכום שמתחת מציג את מה שנקלט, ואפשר להשלים אותו בהודעה קצרה.'),
+    'en': ('My answer was cut off, and I am not sure I took in your last message in full. Check the summary below, and if something is missing write it again, briefly.',
+           'My answer was cut off again. Part of your last message was probably taken in, but I am not sure all of it was. Go over the summary below and add what is missing.',
+           'The answer was cut off this time too, and your message may have been taken in only in part. The summary below shows what was taken in; you can complete it in a short message.'),
+    'ar': ('انقطعت إجابتي، ولست متأكداً أنني استوعبت رسالتكم الأخيرة بالكامل. راجعوا الملخص أدناه، وإن كان ينقص شيء فاكتبوه مجدداً باختصار.',
+           'انقطعت إجابتي مرة أخرى. ربما استُوعب جزء من رسالتكم الأخيرة لكنني لست متأكداً من استيعابها كلها. راجعوا الملخص أدناه وأضيفوا ما ينقص.',
+           'انقطعت الإجابة هذه المرة أيضاً، وربما استُوعبت رسالتكم جزئياً فقط. الملخص أدناه يعرض ما استُوعب، ويمكنكم إكماله برسالة قصيرة.')}

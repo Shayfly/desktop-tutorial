@@ -396,11 +396,11 @@ def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '', le
         # finish_reason=max_tokens at 700 tokens). Any other format failure stays rejected, as T3 intends, for every flag.
         partial, unfinished = complete_members_ex(cut_text)
         from .interpreter import reply_problem
-        from .model_led import looks_like_a_change
-        # a reply written before a list that was cut (or never written) may claim what that list would have recorded ("I added the price page"):
-        # then the reply is not used at all, and the turn takes the cut path, which says the message was not received
-        list_lost = unfinished in ('changes', 'asks', 'ready') or ('changes' not in partial and looks_like_a_change(message))
-        reply = None if list_lost else (partial.get('reply') if isinstance(partial.get('reply'), str) else salvage_reply(cut_text, message))
+        # the reply is used ONLY when it is a closed string AND the list of what the customer changed is whole: no regex on the customer's message
+        # decides what "a change" is (round 12, B-1: a message such as "וגם עמוד מחירון" is a change no verb list recognises). A cut `asks` / `ready`
+        # is not used either, and a cut inside the reply is never shown (a sentence cut in the middle of a word)
+        list_lost = unfinished is not None and unfinished != 'proposals' and unfinished != 'requirements' or 'changes' not in partial
+        reply = None if list_lost or not isinstance(partial.get('reply'), str) else partial['reply']
         if reply and len(reply.strip()) >= 20 and not reply_problem(reply.strip(), 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en', message):
             keep = {k: v for k, v in partial.items() if k in ('proposals', 'requirements', 'asks', 'ready', 'changes')}
             logging.getLogger(__name__).error('INTAKE_MODEL_OUTPUT_CUT reservation=%s kept=%s output_chars=%s', reservation_id, ','.join(sorted(keep)), len(cut_text))

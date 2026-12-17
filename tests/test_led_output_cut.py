@@ -121,6 +121,24 @@ class D_NothingHalfWrittenIsUsed(unittest.TestCase):
         self.assertNotIn('ready', RW.complete_members('{"reply": "' + 'א' * 30 + '", "ready": tr'))
 
 
+    def test_n_every_cut_point_of_an_answer_gives_nothing_or_a_whole_reply_with_a_whole_changes_list(self):          # round 12, B-1
+        reply = 'שיניתי: הצבע כחול, והוספתי עמוד מחירון מפורט לאתר שלכם.'
+        full = ('{"reply": "' + reply + '", "ready": true, "asks": [], "changes": ["וגם עמוד מחירון מפורט", "ובצבע כחול"], '
+                '"proposals": [{"field": "goal", "value": "אתר", "confidence": "high", "evidence": "אתר למסעדה"}]}')
+        messages = ('וגם עמוד מחירון מפורט, ובצבע כחול', 'וגם עמוד מחירון', 'אפשר גם עמוד צור קשר?', 'ובצבע כחול', 'שם העסק דנה', 'כן')
+        used = 0
+        for message in messages:
+            for i in range(1, len(full)):
+                got = RW.raw_from_failed_output(_exc(full[:i]), 'r', message, led=True)
+                if got is None:
+                    continue
+                used += 1
+                # whatever is used came with the WHOLE reply and the WHOLE changes list: never a sentence cut in a word, never a half list
+                self.assertEqual(got['reply'], reply, (i, message))
+                self.assertEqual(got['changes'], ['וגם עמוד מחירון מפורט', 'ובצבע כחול'], (i, message))
+        self.assertGreater(used, 0)                                                   # the rule is not "never": after the list is whole the answer is used
+
+
 class E_AFullLedTurnThroughARealCut(unittest.TestCase):
     """N-3: the real router (its error carries the cut answer), the real `raw_from_failed_output`, the real reservation reading of `ReservedWorkerInterpreter`
     and the real supervisor. The stand-ins are the provider's HTTP answer and the table behind the reservation (the same ones as H_TheMoney)."""
@@ -196,6 +214,22 @@ class E_AFullLedTurnThroughARealCut(unittest.TestCase):
             self.assertTrue(any(w in t.reply for w in ('לא נקלט', 'לא הצלחתי לקלוט')), t.reply)
         metas = [m.get('interpretation') or {} for m in sup.store.messages_for(L.PROJECT, limit=50) if m['role'] == 'assistant']
         self.assertTrue(all(m['led'].get('cut') and not m['led'].get('capped') for m in metas), metas)      # N-2: recorded as a cut, not as the cap
+
+
+    def test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in(self):          # round 12, S-3
+        text = '{"reply": "' + 'א' * 5
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, _s = self._turns([text], [L.SITE, 'הכתובת שלנו רחוב הרצל 5 תל אביב'])
+        self.assertTrue(any(turns[1].reply.startswith(t) for t in ML.CUT_PARTLY['he']), turns[1].reply)
+        self.assertNotIn('לא נקלט', turns[1].reply)
+
+    def test_r_a_cut_before_any_summary_was_shown_never_says_what_was_agreed_earlier(self):                       # round 12, nit
+        text = '{"reply": "' + 'א' * 5
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, _s = self._turns([text], ['שלום', L.SITE])
+        self.assertEqual(turns[0].reply, ML.CUT_NO_SUMMARY['he'])
+        self.assertTrue(turns[1].reply.startswith(ML.CUT_SAID['he']), turns[1].reply)
+        self.assertNotIn('סוכם קודם', turns[1].reply)
 
 
 class B_TheCustomerNeverHearsThatTheProviderIsBusy(unittest.TestCase):
