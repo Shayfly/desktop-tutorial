@@ -275,3 +275,46 @@ providers, deletions. If stage B finds that one of them must change, that is a n
 The evidence rule for sensitive facts; the money bound before every call; the fingerprint, the price, the contract and the approval
 binding; "a typed yes approves nothing"; the build gates; the owner's builds' escape bounds; the identity of every account and flag
 value other than `owner_led` on the owner account.
+
+## 9. Annex: an uploaded image in the model-led conversation (owner's account only)
+
+Order: the owner, 2026-12-17, relayed by the coordinator session (peer data): yes to reading an image he uploads, in his account only,
+and all of it in free conversation, with no fixed wording. He uploaded the cover of a classic game with "תבנה לי משהו בסגנון של המשחק
+הזה"; the model answered "מה יש בה: דמות? אדם? מוצר? מקום?" and he was angry that it did not scan the image.
+
+**Root cause (read from main `bd3371e`, nothing run):** the file is stored and bound to the brief as metadata only
+(`supervisor.py:2165-2175`); the model's context carries nothing about a file (`interpreter.contextual_user`, `interpreter.py:355-436`); the
+question "מה יש בה" is the catalog's `image_kind` (`discovery.py:131`); and a led turn with an attachment falls through to the old
+`owner` path (`LED_FALLTHROUGH`, `supervisor.py:2540-2543`). The existing vision route is `screenshot_fix` (`shot_fix.py:548`,
+`reservation_worker.py:170-209`, vision models in `vision_models.py`); `media_reading.GatewayReader` is not wired on the API host
+(`investor_app.py:4507-4540`).
+
+**What the owner requires, and where it lands in this plan:**
+1. The model understands from the conversation that "in the style of / inspired by this image" means the uploaded image. No required
+   words, and no `image_kind`/`image_subject` question once the image was read (Rule B, stage B4: the image questions become facts the
+   model fills from the reading; until B4 the catalog questions must be skipped when a reading exists).
+2. Copyright is the model's, in the conversation. If the request is to copy a protected game or its characters, the model itself says,
+   in its own words, that it cannot build exactly that game and offers an original direction (new characters, new story), without
+   blocking the conversation and without fixed text. This is Rule F's family (the model words it); the platform keeps no fixed
+   sentence for it. `rights_clear` at release (`release_policy.py:307`, `rights_ip.RightsEngine`, `rights_ip.py:382-389`) stays as the
+   system's safety net, unchanged.
+3. The reading is generic: no names of protected characters or brands, only a description (who/what, style, colours, layout). It is
+   given to the model in the context as `attachments: [{id, reading | failed: <code>}]`. The reading text also goes through
+   `RightsEngine` as text.
+
+**Boundaries that stay (check only):** one reading per image (by sha256); a recorded consent and metadata stripped before the image
+leaves (the policy of #765: `game_studio_art.py:8-10, 76, 173`); the owner's account only; a failed reading is said as a failure
+(never "I saw it"), checked deterministically on the model's reply; money through the existing quote and reservation (a real
+`B.quote(images=1)` is recorded as evidence **before** it is switched on; the cost per read is not measured today).
+
+**Split (separate PRs; each new task has its own conversation, CLAUDE.md section 2 rule 8):**
+- **P1** a reserved vision task (pattern of `screenshot_fix`): `RESERVED_TASKS`, a task class, a budget purpose, the image check of
+  `reservation_worker.py:186`; tests with a fake gateway; negative controls. No `supervisor.py`, no `model_led.py`. Draft, off.
+- **P2** consent, `strip_photo` and shrink, owner-only gate, one reading per sha256 at upload (`investor_app.py` and `attachments.py`),
+  with the real quote in the evidence. Draft, off.
+- **P3** (after #790 merges, part of stage B): the reading enters the model's context; the led turn no longer falls through on an
+  attachment; the image catalog questions are skipped when a reading exists.
+- **P4** the check that "I saw" appears only with a reading, and the IP behaviour proved with the real model on the owner's brief.
+- Switching it on only after the owner says so.
+
+Not verified: the reading's cost, the vision provider's privacy terms on the worker, and how `RightsEngine` reacts to such a description.
