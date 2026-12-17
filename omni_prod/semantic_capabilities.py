@@ -134,6 +134,30 @@ def _asked(prompt: str) -> str:
     return strip_negated(prompt)
 
 
+# The explicit-payment guard must distinguish "אל תבנה תשלום באתר" from
+# "צריך תשלום באתר". A broad negation search would also misread "לא רק
+# תשלום" and "לא מתכוון לוותר על תשלום" as exclusions.
+_PAYMENT_EXCLUSION_BEFORE = re.compile(
+    r'(?<![\w\u0590-\u05ff])(?P<no>(?:ו?(?:בלי|ללא|אין)|אל\s+ת(?:בנה|בנו|וסיף|וסיפו)|'
+    r'לא\s+(?:צריך|צריכה|צריכים|רוצה|רוצים|רוצות|לבנות|להוסיף|תבנה|תוסיפו|יהיה|תהיה)|'
+    r'without|no|do\s+not\s+(?:build|add|include)|don.t\s+(?:build|add|include)))'
+    r'\s+(?:שום\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:ל|של|ב)\s*)?$', re.I)
+_PAYMENT_CLAUSE_BREAK = re.compile(r'[.!?;,\n]|(?<![\w\u0590-\u05ff])(?:אבל|אך|אלא|but|however)(?![\w\u0590-\u05ff])', re.I)
+
+
+def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
+    """An explicit-payment phrase is excluded only by a direct, unnegated opt-out in its clause."""
+    before = prompt[:match.start()]
+    breaks = list(_PAYMENT_CLAUSE_BREAK.finditer(before))
+    clause_start = breaks[-1].end() if breaks else 0
+    direct = _PAYMENT_EXCLUSION_BEFORE.search(before[clause_start:])
+    if direct is None:
+        return False
+    # "לא בלי תשלום" is a double negation, so it remains an explicit request.
+    from .intake.conversation_agent import under_negator
+    return not under_negator(prompt, clause_start + direct.start('no'), clause_start + direct.end('no'))
+
+
 def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
     """Only validated semantic decisions influence the capability DAG.
 
@@ -154,6 +178,13 @@ def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
         if key not in SUPPORTED or status not in ("required", "not_required"):
             continue
         rule = _EXPLICIT_USER_INTENT.get(key)
+        if status == "not_required" and key == "integration.payment" and rule:
+            # A phrase such as "אל תבנה תשלום באתר" contains the same words as
+            # an explicit payment request. The guard protects actual requests,
+            # not matches inside a customer's exclusion.
+            asked = _asked(prompt)
+            if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):
+                rule = None
         if status == "not_required" and rule and rule.search(_asked(prompt)):
             continue
         out[key] = status
