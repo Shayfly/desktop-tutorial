@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "bfc5428ca357b58bce2a2f55bfe874104f12dd72189cd2fff534b9a7e5374add",
+ "reason": "picture-subject-not-style: lines rewritten in place (free-game scope of the game-art exclusion; the art description built subject first); each removed line has its replacement in the same diff",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "not signed: the owner signs (CLAUDE.md section 8); prepared by Claude Code for the owner's order of 2026-12-17 (game picture failed on production)"
+}
