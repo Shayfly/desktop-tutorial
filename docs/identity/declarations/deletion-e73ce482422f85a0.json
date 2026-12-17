@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "f0640ff4f00bb6aa00fd370643b24ac224a97ea1aba810ea3b48d5d9555ea24c",
+ "reason": "Interpretation gains the led fields, the contextual_user signature and return lines gain the led context, and the model call uses the mode's system text and max tokens; with the flag off each is the old value",
+ "pr": "788",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-16",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: it adds the model-led intake conversation (the owner's order of 2026-12-16), behind a flag that is off by default and only for the owner's account; every rewritten line is rewritten in place so that the flag-off behaviour is unchanged (identity 444 cases, 0 differ against main 53a6fe84) and tests/test_led_conversation.py and tests/negative_controls/led_conversation.json (23/23) cover the new lines."
+}

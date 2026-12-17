@@ -1,6 +1,7 @@
 """OMNI_INTAKE_CONVERSATION: the free-conversation agent of the intake route (the owner, 2026-12-16: "מאשר לך להתחיל את
-הסוכן של השיחה החופשית"). `off` (default) or `owner` (the owner's own account, compared exactly as pricing.owner_account does,
-never an operator list). Any other value raises, an empty one included (CLAUDE.md section 3): a variable set to nothing is a
+הסוכן של השיחה החופשית"). `off` (default), `owner` (the owner's own account, compared exactly as pricing.owner_account does,
+never an operator list) or `owner_led` (the same account, and the MODEL leads the conversation: intake/model_led.py, slice 2 of
+docs/design/model_led_intake_2026-12-16.md). Any other value raises, an empty one included (CLAUDE.md section 3): a variable set to nothing is a
 configuration mistake, not "off". Everyone else keeps the existing intake, byte for byte; everyone later is a separate decision.
 
 What the agent changes, and nothing else (the deterministic layer still decides what is open, what is material and when the brief is
@@ -37,7 +38,7 @@ import re
 from decimal import Decimal
 
 FLAG = 'OMNI_INTAKE_CONVERSATION'
-VALUES = ('off', 'owner')
+VALUES = ('off', 'owner', 'owner_led')       # owner_led (slice 2 of docs/design/model_led_intake_2026-12-16.md): the owner's account only, the model leads
 
 SHOW_LIMIT = 1                     # a question is asked once in a conversation; the second time closes it (loudly)
 MAX_QUESTIONS = 1                  # per reply
@@ -52,12 +53,13 @@ def mode() -> str:
 
 
 def active(account_id) -> bool:
-    """On for this account: the flag is `owner` and the account is the owner's. Reads (and so checks) the flag every time."""
+    """On for this account: the flag is `owner` (or `owner_led`) and the account is the owner's. Reads (and so checks) the flag every time."""
     from ..pricing import owner_account
-    return mode() == 'owner' and bool(owner_account(account_id))
+    return mode() in ('owner', 'owner_led') and bool(owner_account(account_id))
 
 
 _SCOPE: contextvars.ContextVar[bool] = contextvars.ContextVar('free_conversation_scope', default=False)
+_LED: contextvars.ContextVar[bool] = contextvars.ContextVar('free_conversation_led', default=False)
 
 
 def enter(account_id) -> contextvars.Token:
@@ -70,9 +72,26 @@ def leave(handle: contextvars.Token) -> None:
     _SCOPE.reset(handle)
 
 
+def enter_led(account_id) -> contextvars.Token:
+    """Next to enter(), once per turn: `owner_led` on the owner's account sets led() (the model leads, intake/model_led.py)."""
+    from ..pricing import owner_account
+    return _LED.set(os.environ.get(FLAG, 'off').strip() == 'owner_led' and bool(owner_account(account_id)))
+
+
+def leave_led(handle: contextvars.Token) -> None:
+    _LED.reset(handle)
+
+
 def scoped() -> bool:
-    """True only inside a turn of the owner's account with the flag on; False everywhere else (the existing intake)."""
-    return _SCOPE.get()
+    """True only inside a turn of the owner's account with the flag on (`owner`, or `owner_led`, which is the same agent led by the model);
+    False everywhere else (the existing intake)."""
+    return _SCOPE.get() or _LED.get()
+
+
+def led() -> bool:
+    """True only inside a turn of the owner's account with the flag `owner_led`: the model leads the conversation (intake/model_led.py).
+    False for `off`, unset, `owner` and every other account: those turns are the existing intake, byte for byte."""
+    return _LED.get()
 
 
 # ---------------------------------------------------------------------------------------------------------- the words

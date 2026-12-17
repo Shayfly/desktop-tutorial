@@ -1,0 +1,69 @@
+Slice 2 of docs/design/model_led_intake_2026-12-16.md: OMNI_INTAKE_CONVERSATION=owner_led (the owner's account only). Claude Code, 2026-12-16.
+Everything below was produced by running the code of this branch; no network, no database, no paid call (the model is a scripted stand-in whose JSON
+goes through the real parser interpreter.validate_model_output; the money tests use the real ReservedWorkerInterpreter and a reservation service whose
+settled row stands for the provider's answer).
+
+1. IDENTITY (the flag off, `owner`, and every other account are the existing intake, byte for byte)
+   harness: tests/intake_lead_cases.main_digests() (444 cases = 222 for the owner's account + 222 for another account; 4 of them are the two
+   briefs "pilates" and "restaurant", the rest scenarios, corpus and crafted cases), recorded on main 53a6fe84 and compared with this branch.
+   flag unset      : python3 scripts/intake_lead_identity.py --root <branch> --against <main digests>  ->  444 cases; 0 differ from 53a6fe84
+   flag `owner`    : the same harness with OMNI_INTAKE_CONVERSATION=owner on both roots  ->  444 cases; 0 differ
+   flag `owner_led`: the same harness with OMNI_INTAKE_CONVERSATION=owner_led  ->  172 of the 222 owner-account cases differ (it is ON for the owner),
+                     0 of the 222 other-account cases differ.
+   in the tests: tests/test_led_conversation.py A_TheFlag (digest of 3 conversations: off == unset for the owner, owner_led == unset for another
+   account, owner_led != unset for the owner; the payload of a turn outside the led conversation: system text, max_tokens, prompt version and
+   context are the old ones; ready/asks/changes are unknown keys outside it).
+
+2. THE OWNER'S BRIEF AND A RESTAURANT SITE WITH FIXED ANSWERS (tests/test_led_conversation.py G_TheAttemptToGetStuck)
+   fixed customer lines after the first message: כן / לא / תחליטו אתם / אני לא יודע / כן / לא. The model is scripted to follow the open items.
+=== the owner brief (tests/fixtures/stars_league_game_brief_2026-12-16.txt)
+--- turn 1  customer: 'משחק: "ליגת הכוכבים" – משחק כדורגל ליגה בסגנון FIFA, לטלפון.'  gate=None buttons=[] led={'asks': [], 'question': True, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הבנתי. איזה סגנון תרצו לראות?
+--- turn 2  customer: 'כן'  gate=None buttons=[] led={'asks': ['style'], 'question': True, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הבנתי. איזה סגנון מתאים לכם?
+--- turn 3  customer: 'לא'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': True, 'ready': False, 'forced': True, 'closed': True, 'refused': []}
+הבנתי.
+שמירה של עונה או של התקדמות, על המכשיר, בחשבון, באינטרנט או בין מכשירים, עדיין לא נבנתה, ולכן המשחק ייבנה בלעדיה. המשחק שומר רק את שיא הניקוד, על המכשיר של השחקן.
+מתוך הבקשה שלכם: השליטה. כפי שכתבתם: «המשחק עצמו: מבט מלמעלה, חמישייה בכל קבוצה, משחק של 4 דקות; שליטה במגע: ג'ויסטיק וירטואלי בצד שמאל, שלושה כפתורים בצד ימין (מסירה, בעיטה, ריצה מהירה); יריב ממוחשב לפי דירוג הקבוצה, שלוש רמות קושי; חוקי�
+לא ענית על "מה עושים במשחק, איך מנצחים ואיך מפסידים", ולכן המשחק ייבנה לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה.
+לא ענית על "כמה שלבים ואיך הקושי עולה", ולכן השלבים והקושי ייקבעו לפי התיאור שכתבתם בהודעה הראשונה. אפשר לתקן בכל רגע בשיחה.
+הערכה: הבנייה תוריד בין 45 ל-200 מהיתרה שלכם.
+אם זה נכון, לחצו על "כן, זה נכון" ואכין תוכנית. שום דבר לא נבנה ולא חויבתם על שום דבר לפני כן.
+--- turn 4  customer: 'תחליטו אתם'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 3).
+--- turn 5  customer: 'אני לא יודע'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 4).
+--- turn 6  customer: 'כן'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 5).
+--- turn 7  customer: 'לא'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 6).
+--- approve_spec (gate 1): שלב 2 מתוך 2 — מעולה. הכנתי תוכנית. המחיר המדויק: 10 מהיתרה שלכם (קודם אמרתי 45–200). זה 35 פחות ממה שאמרתי (45–200): המחיר המדויק יצא נמוך מההערכה שלי. כדי להתחיל לבנות, לחצו על "לאשר ולהתחיל לבנות". | executable = True
+=== a restaurant site: sign-in, payments, a map
+--- turn 1  customer: 'אני רוצה אתר למסעדה שלי בשם "הפלפל". עם תפריט, טלפון 03-5551'  gate=None buttons=[] led={'asks': [], 'question': True, 'progress': True, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הבנתי. איזה סגנון תרצו לראות?
+--- turn 2  customer: 'כן'  gate=None buttons=[] led={'asks': ['personal_data'], 'question': True, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הבנתי. האם יישמרו פרטים אישיים של אנשים (שם, טלפון, מייל)?
+--- turn 3  customer: 'לא'  gate=None buttons=[] led={'asks': ['style'], 'question': True, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הבנתי. איזה סגנון מתאים לכם?
+--- turn 4  customer: 'תחליטו אתם'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': True, 'ready': False, 'forced': True, 'closed': True, 'refused': []}
+הבנתי.
+את התחברות וחשבונות משתמשים עדיין אי אפשר לבנות אצלנו, ולכן זה לא ייכלל. כל השאר ייבנה כמו שסיכמנו.
+את תשלום באתר עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיו.
+את מפה אינטראקטיבית עדיין אי אפשר לבנות, ולכן זה ייבנה בלעדיו.
+פרטי העסק שיופיעו באתר (מתוך מה שכתבתם): טלפון: 03-5551234.
+הערכה: הבנייה תוריד בין 45 ל-200 מהיתרה שלכם.
+אם זה נכון, לחצו על "כן, זה נכון" ואכין תוכנית. שום דבר לא נבנה ולא חויבתם על שום דבר לפני כן.
+--- turn 5  customer: 'אני לא יודע'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 4).
+--- turn 6  customer: 'כן'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 5).
+--- turn 7  customer: 'לא'  gate=spec buttons=['approve_spec'] led={'asks': [], 'question': False, 'progress': False, 'ready': False, 'forced': False, 'closed': False, 'refused': []}
+הכפתור שמתחת לסיכום הוא שמאשר (תשובה 6).
+--- approve_spec (gate 1): שלב 2 מתוך 2 — מעולה. הכנתי תוכנית. המחיר המדויק: 10 מהיתרה שלכם (קודם אמרתי 45–200). זה 35 פחות ממה שאמרתי (45–200): המחיר המדויק יצא נמוך מההערכה שלי. כדי להתחיל לבנות, לחצו על "לאשר ולהתחיל לבנות". | executable = True
+
+3. WHAT THE MEASUREMENT OF THE REAL QUOTE SAID (not a guess; B.quote of a led call with the whole context, reading prompt + led rules = 11,935 characters,
+   context 5,768 characters, 900 output tokens): the default catalog 0.0089 USD; the conversation agent's Venice profile (Sonnet, ceiling 2.00 / 10.00 per
+   million) 0.0532 USD. The per-call bound of the writer of #778 is 0.05 (the author's estimate, not signed by the owner) and is kept: a led call on the Venice
+   profile with a long brief is REFUSED before any reservation (ERROR LED_QUOTE_ABOVE_BOUND, nothing paid, the reply is the plain "the assistant could not
+   answer"). For comparison the call of the flag-off intake on the same profile quotes 0.0896 (it has no per-call bound of its own).
+   -> a decision for the owner: raise the per-call bound for the led conversation (the conversation cap 0.50 USD and 24 calls stay)?
