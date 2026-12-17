@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/remote_sandbox.py",
+ "deleted_sha256": "07afff5c1f1dde2b649b7aa64ce2c40f243213df9e339f1bf0c163e1da637132",
+ "reason": "execute() is renamed _execute and wrapped so a refused repository becomes a failure report instead of an exception; the import line gains the policy helpers",
+ "pr": "prompt-gate-contradiction-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "unsigned: prepared by Claude Code; the owner signs (CLAUDE.md section 8). Lines are rewritten in place to state a gate's rule in the prompt or to name the refused file; no check is weakened."
+}

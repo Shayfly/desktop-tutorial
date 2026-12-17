@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "1eaf8e52eb61f50d355ea5c7368e14bf7cf376904da76f2a273cfb384667e822",
+ "reason": "the pinned flag-off digest line is replaced by the digest of this change (a7d60fc5 to 59ea6134), the same edit every identity change makes to this baseline",
+ "pr": "prompt-gate-contradiction-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "unsigned: prepared by Claude Code; the owner signs (CLAUDE.md section 8)."
+}
