@@ -279,8 +279,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": " or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig))",
-     "new": ")"
+     "old": " or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig)",
+     "new": ""
     }
    ],
    "targets": [
@@ -288,6 +288,40 @@
    ],
    "expect_failed": [
     "test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
+   ]
+  },
+  {
+   "id": "LO17",
+   "what": "the platform's own record of what it asked (page_asked) counts as something taken from the message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if k != 'page_asked'}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved"
+   ],
+   "expect_failed": [
+    "test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved"
+   ]
+  },
+  {
+   "id": "LO19",
+   "what": "a cut turn says \"not taken in\" about a sentence the summary under it shows",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        return said in norm('\\n'.join(held))",
+     "new": "        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_w_the_text_never_denies_a_message_the_summary_shows"
+   ],
+   "expect_failed": [
+    "test_w_the_text_never_denies_a_message_the_summary_shows"
    ]
   }
  ]

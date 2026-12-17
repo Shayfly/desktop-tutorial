@@ -259,12 +259,38 @@ class E_AFullLedTurnThroughARealCut(unittest.TestCase):
         self.assertNotEqual(held.get('value'), 'internal_link')                       # the answer was not applied, and the text does not pretend it was
 
 
-    def test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved(self):        # round 13: "ומה עם המחיר?"
+    B1 = 'אתר למספרה בשם "גל" בחיפה עם גלריה ומחירים. אין התחברות ואין טופס.'
+    B2 = 'אתר למספרה בשם "גל" בחיפה, פתוח לכל הציבור, לקוחות נרשמים לתור עם שם וטלפון.'
+
+    def _kind(self, reply):
+        for name, table in (('partly', ML.CUT_PARTLY), ('later', ML.CUT_LATER), ('first', ML.CUT_LATER_FIRST)):
+            if any(reply.startswith(t) for t in table['he']):
+                return name
+        return '?'
+
+    def test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved(self):        # round 14, S-1
         text = '{"reply": "' + 'א' * 5
+        for message in ('כן', '1', 'בלי גלריה', 'תשנו את השם ל"דנה"'):
+            with self.subTest(message=message), self.assertLogs('omni_prod', 'ERROR'):
+                turns, _s = self._turns([text], [self.B1, message])
+            self.assertEqual(self._kind(turns[1].reply), 'later', (message, turns[1].reply))
+
+    def test_v_a_cut_turn_that_took_a_fact_from_the_message_says_partly(self):
+        text = '{"reply": "' + 'א' * 5
+        for message in ('הטלפון שלנו 03-1234567', 'בצבע כחול', 'הכתובת רחוב הרצל 5 תל אביב'):
+            with self.subTest(message=message), self.assertLogs('omni_prod', 'ERROR'):
+                turns, _s = self._turns([text], [self.B1, message])
+            self.assertEqual(self._kind(turns[1].reply), 'partly', (message, turns[1].reply))
+
+    def test_w_the_text_never_denies_a_message_the_summary_shows(self):                                         # round 14, S-2
+        text = '{"reply": "' + 'א' * 5
+        message = 'בעצם תוסיפו עמוד מחירון מפורט'
         with self.assertLogs('omni_prod', 'ERROR'):
-            turns, _s = self._turns([text], [L.SITE, 'ומה עם המחיר?'])
-        self.assertFalse(any(turns[1].reply.startswith(t) for t in ML.CUT_PARTLY['he']), turns[1].reply)
-        self.assertTrue(any(turns[1].reply.startswith(t) for t in ML.CUT_LATER['he']), turns[1].reply)
+            turns, sup = self._turns([text], [self.B2, message, message, message])
+        held = (sup.briefs.latest(L.PROJECT).brief.fields.get('content') or {}).get('value')
+        self.assertEqual(held, message)                                  # the reader wrote the sentence into the request, as it always did
+        for t in turns[1:]:
+            self.assertEqual(self._kind(t.reply), 'partly', t.reply)   # so the text never says that it was not taken in
 
 
 class B_TheCustomerNeverHearsThatTheProviderIsBusy(unittest.TestCase):

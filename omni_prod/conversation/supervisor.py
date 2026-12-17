@@ -2594,13 +2594,32 @@ class ConversationSupervisor:
         return record
 
     @staticmethod
-    def _led_content_sig(brief) -> str:
-        """What the customer's WORDS put in the brief: the request text and the facts read from it (the assets), never the platform's own bookkeeping, which
-        sits in the fields, the hints and the open material and moves on every turn (the fingerprint moved for "ומה עם המחיר?" with nothing taken from it)."""
-        import hashlib
-        return hashlib.sha256(json.dumps([brief.prompt, brief.assets or {}], sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
+    def _led_message_in_brief(row, message) -> bool:
+        """Is the customer's message (4 characters or more) already in the request or in a field they wrote (an answer, a reading of their words)? A cut
+        turn must not say "not taken in" about words the summary under it shows (round 14, S-2: a free sentence the reader wrote into `content`)."""
+        if row is None or not message:
+            return False
+        def norm(text):
+            return ' '.join(re.sub(r'[\W_]+', ' ', str(text or ''), flags=re.U).split()).lower()      # punctuation and spacing are no difference
+        said = norm(message)
+        if len(said) < 4:
+            return False
+        held = [row.brief.prompt] + [str(v.get('value')) for v in (row.brief.fields or {}).values() if isinstance(v, dict) and v.get('source') != 'default']
+        return said in norm('\n'.join(held))
 
-    def _led_capped(self, project_id, account_id, row, lang, T, turn, cut=False, took=False):
+    @staticmethod
+    def _led_content_sig(brief) -> str:
+        """What the customer's WORDS put in the brief: the request text and the facts read from it (a sentence the reader wrote into a field is found by
+        `_led_message_in_brief`, a deterministic reading by `res.applied`); never the platform's bookkeeping
+        (`assets.facts.page_asked` is a record of what was asked, the lead record is the defaults and closings, the hints and the open material), which
+        moves on every turn: the fingerprint moved for "ומה עם המחיר?" with nothing taken from it (round 14)."""
+        import hashlib
+        assets = {k: v for k, v in (brief.assets or {}).items() if k != L.KEY}
+        facts = {k: v for k, v in dict(assets.get('facts') or {}).items() if k != 'page_asked'}
+        assets['facts'] = facts
+        return hashlib.sha256(json.dumps([brief.prompt, assets], sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
+
+    def _led_capped(self, project_id, account_id, row, lang, T, turn, cut=False, took=False, message=''):
         """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
         one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model.
         `cut`: the model's answer was cut at its output allowance (2026-12-17); on the FIRST turn the summary is built from the request, on a later turn the
@@ -2610,7 +2629,7 @@ class ConversationSupervisor:
             log.error('LED_CAPPED project=%s', project_id)
         turn.questions, turn.asked_in_words = [], []
         lines, note = None, None
-        took_something = took        # the reading half took a fact from this message (res.applied / res.corrected), not the brief's own bookkeeping
+        took_something = took or self._led_message_in_brief(row, message)        # the reading half took a fact from this message (res.applied / res.corrected), not the brief's own bookkeeping
         if row is not None and self._fc_subject_named(project_id, row.brief, ''):
             row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
         turn.brief_row = row
@@ -2673,7 +2692,7 @@ class ConversationSupervisor:
         if not (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip()):
             if _model_failure(interp)[0] == 'cut' or any('finish_reason=max_tokens' in str(n) for n in (getattr(interp, 'dropped', None) or ())):          # cut at its output allowance, nothing whole to use: said as it is, with the summary the brief supports
                 logging.getLogger(__name__).error('LED_OUTPUT_CUT project=%s', project_id)
-                return self._led_capped(project_id, account_id, row, lang, T, turn, cut=True, took=bool(res is not None and (res.applied or res.corrected)) or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig))
+                return self._led_capped(project_id, account_id, row, lang, T, turn, cut=True, took=bool(res is not None and (res.applied or res.corrected)) or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig), message=message)
             return self._led_failed(project_id, turn, row, interp, lang, T)
 
         # 0. the reading half fills defaults the brief then drops again (a game is given an audience, `_drop_inapplicable` takes it away): that
