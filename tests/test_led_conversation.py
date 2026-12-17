@@ -760,7 +760,7 @@ class J_TheOwnersRestaurantBrief(unittest.TestCase):
         for item in [i['id'] for led in model.leds if led for i in led['open_items']]:
             self.assertNotIn(item, ('login', 'access_scope'))
         brief = sup.briefs.latest(PROJECT).brief
-        self.assertEqual((brief.fields['login']['value'], brief.fields['login']['source']), ('none', 'message'))       # the customer's quote, not a button
+        self.assertEqual((brief.fields['login']['value'], brief.fields['login']['source']), ('none', 'default'))       # a declared default from the customer's quote, never their decision
         self.assertIn('מתוך הבקשה שלכם', turns[shown[0]].reply)
         self.assertIn('אין התחברות', turns[shown[0]].reply)                                                      # in the customer's own words
         self.assertEqual([m['led']['asks'] for m in metas if 'login' in m['led']['asks']], [])
@@ -869,3 +869,101 @@ class N_TheQuoteOnTheOwnersProfile(unittest.TestCase):
                 user = I.contextual_user(STARS[:1500], brief, [{'role': 'customer', 'content': 'ד' * 300}] * 4, {'builds_now': ['website', 'game'], 'not_yet': ['x'] * 6}, ctx)
                 quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation', venice_profile=profile)
         self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)           # measured 0.0486 (0.0530 before the prompt was shortened)
+
+
+class O_Round3(unittest.TestCase):
+    """The separate review of 2026-12-17: what the customer typed never decides, a later sentence wins, the bounds do not rest on the model's report,
+    the cap closes with the summary, a change nobody quoted is asked once, a platform word in the model's reply is replaced."""
+
+    def test_o_a_negation_is_a_declared_default_never_the_customers_decision(self):
+        _t, sup, _m, _model = drive([BEIT_HAZAIT], natural)
+        brief = sup.briefs.latest(PROJECT).brief
+        for name in ('login', 'personal_data'):
+            field = brief.fields[name]
+            self.assertEqual((field['source'], field['confidence']), ('default', 'declared_default'), field)      # not 'message', not 'stated'
+
+    def test_o_later_wants_a_sign_in_after_excluding_it(self):
+        _t, sup, _m, model = drive([BEIT_HAZAIT, 'בעצם אני צריך התחברות עם סיסמה'], natural)
+        brief = sup.briefs.latest(PROJECT).brief
+        self.assertNotEqual((brief.fields.get('login') or {}).get('value'), 'none')
+        self.assertNotIn('התחברות', ' '.join((model.leds[-1] or {}).get('customer_excluded', [])))
+
+    def test_o_a_registration_form_with_name_and_phone_after_excluding_personal_data(self):
+        _t, sup, _m, model = drive([BEIT_HAZAIT, 'יש טופס הרשמה עם שם וטלפון'], natural)
+        brief = sup.briefs.latest(PROJECT).brief
+        self.assertNotEqual((brief.fields.get('personal_data') or {}).get('value'), 'no')
+        self.assertNotIn('איסוף פרטים אישיים', ' '.join((model.leds[-1] or {}).get('customer_excluded', [])))
+
+    def test_o_only_a_clean_negation_counts(self):
+        for text in ('אין תשלומים אבל יש הרשמה', 'אין התחברות, רק למנהל', 'האם אין התחברות?', 'לא בלי התחברות', 'אין התחברות וגם יש חשבונות'):
+            self.assertNotIn('login', ML.exclusion_quotes(text), text)
+        self.assertIn('login', ML.exclusion_quotes('אין התחברות ואין חשבונות'))
+
+    def test_o_a_polite_model_cannot_keep_the_conversation_open(self):
+        def script(n, message, led, brief):
+            return reply(f'תודה רבה, הבנתי ({n}).')                     # no question, never ready: the engine counts the turns, not the model
+        turns, _s, metas, _m = drive(['אתר למספרה בשם "גל" בחיפה', 'כן', 'לא', 'אולי', 'כן', 'לא'], script)
+        shown = [i for i, t in enumerate(turns) if t.gate == 'spec']
+        self.assertTrue(shown and shown[0] + 1 <= ML.LED_NO_PROGRESS_AT_MOST + 1, [t.reply[:40] for t in turns])
+        self.assertTrue(metas[shown[0]]['led']['forced'], metas[shown[0]]['led'])            # closed by the engine's count, not by the model's word
+
+    def test_o_the_cap_closes_with_the_summary_not_a_provider_is_busy_message(self):
+        svc = LedService([reply('הבנתי, מסעדה. איזה סגנון תרצו?')])
+        with T._env('owner_led', **ENV, **H_TheMoney.MODEL_ON):
+            sup = H_TheMoney().supervisor(svc)
+            first = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=SITE, lang='he', request_key='k1')
+            for n in range(2):
+                sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
+                                      interpretation={'fc_call': {'cost': '0.25', 'state': 'made', 'mode': 'led'}})
+            with self.assertLogs('omni_prod', 'ERROR'):
+                capped = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='כן', lang='he', request_key='k2')
+        self.assertNotIn('העומס אצל ספק המודל', capped.reply)
+        self.assertIn(ML.CAP_SAID['he'], capped.reply)
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in capped.actions), capped.reply)       # summary, price and button, from the brief
+        self.assertIn('הערכה: הבנייה תוריד', capped.reply)
+        self.assertTrue(first.reply)
+
+    def test_o_a_change_the_model_did_not_quote_is_asked_once_and_the_old_button_is_not_carried(self):
+        def script(n, message, led, brief):
+            return reply('מצוין, אסכם.', ready=True) if n == 0 else reply('בסדר, עודכן.')           # claims it was updated, quotes nothing
+        turns, _s, metas, _m = drive([SITE, 'תוסיף גלריה', 'תשנה את הצבעים'], script)
+        self.assertEqual(turns[1].reply, ML.ASK_WHICH_CHANGE['he'])
+        self.assertFalse(any(a['type'] == 'approve_spec' for a in turns[1].actions))
+        self.assertTrue(metas[1]['led']['asked_change'])
+        self.assertNotEqual(turns[2].reply, ML.ASK_WHICH_CHANGE['he'])                              # once, never a loop
+
+    def test_o_a_rename_after_the_summary_shows_the_new_name_in_the_summary(self):
+        def script(n, message, led, brief):
+            if n == 0:
+                return reply('מצוין, אסכם.', ready=True)
+            return reply('שיניתי את השם.', changes=['תשנה את השם ל"הזית הירוק"'])
+        turns, _s, _m, _model = drive([SITE, 'תשנה את השם ל"הזית הירוק"'], script)
+        self.assertEqual(turns[1].gate, 'spec')
+        self.assertIn('הזית הירוק', turns[1].reply + json.dumps(turns[1].actions, ensure_ascii=False))
+
+    def test_o_a_platform_word_in_the_models_reply_is_replaced_by_the_fixed_wording(self):
+        def script(n, message, led, brief):
+            return reply('שמרתי את זה במסד נתונים בשרת שלנו. איזה סגנון תרצו?')
+        with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
+            turns, _s, _m, _model = drive([SITE], script)
+        self.assertNotIn('שרת', turns[0].reply)
+        self.assertEqual(turns[0].reply, ML.PLATFORM_WORD['he'])
+        self.assertTrue(any('kind=platform_word' in x for x in logs.output), logs.output)
+
+    def test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is(self):
+        self.assertEqual(ML.drop_money_status('נוסיף עמוד מחירים לתפריט.')[0], 'נוסיף עמוד מחירים לתפריט.')
+        self.assertEqual(ML.drop_money_status('המחיר הוא 30 ליום.')[0], '')
+
+    def test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call(self):
+        svc = LedService([reply('לא אמור להיקרא')])
+        from omni_prod.conversation import supervisor as S
+        with T._env('owner_led', **ENV, **H_TheMoney.MODEL_ON):
+            base = R._Supervisor(H.ScriptedModel())
+
+            class Live(S.ConversationSupervisor):
+                def _interpreter(self, *a, **k):
+                    return type('NoBound', (), {'name': 'x', 'interpret': lambda s, m, b=None: (_ for _ in ()).throw(AssertionError('a call was made'))})()
+            sup = Live(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
+            with self.assertLogs('omni_prod', 'ERROR') as logs:
+                sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=SITE, lang='he', request_key='k')
+        self.assertTrue(any('LED_NO_QUOTE_BOUND' in x for x in logs.output), logs.output)

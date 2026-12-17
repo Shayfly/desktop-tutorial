@@ -97,8 +97,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if will_close or shown_fp is not None:",
-     "new": "        if will_close:  # NEGATIVE CONTROL"
+     "old": "        elif will_close or shown_fp is not None:",
+     "new": "        elif will_close:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -409,8 +409,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        quotes = ML.exclusion_quotes(said)\n        if not quotes:\n            return row",
-     "new": "        quotes = ML.exclusion_quotes(said)\n        if True:\n            return row"
+     "old": "        quotes = ML.exclusion_quotes(said)\n        brief = d.Brief.from_dict",
+     "new": "        quotes = {}\n        brief = d.Brief.from_dict"
     }
    ],
    "targets": [
@@ -503,6 +503,178 @@
    ],
    "expect_failed": [
     "test_m_every_catalog_question_closes_when_it_is_never_answered"
+   ]
+  },
+  {
+   "id": "LC30",
+   "what": "a later sentence that says the opposite does not take the exclusion back",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "                out.pop(topic, None)           # said the other way (or not cleanly): the exclusion is not the customer's any more",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_later_wants_a_sign_in_after_excluding_it",
+    "tests/test_led_conversation.py::O_Round3::test_o_a_registration_form_with_name_and_phone_after_excluding_personal_data"
+   ],
+   "expect_failed": [
+    "test_o_later_wants_a_sign_in_after_excluding_it",
+    "test_o_a_registration_form_with_name_and_phone_after_excluding_personal_data"
+   ]
+  },
+  {
+   "id": "LC31",
+   "what": "a sentence with \"but\", \"only\", \"there is\" or a double negation counts as a clean negation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return not (_UNCLEAN.search(piece) or _DOUBLE_NEG.search(piece))",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_only_a_clean_negation_counts"
+   ],
+   "expect_failed": [
+    "test_o_only_a_clean_negation_counts"
+   ]
+  },
+  {
+   "id": "LC32",
+   "what": "the no-progress bound counts only the turns in which the model asked (it rests on what the model reports)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "        if not rec.get('progress'):               # counted",
+     "new": "        if rec.get('question') and not rec.get('progress'):               # counted"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_polite_model_cannot_keep_the_conversation_open"
+   ],
+   "expect_failed": [
+    "test_o_a_polite_model_cannot_keep_the_conversation_open"
+   ]
+  },
+  {
+   "id": "LC33",
+   "what": "the cost cap ends in the provider-is-busy message again, with no summary",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if (limit is not None and limit.get('kind') == 'budget') or over_bound:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_the_cap_closes_with_the_summary_not_a_provider_is_busy_message"
+   ],
+   "expect_failed": [
+    "test_o_the_cap_closes_with_the_summary_not_a_provider_is_busy_message"
+   ]
+  },
+  {
+   "id": "LC34",
+   "what": "a change nobody quoted is answered as if it were done, with the old button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        asks_change = bool(shown_fp is not None and not will_close",
+     "new": "        asks_change = bool(False and shown_fp is not None and not will_close"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_change_the_model_did_not_quote_is_asked_once_and_the_old_button_is_not_carried"
+   ],
+   "expect_failed": [
+    "test_o_a_change_the_model_did_not_quote_is_asked_once_and_the_old_button_is_not_carried"
+   ]
+  },
+  {
+   "id": "LC35",
+   "what": "a platform word in the model's own reply reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if platform_words:                      # a word",
+     "new": "        if False and platform_words:                      # a word"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_platform_word_in_the_models_reply_is_replaced_by_the_fixed_wording"
+   ],
+   "expect_failed": [
+    "test_o_a_platform_word_in_the_models_reply_is_replaced_by_the_fixed_wording"
+   ]
+  },
+  {
+   "id": "LC36",
+   "what": "the customer's negation is recorded as their own decision (source message) instead of a declared default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    brief.fields[field_] = {'value': value, 'source': 'default', 'question_id': field_, 'confidence': 'declared_default',",
+     "new": "                    brief.fields[field_] = {'value': value, 'source': 'message', 'question_id': field_, 'confidence': 'stated',"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_negation_is_a_declared_default_never_the_customers_decision"
+   ],
+   "expect_failed": [
+    "test_o_a_negation_is_a_declared_default_never_the_customers_decision"
+   ]
+  },
+  {
+   "id": "LC37",
+   "what": "the word price without a number deletes a sentence (\"a prices page\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return bool(MONEY_STATUS.search(sentence) or (_PRICE_WORD.search(sentence) and re.search(r'\\d', sentence)))",
+     "new": "    return bool(MONEY_STATUS.search(sentence) or _PRICE_WORD.search(sentence))"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is"
+   ],
+   "expect_failed": [
+    "test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is"
+   ]
+  },
+  {
+   "id": "LC38",
+   "what": "a paid route without a quote bound makes the call anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):",
+     "new": "                elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call"
+   ],
+   "expect_failed": [
+    "test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call"
+   ]
+  },
+  {
+   "id": "LC39",
+   "what": "a rename after the summary does not reach the business-name line",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                renamed = ML.new_name(quote)",
+     "new": "                renamed = None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::O_Round3::test_o_a_rename_after_the_summary_shows_the_new_name_in_the_summary"
+   ],
+   "expect_failed": [
+    "test_o_a_rename_after_the_summary_shows_the_new_name_in_the_summary"
    ]
   }
  ]

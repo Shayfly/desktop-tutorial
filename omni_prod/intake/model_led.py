@@ -109,7 +109,7 @@ def no_progress_streak(messages) -> int:
     for rec in reversed(stored(messages)):
         if not rec:
             break
-        if rec.get('question') and not rec.get('progress'):
+        if not rec.get('progress'):               # counted from what the engine saw, never from what the model said about itself
             n += 1
         else:
             break
@@ -137,8 +137,16 @@ def normal(text) -> str:
 # line. Digits are NOT forbidden (the customer's own "14 קבוצות" and "4 דקות" belong in the summary); a digit next to a currency is.
 _HE = r'(?<![\u0590-\u05ff])[והשלכב]{0,2}'            # a Hebrew word with its one-letter prefixes (not "מ": "מעולה" is not "עולה")
 MONEY_STATUS = re.compile(
-    r'[₪$€]|\busd\b|' + _HE + r'(?:שקל|שקלים|דולר|דולרים|מחיר|מחירים|עלות|עולה|קרדיט|קרדיטים|אישרתם|אושר|אישרנו|שולם|חויב)(?![\u0590-\u05ff])|ש"ח|ש״ח|'
-    r'הבנייה\s+התחילה|התחלנו\s+לבנות|\bcredits?\b|\bprices?\b|\bcosts?\b|\bapproved|\bstarted\s+building|\bpaid|\bcharged|سعر|تكلفة|اعتمدتم', re.I)
+    r'[₪$€]|\busd\b|' + _HE + r'(?:שקל|שקלים|דולר|דולרים|קרדיט|קרדיטים|אישרתם|אושר|אישרנו|שולם|חויב)(?![\u0590-\u05ff])|ש"ח|ש״ח|'
+    r'הבנייה\s+התחילה|התחלנו\s+לבנות|\bcredits?\b|\bapproved|\bstarted\s+building|\bpaid|\bcharged|سعر|تكلفة|اعتمدتم', re.I)
+_PRICE_WORD = re.compile(_HE + r'(?:מחיר|מחירים|עלות|עולה)(?![\u0590-\u05ff])|\bprices?\b|\bcosts?\b', re.I)
+
+
+def says_money(sentence: str) -> bool:
+    """A sum, a currency, credits or a status: always; the word "price" or "cost" only beside a number ("עמוד מחירים" is a page)."""
+    return bool(MONEY_STATUS.search(sentence) or (_PRICE_WORD.search(sentence) and re.search(r'\d', sentence)))
+
+
 _SPLIT = re.compile(r'(?<=[.!?\u061f])\s+|\n+')
 
 
@@ -150,7 +158,7 @@ def drop_money_status(text: str) -> tuple[str, list[str]]:
     """(the text without a sentence that says a price, a duration of money or a status, the sentences dropped)."""
     kept, dropped = [], []
     for s in sentences(text):
-        (dropped if MONEY_STATUS.search(s) else kept).append(s)
+        (dropped if says_money(s) else kept).append(s)
     return ' '.join(kept).strip(), dropped
 
 
@@ -290,18 +298,39 @@ EXCLUDED_NAMES = {'login': 'התחברות', 'payment': 'תשלומים', 'perso
 _PIECE = re.compile(r'[;\n]+|(?<=[.!?])\s+|\s[-\u2013\u2014]\s')
 
 
+_UNCLEAN = re.compile(r'(?<![\w\u0590-\u05ff])(?:אבל|אלא|רק|יש|גם|חוץ|but|except|only|also)(?![\w\u0590-\u05ff])|[?\u061f]', re.I)
+_DOUBLE_NEG = re.compile(r'(?<![\w\u0590-\u05ff])(?:לא|אל)\s+(?:\S+\s+)?(?:בלי|אין|ללא)(?![\w\u0590-\u05ff])|(?<![\w\u0590-\u05ff])(?:בלי|ללא)\s+(?:\S+\s+)?לא(?![\w\u0590-\u05ff])')
+_POS_PERSONAL = re.compile(r'(?<![\w\u0590-\u05ff])(?:שם|טלפון|מייל|אימייל)\s*(?:,\s*|ו[\u05be-]?)(?:שם|טלפון|מייל|אימייל|הודעה)', re.I)
+_TOPIC_KEY = {'login': 'login', 'payment': 'payment', 'personal': 'personal'}
+
+
+def clean_negation(piece: str) -> bool:
+    """A piece that is ONE plain negation: no "but / except / only / there is / also", no question mark, no double negation."""
+    return not (_UNCLEAN.search(piece) or _DOUBLE_NEG.search(piece))
+
+
 def exclusion_quotes(said: str) -> dict:
-    """{topic: the customer's own piece of text that excludes it}, for login, payment and personal data."""
+    """{topic: the customer's own piece of text that excludes it} for login, payment and personal data, read from the customer's text in the order it
+    was written. Only a clean negative sentence counts; a LATER piece that says the opposite ("בעצם אני צריך התחברות", "יש טופס הרשמה עם שם
+    וטלפון") takes the exclusion back, as the later request wins everywhere else. The quote is only for "do not ask" and for a declared default shown
+    as "from your request": it decides nothing the customer's button decides."""
     out: dict = {}
     for piece in _PIECE.split(said or ''):
         piece = ' '.join(piece.split()).lstrip('-\u2013\u2022* ')
         if not piece:
             continue
-        topics = set(FC.excluded_topics(piece))
+        excluded = set(FC.excluded_topics(piece))
         if _NO_COLLECT.search(piece):
-            topics.add('personal')              # "אין טופס שמאסף פרטים": nothing is collected from visitors
-        for topic in topics:
-            out.setdefault(topic, piece[:160])
+            excluded.add('personal')
+        clean = clean_negation(piece)
+        mentioned = set(FC.sensitive_topics(piece))
+        if _POS_PERSONAL.search(piece):
+            mentioned.add('personal')
+        for topic, key in (('login', 'login'), ('payment', 'payment'), ('personal', 'personal')):
+            if topic in excluded and clean:
+                out[topic] = piece[:160]
+            elif key in mentioned or topic in excluded:
+                out.pop(topic, None)           # said the other way (or not cleanly): the exclusion is not the customer's any more
     return out
 
 
@@ -312,3 +341,34 @@ def lowest_open(messages) -> int | None:
     """The fewest open items any earlier led reply left (None before the first): a list that only moves up and down is no progress, only a new low is."""
     seen = [rec['open'] for rec in stored(messages) if isinstance(rec.get('open'), int)]
     return min(seen) if seen else None
+
+
+# S-2/S-3/S-5: what the platform itself says (a few plain lines, never a question except the one change question)
+CAP_SAID = {'he': 'הגענו לתקרת העלות של השיחה הזאת, ולכן אני סוגר כאן ומציג את מה שסיכמנו. אפשר עדיין לאשר, או לפתוח שיחה חדשה.',
+            'en': 'We reached the cost limit of this conversation, so I stop here and show what we agreed. You can still approve, or start a new conversation.',
+            'ar': 'وصلنا إلى حد تكلفة هذه المحادثة، لذلك أتوقف هنا وأعرض ما اتفقنا عليه. ما زال بإمكانكم الموافقة، أو بدء محادثة جديدة.'}
+CAP_NO_SUMMARY = {'he': 'הגענו לתקרת העלות של השיחה הזאת, ועדיין אין מספיק כדי לסכם. אפשר לפתוח שיחה חדשה ולתאר שוב בקצרה.',
+                  'en': 'We reached the cost limit of this conversation and there is not enough yet to summarise. You can start a new conversation and describe it again briefly.',
+                  'ar': 'وصلنا إلى حد تكلفة هذه المحادثة وليس هناك ما يكفي للتلخيص بعد. يمكنكم بدء محادثة جديدة ووصفه مرة أخرى باختصار.'}
+ASK_WHICH_CHANGE = {'he': 'איזה שינוי לבצע? כתבו אותו במשפט אחד, והסיכום יתעדכן. הכפתור הקודם כבר לא תקף לשינוי הזה.',
+                    'en': 'Which change should I make? Write it in one sentence and the summary will be updated. The previous button no longer covers this change.',
+                    'ar': 'ما التغيير الذي يجب إجراؤه؟ اكتبوه في جملة واحدة وسيتم تحديث الملخص. الزر السابق لم يعد يغطي هذا التغيير.'}
+PLATFORM_WORD = {'he': 'בואו נמשיך: ספרו לי במילים שלכם מה תרצו לשנות או להוסיף בבקשה.',
+                 'en': 'Let us go on: tell me in your own words what you would like to change or add.',
+                 'ar': 'لنتابع: أخبروني بكلماتكم ما الذي تريدون تغييره أو إضافته.'}
+_CHANGE_VERB = re.compile(r'(?<![\w\u0590-\u05ff])(?:תשנ\S*|שנ[הו]\S*|תוסיפ\S*|תוסיף|הוסיפ\S*|הוסיף|תוריד\S*|הורידו|תחליפ\S*|תחליף|החליפ\S*|תעדכ\S*|עדכנ\S*|במקום|תמחק\S*|מחקו|בלי|רוצה\s+ש|אפשר\s+ש)(?![\w\u0590-\u05ff])|\b(?:change|add|remove|replace|instead|update|delete|rename)\b', re.I)
+_RENAME = re.compile(r'שם\s+(?:ה)?(?:עסק|אתר|מסעדה|חנות|משחק)?\s*ל[-\u05be]?\s*["\u201c\u05f4\']?([^"\u201d\u05f4\'\n.:]{2,40})["\u201d\u05f4\']?')
+
+
+def new_name(quote: str) -> str | None:
+    """"תשנה את השם ל"הזית הירוק"" -> the new business name, or None."""
+    m = _RENAME.search(quote or '')
+    return ' '.join(m.group(1).split()) if m else None
+
+
+def looks_like_a_change(message: str) -> bool:
+    return bool(_CHANGE_VERB.search(message or ''))
+
+
+def say(table: dict, lang: str) -> str:
+    return table[lang if lang in ('he', 'ar') else 'en']

@@ -1947,6 +1947,10 @@ class ConversationSupervisor:
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
                 if hasattr(source, 'max_quote_usd'):
                     source.max_quote_usd = led_bound      # a quote above what is left of the conversation's cap is refused before any call
+                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):
+                    logging.getLogger(__name__).error('LED_NO_QUOTE_BOUND project=%s: %s cannot be given the call bound; no call is made',
+                                                      project_id, type(source).__name__)
+                    source = _AtLimit('budget', 'a led call without a quote bound is refused', source='led_cap')
             interp = source.interpret(message, row.brief if row else None)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
@@ -2561,6 +2565,24 @@ class ConversationSupervisor:
             record['reservation_id'] = interp.reservation_id
         return record
 
+    def _led_capped(self, project_id, account_id, row, lang, T, turn):
+        """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
+        one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model."""
+        log = logging.getLogger(__name__)
+        log.error('LED_CAPPED project=%s', project_id)
+        turn.questions, turn.asked_in_words = [], []
+        lines, note = None, None
+        if row is not None and self._fc_subject_named(project_id, row.brief, ''):
+            row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
+        turn.brief_row = row
+        said = ML.say(ML.CAP_SAID if lines is not None else ML.CAP_NO_SUMMARY, lang)
+        turn.reply = '\n'.join([said, *(lines or [])]).strip()
+        carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
+        turn.interpretation = {**(turn.interpretation or {}), 'led': {'capped': True, 'question': False, 'progress': False,
+                                                                       **({'summary_fp': row.fingerprint} if carried else {}),
+                                                                       **({'note': note} if note else {})}}
+        return turn
+
     def _led_failed(self, project_id, turn, row, interp, lang, T):
         """F1-F4: the model gave nothing usable. A plain message, no question, no default invented; the facts the reading half validated stand."""
         log = logging.getLogger(__name__)
@@ -2593,6 +2615,9 @@ class ConversationSupervisor:
         if record:
             turn.interpretation = {**(turn.interpretation or {}), 'fc_call': record}      # counted against the conversation's cap, used or not
         limit = self._turn_limit(project_id, interp, answers)
+        over_bound = any('above the bound' in str(n) for n in (getattr(interp, 'dropped', None) or ()))
+        if (limit is not None and limit.get('kind') == 'budget') or over_bound:
+            return self._led_capped(project_id, account_id, row, lang, T, turn)       # the cost cap or the length of the message: said, with the summary
         if limit is not None:
             return self._closing_turn(project_id, turn, row, limit, [], lang, T)
         if not (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip()):
@@ -2611,6 +2636,11 @@ class ConversationSupervisor:
         if changes:
             brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
             brief.prompt = (brief.prompt.rstrip() + '\n' + '\n'.join(changes)).strip()
+            for quote in changes:                # a rename is the business-name line of the request (one line, the newest wins)
+                renamed = ML.new_name(quote)
+                if renamed and ':' not in renamed:
+                    from ..intake import conversation_agent as agent
+                    brief.prompt = agent.with_name_line(brief.prompt, f'שם העסק: {renamed}.')
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
         # 2. a typed answer to the question just asked (or a change of a declared default), with the customer's quote: the persistence decision
         previous = next((rec for rec in reversed(ML.stored(messages)) if rec), {})
@@ -2637,6 +2667,11 @@ class ConversationSupervisor:
         # 3. the model's words, checked
         reply = interp.reply.strip()
         customer_said = '\n'.join([str(m.get('content') or '') for m in messages if m.get('role') == 'customer'] + [message])
+        from .. import customer_words as CW
+        platform_words = [t for t in CW.machine_terms(reply) if t not in customer_said] if reply else []
+        if platform_words:                      # a word of this platform's insides in the model's own reply: the fixed wording, counted as no progress
+            log.error('LED_SAY_DROPPED kind=platform_word project=%s n=%s', project_id, len(platform_words))
+            reply = ML.say(ML.PLATFORM_WORD, lang)
         reply, money = ML.drop_money_status(reply)
         if money:
             log.error('LED_SAY_DROPPED kind=money_status project=%s sentences=%s', project_id, len(money))
@@ -2675,7 +2710,7 @@ class ConversationSupervisor:
         subject = self._fc_subject_named(project_id, row.brief, message)
         asks_now = FC.question_count(reply) > 0
         repeated = bool(reply) and ML.normal(reply) in ML.previous_replies(messages)
-        forced = subject and shown_fp is None and ((not progress and asks_now and streak + 1 >= ML.LED_NO_PROGRESS_AT_MOST) or repeated)
+        forced = subject and shown_fp is None and ((not progress and streak + 1 >= ML.LED_NO_PROGRESS_AT_MOST) or repeated)
         implied = subject and not asks_now and not open_now and shown_fp is None and interp.ready is not True
         reissue = shown_fp is not None and fp_changed and progress        # the customer's words changed the request: the summary is said again
         if forced:
@@ -2693,7 +2728,15 @@ class ConversationSupervisor:
 
         # 5. the summary: declared defaults, what is not built said by name, the price, the approve action -- all from the brief
         lines, note, issued, carried = None, None, False, False
-        if will_close or shown_fp is not None:       # once a summary was shown, every reply carries the button of the CURRENT request
+        asks_change = bool(shown_fp is not None and not will_close and not changes and not answered and not progress and not fp_changed
+                           and ML.looks_like_a_change(message) and not previous.get('asked_change')
+                           and ML.normal(message) not in ML.normal(row.brief.prompt))      # already in the request: nothing to ask
+        if asks_change:                         # a change the model did not quote: not claimed as done, the old button is not carried, one question
+            log.warning('LED_CHANGE_NOT_QUOTED project=%s', project_id)
+            reply = ML.say(ML.ASK_WHICH_CHANGE, lang)
+        if asks_change:
+            pass
+        elif will_close or shown_fp is not None:       # once a summary was shown, every reply carries the button of the CURRENT request
             row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
             carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
             issued = bool(will_close and carried)
@@ -2705,7 +2748,9 @@ class ConversationSupervisor:
             out = '\n'.join(x for x in [FC.drop_questions(reply) if reply else '', ML.note(note, lang) if note in ('incomplete', 'contract') else ''] if x)
         else:
             out = reply
-        if lines is not None and not will_close and shown_fp is not None:
+        if asks_change:
+            out = reply
+        elif lines is not None and not will_close and shown_fp is not None:
             out = reply                         # the summary stands: only the approve action is carried, not the text again
             if repeated:                        # the model said it word for word before: never the same text twice
                 other = ML.point_at_button(lang, ML.previous_replies(messages))
@@ -2720,28 +2765,35 @@ class ConversationSupervisor:
             'asks': asked if FC.question_count(turn.reply) else [], 'question': FC.question_count(turn.reply) > 0, 'progress': progress or issued,
             'ready': interp.ready is True, 'forced': bool(forced), 'closed': bool(will_close), 'refused': refused, 'open': len(ML.led_context(row.brief, messages, summary_fp=None, current_fp=None)['open_items']),
             **({'summary_fp': row.fingerprint} if carried else {}), **({'changes': len(changes)} if changes else {}),
-            **({'note': note} if note else {})}}
+            **({'note': note} if note else {}), **({'asked_change': True} if asks_change else {})}}
         return turn
 
     def _led_stated(self, project_id, account_id, row, said):
-        """What the customer's own words EXCLUDE (sign-in, payments, personal data) is decided by the negation reader, from their quote: the
-        decision is recorded with the quote (the summary says "מתוך הבקשה שלכם") and is never asked. A value the customer already set stays."""
+        """What the customer's own words EXCLUDE (sign-in, payments, personal data) is read from their quote by the negation reader, and is used for two
+        things only: it is not asked, and the platform's declared default says so ("מתוך הבקשה שלכם", with the quote). It is never recorded as the
+        customer's decision (that is the button's). A later sentence that says the opposite takes it back, and the item is open again."""
         quotes = ML.exclusion_quotes(said)
-        if not quotes:
-            return row
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
         entry = dict(brief.assets.get(L.KEY) or {})
         fields = dict(entry.get('fields') or {})
-        for topic, quote in quotes.items():
-            key = {'login': 'no_signin', 'payment': 'no_payments', 'personal': 'no_accounts'}[topic]
-            if key not in fields:
+        for topic, key in (('login', 'no_signin'), ('payment', 'no_payments'), ('personal', 'no_accounts')):
+            if topic in quotes:
+                quote = quotes[topic]
                 fields[key] = {'value': ML.EXCLUDED_NAMES[topic], 'quote': quote}
-            if topic == 'login' and (brief.fields.get('login') or {}).get('source') not in ('answer', 'message'):
-                brief.fields['login'] = {'value': 'none', 'source': 'message', 'question_id': 'login', 'confidence': 'stated', 'explicit': quote}
-            if topic == 'personal' and (brief.fields.get('personal_data') or {}).get('source') not in ('answer', 'message'):
-                brief.fields['personal_data'] = {'value': 'no', 'source': 'message', 'question_id': 'personal_data',
-                                                 'confidence': 'declared_default', 'explicit': quote}      # settled for the layer, never asked
-        brief.assets[L.KEY] = {**entry, 'fields': fields}
+            else:
+                fields.pop(key, None)
+        for topic, field_, value in (('login', 'login', 'none'), ('personal', 'personal_data', 'no')):
+            held = brief.fields.get(field_) or {}
+            if topic in quotes:
+                if held.get('source') not in ('answer', 'message') and held.get('confidence') != 'safe_default':
+                    brief.fields[field_] = {'value': value, 'source': 'default', 'question_id': field_, 'confidence': 'declared_default',
+                                            'explicit': quotes[topic], 'led': True}
+            elif held.get('led'):
+                brief.fields.pop(field_, None)       # the customer said the other way later: the default is withdrawn and the item is open again
+        if fields:
+            brief.assets[L.KEY] = {**entry, 'fields': fields}
+        elif entry:
+            brief.assets[L.KEY] = {**entry, 'fields': {}}
         if brief.fingerprint() == row.fingerprint:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
@@ -2791,6 +2843,10 @@ class ConversationSupervisor:
             turn.actions = [a for a in turn.actions if a.get('type') not in ('edit_requirements', 'approve_spec')]
             (turn.interpretation or {}).pop('contract_asked', None)
             return row, None, 'contract'
+        from ..intake import conversation_agent as _agent
+        business = _agent.stated_name(d.customer_text(row.brief)) if d.is_website(row.brief) else None
+        if business and not any(business in x for x in lines):
+            lines.insert(2, ('שם העסק: ' if lang == 'he' else 'Business name: ') + business)      # the card says the name the request now holds
         # what is not built is said by NAME, from the brief: sign-in and what has no capability key of its own (the gate's own line says the rest)
         named = [t for t in d._csv(row.brief, 'led_not_built') if t in ML.NOT_BUILT_NAMES and t not in ML.CAP_KEYS]
         if named:
