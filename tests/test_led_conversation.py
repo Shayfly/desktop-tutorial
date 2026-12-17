@@ -1116,3 +1116,73 @@ class Q_Round5(unittest.TestCase):
         held = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
         self.assertEqual(held.get('value'), 'yes', held)
         self.assertIn('הרשמה', held.get('explicit') or '')
+
+
+def _asks_access_in_words(n, message, led, brief):
+    """A model that puts the access question to the customer when it is open (asks=['access_scope'] when `with_ids`), else follows the brief."""
+    if led is None:
+        return reply('הבנתי.')
+    if led['summary']['shown'] and led['summary']['current']:
+        return reply(f'הכפתור מאשר ({n}).')
+    free = [i for i in led['open_items'] if not i['asked_out']]
+    access = [i for i in free if i['id'] == 'access_scope']
+    if access:
+        return reply('הבנתי. ' + access[0]['about'], asks=['access_scope'] if _asks_access_in_words.with_ids else [])
+    if free:
+        return reply(f'הבנתי. {free[0]["about"]}', asks=[free[0]['id']])
+    return reply('מסכם.', ready=True) if n >= 3 else reply(f'הבנתי ({n}). ספרו לי עוד.')
+
+
+_asks_access_in_words.with_ids = True
+ACCESS_FLOW = [NEG_THEN_FORM, 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון', 'כן', 'רחוב הרצל 5 תל אביב']
+
+
+class R_Round6(unittest.TestCase):
+    """The re-review of e349019b: the answer to the access question the conversation itself put is read like `main` reads it."""
+
+    def _answer(self, answer, *, with_ids=True):
+        _asks_access_in_words.with_ids = with_ids
+        try:
+            turns, sup, _m, model = drive([*ACCESS_FLOW, answer, 'כן'], _asks_access_in_words)
+        finally:
+            _asks_access_in_words.with_ids = True
+        return turns, sup.briefs.latest(PROJECT).brief, model
+
+    def test_r_one_is_the_internal_link_answer_and_personal_data_stays_yes(self):
+        _t, brief, _m = self._answer('1')
+        access = brief.fields.get('access_scope') or {}
+        self.assertEqual((access.get('value'), access.get('source')), ('internal_link', 'answer'), access)
+        self.assertEqual((brief.fields.get('personal_data') or {}).get('value'), 'yes')
+
+    def test_r_three_is_do_not_keep_details_and_personal_data_goes_to_no(self):
+        turns, brief, _m = self._answer('3')
+        self.assertEqual(((brief.fields.get('personal_data') or {}).get('value'), (brief.fields.get('personal_data') or {}).get('source')), ('no', 'answer'))
+        self.assertTrue(summary_turns(turns))
+
+    def test_r_the_question_shown_in_words_is_read_even_when_the_model_named_no_item(self):
+        _t, brief, _m = self._answer('1', with_ids=False)
+        self.assertEqual((brief.fields.get('access_scope') or {}).get('value'), 'internal_link')
+
+    def test_r_the_access_question_is_an_open_item_while_it_is_asked_and_not_answered(self):
+        _t, _b, model = self._answer('1')
+        self.assertTrue(any('access_scope' in [i['id'] for i in (led or {}).get('open_items', [])] for led in model.leds), model.leds)
+
+    def test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one(self):     # S-b
+        lines = [GYM_B + 'אין טופס שמאסף פרטים.', 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון', 'כן', 'צריך התחברות עם סיסמה למנהל', 'כן', '1', 'כן']
+        turns, _s, _m, _x = drive(lines, natural)
+        shown = False
+        for t in turns:
+            has = any(a['type'] == 'approve_spec' for a in t.actions)
+            if shown:
+                self.assertTrue(has, t.reply)
+            if has:
+                shown = True
+            elif 'אי אפשר לבנות כרגע' in t.reply:
+                self.fail(t.reply)         # "something cannot be built" with no button is the blocked summary the conversation never shows
+        self.assertTrue(shown)
+
+    def test_r_the_access_default_on_the_card_has_no_platform_word(self):
+        turns, _s, _m, _x = drive([NEG_THEN_FORM, 'בעצם כן, תוסיף טופס הרשמה עם שם וטלפון', 'תסכמו'], natural)
+        notes = ' '.join(_card(summary_turns(turns)[0])['notes'])
+        self.assertIn('הערך שנבחר', notes)
+        self.assertNotIn('מסד הנתונים', notes)

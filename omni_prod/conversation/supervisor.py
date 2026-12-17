@@ -2670,7 +2670,8 @@ class ConversationSupervisor:
         #     behaviour uses (read_answers + _propose_sensitive): an explicit yes/no to the one question is the customer's decision; any other reading
         #     is only a proposal, kept with the customer's quote so that, if the question is never answered, the declared default follows THEIR words
         #     and never the opposite (review of #788, B-1: a typed "כן" was thrown away and the platform wrote personal_data=no)
-        row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message)
+        last_reply = next((str(m.get('content') or '') for m in reversed(messages) if m.get('role') == 'assistant'), '')
+        row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message, last_reply)
         answered = answered or typed_answered
         fp_changed = row.fingerprint != prev_fp
         # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
@@ -2790,13 +2791,17 @@ class ConversationSupervisor:
 
     _LED_SENSITIVE = ('personal_data', 'access_scope', 'content_only')
 
-    def _led_typed_answer(self, project_id, account_id, row, previous, message):
+    def _led_typed_answer(self, project_id, account_id, row, previous, message, last_reply=''):
         """(row, answered): the customer's typed answer to the sensitive question(s) of the last led reply, read like the `owner` behaviour reads it."""
         from ..intake import conversation_agent as agent
-        awaited = [d.BY_ID[i] for i in (previous.get('asks') or ()) if i in d.BY_ID and i in self._LED_SENSITIVE]
+        ids = list(previous.get('asks') or ())
+        access = d.BY_ID['access_scope']
+        if 'access_scope' not in ids and access.he[:40] in (last_reply or ''):
+            ids.append('access_scope')          # the conversation showed the access question in words (the card, the model's own text): it was asked
+        awaited = [d.BY_ID[i] for i in ids if i in d.BY_ID and i in self._LED_SENSITIVE]
         if not awaited or not message:
             return row, False
-        lines = len(previous.get('asks') or ())
+        lines = len(ids)
         got = agent.read_answers(awaited, message, lines=lines)
         for qid, value in agent.labelled_answers(message).items():
             if qid in self._LED_SENSITIVE and qid not in got:
@@ -2804,7 +2809,9 @@ class ConversationSupervisor:
         got = {k: v for k, v in got.items() if k in self._LED_SENSITIVE and v in {o.value for o in d.BY_ID[k].options}}
         if not got:
             return row, False
-        direct, proposal = self._propose_sensitive(got, awaited, message, lines)
+        direct, proposal = self._propose_sensitive({k: v for k, v in got.items() if k != 'access_scope'}, awaited, message, lines)
+        if 'access_scope' in got:       # a choice of one of the three options the question itself lists, by its number or its own words: the customer's decision
+            direct['access_scope'] = got['access_scope']
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
         entry = dict(brief.assets.get(L.KEY) or {})
         proposed = dict(entry.get('proposed') or {})
@@ -2888,6 +2895,7 @@ class ConversationSupervisor:
             log.error('LED_NOT_COMPLETE project=%s missing=%s', project_id, d.missing(row.brief))
             return row, None, 'incomplete'
         row = self._led_exclude(project_id, account_id, row, lang)
+        row = self._led_close(project_id, account_id, row, lang)        # round 6: the exclusion of a sign-in can open the access question and drop a field again; the close is idempotent
         turn.brief_row = row
         feas = self._feasibility(row)
         if not feas.get('buildable'):
@@ -2953,7 +2961,7 @@ class ConversationSupervisor:
                 and (only is None or 'access_scope' in only or 'personal_data' in only)):
             brief.fields['access_scope'] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': 'access_scope',
                                             'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
-            defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}
+            defaults['access_scope'] = dict(ML.ACCESS_SAID)
             closed['access_scope'] = 'led'
             names['access_scope'] = {'he': _plain_question(d.BY_ID['access_scope'], 'he'), 'en': _plain_question(d.BY_ID['access_scope'], 'en')}
         if only is not None:

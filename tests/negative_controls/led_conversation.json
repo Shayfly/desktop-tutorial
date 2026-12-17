@@ -683,8 +683,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if not awaited or not message:\n            return row, False\n        lines = len(previous.get('asks') or ())",
-     "new": "        if True:\n            return row, False\n        lines = len(previous.get('asks') or ())"
+     "old": "        if not awaited or not message:\n            return row, False\n        lines = len(ids)",
+     "new": "        if True:\n            return row, False\n        lines = len(ids)"
     }
    ],
    "targets": [
@@ -847,6 +847,76 @@
    ],
    "expect_failed": [
     "test_q_taking_a_negation_back_takes_its_derived_defaults_back_and_reaches_the_summary"
+   ]
+  },
+  {
+   "id": "LC52",
+   "what": "a typed answer to the access question the conversation put is thrown away (the declared default stays)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            direct['access_scope'] = got['access_scope']",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_one_is_the_internal_link_answer_and_personal_data_stays_yes",
+    "tests/test_led_conversation.py::R_Round6::test_r_three_is_do_not_keep_details_and_personal_data_goes_to_no"
+   ],
+   "expect_failed": [
+    "test_r_one_is_the_internal_link_answer_and_personal_data_stays_yes",
+    "test_r_three_is_do_not_keep_details_and_personal_data_goes_to_no"
+   ]
+  },
+  {
+   "id": "LC53",
+   "what": "the access question shown in the model's own words (no item named) is not taken as asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if 'access_scope' not in ids and access.he[:40] in (last_reply or ''):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_the_question_shown_in_words_is_read_even_when_the_model_named_no_item"
+   ],
+   "expect_failed": [
+    "test_r_the_question_shown_in_words_is_read_even_when_the_model_named_no_item"
+   ]
+  },
+  {
+   "id": "LC54",
+   "what": "the close is not repeated after the exclusion of a sign-in: the summary loses its button (a blocked text)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        row = self._led_close(project_id, account_id, row, lang)        # round 6",
+     "new": "        row = row        # round 6"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
+   ],
+   "expect_failed": [
+    "test_r_after_a_summary_with_a_button_no_later_turn_loses_it_or_says_something_cannot_be_built_without_one"
+   ]
+  },
+  {
+   "id": "LC55",
+   "what": "the access default on the card says a platform word (the database)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            defaults['access_scope'] = dict(ML.ACCESS_SAID)",
+     "new": "            defaults['access_scope'] = {'en': L.ACCESS_DEFAULT_EN, 'he': L.ACCESS_DEFAULT_HE}"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::R_Round6::test_r_the_access_default_on_the_card_has_no_platform_word"
+   ],
+   "expect_failed": [
+    "test_r_the_access_default_on_the_card_has_no_platform_word"
    ]
   }
  ]

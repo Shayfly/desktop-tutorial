@@ -444,3 +444,11 @@ CHOSEN = {
 def chosen_said(field: str, value, lang: str):
     said = CHOSEN.get((field, value))
     return said['he' if lang == 'he' else 'en'] if said else None
+
+
+# round 6: the access default as the CARD of the led conversation says it (the same default as main's L.ACCESS_DEFAULT, in the customer's words: no platform word)
+ACCESS_SAID = {
+    'he': 'ברירת מחדל שקבענו: מה שהמבקרים ממלאים בטופס נשמר אצלנו, והאתר הציבורי לא מציג את רשימת המלאים אותו (ואם יש מקומות, מוצג רק מספר המקומות '
+          'הפנויים). הערך שנבחר: בלי רשימה גלויה באתר. אפשר לבחור אחרת בשיחה.',
+    'en': 'A declared default: what visitors fill in the form is kept with us, and the public site never shows the list of who filled it in (where there are '
+          'places, only the number of free places). The value chosen: no visible list on the site. You can choose otherwise in the chat.'}
