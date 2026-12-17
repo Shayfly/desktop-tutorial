@@ -1,3 +1,8 @@
+# 2026-12-17 - Release of main c9c718a1 (#793) to Vercel production (Claude Code; docs-only note)
+
+- Contains #793: a refused game goes to repair rounds with the real size; `Studio.counter` is allowed; the owner account's game code ceiling is 120,000 characters (others 60,000). Worker deployed from this main (run 50160458886, success).
+- Flags unchanged by this note. NOT verified: a live game build, the gateway's real 40,000-token clamp; to be seen in the owner's own build.
+- Owner's standing release order: "תפרוס תמיד מה שמוכן". No code change in this commit.
 # 2026-12-17 - Games: a refused game goes to repair rounds, Studio.counter is allowed (Claude Code; PR 793, branch `claude/game-build-size-and-handles`, base main bd3371ea; a new customer-results task)
 
 - WHAT BROKE: the owner's football game "ליגת הכוכבים" ended `worker_exception: ... refused twice: the game code is 63,057 characters; at most 60,000 (first: 64,058; five lines 'Studio.')`. ROOT: the prompt taught `Studio.counter` (#770) and the guard's handle list lacked it; the second refusal raised out of the engine, so its repair rounds never ran; the corrective call was told no size or target; the prompt said 55,000 and the guard 60,000; the comment "16,000 tokens are about 50,000 characters" was wrong (64,058 fitted).
