@@ -32,6 +32,7 @@ import re
 import sys
 import tomllib
 
+from . import sandbox_request_policy
 from .attempt_ledger import content_version
 from .autonomous_core import AcceptanceFailure, ExecutionReport
 
@@ -42,6 +43,10 @@ TEST_ONLY_PACKAGES: dict[str, str] = {'pytest': '8.3.5'}
 RUNTIME_PACKAGES: dict[str, str] = {}
 # Import name -> distribution name, for the allowlisted packages.
 _IMPORT_TO_DIST = {'pytest': 'pytest', '_pytest': 'pytest'}
+
+# The one runtime a generated build declares in .omni/project.json (preview_runtime.DEFAULT_ALLOWED_RUNTIMES also lists node:20-slim
+# for other callers, but _manifest below refuses a node runtime: the sandbox image has no Node). The generator prompt reads this.
+GENERATED_RUNTIME = 'python:3.11-slim'
 
 POLICY_VERSION = content_version('dependency-policy', TEST_ONLY_PACKAGES, RUNTIME_PACKAGES, 'stdlib-runtime')
 
@@ -90,6 +95,7 @@ GENERATION_CONSTRAINTS = (
     'visible text, and never assume a space between two separate elements (their texts are joined with none): check '
     'a name and its price in two assertions, not as one run. (3) A CSS check accepts var(--token) as well as a '
     'literal, for example font-weight: var(--weight-bold).'
+    ' ' + sandbox_request_policy.rules_for_generator().strip()
 )
 
 _STDLIB = frozenset(sys.stdlib_module_names) | {'__future__'}
