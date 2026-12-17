@@ -1,0 +1,113 @@
+{
+  "pr": "picture-subject-not-style",
+  "sha256": [
+    "tests/test_picture_subject_not_style.py",
+    "omni_prod/capability_planner.py",
+    "omni_prod/image_prompt.py",
+    "omni_prod/image_retry.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "a style-only reply is taken as the picture's subject again (the game's own name and play never enter)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "return words if kind == 'answer' and not is_style_only(words) else None",
+          "new": "return words if kind == 'answer' else None"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+      ],
+      "expect_failed": [
+        "test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "the style the customer stated is not recorded in constraints.style (the English prompt never carries it)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "if picture_style and _kind(purpose) == \"hero\":",
+          "new": "if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ],
+      "expect_failed": [
+        "test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the game's own name and play are not read: a style-only reply leaves the subject to the label",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "own = game_subject(text) or business_subject(text)",
+          "new": "own = business_subject(text)"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+      ],
+      "expect_failed": [
+        "test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the English prompt of a 2D illustration is ended with \"realistic, high quality\" again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "{finish_for(english, style)}",
+          "new": "; realistic, high quality"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ],
+      "expect_failed": [
+        "test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the retry prompt of a 2D illustration is ended with \"realistic, high quality\" again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "finish = finish_for(english, str((constraints or {}).get('style') or ''))",
+          "new": "finish = '; realistic, high quality'"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_the_retry_prompt_is_not_made_realistic_for_an_illustration"
+      ],
+      "expect_failed": [
+        "test_the_retry_prompt_is_not_made_realistic_for_an_illustration"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "a picture whose subject shows nothing (a style sentence, under three letters) is retried and paid for again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "if not judgeable(subject, detail) or is_style_only(subject):",
+          "new": "if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestNoRetryWithoutAConcreteSubject::test_a_subject_of_only_style_words_is_not_retried_and_it_is_said_loudly"
+      ],
+      "expect_failed": [
+        "test_a_subject_of_only_style_words_is_not_retried_and_it_is_said_loudly"
+      ]
+    }
+  ]
+}
