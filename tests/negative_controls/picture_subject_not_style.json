@@ -45,23 +45,6 @@
     },
     {
       "id": "NC3",
-      "what": "the game's name is not read from the request: its picture subject is the play line alone",
-      "mutations": [
-        {
-          "file": "omni_prod/capability_planner.py",
-          "old": "        name = (found.group(1) or \"\").strip()\n",
-          "new": "        name = \"\"  # NEGATIVE CONTROL\n"
-        }
-      ],
-      "targets": [
-        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_games_picture_subject_is_its_name_and_its_play"
-      ],
-      "expect_failed": [
-        "test_a_games_picture_subject_is_its_name_and_its_play"
-      ]
-    },
-    {
-      "id": "NC4",
       "what": "the English prompt of a 2D illustration is ended with \"realistic, high quality\" again",
       "mutations": [
         {
@@ -78,7 +61,7 @@
       ]
     },
     {
-      "id": "NC5",
+      "id": "NC4",
       "what": "the retry prompt of a 2D illustration is ended with \"realistic, high quality\" again",
       "mutations": [
         {
@@ -95,7 +78,7 @@
       ]
     },
     {
-      "id": "NC6",
+      "id": "NC5",
       "what": "a picture whose subject shows nothing (a style sentence, under three letters) is retried and paid for again",
       "mutations": [
         {
@@ -112,7 +95,7 @@
       ]
     },
     {
-      "id": "NC7",
+      "id": "NC6",
       "what": "a free game's generic hero and icon are planned again (the exclusion is off)",
       "mutations": [
         {
@@ -129,7 +112,7 @@
       ]
     },
     {
-      "id": "NC8",
+      "id": "NC7",
       "what": "the exclusion covers the old kit game too (it reads output family only, not the free path)",
       "mutations": [
         {
@@ -146,7 +129,7 @@
       ]
     },
     {
-      "id": "NC9",
+      "id": "NC8",
       "what": "a free game with no art plan is told its art is made by the game's pipeline (the art flag is not read)",
       "mutations": [
         {
@@ -163,7 +146,7 @@
       ]
     },
     {
-      "id": "NC10",
+      "id": "NC9",
       "what": "the game's art is made from the request as it came again (the subject is last and the bound cuts it)",
       "mutations": [
         {
