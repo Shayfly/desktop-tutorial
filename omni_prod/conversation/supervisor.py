@@ -2592,7 +2592,7 @@ class ConversationSupervisor:
             record['reservation_id'] = interp.reservation_id
         return record
 
-    def _led_capped(self, project_id, account_id, row, lang, T, turn):
+    def _led_capped(self, project_id, account_id, row, lang, T, turn, cut=False):
         """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
         one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model."""
         log = logging.getLogger(__name__)
@@ -2602,7 +2602,7 @@ class ConversationSupervisor:
         if row is not None and self._fc_subject_named(project_id, row.brief, ''):
             row, lines, note = self._led_summary(project_id, account_id, row, lang, T, turn)
         turn.brief_row = row
-        said = ML.say(ML.CAP_SAID if lines is not None else ML.CAP_NO_SUMMARY, lang)
+        said = ML.say((ML.CUT_SAID if cut else ML.CAP_SAID) if lines is not None else (ML.CUT_NO_SUMMARY if cut else ML.CAP_NO_SUMMARY), lang)
         turn.reply = '\n'.join([said, *(lines or [])]).strip()
         carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
         turn.interpretation = {**(turn.interpretation or {}), 'led': {'capped': True, 'question': False, 'progress': False,
@@ -2648,6 +2648,9 @@ class ConversationSupervisor:
         if limit is not None:
             return self._closing_turn(project_id, turn, row, limit, [], lang, T)
         if not (interp is not None and str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip()):
+            if _model_failure(interp)[0] == 'cut' or any('finish_reason=max_tokens' in str(n) for n in (getattr(interp, 'dropped', None) or ())):          # cut at its output allowance, nothing whole to use: said as it is, with the summary the brief supports
+                logging.getLogger(__name__).error('LED_OUTPUT_CUT project=%s', project_id)
+                return self._led_capped(project_id, account_id, row, lang, T, turn, cut=True)
             return self._led_failed(project_id, turn, row, interp, lang, T)
 
         # 0. the reading half fills defaults the brief then drops again (a game is given an audience, `_drop_inapplicable` takes it away): that

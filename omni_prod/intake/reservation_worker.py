@@ -389,6 +389,17 @@ def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '') ->
     a long brief filled the output budget), else None. The text of an answer that is not such an envelope is never a
     reply (2026-11-29, production prj_YM5jpbT 18:08Z: the model's checklist, "ONLY JSON? Yes. ... Generating JSON.{", was
     shown to the customer under the rule "plain text IS the reply"). A failure with no reply is logged with its true cause."""
+    cut_text = (getattr(exc, 'last_raw', None) or '').strip()
+    if cut_text.startswith('{'):
+        # the router's aggregate error carries the answer of the route that was cut at max_tokens (2026-12-17, production, the owner's first led
+        # turn: finish_reason=max_tokens at 700 tokens): the COMPLETE members of that object are used, an unfinished one never is
+        partial = complete_members(cut_text)
+        reply = partial.get('reply') if isinstance(partial.get('reply'), str) else salvage_reply(cut_text, message)
+        from .interpreter import reply_problem
+        if reply and len(reply.strip()) >= 20 and not reply_problem(reply.strip(), 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en', message):
+            keep = {k: v for k, v in partial.items() if k in ('proposals', 'requirements', 'asks', 'ready', 'changes')}
+            logging.getLogger(__name__).error('INTAKE_MODEL_OUTPUT_CUT reservation=%s kept=%s output_chars=%s', reservation_id, ','.join(sorted(keep)), len(cut_text))
+            return {**{'proposals': [], 'requirements': []}, **keep, 'reply': reply.strip()[:1200], '_cut': True}
     prose = (getattr(exc, 'text', '') or '').strip()
     if prose.startswith('{'):
         salvaged = salvage_reply(prose, message)
@@ -399,6 +410,54 @@ def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '') ->
         reservation_id, failure_kind(exc), f'{type(exc).__name__}: {str(exc)[:160]}', len(prose),
         'json' if prose.startswith('{') else 'text')
     return None
+
+
+def complete_members(text: str) -> dict:
+    """The COMPLETE top-level members of a JSON object that was cut off, in their order; an array keeps its whole elements only; the first member that
+    is not whole ends the reading. Nothing is repaired or invented."""
+    import json
+    dec, n = json.JSONDecoder(), len(text or '')
+    i = (text or '').find('{')
+    if i < 0:
+        return {}
+
+    def skip(p, extra=''):
+        while p < n and (text[p].isspace() or text[p] in extra):
+            p += 1
+        return p
+    out, pos = {}, i + 1
+    while True:
+        pos = skip(pos, ',')
+        if pos >= n or text[pos] == '}':
+            break
+        try:
+            key, end = dec.raw_decode(text, pos)
+        except ValueError:
+            break
+        pos = skip(end)
+        if not isinstance(key, str) or pos >= n or text[pos] != ':':
+            break
+        pos = skip(pos + 1)
+        if pos >= n:
+            break
+        try:
+            value, end = dec.raw_decode(text, pos)
+        except ValueError:
+            if text[pos] == '[':
+                items, p = [], pos + 1
+                while True:
+                    p = skip(p, ',')
+                    if p >= n or text[p] == ']':
+                        break
+                    try:
+                        item, p = dec.raw_decode(text, p)
+                    except ValueError:
+                        break
+                    items.append(item)
+                out[key] = items
+            break
+        out[key], pos = value, end
+    return out
 
 
 def salvage_reply(text: str, message: str = '') -> str | None:

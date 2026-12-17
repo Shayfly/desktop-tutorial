@@ -1,0 +1,97 @@
+{
+ "pr": "led-output-cut",
+ "sha256": [
+  "tests/test_led_output_cut.py"
+ ],
+ "controls": [
+  {
+   "id": "LO1",
+   "what": "the router keeps no cut answer on its aggregate error (the cut JSON is thrown away, the customer hears \"busy\")",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "        error.last_raw = getattr(last_error, 'raw', None)",
+     "new": "        error.last_raw = None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_d_the_router_keeps_the_cut_answer_on_its_aggregate_error"
+   ],
+   "expect_failed": [
+    "test_d_the_router_keeps_the_cut_answer_on_its_aggregate_error"
+   ]
+  },
+  {
+   "id": "LO2",
+   "what": "the whole members of a cut answer are not used (no reply, no proposals)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "        partial = complete_members(cut_text)",
+     "new": "        partial = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ],
+   "expect_failed": [
+    "test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ]
+  },
+  {
+   "id": "LO3",
+   "what": "an unfinished array loses its whole elements too",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "            if text[pos] == '[':\n                items, p = [], pos + 1",
+     "new": "            if False:\n                items, p = [], pos + 1"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_a_the_whole_members_of_a_cut_object_are_kept_and_the_unfinished_one_is_not",
+    "tests/test_led_output_cut.py::A_TheCutAnswerIsKept::test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ],
+   "expect_failed": [
+    "test_a_the_whole_members_of_a_cut_object_are_kept_and_the_unfinished_one_is_not",
+    "test_b_the_cut_answer_of_the_routers_error_gives_a_reply_with_its_whole_proposals"
+   ]
+  },
+  {
+   "id": "LO4",
+   "what": "a cut turn is told as \"the provider is busy\": the cut is not recognised in the led conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "or any('finish_reason=max_tokens' in str(n)",
+     "new": "or any('NEVER' in str(n)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::B_TheCustomerNeverHearsThatTheProviderIsBusy::test_e_a_cut_turn_with_a_named_subject_shows_the_summary_the_price_and_the_button_with_one_true_sentence",
+    "tests/test_led_output_cut.py::B_TheCustomerNeverHearsThatTheProviderIsBusy::test_f_a_cut_turn_with_nothing_understood_says_so_and_asks_for_the_request_again"
+   ],
+   "expect_failed": [
+    "test_e_a_cut_turn_with_a_named_subject_shows_the_summary_the_price_and_the_button_with_one_true_sentence",
+    "test_f_a_cut_turn_with_nothing_understood_says_so_and_asks_for_the_request_again"
+   ]
+  },
+  {
+   "id": "LO5",
+   "what": "the led rules do not ask for a short output",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "the whole JSON under 450 tokens",
+     "new": "the whole JSON under 4500 tokens"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::C_TheOutputIsAskedToBeShort::test_h_the_led_rules_state_the_output_budget_and_the_version_moved"
+   ],
+   "expect_failed": [
+    "test_h_the_led_rules_state_the_output_budget_and_the_version_moved"
+   ]
+  }
+ ]
+}

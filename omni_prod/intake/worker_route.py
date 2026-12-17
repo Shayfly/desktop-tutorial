@@ -139,6 +139,8 @@ class ReservedWorkerInterpreter:
             base.dropped.append('model reply not available: ' + str(result.get('error') or current.failure_reason)[:200])
             base.cost_usd, base.cost_state = cost, current.cost_state
             return base
+        if isinstance(result.get('raw'), dict) and result['raw'].get('_cut'):            # the answer was cut at its output allowance: what was whole is used, and the log says so
+            base.dropped.append('model output cut at max_tokens; the complete fields were used')
         model, why = validate_model_output(result.get('raw'), message)
         if model is None:
             base.dropped.append('model output malformed; deterministic result used' + (f' ({why[-1]})' if why else ''))

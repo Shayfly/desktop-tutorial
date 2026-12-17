@@ -32,7 +32,7 @@ LED_ASK_AT_MOST = 2
 LED_NO_PROGRESS_AT_MOST = 3
 LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn (the worst-case quote must fit WRITER_CALL_MAX_USD)
 LED_MAX_TOKENS = 700                 # what a led reply may use: short prose + a few proposals / changes (the summary card is the platform's)
-LED_PROMPT_VERSION = 'intake-prompt/9-led'
+LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
 LED_PROSE_CHARS = 700
@@ -53,7 +53,9 @@ LED_SYSTEM = (
     '6. What is in context.led.cannot_build_here or context.platform.not_yet is not built here: never promise it; say once that it is not included and the rest '
     'goes on; it never holds the customer. '
     '7. A typed "yes" approves nothing: the button under the summary does; say so once. '
-    '8. context.led.not_recorded were refused for lack of the customer\'s words: do not state them as decided.')
+    '8. context.led.not_recorded were refused for lack of the customer\'s words: do not state them as decided. '
+    '9. OUTPUT: the whole JSON under 450 tokens (a cut answer is lost): "reply" at most 350 characters; proposals only for facts of the CURRENT message, '
+    '"evidence" at most 60 characters; "changes"/"asks" only when needed; no key twice.')
 
 
 def system(base: str) -> str:
@@ -480,3 +482,13 @@ def chosen_note(field: str, value, lang: str):
     said = {('access_scope', 'internal_link'): ACCESS_CHOSEN['internal_link'], ('access_scope', 'no_personal'): ACCESS_CHOSEN['no_personal'],
             ('personal_data', 'no'): PERSONAL_NO_CHOSEN}.get((field, value))
     return said['he' if lang == 'he' else 'en'] if said else None
+
+
+# 2026-12-17 (production, the owner's first led turn): the model's JSON was cut at its output allowance (finish_reason=max_tokens). The customer is told
+# what happened in one true line and gets the summary the brief supports, never "the provider is busy".
+CUT_SAID = {'he': 'התשובה שלי נחתכה באמצע הפעם, אז אני מציג כאן את מה שהבנתי עד עכשיו. אפשר לאשר, או לכתוב לי מה לשנות.',
+            'en': 'My answer was cut off this time, so I show here what I understood so far. You can approve it, or tell me what to change.',
+            'ar': 'انقطعت إجابتي في منتصفها هذه المرة، لذلك أعرض هنا ما فهمته حتى الآن. يمكنكم الموافقة، أو كتابة ما تريدون تغييره.'}
+CUT_NO_SUMMARY = {'he': 'התשובה שלי נחתכה באמצע הפעם, ועוד לא הבנתי מספיק כדי לסכם. כתבו לי שוב את מה שחשוב לכם, בקצרה, ואמשיך משם.',
+                  'en': 'My answer was cut off this time, and I do not yet understand enough to summarise. Write again what matters to you, briefly, and I go on from there.',
+                  'ar': 'انقطعت إجابتي في منتصفها هذه المرة، ولم أفهم بعد ما يكفي للتلخيص. اكتبوا لي مجدداً ما يهمكم باختصار وسأتابع من هناك.'}
