@@ -19,6 +19,7 @@ import logging
 import os
 import unittest
 from types import SimpleNamespace
+from pathlib import Path
 from unittest import mock
 
 from omni_prod import discovery as d
@@ -29,6 +30,7 @@ from omni_prod.capability_planner import game_subject, is_style_only, read_pictu
 from omni_prod.image_prompt import final_prompt, prepare_image_prompts
 from omni_prod.product_architect import ProductArchitect
 
+ROOT = Path(__file__).resolve().parents[1]
 STYLE = 'איור דו-ממדי ברזולוציה גבוהה ובדמויות מספיק גדולות כדי לראות את התנועה וההבעה שלהן במסך טלפון'
 NAME = 'קו לילה | NIGHTLINE'
 REQUEST = f'תבנה לי משחק בשם "{NAME}" שבו אני נוהג באוטובוס לילה בעיר ואוסף נוסעים. אני רוצה שיהיה בו איור יפה'
@@ -175,40 +177,70 @@ class TestNoRetryWithoutAConcreteSubject(unittest.TestCase):
 
 
 class TestAGamesArtIsNotAGenericPicture(unittest.TestCase):
-    """The owner's order of 2026-12-17: a game's art comes from the game's own pipeline (game_free / game_kit), so the generic
-    hero and icon (media.image.generate) are not planned for it -- left out, said, never silent. A site is unchanged."""
+    """The owner's order of 2026-12-17, narrowed by the coordinator: a game built by the FREE path (OMNI_GAME_FREE on) makes its
+    pictures itself, so the generic hero and icon (media.image.generate) are not planned for it -- left out, said, never silent.
+    The old four-kind (kit) game and a site are unchanged."""
 
-    def setUp(self):
-        patch = mock.patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'all'})
+    FREE = {'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'off'}
+
+    def env(self, **extra):
+        patch = mock.patch.dict(os.environ, {**self.FREE, **extra})
         patch.start()
         self.addCleanup(patch.stop)
 
     def compile(self, prompt):
         return ProductArchitect().compile(prompt, project_id='prj_game_art', contract_version=1).capability_plan
 
-    def test_a_game_with_a_picture_answer_has_no_generic_image_and_says_why(self):
+    def left_out(self, **extra):
+        self.env(**extra)
         with self.assertLogs('omni_prod.capability_planner', 'WARNING') as logs:
             plan = self.compile(approved(STYLE))
         self.assertEqual([r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
-        rows = G.left_out_rows(plan)
-        self.assertTrue(rows and all(r['why'] == G.LEFT_OUT_GAME_ART and r['left_out'] for r in rows), rows)
-        self.assertIn('NIGHTLINE', rows[0]['subject'])
         self.assertTrue(any('IMAGE_LEFT_OUT_GAME_ART' in line for line in logs.output), logs.output)
+        return plan, G.left_out_rows(plan)
+
+    def test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code(self):
+        _plan, rows = self.left_out()
+        self.assertTrue(rows and all(r['why'] == G.LEFT_OUT_GAME_CODE and r['left_out'] for r in rows), rows)
+        self.assertIn('NIGHTLINE', rows[0]['subject'])
+
+    def test_a_free_game_with_an_art_plan_has_no_generic_image_and_says_its_art_is_made_by_the_game(self):
+        _plan, rows = self.left_out(OMNI_GAME_FREE_ART='owner')
+        self.assertTrue(rows and all(r['why'] == G.LEFT_OUT_GAME_ART for r in rows), rows)
+
+    def test_the_old_kit_game_still_plans_its_hero(self):
+        self.env(OMNI_GAME_FREE='off')
+        plan = self.compile(approved(STYLE))
+        self.assertEqual(len([r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY and G._kind(r.purpose) == 'hero']), 1)
+        self.assertEqual([r for r in G.left_out_rows(plan) if r['why'].startswith('game-')], [])
 
     def test_a_site_with_a_picture_answer_still_plans_its_hero(self):
+        self.env()
         plan = self.compile(site_approved('מסעדה איטלקית עם פסטה על שולחן עץ'))
         heroes = [r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY and G._kind(r.purpose) == 'hero']
         self.assertEqual(len(heroes), 1)
         self.assertEqual(heroes[0].constraints['subject'], 'מסעדה איטלקית עם פסטה על שולחן עץ')
-        self.assertEqual([r for r in G.left_out_rows(plan) if r['why'] == G.LEFT_OUT_GAME_ART], [])
+        self.assertEqual([r for r in G.left_out_rows(plan) if r['why'].startswith('game-')], [])
 
-    def test_install_makes_no_acceptance_for_a_game_plan(self):
-        plan = self.compile(approved(STYLE))
+    def test_install_makes_no_acceptance_for_a_free_game_plan(self):
+        plan, _rows = self.left_out()
         inner = object()
         engine = SimpleNamespace(executor=inner)
         self.assertEqual(G.install(engine, prompt='the prompt', plan=plan, evidence=None, store=None), 'the prompt')
         self.assertIs(engine.executor, inner)                      # no GeneratedImagesExecutor wraps the game's chain
         self.assertFalse(hasattr(engine, 'generated_images'))
+
+    def test_the_evidence_view_says_both_reasons_in_three_languages(self):
+        src = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn("r.why === 'game-art'", src)
+        self.assertIn("r.why === 'game-code'", src)
+        self.assertEqual(src.count('imageGameArtPost'), 4)          # three dictionaries and the branch
+        self.assertEqual(src.count('imageGameCodePost'), 4)
+        self.assertIn('כי אמנות המשחק נוצרת בצנרת המשחק.', src)
+        self.assertIn('כי המשחק נצבע בקוד.', src)
+        self.assertIn('because the game is painted in code.', src)
+        self.assertIn('لأن اللعبة تُرسم بالكود.', src)
+        self.assertIn('לא חויבתם', src)                             # the text this change must not touch is still there
 
 
 if __name__ == '__main__':

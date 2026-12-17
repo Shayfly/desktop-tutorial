@@ -112,19 +112,53 @@
     },
     {
       "id": "NC7",
-      "what": "a game's generic hero and icon are planned again (the game's own art pipeline is not respected)",
+      "what": "a free game's generic hero and icon are planned again (the exclusion is off)",
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "if read_output_type(full_prompt or \"\") == \"game\":",
+          "old": "if read_output_type(full_prompt or \"\") == \"game\" and free_mode() != \"off\":",
           "new": "if False:  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
-        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_a_game_with_a_picture_answer_has_no_generic_image_and_says_why"
+        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
       ],
       "expect_failed": [
-        "test_a_game_with_a_picture_answer_has_no_generic_image_and_says_why"
+        "test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "the exclusion covers the old kit game too (it reads output family only, not the free path)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": " == \"game\" and free_mode() != \"off\":",
+          "new": " == \"game\":"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_the_old_kit_game_still_plans_its_hero"
+      ],
+      "expect_failed": [
+        "test_the_old_kit_game_still_plans_its_hero"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "a free game with no art plan is told its art is made by the game's pipeline (the art flag is not read)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "why = LEFT_OUT_GAME_ART if art_mode() != \"off\" else LEFT_OUT_GAME_CODE",
+          "new": "why = LEFT_OUT_GAME_ART"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+      ],
+      "expect_failed": [
+        "test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
       ]
     }
   ]
