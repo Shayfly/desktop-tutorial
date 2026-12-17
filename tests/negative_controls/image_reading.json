@@ -1,0 +1,173 @@
+{
+ "pr": "image-reading-p1p2",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "omni_prod/intake/reservation_worker.py",
+  "tests/test_image_reading.py",
+  "omni_prod/intelligence/task_policy.py"
+ ],
+ "controls": [
+  {
+   "id": "IR1",
+   "what": "a picture of any account is read, not the owner's only",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    return mode() == 'on' and owner_account(account_id)",
+     "new": "    return mode() == 'on'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_of_another_account_is_not_read_sent_or_recorded",
+    "test_another_account_gets_no_reading_and_no_record",
+    "test_another_account_with_the_flag_on_is_the_old_upload",
+    "test_on_is_the_owners_account_only"
+   ]
+  },
+  {
+   "id": "IR2",
+   "what": "the consent is not registered before the picture is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "        register({**base, 'status': 'pending'})",
+     "new": "        pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_consent_that_cannot_be_registered_stops_the_read",
+    "test_the_consent_is_registered_before_the_picture_is_sent",
+    "test_the_reading_is_stored_on_the_attachment_pending_first_then_read"
+   ]
+  },
+  {
+   "id": "IR3",
+   "what": "the picture is sent with its metadata",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    sent, _mime = strip_photo(shrunk.data, shrunk.mime)",
+     "new": "    sent = shrunk.data  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_the_metadata_is_gone_from_what_is_sent_and_the_digests_say_so"
+   ]
+  },
+  {
+   "id": "IR4",
+   "what": "a pending or failed record counts as a sight",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    return (isinstance(record, dict) and record.get('schema') == SCHEMA and record.get('status') == 'read'\n            and",
+     "new": "    return (isinstance(record, dict) and record.get('schema') == SCHEMA\n            and"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_saw_is_true_for_a_read_record_with_a_description_and_nothing_else"
+   ]
+  },
+  {
+   "id": "IR5",
+   "what": "a value of the flag that is not known reads as off",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "        raise ValueError(f'OMNI_IMAGE_READING must be one of {MODES}, not {value!r}')",
+     "new": "        return 'off'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_is_loud_and_the_money_is_given_back_first",
+    "test_an_unknown_flag_value_refuses_the_upload_before_anything_is_stored",
+    "test_off_is_the_default_and_a_wrong_value_raises_for_everyone"
+   ]
+  },
+  {
+   "id": "IR6",
+   "what": "an answer with no subject is an empty reading instead of a failure",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    if not out['subject']:\n        raise SF.ShotReadFailed('unreadable', 'the answer has no subject')\n",
+     "new": "    # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_without_a_subject_or_not_an_object_or_cannot_tell_is_a_failure_not_an_empty_reading"
+   ]
+  },
+  {
+   "id": "IR7",
+   "what": "the worker pays for an image reading on a host where it is off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "            reading_off = IR.mode() == 'off'",
+     "new": "            reading_off = False  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_host_with_the_flag_off_gives_the_money_back_before_any_call",
+    "test_an_unknown_flag_value_is_loud_and_the_money_is_given_back_first"
+   ]
+  },
+  {
+   "id": "IR8",
+   "what": "the worker sends a reading that carries no image",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "    if task == 'image_reading' and not payload.get('images_b64'):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_reading_with_no_image_is_released_not_sent"
+   ]
+  },
+  {
+   "id": "IR9",
+   "what": "the conversation agent's model may read the owner's picture",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "    TaskClass('image_reading', 'a generic description of a picture the owner uploads to the conversation', 85, 70,\n              prefer_models=VISION_FIX_STATION, deny_models=VISION_FIX_DENY),",
+     "new": "    TaskClass('image_reading', 'a generic description of a picture the owner uploads to the conversation', 85, 70,\n              prefer_models=VISION_FIX_STATION),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py"
+   ],
+   "expect_failed": [
+    "test_a_task_a_class_a_scope_and_a_cost_action_of_its_own",
+    "test_the_real_quote_prices_one_image_on_the_vision_station_only"
+   ]
+  }
+ ]
+}
