@@ -42,8 +42,7 @@ IMAGE_CAPABILITY = 'media.image.generate'
 # Said to the generator on the second try: the subject, large and alone. The Hebrew words the vision model saw are never
 # sent (the image prompt is English; image_prompt.validate_english).
 CLARIFIED = ('Main subject, large and centred in the frame: {english}. The picture must show exactly this subject as its '
-             'main subject, and nothing else in its place.{not_this} Original {purpose} for a web page; realistic, high '
-             'quality. {negative}')
+             'main subject, and nothing else in its place.{not_this} Original {purpose} for a web page{finish}. {negative}')
 
 
 def image_retry_enabled(env=None) -> bool:
@@ -57,13 +56,14 @@ def image_retry_enabled(env=None) -> bool:
 def clarified_prompt(constraints, purpose: str, shows: str = '') -> str:
     """The retry's English prompt: the saved English description of the subject (constraints.prompt_en), said as the one
     main subject, and -- when the vision model's answer is plain English -- what it must not be."""
-    from .image_prompt import NEGATIVE, _NON_LATIN
+    from .image_prompt import NEGATIVE, _NON_LATIN, finish_for
     english = str((constraints or {}).get('prompt_en') or '').strip().rstrip('.')
     if not english:
         raise ValueError('the image has no saved English description to clarify')
     seen = ' '.join((shows or '').split()).strip(' ."\'')[:80]
     not_this = f' It is not: {seen}.' if seen and not _NON_LATIN.search(seen) else ''
-    return CLARIFIED.format(english=english, not_this=not_this, purpose=purpose, negative=NEGATIVE)
+    finish = finish_for(english, str((constraints or {}).get('style') or ''))     # a drawn picture is not made "realistic"
+    return CLARIFIED.format(english=english, not_this=not_this, purpose=purpose, finish=finish, negative=NEGATIVE)
 
 
 def _paid_but_malformed(exc) -> bool:
@@ -138,6 +138,17 @@ class ImageRetrier:
         original = self._requirement(image.requirement_id)
         if original is None:
             return refused('the picture is not an image requirement of the plan')
+        subject = str((original.constraints or {}).get('subject') or '')
+        detail = str((original.constraints or {}).get('detail') or '')
+        from .capability_planner import is_style_only
+        from .image_match import judgeable
+        if not judgeable(subject, detail) or is_style_only(subject):
+            # a second try from a subject that shows nothing repeats the same prompt: it is paid for and cannot fix it
+            # (production 2026-12-17: the subject was a style sentence). Said at error level; the first verdict stands.
+            _LOG.error('IMAGE_RETRY_NO_CONCRETE_SUBJECT build=%s requirement=%s subject=%r', self.build_id,
+                       image.requirement_id, subject[:120])
+            return refused('the picture\'s subject has no concrete content (only style words, or under three letters): '
+                           'a retry would repeat the same prompt')
         if original.quantity != 1:
             return refused('the slot makes more than one image: a single retry cannot replace one of them')
         try:
