@@ -1966,12 +1966,10 @@ class ConversationSupervisor:
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
-                if hasattr(source, 'max_quote_usd'):
-                    source.max_quote_usd = led_bound      # a quote above what is left of the conversation's cap is refused before any call
-                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):
-                    logging.getLogger(__name__).error('LED_NO_QUOTE_BOUND project=%s: %s cannot be given the call bound; no call is made',
-                                                      project_id, type(source).__name__)
-                    source = _AtLimit('budget', 'a led call without a quote bound is refused', source='led_cap')
+                # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
+                # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
+                # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
+                # stay: they are accounting and the loop's limit, not a refusal of the owner's answer on a quote.
             interp = source.interpret(message, row.brief if row else None)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False

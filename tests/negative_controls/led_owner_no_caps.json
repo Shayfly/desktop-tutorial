@@ -1,7 +1,8 @@
 {
  "pr": "led-owner-no-caps",
  "sha256": [
-  "tests/test_led_owner_no_caps.py"
+  "tests/test_led_owner_no_caps.py",
+  "tests/test_led_conversation.py"
  ],
  "controls": [
   {
@@ -135,6 +136,23 @@
     "test_b_a_led_conversation_still_has_a_bound_on_calls_and_money",
     "test_g_a_turn_after_sixty_calls_is_still_closed_by_the_loops_bound",
     "test_d_the_writer_and_every_other_account_keep_the_old_bounds"
+   ]
+  },
+  {
+   "id": "LN8",
+   "what": "the quote before a led call refuses it again when it is above what is left of the conversation (the owner cancelled that quote bound)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                # the owner, 2026-12-17: \"אני חושב שצריך לבטל",
+     "new": "                if hasattr(source, 'max_quote_usd'):\n                    source.max_quote_usd = led_bound  # NEGATIVE CONTROL\n                # the owner, 2026-12-17: \"אני חושב שצריך לבטל"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::H_TheMoney::test_h_a_quote_above_what_is_left_no_longer_refuses_the_owners_led_call"
+   ],
+   "expect_failed": [
+    "test_h_a_quote_above_what_is_left_no_longer_refuses_the_owners_led_call"
    ]
   }
  ]

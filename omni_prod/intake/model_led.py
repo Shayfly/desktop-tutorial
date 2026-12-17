@@ -37,7 +37,7 @@ LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn
 # שתמיד המודל עונה." A money decision for HIS account only: the led conversation runs on the owner's account alone (free_conversation.led()),
 # and the writer of #778/#783 keeps its own WRITER_* bounds. 700 tokens cut a Hebrew JSON in production (finish_reason=max_tokens, twice).
 LED_MAX_TOKENS = 4000                # what a led reply may use; the catalogue's claude-sonnet-5-5 allows 64000 (infra/worker-host/model-catalog.json)
-LED_CALL_MAX_USD = Decimal('0.50')   # the most ONE led call may be quoted at (worst case); was 0.05
+LED_CALL_MAX_USD = Decimal('0.50')   # what a call of unknown cost counts as against the cap (its worst case). It no longer refuses a call: the quote before a led call blocks nothing (the owner, 2026-12-17: "תבטל את זה"); was the quote bound 0.05
 LED_CONVERSATION_CAP_USD = Decimal('5.00')   # was 0.50
 LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the money says)
 LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
@@ -49,7 +49,7 @@ _LOG = logging.getLogger(__name__)
 
 
 def led_bound(messages) -> Decimal:
-    """The writer's fail-closed bound (free_conversation.writer_bound), with the led conversation's own three limits."""
+    """The writer's fail-closed bound (free_conversation.writer_bound), with the led conversation's own three limits. It decides whether a call may be made (calls, money already spent); the quote of the call is NOT checked against it."""
     return FC.writer_bound(messages, per_call=LED_CALL_MAX_USD, cap=LED_CONVERSATION_CAP_USD, max_calls=LED_MAX_CALLS)
 
 LED_SYSTEM = (

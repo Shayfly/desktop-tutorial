@@ -363,10 +363,10 @@
     }
    ],
    "targets": [
-    "tests/test_led_conversation.py::H_TheMoney::test_h_a_quote_above_what_is_left_is_refused_before_anything_is_reserved"
+    "tests/test_led_conversation.py::H_TheMoney::test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved"
    ],
    "expect_failed": [
-    "test_h_a_quote_above_what_is_left_is_refused_before_anything_is_reserved"
+    "test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved"
    ]
   },
   {
@@ -641,23 +641,6 @@
    ],
    "expect_failed": [
     "test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is"
-   ]
-  },
-  {
-   "id": "LC38",
-   "what": "a paid route without a quote bound makes the call anyway",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):",
-     "new": "                elif False:"
-    }
-   ],
-   "targets": [
-    "tests/test_led_conversation.py::O_Round3::test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call"
-   ],
-   "expect_failed": [
-    "test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call"
    ]
   },
   {
