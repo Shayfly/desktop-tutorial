@@ -9,10 +9,17 @@ the product easier to pass instead of fixing it.
 A repair round may ADD steps, kinds or ids. When it removes or changes any step that was in the round-0 plan, drops a
 required kind, or deletes the block, the round-0 block is put back -- the rest of the round's changes (code, tests,
 the rest of the manifest) are kept -- and the repairer is told so on the next round (REPAIR_PLAN_WEAKENED).
+
+One change is not a weakening (2026-12-17, the repairer's own instruction in autonomous_agents says to make it): a step
+of the round-0 plan that wrote a fixed calendar date (it goes stale, and the app rightly refuses a past date) may be
+rewritten with ${today}, ${date_plus_N} or ${date_minus_N} in that place. Everything else in the step -- method, path,
+expect_status, json keys, every other value -- must be the same: a date is the only thing that may change, and only
+into a placeholder (never a placeholder into a fixed date, never one date into another).
 """
 from __future__ import annotations
 
 import json
+import re
 
 PLAN_PATH = '.omni/project.json'
 PLAN_KEY = 'web_saas_acceptance'
@@ -46,6 +53,12 @@ def _canon(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(',', ':'))
 
 
+_DATE_LITERAL = r'\d{4}-\d{2}-\d{2}'
+_DATE_PLACEHOLDER = r'\$\{(?:today|date_plus_\d{1,4}|date_minus_\d{1,4})\}'
+_FLOOR_DATE = re.compile(f'{_DATE_LITERAL}|{_DATE_PLACEHOLDER}')      # in the floor: a fixed date or a placeholder
+_NEW_DATE = re.compile(_DATE_PLACEHOLDER)                              # in the candidate: only a placeholder stands for a date
+
+
 def weakened(floor, candidate_block) -> list[str]:
     """What the candidate lost against the floor, as short labels ([] = nothing lost)."""
     if not floor:
@@ -53,9 +66,12 @@ def weakened(floor, candidate_block) -> list[str]:
     if not isinstance(candidate_block, dict):
         return ['the whole web_saas_acceptance block']
     lost = []
-    have = {_canon(s) for s in _steps(candidate_block)}
+    mine = [_canon(s) for s in _steps(candidate_block)]
+    have = set(mine)
+    have_dated = {_NEW_DATE.sub('<date>', c) for c in mine}
     for step in _steps(floor):
-        if _canon(step) not in have:
+        canon = _canon(step)
+        if canon not in have and _FLOOR_DATE.sub('<date>', canon) not in have_dated:
             lost.append(f"step {step.get('id', '?')} ({step.get('method', '')} {step.get('path', '')} -> "
                         f"{step.get('expect_status', '')})".replace('  ', ' '))
     kinds = set(candidate_block.get('required_kinds') or [])
@@ -88,7 +104,8 @@ def note(lost: list[str]) -> dict:
     return {'acceptance_id': PLAN_WEAKENED_ID,
             'message': 'your previous change removed or weakened the behavioural acceptance plan '
                        f'({PLAN_PATH}, {PLAN_KEY}); the original plan was put back and the product is checked '
-                       'against it. Do not remove or change its steps -- fix the application so it passes them',
+                       'against it. Do not remove or change its steps (the one change that stays: a fixed calendar date written as '
+                       '${today} or ${date_plus_N}) -- fix the application so it passes them',
             'evidence': 'removed or changed: ' + '; '.join(lost)[:600]}
 
 

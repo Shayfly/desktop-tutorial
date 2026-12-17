@@ -6,7 +6,7 @@ import json
 from urllib import request, error
 from .autonomous_core import ExecutionReport, AcceptanceFailure
 from .product_spec import ProductSpec
-from .sandbox_request_policy import (validate_snapshot, validate_command, MAX_RESPONSE_BYTES, MAX_BODY_BYTES, SandboxRequestRejected)
+from .sandbox_request_policy import (validate_snapshot, validate_command, MAX_RESPONSE_BYTES, MAX_BODY_BYTES, SandboxRequestRejected, refused_files, rules_for_generator)
 from .repair_contracts import sanitized_tail
 from .project_manifest import ProjectManifest, invalid_manifest_report, uncovered_acceptance_failures
 
@@ -31,6 +31,20 @@ def _output_tail(result: dict, limit: int = 3000) -> str:
     only stderr (empty) was passed on, so five repair rounds saw no reason."""
     out = (str(result.get('stdout') or '') + '\n' + str(result.get('stderr') or '')).strip()
     return out[-limit:]
+
+
+REFUSED_PREFIX = 'sandbox refused the repository'
+
+
+def refused_report(repository, spec, exc) -> ExecutionReport:
+    """The report for a repository the sandbox request policy refuses: one failure per acceptance criterion, naming each
+    refused path and the reason, and what to do. The policy itself is unchanged; this only says what it decided."""
+    files = refused_files(repository)
+    named = '; '.join(f'{path}: {why}' for path, why in files[:6]) or str(exc)
+    message = f'{REFUSED_PREFIX}: {named}'[:500]
+    detail = (message + '. The sandbox never receives such a file, so nothing was run. Rename or delete it in your answer '
+              '(set its content to null to delete) and keep every import and reference consistent. ' + rules_for_generator())
+    return ExecutionReport(False, tuple(AcceptanceFailure(a.id, message, detail) for a in spec.acceptance), message)
 
 
 def remote_executor_from_env(env=None):
@@ -73,6 +87,15 @@ class RemoteSandboxRepositoryExecutor:
         data['stderr']=sanitized_tail(data['stderr'],limit=100000)
         return data
     def execute(self, *, repository: dict[str,str], spec: ProductSpec) -> ExecutionReport:
+        """The verification of `repository`. A repository the request policy refuses (a file named credentials.py, a .key,
+        a folder .config...) is a defect of the generated repository like a broken manifest: it comes back as a failure of
+        every acceptance criterion that names the refused file and the rule, which the repairer can fix, instead of an
+        exception that ended the build (2026-12-17: autonomous_core calls execute() with no handler)."""
+        try:
+            return self._execute(repository=repository, spec=spec)
+        except SandboxRequestRejected as exc:
+            return refused_report(repository, spec, exc)
+    def _execute(self, *, repository: dict[str,str], spec: ProductSpec) -> ExecutionReport:
         from .sandbox_executor import _pointer, _window   # same helpers as the local executor (one definition)
         valid={a.id for a in spec.acceptance}; failures=[]; logs=[]; n=0
         try:

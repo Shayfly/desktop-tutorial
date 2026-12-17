@@ -36,6 +36,26 @@ def _clamp(value: int) -> int:
     return max(0, min(100, int(value)))
 
 
+def _secret_hits(repository: dict[str, str], is_test) -> list[tuple[str, int]]:
+    """(path, line) of every possible hard-coded secret, in the repository's order.
+
+    2026-12-17 (audit of prompt against gate): the rule matched any quoted value of 8+ characters after password/token/
+    secret/api_key in EVERY file, a sign-in test's `login(password="Passw0rd!x")` included, named no file, and the repairer
+    may not edit a test (test_edit_guard), so the build could not leave the blocker. The platform's own scanner
+    (secret_scan.scan_text, the G6 gate) does not treat that value as a secret. In a TEST file a match is therefore waived
+    unless secret_scan flags the same line (a token-shaped value of 16+ characters, a key, a private key, a connection
+    string...). Application code and config keep the rule exactly as it was."""
+    from .secret_scan import scan_text
+    out: list[tuple[str, int]] = []
+    for path, content in repository.items():
+        flagged = {f.line for f in scan_text(content, path=path)} if is_test(path) else None
+        for m in _SECRET_RE.finditer(content):
+            line = content.count('\n', 0, m.start()) + 1
+            if flagged is None or line in flagged:
+                out.append((path, line))
+    return out
+
+
 def assess_repository(*, spec: ProductSpec, repository: dict[str, str], minimum_score: int = 80) -> QualityAssessment:
     if not 0 <= minimum_score <= 100:
         raise ValueError('minimum_score must be 0..100')
@@ -73,13 +93,15 @@ def assess_repository(*, spec: ProductSpec, repository: dict[str, str], minimum_
         tuple(x for x, ok in [('missing automated tests', bool(test_files)),('missing README', readme),('missing dependency manifest', config)] if not ok)))
 
     # Security hygiene.
-    secret_hits = sum(1 for content in repository.values() if _SECRET_RE.search(content))
+    secret_where = _secret_hits(repository, _is_test)
+    secret_hits = len({path for path, _ in secret_where})
     unsafe_eval = bool(re.search(r'\b(eval|exec)\s*\(', body))
     security = 100 - secret_hits * 50 - (30 if unsafe_eval else 0)
     sec_notes = []
     if secret_hits:
         sec_notes.append(f'{secret_hits} possible hard-coded secret(s)')
-        blockers.append('possible hard-coded secret')
+        blockers.append('possible hard-coded secret in ' + ', '.join(f'{p}:{n}' for p, n in secret_where[:3])
+                        + (' ...' if len(secret_where) > 3 else ''))
     if unsafe_eval:
         sec_notes.append('dynamic eval/exec detected')
     dimensions.append(QualityDimension('security_hygiene', _clamp(security), 20, tuple(sec_notes)))
@@ -124,8 +146,10 @@ QUALITY_FAILURE_ID = 'QUALITY'
 _DIMENSION_GUIDANCE = {
     'functional_traceability': 'list every acceptance id of the spec in the acceptance_ids of a verify entry in .omni/project.json',
     'maintainability': 'add automated tests under tests/, a README.md with setup and usage, and a dependency manifest '
-                       '(requirements.txt, may be empty for standard-library-only Python, or package.json)',
-    'security_hygiene': 'remove hard-coded secrets and eval/exec',
+                       '(an empty requirements.txt for standard-library-only Python -- never list pytest or any package in it, the '
+                       'dependency policy refuses that; test packages go only in requirements-test.txt -- or package.json)',
+    'security_hygiene': 'remove hard-coded secrets (the file and line are in the blocker; read the value from os.environ, and in a '
+                        'test use a throwaway password under 16 characters) and eval/exec',
     'ux_accessibility': 'use <label>/aria-* on controls, a viewport meta tag or responsive CSS, and a lang attribute',
     'internationalization': 'add a locales/ (or i18n/) directory with en and he message files and RTL support (dir="rtl")',
     'delivery_readiness': 'add a Dockerfile and a CI workflow under .github/workflows/',

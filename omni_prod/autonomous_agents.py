@@ -7,7 +7,8 @@ from .model_gateway import OpenAICompatibleGateway
 from .product_spec import ProductSpec
 from .repository_patch import parse_patch
 from .change_policy import ChangeAssessment
-from .dependency_policy import GENERATION_CONSTRAINTS
+from .web_saas_acceptance import scope_rule_text
+from .dependency_policy import GENERATED_RUNTIME, GENERATION_CONSTRAINTS
 from .skills_runtime import guidance_for
 from .skills_runtime import REQUEST_FIDELITY_GUIDANCE
 
@@ -72,7 +73,7 @@ _GENERATOR_SYSTEM = (
     # preview_runtime.parse_preview_contract(). Build/verify keys are unchanged
     # (ProjectManifest ignores unknown keys).
     'The same .omni/project.json must also declare the running-preview contract exactly as: '
-    '"schema_version": 2, "runtime": "python:3.11-slim" or "node:20-slim", '
+    f'"schema_version": 2, "runtime": "{GENERATED_RUNTIME}" (the only runtime a build may declare: the sandbox has no Node, so "node:20-slim" or any node runtime fails as UNSUPPORTED_DEPENDENCY), '
     '"start": argv array that starts the app server, "port": integer the server listens on, '
     '"health_path": URL path that returns HTTP 200 once the app is ready (e.g. "/"). '
     'The preview container runs "start" from the repository root as committed: no install step runs first, '
@@ -87,6 +88,7 @@ _GENERATOR_SYSTEM = (
     'the platform starts the app in the sandbox and checks health_path before accepting the build. '
     'For a Web/SaaS product, the same .omni/project.json must also include a data-driven "web_saas_acceptance" object. '
     'It must contain "product_family":"managed_web_saas_v1", "required_kinds" listing the kinds this product really has from auth, role, data_create, data_read, data_update, data_delete, integration, responsive, api_smoke (auth and role only when the product has sign-in or roles), and non-empty "personas". '
+    + scope_rule_text() +
     # Decision 2026-10-07 #27: a self-contained app has no external integration
     # or background infrastructure; such steps would be NOT_VERIFIED, not passed.
     'The plan is run against the real app inside the build and every failing step is sent back for repair, so its test data must be valid under the product\'s own rules (dates from today within the allowed window, phone numbers in local format, unique values where duplicates are refused) and expect_text_contains must quote text the page really shows. Never write a fixed calendar date in a step: use ${today}, ${date_plus_N} or ${date_minus_N} (N days from the day the plan runs), which the platform fills in. '

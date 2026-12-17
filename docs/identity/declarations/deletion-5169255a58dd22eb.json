@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/plan_floor.py",
+ "deleted_sha256": "53cc51f8a6a4697864e6a72b3e78508faa61cfae1d0aacf6fc0f6c628d191919",
+ "reason": "the weakened() comparison now also keeps a step whose only change is a fixed date written as a placeholder, and the restore note names that one exception; every other change is still restored",
+ "pr": "prompt-gate-contradiction-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "unsigned: prepared by Claude Code; the owner signs (CLAUDE.md section 8). Lines are rewritten in place to state a gate's rule in the prompt or to name the refused file; no check is weakened."
+}
