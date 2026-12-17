@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "570ebae2885b201c493b915b86b6099ff3663f71613c85b3d6061bfe6faa7774",
+ "reason": "Lines replaced, not removed: the guard's handle rule, the size parameter, the refused-answer round, the prompt's size sentence, the failure code and the new words (PR 793, the owner's football game of 2026-12-17)",
+ "pr": "793",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a customer-visible build failure (a game refused for using the kit's own Studio.counter) is fixed and its size refusals become repair rounds"
+}

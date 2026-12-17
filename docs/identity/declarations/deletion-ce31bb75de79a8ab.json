@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/reservation_worker.py",
+ "deleted_sha256": "6493aa0df65115578587e4e261a76c8b57cd75dbd83b4966fd2fba0dffa3d6e0",
+ "reason": "the signature line of raw_from_failed_output rewritten in place to add a led parameter (default False); every existing caller and the flag-off behaviour are unchanged",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\", \"תמיד המודל צריך להיות פעיל\", and the 29th shard: \"לגבי המקטע תעשה 1.\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
+}

@@ -1,0 +1,188 @@
+{
+ "pr": "led-retry",
+ "sha256": [
+  "tests/test_led_conversation.py",
+  "tests/test_led_output_cut.py",
+  "tests/test_led_screen_no_labels.py"
+ ],
+ "controls": [
+  {
+   "id": "LR1",
+   "what": "a led call that gave nothing usable is not asked again (the model is not retried)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        for n, tokens in enumerate(ML.LED_RETRY_TOKENS, start=1):",
+     "new": "        for n, tokens in enumerate((), start=1):"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_with_nothing_whole_is_answered_by_the_model_asked_again_with_a_higher_allowance",
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_p_two_cuts_then_a_whole_answer_use_three_calls_with_allowances_4000_8000_16000",
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules"
+   ],
+   "expect_failed": [
+    "test_o_a_cut_with_nothing_whole_is_answered_by_the_model_asked_again_with_a_higher_allowance",
+    "test_p_two_cuts_then_a_whole_answer_use_three_calls_with_allowances_4000_8000_16000",
+    "test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules"
+   ]
+  },
+  {
+   "id": "LR2",
+   "what": "a retry asks for the same output allowance as the call that was cut",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            again.led_max_tokens = tokens",
+     "new": "            again.led_max_tokens = None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_p_two_cuts_then_a_whole_answer_use_three_calls_with_allowances_4000_8000_16000"
+   ],
+   "expect_failed": [
+    "test_p_two_cuts_then_a_whole_answer_use_three_calls_with_allowances_4000_8000_16000"
+   ]
+  },
+  {
+   "id": "LR3",
+   "what": "the calls of a retry are not counted against the conversation (only the last one is)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            return ML.attempts_record([*interp.led_attempts, interp])",
+     "new": "            return ML.attempts_record([interp])"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_o_a_cut_with_nothing_whole_is_answered_by_the_model_asked_again_with_a_higher_allowance",
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules"
+   ],
+   "expect_failed": [
+    "test_o_a_cut_with_nothing_whole_is_answered_by_the_model_asked_again_with_a_higher_allowance",
+    "test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules"
+   ]
+  },
+  {
+   "id": "LR4",
+   "what": "a retry is made although the conversation has no call left",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                ML.led_bound([*led_messages,",
+     "new": "                0 and ML.led_bound([*led_messages,"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_r_a_retry_is_not_made_when_the_bound_of_the_conversation_would_be_passed"
+   ],
+   "expect_failed": [
+    "test_r_a_retry_is_not_made_when_the_bound_of_the_conversation_would_be_passed"
+   ]
+  },
+  {
+   "id": "LR5",
+   "what": "after every attempt failed, the customer is told the old \"provider is busy\" text",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "turn.reply = T['model_refused'] if refused else ML.no_answer(lang, self._messages(project_id))",
+     "new": "turn.reply = T['model_refused'] if refused else T['model_unavailable']"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules",
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_r_a_retry_is_not_made_when_the_bound_of_the_conversation_would_be_passed"
+   ],
+   "expect_failed": [
+    "test_q_when_every_attempt_failed_the_customer_hears_one_true_sentence_and_no_summary_made_of_rules",
+    "test_r_a_retry_is_not_made_when_the_bound_of_the_conversation_would_be_passed"
+   ]
+  },
+  {
+   "id": "LR6",
+   "what": "a conversation that is not the owner's led one is asked again too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if led_typed and not closed and not led_capped:\n                interp = self._led_retry(",
+     "new": "            if not closed and not led_capped:\n                interp = self._led_retry("
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_s_the_flag_owner_is_not_a_led_turn_and_never_retries"
+   ],
+   "expect_failed": [
+    "test_s_the_flag_owner_is_not_a_led_turn_and_never_retries"
+   ]
+  },
+  {
+   "id": "LR7",
+   "what": "a message of the owner's led conversation does not carry the mark that hides the mode line",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            'led': bool((m.get('interpretation') or {}).get('led'))}",
+     "new": "            'led': False}"
+    }
+   ],
+   "targets": [
+    "tests/test_led_screen_no_labels.py::A_TheServerSaysWhenTheScreenIsTheLedConversation::test_a_every_message_of_a_led_conversation_carries_the_mark_and_no_other_conversation_does"
+   ],
+   "expect_failed": [
+    "test_a_every_message_of_a_led_conversation_carries_the_mark_and_no_other_conversation_does"
+   ]
+  },
+  {
+   "id": "LR8",
+   "what": "a led turn the model did not write is labelled \"built from fixed rules\"",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if interpretation.get('led'):",
+     "new": "    if False and interpretation.get('led'):"
+    }
+   ],
+   "targets": [
+    "tests/test_led_screen_no_labels.py::A_TheServerSaysWhenTheScreenIsTheLedConversation::test_c_a_led_turn_is_never_labelled_built_from_fixed_rules"
+   ],
+   "expect_failed": [
+    "test_c_a_led_turn_is_never_labelled_built_from_fixed_rules"
+   ]
+  },
+  {
+   "id": "LR9",
+   "what": "the mode line \"AI conversation is not active\" is shown in the owner's led conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if(S.chat && S.chat.interpreter && !ledChat()) kids.push(",
+     "new": "if(S.chat && S.chat.interpreter) kids.push("
+    }
+   ],
+   "targets": [
+    "tests/test_led_screen_no_labels.py::B_TheScreenFollowsIt::test_d_the_mode_line_and_the_interpreter_note_are_skipped_in_the_led_conversation"
+   ],
+   "expect_failed": [
+    "test_d_the_mode_line_and_the_interpreter_note_are_skipped_in_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LR10",
+   "what": "after the three failure wordings were said, a failure repeats the first one (the same text twice in a row, or \"no change was recognised\" instead)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return next((text for text in table if normal(text) != last), table[0])",
+     "new": "    return table[0]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
+   ],
+   "expect_failed": [
+    "test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
+   ]
+  }
+ ]
+}
