@@ -140,7 +140,7 @@ def _ensure_art(state: 'FreeState'):
     if state.art is not None or state.art_plan is None:
         return
     try:
-        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=_req(state, state.request))
+        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.art_description(_req(state, state.request)))
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so

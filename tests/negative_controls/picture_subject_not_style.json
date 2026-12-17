@@ -5,7 +5,8 @@
     "omni_prod/capability_planner.py",
     "omni_prod/image_prompt.py",
     "omni_prod/image_retry.py",
-    "omni_prod/generated_images.py"
+    "omni_prod/generated_images.py",
+    "omni_prod/game_studio_art.py"
   ],
   "controls": [
     {
@@ -159,6 +160,23 @@
       ],
       "expect_failed": [
         "test_a_free_game_with_no_art_plan_has_no_generic_image_and_says_it_is_painted_in_code"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the game's art is made from the request as it came again (the subject is last and the bound cuts it)",
+      "mutations": [
+        {
+          "file": "omni_prod/game_studio_art.py",
+          "old": "    text = ' | '.join(dict.fromkeys(head)) + '\\n\\n' + request\n",
+          "new": "    text = request + '\\n\\n' + ' | '.join(dict.fromkeys(head))\n"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestTheGamesArtIsMadeFromItsSubjectFirst::test_the_subject_is_first_and_survives_a_long_brief"
+      ],
+      "expect_failed": [
+        "test_the_subject_is_first_and_survives_a_long_brief"
       ]
     }
   ]

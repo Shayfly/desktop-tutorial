@@ -641,6 +641,16 @@ def _brief_style_answer(full_prompt: str) -> str | None:
     return None
 
 
+def recorded_picture_answer(full_prompt: str) -> str | None:
+    """The customer's recorded answer to the picture question, whatever it says (a subject or a style), None when there is none
+    that reads as an answer."""
+    for line in _approved_lines(full_prompt):
+        if line.startswith(PICTURE_SUBJECT_ANSWER):
+            kind, words = read_picture_answer(line[len(PICTURE_SUBJECT_ANSWER):], 'image_subject')
+            return words if kind == 'answer' else None
+    return None
+
+
 def game_subject(full_prompt: str) -> str | None:
     """What a GAME's main picture shows when the customer never said (or said only a style): the game's own name (the
     customer's "בשם ..." / "called ..." in the request) and its play description (the approved brief's game line, else

@@ -24,6 +24,7 @@ from unittest import mock
 
 from omni_prod import discovery as d
 from omni_prod import generated_images as G
+from omni_prod import game_studio_art as GA
 from omni_prod import image_retry as R
 from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
 from omni_prod.capability_planner import game_subject, is_style_only, read_picture_answer
@@ -39,9 +40,9 @@ ENGLISH = ('The night bus game NIGHTLINE: a bus driver picks up passengers on a 
            'Style: 2D illustration, high resolution, large characters')
 
 
-def approved(answer: str) -> str:
+def approved(answer: str, request: str = REQUEST) -> str:
     """The approved prompt of a game whose customer recorded `answer` to the picture question (the conversation's own functions)."""
-    brief = d.start(REQUEST)
+    brief = d.start(request)
     for _ in range(30):
         must = d.must_ask(brief)
         if not must:
@@ -241,6 +242,31 @@ class TestAGamesArtIsNotAGenericPicture(unittest.TestCase):
         self.assertIn('because the game is painted in code.', src)
         self.assertIn('لأن اللعبة تُرسم بالكود.', src)
         self.assertIn('לא חויבתם', src)                             # the text this change must not touch is still there
+
+
+class TestTheGamesArtIsMadeFromItsSubjectFirst(unittest.TestCase):
+    """game_studio_art.generate translates one description. The owner's brief runs past 1,700 characters; the game's name, its
+    play line and the picture answer come last in it, so a bound on the text sent used to keep the start and lose them."""
+
+    def test_the_subject_is_first_and_survives_a_long_brief(self):
+        filler = ' '.join(f'פרט{n} על הסביבה, הצבעים והאווירה של העיר בלילה' for n in range(60))
+        with mock.patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'all'}):
+            text = approved(STYLE, request=REQUEST + ' ' + filler)
+        self.assertGreater(len(text), 1700)
+        self.assertNotIn(STYLE, text[:GA.MAX_DESCRIPTION_CHARS])           # a plain cut of the start loses the answer
+        seen = []
+
+        def translate(source):
+            seen.append(source)
+            return ENGLISH
+        GA.generate(object(), build_id='bld_art', description=GA.art_description(text), translate=translate, stages=0)
+        self.assertEqual(len(seen), 1)
+        sent = seen[0]
+        self.assertLessEqual(len(sent), GA.MAX_DESCRIPTION_CHARS)
+        self.assertTrue(sent.startswith(NAME), sent[:80])
+        self.assertIn('אוטובוס לילה', sent)                                # the play line
+        self.assertIn(STYLE, sent)                                         # the picture answer
+        self.assertEqual(GA.art_description('a plain request'), 'a plain request')
 
 
 if __name__ == '__main__':
