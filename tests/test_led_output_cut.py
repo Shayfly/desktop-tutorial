@@ -158,6 +158,8 @@ class E_AFullLedTurnThroughARealCut(unittest.TestCase):
             from omni_prod.routed_gateway import RoutedModelGateway
             n = int(rid.replace('irs_led', ''))
             raw_text = self.cut_raws[min(n, len(self.cut_raws) - 1)]
+            if isinstance(raw_text, dict):                  # an ordinary whole answer of the model (the turn is not cut)
+                return L._settled_as(rid, '0.0187', raw_text)
             route = CatalogModel(endpoint=ModelEndpoint(name='only', base_url='https://x.invalid', model='claude-sonnet-5-5', api_key='k', external=True),
                                  option=ModelOption('p', 'only', 90, 1000, Decimal('1'), Decimal('1')), max_output_tokens=4000, api_key_env='K')
             gw = RoutedModelGateway(ranked=(route,), routing_policy=RoutingPolicy(minimum_quality=0, prefer_cost=True),
@@ -228,8 +230,41 @@ class E_AFullLedTurnThroughARealCut(unittest.TestCase):
         with self.assertLogs('omni_prod', 'ERROR'):
             turns, _s = self._turns([text], ['שלום', L.SITE])
         self.assertEqual(turns[0].reply, ML.CUT_NO_SUMMARY['he'])
-        self.assertTrue(turns[1].reply.startswith(ML.CUT_SAID['he']), turns[1].reply)
+        self.assertTrue(any(turns[1].reply.startswith(t) for t in ML.CUT_PARTLY['he']), turns[1].reply)      # the request itself was read from this message: partly taken in
         self.assertNotIn('סוכם קודם', turns[1].reply)
+
+
+    def test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve(self):          # round 13, B-2 (a)
+        whole = {'reply': 'הבנתי, מסעדה. איזה סגנון תרצו?', 'proposals': [], 'asks': [], 'ready': False, 'changes': []}
+        cut = '{"reply": "' + 'א' * 5
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, _s = self._turns([whole, cut], [L.SITE, 'בעצם תוסיפו עמוד מחירון מפורט'])
+        reply = turns[1].reply
+        self.assertFalse(reply.startswith(ML.CUT_SAID['he']), reply)
+        self.assertNotIn('אפשר לאשר', reply)
+        self.assertNotIn('סוכם קודם', reply)
+        self.assertTrue(any(reply.startswith(t) for t in (*ML.CUT_LATER_FIRST['he'], *ML.CUT_PARTLY['he'])), reply)      # "not taken in" / "partly"
+
+    def test_t_a_typed_access_answer_on_a_cut_turn_is_said_not_to_have_been_taken_in(self):                      # round 13, B-2 (b)
+        from omni_prod import discovery as disc
+        whole = {'reply': 'הבנתי. ' + disc.BY_ID['access_scope'].he, 'proposals': [], 'asks': [], 'ready': False, 'changes': []}
+        cut = '{"reply": "' + 'א' * 5
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, sup = self._turns([whole, cut], [L.SITE, '1'])
+        reply = turns[1].reply
+        self.assertFalse(reply.startswith(ML.CUT_SAID['he']), reply)
+        self.assertNotIn('אפשר לאשר', reply)
+        self.assertTrue(any(reply.startswith(t) for t in (*ML.CUT_LATER_FIRST['he'], *ML.CUT_PARTLY['he'])), reply)
+        held = sup.briefs.latest(L.PROJECT).brief.fields.get('access_scope') or {}
+        self.assertNotEqual(held.get('value'), 'internal_link')                       # the answer was not applied, and the text does not pretend it was
+
+
+    def test_u_a_cut_turn_on_which_nothing_was_taken_says_so_even_when_the_platforms_own_record_moved(self):        # round 13: "ומה עם המחיר?"
+        text = '{"reply": "' + 'א' * 5
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, _s = self._turns([text], [L.SITE, 'ומה עם המחיר?'])
+        self.assertFalse(any(turns[1].reply.startswith(t) for t in ML.CUT_PARTLY['he']), turns[1].reply)
+        self.assertTrue(any(turns[1].reply.startswith(t) for t in ML.CUT_LATER['he']), turns[1].reply)
 
 
 class B_TheCustomerNeverHearsThatTheProviderIsBusy(unittest.TestCase):

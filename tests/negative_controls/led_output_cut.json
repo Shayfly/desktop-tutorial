@@ -175,7 +175,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if shown_before:",
+     "old": "            if any(rec for rec in ML.stored(msgs) if rec):",
      "new": "            if False:"
     }
    ],
@@ -226,15 +226,15 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            shown_before = any(rec.get('summary_fp') for rec in ML.stored(msgs) if rec)",
-     "new": "            shown_before = any(rec for rec in ML.stored(msgs) if rec)"
+     "old": "shown_before = any(rec.get('summary_fp') for rec in ML.stored(msgs) if rec)",
+     "new": "shown_before = any(rec for rec in ML.stored(msgs) if rec)"
     }
    ],
    "targets": [
-    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_r_a_cut_before_any_summary_was_shown_never_says_what_was_agreed_earlier"
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve"
    ],
    "expect_failed": [
-    "test_r_a_cut_before_any_summary_was_shown_never_says_what_was_agreed_earlier"
+    "test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve"
    ]
   },
   {
@@ -243,8 +243,44 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "ML.CUT_PARTLY if took_something else None)",
-     "new": "None)"
+     "old": "table = ML.CUT_PARTLY if took_something else",
+     "new": "table = None if took_something else"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
+   ],
+   "expect_failed": [
+    "test_q_a_cut_turn_that_took_something_from_the_message_does_not_say_it_was_not_taken_in"
+   ]
+  },
+  {
+   "id": "LO15",
+   "what": "a cut turn after the first, with a summary shown for the first time, says \"what was agreed earlier\" and invites to approve although nothing was",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(ML.CUT_LATER if shown_before else ML.CUT_LATER_FIRST)",
+     "new": "(ML.CUT_LATER if shown_before else ML.CUT_LATER)"
+    }
+   ],
+   "targets": [
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve",
+    "tests/test_led_output_cut.py::E_AFullLedTurnThroughARealCut::test_t_a_typed_access_answer_on_a_cut_turn_is_said_not_to_have_been_taken_in"
+   ],
+   "expect_failed": [
+    "test_s_a_cut_on_the_second_turn_before_any_summary_does_not_invite_the_customer_to_approve",
+    "test_t_a_typed_access_answer_on_a_cut_turn_is_said_not_to_have_been_taken_in"
+   ]
+  },
+  {
+   "id": "LO16",
+   "what": "a fact the reader took from the message is not noticed on a cut turn (the text says it was not taken in)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or (prev_sig is not None and row is not None and self._led_content_sig(row.brief) != prev_sig))",
+     "new": ")"
     }
    ],
    "targets": [

@@ -539,3 +539,17 @@ CUT_PARTLY = {
     'ar': ('انقطعت إجابتي، ولست متأكداً أنني استوعبت رسالتكم الأخيرة بالكامل. راجعوا الملخص أدناه، وإن كان ينقص شيء فاكتبوه مجدداً باختصار.',
            'انقطعت إجابتي مرة أخرى. ربما استُوعب جزء من رسالتكم الأخيرة لكنني لست متأكداً من استيعابها كلها. راجعوا الملخص أدناه وأضيفوا ما ينقص.',
            'انقطعت الإجابة هذه المرة أيضاً، وربما استُوعبت رسالتكم جزئياً فقط. الملخص أدناه يعرض ما استُوعب، ويمكنكم إكماله برسالة قصيرة.')}
+
+
+# round 13 (B-2): a cut turn after the first, with a summary shown for the FIRST time now (none was shown before), and nothing taken from the message: it says
+# the message was not taken in, and the summary under it is what was understood so far (never "what was agreed earlier": nothing was)
+CUT_LATER_FIRST = {
+    'he': ('מה שכתבתם עכשיו לא נקלט, כי התשובה שלי נחתכה באמצע. כתבו אותו שוב, בקצרה. מה שמוצג מתחת הוא מה שהבנתי עד עכשיו, בלי ההודעה הזאת.',
+           'ההודעה האחרונה שלכם לא נקלטה: התשובה שלי נחתכה. נסו לנסח אותה שוב בכמה מילים. הסיכום שמתחת הוא מה שהבנתי לפני כן.',
+           'עוד פעם התשובה נחתכה ולא קלטתי את מה שכתבתם. שלחו אותו שוב, קצר. הסיכום שמתחת לא כולל אותו.'),
+    'en': ('What you just wrote was not taken in, because my answer was cut off. Write it again, briefly. What is shown below is what I understood so far, without this message.',
+           'Your last message was not taken in: my answer was cut off. Try it again in a few words. The summary below is what I understood before.',
+           'My answer was cut off again and I did not take in what you wrote. Send it again, short. The summary below does not include it.'),
+    'ar': ('ما كتبتموه الآن لم يُستوعب لأن إجابتي انقطعت في منتصفها. اكتبوه مجدداً باختصار. ما يظهر أدناه هو ما فهمته حتى الآن دون هذه الرسالة.',
+           'رسالتكم الأخيرة لم تُستوعب: انقطعت إجابتي. جرّبوا صياغتها بكلمات قليلة. الملخص أدناه هو ما فهمته من قبل.',
+           'انقطعت الإجابة مرة أخرى ولم أستوعب ما كتبتموه. أرسلوه مجدداً باختصار. الملخص أدناه لا يتضمنه.')}
