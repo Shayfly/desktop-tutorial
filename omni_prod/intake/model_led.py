@@ -520,8 +520,13 @@ NO_ANSWER = {'he': ('המודל לא ענה הפעם. שלחו שוב את הה�
 
 
 def no_answer(lang: str, messages) -> str:
-    """The one sentence of a final failure: the first wording not said yet in this conversation, then the wordings in turn (never numbered)."""
+    """The one sentence of a final failure: the first wording not said yet in this conversation; when all were said, the first wording that is not the
+    LAST reply (so a failure never repeats the reply before it, however many fail in a row; never numbered). Review of 8c2f930c, S-1: the old rule
+    came back to the first wording, `_not_repeated` then replaced it with "no change was recognised", which is false."""
     table = NO_ANSWER[lang if lang in ('he', 'ar') else 'en']
     used = previous_replies(messages)
-    said = sum(1 for text in table if normal(text) in used)
-    return next((text for text in table if normal(text) not in used), table[said % len(table)])
+    unused = [text for text in table if normal(text) not in used]
+    if unused:
+        return unused[0]
+    last = next((normal(str(m.get('content') or '')) for m in reversed(list(messages)) if m.get('role') == 'assistant'), '')
+    return next((text for text in table if normal(text) != last), table[0])

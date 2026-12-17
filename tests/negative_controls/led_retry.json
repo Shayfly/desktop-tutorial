@@ -1,6 +1,7 @@
 {
  "pr": "led-retry",
  "sha256": [
+  "tests/test_led_conversation.py",
   "tests/test_led_output_cut.py",
   "tests/test_led_screen_no_labels.py"
  ],
@@ -164,6 +165,23 @@
    ],
    "expect_failed": [
     "test_d_the_mode_line_and_the_interpreter_note_are_skipped_in_the_led_conversation"
+   ]
+  },
+  {
+   "id": "LR10",
+   "what": "after the three failure wordings were said, a failure repeats the first one (the same text twice in a row, or \"no change was recognised\" instead)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    return next((text for text in table if normal(text) != last), table[0])",
+     "new": "    return table[0]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
+   ],
+   "expect_failed": [
+    "test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
    ]
   }
  ]

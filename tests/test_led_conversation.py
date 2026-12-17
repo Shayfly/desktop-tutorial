@@ -1050,7 +1050,8 @@ class P_Round4(unittest.TestCase):
             turns, _s, _m, _x = drive([SITE, 'כן', 'כן', 'כן', 'כן', 'כן', 'כן', 'כן'], None, model=ModelOff())
         texts = [ML.normal(t.reply) for t in turns]
         self.assertTrue(all(a != b for a, b in zip(texts, texts[1:])), texts)
-        self.assertTrue({ML.normal(x) for x in ML.NO_ANSWER['he']} <= set(texts), texts)       # the three wordings are used in turn, never numbered
+        self.assertTrue(set(texts) <= {ML.normal(x) for x in ML.NO_ANSWER['he']}, texts)       # review of 8c2f930c S-1: only the failure wordings, never "no change was recognised", never numbered
+        self.assertEqual({ML.normal(x) for x in ML.NO_ANSWER['he']}, set(texts[:3]))            # the three wordings are used in turn
 
     def test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion(self):
         for text in ('אין בעיה שתהיה התחברות', 'לא יהיה אתר בלי התחברות', 'אסור שיהיה אתר בלי התחברות', 'בלי התחברות זה לא יעבוד, צריך התחברות',
