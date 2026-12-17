@@ -4,6 +4,12 @@
 - WHAT CHANGED: one handle list shared by the rule and two tests; the finding names the handle; the size ceiling is a parameter (60,000; 120,000 and a 40,000-token answer for `pricing.owner_account` only); the prompt target 45,000 is one constant; a refusal after the corrective call becomes an engine repair round (refused code never served), at most 3 in a row, then `model_game_rejected`; words in he, en, ar.
 - VERIFIED LOCALLY: `tests/test_game_free_limits.py` 19 passed; 118 test files that mention app.js, failure_code or game_free: pass after the wording fix; negative controls `game_free_limits` 12/12. NOT RUN: the full suite and the browser tests (CI), a live build, the model's real answer of that build (no access), the gateway's real clamp of 40,000 tokens.
 - NOT DONE: the customer sentence about charges ("לא חויבתם") is a separate task; no splitting into several files.
+# 2026-12-17 - Release of main bf55c851 (#790) to Vercel production (Claude Code; docs-only note)
+
+- Contains #790: a model answer cut at max_tokens keeps its whole members; the led allowance is 4000 tokens with up to two silent retries (8000, 16000); no mode label and no rule-built summary in the owner's led conversation; 29 negative-controls shards. Worker deployed from this main (run 50142939592, success).
+- Flags are as the owner set them (`OMNI_INTAKE_CONVERSATION=owner_led`, owner account only); this note changes none. NOT verified: a real model returning whole answers at 4000 tokens; checked by Vercel logs after the build (no `INTAKE_MODEL_FALLBACK` with max_tokens).
+- Owner's standing release order: "תפרוס תמיד מה שמוכן". No code change in this commit.
+
 # 2026-12-17 - Intake: the owner lifted the length and cost limits of HIS led conversation (Claude Code; merged into #790, branch `claude/intake-led-max-tokens` (the separate PR #791 was closed unmerged: "אוחד ל-#790"); a new task to upgrade the results the customer sees; `owner_led` and the owner's account only)
 
 - SUPERSEDED (round 15, below): the rounds 11-14 of the entry after this one describe the cut-turn texts (`CUT_SAID`, `CUT_LATER`, `CUT_PARTLY`, the summary built from rules on a cut turn). The owner's order of 2026-12-17 removed them from the code: a cut answer with nothing whole in it is now answered by the model asked again, and only when every attempt failed the customer hears ONE sentence. The salvage of the whole members of a cut answer (rounds 1-10) stays.
