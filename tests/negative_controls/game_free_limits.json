@@ -254,8 +254,43 @@
     "tests/test_game_free_limits.py::TheRefusedRounds"
    ],
    "expect_failed": [
+    "test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling",
     "test_the_refused_code_is_never_served_or_played",
     "test_the_refused_games_files_pass_the_threshold_so_the_probe_stage_says_why"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the script-closing check is case-sensitive again (</SCRIPT> ends the inert script and runs)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if re.search(r'</\\s*script|<!--', code, re.I):",
+     "new": "    if re.search(r'</\\s*script|<!--', code):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a comment opener no longer keeps the code out of the inert script",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if re.search(r'</\\s*script|<!--', code, re.I):",
+     "new": "    if re.search(r'</\\s*script', code, re.I):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling"
    ]
   }
  ]

@@ -157,6 +157,16 @@ class TheRefusedRounds(unittest.TestCase):
         self.assertEqual(played, [])
         self.assertIn('64,000 characters', report.failures[0].message)
 
+    def test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling(self):
+        # review of #793 (S-2): a lowercase-only check let `// </SCRIPT><SCRIPT>window.__pwned=1</SCRIPT>` end the element and run in a browser
+        for tail in ['</SCRIPT><SCRIPT>window.__pwned = 1</SCRIPT>', '</ScRiPt\t><img src=x onerror=alert(1)>', '</script/><img src=x onerror=alert(1)>',
+                     '</ script><img src=x onerror=alert(1)>', '</script\n><img src=x onerror=alert(1)>', '<!-- <script>', '<!--']:
+            with self.subTest(tail):
+                code = MINIMAL + '\n// ' + tail
+                self.assertEqual(B.unchecked_page(code), B.UNCHECKED_PAGE)
+                self.assertNotIn('refused-game', B.unchecked_page(code))
+        self.assertIn('refused-game', B.unchecked_page(MINIMAL + '\n// a < b and a > b and -->'))      # an ordinary comparison goes in as text
+
     def test_after_the_rounds_it_raises_game_code_rejected_and_the_worker_names_it(self):
         gw = _Gateway(*[_answer(_code(65_000 - i * 10)) for i in range(12)])
         with self.assertRaises(B.GameCodeRejected) as caught:
