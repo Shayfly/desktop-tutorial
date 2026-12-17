@@ -967,3 +967,99 @@ class O_Round3(unittest.TestCase):
             with self.assertLogs('omni_prod', 'ERROR') as logs:
                 sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=SITE, lang='he', request_key='k')
         self.assertTrue(any('LED_NO_QUOTE_BOUND' in x for x in logs.output), logs.output)
+
+
+GYM = 'אני רוצה אתר לחדר כושר שלי בשם "כוח". עם לוח שעות, טלפון 03-5551234, וטופס הרשמה לשיעורי ניסיון.'
+GYM_FORM = 'אני רוצה אתר לחדר כושר שלי בשם "כוח". עם לוח שעות, טלפון 03-5551234, וטופס הרשמה עם שם וטלפון לשיעורי ניסיון.'
+
+
+def _asks_personal(n, message, led, brief):
+    """The model asks the personal-data question first, then whatever is open; ready when nothing is."""
+    if led is None:
+        return reply('הבנתי.')
+    if led['summary']['shown'] and led['summary']['current']:
+        return reply(f'הכפתור מאשר ({n}).')
+    if n == 0:
+        return reply('הבנתי. האם תשמרו פרטים אישיים של נרשמים?', asks=['personal_data'])
+    free = [i for i in led['open_items'] if not i['asked_out']]
+    return reply(f'עוד דבר ({n}). {free[0]["about"]}', asks=[free[0]['id']]) if free else reply('מסכם.', ready=True)
+
+
+def _card(turn):
+    return next(a for a in turn.actions if a['type'] == 'approve_spec')['card']
+
+
+class P_Round4(unittest.TestCase):
+    """The review of #788, round 4 (B-1, B-2, S-1, S-4, the negation reader)."""
+
+    def test_p_a_typed_answer_to_the_personal_data_question_is_read_like_the_owner_flag_reads_it(self):       # B-1
+        for answer in ('כן', 'לא', 'כן, שם וטלפון', 'כן, יהיה טופס עם שם וטלפון'):
+            with self.subTest(answer=answer):
+                _t, main_sup, _m, _x = drive([GYM, answer], _asks_personal, flag='owner')
+                _t, led_sup, _m, _x = drive([GYM, answer], _asks_personal, flag='owner_led')
+                main = main_sup.briefs.latest(PROJECT).brief.fields.get('personal_data')
+                led = led_sup.briefs.latest(PROJECT).brief.fields.get('personal_data')
+                self.assertEqual(main and (main['value'], main['source']), led and (led['value'], led['source']), (main, led))
+
+    def test_p_a_form_that_collects_name_and_phone_is_never_closed_with_no(self):                               # B-1 (reg_form)
+        turns, sup, _m, _x = drive([GYM_FORM, 'תחליטו אתם'], TestScripts.ready_after_one)
+        held = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
+        self.assertEqual((held.get('value'), held.get('confidence')), ('yes', 'declared_default'), held)
+        notes = ' '.join(_card(next(t for t in reversed(turns) if summary_turns([t])))['notes'])
+        self.assertIn('יאסוף פרטים אישיים', notes)                       # the value chosen is on the card the customer approves
+        self.assertIn('שם וטלפון', notes)                                # with their own words
+        self.assertNotIn('לא נאסוף פרטים אישיים', notes)
+
+    def test_p_a_yes_with_details_never_answered_is_a_default_by_their_words_not_the_opposite(self):             # B-1 (pd_said)
+        _t, sup, _m, _x = drive([GYM, 'כן, שם וטלפון', 'בטח, שם וטלפון', 'תסכמו'], _asks_personal)
+        held = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
+        self.assertEqual(held.get('value'), 'yes', held)
+        self.assertNotEqual(held.get('confidence'), 'safe_default')
+
+    def test_p_a_later_no_to_a_collected_form_takes_it_back(self):                                              # B-1 (later_personal)
+        _t, sup, _m, _x = drive([GYM_FORM, 'בעצם אין איסוף פרטים אישיים', 'תסכמו'], natural)
+        held = sup.briefs.latest(PROJECT).brief.fields.get('personal_data') or {}
+        self.assertNotEqual(held.get('value'), 'yes', held)
+
+    def test_p_what_is_not_included_is_a_note_of_the_card_the_customer_approves(self):                          # B-2
+        for lines in ([RESTAURANT, 'תחליטו אתם'], [SITE, 'תחליטו אתם']):
+            turns, _s, _m, _x = drive(lines, TestScripts.ready_after_one)
+            card = _card(turns[-1])
+            notes = ' '.join(card['notes'])
+            self.assertIn('התחברות וחשבונות משתמשים', notes, card)
+            self.assertIn('לא ייכלל', notes, card)
+
+    def test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open(self):                   # S-1
+        fillers = ['בסדר גמור', 'אוקיי בסדר', 'טוב מאוד', 'כן כן', 'אה בסדר', 'נו בסדר']
+
+        def script(n, message, led, brief):
+            return reply(f'הבנתי ({n}).', changes=[message])
+        turns, _s, metas, _x = drive([SITE, *fillers], script)
+        self.assertTrue(any(m.get('led', {}).get('forced') or m.get('led', {}).get('closed') for m in metas), metas)
+        self.assertTrue(summary_turns(turns), [t.reply for t in turns])
+
+    def test_p_a_change_that_asks_for_one_still_counts(self):                                                    # S-1, the other side
+        def script(n, message, led, brief):
+            return reply('מצוין, אסכם.', ready=True) if n == 0 else reply('הוספתי.', changes=['תוסיף גלריה'])
+        turns, _s, metas, _x = drive([SITE, 'תוסיף גלריה'], script)
+        self.assertTrue(metas[1]['led']['progress'])
+
+    def test_p_a_failure_never_says_the_same_text_twice_however_many_times(self):                              # S-4
+        with self.assertLogs('omni_prod', 'ERROR'):
+            turns, _s, _m, _x = drive([SITE, 'כן', 'כן', 'כן', 'כן', 'כן', 'כן', 'כן'], None, model=ModelOff())
+        texts = [ML.normal(t.reply) for t in turns]
+        self.assertEqual(len(set(texts)), len(texts), texts)
+
+    def test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion(self):
+        for text in ('אין בעיה שתהיה התחברות', 'לא יהיה אתר בלי התחברות', 'אסור שיהיה אתר בלי התחברות', 'בלי התחברות זה לא יעבוד, צריך התחברות',
+                     'מה זה אומר אין התחברות', 'אין לי עדיין התחברות לאתר הישן'):
+            with self.subTest(text=text):
+                self.assertNotIn('login', ML.exclusion_quotes(text))
+        self.assertIn('login', ML.exclusion_quotes('אין התחברות'))
+        self.assertIn('payment', ML.exclusion_quotes('בלי תשלומים'))
+
+
+class TestScripts:
+    @staticmethod
+    def ready_after_one(n, message, led, brief):
+        return reply('הבנתי, מסעדה. איזה סגנון תרצו?') if n == 0 else reply('מצוין, אסכם.', ready=True)

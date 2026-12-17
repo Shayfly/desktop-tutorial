@@ -311,6 +311,15 @@ def _plain_question(q, lang: str) -> str:
     return text[:120] if text and re.search(r'[\u0590-\u05FFA-Za-z]', text) else ''
 
 
+def _chosen_value(brief, qid: str, lang: str):
+    """"The value chosen: <label>" for a declared default the table of the led conversation has no sentence for (the label the card itself shows)."""
+    held, q = brief.fields.get(qid) or {}, d.BY_ID.get(qid)
+    if q is None or held.get('value') in (None, ''):
+        return None
+    label = d._label(q, held['value'], lang).split(': ', 1)[-1]
+    return ('הערך שנבחר: ' if lang == 'he' else 'The value chosen: ') + label + '.'
+
+
 def _lead_lines(brief, lang: str) -> list[str]:
     """V2 WIP-5 (D1): the lines of the summary that come from the customer's own request, marked as such, and D11's declared
     default. Empty unless the owner's flagged turn recorded them (brief.assets[lead.KEY]); then main's summary is unchanged."""
@@ -318,10 +327,13 @@ def _lead_lines(brief, lang: str) -> list[str]:
     # the free-conversation agent: what a game brief states (what the player does, the levels, the controls, the art style, the
     # sound) is marked as taken from the request, in the customer's own words -- only inside its flagged turn
     game = FC.game_lines(brief, lang) if FC.scoped() and d.is_game(brief) else []
-    if not entry:
-        return game
-    words = _LEAD_LINES['he' if lang == 'he' else 'en']
     out = list(game)
+    named = [t for t in d._csv(brief, 'led_not_built') if t in ML.NOT_BUILT_NAMES and t not in ML.CAP_KEYS] if FC.led() else []
+    if named:         # review of #788, B-2: what is NOT built is a note of the CARD the customer approves, not only a line of the bubble the card replaces
+        out.append(ML.NOT_BUILT_LINE[lang if lang in ('he', 'ar') else 'en'].format(names=', '.join(ML.name_of(t, lang) for t in named)))
+    if not entry:
+        return out
+    words = _LEAD_LINES['he' if lang == 'he' else 'en']
     for field_, rec in (entry.get('fields') or {}).items():
         key = 'image_examples' if field_ == 'image_items' and rec.get('examples') else field_
         if key in words:
@@ -341,7 +353,7 @@ def _lead_lines(brief, lang: str) -> list[str]:
                 continue                  # answered since, or its own default line says it
             out.append(('על "{q}" לא הוחלט בשיחה, ולכן נבחרה ברירת מחדל מוצהרת, ואפשר לשנות אותה בכל רגע בשיחה.' if lang == 'he'
                         else 'Nothing was decided about "{q}" in the chat, so a declared default was chosen; you can change it at any time in the chat.').format(q=name))
-            out.extend(x for x in [FC.default_built(qid, lang)] if x)
+            out.extend(x for x in [FC.default_built(qid, lang), ML.chosen_said(qid, (brief.fields.get(qid) or {}).get('value'), lang) or _chosen_value(brief, qid, lang)] if x)
             continue
         if times == FC.SHOW_LIMIT:        # the free-conversation agent asks a question once
             if (brief.fields.get(qid) or {}).get('source') in ('answer', 'message'):
@@ -357,7 +369,7 @@ def _lead_lines(brief, lang: str) -> list[str]:
     for _key, said in (entry.get('defaults') or {}).items():
         if (brief.fields.get(_key) or {}).get('source') in ('answer', 'message'):
             continue            # the customer answered or corrected it since: the default is no longer said (review of #783, B-3)
-        out.append(said['he' if lang == 'he' else 'en'] + '.')
+        out.append(said['he' if lang == 'he' else 'en'].rstrip('.') + '.')
     return out
 
 
@@ -2654,10 +2666,18 @@ class ConversationSupervisor:
                 row = self.briefs.save(project_id=project_id, account_id=account_id, brief=d.answer(
                     d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), {p.field: p.value}), expected_revision=row.revision)
                 answered = True
+        # 2b. a typed answer to a SENSITIVE question just asked (personal data, who may see, a content-only site) is read by the very reader the `owner`
+        #     behaviour uses (read_answers + _propose_sensitive): an explicit yes/no to the one question is the customer's decision; any other reading
+        #     is only a proposal, kept with the customer's quote so that, if the question is never answered, the declared default follows THEIR words
+        #     and never the opposite (review of #788, B-1: a typed "כן" was thrown away and the platform wrote personal_data=no)
+        row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message)
+        answered = answered or typed_answered
         fp_changed = row.fingerprint != prev_fp
         # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
         # bookkeeping (the detector marking a fact as asked changes the fingerprint too): the bounds below count this, not the fingerprint
-        progress = bool(res.applied or res.corrected or changes or answered)
+        # review of #788, S-1: a model that declares `changes` every turn must not hold the breaker open: a quote counts as progress only when the
+        # customer's words ASK for a change (or the reading half took a fact from them), judged on the words and the brief, never on the report
+        progress = bool(res.applied or res.corrected or (changes and ML.looks_like_a_change(message)) or answered)
         low = ML.lowest_open(messages)
         if low is not None and len(ML.led_context(row.brief, messages, summary_fp=None, current_fp=None)['open_items']) < low:
             progress = True                     # the list of open items reached a new low: that is progress too (up and down is not)
@@ -2768,6 +2788,45 @@ class ConversationSupervisor:
             **({'note': note} if note else {}), **({'asked_change': True} if asks_change else {})}}
         return turn
 
+    _LED_SENSITIVE = ('personal_data', 'access_scope', 'content_only')
+
+    def _led_typed_answer(self, project_id, account_id, row, previous, message):
+        """(row, answered): the customer's typed answer to the sensitive question(s) of the last led reply, read like the `owner` behaviour reads it."""
+        from ..intake import conversation_agent as agent
+        awaited = [d.BY_ID[i] for i in (previous.get('asks') or ()) if i in d.BY_ID and i in self._LED_SENSITIVE]
+        if not awaited or not message:
+            return row, False
+        lines = len(previous.get('asks') or ())
+        got = agent.read_answers(awaited, message, lines=lines)
+        for qid, value in agent.labelled_answers(message).items():
+            if qid in self._LED_SENSITIVE and qid not in got:
+                got[qid] = value
+        got = {k: v for k, v in got.items() if k in self._LED_SENSITIVE and v in {o.value for o in d.BY_ID[k].options}}
+        if not got:
+            return row, False
+        direct, proposal = self._propose_sensitive(got, awaited, message, lines)
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        entry = dict(brief.assets.get(L.KEY) or {})
+        proposed = dict(entry.get('proposed') or {})
+        changed = False
+        for field_, value in direct.items():
+            if (brief.fields.get(field_) or {}).get('value') == value and (brief.fields.get(field_) or {}).get('source') == 'answer':
+                continue
+            brief = d.answer(brief, {field_: value})
+            proposed.pop(field_, None)
+            changed = True
+        if proposal and proposal[0] not in direct:
+            proposed[proposal[0]] = {'value': proposal[1], 'quote': ' '.join(message.split())[:160]}
+            changed = True
+        if not changed:
+            return row, False
+        if proposed:
+            brief.assets[L.KEY] = {**entry, 'proposed': proposed}
+        elif entry:
+            brief.assets[L.KEY] = {k: v for k, v in entry.items() if k != 'proposed'}
+        logging.getLogger(__name__).info('LED_TYPED_ANSWER project=%s direct=%s proposed=%s', project_id, ','.join(sorted(direct)), proposal[0] if proposal else '')
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision), bool(direct)
+
     def _led_stated(self, project_id, account_id, row, said):
         """What the customer's own words EXCLUDE (sign-in, payments, personal data) is read from their quote by the negation reader, and is used for two
         things only: it is not asked, and the platform's declared default says so ("מתוך הבקשה שלכם", with the quote). It is never recorded as the
@@ -2790,10 +2849,21 @@ class ConversationSupervisor:
                                             'explicit': quotes[topic], 'led': True}
             elif held.get('led'):
                 brief.fields.pop(field_, None)       # the customer said the other way later: the default is withdrawn and the item is open again
+        proposed = {k: v for k, v in (entry.get('proposed') or {}).items() if not v.get('words')}
+        collects = ML.collect_quote(said)
+        if collects and (brief.fields.get('personal_data') or {}).get('source') not in ('answer', 'message'):
+            proposed['personal_data'] = {'value': 'yes', 'quote': collects, 'words': True}      # their words say it collects: never defaulted to "no"
+            held = brief.fields.get('personal_data') or {}
+            if held.get('confidence') in ('safe_default', 'declared_default'):
+                brief.fields.pop('personal_data', None)
+        entry = {k: v for k, v in entry.items() if k != 'proposed'}
+        entry = {**entry, **({'proposed': proposed} if proposed else {})}
         if fields:
-            brief.assets[L.KEY] = {**entry, 'fields': fields}
+            entry['fields'] = fields
         elif entry:
-            brief.assets[L.KEY] = {**entry, 'fields': {}}
+            entry['fields'] = {}
+        if entry:
+            brief.assets[L.KEY] = entry
         if brief.fingerprint() == row.fingerprint:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
@@ -2848,10 +2918,6 @@ class ConversationSupervisor:
         if business and not any(business in x for x in lines):
             lines.insert(2, ('שם העסק: ' if lang == 'he' else 'Business name: ') + business)      # the card says the name the request now holds
         # what is not built is said by NAME, from the brief: sign-in and what has no capability key of its own (the gate's own line says the rest)
-        named = [t for t in d._csv(row.brief, 'led_not_built') if t in ML.NOT_BUILT_NAMES and t not in ML.CAP_KEYS]
-        if named:
-            lines.insert(2, ML.NOT_BUILT_LINE[lang if lang in ('he', 'ar') else 'en'].format(
-                names=', '.join(ML.name_of(t, lang) for t in named)))
         return row, lines, None
 
     def _led_close(self, project_id, account_id, row, lang, only=None):
@@ -2869,7 +2935,12 @@ class ConversationSupervisor:
         for q in list(d.must_ask(brief)):
             if only is not None and q.id not in only and q.field not in only:
                 continue                        # an item asked out settles alone, now; the rest waits for its own turn
-            if q.field in SAFE_DEFAULT and not self._default_contradicts(brief, q.field):
+            said_so = ((entry.get('proposed') or {}).get(q.field) or {}) if q.field in SAFE_DEFAULT else {}
+            if said_so:                         # the customer's own words proposed a value: it is the declared default, never the opposite
+                brief.fields[q.field] = {'value': said_so['value'], 'source': 'default', 'question_id': q.id, 'confidence': 'declared_default',
+                                         'explicit': said_so['quote'], 'led': True}
+                defaults[q.field] = ML.proposed_said(q.field, said_so['value'], said_so['quote'])
+            elif q.field in SAFE_DEFAULT and not self._default_contradicts(brief, q.field):
                 brief.fields[q.field] = {'value': SAFE_DEFAULT[q.field], 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}
                 if q.field == 'access_scope' and not d.confirmed(brief, 'personal_data'):
                     brief.fields['personal_data'] = {'value': 'no', 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}

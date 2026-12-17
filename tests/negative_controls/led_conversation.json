@@ -676,6 +676,125 @@
    "expect_failed": [
     "test_o_a_rename_after_the_summary_shows_the_new_name_in_the_summary"
    ]
+  },
+  {
+   "id": "LC40",
+   "what": "a typed answer to the personal-data question is thrown away (the platform then writes \"no\" over the customer's yes)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not awaited or not message:\n            return row, False\n        lines = len(previous.get('asks') or ())",
+     "new": "        if True:\n            return row, False\n        lines = len(previous.get('asks') or ())"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_typed_answer_to_the_personal_data_question_is_read_like_the_owner_flag_reads_it"
+   ],
+   "expect_failed": [
+    "test_p_a_typed_answer_to_the_personal_data_question_is_read_like_the_owner_flag_reads_it"
+   ]
+  },
+  {
+   "id": "LC41",
+   "what": "a sensitive item the customer's words proposed is closed with the opposite default",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if said_so:                         # the customer's own words proposed",
+     "new": "            if False:                         # the customer's own words proposed"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_yes_with_details_never_answered_is_a_default_by_their_words_not_the_opposite"
+   ],
+   "expect_failed": [
+    "test_p_a_yes_with_details_never_answered_is_a_default_by_their_words_not_the_opposite"
+   ]
+  },
+  {
+   "id": "LC42",
+   "what": "a form that collects name and phone is closed with personal data = no",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if collects and (brief.fields.get('personal_data')",
+     "new": "        if False and collects and (brief.fields.get('personal_data')"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_form_that_collects_name_and_phone_is_never_closed_with_no"
+   ],
+   "expect_failed": [
+    "test_p_a_form_that_collects_name_and_phone_is_never_closed_with_no"
+   ]
+  },
+  {
+   "id": "LC43",
+   "what": "what is not included is said only in the bubble the card replaces, not in the card",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    if named:         # review of #788, B-2",
+     "new": "    if False and named:         # review of #788, B-2"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_what_is_not_included_is_a_note_of_the_card_the_customer_approves"
+   ],
+   "expect_failed": [
+    "test_p_what_is_not_included_is_a_note_of_the_card_the_customer_approves"
+   ]
+  },
+  {
+   "id": "LC44",
+   "what": "a model that declares changes every turn counts as progress forever",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(changes and ML.looks_like_a_change(message))",
+     "new": "changes"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open"
+   ],
+   "expect_failed": [
+    "test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open"
+   ]
+  },
+  {
+   "id": "LC45",
+   "what": "after the wordings are used up a failure repeats the first text",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    n = len(used) + 1\n    while True:\n        text = _FAILURE_COUNT[key].format(n=n) + FAILURE_AGAIN[key][-1]\n        if normal(text) not in used:\n            return text\n        n += 1",
+     "new": "    return FAILURE_AGAIN[key][0]"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_however_many_times"
+   ],
+   "expect_failed": [
+    "test_p_a_failure_never_says_the_same_text_twice_however_many_times"
+   ]
+  },
+  {
+   "id": "LC46",
+   "what": "\"there is no problem if there is a sign-in\" is read as a clean negation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "|בעיה|ש?יהיה|ש?תהיה|",
+     "new": "|בעיה|ש?תהיה|"
+    }
+   ],
+   "targets": [
+    "tests/test_led_conversation.py::P_Round4::test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion"
+   ],
+   "expect_failed": [
+    "test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion"
+   ]
   }
  ]
 }

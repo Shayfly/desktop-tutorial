@@ -278,18 +278,36 @@ def point_at_button(lang: str, used: set) -> str | None:
 # The model gave nothing usable twice (or more) in a row: the platform's message never repeats word for word, and it never claims "nothing changed".
 FAILURE_AGAIN = {
     'he': ('עדיין לא הצלחתי לענות. מה שכתבתם נשמר ושום דבר לא חויב. אפשר לשלוח שוב בעוד רגע.',
-           'ניסיתי שוב ועדיין לא הצלחתי. מה שכתבתם נשמר. נסו שוב מאוחר יותר, או כתבו את אותו דבר במילים אחרות.'),
+           'ניסיתי שוב ועדיין לא הצלחתי. מה שכתבתם נשמר. נסו שוב מאוחר יותר, או כתבו את אותו דבר במילים אחרות.',
+           'גם הפעם לא הגעתי לתשובה. כל מה שכתבתם שמור, ואין חיוב. אפשר לחכות כמה דקות ולכתוב לי שוב.',
+           'המערכת עדיין לא מגיבה אליי. הבקשה שלכם שמורה כמו שהיא. נסו שוב קצת מאוחר יותר.',
+           'לא הצלחתי גם בניסיון הזה, והבקשה נשארת שמורה. כשתרצו, כתבו לי שוב ואמשיך מאותו מקום.'),
     'en': ('I still could not answer. What you wrote is saved and nothing was charged. You can send it again in a moment.',
-           'I tried again and still could not. What you wrote is saved. Try again later, or write the same thing in other words.'),
+           'I tried again and still could not. What you wrote is saved. Try again later, or write the same thing in other words.',
+           'Again no answer from me. All you wrote is kept and nothing is charged. Wait a few minutes and write to me again.',
+           'The system is still not answering me. Your request is kept as it is. Please try again a little later.',
+           'I could not this time either, and your request stays saved. Write to me again whenever you like and I go on from here.'),
     'ar': ('ما زلت غير قادر على الرد. ما كتبتموه محفوظ ولم يُحتسب أي شيء. يمكنكم إرساله مرة أخرى بعد قليل.',
-           'حاولت مرة أخرى وما زلت غير قادر. ما كتبتموه محفوظ. جرّبوا لاحقاً، أو اكتبوا الشيء نفسه بكلمات أخرى.')}
+           'حاولت مرة أخرى وما زلت غير قادر. ما كتبتموه محفوظ. جرّبوا لاحقاً، أو اكتبوا الشيء نفسه بكلمات أخرى.',
+           'لم أصل إلى إجابة هذه المرة أيضاً. كل ما كتبتموه محفوظ ولا يوجد أي خصم. انتظروا بضع دقائق واكتبوا لي مجدداً.',
+           'النظام ما زال لا يستجيب لي. طلبكم محفوظ كما هو. حاولوا مرة أخرى بعد قليل.',
+           'لم أنجح في هذه المحاولة أيضاً، وطلبكم يبقى محفوظاً. اكتبوا لي متى شئتم وسأتابع من هنا.')}
+_FAILURE_COUNT = {'he': 'ניסיון {n}: ', 'en': 'Attempt {n}: ', 'ar': 'المحاولة {n}: '}
 
 
-def failure_variant(lang: str, used: set) -> str | None:
-    for text in FAILURE_AGAIN[lang if lang in ('he', 'ar') else 'en']:
+def failure_variant(lang: str, used: set) -> str:
+    """A failure text never said before in this conversation: the wordings in turn, then (the wordings used up) the last one with its attempt number --
+    never the same text twice, whatever the number of failures (review of #788, S-4)."""
+    key = lang if lang in ('he', 'ar') else 'en'
+    for text in FAILURE_AGAIN[key]:
         if normal(text) not in used:
             return text
-    return None
+    n = len(used) + 1
+    while True:
+        text = _FAILURE_COUNT[key].format(n=n) + FAILURE_AGAIN[key][-1]
+        if normal(text) not in used:
+            return text
+        n += 1
 
 
 # What the customer's own words EXCLUDE ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): the deterministic negation reader (free_conversation.excluded_topics)
@@ -298,7 +316,7 @@ EXCLUDED_NAMES = {'login': 'התחברות', 'payment': 'תשלומים', 'perso
 _PIECE = re.compile(r'[;\n]+|(?<=[.!?])\s+|\s[-\u2013\u2014]\s')
 
 
-_UNCLEAN = re.compile(r'(?<![\w\u0590-\u05ff])(?:אבל|אלא|רק|יש|גם|חוץ|but|except|only|also)(?![\w\u0590-\u05ff])|[?\u061f]', re.I)
+_UNCLEAN = re.compile(r'(?<![\w\u0590-\u05ff])(?:אבל|אלא|רק|יש|גם|חוץ|בעיה|ש?יהיה|ש?תהיה|ש?יהיו|אסור|צריכ\S*|חייב\S*|עדיין|יעבוד|ישן|הישן|אומר|but|except|only|also|must|need\S*|still)(?![\w\u0590-\u05ff])|(?<![\w\u0590-\u05ff])מה\s+זה(?![\w\u0590-\u05ff])|[?\u061f]', re.I)
 _DOUBLE_NEG = re.compile(r'(?<![\w\u0590-\u05ff])(?:לא|אל)\s+(?:\S+\s+)?(?:בלי|אין|ללא)(?![\w\u0590-\u05ff])|(?<![\w\u0590-\u05ff])(?:בלי|ללא)\s+(?:\S+\s+)?לא(?![\w\u0590-\u05ff])')
 _POS_PERSONAL = re.compile(r'(?<![\w\u0590-\u05ff])(?:שם|טלפון|מייל|אימייל)\s*(?:,\s*|ו[\u05be-]?)(?:שם|טלפון|מייל|אימייל|הודעה)', re.I)
 _TOPIC_KEY = {'login': 'login', 'payment': 'payment', 'personal': 'personal'}
@@ -372,3 +390,48 @@ def looks_like_a_change(message: str) -> bool:
 
 def say(table: dict, lang: str) -> str:
     return table[lang if lang in ('he', 'ar') else 'en']
+
+
+# review of #788, B-1: a sensitive item the customer's own words proposed (and the question was never answered) is settled WITH their words, and the
+# summary says the value chosen
+PROPOSED_SAID = {
+    ('personal_data', 'yes'): {'he': 'האתר יאסוף פרטים אישיים (כפי שכתבתם: "{quote}"), ואם זה לא נכון אפשר לתקן בשיחה.',
+                               'en': 'The site will collect personal details (as you wrote: "{quote}"); if that is not right, tell me in the chat.'},
+    ('personal_data', 'no'): {'he': 'לא נאסוף פרטים אישיים (כפי שכתבתם: "{quote}").', 'en': 'No personal details will be collected (as you wrote: "{quote}").'},
+    ('access_scope', 'no_personal'): {'he': 'הגישה פתוחה ולא נאסוף פרטים אישיים (כפי שכתבתם: "{quote}").',
+                                      'en': 'Access is open and no personal details are collected (as you wrote: "{quote}").'},
+}
+
+
+def proposed_said(field: str, value: str, quote: str) -> dict:
+    texts = PROPOSED_SAID.get((field, value)) or {'he': 'נקבע לפי דבריכם: "{quote}".', 'en': 'Set from your words: "{quote}".'}
+    return {lang: text.format(quote=quote.replace('"', "'")) for lang, text in texts.items()}
+
+
+def collect_quote(said: str):
+    """The customer's own piece that says the site COLLECTS personal details ("טופס הרשמה עם שם וטלפון"), the last one if a later piece did not take it
+    back, else None. A sensitive item their words state is never closed with the opposite default (review of #788, B-1)."""
+    found = None
+    for piece in _PIECE.split(said or ''):
+        piece = ' '.join(piece.split()).lstrip('-\u2013\u2022* ')
+        if not piece:
+            continue
+        if _POS_PERSONAL.search(piece) and clean_negation(piece) and not _NO_COLLECT.search(piece):
+            found = piece[:160]
+        elif _NO_COLLECT.search(piece):
+            found = None
+    return found
+
+
+# the value a declared default CHOSE, said next to the line that says it was not decided (review of #788 nit: the sign-in line did not name the value)
+CHOSEN = {
+    ('login', 'none'): {'he': 'הערך שנבחר: בלי התחברות.', 'en': 'The value chosen: no sign-in.'},
+    ('personal_data', 'no'): {'he': 'הערך שנבחר: לא נאסוף פרטים אישיים.', 'en': 'The value chosen: no personal details are collected.'},
+    ('personal_data', 'yes'): {'he': 'הערך שנבחר: נאסוף פרטים אישיים.', 'en': 'The value chosen: personal details are collected.'},
+    ('access_scope', 'no_personal'): {'he': 'הערך שנבחר: גישה פתוחה, בלי פרטים אישיים.', 'en': 'The value chosen: open access, no personal details.'},
+}
+
+
+def chosen_said(field: str, value, lang: str):
+    said = CHOSEN.get((field, value))
+    return said['he' if lang == 'he' else 'en'] if said else None
