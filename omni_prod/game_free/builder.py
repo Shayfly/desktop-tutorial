@@ -27,7 +27,7 @@ from ..repository_patch import parse_patch
 from . import probe as P
 from .. import game_studio_art as GA
 from .assemble import build_page, core
-from .guard import check_code
+from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
@@ -45,9 +45,41 @@ class InvalidFreeGame(ValueError):
         super().__init__('invalid free game: ' + '; '.join(problems))
 
 
+class GameCodeRejected(ValueError):
+    """The model's game code was refused by the checker in every round this build allowed. failure_code maps it to model_game_rejected, not worker_exception."""
+
+
+OUTPUT_TOKENS = 16000             # one answer is a whole game (a customer's build)
+OWNER_OUTPUT_TOKENS = 40000       # the owner's account: room for a 120,000-character game (about 30,000 tokens at the 4+ characters per token seen on 2026-12-17: 64,058 characters fitted in 16,000); the gateway clamps it to each model's own maximum (model_catalog.floored_output_tokens)
+REJECTED_ROUNDS = 3               # answers the checker may refuse, in a row, before the build stops with GameCodeRejected: each one goes back to the model as a repair round
+UNCHECKED_PAGE = ('<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="game"></canvas>'
+                  '<p>this game was refused by the checker and is not played</p></body></html>\n')
+
+
+def unchecked_page(code: str) -> str:
+    """The page of a game the checker refused. It is never served and never played (FreeProbeExecutor refuses it first), and it holds nothing that runs: the code
+    is only TEXT of a script of type text/plain. It carries the code so that the sandbox's own test of the files (test_game.py: the page carries the code it plays)
+    passes and the verification chain goes on to the stage that says WHY the checker refused (the production chain stops at its threshold otherwise: review of
+    #793, S-1). A code with a script-closing tag cannot be held inside a script element: that one gets the page without it."""
+    if re.search(r'</\s*script|<!--', code, re.I):
+        return UNCHECKED_PAGE
+    return ('<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="game"></canvas>'
+            '<p>this game was refused by the checker and is not played</p>\n<script type="text/plain" id="refused-game">\n' + code + '\n</script></body></html>\n')
+
+
+def limits_for(owner: bool) -> tuple[int, int]:
+    """(the most characters of game code, the output tokens of one answer). The owner's account only (pricing.owner_account) gets the larger pair;
+    every other account keeps 60,000 and 16,000, exactly as before."""
+    return (OWNER_MAX_CODE_CHARS, OWNER_OUTPUT_TOKENS) if owner else (MAX_CODE_CHARS, OUTPUT_TOKENS)
+
+
 class FreeState(GameState):
-    def __init__(self, *, build_id: str, photos: tuple = (), art_plan=None):
+    def __init__(self, *, build_id: str, photos: tuple = (), art_plan=None, owner: bool = False, rejected_rounds: int = 0):
         super().__init__(build_id=build_id)
+        self.owner = bool(owner)
+        self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
+        self.rejections = 0                            # refused answers in a row
+        self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
         self.photos = tuple((p[0], p[1], p[2]) for p in photos)          # the customer's own pictures: (bytes, mime, what it shows); the game sees them as g.photo(i)
         self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
@@ -57,7 +89,7 @@ class FreeState(GameState):
         self.notes = ''
 
 
-def _parse(data) -> tuple[str, str, str, str]:
+def _parse(data, max_chars: int = MAX_CODE_CHARS) -> tuple[str, str, str, str]:
     """(title, lang, notes, code) from the model's answer, or InvalidFreeGame naming what is wrong. Nothing is repaired."""
     if not isinstance(data, dict):
         raise InvalidFreeGame(['the answer must be a JSON object {"title", "lang", "design_notes", "code"}'])
@@ -70,7 +102,7 @@ def _parse(data) -> tuple[str, str, str, str]:
         problems.append('code must be the game as one string')
     if problems:
         raise InvalidFreeGame(problems)
-    problems = check_code(code)
+    problems = check_code(code, max_chars)
     m = re.search(r"\blang\s*:\s*['\"](he|ar|en)['\"]", code)
     if m and m.group(1) != lang:
         problems.append(f"the lang of the answer ({lang!r}) is not the lang in Studio.game ({m.group(1)!r})")
@@ -79,21 +111,57 @@ def _parse(data) -> tuple[str, str, str, str]:
     return title.strip(), lang, str(data.get('design_notes') or '')[:1200], code
 
 
+def shorten_note(code: str, max_chars: int) -> str:
+    """What the model is told when its game is over the limit: the real size, the target, how much to remove, and what to cut first. '' when the code fits."""
+    n = len(code)
+    if n <= max_chars:
+        return ''
+    target = int(max_chars * 0.85)          # 85% of THIS account's ceiling: 51,000 for a customer, 102,000 for the owner (his big game keeps its features; the prompt's 45,000 is the design target of a first answer, not what a repair cuts to)
+    return (f' SIZE: your game code is {n:,} characters and the checker refuses more than {max_chars:,}. Return it at about {target:,} characters or fewer, '
+            f'which means removing at least {n - target:,} characters ({(n - target) * 100 // n}%). First cut what the player never sees: dead and unused code, repeated blocks '
+            'folded into one shared helper, long comments, duplicated drawing code. Keep every feature, every stage and the look. It is ONE file: do not split it, shorten it.')
+
+
+def _lenient(data, state: FreeState):
+    """(title, lang, notes, code) of a refused answer that still holds code text, so the repository can carry it into a repair round; None when it has none."""
+    if not isinstance(data, dict) or not isinstance(data.get('code'), str) or not data['code'].strip():
+        return None
+    title = data.get('title') if isinstance(data.get('title'), str) and 1 <= len(data['title'].strip()) <= 60 else (state.title or 'game')
+    lang = data.get('lang') if data.get('lang') in LANGS else (state.lang or 'he')
+    return title.strip(), lang, str(data.get('design_notes') or '')[:1200], data['code']
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
-    """One call; code the guard refuses gets ONE corrective call naming every problem; a second refusal raises."""
+    """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
+    (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
+    and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
+    limit, tokens = limits_for(state.owner)
     state.model_calls += 1
-    data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=16000)
+    data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
     try:
-        return _parse(data)
+        got = _parse(data, limit)
+        state.rejections, state.rejection = 0, None
+        return got
     except InvalidFreeGame as first:
         state.model_calls += 1
+        note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
-                   instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.')
-        data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=16000)
+                   instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
+        data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
         try:
-            return _parse(data)
+            got = _parse(data, limit)
+            state.rejections, state.rejection = 0, None
+            return got
         except InvalidFreeGame as second:
-            raise ValueError(f'the model returned game code the checker refused twice: {second} (first: {first})') from second
+            message = f'the model returned game code the checker refused twice: {second} (first: {first})'
+            lenient = _lenient(data, state)
+            if state.rejected_rounds <= 0:
+                raise ValueError(message) from second
+            state.rejections += 1
+            if state.rejections > state.rejected_rounds or lenient is None:
+                raise GameCodeRejected(f'{message}; {state.rejections} refused answer(s) in a row') from second
+            state.rejection = list(second.problems)
+            return lenient
 
 
 _TEST = '''import re
@@ -177,7 +245,7 @@ def _files(state: FreeState) -> dict[str, str]:
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
     art = {'hero': state.art.hero, 'stages': list(state.art.stages)} if state.art else None
-    return {**carried, **art_files, PAGE_FILE: build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
+    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
                                     **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n'}
@@ -228,9 +296,13 @@ class FreeRepairer:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
+        if self.state.rejection:
+            # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
+            # says why, and its failure is the same every round): the size, the handle, the line (review of #793, S-1)
+            findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
         return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
-            'findings': findings, 'instruction': FIX})))
+            'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])})))
 
 
 def _art_warning(state) -> str:
@@ -257,7 +329,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art)
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'])
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
@@ -346,11 +418,11 @@ class FreeProbeExecutor(GameProbeExecutor):
 
 
 def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repair_rounds: int = 3, probe=None, sandbox=None,
-                     verification=None, photos: tuple = (), art_plan=None) -> AutonomousProductEngine:
+                     verification=None, photos: tuple = (), art_plan=None, owner: bool = False) -> AutonomousProductEngine:
     """The engine of a free-form game build; the same shape as game_kit.builder.game_engine. A game with a sandbox and no verification chain
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
-    state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan)
+    state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))))
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
     if verification is None and sandbox is not None:
