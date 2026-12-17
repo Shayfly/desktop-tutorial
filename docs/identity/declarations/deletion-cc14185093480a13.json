@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "45fadb5c2785409b2eea0adf5b43a3e228f5d2ee4cca52422e79c7fa12a5504d",
+ "reason": "capability_planner.py: five lines are rewritten in place to carry the picture's style apart from its subject: the call of _image_requirements and its signature, the call of _image_constraints in the bare-image path and in _image_requirements, and the _image_constraints signature; no check is removed",
+ "pr": "800",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "not signed: the owner signs (CLAUDE.md section 8); prepared by Claude Code for the owner's order of 2026-12-17 (game picture failed on production)"
+}
