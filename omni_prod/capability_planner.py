@@ -837,6 +837,21 @@ class CapabilityPlanner:
         lined = request_text(full_prompt) if full_prompt else prompt
         left_out: tuple[str, ...] = ()               # pictures left out before anything is paid (generated_images.left_out_note)
         from .image_match import judgeable
+        # A GAME's pictures come from the game's own pipeline (game_free art / game_kit art, wired in worker_tasks.game_engine_for),
+        # never from this generic hero and icon: the generic picture was judged against the game's name and failed the whole
+        # build (production 2026-12-17). Said, never silent: a warning, and a left-out row the customer's evidence view shows.
+        game_art = False
+        if IMAGE_KEY in requested and image_asks:
+            from .intake.families import read_output_type
+            if read_output_type(full_prompt or "") == "game":
+                from .generated_images import LEFT_OUT_GAME_ART, left_out_note
+                shown = game_subject(full_prompt or "") or "המשחק"
+                left_out += tuple(left_out_note(picture=kind, subject=shown, why=LEFT_OUT_GAME_ART) for kind in image_asks)
+                logging.getLogger(__name__).warning("IMAGE_LEFT_OUT_GAME_ART kinds=%s: the game's art is made by the game's own pipeline",
+                                                    ",".join(image_asks))
+                image_asks.clear()
+                requested.pop(IMAGE_KEY)
+                game_art = True
         if IMAGE_KEY in requested:
             for kind, (image_purpose, image_required) in tuple(image_asks.items()):
                 subject = self._image_subject(image_purpose, lined, semantic_decisions,
@@ -862,7 +877,7 @@ class CapabilityPlanner:
         item_subjects = ()
         item_details: dict[str, str] = {}
         text = full_prompt if full_prompt is not None else prompt
-        if semantic.get(IMAGE_KEY) != "not_required" and _picture_per_item(text):
+        if not game_art and semantic.get(IMAGE_KEY) != "not_required" and _picture_per_item(text):
             # S3 (release review of 550320c): the customer's own photos are the items' pictures -- founder decision
             # #28 (media_pipeline), the check a4.pictures and media_pipeline.default_hero already make. Said in the
             # contract's notes, never a silent drop.

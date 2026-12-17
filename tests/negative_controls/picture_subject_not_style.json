@@ -4,12 +4,13 @@
     "tests/test_picture_subject_not_style.py",
     "omni_prod/capability_planner.py",
     "omni_prod/image_prompt.py",
-    "omni_prod/image_retry.py"
+    "omni_prod/image_retry.py",
+    "omni_prod/generated_images.py"
   ],
   "controls": [
     {
       "id": "NC1",
-      "what": "a style-only reply is taken as the picture's subject again (the game's own name and play never enter)",
+      "what": "a style-only reply is taken as the picture's subject again (the business never enters)",
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
@@ -18,10 +19,10 @@
         }
       ],
       "targets": [
-        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_style_only_answer_is_the_style_and_the_subject_is_the_business"
       ],
       "expect_failed": [
-        "test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+        "test_a_style_only_answer_is_the_style_and_the_subject_is_the_business"
       ]
     },
     {
@@ -43,19 +44,19 @@
     },
     {
       "id": "NC3",
-      "what": "the game's own name and play are not read: a style-only reply leaves the subject to the label",
+      "what": "the game's name is not read from the request: its picture subject is the play line alone",
       "mutations": [
         {
           "file": "omni_prod/capability_planner.py",
-          "old": "own = game_subject(text) or business_subject(text)",
-          "new": "own = business_subject(text)"
+          "old": "        name = (found.group(1) or \"\").strip()\n",
+          "new": "        name = \"\"  # NEGATIVE CONTROL\n"
         }
       ],
       "targets": [
-        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_games_picture_subject_is_its_name_and_its_play"
       ],
       "expect_failed": [
-        "test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart"
+        "test_a_games_picture_subject_is_its_name_and_its_play"
       ]
     },
     {
@@ -107,6 +108,23 @@
       ],
       "expect_failed": [
         "test_a_subject_of_only_style_words_is_not_retried_and_it_is_said_loudly"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a game's generic hero and icon are planned again (the game's own art pipeline is not respected)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "if read_output_type(full_prompt or \"\") == \"game\":",
+          "new": "if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAGamesArtIsNotAGenericPicture::test_a_game_with_a_picture_answer_has_no_generic_image_and_says_why"
+      ],
+      "expect_failed": [
+        "test_a_game_with_a_picture_answer_has_no_generic_image_and_says_why"
       ]
     }
   ]

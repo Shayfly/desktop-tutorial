@@ -25,7 +25,7 @@ from omni_prod import discovery as d
 from omni_prod import generated_images as G
 from omni_prod import image_retry as R
 from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
-from omni_prod.capability_planner import is_style_only, read_picture_answer
+from omni_prod.capability_planner import game_subject, is_style_only, read_picture_answer
 from omni_prod.image_prompt import final_prompt, prepare_image_prompts
 from omni_prod.product_architect import ProductArchitect
 
@@ -46,6 +46,21 @@ def approved(answer: str) -> str:
             break
         brief = d.answer(brief, {must[0].id: must[0].options[0].value if must[0].options else 'x'})
     brief = d.answer(brief, {'game_play': PLAY})
+    d.record_picture_answer(brief, 'image_subject', answer)
+    return brief.prompt + d.requirements_text(brief)
+
+
+SITE_REQUEST = 'אתר למסעדה איטלקית בתל אביב עם תפריט ותמונה ראשית'
+
+
+def site_approved(answer: str) -> str:
+    """The approved prompt of a restaurant site whose customer recorded `answer` to the picture question."""
+    brief = d.start(SITE_REQUEST)
+    for _ in range(30):
+        must = d.must_ask(brief)
+        if not must:
+            break
+        brief = d.answer(brief, {must[0].id: must[0].options[0].value if must[0].options else 'x'})
     d.record_picture_answer(brief, 'image_subject', answer)
     return brief.prompt + d.requirements_text(brief)
 
@@ -72,22 +87,27 @@ class TestStyleIsNotTheSubject(unittest.TestCase):
                         'כדורגלן', 'איור של כלב', 'رسم كلب'):
             self.assertFalse(is_style_only(subject), subject)
 
-    def test_a_game_with_a_style_only_answer_is_drawn_from_its_name_and_play_with_the_style_apart(self):
-        hero, _ = hero_of(approved(STYLE))
+    def test_a_style_only_answer_is_the_style_and_the_subject_is_the_business(self):
+        hero, _ = hero_of(site_approved(STYLE))
         subject = hero.constraints['subject']
-        self.assertIn('NIGHTLINE', subject)
-        self.assertIn('אוטובוס לילה', subject)                  # the game's own play line
+        self.assertIn('מסעדה', subject)                         # the business the brief names
         self.assertNotIn('איור', subject)                      # the style sentence is not what the picture shows
         self.assertEqual(hero.constraints['style'], STYLE)
 
+    def test_a_games_picture_subject_is_its_name_and_its_play(self):
+        subject = game_subject(approved(STYLE))
+        self.assertIn('NIGHTLINE', subject)
+        self.assertIn('אוטובוס לילה', subject)                  # the game's own play line
+        self.assertNotIn('איור', subject)
+
     def test_a_mixed_answer_stays_the_subject(self):
         mixed = 'איור דו-ממדי של כדורגלן בלילה'
-        hero, _ = hero_of(approved(mixed))
+        hero, _ = hero_of(site_approved(mixed))
         self.assertEqual(hero.constraints['subject'], mixed)
         self.assertNotIn('style', hero.constraints)
 
     def test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic(self):
-        hero, plan = hero_of(approved(STYLE))
+        hero, plan = hero_of(site_approved(STYLE))
         sources = []
 
         def translate(source):
@@ -95,10 +115,10 @@ class TestStyleIsNotTheSubject(unittest.TestCase):
             return ENGLISH
         prepared = prepare_image_prompts(plan, translate=translate, store=None, build_id='bld_style', project_id='prj_style')
         made = next(r for r in prepared.requirements if r.id == hero.id).constraints
-        said = next(s for s in sources if 'NIGHTLINE' in s and 'Style:' in s)
-        self.assertIn('אוטובוס לילה', said)                      # the translation was asked for the game, then its style
+        said = next(s for s in sources if 'Style:' in s)
+        self.assertIn('מסעדה', said)                             # the translation was asked for the business, then its style
         self.assertIn(STYLE, said)
-        self.assertIn('NIGHTLINE', made['prompt'])
+        self.assertIn('NIGHTLINE', made['prompt'])  # (the double's English line)
         self.assertNotIn('realistic', made['prompt'])
         self.assertNotIn('high quality', made['prompt'])
         # a picture that is not drawn keeps the sentence it always had
@@ -146,11 +166,49 @@ class TestNoRetryWithoutAConcreteSubject(unittest.TestCase):
         self.assertEqual(row['status'], 'NOT_RETRIED')
         self.assertIn('the stage was used', row['reason'])         # past the guard: the old path, which failed closed on the double
 
-    def test_a_game_whose_subject_comes_from_its_brief_is_retryable(self):
-        with mock.patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'all'}):
-            hero, _ = hero_of(approved(STYLE))
+    def test_a_subject_taken_from_the_brief_instead_of_a_style_is_retryable(self):
+        hero, _ = hero_of(site_approved(STYLE))
         new, row = self.retrier(hero.constraints['subject']).retry(self.image, shows='four people at a table')
         self.assertIn('the stage was used', row['reason'])
+
+
+
+
+class TestAGamesArtIsNotAGenericPicture(unittest.TestCase):
+    """The owner's order of 2026-12-17: a game's art comes from the game's own pipeline (game_free / game_kit), so the generic
+    hero and icon (media.image.generate) are not planned for it -- left out, said, never silent. A site is unchanged."""
+
+    def setUp(self):
+        patch = mock.patch.dict(os.environ, {'OMNI_OUTPUT_GAME': 'all'})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def compile(self, prompt):
+        return ProductArchitect().compile(prompt, project_id='prj_game_art', contract_version=1).capability_plan
+
+    def test_a_game_with_a_picture_answer_has_no_generic_image_and_says_why(self):
+        with self.assertLogs('omni_prod.capability_planner', 'WARNING') as logs:
+            plan = self.compile(approved(STYLE))
+        self.assertEqual([r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY], [])
+        rows = G.left_out_rows(plan)
+        self.assertTrue(rows and all(r['why'] == G.LEFT_OUT_GAME_ART and r['left_out'] for r in rows), rows)
+        self.assertIn('NIGHTLINE', rows[0]['subject'])
+        self.assertTrue(any('IMAGE_LEFT_OUT_GAME_ART' in line for line in logs.output), logs.output)
+
+    def test_a_site_with_a_picture_answer_still_plans_its_hero(self):
+        plan = self.compile(site_approved('מסעדה איטלקית עם פסטה על שולחן עץ'))
+        heroes = [r for r in plan.requirements if r.key == G.IMAGE_CAPABILITY and G._kind(r.purpose) == 'hero']
+        self.assertEqual(len(heroes), 1)
+        self.assertEqual(heroes[0].constraints['subject'], 'מסעדה איטלקית עם פסטה על שולחן עץ')
+        self.assertEqual([r for r in G.left_out_rows(plan) if r['why'] == G.LEFT_OUT_GAME_ART], [])
+
+    def test_install_makes_no_acceptance_for_a_game_plan(self):
+        plan = self.compile(approved(STYLE))
+        inner = object()
+        engine = SimpleNamespace(executor=inner)
+        self.assertEqual(G.install(engine, prompt='the prompt', plan=plan, evidence=None, store=None), 'the prompt')
+        self.assertIs(engine.executor, inner)                      # no GeneratedImagesExecutor wraps the game's chain
+        self.assertFalse(hasattr(engine, 'generated_images'))
 
 
 if __name__ == '__main__':
