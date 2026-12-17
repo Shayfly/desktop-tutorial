@@ -1870,6 +1870,12 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
             turn.interpretation = {**(turn.interpretation or {}), 'interpreter': interp.interpreter}
+            if getattr(interp, 'led_attempts', None) is not None:
+                # a led call (`_led_retry` ran): a question answered by the model, or a refused product type, ends the turn here, BEFORE `_led_reply` records
+                # the call, so the conversation's bound would never count it (review of 8c03e2ee, B-1)
+                record = ConversationSupervisor._led_call_record(interp, None)
+                if record:
+                    turn.interpretation = {**turn.interpretation, 'fc_call': record}
         return turn
 
     def _route_output(self, row, message, lang, account_id=None, model_family=None) -> Turn | None:
@@ -2609,8 +2615,8 @@ class ConversationSupervisor:
         None when no paid call was made."""
         if getattr(interp, 'led_attempts', None):
             return ML.attempts_record([*interp.led_attempts, interp])
-        if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
-            return None
+        if interp is None or not getattr(interp, 'reservation_id', None):
+            return None               # no reservation, no paid call (a turn closed at a limit, or read by the rules, is not counted as a call)
         try:
             cost = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             if cost is not None and (not cost.is_finite() or cost < 0):
@@ -3512,7 +3518,7 @@ class ConversationSupervisor:
     def _fc_compose(self, project_id, turn, lang, message, messages, draft, *, mode, ask_id, ready, found, before, request_key=None, read_ok=True, meaning=None):
         """The model's words for this reply, checked (free_conversation.compose_reply), or None when no writer is set. The call that was made
         is recorded on the reply (`fc_call`) whatever came of it, so the conversation's cap counts it."""
-        writer = self._fc_writer(project_id, request_key) if read_ok else None
+        writer = self._fc_writer(project_id, request_key) if read_ok and not FC.led() else None      # a led turn: the model's own reply stands, no second model call words it (it doubled the calls of a question turn, review of 8c03e2ee B-1)
         if writer is None:
             return None
         brief = turn.brief_row.brief if turn.brief_row is not None else None

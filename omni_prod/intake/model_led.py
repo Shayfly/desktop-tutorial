@@ -37,7 +37,7 @@ LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn
 # שתמיד המודל עונה." A money decision for HIS account only: the led conversation runs on the owner's account alone (free_conversation.led()),
 # and the writer of #778/#783 keeps its own WRITER_* bounds. 700 tokens cut a Hebrew JSON in production (finish_reason=max_tokens, twice).
 LED_MAX_TOKENS = 4000                # what a led reply may use; the catalogue's claude-sonnet-5-5 allows 64000 (infra/worker-host/model-catalog.json)
-LED_CALL_MAX_USD = Decimal('0.50')   # what a call of unknown cost counts as against the cap (its worst case). It no longer refuses a call: the quote before a led call blocks nothing (the owner, 2026-12-17: "תבטל את זה"); was the quote bound 0.05
+LED_CALL_MAX_USD = Decimal('0.10')   # what a call of unknown cost (a failed one, or one whose price could not be read) counts as against the cap: the worst-case quote of a 4000-token call, 0.0821, rounded up (review of 8c03e2ee, N-3: at 0.50 ten failed calls closed a conversation with nothing spent). It refuses nothing: the quote before a led call blocks nothing (the owner, 2026-12-17: "תבטל את זה"); was the quote bound 0.05
 LED_CONVERSATION_CAP_USD = Decimal('5.00')   # was 0.50
 LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the money says)
 # The owner, 2026-12-17 (relayed): "תמיד המודל צריך להיות פעיל, אין מצב כזה שלא!!!" When a led call fails or is cut, the MODEL is asked again, silently,
@@ -57,8 +57,8 @@ def attempts_record(interps) -> dict | None:
     at LED_CALL_MAX_USD, its worst case) and how many were made. None when no paid call was made."""
     cost, calls, last, unknown = Decimal('0'), 0, None, False
     for interp in interps:
-        if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
-            continue
+        if interp is None or not getattr(interp, 'reservation_id', None):
+            continue                  # no reservation, no paid call: a limit or a deterministic reading is not counted as a call
         try:
             one = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             if one is not None and (not one.is_finite() or one < 0):

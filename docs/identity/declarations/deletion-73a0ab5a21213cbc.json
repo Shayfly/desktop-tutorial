@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/conversation/supervisor.py",
- "deleted_sha256": "24b9fc37862adea85e196a9af26cdcde1d483a978676f43780407681ac478eaa",
- "reason": "the led turn's call bound, the quote bound before a led call, the record of a led call (all its calls), _led_capped and _led_failed rewritten for the owner's orders of 2026-12-17; the cut-turn plumbing removed; flag off and every other account unchanged",
+ "deleted_sha256": "f7e7ecbe5079c391d956fe9de93b27bdf05a4be8f2ea11580c2f45652ffac426",
+ "reason": "the led turn's call bound, the quote bound before a led call, the record of a led call (all its calls, also on a question turn), the writer call of a led turn, _led_capped and _led_failed rewritten for the owner's orders of 2026-12-17; the cut-turn plumbing removed; flag off and every other account unchanged",
  "pr": "790",
  "author": "claude",
  "reviewer": "shai",

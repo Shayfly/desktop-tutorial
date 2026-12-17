@@ -154,6 +154,40 @@
    "expect_failed": [
     "test_h_a_quote_above_what_is_left_no_longer_refuses_the_owners_led_call"
    ]
+  },
+  {
+   "id": "LN9",
+   "what": "a led turn that ends as a question answered by the model records no call, so the conversation bound never counts it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                record = ConversationSupervisor._led_call_record(interp, None)\n",
+     "new": "                record = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_owner_no_caps.py::E_EveryCallOfALedTurnIsCounted::test_i_question_turns_are_counted_and_the_bound_stops_them"
+   ],
+   "expect_failed": [
+    "test_i_question_turns_are_counted_and_the_bound_stops_them"
+   ]
+  },
+  {
+   "id": "LN10",
+   "what": "a second model call words the reply the model wrote itself in a led turn (two paid calls for one question)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if read_ok and not FC.led() else None",
+     "new": "if read_ok else None"
+    }
+   ],
+   "targets": [
+    "tests/test_led_owner_no_caps.py::E_EveryCallOfALedTurnIsCounted::test_i_question_turns_are_counted_and_the_bound_stops_them"
+   ],
+   "expect_failed": [
+    "test_i_question_turns_are_counted_and_the_bound_stops_them"
+   ]
   }
  ]
 }
