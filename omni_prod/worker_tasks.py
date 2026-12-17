@@ -539,6 +539,9 @@ def failure_code(exc: BaseException) -> str:
     from .capability_executor import CapabilityProviderFailure
     if isinstance(exc, CapabilityProviderFailure):  # a required image the provider refused (quota, safety block, HTTP n): named, not "internal error"
         return 'capability_gate_failed'
+    from .game_free.builder import GameCodeRejected
+    if isinstance(exc, GameCodeRejected):          # the free game studio's model returned code the checker refused in every round it was given (2026-12-17, the owner's football game)
+        return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
@@ -2177,6 +2180,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         # OMNI_GAME_FREE=owner and the owner's account: the model WRITES the game against the Studio kit (omni_prod/game_free), no four-kind form
         from .attempt_ledger import RecordingExecutor
         from .game_free.builder import free_game_engine
+        from .pricing import owner_account as _owner_account
         from .investor_app import _verification_executor
         from .remote_sandbox import remote_executor_from_env
         recorder = getattr(gateway, 'recorder', None)
@@ -2208,6 +2212,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                                   consent=GA.consent_text(request.get('user_id')) if photo else None, photo_note=note)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
+                                owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None

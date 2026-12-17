@@ -1,6 +1,8 @@
 """What the model is told when it writes a free-form game: the Studio kit's API, the rules the guard enforces, and the bar."""
 from __future__ import annotations
 
+from .guard import PROMPT_TARGET_CHARS
+
 API = r"""
 THE KIT. You write ONE JavaScript file that calls Studio.game({...}) exactly once. The kit owns the page, the canvas, the loop, input, sound, effects and the
 start / pause / end screens. You write the rules, the world and the look. Everything is drawn on the canvas context you are given.
@@ -70,10 +72,12 @@ THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer ga
 
 THE RULES OF THE CODE (a checker refuses the file otherwise, naming the line): no network, no fetch, no eval, no storage of your own (progress goes through g.save / g.load), no DOM (the page is the kit's), no Math.random (use g.rand() for the
 game and g.fx() for looks), no Date/performance clock (use dt and g.time), no setTimeout/setInterval/requestAnimationFrame (use g.after), no external address, no AudioContext (use g.sound),
-no </script or <!-- anywhere, even in a text. One file, at most 55,000 characters (a longer game is cut off and fails). No imports. Pictures are drawn with code: paths, gradients, shapes, glow, particles.
+no </script or <!-- anywhere, even in a text. One file of about @@TARGET@@ characters or fewer (a file much longer than that is refused: write shared helpers instead of repeating drawing code, and keep comments short). No imports. Pictures are drawn with code: paths, gradients, shapes, glow, particles.
 Then a browser plays your game on a computer and on a phone both ways, twice with the same seed (the pictures must be identical), with keys, drags and taps (some input must change the picture),
 and reads the HUD size and the end screen: findings come back to you.
 """
+
+API = API.replace('@@TARGET@@', f'{PROMPT_TARGET_CHARS:,}')
 
 BAR = r"""
 THE BAR. The customer asked for a game in free words. A game that uses the art library and the physics is judged against the casual games of the 2000s and today (a coloured rectangle, a bare circle or a flat 1980s sprite is a failure). Make THAT game: take its subject, its sport, its world, its genre seriously, and invent the mechanic that fits it. Do not

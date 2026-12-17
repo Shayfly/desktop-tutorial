@@ -10,14 +10,19 @@ from __future__ import annotations
 
 import re
 
-MAX_CODE_CHARS = 60_000      # 16,000 output tokens are about 50,000 characters of JSON: more than this cannot be a complete answer
+MAX_CODE_CHARS = 60_000      # a heuristic, not a wall: 16,000 output tokens held a 64,058-character game on 2026-12-17 (the owner's football game), so the old reason ("16,000 tokens are about 50,000 characters") was wrong. The page's iframe sandbox and CSP are the wall.
+OWNER_MAX_CODE_CHARS = 120_000   # the owner's account only (pricing.owner_account), by his word of 2026-12-17: no limit that cuts what he builds; see builder.limits_for
+PROMPT_TARGET_CHARS = 45_000     # a design decision for EVERY account, the owner's too (a first answer of about this size plays well and costs less); it is not a ceiling and not what a repair cuts to (builder.shorten_note cuts to 85% of the account's own ceiling). What the prompt asks for: the one number the prompt and the repair instruction share, well under both ceilings, so a model that overshoots by a third still passes
+# The one list of the kit's handles a game may call. prompt.py teaches them, studio.js exports them, the rule below refuses the rest; tests/test_game_free.py keeps the three equal
+# (2026-12-17: the prompt taught Studio.counter while this list lacked it, so every game that followed the prompt was refused).
+ALLOWED_HANDLES = ('game', 'art', 'tiles', 'moveBody', 'platformer', 'stepBody', 'overlap', 'ball', 'ease', 'clamp', 'lerp', 'physics', 'version', 'counter')
 _RULES = [
     (r'\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\s*\(|\bimport\s+[\w{*]', 'network and module loading are not available: the game is one file'),
     (r'\beval\s*\(|new\s+Function\b|\bFunction\s*\(|setTimeout\s*\(\s*[\'"`]|setInterval\s*\(\s*[\'"`]', 'dynamic code (eval, new Function, string timers) is not allowed'),
     (r'\b(document|window|globalThis|navigator)\b|\blocation\s*[.=\[]|\bhistory\s*\.|\b(self|top|parent|frames|opener)\s*\.\s*(top|parent|opener|location|document|window|open|postMessage|frames|self)\b',
      'the page and the browser belong to the kit: draw on the canvas context you are given and use g.W, g.H, g.isTouch'),
     (r'\bpostMessage\b|\.outerHTML\b|\.appendChild\b|\.insertBefore\b|\.constructor\b|__proto__|\bReflect\b|\bProxy\b|\bimportScripts\b|\bWorker\b|\bnew\s+Image\b|\bImage\s*\(', 'reaching the page, the prototype chain, a worker or an image by address is not allowed'),
-    (r'__studio|\bStudioSave\b|\bStudio\s*\.\s*(?!game\b|art\b|tiles\b|moveBody\b|platformer\b|stepBody\b|overlap\b|ball\b|ease\b|clamp\b|lerp\b|physics\b|version\b)', 'the kit\'s own handles are not for the game'),
+    (r'__studio|\bStudioSave\b|\bStudio\s*\.\s*(?!(?:' + '|'.join(ALLOWED_HANDLES) + r')\b)\w*', 'the kit\'s own handles are not for the game: the game may use only Studio.' + ', Studio.'.join(ALLOWED_HANDLES)),
     (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|navigator\s*\.\s*(serviceWorker|clipboard|geolocation|mediaDevices)', 'storage and device access belong to the kit (the best score is kept for you; progress is g.save(key, value) and g.load(key, fallback))'),
     (r'Math\s*\.\s*random\s*\(', 'Math.random breaks replay: use g.rand() for the game and g.fx() for looks'),
     (r'\bDate\s*\.\s*now\s*\(|new\s+Date\b|performance\s*\.\s*now\s*\(', 'the clock breaks replay: use the dt of update and g.time'),
@@ -99,13 +104,13 @@ def _strip(code: str) -> str:
     return ''.join(out)
 
 
-def check_code(code: str) -> list[str]:
+def check_code(code: str, max_chars: int = MAX_CODE_CHARS) -> list[str]:
     """Every problem of a game's code as a sentence naming the line; [] when it may be played."""
     if not isinstance(code, str) or not code.strip():
         return ['the game code is empty']
     problems = []
-    if len(code) > MAX_CODE_CHARS:
-        problems.append(f'the game code is {len(code):,} characters; at most {MAX_CODE_CHARS:,}')
+    if len(code) > max_chars:
+        problems.append(f'the game code is {len(code):,} characters; at most {max_chars:,}')
     if 'Studio.game' not in code:
         problems.append('the code must call Studio.game({...}) once: it is how the page starts the game')
     elif len(re.findall(r'Studio\s*\.\s*game\s*\(', code)) != 1:
