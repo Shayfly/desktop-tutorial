@@ -1952,7 +1952,7 @@ class ConversationSupervisor:
             # closing reply (D10 review). Decided before the lane and the quote.
             if led_typed and not closed:
                 try:       # the same bounds as the writer of #778 (estimates), checked BEFORE the call, failing closed
-                    led_bound = FC.writer_bound(led_messages)
+                    led_bound = ML.led_bound(led_messages)
                 except FC.CallBoundExceeded as exc:
                     logging.getLogger(__name__).error('LED_CALL_BOUND project=%s %s', project_id, exc)
             led_capped = led_typed and not closed and led_bound is None
@@ -2587,7 +2587,7 @@ class ConversationSupervisor:
                 cost = None
         except Exception:
             cost = None
-        record = {'cost': str(cost if cost is not None else (bound or FC.WRITER_CALL_MAX_USD)), 'mode': 'led',
+        record = {'cost': str(cost if cost is not None else (bound or ML.LED_CALL_MAX_USD)), 'mode': 'led',
                   'state': 'made' if cost is not None else 'attempted'}
         if getattr(interp, 'reservation_id', None):
             record['reservation_id'] = interp.reservation_id

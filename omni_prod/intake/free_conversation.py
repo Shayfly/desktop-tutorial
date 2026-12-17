@@ -768,19 +768,23 @@ def calls_made(messages) -> tuple[int, Decimal]:
     return n, cost
 
 
-def writer_bound(messages) -> Decimal:
+def writer_bound(messages, *, per_call: Decimal | None = None, cap: Decimal | None = None, max_calls: int | None = None) -> Decimal:
     """BEFORE each call, fail closed: the most the next call may be quoted at (the per-call bound, or what is left of the conversation's
-    cap if less). Raises CallBoundExceeded when no call is allowed: the cap or the call count reached, or the count cannot be read."""
+    cap if less). Raises CallBoundExceeded when no call is allowed: the cap or the call count reached, or the count cannot be read.
+    The three bounds default to the writer's own (WRITER_*, read at call time); the owner's led conversation passes its own (model_led.led_bound)."""
+    per_call = WRITER_CALL_MAX_USD if per_call is None else per_call
+    cap = WRITER_CONVERSATION_CAP_USD if cap is None else cap
+    max_calls = WRITER_MAX_CALLS if max_calls is None else max_calls
     try:
         n, spent = calls_made(list(messages))
     except Exception as exc:
         raise CallBoundExceeded(f'the count of calls cannot be read: {type(exc).__name__}') from exc
-    if n >= WRITER_MAX_CALLS:
-        raise CallBoundExceeded(f'{n} calls already made; at most {WRITER_MAX_CALLS} per conversation')
-    left = WRITER_CONVERSATION_CAP_USD - spent
+    if n >= max_calls:
+        raise CallBoundExceeded(f'{n} calls already made; at most {max_calls} per conversation')
+    left = cap - spent
     if left <= 0:
-        raise CallBoundExceeded(f'{spent} already spent; at most {WRITER_CONVERSATION_CAP_USD} per conversation')
-    return min(WRITER_CALL_MAX_USD, left)
+        raise CallBoundExceeded(f'{spent} already spent; at most {cap} per conversation')
+    return min(per_call, left)
 
 
 class Composed:

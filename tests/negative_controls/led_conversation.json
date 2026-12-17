@@ -339,8 +339,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                    led_bound = FC.writer_bound(led_messages)\n",
-     "new": "                    led_bound = FC.WRITER_CALL_MAX_USD  # NEGATIVE CONTROL\n"
+     "old": "                    led_bound = ML.led_bound(led_messages)\n",
+     "new": "                    led_bound = ML.LED_CALL_MAX_USD  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -392,7 +392,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        record = {'cost': str(cost if cost is not None else (bound or FC.WRITER_CALL_MAX_USD))",
+     "old": "        record = {'cost': str(cost if cost is not None else (bound or ML.LED_CALL_MAX_USD))",
      "new": "        record = {'cost': str(cost if cost is not None else Decimal('0'))"
     }
    ],
@@ -473,12 +473,12 @@
   },
   {
    "id": "LC28",
-   "what": "the led call grows back to 900 output tokens: its worst-case quote on the owner's profile passes the bound",
+   "what": "the led call grows to the model's 64000-token maximum: its worst-case quote on the owner's profile passes the per-call bound",
    "mutations": [
     {
      "file": "omni_prod/intake/model_led.py",
-     "old": "LED_MAX_TOKENS = 700 ",
-     "new": "LED_MAX_TOKENS = 1100 "
+     "old": "LED_MAX_TOKENS = 4000 ",
+     "new": "LED_MAX_TOKENS = 64000 "
     }
    ],
    "targets": [

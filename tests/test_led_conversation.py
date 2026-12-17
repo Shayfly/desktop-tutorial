@@ -619,9 +619,9 @@ class H_TheMoney(unittest.TestCase):
         svc = LedService([reply('לא אמור להיקרא')])
         with T._env('owner_led', **ENV, **self.MODEL_ON):
             sup = self.supervisor(svc)
-            for n in range(2):                                           # 2 x 0.25 = the whole cap of the conversation
+            for n in range(2):                                           # 2 x half = the whole cap of the conversation (the owner's, 2026-12-17: 5.00)
                 sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
-                                      interpretation={'fc_call': {'cost': '0.25', 'state': 'made', 'mode': 'led'}})
+                                      interpretation={'fc_call': {'cost': str(ML.LED_CONVERSATION_CAP_USD / 2), 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
                 turn = self.turn(sup, SITE, 'rk-cap')
             self.assertEqual(svc.reserved, [])                           # no reservation, no call
@@ -633,7 +633,7 @@ class H_TheMoney(unittest.TestCase):
         svc = LedService([reply('לא אמור להיקרא')])
         with T._env('owner_led', **ENV, **self.MODEL_ON):
             sup = self.supervisor(svc)
-            for n in range(FC.WRITER_MAX_CALLS):
+            for n in range(ML.LED_MAX_CALLS):
                 sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
                                       interpretation={'fc_call': {'cost': '0', 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
@@ -645,7 +645,7 @@ class H_TheMoney(unittest.TestCase):
         with T._env('owner_led', **ENV, **self.MODEL_ON):
             sup = self.supervisor(svc)
             sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='קודם',
-                                  interpretation={'fc_call': {'cost': '0.4999', 'state': 'made', 'mode': 'led'}})
+                                  interpretation={'fc_call': {'cost': str(ML.LED_CONVERSATION_CAP_USD - Decimal('0.0001')), 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod', 'ERROR') as logs:
                 turn = self.turn(sup, SITE, 'rk-quote')
             self.assertEqual(svc.reserved, [])
@@ -669,7 +669,7 @@ class H_TheMoney(unittest.TestCase):
                 brief = d.start(STARS, d.GUIDED)
                 user = I.contextual_user('א' * 2000, brief, [{'role': 'customer', 'content': 'ד' * 500}] * 4, {'builds_now': ['website']}, ctx)
                 quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation')
-        self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)
+        self.assertLess(quote.amount_usd, ML.LED_CALL_MAX_USD)
 
 
 class I_AFuzz(unittest.TestCase):
@@ -868,7 +868,7 @@ class N_TheQuoteOnTheOwnersProfile(unittest.TestCase):
                                                       'customer_excluded': [], 'summary': {'shown': False, 'current': False}}
                 user = I.contextual_user(STARS[:1500], brief, [{'role': 'customer', 'content': 'ד' * 300}] * 4, {'builds_now': ['website', 'game'], 'not_yet': ['x'] * 6}, ctx)
                 quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation', venice_profile=profile)
-        self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)           # measured 0.0486 (0.0530 before the prompt was shortened)
+        self.assertLess(quote.amount_usd, ML.LED_CALL_MAX_USD)              # the owner's bound of 2026-12-17 (0.50); the quote is measured in test_led_owner_no_caps
 
 
 class O_Round3(unittest.TestCase):
@@ -914,7 +914,7 @@ class O_Round3(unittest.TestCase):
             first = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=SITE, lang='he', request_key='k1')
             for n in range(2):
                 sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
-                                      interpretation={'fc_call': {'cost': '0.25', 'state': 'made', 'mode': 'led'}})
+                                      interpretation={'fc_call': {'cost': str(ML.LED_CONVERSATION_CAP_USD / 2), 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod', 'ERROR'):
                 capped = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='כן', lang='he', request_key='k2')
         self.assertNotIn('העומס אצל ספק המודל', capped.reply)

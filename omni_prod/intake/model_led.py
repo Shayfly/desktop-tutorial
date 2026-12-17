@@ -17,27 +17,40 @@ about itself, so a model that under-reports cannot loop:
   LED_ASK_AT_MOST          an item is asked at most this many times; a further ask is stripped and the item gets its declared default
   LED_NO_PROGRESS_AT_MOST  this many consecutive replies that ask and changed nothing close the open items with declared defaults and
                            show the summary (the third reply, not a fourth)
-  the money                the same caps as the writer of #778/#783 (free_conversation.WRITER_CALL_MAX_USD, _CONVERSATION_CAP_USD,
-                           _MAX_CALLS: the author's ESTIMATES, not signed by the owner), checked BEFORE the call, failing closed, counted
-                           from the stored `fc_call` records
+  the money                the owner's own caps for HIS led conversation (LED_CALL_MAX_USD, LED_CONVERSATION_CAP_USD, LED_MAX_CALLS; the
+                           owner, 2026-12-17: "שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה."),
+                           checked BEFORE the call, failing closed, counted from the stored `fc_call` records. They are not limits on a
+                           sound conversation; they are the loop's bound (CLAUDE.md section 3) and the owner may remove them
 """
 from __future__ import annotations
 
 import logging
 import re
+from decimal import Decimal
 
 from . import free_conversation as FC
 
 LED_ASK_AT_MOST = 2
 LED_NO_PROGRESS_AT_MOST = 3
-LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn (the worst-case quote must fit WRITER_CALL_MAX_USD)
-LED_MAX_TOKENS = 700                 # what a led reply may use: short prose + a few proposals / changes (the summary card is the platform's)
+LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn (the worst-case quote must fit LED_CALL_MAX_USD)
+# The owner, 2026-12-17 (chat, relayed by the orchestrating session): "שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח.
+# שתמיד המודל עונה." A money decision for HIS account only: the led conversation runs on the owner's account alone (free_conversation.led()),
+# and the writer of #778/#783 keeps its own WRITER_* bounds. 700 tokens cut a Hebrew JSON in production (finish_reason=max_tokens, twice).
+LED_MAX_TOKENS = 4000                # what a led reply may use; the catalogue's claude-sonnet-5-5 allows 64000 (infra/worker-host/model-catalog.json)
+LED_CALL_MAX_USD = Decimal('0.50')   # the most ONE led call may be quoted at (worst case); was 0.05
+LED_CONVERSATION_CAP_USD = Decimal('5.00')   # was 0.50
+LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the money says)
 LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
 LED_PROSE_CHARS = 700
 
 _LOG = logging.getLogger(__name__)
+
+
+def led_bound(messages) -> Decimal:
+    """The writer's fail-closed bound (free_conversation.writer_bound), with the led conversation's own three limits."""
+    return FC.writer_bound(messages, per_call=LED_CALL_MAX_USD, cap=LED_CONVERSATION_CAP_USD, max_calls=LED_MAX_CALLS)
 
 LED_SYSTEM = (
     ' LED MODE: you LEAD this conversation like a person who follows the customer\'s brief; the app only checks you. These rules win over the rules above. '

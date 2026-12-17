@@ -81,8 +81,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    left = WRITER_CONVERSATION_CAP_USD - spent",
-     "new": "    left = WRITER_CONVERSATION_CAP_USD  # NEGATIVE CONTROL"
+     "old": "    left = cap - spent",
+     "new": "    left = cap  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -98,7 +98,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    return min(WRITER_CALL_MAX_USD, left)",
+     "old": "    return min(per_call, left)",
      "new": "    return left  # NEGATIVE CONTROL"
     }
    ],

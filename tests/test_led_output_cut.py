@@ -339,7 +339,7 @@ class C_TheOutputIsAskedToBeShort(unittest.TestCase):
         self.assertIn('450 tokens', ML.LED_SYSTEM)
         self.assertIn('350 characters', ML.LED_SYSTEM)
         self.assertEqual(ML.LED_PROMPT_VERSION, 'intake-prompt/9-led-b')
-        self.assertEqual(ML.LED_MAX_TOKENS, 700)                                   # not raised: the per-call bound is the owner's money decision
+        self.assertEqual(ML.LED_MAX_TOKENS, 4000)                                  # raised on the owner's word of 2026-12-17 (test_led_owner_no_caps)
 
 
 if __name__ == '__main__':
