@@ -118,8 +118,8 @@ class TheSizeLimit(unittest.TestCase):
         told = json.loads(gw.calls[1]['user'])['instruction']
         self.assertIn('64,058 characters', told)
         self.assertIn('more than 60,000', told)
-        self.assertIn('about 45,000 characters or fewer', told)
-        self.assertIn('at least 19,058 characters', told)
+        self.assertIn('about 51,000 characters or fewer', told)         # 85% of this account's ceiling
+        self.assertIn('at least 13,058 characters', told)
         self.assertIn('do not split it, shorten it', told)
 
     def test_a_game_that_fits_is_told_nothing_about_size(self):
@@ -147,13 +147,25 @@ class TheRefusedRounds(unittest.TestCase):
         s.request = 'x'
         gw = _Gateway(_answer(_code(64_000)))
         files = {f.path: f.content for f in B.FreeGenerator(gw, s).generate(None)}
-        self.assertEqual(files['index.html'], B.UNCHECKED_PAGE)
-        self.assertNotIn('xxxx', files['index.html'])
+        self.assertEqual(files['index.html'], B.unchecked_page(_code(64_000)))
+        self.assertIn('<script type="text/plain" id="refused-game">', files['index.html'])          # the code is TEXT of an inert script
+        self.assertEqual(files['index.html'].count('<script'), 1)
+        self.assertEqual(B.unchecked_page(MINIMAL + '\n// </script><img src=x onerror=alert(1)>'), B.UNCHECKED_PAGE)      # a code that could end the element is not put in it
         played = []
         report = B.FreeProbeExecutor(lambda page, files=None: played.append(page) or _probe(page)).execute(repository=files, spec=None)
         self.assertFalse(report.passed)
         self.assertEqual(played, [])
         self.assertIn('64,000 characters', report.failures[0].message)
+
+    def test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling(self):
+        # review of #793 (S-2): a lowercase-only check let `// </SCRIPT><SCRIPT>window.__pwned=1</SCRIPT>` end the element and run in a browser
+        for tail in ['</SCRIPT><SCRIPT>window.__pwned = 1</SCRIPT>', '</ScRiPt\t><img src=x onerror=alert(1)>', '</script/><img src=x onerror=alert(1)>',
+                     '</ script><img src=x onerror=alert(1)>', '</script\n><img src=x onerror=alert(1)>', '<!-- <script>', '<!--']:
+            with self.subTest(tail):
+                code = MINIMAL + '\n// ' + tail
+                self.assertEqual(B.unchecked_page(code), B.UNCHECKED_PAGE)
+                self.assertNotIn('refused-game', B.unchecked_page(code))
+        self.assertIn('refused-game', B.unchecked_page(MINIMAL + '\n// a < b and a > b and -->'))      # an ordinary comparison goes in as text
 
     def test_after_the_rounds_it_raises_game_code_rejected_and_the_worker_names_it(self):
         gw = _Gateway(*[_answer(_code(65_000 - i * 10)) for i in range(12)])
@@ -187,6 +199,11 @@ class TheRefusedRounds(unittest.TestCase):
         other = _Gateway(_answer(_code(70_000)), _answer(_code(69_000)), _answer(_code(69_000)))
         self.assertNotEqual(self.engine(other).build('a football game').status, 'ready')
 
+    def test_the_owner_is_told_to_cut_to_85_percent_of_his_ceiling_not_to_the_prompts_target(self):
+        note = B.shorten_note(_code(121_000), 120_000)
+        self.assertIn('about 102,000 characters or fewer', note)
+        self.assertIn('at least 19,000 characters (15%)', note)
+
     def test_the_owners_engine_is_marked_and_a_customers_is_not(self):
         self.assertTrue(self.engine(_Gateway(_answer(_code(1000))), owner=True).game_state.owner)
         self.assertFalse(self.engine(_Gateway(_answer(_code(1000)))).game_state.owner)
@@ -200,3 +217,62 @@ class TheWorkersOwnerChoice(unittest.TestCase):
     def test_the_workers_free_engine_is_the_owners_only_for_his_account(self):
         from omni_prod.pricing import OWNER_ACCOUNT_ID
         self.assertTrue(self.engine(OWNER_ACCOUNT_ID).game_state.owner)
+
+
+class _FilesTestThreshold:
+    """The production chain's threshold, without a container: the sandbox's own step runs `python -m unittest test_game` over the repository's files, and a failure
+    there ends the round before any stage of the group (verification_group.VerificationGroup.execute)."""
+
+    def execute(self, *, repository, spec):
+        import subprocess
+        import sys
+        import tempfile
+        from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
+        with tempfile.TemporaryDirectory() as d:
+            for path, content in repository.items():
+                if path in ('game.js', 'index.html', 'test_game.py'):
+                    (Path(d) / path).write_text(content, encoding='utf-8')
+            done = subprocess.run([sys.executable, '-m', 'unittest', 'test_game'], cwd=d, capture_output=True, text=True, timeout=60)
+        if done.returncode == 0:
+            return ExecutionReport(True, (), done.stderr[-300:], 1)
+        return ExecutionReport(False, (AcceptanceFailure('A1', 'the game files agree: ' + done.stderr[-200:]),), done.stderr[-300:], 1)
+
+
+class TheProductionChainSeam(unittest.TestCase):
+    """Review of #793 (S-1): the first tests of the refused rounds ran the probe step alone; in production a threshold that runs the files test comes first, the
+    refused game's page failed it, the group stopped there, and the checker's words never reached the repair. These run the real engine, the real VerificationGroup
+    and the real FreeProbeExecutor over a threshold that really runs the repository's own test_game.py."""
+
+    def engine(self, gateway):
+        from omni_prod.verification_group import VerificationGroup
+        threshold = _FilesTestThreshold()
+        eng = B.free_game_engine(gateway, build_id='b', probe=_probe, max_repair_rounds=3, verification=lambda attach: VerificationGroup(threshold, [attach(threshold)]))
+        eng.game_state.request = 'a football game'
+        return eng
+
+    def test_the_refused_games_files_pass_the_threshold_so_the_probe_stage_says_why(self):
+        s = B.FreeState(build_id='b', rejected_rounds=3)
+        s.request = 'x'
+        files = {f.path: f.content for f in B.FreeGenerator(_Gateway(_answer(_code(64_000))), s).generate(None)}
+        self.assertTrue(_FilesTestThreshold().execute(repository=files, spec=None).passed)
+        from omni_prod.verification_group import VerificationGroup
+        eng = self.engine(_Gateway(_answer(_code(64_000))))
+        report = VerificationGroup(_FilesTestThreshold(), [eng.executor._stages[0]]).execute(repository=files, spec=None)
+        self.assertIn('64,000 characters', report.failures[0].message)
+
+    def test_the_repair_round_is_told_the_checkers_words_first_and_ends_ready(self):
+        gw = _Gateway(_answer(_code(64_000)), _answer(_code(63_000)), _answer(_code(52_000)))
+        result = self.engine(gw).build('a football game')
+        self.assertEqual(result.status, 'ready')
+        findings = json.loads(gw.calls[2]['user'])['findings']
+        self.assertEqual(findings[0]['id'], 'GAME_CODE_REFUSED')
+        self.assertIn('the game code is 63,000 characters; at most 60,000', findings[0]['message'])
+
+    def test_when_the_files_test_fails_first_the_words_still_reach_the_repair(self):
+        # a refused game that holds two Studio.game calls fails test_game itself: the threshold stops the group, the words come from the state
+        two = _code(64_000) + '\nStudio.game({});'
+        gw = _Gateway(_answer(two), _answer(two + ' '), _answer(_code(52_000)))
+        self.engine(gw).build('a football game')
+        findings = json.loads(gw.calls[2]['user'])['findings']
+        self.assertEqual(findings[0]['id'], 'GAME_CODE_REFUSED')
+        self.assertIn('64,0', findings[0]['message'])

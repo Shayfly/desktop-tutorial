@@ -152,12 +152,12 @@
   },
   {
    "id": "NC9",
-   "what": "refused code is put in the page (and would be served)",
+   "what": "refused code is put in the served page as a real page (and would be served)",
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "(UNCHECKED_PAGE if state.rejection else build_page(",
-     "new": "(UNCHECKED_PAGE if False else build_page("
+     "old": "(unchecked_page(state.code) if state.rejection else build_page(",
+     "new": "(unchecked_page(state.code) if False else build_page("
     }
    ],
    "targets": [
@@ -219,6 +219,78 @@
    ],
    "expect_failed": [
     "test_the_workers_free_engine_is_the_owners_only_for_his_account"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the repair round is not told the checker's words first (the production chain stops at its threshold)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if self.state.rejection:\n            # the checker's own words first",
+     "new": "        if False:\n            # the checker's own words first"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheProductionChainSeam"
+   ],
+   "expect_failed": [
+    "test_the_repair_round_is_told_the_checkers_words_first_and_ends_ready",
+    "test_when_the_files_test_fails_first_the_words_still_reach_the_repair"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the refused game's page does not carry its code, so the files test fails and the group stops at its threshold",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if re.search(r'</\\s*script|<!--', code, re.I):\n        return UNCHECKED_PAGE",
+     "new": "    if True:\n        return UNCHECKED_PAGE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheProductionChainSeam",
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling",
+    "test_the_refused_code_is_never_served_or_played",
+    "test_the_refused_games_files_pass_the_threshold_so_the_probe_stage_says_why"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the script-closing check is case-sensitive again (</SCRIPT> ends the inert script and runs)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if re.search(r'</\\s*script|<!--', code, re.I):",
+     "new": "    if re.search(r'</\\s*script|<!--', code):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a comment opener no longer keeps the code out of the inert script",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if re.search(r'</\\s*script|<!--', code, re.I):",
+     "new": "    if re.search(r'</\\s*script', code, re.I):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_limits.py::TheRefusedRounds"
+   ],
+   "expect_failed": [
+    "test_a_code_that_could_end_the_inert_script_never_goes_into_it_in_any_spelling"
    ]
   }
  ]
