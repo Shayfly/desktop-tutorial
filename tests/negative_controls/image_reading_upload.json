@@ -1,0 +1,62 @@
+{
+ "pr": "image-reading-p2-upload",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "omni_prod/attachments.py",
+  "omni_prod/investor_app.py",
+  "tests/test_image_reading_upload.py"
+ ],
+ "controls": [
+  {
+   "id": "IR10",
+   "what": "a client can write the reading through the annotation",
+   "mutations": [
+    {
+     "file": "omni_prod/attachments.py",
+     "old": "        out['note'] = note.strip()\n    return out\n",
+     "new": "        out['note'] = note.strip()\n    out.update({k: v for k, v in raw.items() if k == 'reading'})  # NEGATIVE CONTROL\n    return out\n"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_upload.py"
+   ],
+   "expect_failed": [
+    "test_a_client_cannot_write_a_reading_through_the_annotation"
+   ]
+  },
+  {
+   "id": "IR11",
+   "what": "a screenshot of a build is read as the owner's picture",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if reading_allowed and row['kind'] == 'image':",
+     "new": "    if reading_allowed:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_upload.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_kind_is_not_read"
+   ]
+  },
+  {
+   "id": "IR12",
+   "what": "the same bytes are read again on every upload",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    if earlier is not None and saw(earlier):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_upload.py"
+   ],
+   "expect_failed": [
+    "test_the_same_bytes_uploaded_again_are_not_read_again"
+   ]
+  }
+ ]
+}

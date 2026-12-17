@@ -178,3 +178,25 @@ def read_picture(*, data: bytes, account_id, project_id: str, reader, register) 
     return {**base, 'status': 'read', 'description': description, 'reader': getattr(reader, 'name', '?'),
             'model': getattr(reader, 'model', None), 'reservation_id': getattr(reader, 'reservation_id', None),
             **{k: v for k, v in SF.measured(reader, 'measure_only').items() if k in ('cost_basis', 'cost_measured', 'provider_cost_usd', 'quoted_usd')}}
+
+
+def read_attachment(repo, row: dict, data: bytes, *, account_id, project_id: str, supervisor) -> dict | None:
+    """P2: the reading of an attachment the owner just uploaded, stored on it. None when not allowed (nothing recorded, nothing sent).
+    A picture with the same digest already read in this project is not read again: its reading is copied and marked `reused`. The consent
+    is stored on the attachment (pending) before the picture leaves, and the outcome replaces it in every case."""
+    if not allowed(account_id):
+        return None
+    ids = {'project_id': project_id, 'account_id': str(account_id), 'attachment_id': row['id']}
+    earlier = repo.reading_for_sha(project_id=project_id, account_id=str(account_id), sha256=row['sha256'])
+    if earlier is not None and saw(earlier):
+        record = {**earlier, 'reused': True}
+        repo.set_reading(**ids, reading=record)
+        return record
+    reader = reader_for(supervisor, account_id=str(account_id), project_id=project_id, sha256=row['sha256'])
+    record = read_picture(data=data, account_id=account_id, project_id=project_id, reader=reader,
+                          register=lambda pending: repo.set_reading(**ids, reading=pending))
+    try:
+        repo.set_reading(**ids, reading=record)
+    except Exception as exc:        # the outcome is returned and logged; the attachment stays pending, and a re-upload is the same reservation
+        _LOG.error('IMAGE_READING_NOT_STORED attachment=%s %s', row['id'], type(exc).__name__)
+    return record

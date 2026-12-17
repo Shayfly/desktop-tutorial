@@ -179,6 +179,8 @@
   "image_match_all_builds.json": 2,
   "image_prompt_foreign_name.json": 5,
   "image_provider_google.json": 32,
+  "image_reading.json": 9,
+  "image_reading_upload.json": 3,
   "image_retry.json": 15,
   "image_subject.json": 8,
   "image_subject_is_content.json": 60,
@@ -431,6 +433,7 @@
   "workspace_tests_in_ci.json": 11,
   "write_env_build_incidents.json": 2
  },
+ "_local": "image_reading.json and image_reading_upload.json (2026-12-17, the owner's picture reading, P1 and P2): 12 s and 6 s are LOCAL measurements, not from the run above: `python scripts/run_negative_controls.py image_reading_upload` took 6.4 s wall for its 3 controls and the same command with `image_reading` took 18.2 s for the 12 controls of both, so 11.8 s for the 9 of image_reading.json (serial, 4-core container, the pg spec image_reading_pg.json skipped as not run here). The CI value replaces them at the next nc_spec_costs_refresh.py run.",
  "costs": {
   "a2_approved_research.json": 4,
   "a2_live_search.json": 340,
@@ -610,6 +613,8 @@
   "image_match_all_builds.json": 1,
   "image_prompt_foreign_name.json": 3,
   "image_provider_google.json": 36,
+  "image_reading.json": 12,
+  "image_reading_upload.json": 6,
   "image_retry.json": 13,
   "image_subject.json": 3,
   "image_subject_is_content.json": 71,

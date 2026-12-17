@@ -238,6 +238,36 @@ class AttachmentRepository:
             raise KeyError(attachment_id)
         return self._row(r)
 
+    # The one reading of a picture (image_reading.py, the owner 2026-12-17) lives on the attachment, under annotation['reading'], and
+    # analysis_state says where it stands (PENDING while the consent is registered and the call is out, ANALYZED, FAILED). No new column:
+    # validate_annotation never lets a client write this key, so only this method does.
+    READING_STATE = {'pending': 'PENDING', 'read': 'ANALYZED', 'failed': 'FAILED'}
+
+    def set_reading(self, *, project_id: str, account_id: str, attachment_id: str, reading: dict) -> dict:
+        state = self.READING_STATE.get((reading or {}).get('status'))
+        if state is None:
+            raise AttachmentError('bad_reading', f'a reading is one of {sorted(self.READING_STATE)}, not {(reading or {}).get("status")!r}')
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                r = conn.execute(
+                    'UPDATE conversation_attachments SET annotation = annotation || jsonb_build_object(\'reading\', %s::jsonb), '
+                    f'analysis_state = %s WHERE id = %s AND project_id = %s AND account_id = %s AND deleted_at IS NULL RETURNING {_COLS}',
+                    (json.dumps(reading), state, attachment_id, project_id, account_id)).fetchone()
+        if r is None:
+            raise KeyError(attachment_id)
+        return self._row(r)
+
+    def reading_for_sha(self, *, project_id: str, account_id: str, sha256: str) -> dict | None:
+        """A finished reading (status `read`) of a picture with this digest, from a live attachment of this account and project: one
+        reading per picture, never a second call for the same bytes. A failed or pending one is not reused."""
+        with self.pool.connection() as conn:
+            r = conn.execute("SELECT annotation -> 'reading' FROM conversation_attachments WHERE project_id = %s AND account_id = %s "
+                             "AND sha256 = %s AND deleted_at IS NULL AND annotation -> 'reading' ->> 'status' = 'read' "
+                             'ORDER BY created_at LIMIT 1', (project_id, account_id, sha256)).fetchone()
+        if r is None or r[0] is None:
+            return None
+        return json.loads(r[0]) if isinstance(r[0], str) else r[0]
+
     def read(self, row: dict) -> bytes:
         data = self.store.get_bytes(row['storage_key'])
         if hashlib.sha256(data).hexdigest() != row['sha256']:
