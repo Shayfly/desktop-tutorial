@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/image_retry.py",
  "deleted_sha256": "1c7a71fbbc4e9ddc457f4badf2bcab4ef4799ce3d6d9440081a64c83c215625e",
- "reason": "image_retry.py: the CLARIFIED template and the return line of clarified_prompt are rewritten in place so a drawn style does not end with the realistic, high quality sentence; the new no-concrete-subject refusal only adds lines",
+ "reason": "image_retry.py: four removals, all rewritten in place so a drawn style does not end with the realistic, high quality sentence: the two lines of the CLARIFIED template, the import line of clarified_prompt (it now also imports finish_for) and its return line; the new no-concrete-subject refusal only adds lines",
  "pr": "800",
  "author": "claude",
  "reviewer": "pending",
