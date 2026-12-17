@@ -3518,7 +3518,9 @@ class ConversationSupervisor:
     def _fc_compose(self, project_id, turn, lang, message, messages, draft, *, mode, ask_id, ready, found, before, request_key=None, read_ok=True, meaning=None):
         """The model's words for this reply, checked (free_conversation.compose_reply), or None when no writer is set. The call that was made
         is recorded on the reply (`fc_call`) whatever came of it, so the conversation's cap counts it."""
-        writer = self._fc_writer(project_id, request_key) if read_ok and not FC.led() else None      # a led turn: the model's own reply stands, no second model call words it (it doubled the calls of a question turn, review of 8c03e2ee B-1)
+        writer = self._fc_writer(project_id, request_key) if read_ok else None
+        if writer is not None and FC.led():
+            writer = None      # a led turn: the model's own reply stands, no second model call words it (it doubled the calls of a question turn, review of 8c03e2ee B-1)
         if writer is None:
             return None
         brief = turn.brief_row.brief if turn.brief_row is not None else None

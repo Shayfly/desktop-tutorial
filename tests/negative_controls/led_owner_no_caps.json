@@ -178,8 +178,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if read_ok and not FC.led() else None",
-     "new": "if read_ok else None"
+     "old": "        if writer is not None and FC.led():",
+     "new": "        if False:"
     }
    ],
    "targets": [
