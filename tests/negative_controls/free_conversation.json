@@ -267,8 +267,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/free_conversation.py",
-     "old": "    if n >= WRITER_MAX_CALLS:",
-     "new": "    if n > WRITER_MAX_CALLS:  # NEGATIVE CONTROL"
+     "old": "    if n >= max_calls:",
+     "new": "    if n > max_calls:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [

@@ -318,19 +318,21 @@
   },
   {
    "id": "LC18",
-   "what": "the same failure text is sent twice in a row",
+   "what": "the same failure sentence is sent twice in a row (the wordings are not used in turn)",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if ML.normal(turn.reply) in used:          # the same failure again",
-     "new": "        if False:          # NEGATIVE CONTROL: the same failure again"
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    if unused:\n        return unused[0]\n",
+     "new": "    if True:  # NEGATIVE CONTROL\n        return table[0]\n"
     }
    ],
    "targets": [
-    "tests/test_led_conversation.py::F_Failures::test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text"
+    "tests/test_led_conversation.py::F_Failures::test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text",
+    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
    ],
    "expect_failed": [
-    "test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text"
+    "test_f_no_model_route_says_so_plainly_asks_nothing_and_the_second_time_is_not_the_same_text",
+    "test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times"
    ]
   },
   {
@@ -339,8 +341,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                    led_bound = FC.writer_bound(led_messages)\n",
-     "new": "                    led_bound = FC.WRITER_CALL_MAX_USD  # NEGATIVE CONTROL\n"
+     "old": "                    led_bound = ML.led_bound(led_messages)\n",
+     "new": "                    led_bound = ML.LED_CALL_MAX_USD  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
@@ -363,10 +365,10 @@
     }
    ],
    "targets": [
-    "tests/test_led_conversation.py::H_TheMoney::test_h_a_quote_above_what_is_left_is_refused_before_anything_is_reserved"
+    "tests/test_led_conversation.py::H_TheMoney::test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved"
    ],
    "expect_failed": [
-    "test_h_a_quote_above_what_is_left_is_refused_before_anything_is_reserved"
+    "test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved"
    ]
   },
   {
@@ -392,7 +394,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        record = {'cost': str(cost if cost is not None else (bound or FC.WRITER_CALL_MAX_USD))",
+     "old": "        record = {'cost': str(cost if cost is not None else (bound or ML.LED_CALL_MAX_USD))",
      "new": "        record = {'cost': str(cost if cost is not None else Decimal('0'))"
     }
    ],
@@ -473,12 +475,12 @@
   },
   {
    "id": "LC28",
-   "what": "the led call grows back to 900 output tokens: its worst-case quote on the owner's profile passes the bound",
+   "what": "the led call grows to the model's 64000-token maximum: its worst-case quote on the owner's profile passes the per-call bound",
    "mutations": [
     {
      "file": "omni_prod/intake/model_led.py",
-     "old": "LED_MAX_TOKENS = 700 ",
-     "new": "LED_MAX_TOKENS = 1100 "
+     "old": "LED_MAX_TOKENS = 4000 ",
+     "new": "LED_MAX_TOKENS = 64000 "
     }
    ],
    "targets": [
@@ -644,23 +646,6 @@
    ]
   },
   {
-   "id": "LC38",
-   "what": "a paid route without a quote bound makes the call anyway",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):",
-     "new": "                elif False:"
-    }
-   ],
-   "targets": [
-    "tests/test_led_conversation.py::O_Round3::test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call"
-   ],
-   "expect_failed": [
-    "test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call"
-   ]
-  },
-  {
    "id": "LC39",
    "what": "a rename after the summary does not reach the business-name line",
    "mutations": [
@@ -760,23 +745,6 @@
    ],
    "expect_failed": [
     "test_p_a_model_that_claims_changes_every_turn_does_not_hold_the_breaker_open"
-   ]
-  },
-  {
-   "id": "LC45",
-   "what": "after the wordings are used up a failure repeats the first text",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/model_led.py",
-     "old": "    n = len(used) + 1\n    while True:\n        text = _FAILURE_COUNT[key].format(n=n) + FAILURE_AGAIN[key][-1]\n        if normal(text) not in used:\n            return text\n        n += 1",
-     "new": "    return FAILURE_AGAIN[key][0]"
-    }
-   ],
-   "targets": [
-    "tests/test_led_conversation.py::P_Round4::test_p_a_failure_never_says_the_same_text_twice_however_many_times"
-   ],
-   "expect_failed": [
-    "test_p_a_failure_never_says_the_same_text_twice_however_many_times"
    ]
   },
   {
