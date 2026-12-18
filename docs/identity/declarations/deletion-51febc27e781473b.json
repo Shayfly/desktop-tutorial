@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "f0fa871043c4f77d3d529bf19dda8ae6795791822faf20d31c67176c0f322bc0",
+ "reason": "the person choice (persons list, photo, note) moved to game_studio_art.pick_person, which the worker now calls; same cases plus the single-picture default",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "not signed: the owner signs (CLAUDE.md section 8); instruction 2026-12-18 keeps declarations pending"
+}

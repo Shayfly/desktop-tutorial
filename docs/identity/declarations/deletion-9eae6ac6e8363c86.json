@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_art.json",
+ "deleted_sha256": "115be121202754b09fbe091fc667a848b6df94fae6c07fb474d8626d4a8d4740",
+ "reason": "control A31 follows the code it guards: the mutation moved from worker_tasks.py to pick_person in game_studio_art.py (same fault: the first of several pictures taken as the person); it still runs and passes (game_free_art 39/39)",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "not signed: the owner signs (CLAUDE.md section 8); instruction 2026-12-18 keeps declarations pending"
+}
