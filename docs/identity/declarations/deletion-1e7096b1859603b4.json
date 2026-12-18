@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/rights_ip.py",
+ "deleted_sha256": "952a58c5104fdfe72db8de9a49cd594177e1c95f68303ed67f886a8a1d5db439",
+ "reason": "the hint-name test changes from a substring (name in low) to a word-boundary pattern, so a name inside another word (מסירות) is no longer a finding. Narrower than before on purpose: a Latin name glued to other letters is no longer a finding unless listed as a compound (supermario, mariokart, pokemongo, disneyplus, מאריוקארט); digits, a plural s, 'land' and Hebrew 'לנד' after a name still are",
+ "pr": "804",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "pending: owner signature required (CLAUDE.md section 8); not signed by Claude Code"
+}
