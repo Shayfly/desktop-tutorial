@@ -4,7 +4,8 @@
   "omni_prod/image_reading.py",
   "omni_prod/intake/reservation_worker.py",
   "tests/test_image_reading.py",
-  "omni_prod/intelligence/task_policy.py"
+  "omni_prod/intelligence/task_policy.py",
+  "tests/test_image_reading_upload.py"
  ],
  "controls": [
   {
@@ -18,7 +19,8 @@
     }
    ],
    "targets": [
-    "tests/test_image_reading.py"
+    "tests/test_image_reading.py",
+    "tests/test_image_reading_upload.py"
    ],
    "expect_failed": [
     "test_a_picture_of_another_account_is_not_read_sent_or_recorded",
@@ -38,7 +40,8 @@
     }
    ],
    "targets": [
-    "tests/test_image_reading.py"
+    "tests/test_image_reading.py",
+    "tests/test_image_reading_upload.py"
    ],
    "expect_failed": [
     "test_a_consent_that_cannot_be_registered_stops_the_read",
@@ -91,7 +94,8 @@
     }
    ],
    "targets": [
-    "tests/test_image_reading.py"
+    "tests/test_image_reading.py",
+    "tests/test_image_reading_upload.py"
    ],
    "expect_failed": [
     "test_an_unknown_flag_value_is_loud_and_the_money_is_given_back_first",
