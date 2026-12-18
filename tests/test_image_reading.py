@@ -190,7 +190,16 @@ class TheAnswerIsBounded(unittest.TestCase):
                 self.assertEqual((out['status'], out['code']), ('failed', 'protected'))
                 self.assertFalse(IR.saw(out))
                 self.assertNotIn('description', out)
-        self.assertIn('subject', IR.description_of({**ANSWER, 'subject': 'a small plumber-like figure in a red cap on a green hill'}))
+        # review of 6aa259e: ordinary descriptions that hold a request-like phrase are NOT refused (only names are)
+        for subject in ('a small plumber-like figure in a red cap on a green hill', 'a smiling cartoon face of a cat', 'a logo of a coffee cup',
+                        'a copy of an old book', 'the voice of the crowd as speech bubbles', 'a superhero in a red cape'):
+            with self.subTest(ordinary=subject):
+                self.assertEqual(IR.description_of({**ANSWER, 'subject': subject})['subject'], subject)
+        with self.assertRaises(SF.ShotReadFailed) as ctx:
+            IR.description_of({**ANSWER, 'subject': 'a game screen showing Mario jumping'})
+        self.assertEqual(ctx.exception.code, 'protected')
+        self.assertIn('mario', ctx.exception.detail)
+        self.assertNotIn('names a protected work', ctx.exception.detail)
 
     def test_the_reader_counts_released_reservations_into_its_key_and_stops_at_the_bound(self):
         svc = mock.Mock()

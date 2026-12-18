@@ -3,7 +3,7 @@
  "path": "tests/test_image_reading_pg.py",
  "line_sha256": "44e00188853a3ae45f7a106648e48135f0fcad1131b5d186c0d8423045dd5bd3",
  "count": 1,
- "reason": "the real-PostgreSQL test of the owner's picture reading skips on a machine with no PostgreSQL, exactly as tests/test_shot_fix_pg.py does; intake-budget-pg.yml provides PostgreSQL and fails the job when any test was skipped, so it cannot be skipped where it matters (run locally: 9 passed on PostgreSQL 16.15)",
+ "reason": "the real-PostgreSQL test of the owner's picture reading skips on a machine with no PostgreSQL, exactly as tests/test_shot_fix_pg.py does; intake-budget-pg.yml provides PostgreSQL and fails the job when any test was skipped, so it cannot be skipped where it matters (run locally: 12 passed on PostgreSQL 16.15)",
  "pr": "803",
  "author": "claude",
  "reviewer": "pending",

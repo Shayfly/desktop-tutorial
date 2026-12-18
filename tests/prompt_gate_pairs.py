@@ -994,6 +994,9 @@ IMAGE_READING = Pair(
         Max('SYSTEM', r'up to (\d+) main colours', colours_kept, 'the colours the reading keeps'),
         Corpus(({'subject': 'a retro game box with a figure in a red cap', 'style': 'flat pixel art', 'colours': ['red', 'green'],
                  'layout': 'title on top, figure centred'},
-                {'subject': 'a family photo outdoors', 'style': 'photograph', 'colours': [], 'layout': 'three people in the middle'}),
+                {'subject': 'a family photo outdoors', 'style': 'photograph', 'colours': [], 'layout': 'three people in the middle'},
+                *({'subject': t, 'style': 'flat', 'colours': ['red'], 'layout': 'centred'} for t in (
+                    'a smiling cartoon face of a cat', 'a logo of a coffee cup', 'a copy of an old book',
+                    'the voice of the crowd as speech bubbles', 'a superhero in a red cape'))),
                reading_accepted, 'a description in the shape the prompt asks for passes description_of')))
 PAIRS = PAIRS + (IMAGE_READING,)

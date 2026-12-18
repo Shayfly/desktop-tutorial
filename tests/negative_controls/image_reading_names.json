@@ -1,0 +1,29 @@
+{
+ "pr": "image-reading-names",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "tests/test_image_reading.py",
+  "tests/prompt_gate_pairs.py"
+ ],
+ "controls": [
+  {
+   "id": "IR17",
+   "what": "an ordinary description with a request-like phrase (\"a logo of a coffee cup\") is refused as protected after the call was paid",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "RI._PERSON_HINTS + RI._BRAND_CHARACTER_HINTS, key=len",
+     "new": "RI._PERSON_HINTS + RI._BRAND_CHARACTER_HINTS + ('logo of',), key=len"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading.py",
+    "tests/test_prompt_gate_pairs.py"
+   ],
+   "expect_failed": [
+    "test_a_description_that_names_a_protected_work_or_character_is_refused_with_its_code",
+    "test_pair_image_reading"
+   ]
+  }
+ ]
+}

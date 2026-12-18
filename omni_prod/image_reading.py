@@ -127,6 +127,20 @@ def reader_for(supervisor, *, account_id: str, project_id: str, sha256: str):
     return Reader(svc, enqueue, account_id=account_id, project_id=project_id, request_key=sha256, caps=caps, wait_seconds=wait_seconds)
 
 
+_NAMES = None
+
+
+def _names():
+    """The whole-word pattern of the names rights_ip already keeps (real persons, brands and characters): one list, not a second one."""
+    global _NAMES
+    if _NAMES is None:
+        import re
+        from . import rights_ip as RI
+        names = sorted(RI._PERSON_HINTS + RI._BRAND_CHARACTER_HINTS, key=len, reverse=True)
+        _NAMES = re.compile(r'(?<![^\W\d_])(?:' + '|'.join(re.escape(n) for n in names) + r')(?![^\W\d_])', re.I)
+    return _NAMES
+
+
 def _text(value, limit: int) -> str:
     return ' '.join(str(value).split())[:limit] if isinstance(value, str) else ''
 
@@ -145,12 +159,13 @@ def description_of(raw) -> dict:
     if not out['subject']:
         raise SF.ShotReadFailed('unreadable', 'the answer has no subject')
     # "generic, no names" is an instruction to the model; this is the check on its answer (S-2 of the review of d792ff7): a description that
-    # names a protected work or character (RightsEngine, risk high) is not stored, and nothing downstream receives it
-    from .rights_ip import RightsEngine
+    # contains a NAME on the platform's rights lists (rights_ip._PERSON_HINTS and _BRAND_CHARACTER_HINTS, whole words) is not stored.
+    # Only the names: RightsEngine.detect also reads REQUEST patterns ("a logo of", "the face of"), which an ordinary description of a
+    # picture contains and which would refuse it after the call was paid (review of 6aa259e)
     text = ' . '.join([out['subject'], out['style'], out['layout'], ', '.join(out['colours'])])
-    named = sorted({f.subject for f in RightsEngine().detect(text) if f.risk.value == 'high'})
+    named = sorted({m.group(0).lower() for m in _names().finditer(text)})
     if named:
-        raise SF.ShotReadFailed('protected', 'the description names a protected work or character: ' + ', '.join(named)[:120])
+        raise SF.ShotReadFailed('protected', 'the description names ' + ', '.join(named)[:120] + ', a name on the platform\'s rights list')
     return out
 
 
