@@ -1,0 +1,189 @@
+{
+ "pr": "game-free-real-controls",
+ "sha256": [
+  "tests/test_game_free_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCR1",
+   "what": "the declared playing area is never compared with the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            elif share < MIN_PLAY_AREA:",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_pitch_a_third_of_the_size_is_play_area_small_on_every_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR2",
+   "what": "a game that never declares its playing area passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "bad('play_not_declared', ",
+     "new": "(lambda *a: None)('play_not_declared', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_declares_the_playing_area_is_play_not_declared"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR3",
+   "what": "a control a real finger cannot move passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if best == 0 or (need_move and best < thr):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works",
+    "test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly",
+    "test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls",
+    "test_direction_buttons_that_are_not_read_are_controls_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR4",
+   "what": "the joystick answers a real finger with 0",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }",
+     "new": "stick.x = 0; stick.y = 0; moveKnob(); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works",
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR5",
+   "what": "an on-screen button is not connected to the game's input",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "held[name] = true; b.classList.add('on'); };",
+     "new": "b.classList.add('on'); };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_modifier_button_is_judged_held_together_with_a_move",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR6",
+   "what": "a control drawn on the canvas is never touched",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for d in page.evaluate('() => window.__studio.drawnControls()')[:4]:",
+     "new": "for d in page.evaluate('() => window.__studio.drawnControls()')[:0]:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR7",
+   "what": "g.track records nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!tracked.some(function (t) { return t.o === obj; })) tracked.push({ o: obj, f: f.slice() });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works",
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_joystick_drawn_and_read_through_the_pointer_is_a_real_control",
+    "test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls",
+    "test_a_modifier_button_is_judged_held_together_with_a_move",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly",
+    "test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls",
+    "test_direction_buttons_that_are_not_read_are_controls_dead",
+    "test_the_action_button_is_not_on_top_of_the_joystick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR8",
+   "what": "the action button sits on the joystick again (a lone right side is put on the left)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".padside.right{margin-left:auto}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked"
+   ],
+   "expect_failed": [
+    "test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works",
+    "test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger",
+    "test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen",
+    "test_the_action_button_is_not_on_top_of_the_joystick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
