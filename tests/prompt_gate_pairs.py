@@ -961,3 +961,39 @@ EXEMPT = {
     'omni_prod.product_review': 'the product review prompt; its answer is read by product_review; no pair registered yet (follow-up)',
     'omni_prod.vision_probe': 'a vision probe whose answer is read by vision_probe; no pair registered yet (follow-up)',
 }
+
+
+# The owner's picture reading (2026-12-17, P1+P2): the instruction to the vision model and the gate that reads its answer
+# (image_reading.description_of). The prompt says "up to 8 main colours": the gate keeps 8 and drops the ninth.
+def _ir():
+    from omni_prod import image_reading as IR
+    return IR
+
+
+def reading_accepted(doc) -> list:
+    IR = _ir()
+    try:
+        IR.description_of(doc)
+    except Exception as exc:                      # ShotReadFailed: the answer is not a description
+        return [str(exc)]
+    return []
+
+
+def colours_kept(n: int) -> bool:
+    doc = {'subject': 'a box', 'style': 'flat', 'colours': [f'colour{i}' for i in range(n)], 'layout': 'centred'}
+    return len(_ir().description_of(doc)['colours']) == n
+
+
+IMAGE_READING = Pair(
+    key='image_reading',
+    name='the owner\'s picture reading prompt vs image_reading.description_of',
+    modules=('omni_prod.image_reading',),
+    prompts={'SYSTEM': lambda: _ir().SYSTEM},
+    gate='image_reading.description_of',
+    checks=(
+        Max('SYSTEM', r'up to (\d+) main colours', colours_kept, 'the colours the reading keeps'),
+        Corpus(({'subject': 'a retro game box with a figure in a red cap', 'style': 'flat pixel art', 'colours': ['red', 'green'],
+                 'layout': 'title on top, figure centred'},
+                {'subject': 'a family photo outdoors', 'style': 'photograph', 'colours': [], 'layout': 'three people in the middle'}),
+               reading_accepted, 'a description in the shape the prompt asks for passes description_of')))
+PAIRS = PAIRS + (IMAGE_READING,)
