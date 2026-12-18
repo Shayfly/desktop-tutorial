@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/shot_fix.py",
+ "deleted_sha256": "88439eb320cc2d6e079b42fc3b1fcb50006f2a66cb5551b8a501912168a47057",
+ "reason": "ReservedShotReader reads its task and budget scope from two class attributes (task, purpose = TASK, PURPOSE: the same values) instead of the module constants, so image_reading.Reader changes those two and nothing else. The four edited lines: the quote's task, the idempotency key's prefix, the reserve's purpose and the payload's task now read self.task / self.purpose; the screenshot fix behaves as before (tests/test_shot_fix_pg.py, NC1 of shot_fix_pg_124.json)",
+ "pr": "803",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: owner's picture is read once behind an owner-only flag, a protected name in the description is refused, and a separate-agent review of ae105acd confirmed this declaration's claim matches the diff."
+}

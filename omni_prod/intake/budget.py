@@ -300,6 +300,8 @@ def _res(row) -> Reservation:
 # a customer's screenshot round, which is NOT a turn of the conversation (the turn counter and the conversation's cost cap
 # read only the 'project' scope). Any other value raises.
 PURPOSES = ('project', 'sketch-free', 'sketch-paid', 'shot-fix')
+# 2026-12-17: 'image-read' -- the one reading of a picture the owner uploads (image_reading.py); like 'shot-fix' it is not a turn of the conversation
+PURPOSES = PURPOSES + ('image-read',)
 
 
 def scopes_for(account_id: str, project_id: str, lane: str, campaign_id: str | None, caps: Caps,
@@ -672,6 +674,13 @@ class ReservationService:
         return _res(row)
 
     # -- outbox ------------------------------------------------------------------
+    def released_with_prefix(self, prefix: str) -> int:
+        """How many reservations whose idempotency key starts with `prefix` ended RELEASED (nothing was sent, nothing was charged). A
+        reader that wants a new attempt after a release, and the same reservation after a settlement, counts these into its key."""
+        with self.pool.connection() as conn:
+            return conn.execute("SELECT count(*) FROM intake_reservations WHERE starts_with(idempotency_key, %s) AND state = 'RELEASED'",
+                                (prefix,)).fetchone()[0]
+
     def mark_enqueued(self, reservation_id: str) -> None:
         with self.pool.connection() as conn:
             with conn.transaction(), conn.cursor() as cur:

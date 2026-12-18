@@ -22,7 +22,7 @@
    "mutations": [
     {
      "file": "omni_prod/shot_fix.py",
-     "old": "caps=self.caps, purpose=PURPOSE,",
+     "old": "caps=self.caps, purpose=self.purpose,",
      "new": "caps=self.caps, purpose='project',"
     }
    ],
@@ -508,7 +508,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/reservation_worker.py",
-     "old": "        if task != 'screenshot_fix' or not isinstance(payload['images_b64'], list) or len(payload['images_b64']) != 1:",
+     "old": "        if task not in IMAGE_TASKS or not isinstance(payload['images_b64'], list) or len(payload['images_b64']) != 1:",
      "new": "        if False:"
     }
    ],

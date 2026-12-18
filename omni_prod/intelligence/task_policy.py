@@ -127,6 +127,11 @@ TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     # with evidence that it reads images is ever called (vision_models; the quote and the gateway both refuse the rest).
     TaskClass('screenshot_fix', 'the exact component a customer\'s screenshot points at, as edit blocks', 85, 70,
               deny_models=VISION_FIX_DENY, prefer_models=VISION_FIX_STATION),
+    # The owner, 2026-12-17 (docs/design/model_led_phase2_2026-12-17.md section 9): the picture he uploads to the conversation is read ONCE,
+    # in his account only, into a generic description (what is in it, style, colours, layout; no protected names). The same vision
+    # station and the same refusal of the conversation agent's model as the screenshot fix: an existing station, no new provider.
+    TaskClass('image_reading', 'a generic description of a picture the owner uploads to the conversation', 85, 70,
+              prefer_models=VISION_FIX_STATION, deny_models=VISION_FIX_DENY),
     TaskClass('intake_extraction', 'structured requirements from the dialogue', 70, 70, deterministic_first=True),
     TaskClass('architecture', 'architecture + plan for the build', 85, 70, prefer_models=ARCHITECT_STATION),
     # Founder 2026-10-20: gpt-6-luna out of code writing. Paid run 39377332673 (inspect 39378559811): every
