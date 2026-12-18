@@ -3,10 +3,13 @@ hero he approves is used by the build and is not paid for twice. No real provide
 `game_studio_art`, `game_hero_preview` and the worker's wiring run."""
 import hashlib
 import json
+import os
+import sys
 from types import SimpleNamespace
 
 import pytest
 
+sys.path.insert(0, os.path.dirname(__file__))
 from omni_prod import game_hero_preview as HP
 from omni_prod import game_studio_art as GA
 from omni_prod.memory_adapters import MemoryArtifactStore
