@@ -176,13 +176,46 @@
     var rawFillText = c2.fillText, rawStrokeText = c2.strokeText;
     // A drawn string with a counter AND a step word is kept for the probe (at most 60 different ones; one more sets counterOverflow, which the probe reports: it is never dropped silently).
     function textArgs(a) { var args = Array.prototype.slice.call(a); if (typeof args[0] === 'string') { args[0] = isolate(args[0]); if ((args[0].indexOf(LRI) >= 0 || WORD_COUNTER_RE.test(args[0])) && STEP_RE.test(args[0]) && !counterTexts[args[0]]) { if (Object.keys(counterTexts).length < 60) counterTexts[args[0]] = 1; else counterOverflow = true; } } return args; }
+    // What the game DRAWS that looks like a control (a labelled circle, a joystick's two circles, an arrow glyph) in the lower part of the screen, recorded each frame in screen pixels:
+    // the probe presses those spots with a real finger and asks whether anything the game declared moved. The kit's own on-screen controls are DOM, not canvas, so they never appear here.
+    var drawnArcs = [], drawnTexts = [], drawnNow = [], ARROWS = /^[\s◀▶▲▼◄►▴▾←→↑↓⬅➡⬆⬇⏴⏵‹›<>^vV]+$/, rawArc = c2.arc;
+    function screenPoint(x, y) { try { var m = c2.getTransform(), p = m.transformPoint({ x: x, y: y }); return { x: p.x / view.dpr, y: p.y / view.dpr, k: Math.hypot(m.a, m.b) / view.dpr }; } catch (e) { return null; } }
+    c2.arc = function (x, y, r, a0, a1) { if (drawnArcs.length < 300 && isFinite(x + y + r) && Math.abs(a1 - a0) >= 6) { var p = screenPoint(x, y); if (p) drawnArcs.push({ x: p.x, y: p.y, r: r * p.k }); } return rawArc.apply(c2, arguments); };
+    function noteText(a) { if (drawnTexts.length < 300 && typeof a[0] === 'string' && isFinite(a[1] + a[2])) { var p = screenPoint(a[1], a[2]); if (p) drawnTexts.push({ x: p.x, y: p.y, t: a[0].trim() }); } }
     c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };
     c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };
+    var isolatedFill = c2.fillText, isolatedStroke = c2.strokeText;          // the two wrappers above, which isolate counters; these two only note where a text is drawn
+    c2.fillText = function () { noteText(arguments); return isolatedFill.apply(c2, arguments); };
+    c2.strokeText = function () { noteText(arguments); return isolatedStroke.apply(c2, arguments); };
+    function findDrawnControls() {
+      var out = [], low = view.ch * 0.4;
+      drawnArcs.forEach(function (a, i) {
+        if (a.r < 16 || a.r > 130 || a.y < low) return;
+        var label = drawnTexts.filter(function (t) { return Math.abs(t.x - a.x) <= a.r && Math.abs(t.y - a.y) <= a.r && t.t.length > 0 && t.t.length <= 3; })[0];
+        var twin = drawnArcs.some(function (b, j) { return j !== i && Math.hypot(b.x - a.x, b.y - a.y) <= 3 && b.r < a.r * 0.8 && b.r > a.r * 0.25; });
+        if (label || twin) out.push({ x: a.x, y: a.y, r: a.r, kind: twin ? 'stick' : (ARROWS.test(label.t) ? 'arrow' : 'button'), label: label ? label.t : '' }); });
+      drawnTexts.forEach(function (t) { if (t.y >= low && t.t.length <= 3 && ARROWS.test(t.t) && !out.some(function (o) { return Math.hypot(o.x - t.x, o.y - t.y) <= o.r; })) out.push({ x: t.x, y: t.y, r: 30, kind: 'arrow', label: t.t }); });
+      var seenAt = {}; return out.filter(function (o) { var k = Math.round(o.x / 8) + ',' + Math.round(o.y / 8); if (seenAt[k]) return false; seenAt[k] = 1; return true; }).slice(0, 6); }
     var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
                   pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
     var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;
     input.pressed = function (n) { return !!edge[n]; };
     g.input = input;
+    // ---- what the game declares so the probe can check the REAL game and not the kit: the playing area (g.play = {x, y, w, h} in world units: the pitch, the arena, the board)
+    // and the things the player moves (g.track(obj, ['x', 'y']): the player, the ball, the aim). Both are emptied before every play; init, update or draw sets them again.
+    var tracked = [];
+    g.play = null;
+    g.track = function (obj, fields) {
+      if (!obj || typeof obj !== 'object') fail('g.track(obj, fields): obj must be the object the player moves (the player, the ball, the aim)');
+      var f = fields === undefined ? ['x', 'y'] : fields;
+      if (!Array.isArray(f) || !f.length || f.length > 6 || f.some(function (k) { return typeof k !== 'string' || typeof obj[k] !== 'number'; })) fail('g.track(obj, fields): fields must be 1-6 names of numeric fields that obj has now (default x and y)');
+      if (tracked.length >= 8) fail('g.track: at most 8 objects');
+      if (!tracked.some(function (t) { return t.o === obj; })) tracked.push({ o: obj, f: f.slice() });
+      return obj; };
+    function declaredNow() {
+      var P = g.play, play = null;
+      if (P && typeof P === 'object' && [P.x, P.y, P.w, P.h].every(function (v) { return typeof v === 'number' && isFinite(v); })) play = { x: P.x, y: P.y, w: P.w, h: P.h };
+      return { play: play, playRaw: P === null || P === undefined ? null : String(typeof P), tracked: tracked.map(function (t) { var v = {}; t.f.forEach(function (k) { v[k] = typeof t.o[k] === 'number' && isFinite(t.o[k]) ? t.o[k] : null; }); return v; }) }; }
 
     // ---- effects (their own random stream; none of this touches the simulation)
     var parts = [], floats = [], tweens = [], timers = [], shakeT = 0, shakeX = 0, shakeY = 0, hitstop = 0, flashes = [];
@@ -330,6 +363,7 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
+      tracked = []; g.play = null;
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -369,6 +403,7 @@
       var line = parts2.join('   ·   '); gfx.text(c, line, rtl ? g.W - pad8 : pad8, pad8 + size * 0.5, { size: size, align: rtl ? 'right' : 'left', color: theme.text });
     }
     function render() {
+      drawnArcs = []; drawnTexts = [];
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
       c.save(); c.beginPath(); c.rect(0, 0, g.W, g.H); c.clip();
@@ -384,6 +419,7 @@
       if (def.drawUI) def.drawUI(g, c);
       if (g.status !== 'title') drawHUD(c);
       c.restore();
+      drawnNow = findDrawnControls();
     }
     var last = performance.now(), acc = 0, frozen = false;
     function frame(now) {
@@ -410,6 +446,13 @@
         Object.keys(held).forEach(function (k) { held[k] = false; }); render(); return g.status; },
       hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; },
       freeze: function (on) { frozen = !!on; },
+      // what the game declared (g.play, g.track) and what it draws that looks like a control, read now
+      declared: function () { return declaredNow(); },
+      drawnControls: function () { return drawnNow.slice(); },
+      // n steps with whatever is held NOW (a real finger on the page keeps its button down): no script, nothing released at the end; draws once
+      advance: function (n) { for (var s = 0; s < n && g.status === 'playing'; s++) step(); render(); return g.status; },
+      // the same, and the declared fields read every `every` steps: [{s: the step count, v: the tracked fields}]; a jump that is over by the last step is still seen
+      sample: function (n, every) { var out = []; for (var s = 0; s < n && g.status === 'playing'; s++) { step(); if ((s + 1) % every === 0) out.push({ s: g.steps, v: declaredNow().tracked }); } render(); return out; },
       // persist(false): plays the probe replays start from the saved state of that moment and write nothing to the device; persist(true): back to the device's own entry
       persist: function (on) { S.persist(on); },
       // one write through the same g.save the game uses, and the read of it after a reload: the proof that this browser keeps what the kit saves

@@ -10,6 +10,7 @@ from PIL import Image
 from omni_prod.game_free import assemble
 from omni_prod.game_free import probe as P
 from tests.test_game_free_browser import HAVE_BROWSER, kinds
+from tests.test_game_free_browser import declared
 
 
 def png(bg, fg, size=(120, 160)):
@@ -36,6 +37,7 @@ USING = "Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); Studio.art.sp
 
 
 def run(code, files=FILES, art=ART):
+    code = declared(code).replace('input.dx || 0', 'input.pointer.dx')       # the fixture declares its playing area and moves with the finger, as a game written for the prompt does
     return P.probe_html(assemble.build_page(code, title='t', lang='en', art=art), files=files, passes=('computer', 'phone'))
 
 

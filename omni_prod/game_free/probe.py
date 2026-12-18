@@ -9,6 +9,13 @@ touch screen:
   blank_canvas       the canvas shows one flat colour once the game is running
   slow               fewer than 30 frames in a second
   play_area_small    the game fills less than 85% of the screen (it letterboxes itself into a strip), or its canvas covers less than 85% of the window
+  play_not_declared  the game never set g.play = {x, y, w, h}: the pitch, the arena or the board is not declared, so its size on the screen cannot be checked
+  (play_area_small also fires when the DECLARED playing area is under 45% of the screen on this screen, or sticks out of the canvas)
+  player_not_tracked the game never called g.track(obj): nothing it declared as the player, the ball or the aim can be seen to move
+  controls_dead      a REAL touch (pointer events from the browser, not the kit's own input) on the joystick, on a direction or action button, or a finger drag on the game, left every
+                     tracked field exactly as a play with no touch leaves it (a stick or a direction button must move it by more than a few units)
+  controls_overlap   an on-screen button sits on top of the joystick at rest: the thumb that should steer presses the button
+  fake_controls      the game DRAWS a control on its canvas (a labelled circle, a joystick's two circles, an arrow) and a real touch on it moves nothing it declared
   missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
   hud_unreadable     the HUD's words are smaller than 14 physical pixels
   no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
@@ -43,6 +50,11 @@ DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
 MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
+MIN_PLAY_AREA = 0.45         # the DECLARED playing area (g.play), as a share of the screen it is played on
+HOLD_STEPS = 45              # a real touch is held this many game steps (0.75 s) before the tracked state is read
+SETTLE = 30                  # steps a play runs with no touch before the finger comes
+SAMPLE_EVERY = 3             # the tracked fields are read every 3 game steps of a touch run
+MIN_MOVE_UNITS = 4           # a stick or a direction button must move a tracked field by more than this many world units (0.015 of the short side, at least)
 RUN_STEPS = 150
 PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
 
@@ -65,6 +77,131 @@ _STICK_VISIBLE = """() => { const e = document.querySelector('.stick'); if (!e |
 _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
+
+
+_CONTROL_RECTS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
+  return { name: b.getAttribute('aria-label') || '', dir: b.classList.contains('dir'), x: r.left + r.width / 2, y: r.top + r.height / 2,
+           visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
+_STICK_RECT = """() => { const e = document.querySelector('.stick'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }"""
+
+CUSTOMER = {      # what the customer reads, in plain Hebrew: the model gets the English message, the customer sees this
+    'play_not_declared': 'המשחק לא סימן איפה משחקים, ולכן אי אפשר לוודא שהמגרש גדול מספיק על המסך.',
+    'play_area_small': 'המגרש במשחק קטן מדי על המסך: רוב המסך ריק.',
+    'player_not_tracked': 'המשחק לא סימן מי הדמות או הכדור שזזים, ולכן אי אפשר לוודא שהשליטה עובדת.',
+    'controls_dead': 'המשחק לא מגיב לשליטה: לחצתי על הכפתורים או על הג\'ויסטיק והדמות לא זזה.',
+    'controls_overlap': 'כפתור במשחק יושב על הג\'ויסטיק: כשמניחים את האגודל על הג\'ויסטיק לוחצים בטעות על הכפתור.',
+    'fake_controls': 'יש במשחק כפתורים או ג\'ויסטיק שרק מצוירים על המסך: לחצתי עליהם והמשחק לא הגיב.',
+}
+
+
+def _delta(a: list, b: list, fields_only: str | None = None) -> float:
+    """The biggest difference between two reads of the tracked fields (declared().tracked). A field that is None on one side and a number on the other counts as infinite."""
+    best = 0.0
+    for ra, rb in zip(a, b):
+        for k in ra:
+            if fields_only and k not in fields_only:
+                continue
+            va, vb = ra.get(k), rb.get(k)
+            if va is None or vb is None:
+                if va != vb:
+                    return float('inf')
+                continue
+            best = max(best, abs(va - vb))
+    return best
+
+
+def _touch(cdp, kind: str, points: list[tuple[float, float]]):
+    """One real touch event of the browser (Input.dispatchTouchEvent): the page gets real pointer events with pointerType 'touch', the same as a finger (one id per finger)."""
+    cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i + 1} for i, (x, y) in enumerate(points)]})
+
+
+def _touch_run(page, cdp, fingers: list[list[tuple[float, float]]] | None, steps: int = HOLD_STEPS, tail: int = 12) -> dict:
+    """A fresh play, then every finger down at the first point of its path, each walking the rest of its path (the game advances a share of `steps` after each move), all lifted, and `tail`
+    more steps (a button that acts on release: a kick). Returns {step count: the tracked fields}, read every SAMPLE_EVERY steps all along (a jump is over by the end: only the way shows it).
+    fingers None: a play with no finger at all, the same number of steps. The game is frozen (no real clock): the same seed and the same steps give the same state, so any difference is the touch."""
+    page.evaluate('() => window.__studio.start()')
+    seen: dict = {}
+
+    def adv(n):
+        for row in page.evaluate('([n, e]) => window.__studio.sample(n, e)', [n, SAMPLE_EVERY]):
+            seen[row['s']] = row['v']
+    adv(SETTLE)                                          # a game starts with the hero still falling to the ground, the ball still placed: a real finger comes after that
+    if fingers is None:
+        adv(steps + tail)
+    else:
+        longest = max(len(f) for f in fingers)
+        part = max(SAMPLE_EVERY, steps // longest // SAMPLE_EVERY * SAMPLE_EVERY)
+        _touch(cdp, 'touchStart', [f[0] for f in fingers])
+        adv(part)
+        for i in range(1, longest):
+            _touch(cdp, 'touchMove', [f[min(i, len(f) - 1)] for f in fingers])
+            adv(part)
+        _touch(cdp, 'touchEnd', [])
+        adv(tail)
+    return seen
+
+
+def _delta_runs(a: dict, b: dict) -> float:
+    """The biggest difference between two touch runs at the step counts both read."""
+    return max((_delta(a[s], b[s]) for s in a.keys() & b.keys()), default=0.0)
+
+
+def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: dict):      # bad(kind, message, customer): _run's bad_for_customer
+    """Controls that work with a real finger (phone only). Nothing of the kit's own input is bypassed: pointer events reach the .stick, the .tb buttons and the canvas as a finger sends them."""
+    thr = max(MIN_MOVE_UNITS, 0.015 * min(W, H))
+    cdp = ctx.new_cdp_session(page)
+    if not page.evaluate('() => window.__studio.declared().tracked.length'):
+        bad('player_not_tracked', 'the game never called g.track(obj): declare what the player moves (the player, the ball, the aim) with g.track(obj), default fields x and y', CUSTOMER['player_not_tracked'])
+        return
+    idle = _touch_run(page, cdp, None)
+    rows, dead = [], []
+    cw, ch = vp['width'], vp['height']
+
+    def wiggle(x, y):                                  # a thumb that pushes a stick right, then up
+        return [(x, y), (x + 48, y), (x + 48, y - 48)]
+
+    def check(label: str, tries, need_move: bool, kind: str = 'controls_dead', combo=None):
+        """tries: the sets of fingers to try; the control counts as wired if ANY of them moves a tracked field. combo (a finger that moves the player): a modifier button (run, aim) is
+        also tried held together with it, against that finger alone."""
+        best = max(_delta_runs(_touch_run(page, cdp, t), idle) for t in tries)
+        if best == 0 and combo is not None:
+            base = _touch_run(page, cdp, [combo])
+            best = max(_delta_runs(_touch_run(page, cdp, [combo, *t]), base) for t in tries)
+        rows.append({'control': label, 'moved': round(best, 3) if best != float('inf') else 'inf', 'needs': thr if need_move else '>0'})
+        if best == 0 or (need_move and best < thr):
+            dead.append((label, kind))
+    buttons = [b for b in page.evaluate(_CONTROL_RECTS) if b['visible']]
+    mover = None                                       # a finger that moves the player, for the buttons that only modify a move
+    st = page.evaluate(_STICK_RECT) if ctl['move'] == 'stick' else None
+    if st:
+        under = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('#touch .tb') ? (e.closest('.tb').getAttribute('aria-label') || 'a button') : null; }", [st['x'], st['y']])
+        if under:
+            bad('controls_overlap', f"the on-screen button {under!r} is on top of the joystick: a thumb put on the joystick presses the button instead", CUSTOMER['controls_overlap'])
+        check('stick', [[wiggle(st['x'], st['y'])]], True)
+        mover = wiggle(st['x'], st['y'])
+    dirs = [b for b in buttons if b['dir']]
+    for b in dirs:
+        check(f"button {b['name']}", [[[(b['x'], b['y'])]]], True)
+    if dirs and mover is None:
+        d0 = next((b for b in dirs if b['name'] == 'right'), dirs[0])
+        mover = [(d0['x'], d0['y'])]
+    for b in buttons:
+        if not b['dir']:
+            check(f"button {b['name']}", [[[(b['x'], b['y'])]]], False, combo=mover)
+    if ctl['pointer']:
+        paths = [[(cw * .5, ch * .75), (cw * .35, ch * .55), (cw * .25, ch * .35)], [(cw * .3, ch * .6), (cw * .7, ch * .5), (cw * .8, ch * .3)],
+                 [(cw * .5, ch * .45), (cw * .5, ch * .6), (cw * .5, ch * .78)], [(cw * .5, ch * .5)], [(cw * .3, ch * .4)]]
+        check('finger on the game', [[p] for p in paths], False)
+    for d in page.evaluate('() => window.__studio.drawnControls()')[:4]:
+        if d['kind'] == 'button' and (ctl['pointer'] or re.search(r'\d', d['label']) or len(d['label']) > 2):
+            continue                                   # a labelled circle in a game played by pointer, or a number in a badge: it may be the game's own picture
+        check(f"drawn {d['kind']} {d['label']}".strip(), [[wiggle(d['x'], d['y']) if d['kind'] == 'stick' else [(d['x'], d['y'])]]], False, 'fake_controls')
+    m['real_touch'] = rows
+    for kind in ('controls_dead', 'fake_controls'):
+        names = [n for n, k in dead if k == kind]
+        if names:
+            bad(kind, ('a real touch on ' + ', '.join(names) + ' left every tracked field exactly as a play with no touch leaves it' + (' (a stick or direction button must move it by more than ' + str(thr) + ' units)' if kind == 'controls_dead' else '')
+                       + (': the control is not wired to what the game moves' if kind == 'controls_dead' else ': it is drawn on the canvas and nothing reacts; declare controls.move / controls.buttons (the kit draws and wires them) or read input.pointer')), CUSTOMER[kind])
 
 
 def _chromium():
@@ -116,6 +253,10 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
 
     def bad(kind, msg):
         findings.append({'kind': kind, 'where': where, 'message': msg})
+
+    def bad_for_customer(kind, msg, customer):
+        """A finding the customer would notice: the sentence in plain Hebrew (CUSTOMER) is its own field and also ends the message, which is all the build's failure text carries."""
+        findings.append({'kind': kind, 'where': where, 'message': f'{msg} | {customer}', 'customer': customer})
     vp = (PHONE_SIDEWAYS if sideways else PHONE) if phone else DESKTOP
     ctx = browser.new_context(viewport=vp, has_touch=phone, is_mobile=phone, device_scale_factor=1)
     page = ctx.new_page()
@@ -150,12 +291,23 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         frac = (w['W'] * w['s']) * (w['H'] * w['s']) / (cw * ch)
         m['area'] = round(frac, 3)
         if frac < MIN_AREA:
-            bad('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
+            bad_for_customer('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
         box = page.evaluate(_CANVAS_BOX)
         cover = (box['cw'] * box['ch']) / max(1.0, box['vw'] * box['vh'])
         m['canvas_cover'] = round(cover, 3)
         if cover < MIN_AREA:
-            bad('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
+            bad_for_customer('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
+        decl = page.evaluate('() => window.__studio.declared()')
+        if decl['play'] is None:
+            bad_for_customer('play_not_declared', 'the game never set g.play = {x, y, w, h} (world units) to the area where the game is played (the pitch, the arena, the board)' + (f": g.play is a {decl['playRaw']}, not an object of four finite numbers" if decl['playRaw'] else '') + '; set it in init and again in update (it follows g.W and g.H)', CUSTOMER['play_not_declared'])
+        else:
+            pl = decl['play']
+            share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)
+            m['play'] = {'rect': pl, 'share': round(share, 3)}
+            if pl['w'] <= 0 or pl['h'] <= 0 or pl['x'] < -1 or pl['y'] < -1 or pl['x'] + pl['w'] > w['W'] + 1 or pl['y'] + pl['h'] > w['H'] + 1:
+                bad_for_customer('play_area_small', f"g.play {pl} is empty or sticks out of the canvas ({w['W']:.0f} x {w['H']:.0f} units)", CUSTOMER['play_area_small'])
+            elif share < MIN_PLAY_AREA:
+                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen; at least {MIN_PLAY_AREA:.0%}: lay it out from g.W and g.H so it fills the screen (on a phone held upright: at least 60% of the width)", CUSTOMER['play_area_small'])
         if st['hudPx'] < MIN_HUD_PX - 0.01:
             bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
         if phone:
@@ -206,6 +358,8 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         m['inputs_that_change_the_picture'] = changed
         if not changed:
             bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
+        if phone:
+            _real_controls(page, ctx, vp, st['controls'], W, H, bad_for_customer, m)
         ph = page.evaluate('() => window.__studio.stats().photos')
         m['photos'] = ph
         if ph['declared'] and ph['loaded'] < ph['declared']:
