@@ -1,3 +1,8 @@
+# 2026-12-18 - Release of main c905ad65 (#799, #800) to Vercel production (Claude Code; docs-only note)
+
+- Contains #799 (the game prompt names the words the checker refuses as names; no checker rule changed) and #800 (a style-only picture answer is no longer read as the picture's subject; drawn pictures lose "realistic, high quality"; the owner's free-form game no longer pays for generic hero and icon pictures its page cannot hold, decided in the worker). Worker deployed from this main (run 50188578993).
+- Flags unchanged by this note. NOT verified: a live game build; the pre-build plan shown to the owner (compiled on Vercel) still lists a hero and icon for a free game (known limit).
+- Owner's standing release order: "תפרוס תמיד מה שמוכן". No code change in this commit.
 # 2026-12-17 - Release of main c9c718a1 (#793) to Vercel production (Claude Code; docs-only note)
 
 - Contains #793: a refused game goes to repair rounds with the real size; `Studio.counter` is allowed; the owner account's game code ceiling is 120,000 characters (others 60,000). Worker deployed from this main (run 50160458886, success).
