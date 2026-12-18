@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_browser.py",
+ "line_sha256": "91d0033f2637c759cf50d1e306d44e0371d619fdc90e5c809e7beac86c3fcfad",
+ "count": 1,
+ "reason": "the new class of real-controls tests needs a Chromium, like every class of this file (the same skipUnless condition, named once); browser-python's game-free job, which has one, fails on any skip, so it cannot be skipped where it matters",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "unsigned: waiting for the owner (CLAUDE.md section 8). Not signed by Claude Code."
+}
