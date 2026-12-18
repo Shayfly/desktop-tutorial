@@ -1,0 +1,134 @@
+{
+ "pr": "rights-name-word-boundary",
+ "sha256": [
+  "tests/test_rights_name_word_boundary.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the person-name check is a substring again (`name in low`): מסירות / מסיבה are Messi",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        for name in _PERSON_HINTS:\n            if _HINT_RE[name].search(low):",
+     "new": "        for name in _PERSON_HINTS:\n            if name in low:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_words_that_only_contain_a_name_are_clear",
+    "test_the_owners_football_sentence_passes_the_worker_gate",
+    "test_the_like_exemption_is_not_blocked_by_a_name_inside_a_word"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the brand/character-name check is a substring again (`name in low`)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        for name in _BRAND_CHARACTER_HINTS:\n            if _HINT_RE[name].search(low):",
+     "new": "        for name in _BRAND_CHARACTER_HINTS:\n            if name in low:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_words_that_only_contain_a_name_are_clear"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a Hebrew name may be followed by Hebrew letters again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "+ re.escape(name) + '(?![\\u05d0-\\u05ea])'",
+     "new": "+ re.escape(name)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_words_that_only_contain_a_name_are_clear",
+    "test_the_owners_football_sentence_passes_the_worker_gate",
+    "test_every_listed_name_is_found_as_a_word_and_not_inside_a_longer_word",
+    "test_the_like_exemption_is_not_blocked_by_a_name_inside_a_word"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a Hebrew name no longer accepts attached prefix letters (למסי, והמסי are missed)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "[\\u05d1\\u05d5\\u05db\\u05dc\\u05de\\u05d4\\u05e9]{0,2}' + re.escape(name)",
+     "new": "' + re.escape(name)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_a_real_person_name_stays_high_in_a_character_context"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a Latin name no longer accepts a plural / possessive s or 'land' (Nikes, Mario's, Disneyland are missed)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "(?:['\\u2019]?s|land)?(?![A-Za-z0-9])",
+     "new": "(?![A-Za-z0-9])"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_a_real_brand_or_character_name_stays_a_finding"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a Latin name matches inside a longer word again (drakeling, marvelous)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "(?![A-Za-z0-9])\"",
+     "new": "\""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_words_that_only_contain_a_name_are_clear",
+    "test_every_listed_name_is_found_as_a_word_and_not_inside_a_longer_word"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the like-exemption's risk test (_risky) reads names as a substring again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_HINTS = re.compile('|'.join(_hint_pattern(h) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS))",
+     "new": "_HINTS = re.compile('|'.join(re.escape(h) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS))"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_every_listed_name_is_found_as_a_word_and_not_inside_a_longer_word",
+    "test_the_like_exemption_is_not_blocked_by_a_name_inside_a_word"
+   ]
+  }
+ ]
+}

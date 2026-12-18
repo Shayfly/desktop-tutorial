@@ -250,7 +250,21 @@ def _fields_clean(tail: str, hebrew: bool) -> bool:
 
 
 _DIGIT = re.compile(r'\d')
-_HINTS = re.compile('|'.join(re.escape(h) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS))
+
+
+def _hint_pattern(name: str) -> str:
+    # A hint is a WORD, not a run of letters (2026-12-18: "מסי" = Messi sat inside "מסירות" / "מסיבה", and a football game
+    # that talked about passes ended in `rights_gate_not_clear`). Hebrew: no Hebrew letter after it, and none before it except
+    # up to two attached prefix letters (ב ל מ ה ו כ ש: "למסי", "והמסי"). Latin: no Latin letter or digit before it, and none
+    # after it except a plural / possessive "s" or "land" ("Nikes", "Mario's", "Disneyland"); a Hebrew letter next to a Latin
+    # name stays a match ("לMario"). The hint lists are unchanged: a name that was caught as a whole word is caught as before.
+    if re.search('[\u05d0-\u05ea]', name):
+        return '(?<![\u05d0-\u05ea])[\u05d1\u05d5\u05db\u05dc\u05de\u05d4\u05e9]{0,2}' + re.escape(name) + '(?![\u05d0-\u05ea])'
+    return '(?<![A-Za-z0-9])' + re.escape(name) + "(?:['\u2019]?s|land)?(?![A-Za-z0-9])"
+
+
+_HINT_RE = {h: re.compile(_hint_pattern(h)) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS}
+_HINTS = re.compile('|'.join(_hint_pattern(h) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS))
 
 
 def _words(low: str) -> list[str]:
@@ -376,14 +390,14 @@ class RightsEngine:
 
         low = clean.lower()
         for name in _PERSON_HINTS:
-            if name in low:
+            if _HINT_RE[name].search(low):
                 # Person names alone are not automatically infringement, but product/voice/game
                 # commercialization around the identity warrants review.
                 if any(x in low for x in ('game', 'character', 'avatar', 'face', 'likeness', 'משחק', 'דמות', 'פנים')):
                     add(RightKind.PERSONA_LIKENESS, name, 'Named real person detected in a character/likeness context.', RiskLevel.HIGH,
                         'Use a fictional/original person or attach verified consent/license for the intended scope.')
         for name in _BRAND_CHARACTER_HINTS:
-            if name in low:
+            if _HINT_RE[name].search(low):
                 add(RightKind.COPYRIGHT, name, 'Recognizable third-party character/brand reference detected.', RiskLevel.HIGH,
                     'Extract only generic mechanics/attributes and create original names, characters, art, music and branding.')
                 add(RightKind.TRADEMARK, name, 'Recognizable third-party brand/character name may create trademark/source confusion risk.', RiskLevel.REVIEW,
