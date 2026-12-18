@@ -186,6 +186,22 @@ def strip_photo(data: bytes, mime: str) -> tuple[bytes, str]:
     return out.getvalue(), 'image/png'
 
 
+MAX_DESCRIPTION_CHARS = 900       # what the translation is asked for: the English line is bounded (image_prompt.MAX_CHARS), so is its source
+
+
+def art_description(request: str, *, limit: int = MAX_DESCRIPTION_CHARS) -> str:
+    """What the game's art is made from: the game's name and play line and the customer's answer about the picture FIRST,
+    then the request as it came, the whole bounded to `limit` characters at a word. A long brief (the owner's run past 1,700
+    characters) put the subject at the end of the text and a bound cut it off; now the subject is what the bound keeps. A
+    request with neither is returned unchanged."""
+    from .capability_planner import game_subject, recorded_picture_answer
+    head = [part for part in (game_subject(request), recorded_picture_answer(request)) if part]
+    if not head:
+        return request
+    text = ' | '.join(dict.fromkeys(head)) + '\n\n' + request
+    return text if len(text) <= limit else text[:limit].rsplit(' ', 1)[0]
+
+
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is

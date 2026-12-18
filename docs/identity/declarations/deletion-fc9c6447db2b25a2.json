@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "31d021cbe4e55c4612c47d04a82eaa687fb945fb789319c9dab51c4f3b956ba1",
+ "reason": "Lines replaced, not removed: the guard's handle rule, the size parameter, the refused-answer round, the prompt's size sentence, the failure code and the new words (PR 793, the owner's football game of 2026-12-17)",
+ "pr": "793",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a customer-visible build failure (a game refused for using the kit's own Studio.counter) is fixed and its size refusals become repair rounds"
+}

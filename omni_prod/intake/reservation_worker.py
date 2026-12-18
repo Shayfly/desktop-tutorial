@@ -233,6 +233,7 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
         # 2026-11-29 (production, prj_YM5jpbT, 18:08Z): the rule of 2026-11-08 "plain text IS the reply" put gemini-3-5-flash-lite's
         # own checklist ("ONLY JSON? Yes. * No markdown outside JSON? Yes ... Generating JSON.{") in the customer's chat bubble.
         # Text that is not a parsed reply is never shown: a failed turn carries its true cause (error) and nothing else.
+        exc.led_conversation = '-led' in str(payload.get('prompt_version') or '')      # the led conversation's prompt version says whose call this was
         raw = raw_from_failed_output(exc, r.id, customer_message_of(payload.get('user') or ''))
         if raw is not None:
             error = None
@@ -401,11 +402,26 @@ def customer_message_of(user: str) -> str:
     return user.rsplit(marker, 1)[1] if marker in (user or '') else ''
 
 
-def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '') -> dict | None:
+def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '', led: bool = False) -> dict | None:
     """What a failed model output still gives: the reply of a JSON envelope that was cut after a complete "reply" (2026-11-09:
     a long brief filled the output budget), else None. The text of an answer that is not such an envelope is never a
     reply (2026-11-29, production prj_YM5jpbT 18:08Z: the model's checklist, "ONLY JSON? Yes. ... Generating JSON.{", was
     shown to the customer under the rule "plain text IS the reply"). A failure with no reply is logged with its true cause."""
+    cut_text = (getattr(exc, 'last_raw', None) or '').strip()
+    if (led or getattr(exc, 'led_conversation', False)) and cut_text.startswith('{') and (getattr(exc, 'last_diagnostic', None) or {}).get('finish_reason') == 'max_tokens':
+        # ONLY the led conversation, ONLY an answer the provider itself cut at its output allowance (2026-12-17, production, the owner's first led turn:
+        # finish_reason=max_tokens at 700 tokens). Any other format failure stays rejected, as T3 intends, for every flag.
+        partial, unfinished = complete_members_ex(cut_text)
+        from .interpreter import reply_problem
+        # the reply is used ONLY when it is a closed string AND the list of what the customer changed is whole: no regex on the customer's message
+        # decides what "a change" is (round 12, B-1: a message such as "וגם עמוד מחירון" is a change no verb list recognises). A cut `asks` / `ready`
+        # is not used either, and a cut inside the reply is never shown (a sentence cut in the middle of a word)
+        list_lost = unfinished is not None and unfinished != 'proposals' and unfinished != 'requirements' or 'changes' not in partial
+        reply = None if list_lost or not isinstance(partial.get('reply'), str) else partial['reply']
+        if reply and len(reply.strip()) >= 20 and not reply_problem(reply.strip(), 'he' if re.search('[\u05d0-\u05ea]', reply) else 'en', message):
+            keep = {k: v for k, v in partial.items() if k in ('proposals', 'requirements', 'asks', 'ready', 'changes')}
+            logging.getLogger(__name__).error('INTAKE_MODEL_OUTPUT_CUT reservation=%s kept=%s output_chars=%s', reservation_id, ','.join(sorted(keep)), len(cut_text))
+            return {**{'proposals': [], 'requirements': []}, **keep, 'reply': reply.strip()[:1200], '_cut': True}
     prose = (getattr(exc, 'text', '') or '').strip()
     if prose.startswith('{'):
         salvaged = salvage_reply(prose, message)
@@ -416,6 +432,61 @@ def raw_from_failed_output(exc, reservation_id: str = '?', message: str = '') ->
         reservation_id, failure_kind(exc), f'{type(exc).__name__}: {str(exc)[:160]}', len(prose),
         'json' if prose.startswith('{') else 'text')
     return None
+
+
+def complete_members_ex(text: str) -> tuple[dict, str | None]:
+    """(the COMPLETE top-level members of a JSON object that was cut off, the key of the member that was not whole or None).
+    A string, an object or an array is whole only when it is closed; a number or a literal only when something follows it (a cut "-3e2" must not read as -3);
+    only `proposals` and `requirements` keep the whole elements of an array that was cut, because a fact with its own evidence stands alone: a cut
+    `changes` or `asks` is NOT used, a half list of what the customer changed would read as the whole list. Nothing is repaired or invented."""
+    import json
+    dec, n = json.JSONDecoder(), len(text or '')
+    i = (text or '').find('{')
+    if i < 0:
+        return {}, None
+
+    def skip(p, extra=''):
+        while p < n and (text[p].isspace() or text[p] in extra):
+            p += 1
+        return p
+    out, pos = {}, i + 1
+    while True:
+        pos = skip(pos, ',')
+        if pos >= n or text[pos] == '}':
+            return out, None
+        try:
+            key, end = dec.raw_decode(text, pos)
+        except ValueError:
+            return out, None                # the cut is inside a key: no member is unfinished
+        pos = skip(end)
+        if not isinstance(key, str) or pos >= n or text[pos] != ':':
+            return out, None
+        pos = skip(pos + 1)
+        if pos >= n:
+            return out, key
+        try:
+            value, end = dec.raw_decode(text, pos)
+        except ValueError:
+            if text[pos] == '[' and key in ('proposals', 'requirements'):
+                items, p = [], pos + 1
+                while True:
+                    p = skip(p, ',')
+                    if p >= n or text[p] == ']':
+                        break
+                    try:
+                        item, p = dec.raw_decode(text, p)
+                    except ValueError:
+                        break
+                    items.append(item)
+                out[key] = items
+            return out, key
+        if end >= n and not isinstance(value, (str, list, dict)):
+            return out, key                 # a number or literal at the very end of the text may be cut ("-3e2" read as -3)
+        out[key], pos = value, end
+
+
+def complete_members(text: str) -> dict:
+    return complete_members_ex(text)[0]
 
 
 def salvage_reply(text: str, message: str = '') -> str | None:

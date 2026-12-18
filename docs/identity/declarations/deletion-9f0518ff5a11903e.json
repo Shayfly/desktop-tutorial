@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "27fc9754cf28e9907e452029e5060724a3be2d1b8415c42e56a3cc5df0878182",
+ "reason": "writer_bound rewritten in place to take the three bounds as keyword arguments (defaults: the writer's own constants) and calls_made to count the calls of a turn that asked the model again; every existing caller and the writer's behaviour are unchanged",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\", \"תמיד המודל צריך להיות פעיל\", and the 29th shard: \"לגבי המקטע תעשה 1.\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
+}

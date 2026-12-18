@@ -26,7 +26,7 @@ import uuid
 from . import budget as B
 from .interpreter import (MAX_MESSAGE_CHARS, MAX_OUTPUT_TOKENS, PROMPT_VERSION, SYSTEM, DeterministicInterpreter,
                           Interpretation, merge, validate_model_output, contextual_user, max_tokens_for, prompt_version_for,
-                          system_for)
+                          system_for, _led_on)
 
 INTAKE_QUEUE = 'omni-intake'
 JOB = 'omni_prod.intake.reservation_worker.rq_execute'
@@ -49,6 +49,7 @@ class ReservedWorkerInterpreter:
         # a led turn (owner_led): the most ONE call may be quoted at, computed by the caller from the conversation's own cap; a quote above it
         # is refused BEFORE anything is reserved (None = no bound of its own, as for every other turn)
         self.max_quote_usd = max_quote_usd
+        self.led_max_tokens = None      # a silent retry of a led call (supervisor._led_retry) asks for a higher output allowance than the first
         self.venice_profile = venice_profile   # the conversation agent's Sonnet profile (owner 2026-11-18), or None
         self.task = task          # 'conversation' or the escalated 'conversation_complex' (lanes.choose)
         self.account_id, self.project_id, self.request_key = account_id, project_id, request_key
@@ -66,6 +67,8 @@ class ReservedWorkerInterpreter:
         base = self.fallback.interpret(message, brief)
         user = contextual_user(message, brief, getattr(self, 'history', ()), getattr(self, 'platform', None), getattr(self, 'led', None))
         system, max_tokens, version = system_for(), max_tokens_for(), prompt_version_for()      # the reading prompt; a led turn adds its rules
+        if self.led_max_tokens and _led_on():
+            max_tokens = max(max_tokens, int(self.led_max_tokens))         # only inside a led turn of the owner's account
         try:
             quote = B.quote(system=system, user=user, max_tokens=max_tokens, task=self.task,
                             venice_profile=self.venice_profile)
@@ -139,6 +142,8 @@ class ReservedWorkerInterpreter:
             base.dropped.append('model reply not available: ' + str(result.get('error') or current.failure_reason)[:200])
             base.cost_usd, base.cost_state = cost, current.cost_state
             return base
+        if isinstance(result.get('raw'), dict) and result['raw'].get('_cut'):            # the answer was cut at its output allowance: what was whole is used, and the log says so
+            base.dropped.append('model output cut at max_tokens; the complete fields were used')
         model, why = validate_model_output(result.get('raw'), message)
         if model is None:
             base.dropped.append('model output malformed; deterministic result used' + (f' ({why[-1]})' if why else ''))

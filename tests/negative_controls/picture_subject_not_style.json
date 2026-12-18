@@ -1,0 +1,184 @@
+{
+  "pr": "picture-subject-not-style",
+  "sha256": [
+    "tests/test_picture_subject_not_style.py",
+    "omni_prod/capability_planner.py",
+    "omni_prod/image_prompt.py",
+    "omni_prod/image_retry.py",
+    "omni_prod/generated_images.py",
+    "omni_prod/game_studio_art.py",
+    "omni_prod/worker_tasks.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "a style-only reply is taken as the picture's subject again (the business never enters)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "return words if kind == 'answer' and not is_style_only(words) else None",
+          "new": "return words if kind == 'answer' else None"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_a_style_only_answer_is_the_style_and_the_subject_is_the_business"
+      ],
+      "expect_failed": [
+        "test_a_style_only_answer_is_the_style_and_the_subject_is_the_business"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "the style the customer stated is not recorded in constraints.style (the English prompt never carries it)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_planner.py",
+          "old": "if picture_style and _kind(purpose) in (\"hero\", \"icon\"):",
+          "new": "if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ],
+      "expect_failed": [
+        "test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the English prompt of a 2D illustration is ended with \"realistic, high quality\" again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_prompt.py",
+          "old": "{finish_for(english, style)}",
+          "new": "; realistic, high quality"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ],
+      "expect_failed": [
+        "test_the_english_prompt_holds_the_subject_and_the_style_and_is_not_made_realistic"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the retry prompt of a 2D illustration is ended with \"realistic, high quality\" again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "finish = finish_for(english, str((constraints or {}).get('style') or ''))",
+          "new": "finish = '; realistic, high quality'"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestStyleIsNotTheSubject::test_the_retry_prompt_is_not_made_realistic_for_an_illustration"
+      ],
+      "expect_failed": [
+        "test_the_retry_prompt_is_not_made_realistic_for_an_illustration"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "a picture whose subject shows nothing (a style sentence, under three letters) is retried and paid for again",
+      "mutations": [
+        {
+          "file": "omni_prod/image_retry.py",
+          "old": "if not judgeable(subject, detail) or is_style_only(subject):",
+          "new": "if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestNoRetryWithoutAConcreteSubject::test_a_subject_of_only_style_words_is_not_retried_and_it_is_said_loudly"
+      ],
+      "expect_failed": [
+        "test_a_subject_of_only_style_words_is_not_retried_and_it_is_said_loudly"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the worker's filter leaves a free game's generic hero and icon in the plan",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "if not images or not is_game_build(request) or not free_enabled(account):",
+          "new": "if True:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
+      ],
+      "expect_failed": [
+        "test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "the filter ignores the free flag and the account: every game, the kit game and another account's too, loses its pictures",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "if not images or not is_game_build(request) or not free_enabled(account):",
+          "new": "if not images or not is_game_build(request):"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_every_other_build_keeps_the_plan_as_compiled"
+      ],
+      "expect_failed": [
+        "test_every_other_build_keeps_the_plan_as_compiled"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "a free game with no art plan is told its art is made by the game's pipeline (the worker's art flag is not read)",
+      "mutations": [
+        {
+          "file": "omni_prod/generated_images.py",
+          "old": "why = LEFT_OUT_GAME_ART if art_enabled(account) else LEFT_OUT_GAME_CODE",
+          "new": "why = LEFT_OUT_GAME_ART"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
+      ],
+      "expect_failed": [
+        "test_the_owners_free_game_with_no_art_plan_makes_no_generic_image_and_says_it_is_painted_in_code"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the game's art is made from the request as it came again (the subject is last and the bound cuts it)",
+      "mutations": [
+        {
+          "file": "omni_prod/game_studio_art.py",
+          "old": "    text = ' | '.join(dict.fromkeys(head)) + '\\n\\n' + request\n",
+          "new": "    text = request + '\\n\\n' + ' | '.join(dict.fromkeys(head))\n"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestTheGamesArtIsMadeFromItsSubjectFirst::test_the_subject_is_first_and_survives_a_long_brief"
+      ],
+      "expect_failed": [
+        "test_the_subject_is_first_and_survives_a_long_brief"
+      ]
+    },
+    {
+      "id": "NC10",
+      "what": "the worker no longer calls the filter before the capability stage (the pictures are made and paid for)",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "capability_plan = without_free_game_pictures(capability_plan, request=request, prompt=prompt)",
+          "new": "pass  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_picture_subject_not_style.py::TestAFreeGamesArtIsNotAGenericPicture::test_the_worker_filters_the_plan_before_the_capability_stage_makes_a_picture"
+      ],
+      "expect_failed": [
+        "test_the_worker_filters_the_plan_before_the_capability_stage_makes_a_picture"
+      ]
+    }
+  ]
+}

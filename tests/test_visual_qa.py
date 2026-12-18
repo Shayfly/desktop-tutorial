@@ -360,8 +360,13 @@ class FloatOverlapTests(unittest.TestCase):
         self.assertEqual([f for f in report['findings'] if not isinstance(f, dict) or f.get('kind') == 'x'], [])
 
     def test_what_the_audited_page_logs_after_the_scan_began_is_not_its_console(self):
-        page = float_page('', '<script>setTimeout(function () { console.error("late error"); }, 2000);</script><main><h1>מסעדה</h1></main>')
+        # Not a timer: the page marks itself loaded, then logs an error the moment the SERVER has seen another visitor open "/" (the float scan opens it). With the audited page
+        # closed before the scan (as the script does) nobody is left to log it; with the page still listening it logs it, however fast or slow the machine is
+        # (the first version logged at 2000 ms, which a fast runner's whole scan beat: control FO34 went red on main with the test green).
+        page = float_page('', '<script>fetch("/__mark").then(function () { (function poll() { fetch("/__scan").then(function (r) { return r.text(); }).then(function (t) {'
+                             ' if (t === "1") { console.error("late error"); } else { setTimeout(poll, 20); } }); })(); });</script><main><h1>מסעדה</h1></main>')
         report = self.run_script({'index': page})
+        self.assertIn(report['float_scan']['status'], ('OK', 'PARTIAL'), report['float_scan'])        # the scan did run: the server was asked for "/" a second time
         self.assertEqual([f for f in report['findings'] if f['kind'] == 'console_error'], [])
 
     def test_findings_beyond_the_pages_six_are_counted_not_dropped_silently(self):
