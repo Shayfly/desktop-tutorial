@@ -119,7 +119,10 @@ UPRIGHT_AND_SIDEWAYS = ('phone', 'phone_sideways')
 REAL_KINDS = {'play_not_declared', 'play_area_small', 'player_not_tracked', 'controls_dead', 'controls_overlap', 'fake_controls'}
 
 
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+BROWSER_ONLY = unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')        # the same condition as the classes above, named once for this class
+
+
+@BROWSER_ONLY
 class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
     """The owner built a football game and got a pitch a sixth of the screen wide and a joystick that did nothing, after "all checks passed": the probe checked the kit, not what the
     model drew. The playing area is DECLARED (g.play) and measured; a real finger touches the stick, every button and the game, and what the game declared it moves (g.track) must move."""
