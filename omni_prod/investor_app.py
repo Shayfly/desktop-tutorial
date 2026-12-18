@@ -2728,6 +2728,21 @@ class V28AttachmentUpload(BaseModel):
     annotation: dict | None = None
 
 
+class V28HeroPreview(BaseModel):
+    attachment_id: str = Field(min_length=4, max_length=80)
+    description: str = Field(default='', max_length=2000)
+    role: str = Field(default='other', pattern='^(person|product|place|other)$')
+
+
+class V28HeroApprove(BaseModel):
+    photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+    hero_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class V28HeroReject(BaseModel):
+    photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
 class V28LocateRequest(BaseModel):
     selection: dict
 
@@ -4470,6 +4485,73 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
     return public(row)
+
+
+@app.get('/api/v28/projects/{project_id}/game-hero-preview')
+def v28_game_hero_status(project_id: str, request: Request) -> dict:
+    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)"""
+    from . import game_studio_art as GA
+    account, _ = _owner(project_id, request)
+    return {'enabled': GA.art_enabled(account.id)}
+
+
+def _hero_parts(project_id: str, request: Request):
+    from . import game_studio_art as GA
+    account, _ = _owner(project_id, request)
+    if not GA.art_enabled(account.id):
+        raise HTTPException(404, 'not available')
+    store = getattr(_v28.engine.workspace, 'storage', None)
+    if _v28_pool is None or store is None:
+        raise HTTPException(503, detail={'error': 'hero_preview_unavailable', 'message': 'the hero preview needs PostgreSQL and durable object storage'})
+    return account, store
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview')
+def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
+    """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
+    import base64 as _b64
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    from .image_prompt import ImagePromptError, gateway_translator
+    from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
+    account, store = _hero_parts(project_id, request)
+    repo = _attachments()
+    try:
+        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=req.attachment_id)
+        data = repo.read(row)
+    except KeyError:
+        raise HTTPException(404, 'attachment not found')
+    provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
+    if provider is None:
+        raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
+    try:
+        out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
+                         build_id=f'preview-{project_id}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
+    except (GA.ArtError, ImagePromptError) as exc:
+        raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
+    return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/approve')
+def v28_game_hero_approve(project_id: str, req: V28HeroApprove, request: Request) -> dict:
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    _account, store = _hero_parts(project_id, request)
+    try:
+        return HP.approve(store, project_id=project_id, photo_sha=req.photo_sha256, hero_sha=req.hero_sha256)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'hero_approval_refused', 'message': str(exc)[:400]}) from exc
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/reject')
+def v28_game_hero_reject(project_id: str, req: V28HeroReject, request: Request) -> dict:
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    _account, store = _hero_parts(project_id, request)
+    try:
+        return HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'hero_rejection_refused', 'message': str(exc)[:400]}) from exc
 
 
 @app.get('/api/v28/projects/{project_id}/attachments')

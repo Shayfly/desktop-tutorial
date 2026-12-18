@@ -827,6 +827,16 @@ Object.assign(T.ar, {
   pkOptionAlt: (dir, font, n, total) => `الاقتراح ${n} من ${total}: ${dir}، اسم النشاط بخط ${font}`,
 });
 
+Object.assign(T.he, { heroTitle:'הדמות שלך, לפני הבנייה', heroAsk:'הצג את הדמות המצוירת', heroWorking:'מצייר את הדמות…', heroCost:'עלות התמונה (מקסימום מצוטט)', heroApprove:'אשר את הדמות',
+  heroApproved:'הדמות אושרה. הבנייה תשתמש בה ולא תשלם עליה שוב.', heroReject:'לא מתאים, בלי דמות מהתמונה', heroRejected:'נדחתה. הבנייה לא תיצור דמות מהתמונה הזו.', heroReused:'התמונה כבר נשמרה, בלי עלות נוספת.',
+  heroAlt:'הדמות המצוירת שנוצרה מהתמונה', heroFail:'לא נוצרה דמות:' });
+Object.assign(T.en, { heroTitle:'Your character, before the build', heroAsk:'Show the cartoon character', heroWorking:'Drawing the character…', heroCost:'Picture cost (quoted maximum)', heroApprove:'Approve the character',
+  heroApproved:'Approved. The build uses it and does not pay for it again.', heroReject:'Not right, no character from this photo', heroRejected:'Rejected. The build will make no character from this photo.', heroReused:'Already kept for this photo, no extra cost.',
+  heroAlt:'The cartoon character made from the photo', heroFail:'No character was made:' });
+Object.assign(T.ar, { heroTitle:'شخصيتك قبل البناء', heroAsk:'اعرض الشخصية الكرتونية', heroWorking:'جارٍ رسم الشخصية…', heroCost:'تكلفة الصورة (الحد الأقصى المقتبس)', heroApprove:'اعتمد الشخصية',
+  heroApproved:'تم الاعتماد. سيستخدمها البناء ولن يدفع ثمنها مرة أخرى.', heroReject:'غير مناسبة، بدون شخصية من هذه الصورة', heroRejected:'رُفضت. لن يصنع البناء شخصية من هذه الصورة.', heroReused:'محفوظة مسبقًا لهذه الصورة، بدون تكلفة إضافية.',
+  heroAlt:'الشخصية الكرتونية المصنوعة من الصورة', heroFail:'لم تُنشأ شخصية:' });
+
 Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing:'כדי להמשיך חסר עוד', stillMissingNone:'כדי להמשיך חסרה עוד תשובה אחת בשיחה.', actDescribeInstead:'לתאר אתר או אפליקציה במקום', describeWebStart:'אני רוצה אתר ש', openRequirements:'לבחירה במסך "דרישות"', updateDraft:'עדכן את התוכנית', editAll:'עריכת הבקשה', minimizeContext:'סגירה',
   colourExample:'למשל: ורוד עדין עם שמנת וזהב', fontSample:'כך ייראה הטקסט באתר שלכם', fontUnavailable:'הדוגמה עדיין לא נטענה',
   guidedMode:'מצב שאלון מובנה — שיחת AI אינה פעילה כרגע', aiMode:'מצב שיחת AI מוגדר — הזמינות תלויה בספק ובתקציב', draftNote:'אפשר לשנות כמה פרטים. רק ״עדכן״ יחיל את השינויים.',
@@ -3175,6 +3185,60 @@ async function payForSketchWords(st, a) {
   updateSketchDom(st);
   scheduleSketchPoll(st);
 }
+// The owner's hero preview (owner 2026-12-18; omni_prod/game_hero_preview.py): under a message that carries ONE picture, only when the server says this account
+// gets it (OMNI_GAME_FREE_ART=owner, the owner's account); for everyone else nothing is drawn. One request, kept per photo: the build does not pay again.
+const heroState = {};
+// the hero comes on flat green (#00ff00); the game keys it out, so the card shows the figure the same way (a canvas copy, the stored picture is not touched)
+function keyOutGreen(ev) {
+  const img = ev.target;
+  if (img.dataset.keyed || !img.naturalWidth) return;
+  try {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 200 && px[i] < 90 && px[i + 2] < 90) px[i + 3] = 0;
+    g.putImageData(d, 0, 0);
+    img.dataset.keyed = '1'; img.src = c.toDataURL('image/png');
+  } catch (e) { /* the picture stays as it came: the preview is still shown */ }
+}
+function heroCard(a, said) {
+  const st = heroState[a.id] || (heroState[a.id] = { status: 'unknown' });
+  if (st.status === 'unknown') {
+    st.status = 'checking';
+    api(`/api/v28/projects/${pid()}/game-hero-preview`).then(r => { st.status = r && r.enabled ? 'idle' : 'off'; renderChat(); }).catch(() => { st.status = 'off'; });
+  }
+  if (['unknown', 'checking', 'off'].includes(st.status)) return null;
+  const kids = [h('strong', {}, t('heroTitle'))];
+  const run = async () => {
+    st.status = 'working'; st.error = null; renderChat();
+    try { st.data = await api(`/api/v28/projects/${pid()}/game-hero-preview`, { method: 'POST', body: { attachment_id: a.id, description: String(said || '').slice(0, 2000) } }); st.status = 'shown'; }
+    catch (e) { st.status = 'failed'; st.error = explain(e); }
+    renderChat();
+  };
+  if (st.status === 'idle') kids.push(h('button', { type: 'button', class: 'secondary', onclick: run }, t('heroAsk')));
+  if (st.status === 'working') kids.push(h('p', { role: 'status', class: 'hint' }, t('heroWorking')));
+  if (st.status === 'failed') kids.push(h('p', { role: 'alert', class: 'hint', dir: 'auto' }, `${t('heroFail')} ${st.error}`), h('button', { type: 'button', class: 'secondary', onclick: run }, t('tryAgain')));
+  if (['shown', 'approved', 'rejected'].includes(st.status) && st.data) {
+    kids.push(h('img', { class: 'heroPreview', alt: t('heroAlt'), width: 192, src: `data:image/png;base64,${st.data.image_base64}`, onload: keyOutGreen }));
+    kids.push(h('p', { class: 'hint' }, st.data.reused ? t('heroReused') : `${t('heroCost')}: ${st.data.quote_usd} USD`));
+    if (st.data.note) kids.push(h('p', { class: 'hint heroNote', dir: 'auto' }, st.data.note));
+  }
+  if (st.status === 'shown') kids.push(h('div', { class: 'actions' },
+    h('button', { type: 'button', onclick: async () => {
+      try { await api(`/api/v28/projects/${pid()}/game-hero-preview/approve`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256, hero_sha256: st.data.hero_sha256 } }); st.status = 'approved'; }
+      catch (e) { st.status = 'failed'; st.error = explain(e); }
+      renderChat();
+    } }, t('heroApprove')),
+    h('button', { type: 'button', class: 'secondary', onclick: async () => {
+      try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }); st.status = 'rejected'; }
+      catch (e) { st.status = 'failed'; st.error = explain(e); }
+      renderChat();
+    } }, t('heroReject'))));
+  if (st.status === 'approved') kids.push(h('p', { role: 'status' }, t('heroApproved')));
+  if (st.status === 'rejected') kids.push(h('p', { role: 'status', class: 'hint' }, t('heroRejected')));
+  return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, kids);
+}
+
 function sketchCard(a, current) {
   const st = sketchState(a.direction_fp);
   const v = st.view;
@@ -3630,6 +3694,7 @@ function renderChat() {
       bubble.append(h('p', { class: 'hint aiFallback' }, t('aiFallback')));
     if (m.attachments && m.attachments.length) bubble.append(h('div', { class: 'thumbs' }, m.attachments.map(a =>
       h('img', { src: `/api/v28/projects/${pid()}/attachments/${encodeURIComponent(a.id)}`, alt: t('attachedImage'), loading: 'lazy', width: 72, height: 72 }))));
+    if (m.role === 'customer' && m.attachments && m.attachments.length === 1) { const hc = heroCard(m.attachments[0], m.content); if (hc) bubble.append(hc); }
     for (const a of actionsOf(m, i).filter(x => x.type === 'direction_sketch')) {
       const current = a.direction_fp === currentSketch;
       bubble.append(sketchCard(a, current));

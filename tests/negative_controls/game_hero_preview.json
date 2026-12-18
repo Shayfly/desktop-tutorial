@@ -1,0 +1,329 @@
+{
+ "pr": "game-hero-preview",
+ "sha256": [
+  "tests/test_game_hero_preview.py",
+  "tests/test_game_hero_preview_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "H1",
+   "what": "a picture the owner marked as a product or a place is taken as the person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "(photos[0][3] if len(photos[0]) > 3 else 'other') == 'other'",
+     "new": "(photos[0][3] if len(photos[0]) > 3 else 'other') in ('other', 'product', 'place')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_an_explicit_product_or_place_role_and_several_pictures_are_never_made_a_person"
+   ],
+   "expect_failed": [
+    "test_an_explicit_product_or_place_role_and_several_pictures_are_never_made_a_person"
+   ]
+  },
+  {
+   "id": "H2",
+   "what": "a default person is taken without the report saying so",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "'the only picture of the brief was taken as the person (no other role was given for it)'",
+     "new": "None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_one_picture_with_no_other_role_is_the_person_and_the_report_says_it_was_a_default"
+   ],
+   "expect_failed": [
+    "test_one_picture_with_no_other_role_is_the_person_and_the_report_says_it_was_a_default"
+   ]
+  },
+  {
+   "id": "H3",
+   "what": "the preview is asked for again although a hero is already kept for the photo (the owner pays twice)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if kept is not None:\n        return {",
+     "new": "    if False:\n        return {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_asking_again_for_the_same_photo_sends_nothing_and_costs_nothing"
+   ],
+   "expect_failed": [
+    "test_asking_again_for_the_same_photo_sends_nothing_and_costs_nothing"
+   ]
+  },
+  {
+   "id": "H4",
+   "what": "a picture marked as a product or a place is sent to the provider as a person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if role in ('product', 'place'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_picture_marked_as_a_product_or_a_place_gets_no_preview_and_no_request"
+   ],
+   "expect_failed": [
+    "test_a_picture_marked_as_a_product_or_a_place_gets_no_preview_and_no_request"
+   ]
+  },
+  {
+   "id": "H5",
+   "what": "a preview that returned no hero is passed on as a success",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if not out.hero:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_failed_preview_says_so_and_keeps_nothing",
+    "tests/test_game_hero_preview.py::test_a_missing_attachment_and_a_failed_provider_are_said_loudly"
+   ],
+   "expect_failed": [
+    "test_a_failed_preview_says_so_and_keeps_nothing",
+    "test_a_missing_attachment_and_a_failed_provider_are_said_loudly"
+   ]
+  },
+  {
+   "id": "H6",
+   "what": "a hero is approved by a digest that is not the picture the owner saw",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if _digest(kept) != hero_sha:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_approval_is_by_digest_and_a_different_picture_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_approval_is_by_digest_and_a_different_picture_is_refused"
+   ]
+  },
+  {
+   "id": "H7",
+   "what": "an approved hero that was changed afterwards is still used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if data is None or _digest(data) != want.get('hero_sha256'):",
+     "new": "    if data is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_an_approved_hero_that_changed_afterwards_is_refused_loudly"
+   ],
+   "expect_failed": [
+    "test_an_approved_hero_that_changed_afterwards_is_refused_loudly"
+   ]
+  },
+  {
+   "id": "H8",
+   "what": "the build asks the provider for the hero again although the owner approved one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_build_with_an_approved_hero_sends_no_hero_request_and_no_photo"
+   ],
+   "expect_failed": [
+    "test_the_build_with_an_approved_hero_sends_no_hero_request_and_no_photo"
+   ]
+  },
+  {
+   "id": "H9",
+   "what": "the worker never reads the approved hero",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "photo_note=note or defaulted, ready_hero=ready)",
+     "new": "photo_note=note or defaulted, ready_hero=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_worker_reads_the_approved_hero_for_the_photo_and_a_build_without_approval_makes_its_own"
+   ],
+   "expect_failed": [
+    "test_the_worker_reads_the_approved_hero_for_the_photo_and_a_build_without_approval_makes_its_own"
+   ]
+  },
+  {
+   "id": "H10",
+   "what": "the hero preview routes answer any account, and with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not GA.art_enabled(account.id):\n        raise HTTPException(404, 'not available')",
+     "new": "    if False:\n        raise HTTPException(404, 'not available')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_routes_are_off_for_everyone_but_the_owner_and_when_the_flag_is_off"
+   ],
+   "expect_failed": [
+    "test_the_routes_are_off_for_everyone_but_the_owner_and_when_the_flag_is_off"
+   ]
+  },
+  {
+   "id": "H14",
+   "what": "a rejected hero is approved anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if _get(store, rejected_key(project_id, photo_sha)) is not None:\n        raise ArtError('the owner rejected the hero preview of this picture: make no hero from it')",
+     "new": "    if False:\n        raise ArtError('x')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_rejected_preview_cannot_be_approved_and_an_approved_one_cannot_be_rejected"
+   ],
+   "expect_failed": [
+    "test_a_rejected_preview_cannot_be_approved_and_an_approved_one_cannot_be_rejected"
+   ]
+  },
+  {
+   "id": "H15",
+   "what": "an approved hero is rejected afterwards, so the owner pays for a hero the build then drops",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if _get(store, approved_key(project_id, photo_sha)) is not None:\n        raise ArtError('this hero was already approved: it cannot be rejected')",
+     "new": "    if False:\n        raise ArtError('x')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_rejected_preview_cannot_be_approved_and_an_approved_one_cannot_be_rejected"
+   ],
+   "expect_failed": [
+    "test_a_rejected_preview_cannot_be_approved_and_an_approved_one_cannot_be_rejected"
+   ]
+  },
+  {
+   "id": "H16",
+   "what": "the build makes a hero from a picture whose preview the owner rejected",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                if is_rejected(store, project_id=_pid, photo_sha=_sha):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_worker_makes_no_hero_from_a_picture_whose_preview_the_owner_rejected"
+   ],
+   "expect_failed": [
+    "test_the_worker_makes_no_hero_from_a_picture_whose_preview_the_owner_rejected"
+   ]
+  },
+  {
+   "id": "H17",
+   "what": "the reject route answers any account",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _account, store = _hero_parts(project_id, request)\n    try:\n        return HP.reject(",
+     "new": "    store = _v28.engine.workspace.storage\n    try:\n        return HP.reject("
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_owner_rejects_through_the_route_and_the_route_is_off_for_others"
+   ],
+   "expect_failed": [
+    "test_the_owner_rejects_through_the_route_and_the_route_is_off_for_others"
+   ]
+  },
+  {
+   "id": "H11",
+   "what": "the card is drawn for every account",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (['unknown', 'checking', 'off'].includes(st.status)) return null;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview_browser.py::TheHeroCard"
+   ],
+   "expect_failed": [
+    "test_for_any_other_account_nothing_is_drawn"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "H12",
+   "what": "the card approves a different picture than the one it shows",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "hero_sha256: st.data.hero_sha256 } }); st.status = 'approved'",
+     "new": "hero_sha256: st.data.photo_sha256 } }); st.status = 'approved'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview_browser.py::TheHeroCard"
+   ],
+   "expect_failed": [
+    "test_the_owner_asks_sees_the_picture_and_the_price_and_approves"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "H13",
+   "what": "a failed preview is not said on the page",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (st.status === 'failed') kids.push(h('p', { role: 'alert', class: 'hint', dir: 'auto' }, `${t('heroFail')} ${st.error}`), ",
+     "new": "if (st.status === 'failed') kids.push("
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview_browser.py::TheHeroCard"
+   ],
+   "expect_failed": [
+    "test_a_failed_preview_is_said_on_the_page_and_no_picture_is_drawn"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "H18",
+   "what": "the reject button only says rejected on the page and tells the server nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }); st.status = 'rejected'; }",
+     "new": "try { st.status = 'rejected'; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview_browser.py::TheHeroCard"
+   ],
+   "expect_failed": [
+    "test_rejecting_approves_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
