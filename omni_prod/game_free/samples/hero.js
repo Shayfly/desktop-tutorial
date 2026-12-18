@@ -18,8 +18,10 @@ Studio.game({
     [[8, 11], [9, 11], [10, 11], [17, 10], [18, 9], [19, 10], [26, 8], [27, 7], [28, 8], [33, 4], [34, 4], [35, 4], [45, 11], [46, 11], [53, 9], [54, 9], [55, 9], [68, 11], [69, 11], [90, 8], [91, 8], [92, 8], [100, 7], [101, 7], [110, 11], [111, 11], [112, 11]].forEach(function (p) { s.coins.push({ x: p[0] * TS + 20, y: p[1] * TS + 20, got: false }); });
     [[16, 12, 1], [36, 12, 1], [52, 12, 1], [70, 12, 1], [88, 12, 1], [106, 12, 1], [112, 12, 1]].forEach(function (e) { s.enemies.push({ x: e[0] * TS, y: e[1] * TS - 4, w: 30, h: 28, vx: -50 - rnd() * 20, vy: 0, alive: true, squash: 0, hue: e[0] % 2 }); });
     s.p = { x: 3 * TS, y: 11 * TS, w: 26, h: 56, vx: 0, vy: 0, face: 1, inv: 0, squash: 0 }; s.flagX = 142 * TS; s.cam = 0; s.coinCount = 0; s.kills = 0;
+    g.track(s.p);                                                    // the hero: x and y
   },
   update: function (g, dt, input) {
+    g.play = { x: 0, y: 0, w: g.W, h: g.H };                          // the level fills the whole screen
     var s = g.state, p = s.p, map = s.map; s.t += dt; if (p.inv > 0) p.inv -= dt; p.squash *= 0.86;
     var ev = Studio.platformer(p, input, dt, { maxSpeed: 230 }); Studio.stepBody(p, dt, map, ev);
     if (ev.jumped) { p.squash = -0.5; g.sound.play('jump'); g.burst(p.x + p.w / 2, p.y + p.h, { n: 6, color: '#fff', speed: 80, life: 0.35, gravity: 120, spread: Math.PI, angle: -Math.PI / 2 }); }

@@ -27,6 +27,12 @@ THE SCREEN. The canvas always fills the whole screen, on a computer and on a pho
 landscape is ~600 units tall and 800-1500 wide, portrait is 450 wide and 700-1500 tall. Lay everything out from g.W and g.H (and again each frame; never
 store a fixed 960x540). Keep what matters above g.safe.bottom (the on-screen controls cover it on a phone). HUD (score, lives, time, best) is drawn for you.
 g.scale = screen pixels per unit. Text smaller than 14 screen pixels is unreadable: g.gfx.text sizes are in units.
+THE PLAYING AREA. Declare where the game is played: g.play = {x, y, w, h} in world units (the pitch, the arena, the board, the track), set in init and again in update, always computed from g.W and g.H.
+The browser measures it: it must cover at least 45% of the screen's area, inside the canvas, on a computer, on a phone upright and on a phone sideways. On a phone held upright (g.W about 450) that means
+at least 60% of the width, and a pitch is laid out TALL there (a wide strip across a tall screen leaves it empty): a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused. Size it from g.W and g.H (for example the whole width, from just under the HUD to g.H - g.safe.bottom).
+THE THINGS THE PLAYER MOVES. Declare them: g.track(obj) in init, for the player, the ball or the aim point (an object with numeric x and y; g.track(obj, ['x', 'y', 'power']) names other numeric fields).
+The browser then touches the on-screen stick and every on-screen button with a real finger and requires a declared object to move: a joystick or direction button that moves it by a few units, an action button that changes any field.
+Controls you only DRAW on the canvas (a joystick, arrows, a labelled circle) are not controls: declare controls.move / controls.buttons and the kit draws and wires them; draw your own only when you also read input.pointer.
 
 INPUT (the same object every step): input.x, input.y (-1..1, keys or stick), input.left/right/up/down/action/action2 (held), input.pressed('action') (just pressed),
 input.pointer = {x, y, down, justDown, justUp, dx, dy} in world units, input.swipe = {dx, dy, dir} on the step a swipe ended.

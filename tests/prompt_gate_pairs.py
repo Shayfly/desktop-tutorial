@@ -10,11 +10,13 @@ Every number below is read from the gate (a constant or a probe of the gate), ne
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import re
 from pathlib import Path
 
 from tests.prompt_gate_kit import (Corpus, Custom, Examples, Handles, Max, Messages, Min, Number, Pair, Phrases, Range, Shape)
+from tests.prompt_gate_kit import Mismatch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -929,6 +931,7 @@ GAME_FREE = Pair(
         Messages((('a clock', 'Studio.game({update:function(){var t = Date.now();}});', 'Date.now'),), game_code_problems,
                  'the guard names the text it refused')),
     unclaimed=tuple(('SYSTEM', m, r) for m, r in (
+        ('at least 60', 'the width of the pitch on an upright phone: a worked example of the 45% area, read by no gate (the probe measures the area)'),
         ('1-60', 'title length: read by the builder, not by guard.check_code; no pair for the builder yet'),
         ('1-40', 'save key length: judged by the kit in the browser probe, not by the text guard'),
         ('at most 64', 'save size (64 KB): judged by the kit in the browser probe, not by the text guard'),
@@ -943,6 +946,28 @@ GAME_FREE = Pair(
         ('20 seconds', 'learning-curve guidance, no gate reads it'),
         ('15-20', 'pacing guidance, no gate reads it'),
         ('45-120', 'run length guidance, no gate reads it'))))
+
+
+def _gf_probe():
+    from omni_prod.game_free import probe
+    return probe
+
+
+GAME_DECLARES = ("Studio.game({title:'t',lang:'en',controls:{move:'stick'},init:function(g){g.state.p={x:1,y:2};g.track(g.state.p);},"
+                 "update:function(g,dt,input){g.play={x:0,y:0,w:g.W,h:g.H-g.safe.bottom};g.state.p.x+=input.x;}});")
+
+
+def _must_name(text: str, names: tuple) -> None:
+    gone = [n for n in names if n not in text]
+    if gone:
+        raise Mismatch(f'the prompt no longer names {gone}: the probe still requires them')
+
+
+# the playing area the prompt asks for is the one the probe measures (probe.MIN_PLAY_AREA), and a game written the way the prompt teaches (g.play, g.track) is accepted by the guard
+GAME_FREE = dataclasses.replace(GAME_FREE, checks=GAME_FREE.checks + (
+    Number('SYSTEM', r'at least (\d+)% of the screen', lambda: round(_gf_probe().MIN_PLAY_AREA * 100), 'the share of the screen the declared playing area must cover'),
+    Corpus((GAME_DECLARES,), game_code_problems, 'a game that declares g.play and g.track as the prompt teaches', prompt='SYSTEM'),
+    Custom('SYSTEM', lambda text: _must_name(text, ('g.play = {x, y, w, h}', 'g.track(obj)', 'controls.move')), 'the prompt names the declarations the probe requires')))
 
 
 # =========================================================================================================== the registry

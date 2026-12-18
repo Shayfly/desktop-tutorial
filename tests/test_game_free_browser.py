@@ -39,6 +39,24 @@ def raw(code):
         return assemble.build_page(code, title='t', lang='en')
 
 
+DECLARES = ("g.play = { x: 0, y: 0, w: g.W, h: g.H }; if (g.state && typeof g.state.x === 'number') g.track(g.state, ['x']); ")
+
+
+def declared(code):
+    """Test scaffolding: most fixture games below are about something else (the clock, the save, the end screen), so they declare the whole canvas as their playing area and `g.state.x` as
+    what moves, as a game written for the prompt does (omni_prod/game_free/prompt.py THE PLAYING AREA). A fixture that declares its own g.play is left as it is."""
+    if 'g.play' in code or 'update: function (g, dt, input) {' not in code:
+        return code
+    return code.replace('update: function (g, dt, input) {', 'update: function (g, dt, input) { ' + DECLARES, 1)
+
+
+_raw_undeclared = raw
+
+
+def raw(code, declare=True):          # noqa: F811  -- the same page, with the declarations of the scaffolding above unless declare=False
+    return _raw_undeclared(declared(code) if declare else code)
+
+
 def kinds(result):
     broken = [f for f in result['findings'] if f['message'].startswith(P.PROBE_FAILED)]
     assert not broken, f'the probe itself failed, which proves nothing about the game: {broken}'
@@ -84,6 +102,124 @@ class TheReferenceGamesPassTheProbe(unittest.TestCase):
                 ended += 1
                 self.assertTrue(bot['end_screen'], n)
         self.assertGreaterEqual(ended, 2, 'the ski and the penalty games end under the bot')
+
+
+def pitch_game(*, controls, update, play='g.play = { x: 0, y: 0, w: g.W, h: g.H };', track='g.track(g.state.p);', draw_ui=''):
+    """A game for the real-controls checks: one player (g.state.p) that `update` moves, a playing area, controls. Nothing is declared unless the arguments say so."""
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, "
+            "controls: " + controls + ", init: function (g) { g.state.p = { x: 100, y: 100 }; " + track + " }, "
+            "update: function (g, dt, input) { " + play + " var p = g.state.p; " + update + " }, "
+            "draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#ffcc00'; c.fillRect(g.state.p.x - 20, g.state.p.y - 20, 40, 40); }, "
+            "drawUI: function (g, c) { " + draw_ui + " } });")
+
+
+MOVES = 'p.x += input.x * 3; p.y += input.y * 3;'
+STICK = "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }"
+UPRIGHT_AND_SIDEWAYS = ('phone', 'phone_sideways')
+REAL_KINDS = {'play_not_declared', 'play_area_small', 'player_not_tracked', 'controls_dead', 'controls_overlap', 'fake_controls'}
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
+    """The owner built a football game and got a pitch a sixth of the screen wide and a joystick that did nothing, after "all checks passed": the probe checked the kit, not what the
+    model drew. The playing area is DECLARED (g.play) and measured; a real finger touches the stick, every button and the game, and what the game declared it moves (g.track) must move."""
+
+    def probe(self, code, passes=UPRIGHT_AND_SIDEWAYS):
+        r = P.probe_html(raw(code, declare=False), passes=passes, bot=False)
+        kinds(r)
+        return r
+
+    def real(self, r):
+        return [f for f in r['findings'] if f['kind'] in REAL_KINDS]
+
+    def test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+        touched = {row['control'] for row in r['measures']['phone']['real_touch']}
+        self.assertEqual(touched, {'stick', 'button jump'}, 'the stick and the button were both touched')
+        self.assertTrue(all(row['moved'] for row in r['measures']['phone']['real_touch']))
+
+    def test_the_action_button_is_not_on_top_of_the_joystick(self):
+        # found by the real touch: with a stick and a button the button used to sit at the LEFT, on the joystick, and a thumb on the stick pressed it ("the joystick does nothing")
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;'), passes=UPRIGHT_AND_SIDEWAYS)
+        self.assertNotIn('controls_overlap', kinds(r))
+        page = raw(pitch_game(controls=STICK, update=MOVES), declare=False)
+        covered = page.replace('.padside.right{margin-left:auto}', '')
+        self.assertNotEqual(page, covered, 'the rule being removed exists')
+        bad = [f for f in P.probe_html(covered, passes=('phone',), bot=False)['findings'] if f['kind'] == 'controls_overlap']
+        self.assertTrue(bad)
+        self.assertIn('הג\'ויסטיק', bad[0]['customer'])
+
+    def test_a_modifier_button_is_judged_held_together_with_a_move(self):
+        update = MOVES.replace('* 3', '* (input.action2 ? 6 : 3)')
+        r = self.probe(pitch_game(controls="{ move: 'lr', buttons: [{ name: 'action2', label: 'R', aria: 'run' }] }", update=update))
+        self.assertEqual(self.real(r), [])
+
+    def test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly(self):
+        r = self.probe(pitch_game(controls=STICK, update='p.x += 0.5;'))
+        dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
+        self.assertTrue(dead)
+        self.assertIn('stick', dead[0]['message'])
+        self.assertIn('המשחק לא מגיב לשליטה', dead[0]['customer'])
+        self.assertNotRegex(dead[0]['customer'], r'[A-Za-z]', 'plain Hebrew, no jargon')
+
+    def test_direction_buttons_that_are_not_read_are_controls_dead(self):
+        r = self.probe(pitch_game(controls="{ move: 'dpad' }", update=''), passes=('phone',))
+        self.assertIn('controls_dead', kinds(r))
+        self.assertIn('button left', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
+
+    def test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
+        dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
+        self.assertEqual(len(dead), 1)
+        self.assertIn('button jump', dead[0]['message'])
+        self.assertNotIn('stick,', dead[0]['message'])
+
+    def test_a_game_that_declares_nothing_it_moves_is_player_not_tracked(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES, track=''), passes=('phone',))
+        self.assertIn('player_not_tracked', kinds(r))
+        self.assertNotIn('controls_dead', kinds(r), 'no judgement of a control the probe cannot see the effect of')
+
+    def test_a_pitch_a_third_of_the_size_is_play_area_small_on_every_screen(self):
+        small = 'g.play = { x: 10, y: 10, w: 160, h: 100 };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=small), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        where = {f['where'] for f in r['findings'] if f['kind'] == 'play_area_small'}
+        self.assertEqual(where, {'computer', 'phone', 'phone_sideways'})
+        self.assertIn('המגרש', [f for f in r['findings'] if f['kind'] == 'play_area_small'][0]['customer'])
+
+    def test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen(self):
+        pitch = 'g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=pitch), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+        for where, m in r['measures'].items():
+            self.assertGreaterEqual(m['play']['share'], P.MIN_PLAY_AREA, where)
+
+    def test_a_pitch_that_sticks_out_of_the_canvas_does_not_count(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play='g.play = { x: -g.W, y: 0, w: g.W * 3, h: g.H };'), passes=('computer',))
+        self.assertIn('play_area_small', kinds(r))
+
+    def test_a_game_that_never_declares_the_playing_area_is_play_not_declared(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=''), passes=('computer',))
+        self.assertIn('play_not_declared', kinds(r))
+
+    def test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls(self):
+        stick = "c.strokeStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 52, 0, 7); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 22, 0, 7); c.fill();"
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=stick), passes=('phone',))
+        fake = [f for f in r['findings'] if f['kind'] == 'fake_controls']
+        self.assertTrue(fake)
+        self.assertIn('drawn stick', fake[0]['message'])
+        self.assertIn('מצוירים', fake[0]['customer'])
+
+    def test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls(self):
+        arrows = "gfx_t = g.gfx.text; gfx_t(c, '◀', 60, g.H - 130, { size: 40 }); gfx_t(c, '▶', 160, g.H - 130, { size: 40 });".replace('gfx_t = ', 'var gfx_t = ')
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=arrows), passes=('phone',))
+        self.assertIn('fake_controls', kinds(r))
+
+    def test_a_joystick_drawn_and_read_through_the_pointer_is_a_real_control(self):
+        stick = "c.strokeStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 52, 0, 7); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 22, 0, 7); c.fill();"
+        own = 'if (input.pointer.down) { p.x += (input.pointer.x - 90) * 0.05; p.y += (input.pointer.y - (g.H - 160)) * 0.05; }'
+        r = self.probe(pitch_game(controls="{ pointer: 'drag' }", update=own, draw_ui=stick), passes=('phone',))
+        self.assertEqual(self.real(r), [])
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

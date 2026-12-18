@@ -37,6 +37,7 @@ html[dir=ltr] #mute{right:max(10px,env(safe-area-inset-right))}html[dir=ltr] #pa
 #touch{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;direction:ltr;
 padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #touch[hidden]{display:none}.padside{display:flex;gap:14px}
+.padside.right{margin-left:auto}      /* the buttons stay on the right when there is no left side (a joystick is its own element): space-between would put a lone side on the LEFT, on top of the joystick */
 .tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,14,30,.4);color:#fff;font-size:28px;line-height:1;
 touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
