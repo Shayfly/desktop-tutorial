@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "45fadb5c2785409b2eea0adf5b43a3e228f5d2ee4cca52422e79c7fa12a5504d",
+ "reason": "capability_planner.py: six lines are rewritten in place to carry the picture's style apart from its subject: the last line of the _image_requirements call in plan(), the _image_constraints call in the bare-image path, the _image_constraints signature, the _image_requirements signature, and the _image_constraints call inside _image_requirements, which spans two lines; no check is removed",
+ "pr": "800",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; a style sentence is no longer read as the picture's subject, drawn pictures lose the 'realistic' finish, paid retries without a concrete subject stop, and a free-form game no longer pays for generic pictures its page cannot hold (the owner's failed build of 2026-12-17); every deletion is an in-place rewrite that removes no check; separate-agent review of c6a3feb2 found this"
+}

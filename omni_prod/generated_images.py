@@ -328,6 +328,8 @@ def judge_context(plan, prompt: str) -> dict:
 LEFT_OUT_NOTE = 'image-left-out:'
 LEFT_OUT_UNJUDGEABLE = 'unjudgeable'      # under three letters (subject and description together): nobody can say whether it matches
 LEFT_OUT_PROMPT = 'prompt'                # its English prompt could not be made
+LEFT_OUT_GAME_ART = 'game-art'            # a free game's art is made by the game's own pipeline, not by the generic hero or icon
+LEFT_OUT_GAME_CODE = 'game-code'          # a free game with no art plan (the art flag is off) is drawn in code
 LEFT_OUT_OVER_CAP = 'over-cap'            # past the hard cap of pictures in one build (capability_planner.MAX_IMAGES_PER_BUILD)
 
 
@@ -354,6 +356,35 @@ def left_out_rows(plan) -> list[dict]:
                      'picture': body.get('picture') or 'picture',
                      'reason': 'this picture was left out before it was made (' + str(body.get('why')) + '); the page is built without it'})
     return rows
+
+
+def without_free_game_pictures(plan, *, request: dict, prompt: str):
+    """The plan the WORKER builds from, with the generic hero and icon (media.image.generate) taken out of it when the build is a
+    game made by the free path: the account is known here (game_engine_for's own test: is_game_build and free_enabled), and the
+    flags are the worker's, which the contract's compile step on another host does not see. The free game makes its pictures itself
+    (game_studio_art with an art plan, else drawn in code) and its page holds no <img>, so a generic picture cannot pass
+    acceptance (production 2026-12-17). Each picture left out is a left-out note (why game-art when art_enabled for this account,
+    else game-code), a warning log and, through rate_limited_rows, a line in the owner's evidence view; never silent. Any other
+    build (a site, an app, the kit game, the free flag off or another account) gets its plan back unchanged, same object."""
+    from .game_free.flag import free_enabled
+    from .game_kit.builder import is_game_build
+    from .game_studio_art import art_enabled
+    account = (request or {}).get('user_id')
+    images = [r for r in getattr(plan, 'requirements', ()) or () if r.key == IMAGE_CAPABILITY]
+    if not images or not is_game_build(request) or not free_enabled(account):
+        return plan
+    gone = {r.id for r in images}
+    needing = [r.id for r in plan.requirements if r.id not in gone and gone & set(r.dependency_ids or ())]
+    if needing:
+        raise ValueError(f'requirements {needing} depend on an image that a free game leaves out: refused, not guessed')
+    from .capability_planner import game_subject
+    why = LEFT_OUT_GAME_ART if art_enabled(account) else LEFT_OUT_GAME_CODE
+    shown = game_subject(prompt or '') or 'המשחק'
+    notes = tuple(left_out_note(picture=_kind(r.purpose), subject=shown, why=why) for r in images)
+    _LOG.warning('IMAGE_LEFT_OUT_GAME_ART kinds=%s why=%s: the free game makes its own pictures', ','.join(_kind(r.purpose) for r in images), why)
+    import dataclasses
+    return dataclasses.replace(plan, requirements=tuple(r for r in plan.requirements if r.id not in gone),
+                               notes=tuple(plan.notes) + notes)
 
 
 def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
