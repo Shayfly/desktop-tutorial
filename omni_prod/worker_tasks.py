@@ -2207,12 +2207,19 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             # The binding carries the role the customer gave each picture: exactly one marked `person` is the one made into the hero; with none or several, which one
             # shows the person is not known, so none is sent (every picture is carried as g.photo(i), re-encoded) and the report says why.
-            persons = [p for p in photos if len(p) > 3 and p[3] == 'person']
-            photo = (persons[0][0], persons[0][1]) if len(persons) == 1 else None
-            note = None if photo or not photos else (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '
-                                                     'which one shows the person is not known, so none was sent and no hero was made')
+            photo, note, defaulted = GA.pick_person(photos)
+            ready = None
+            if photo is not None and store is not None:
+                from .game_hero_preview import approved_hero, is_rejected
+                import hashlib as _hl
+                _pid, _sha = str(request.get('public_project_id')), _hl.sha256(photo[0]).hexdigest()
+                if is_rejected(store, project_id=_pid, photo_sha=_sha):        # the owner saw the preview and did not want it: no hero is made from this picture
+                    photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
+                else:
+                    ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
             art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
-                                  consent=GA.consent_text(request.get('user_id')) if photo else None, photo_note=note)
+                                  consent=GA.consent_text(request.get('user_id')) if photo else None,
+                                  photo_note=note or defaulted, ready_hero=ready)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)

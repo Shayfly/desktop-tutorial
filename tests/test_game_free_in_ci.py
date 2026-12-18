@@ -20,6 +20,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
     def test_the_job_runs_the_browser_tests_and_a_skip_fails_it(self):
         self.assertIn('tests/test_game_free_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_free_art_browser.py', STEPS['Free game tests']['run'].split())
+        self.assertIn('tests/test_game_hero_preview_browser.py', STEPS['Free game tests']['run'].split())
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('free.xml')", guard['run'])

@@ -127,7 +127,7 @@ def js_still_missing(disc, lang):
     fn = re.search(r'function stillMissingLine\(.*?\n\}', source, re.S).group()
     js = (translations + extra + f'\nconst S={{lang:{json.dumps(lang)}}};\nfunction t(k){{return T[S.lang][k];}}\n' + fn +
           f'\nconsole.log(JSON.stringify(stillMissingLine({json.dumps(disc, ensure_ascii=False)})));')
-    return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+    return json.loads(subprocess.run(['node', '-'], input=js, capture_output=True, text=True, check=True).stdout)
 
 
 @unittest.skipUnless(shutil.which('node'), 'node is required to execute app.js stillMissingLine()')
