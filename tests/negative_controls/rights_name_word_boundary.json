@@ -46,8 +46,8 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "+ re.escape(name) + '(?![\\u05d0-\\u05ea])'",
-     "new": "+ re.escape(name)"
+     "old": "'(?:\\u05dc\\u05e0\\u05d3)?(?![\\u05d0-\\u05ea])'",
+     "new": "'(?:\\u05dc\\u05e0\\u05d3)?'"
     }
    ],
    "targets": [
@@ -83,8 +83,8 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "(?:['\\u2019]?s|land)?(?![A-Za-z0-9])",
-     "new": "(?![A-Za-z0-9])"
+     "old": "(?:['\\u2019]?s|land)?(?![A-Za-z])\"",
+     "new": "(?![A-Za-z])\""
     }
    ],
    "targets": [
@@ -100,7 +100,7 @@
    "mutations": [
     {
      "file": "omni_prod/rights_ip.py",
-     "old": "(?![A-Za-z0-9])\"",
+     "old": "(?![A-Za-z])\"",
      "new": "\""
     }
    ],
@@ -128,6 +128,57 @@
    "expect_failed": [
     "test_every_listed_name_is_found_as_a_word_and_not_inside_a_longer_word",
     "test_the_like_exemption_is_not_blocked_by_a_name_inside_a_word"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a digit after a Latin name ends the word again (mario64 is missed)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "(?![A-Za-z])\"",
+     "new": "(?![A-Za-z0-9])\""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_a_real_brand_or_character_name_stays_a_finding"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the Hebrew 'לנד' (land) exception is removed (דיסנילנד is missed)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "+ '(?:\\u05dc\\u05e0\\u05d3)?(?![\\u05d0-\\u05ea])'",
+     "new": "+ '(?![\\u05d0-\\u05ea])'"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_a_real_brand_or_character_name_stays_a_finding"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the glued-compound hints are removed from the list (supermario, mariokart, pokemongo, disneyplus, מאריוקארט are missed)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "'מארוול',\n                           'supermario', 'mariokart', 'pokemongo', 'disneyplus', 'מאריוקארט')",
+     "new": "'מארוול')"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_name_word_boundary.py::ANameIsAWordNotALetterRun"
+   ],
+   "expect_failed": [
+    "test_a_real_brand_or_character_name_stays_a_finding"
    ]
   }
  ]

@@ -154,7 +154,8 @@ _EXPLICIT_PATTERNS: tuple[tuple[RightKind, RiskLevel, str, str], ...] = (
 # Seed hints improve offline tests and obvious cases. It is intentionally not claimed
 # to be exhaustive; live model/entity services should add findings, never remove these.
 _PERSON_HINTS = ('messi', 'ronaldo', 'taylor swift', 'drake', 'beyonce', 'ביונסה', 'מסי', 'רונאלדו')
-_BRAND_CHARACTER_HINTS = ('mario', 'pokemon', 'pokémon', 'disney', 'marvel', 'nike', 'adidas', 'superman', 'batman', 'מאריו', 'דיסני', 'מארוול')
+_BRAND_CHARACTER_HINTS = ('mario', 'pokemon', 'pokémon', 'disney', 'marvel', 'nike', 'adidas', 'superman', 'batman', 'מאריו', 'דיסני', 'מארוול',
+                           'supermario', 'mariokart', 'pokemongo', 'disneyplus', 'מאריוקארט')   # compounds written as one word (2026-12-18)
 
 
 # A reference is a NAMED work. "like a quality children's game" names a category, not a work (2026-12-15: the owner's brief said
@@ -254,13 +255,15 @@ _DIGIT = re.compile(r'\d')
 
 def _hint_pattern(name: str) -> str:
     # A hint is a WORD, not a run of letters (2026-12-18: "מסי" = Messi sat inside "מסירות" / "מסיבה", and a football game
-    # that talked about passes ended in `rights_gate_not_clear`). Hebrew: no Hebrew letter after it, and none before it except
-    # up to two attached prefix letters (ב ל מ ה ו כ ש: "למסי", "והמסי"). Latin: no Latin letter or digit before it, and none
-    # after it except a plural / possessive "s" or "land" ("Nikes", "Mario's", "Disneyland"); a Hebrew letter next to a Latin
-    # name stays a match ("לMario"). The hint lists are unchanged: a name that was caught as a whole word is caught as before.
+    # that talked about passes ended in `rights_gate_not_clear`). Hebrew: no Hebrew letter after it except "לנד" ("דיסנילנד"),
+    # and none before it except up to two attached prefix letters (ב ל מ ה ו כ ש: "למסי", "והמסי"). Latin: no Latin letter or
+    # digit before it, and no Latin letter after it except a plural / possessive "s" or "land" ("Nikes", "Mario's",
+    # "Disneyland"); a digit after it is allowed ("mario64"); a Hebrew letter next to a Latin name stays a match ("לMario").
+    # A brand written glued to another word is a hint of its own, because a boundary cannot see it (supermario, mariokart,
+    # pokemongo, disneyplus, מאריוקארט). Narrower than a substring on purpose: any other glued form is no longer a finding.
     if re.search('[\u05d0-\u05ea]', name):
-        return '(?<![\u05d0-\u05ea])[\u05d1\u05d5\u05db\u05dc\u05de\u05d4\u05e9]{0,2}' + re.escape(name) + '(?![\u05d0-\u05ea])'
-    return '(?<![A-Za-z0-9])' + re.escape(name) + "(?:['\u2019]?s|land)?(?![A-Za-z0-9])"
+        return '(?<![\u05d0-\u05ea])[\u05d1\u05d5\u05db\u05dc\u05de\u05d4\u05e9]{0,2}' + re.escape(name) + '(?:\u05dc\u05e0\u05d3)?(?![\u05d0-\u05ea])'
+    return '(?<![A-Za-z0-9])' + re.escape(name) + "(?:['\u2019]?s|land)?(?![A-Za-z])"
 
 
 _HINT_RE = {h: re.compile(_hint_pattern(h)) for h in _PERSON_HINTS + _BRAND_CHARACTER_HINTS}

@@ -50,7 +50,10 @@ class ANameIsAWordNotALetterRun(unittest.TestCase):
         for prompt, subject in (('Mario game', 'mario'), ('a game with Mario', 'mario'), ('Mario\'s world game', 'mario'), ('משחק עם מאריו', 'מאריו'),
                                 ('Nike game', 'nike'), ('a Nikes game', 'nike'), ('Disneyland game', 'disney'), ('משחק דיסני', 'דיסני'),
                                 ('Pokémon game', 'pokémon'), ('pokemon game', 'pokemon'), ('Batman game', 'batman'), ('משחק של מארוול', 'מארוול'),
-                                ('Taylor Swift game', 'taylor swift'), ('adidas shoes site', 'adidas'), ('Drake game', 'drake'), ('לMario game', 'mario')):
+                                ('Taylor Swift game', 'taylor swift'), ('adidas shoes site', 'adidas'), ('Drake game', 'drake'), ('לMario game', 'mario'),
+                                ('supermario game', 'supermario'), ('mariokart game', 'mariokart'), ('pokemongo game', 'pokemongo'),
+                                ('disneyplus app', 'disneyplus'), ('mario64 game', 'mario'), ('דיסנילנד משחק', 'דיסני'),
+                                ('משחק מאריוקארט', 'מאריוקארט')):
             a = self.engine.assess(prompt)
             self.assertTrue(any(f.subject == subject and f.risk == RiskLevel.HIGH for f in a.findings), (prompt, a.findings))
             self.assertEqual(a.status, GateStatus.LEGAL_REVIEW_REQUIRED, prompt)
