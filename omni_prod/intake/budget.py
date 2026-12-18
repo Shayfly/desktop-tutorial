@@ -674,6 +674,13 @@ class ReservationService:
         return _res(row)
 
     # -- outbox ------------------------------------------------------------------
+    def released_with_prefix(self, prefix: str) -> int:
+        """How many reservations whose idempotency key starts with `prefix` ended RELEASED (nothing was sent, nothing was charged). A
+        reader that wants a new attempt after a release, and the same reservation after a settlement, counts these into its key."""
+        with self.pool.connection() as conn:
+            return conn.execute("SELECT count(*) FROM intake_reservations WHERE starts_with(idempotency_key, %s) AND state = 'RELEASED'",
+                                (prefix,)).fetchone()[0]
+
     def mark_enqueued(self, reservation_id: str) -> None:
         with self.pool.connection() as conn:
             with conn.transaction(), conn.cursor() as cur:

@@ -88,6 +88,16 @@ class OneReadingPerPicture(unittest.TestCase):
         self.assertEqual(A.validate_annotation(forged, 100, 100), {'note': 'x'})
 
 
+class TheAnalysisBlockDoesNotContradictTheState(unittest.TestCase):
+    def test_not_analyzed_keeps_the_note_and_every_other_state_carries_the_state_alone(self):
+        row = {'id': 'att_x', 'kind': 'image', 'mime': 'image/png', 'size_bytes': 1, 'width': 1, 'height': 1, 'annotation': {},
+               'created_at': 'now', 'sha256': 'a' * 64}
+        self.assertEqual(A.public({**row, 'analysis_state': 'NOT_ANALYZED'})['analysis'], {**A.VISION_NOTE, 'state': 'NOT_ANALYZED'})
+        for state in ('PENDING', 'ANALYZED', 'FAILED'):
+            with self.subTest(state=state):
+                self.assertEqual(A.public({**row, 'analysis_state': state})['analysis'], {'state': state})
+
+
 class TheUploadRoute(unittest.TestCase):
     """investor_app.v28_attachment_upload itself: the account, the repository and the supervisor are the doubles."""
 

@@ -177,8 +177,36 @@ class TheAnswerIsBounded(unittest.TestCase):
                     IR.description_of(raw)
                 self.assertEqual(ctx.exception.code, 'unreadable')
 
+    def test_a_description_that_names_a_protected_work_or_character_is_refused_with_its_code(self):
+        for subject in ('a retro game box: Mario and Luigi jump over a green pipe', 'Pikachu from Pokemon on a yellow background'):
+            with self.subTest(subject=subject):
+                with self.assertRaises(SF.ShotReadFailed) as ctx:
+                    IR.description_of({**ANSWER, 'subject': subject})
+                self.assertEqual(ctx.exception.code, 'protected')
+                reader = Scripted(answer={**ANSWER, 'subject': subject})
+                with on():
+                    out = IR.read_picture(data=png(200, 100), account_id=OWNER_ACCOUNT_ID, project_id='p', reader=reader,
+                                          register=lambda r: None)
+                self.assertEqual((out['status'], out['code']), ('failed', 'protected'))
+                self.assertFalse(IR.saw(out))
+                self.assertNotIn('description', out)
+        self.assertIn('subject', IR.description_of({**ANSWER, 'subject': 'a small plumber-like figure in a red cap on a green hill'}))
+
+    def test_the_reader_counts_released_reservations_into_its_key_and_stops_at_the_bound(self):
+        svc = mock.Mock()
+        svc.released_with_prefix.return_value = IR.MAX_RELEASED
+        reader = IR.Reader(svc, lambda rid: None, account_id='usr_a', project_id='prj_1', request_key='a' * 64, caps=mock.Mock(), wait_seconds=1)
+        with self.assertRaises(SF.ShotReadFailed) as ctx:
+            reader.read(system='s', user='u', image=b'x')
+        self.assertEqual(ctx.exception.code, 'busy')
+        self.assertEqual(svc.released_with_prefix.call_args.args[0], 'image_reading:usr_a:prj_1:' + 'a' * 64 + ':')
+        svc.released_with_prefix.side_effect = RuntimeError('db down')
+        with self.assertRaises(SF.ShotReadFailed) as ctx:
+            reader.read(system='s', user='u', image=b'x')
+        self.assertEqual(ctx.exception.code, 'not_connected')
+
     def test_a_failure_is_a_named_code_and_never_a_sight(self):
-        wanted = {'not_connected': 'not_connected', 'cap': 'cap', 'daily': 'cap', 'busy': 'busy', 'late': 'busy', 'unreadable': 'unreadable',
+        wanted = {'not_connected': 'not_connected', 'protected': 'protected', 'cap': 'cap', 'daily': 'cap', 'busy': 'busy', 'late': 'busy', 'unreadable': 'unreadable',
                   'invalid_answer': 'unreadable', 'something_new': 'unreadable'}
         for raised, code in wanted.items():
             with self.subTest(raised=raised):

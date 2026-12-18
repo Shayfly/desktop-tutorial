@@ -13,8 +13,11 @@ The rules, each one a check in the code and a test:
   3. the picture is decoded, bounded (shot_fix.shrink) and re-encoded without its metadata (game_studio_art.strip_photo: EXIF, GPS, device)
      before it leaves; the sha256 of what was sent is recorded beside the sha256 of what was uploaded.
   4. the call is the existing reserved vision task `image_reading` (quote -> reserve -> worker), on the existing vision station: no new provider,
-     no new money path. Its idempotency key is the picture's sha256, so a retry is the same reservation, never a second payment.
-  5. a failure is a record with a named code (not_connected, cap, busy, unreadable), never silence and never an empty description.
+     no new money path. Its idempotency key is the picture's sha256 and the number of its released reservations: a retry of a settled reading is the
+     same reservation (never a second payment), a retry of a released one (nothing sent, nothing charged) is a new attempt.
+  5. the description is checked, not only asked for: one that names a protected work or character (rights_ip.RightsEngine, risk high) is
+     a failure with the code `protected` and is not stored.
+  6. a failure is a record with a named code (not_connected, cap, busy, unreadable, protected), never silence and never an empty description.
      `saw()` is True only for a record that holds a description: nothing else may say "I saw it"."""
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ SCHEMA = '148ai.image_reading/1'
 TASK = 'image_reading'                  # the model call's task (task_policy), quoted and reserved as this and nothing else
 PURPOSE = 'image-read'                  # the budget scope's name (budget.PURPOSES): a reading is not a turn of the conversation
 MODES = ('off', 'on')
-CODES = ('not_connected', 'cap', 'busy', 'unreadable')
+CODES = ('not_connected', 'cap', 'busy', 'unreadable', 'protected')
 MAX_TOKENS = 700
 MAX_SUBJECT, MAX_STYLE, MAX_LAYOUT, MAX_COLOURS, MAX_COLOUR = 400, 300, 400, 8, 30
 STATUSES = ('pending', 'read', 'failed')
@@ -53,9 +56,30 @@ class NotConnected:
         raise SF.ShotReadFailed('not_connected', 'OMNI_IMAGE_READING is off, or no reservation service or cap is configured on this host')
 
 
+MAX_RELEASED = 5                        # a picture whose reservation was released (nothing sent) this many times is not tried again
+
+
 class Reader(SF.ReservedShotReader):
-    """The reserved reader of the screenshot fix, on this task and this budget scope. Nothing else differs."""
+    """The reserved reader of the screenshot fix, on this task and this budget scope. One difference: the request key is the picture's
+    sha256 plus the number of its reservations that ended RELEASED. A settled or unknown reading keeps its key, so a retry is the same
+    reservation and is never paid twice; a released one (the flag off on the worker, the queue down, a kill switch: nothing was sent
+    and nothing was charged) gets the next key, so the picture is read on a later upload instead of being stuck released for good."""
     task, purpose = TASK, PURPOSE
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.sha = self.request_key
+
+    def read(self, **kw):
+        prefix = f'{self.task}:{self.account_id}:{self.project_id}:{self.sha}:'
+        try:
+            released = self.svc.released_with_prefix(prefix)
+        except Exception as exc:                         # the database is not there: fail closed, nothing was reserved
+            raise SF.ShotReadFailed('not_connected', f'{type(exc).__name__}: {str(exc)[:200]}') from exc
+        if released >= MAX_RELEASED:
+            raise SF.ShotReadFailed('busy', f'this picture was released {released} times without being read; not tried again')
+        self.request_key = f'{self.sha}:{released}'
+        return super().read(**kw)
 
 
 def mode() -> str:
@@ -120,6 +144,13 @@ def description_of(raw) -> dict:
            'layout': _text(raw.get('layout'), MAX_LAYOUT)}
     if not out['subject']:
         raise SF.ShotReadFailed('unreadable', 'the answer has no subject')
+    # "generic, no names" is an instruction to the model; this is the check on its answer (S-2 of the review of d792ff7): a description that
+    # names a protected work or character (RightsEngine, risk high) is not stored, and nothing downstream receives it
+    from .rights_ip import RightsEngine
+    text = ' . '.join([out['subject'], out['style'], out['layout'], ', '.join(out['colours'])])
+    named = sorted({f.subject for f in RightsEngine().detect(text) if f.risk.value == 'high'})
+    if named:
+        raise SF.ShotReadFailed('protected', 'the description names a protected work or character: ' + ', '.join(named)[:120])
     return out
 
 

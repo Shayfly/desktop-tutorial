@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import unittest
 import uuid
@@ -168,16 +169,63 @@ class PG(unittest.TestCase):
         self.assertFalse(IR.saw(stored['annotation']['reading']))
         self.assertEqual(stored['analysis_state'], 'FAILED')
 
-    def test_a_failed_picture_is_read_again_on_the_next_upload_by_the_same_reservation(self):
+    def count(self, state=None):
+        q = 'SELECT count(*) FROM intake_reservations WHERE account_id = %s AND project_id = %s' + (' AND state = %s' if state else '')
+        return self.sql(q, (OWNER_ACCOUNT_ID, self.project) + ((state,) if state else ()))[0][0]
+
+    def test_a_picture_the_model_could_not_make_out_is_not_paid_for_twice(self):
+        """A settled answer stands: the same bytes uploaded again are the same reservation, and the retry buys no second opinion."""
         data = png(520, 410)
         self.transport = Transport(doc={'cannot_tell': 'too dark'})
         self.upload(data)
         self.transport = Transport(doc=ANSWER)
-        n_before = self.sql('SELECT count(*) FROM intake_reservations WHERE account_id = %s AND project_id = %s', (OWNER_ACCOUNT_ID, self.project))[0][0]
         _, record, _ = self.upload(data)
-        n_after = self.sql('SELECT count(*) FROM intake_reservations WHERE account_id = %s AND project_id = %s', (OWNER_ACCOUNT_ID, self.project))[0][0]
-        self.assertEqual((n_before, n_after), (1, 1))                  # the key is the picture's sha256: the same reservation, never a second payment
-        self.assertEqual(record['status'], 'failed')                   # and its settled answer stands: a retry does not buy a second opinion
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(record['status'], 'failed')
+
+    def worker_off(self):
+        real = RW.execute_reservation
+
+        def off(pool, rid, **kw):
+            with mock.patch.dict(os.environ, {'OMNI_IMAGE_READING': 'off'}):
+                return real(pool, rid, **kw)
+        return mock.patch.object(RW, 'execute_reservation', off)
+
+    def test_a_picture_whose_reservation_was_released_is_read_on_the_next_upload(self):
+        """S-1 of the review of d792ff7: a reservation released (the flag off on the worker, the queue down) sent nothing and cost nothing;
+        its key must not pin the picture to RELEASED for good."""
+        data = png(530, 420)
+        with self.worker_off():
+            _, first, _ = self.upload(data)
+        self.assertEqual((first['status'], first['code']), ('failed', 'not_connected'))
+        self.assertEqual(Transport.calls, [])
+        _, second, stored = self.upload(data)
+        self.assertTrue(IR.saw(second), second)
+        self.assertEqual(len(Transport.calls), 1)
+        self.assertEqual((self.count(), self.count('RELEASED'), self.count('SETTLED')), (2, 1, 1))
+        self.assertEqual(stored['analysis_state'], 'ANALYZED')
+        again = self.upload(data)[1]                                   # and now it is read: a third upload makes no call and no reservation
+        self.assertTrue(again['reused'])
+        self.assertEqual((len(Transport.calls), self.count()), (1, 2))
+
+    def test_a_picture_released_five_times_is_not_tried_again(self):
+        data = png(540, 430)
+        with self.worker_off():
+            for _ in range(IR.MAX_RELEASED):
+                self.upload(data)
+        self.assertEqual(self.count('RELEASED'), IR.MAX_RELEASED)
+        _, record, _ = self.upload(data)
+        self.assertEqual((record['status'], record['code']), ('failed', 'busy'))
+        self.assertEqual((self.count(), Transport.calls), (IR.MAX_RELEASED, []))
+
+    def test_a_description_that_names_a_protected_character_is_not_stored(self):
+        """S-2: the instruction says no names; this is the check on the answer."""
+        self.transport = Transport(doc={**ANSWER, 'subject': 'a retro game box: Mario and Luigi jump over a green pipe'})
+        _, record, stored = self.upload(png(550, 440))
+        self.assertEqual((record['status'], record['code']), ('failed', 'protected'))
+        self.assertNotIn('description', record)
+        self.assertNotIn('Mario', json.dumps(stored['annotation']))
+        self.assertEqual(stored['analysis_state'], 'FAILED')
 
 
 if __name__ == '__main__':

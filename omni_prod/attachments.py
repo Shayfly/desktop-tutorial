@@ -177,10 +177,18 @@ _COLS = ('id, project_id, account_id, kind, mime, size_bytes, width, height, sha
          'analysis_state, created_at')
 
 
+def analysis_of(row: dict) -> dict:
+    """The `analysis` block a client sees. NOT_ANALYZED keeps the standing note (nothing read the picture); once the owner's reading ran
+    (image_reading.py: PENDING, ANALYZED, FAILED) the note "it is not enabled" would contradict the state, so it carries the state alone."""
+    if row['analysis_state'] == 'NOT_ANALYZED':
+        return {**VISION_NOTE, 'state': row['analysis_state']}
+    return {'state': row['analysis_state']}
+
+
 def public(row: dict) -> dict:
     return {'id': row['id'], 'kind': row['kind'], 'mime': row['mime'], 'size_bytes': row['size_bytes'],
             'width': row['width'], 'height': row['height'], 'annotation': row['annotation'] or {},
-            'analysis': {**VISION_NOTE, 'state': row['analysis_state']},
+            'analysis': analysis_of(row),
             'created_at': str(row['created_at']), 'sha256': row['sha256']}
 
 
