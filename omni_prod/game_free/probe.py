@@ -291,12 +291,12 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         frac = (w['W'] * w['s']) * (w['H'] * w['s']) / (cw * ch)
         m['area'] = round(frac, 3)
         if frac < MIN_AREA:
-            bad_for_customer('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
+            bad('play_area_small', f'the game fills {frac:.0%} of the screen; at least {MIN_AREA:.0%}')
         box = page.evaluate(_CANVAS_BOX)
         cover = (box['cw'] * box['ch']) / max(1.0, box['vw'] * box['vh'])
         m['canvas_cover'] = round(cover, 3)
         if cover < MIN_AREA:
-            bad_for_customer('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
+            bad('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
         decl = page.evaluate('() => window.__studio.declared()')
         if decl['play'] is None:
             bad_for_customer('play_not_declared', 'the game never set g.play = {x, y, w, h} (world units) to the area where the game is played (the pitch, the arena, the board)' + (f": g.play is a {decl['playRaw']}, not an object of four finite numbers" if decl['playRaw'] else '') + '; set it in init and again in update (it follows g.W and g.H)', CUSTOMER['play_not_declared'])
