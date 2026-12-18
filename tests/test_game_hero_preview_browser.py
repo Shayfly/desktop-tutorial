@@ -34,7 +34,7 @@ def _hero_png() -> bytes:
 
 HERO = _hero_png()
 SHOWN = {'hero_sha256': hashlib.sha256(HERO).hexdigest(), 'photo_sha256': 'a' * 64, 'quote_usd': '0.15', 'reused': False,
-         'note': 'the only picture was taken as the person (no role was given for it); reject it if it is not', 'image_base64': base64.b64encode(HERO).decode()}
+         'note': "the only picture was taken as the person (its role is 'other', not a product or a place); reject it if it is not", 'image_base64': base64.b64encode(HERO).decode()}
 
 
 def _launch(p):

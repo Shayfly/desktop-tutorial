@@ -28,7 +28,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "'the only picture of the brief was taken as the person (no other role was given for it)'",
+     "old": "\"the only picture of the brief was taken as the person (its role is 'other', not a product or a place)\"",
      "new": "None"
     }
    ],
@@ -323,6 +323,40 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "H19",
+   "what": "every preview of a project uses the same build id, so a second different photo is refused forever (reviewer B-1)",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description",
+     "new": "build_id=f'preview-{project_id}', description"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_second_different_photo_in_the_same_project_is_previewed_not_refused"
+   ],
+   "expect_failed": [
+    "test_a_second_different_photo_in_the_same_project_is_previewed_not_refused"
+   ]
+  },
+  {
+   "id": "H20",
+   "what": "a photo whose preview the owner rejected is previewed and paid for again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if _get(store, rejected_key(project_id, photo_sha)) is not None:\n        raise ArtError('the owner rejected the hero preview of this picture: it is not made again (and not paid for again)')",
+     "new": "    if False:\n        raise ArtError('x')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_rejected_photo_is_not_previewed_and_paid_for_again"
+   ],
+   "expect_failed": [
+    "test_a_rejected_photo_is_not_previewed_and_paid_for_again"
    ]
   }
  ]

@@ -4518,6 +4518,7 @@ def _hero_parts(project_id: str, request: Request):
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
     import base64 as _b64
+    import hashlib as _hashlib
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
     from .image_prompt import ImagePromptError, gateway_translator
@@ -4534,7 +4535,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
     try:
         out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
-                         build_id=f'preview-{project_id}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
+                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
     except (GA.ArtError, ImagePromptError) as exc:
         raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}

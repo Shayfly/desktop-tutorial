@@ -314,7 +314,7 @@ def pick_person(photos) -> tuple[tuple | None, str | None, str | None]:
     if len(persons) == 1:
         return (persons[0][0], persons[0][1]), None, None
     if len(photos) == 1 and (photos[0][3] if len(photos[0]) > 3 else 'other') == 'other':
-        return (photos[0][0], photos[0][1]), None, 'the only picture of the brief was taken as the person (no other role was given for it)'
+        return (photos[0][0], photos[0][1]), None, "the only picture of the brief was taken as the person (its role is 'other', not a product or a place)"
     if not photos:
         return None, None, None
     return None, (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '

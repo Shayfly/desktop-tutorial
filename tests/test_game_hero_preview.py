@@ -13,7 +13,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from omni_prod import game_hero_preview as HP
 from omni_prod import game_studio_art as GA
 from omni_prod.memory_adapters import MemoryArtifactStore
-from test_game_free_art import CONSENT, GAME, OWNER, PHOTO, Transport, binding, provider, worker_engine
+from omni_prod.providers.image_provider import build_image_provider
+from test_game_free_art import CONSENT, ENV, GAME, OWNER, PHOTO, Durable, Transport, binding, png, provider, worker_engine
 
 PROJECT = 'prj_x'
 SHA = hashlib.sha256(PHOTO[0]).hexdigest()
@@ -60,7 +61,7 @@ def test_the_preview_makes_only_the_hero_with_one_request_and_keeps_it():
     assert out['hero_png'][:8] == b'\x89PNG\r\n\x1a\n' and out['reused'] is False
     assert out['quote_usd'] == '0.15' and out['photo_sha256'] == SHA
     assert store.get_bytes(HP.hero_key(PROJECT, SHA)) == out['hero_png']
-    assert 'taken as the person' in out['note']                # the card says it, so the owner can reject it
+    assert 'taken as the person' in out['note'] and "'other'" in out['note']                # the card says it, so the owner can reject it
 
 
 def test_asking_again_for_the_same_photo_sends_nothing_and_costs_nothing():
@@ -228,3 +229,40 @@ def test_a_missing_attachment_and_a_failed_provider_are_said_loudly(monkeypatch)
     t.fail_on = {1}
     r = client.post(URL, json=BODY)
     assert r.status_code == 422 and r.json()['detail']['error'] == 'hero_preview_failed' and store.objects == {}
+
+
+# ---- review of #805 (B-1): a second DIFFERENT photo in the same project is a new request, not a reused idempotency key ---------------
+def _two_photo_client(monkeypatch):
+    from fastapi.testclient import TestClient
+    from omni_prod import investor_app as IA
+    store, journal, t = MemoryArtifactStore(), Durable(), Transport()
+    photos = {'att_' + '1' * 32: PHOTO[0], 'att_' + '2' * 32: png('blue', (90, 70))}
+    monkeypatch.setenv('OMNI_GAME_FREE_ART', 'owner')
+    monkeypatch.setattr(IA, '_owner', lambda project_id, request: (SimpleNamespace(id=OWNER), None))
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store))), raising=False)
+    monkeypatch.setattr(IA, '_v28_pool', object(), raising=False)
+    monkeypatch.setattr('omni_prod.providers.image_provider.build_image_provider',
+                        lambda env, journal=None, artifact_store=None, **k: build_image_provider(ENV, journal=journal_shared, artifact_store=MemoryArtifactStore(), urlopen=t))
+    journal_shared = journal                                          # ONE durable journal for every request, as production has
+    monkeypatch.setattr('omni_prod.providers.image_provider.PostgresSubmissionJournal', lambda pool: journal_shared)
+    monkeypatch.setattr(IA, '_routed_gateway', lambda **k: SimpleNamespace(complete=lambda **kw: 'a karate game'))
+    repo = SimpleNamespace(get=lambda **kw: {'mime': 'image/png', 'id': kw['attachment_id']}, read=lambda row: photos[row['id']])
+    monkeypatch.setattr(IA, '_attachments', lambda: repo)
+    return TestClient(IA.app), store, t, list(photos)
+
+
+def test_a_second_different_photo_in_the_same_project_is_previewed_not_refused(monkeypatch):
+    client, store, t, ids = _two_photo_client(monkeypatch)
+    first = client.post(URL, json={**BODY, 'attachment_id': ids[0]})
+    second = client.post(URL, json={**BODY, 'attachment_id': ids[1]})
+    assert first.status_code == 200 and second.status_code == 200, (first.text[:200], second.text[:200])
+    assert first.json()['photo_sha256'] != second.json()['photo_sha256'] and len(t.bodies) == 2
+
+
+def test_a_rejected_photo_is_not_previewed_and_paid_for_again(monkeypatch):
+    _, store, out = make_preview()
+    HP.reject(store, project_id=PROJECT, photo_sha=SHA)
+    t = Transport()
+    with pytest.raises(GA.ArtError, match='rejected'):
+        make_preview(t, store=store)
+    assert t.bodies == []

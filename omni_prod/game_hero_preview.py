@@ -43,7 +43,9 @@ def preview(provider, *, store, translate, account_id, project_id: str, build_id
     if role in ('product', 'place'):
         raise ArtError(f'the picture is marked as a {role}, not a person: no hero preview is made from it')
     photo_sha = _digest(photo[0])
-    note = None if role == 'person' else 'the only picture was taken as the person (no role was given for it); reject it if it is not'
+    if _get(store, rejected_key(project_id, photo_sha)) is not None:
+        raise ArtError('the owner rejected the hero preview of this picture: it is not made again (and not paid for again)')
+    note = None if role == 'person' else "the only picture was taken as the person (its role is 'other', not a product or a place); reject it if it is not"
     kept = _get(store, hero_key(project_id, photo_sha))
     if kept is not None:
         return {'hero_png': kept, 'hero_sha256': _digest(kept), 'photo_sha256': photo_sha, 'quote_usd': '0', 'reused': True, 'report': None, 'note': note}
