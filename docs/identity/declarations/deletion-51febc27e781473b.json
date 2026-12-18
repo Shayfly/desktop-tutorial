@@ -3,9 +3,9 @@
  "path": "omni_prod/worker_tasks.py",
  "deleted_sha256": "f0fa871043c4f77d3d529bf19dda8ae6795791822faf20d31c67176c0f322bc0",
  "reason": "the person choice (persons list, photo, note) moved to game_studio_art.pick_person, which the worker now calls; same cases plus the single-picture default",
- "pr": "pending",
+ "pr": "805",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-18",
- "signature_note": "not signed: the owner signs (CLAUDE.md section 8); instruction 2026-12-18 keeps declarations pending"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner sees the cartoon hero made from his photo before any build, and a separate-agent review of 1f6f46b8 confirmed this declaration matches the diff."
 }

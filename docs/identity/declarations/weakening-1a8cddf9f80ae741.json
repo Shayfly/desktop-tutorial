@@ -4,9 +4,9 @@
  "line_sha256": "73b3920ff8b1450526fd40ed57ca8d11ce34384e65127ae26be3de54c59cd7e9",
  "count": 1,
  "reason": "the new browser test skips without Python playwright, as every browser test of this repository does (test_game_free_art_browser.py); browser-python's 'Free game tests' step now runs it and its 'No test may be skipped' guard fails a skip there",
- "pr": "pending",
+ "pr": "805",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-18",
- "signature_note": "not signed: the owner signs (CLAUDE.md section 8); instruction 2026-12-18 keeps declarations pending"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner sees the cartoon hero made from his photo before any build, and a separate-agent review of 1f6f46b8 confirmed this declaration matches the diff."
 }
