@@ -30,7 +30,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "bad('play_not_declared', ",
+     "old": "bad_for_customer('play_not_declared', ",
      "new": "(lambda *a: None)('play_not_declared', "
     }
    ],
