@@ -1,0 +1,70 @@
+{
+ "pr": "image-reading-p1p2-pg",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "omni_prod/attachments.py",
+  "tests/test_image_reading_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "IRP1",
+   "what": "the owner's reading is reserved as a turn of the conversation",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    task, purpose = TASK, PURPOSE",
+     "new": "    task, purpose = TASK, 'project'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_reading_is_reserved_under_its_own_scope_and_task_and_is_not_a_turn"
+   ]
+  },
+  {
+   "id": "IRP2",
+   "what": "the same bytes are read again on every upload (real database)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    if earlier is not None and saw(earlier):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_same_picture_uploaded_again_is_one_reservation_and_one_call"
+   ]
+  },
+  {
+   "id": "IRP3",
+   "what": "a reading is reused from another account's attachment",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/attachments.py",
+     "old": "WHERE project_id = %s AND account_id = %s \"\n                             \"AND sha256 = %s",
+     "new": "WHERE project_id = %s AND %s::text IS NOT NULL \"\n                             \"AND sha256 = %s"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_reading_is_not_reused_across_projects_or_accounts"
+   ]
+  }
+ ]
+}

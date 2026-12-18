@@ -4477,13 +4477,21 @@ def _owner(project_id: str, request: Request):
 @app.post('/api/v28/projects/{project_id}/attachments')
 def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Request) -> dict:
     from .attachments import AttachmentError, decode_base64, public
-    account, _ = _owner(project_id, request)
+    from . import image_reading as IR
+    account, key = _owner(project_id, request)
     repo = _attachments()
+    reading_allowed = IR.allowed(account.id)        # first: an unknown OMNI_IMAGE_READING raises before anything is stored
     try:
-        row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind,
-                          data=decode_base64(req.data_base64), annotation=req.annotation)
+        data = decode_base64(req.data_base64)
+        row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind, data=data, annotation=req.annotation)
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    if reading_allowed and row['kind'] == 'image':  # a screenshot of a build is the shot-fix's, not a picture to understand
+        # the picture is stored either way; the reading is its own outcome, with a code when it failed (never a silent skip)
+        record = IR.read_attachment(repo, row, data, account_id=account.id, project_id=project_id,
+                                    supervisor=_supervisor(key, account.id))
+        if record is not None:
+            row = repo.get(project_id=project_id, account_id=account.id, attachment_id=row['id'])
     return public(row)
 
 

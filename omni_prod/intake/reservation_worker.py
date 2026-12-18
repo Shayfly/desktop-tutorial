@@ -29,7 +29,8 @@ INTAKE_QUEUE = 'omni-intake'
 
 
 
-RESERVED_TASKS = ('conversation', 'conversation_complex', 'direction_sketch', 'screenshot_fix')   # S6.3; warehouse 124
+RESERVED_TASKS = ('conversation', 'conversation_complex', 'direction_sketch', 'screenshot_fix', 'image_reading')   # S6.3; warehouse 124; 2026-12-17
+IMAGE_TASKS = ('screenshot_fix', 'image_reading')      # the tasks that carry the one image they were quoted for
 
 
 def _reserved_task(payload: dict, quote: dict) -> str:
@@ -179,11 +180,27 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
         if switched_off:
             svc.release(r.id, reason='blocked by policy: OMNI_SHOT_FIX is off on this host')
             return {'ok': False, 'error': 'screenshot fix is switched off on this host', 'state': B.RELEASED}
+    if task == 'image_reading':
+        # the same rule for the owner's picture: this host's flag is read here, the money is given back first, and a value of the
+        # flag that is not known is loud (image_reading.mode raises; nothing was sent)
+        from .. import image_reading as IR
+        try:
+            reading_off = IR.mode() == 'off'
+        except ValueError as exc:
+            svc.release(r.id, reason=f'blocked by policy: {exc}'[:200])
+            raise
+        if reading_off:
+            svc.release(r.id, reason='blocked by policy: OMNI_IMAGE_READING is off on this host')
+            return {'ok': False, 'error': 'image reading is switched off on this host', 'state': B.RELEASED}
+    if task == 'image_reading' and not payload.get('images_b64'):
+        # a reading with no picture would be the model describing nothing, in words that read as a description: never sent
+        svc.release(r.id, reason='an image reading carries no image')
+        return {'ok': False, 'error': 'image missing', 'state': B.RELEASED}
     images = None
     if payload.get('images_b64'):       # warehouse 124: only the screenshot task carries images, and only what it was quoted for
         # checked BEFORE the reservation is marked EXECUTING: release() does nothing once it is (second review of 15309a4)
         import base64
-        if task != 'screenshot_fix' or not isinstance(payload['images_b64'], list) or len(payload['images_b64']) != 1:
+        if task not in IMAGE_TASKS or not isinstance(payload['images_b64'], list) or len(payload['images_b64']) != 1:
             svc.release(r.id, reason='images on a task that was not quoted for them')
             return {'ok': False, 'error': 'images not quoted', 'state': B.RELEASED}
         try:

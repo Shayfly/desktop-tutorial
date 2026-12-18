@@ -1,0 +1,26 @@
+{
+ "pr": "image-reading-prompt-pair",
+ "sha256": [
+  "omni_prod/image_reading.py",
+  "tests/prompt_gate_pairs.py"
+ ],
+ "controls": [
+  {
+   "id": "IR13",
+   "what": "the reading keeps more colours than its prompt says",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "(colours if isinstance(colours, list) else [])[:MAX_COLOURS]",
+     "new": "(colours if isinstance(colours, list) else [])[:MAX_COLOURS + 1]"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py"
+   ],
+   "expect_failed": [
+    "test_pair_image_reading"
+   ]
+  }
+ ]
+}

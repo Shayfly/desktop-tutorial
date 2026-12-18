@@ -551,6 +551,7 @@ class ReservedShotReader:
     result. The API host builds no gateway. A quote, a budget or a queue that fails is a ShotReadFailed with its code: nothing was
     sent, and the customer is told in words."""
     name = 'reserved'
+    task, purpose = TASK, PURPOSE        # a reader of another reserved vision task (image_reading) changes these two and nothing else
 
     def __init__(self, service, enqueue, *, account_id: str, project_id: str, request_key: str | None, caps,
                  wait_seconds: float | None = None, sleep=time.sleep, clock=time.monotonic):
@@ -564,14 +565,14 @@ class ReservedShotReader:
         import base64
         from .intake import budget as B
         try:
-            quote = B.quote(system=system, user=user, max_tokens=max_tokens, task=TASK, images=1, routed_only=True)
+            quote = B.quote(system=system, user=user, max_tokens=max_tokens, task=self.task, images=1, routed_only=True)
         except B.QuoteUnavailable as exc:
             raise ShotReadFailed('not_connected', f'no quote: {exc}') from exc
-        key = f'{TASK}:{self.account_id}:{self.project_id}:{self.request_key or time.time_ns()}:{hashlib.sha256(user.encode()).hexdigest()[:16]}'
+        key = f'{self.task}:{self.account_id}:{self.project_id}:{self.request_key or time.time_ns()}:{hashlib.sha256(user.encode()).hexdigest()[:16]}'
         try:
             r = self.svc.reserve(idempotency_key=key[:300], account_id=self.account_id, project_id=self.project_id, quote_=quote,
-                                 caps=self.caps, purpose=PURPOSE,
-                                 payload={'system': system, 'user': user, 'max_tokens': max_tokens, 'task': TASK,
+                                 caps=self.caps, purpose=self.purpose,
+                                 payload={'system': system, 'user': user, 'max_tokens': max_tokens, 'task': self.task,
                                           'images_b64': [base64.b64encode(image).decode('ascii')], 'prompt_version': SCHEMA})
         except B.BudgetExceeded as exc:
             # S3: the code says which cap. A project whose own reads are used up is NOT told "try again in a few minutes"
