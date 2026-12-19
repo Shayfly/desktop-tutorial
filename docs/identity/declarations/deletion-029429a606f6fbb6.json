@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "232f420c63b3971b86ba95043d27707a0608940811c7aa47697390ec42291259",
+ "reason": "skill.repair_method step 3 rewritten to state what a test edit may be (test_edit_guard) and skill.security_basics gains the test-password rule",
+ "pr": "794",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
+}

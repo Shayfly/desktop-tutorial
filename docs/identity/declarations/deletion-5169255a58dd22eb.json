@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/plan_floor.py",
+ "deleted_sha256": "53cc51f8a6a4697864e6a72b3e78508faa61cfae1d0aacf6fc0f6c628d191919",
+ "reason": "the weakened() comparison also keeps a step whose only change is a fixed date written as a placeholder on the same side of today (a placeholder of the floor stays itself; the date pattern is anchored); the restore note names that one exception; every other change is still restored",
+ "pr": "794",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
+}

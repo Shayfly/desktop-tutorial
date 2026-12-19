@@ -50,7 +50,11 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-12-14 (acceptance-no-foreign-redirect, declared in docs/identity/allowed-identity-changes.json, signed by Claude
 # Code on the owner's explicit order of 2026-12-14): the acceptance client and the preview health probe refuse a redirect
 # that leaves the origin they asked (web_saas_acceptance and preview_runtime; both files are in the gates' closure).
-BASELINE_DIGEST = 'a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3'
+# 2026-12-17 (prompt-gate-contradiction-fixes; its identity entry is in the pull request, unsigned: the owner signs and adds it
+# to docs/identity/allowed-identity-changes.json): the prompts of the generator, the repairer, the art director and the page developer state what their gates check,
+# plan_floor keeps a date corrected to a placeholder, quality_gate names the file of a secret blocker, and a refused sandbox
+# file is a repairable failure (ten files of the gates' closure).
+BASELINE_DIGEST = '59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84'
 
 
 def _digest(flag: str) -> str:

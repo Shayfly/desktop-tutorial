@@ -111,8 +111,11 @@ SYSTEM = (
     "- focus: restyle focus rings, never remove them (no outline none, 0, hidden or transparent on any rule, in any list of selectors). Text must keep its contrast against its background.\n"
     "Refuse the habits of a template: three equal cards, a centred hero over a gradient, a rounded-corner everything. Take the "
     "art director's idea and signature and build the look from them. The library's base layer already gives every section a "
-    "working, accessible structure; override it with selectors on the classes in the markup you are given. Keep the whole "
-    "stylesheet under the character limit you are given. Answer with ONE JSON object: {\"css\": \"<the stylesheet>\"}."
+    "working, accessible structure; override it with selectors on the classes in the markup you are given. Keep this "
+    "group's stylesheet under `character_limit`, and keep the stylesheets of all the groups together (the whole design layer of "
+    "the page, minified) under `whole_page_character_limit` (%d characters, the program's own constant): the groups share it, so "
+    "aim for `group_share` characters each. A stylesheet over either limit is refused. " % G.MAX_CHARS
+    + "Answer with ONE JSON object: {\"css\": \"<the stylesheet>\"}."
 )
 
 REVISE_SYSTEM = (
@@ -283,6 +286,7 @@ class PageDeveloper:
         brief = p['brief']
         goals = {s['key']: s['goal'] for s in brief.get('sections') or () if s['key'] in found[group]}
         body = {'group': group, 'job': GROUP_JOB[group], 'character_limit': G.GROUP_MAX_CHARS,
+                'whole_page_character_limit': G.MAX_CHARS, 'group_share': G.MAX_CHARS // max(1, sum(1 for g in GROUPS if found.get(g))),
                 'design_brief': {k: brief[k] for k in ('idea', 'quote', 'signature', 'palette', 'fonts', 'direction', 'layout',
                                                        'hero_art', 'placement', 'not') if k in brief},
                 'section_goals': goals, 'tokens': list(p['tokens']), 'markup': found[group],
