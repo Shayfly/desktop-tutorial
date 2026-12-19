@@ -12,12 +12,15 @@ the rest of the manifest) are kept -- and the repairer is told so on the next ro
 
 One change is not a weakening (2026-12-17, the repairer's own instruction in autonomous_agents says to make it): a step
 of the round-0 plan that wrote a fixed calendar date (it goes stale, and the app rightly refuses a past date) may be
-rewritten with ${today}, ${date_plus_N} or ${date_minus_N} in that place. Everything else in the step -- method, path,
-expect_status, json keys, every other value -- must be the same: a date is the only thing that may change, and only
-into a placeholder (never a placeholder into a fixed date, never one date into another).
+rewritten with a placeholder in that place -- on the SAME SIDE of today: a past date becomes ${today} or ${date_minus_N}, a
+future date ${date_plus_N}, today ${today}. Everything else in the step must be the same text: method, path, expect_status,
+every other value, and every placeholder the round-0 step already had (it stays that exact placeholder). A fixed date for
+another fixed date, a placeholder pinned to a date, a date moved across today (a past-date check turned into a future one)
+and a run of digits that merely looks like a date (ref-12345-67-89012) are restored like any other change.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 
@@ -53,10 +56,39 @@ def _canon(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(',', ':'))
 
 
-_DATE_LITERAL = r'\d{4}-\d{2}-\d{2}'
-_DATE_PLACEHOLDER = r'\$\{(?:today|date_plus_\d{1,4}|date_minus_\d{1,4})\}'
-_FLOOR_DATE = re.compile(f'{_DATE_LITERAL}|{_DATE_PLACEHOLDER}')      # in the floor: a fixed date or a placeholder
-_NEW_DATE = re.compile(_DATE_PLACEHOLDER)                              # in the candidate: only a placeholder stands for a date
+_DATE_TOKEN = re.compile(r'(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|\$\{(?:today|date_plus_\d{1,4}|date_minus_\d{1,4})\}')
+_PLACEHOLDER = re.compile(r'\$\{(today|date_plus_\d{1,4}|date_minus_\d{1,4})\}$')
+
+
+def _today() -> datetime.date:
+    return datetime.date.today()
+
+
+def _same_side(fixed: str, placeholder: str) -> bool:
+    """May the fixed date `fixed` be written as `placeholder`: a past date as today / date_minus_N, a future date as
+    date_plus_N, today as today (or the zero offsets)? An unreadable date (2026-13-45) is never rewritten."""
+    m = _PLACEHOLDER.match(placeholder)
+    try:
+        delta = (datetime.date.fromisoformat(fixed) - _today()).days
+    except ValueError:
+        return False
+    if not m:
+        return False
+    kind = m.group(1)
+    if delta < 0:
+        return kind == 'today' or kind.startswith('date_minus_')
+    if delta > 0:
+        return kind.startswith('date_plus_')
+    return kind == 'today' or kind in ('date_plus_0', 'date_minus_0')
+
+
+def _dated_equal(floor: str, candidate: str) -> bool:
+    """The same step text, except that fixed dates of the floor may be placeholders of the candidate (see _same_side)."""
+    fixed, new = _DATE_TOKEN.split(floor), _DATE_TOKEN.split(candidate)
+    ft, nt = _DATE_TOKEN.findall(floor), _DATE_TOKEN.findall(candidate)
+    if fixed != new or len(ft) != len(nt):
+        return False
+    return all(f == n or (not f.startswith('$') and n.startswith('$') and _same_side(f, n)) for f, n in zip(ft, nt))
 
 
 def weakened(floor, candidate_block) -> list[str]:
@@ -68,10 +100,9 @@ def weakened(floor, candidate_block) -> list[str]:
     lost = []
     mine = [_canon(s) for s in _steps(candidate_block)]
     have = set(mine)
-    have_dated = {_NEW_DATE.sub('<date>', c) for c in mine}
     for step in _steps(floor):
         canon = _canon(step)
-        if canon not in have and _FLOOR_DATE.sub('<date>', canon) not in have_dated:
+        if canon not in have and not any(_dated_equal(canon, c) for c in mine):
             lost.append(f"step {step.get('id', '?')} ({step.get('method', '')} {step.get('path', '')} -> "
                         f"{step.get('expect_status', '')})".replace('  ', ' '))
     kinds = set(candidate_block.get('required_kinds') or [])
