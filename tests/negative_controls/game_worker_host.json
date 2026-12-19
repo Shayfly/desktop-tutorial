@@ -194,6 +194,57 @@
    "expect_failed": [
     "test_write_env_turns_the_free_studio_art_on_for_the_owner_only"
    ]
+  },
+  {
+   "id": "NC13",
+   "what": "write-env.sh no longer turns OMNI_IMAGE_READING on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_IMAGE_READING=.' .env || echo \"OMNI_IMAGE_READING=on\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_picture_reading_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "write-env.sh overwrites an explicit OMNI_IMAGE_READING=off with on (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_IMAGE_READING=.' .env || echo \"OMNI_IMAGE_READING=on\" >> .env\n",
+     "new": "sed -i '/^OMNI_IMAGE_READING=/d' .env; echo \"OMNI_IMAGE_READING=on\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_picture_reading_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "write-env.sh no longer carries the price source of the Google image connector (the connector refuses every image)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GOOGLE_IMAGE_PRICE_SOURCE=.' .env || echo \"OMNI_GOOGLE_IMAGE_PRICE_SOURCE=https://ai.google.dev/gemini-api/docs/pricing\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_carries_every_name_the_hero_preview_path_reads_on_the_worker"
+   ]
   }
  ]
 }
