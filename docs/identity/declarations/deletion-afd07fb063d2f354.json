@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "73a9eb7f3f1f279b07f6077900be0020287125ff5447fb1a0857ff5cc98de1e1",
+ "reason": "_led_typed: the condition 'answers or attachments or not message' becomes 'answers or not message' and the log of the fall-through names only answers, because an attachment no longer drops a led turn to the old owner path (the model reads it: led.attachments). A card answer still falls through, unchanged (tests/test_led_reads_attachments.py test_a and test_d; control LA1)",
+ "pr": "unopened",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "NOT SIGNED. Prepared by Claude Code in the session of 2026-12-19 for the owner's order to make the led conversation read attachments (P3 of the picture reading). Not signed in the owner's name: the reviewer is pending, to be signed by the orchestrating session under the owner's standing approval after review, or by the owner (CLAUDE.md section 8)."
+}
