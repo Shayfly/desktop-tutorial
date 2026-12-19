@@ -3,9 +3,9 @@
  "path": "omni_prod/autonomous_agents.py",
  "deleted_sha256": "6ad71afa548b6d1fc1ac1d56229064ae83b1ed24b7aa0d08a83d7d52b396eede",
  "reason": "two generator prompt lines rewritten in place: the runtime line names python:3.11-slim as the only runtime (node:20-slim is refused by dependency_policy), and the import line gains the constants it reads",
- "pr": "prompt-gate-contradiction-fixes",
+ "pr": "794",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-17",
- "signature_note": "unsigned: prepared by Claude Code; the owner signs (CLAUDE.md section 8). Lines are rewritten in place to state a gate's rule in the prompt or to name the refused file; no check is weakened."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
 }

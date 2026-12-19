@@ -3,9 +3,9 @@
  "path": "docs/AGENT_SKILL_STATUS.md",
  "deleted_sha256": "026d6e0fa8af212799318783d54738ccb22c1c4d25104590e637503fd5c5d19f",
  "reason": "generated file (python -m omni_prod.registry_audit --write): the one line that lists the files whose digests changed is regenerated because the prompt-against-gate fixes touch implementation files of registered capabilities",
- "pr": "prompt-gate-contradiction-fixes",
+ "pr": "794",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-17",
- "signature_note": "unsigned: prepared by Claude Code; the owner signs (CLAUDE.md section 8). Nothing here is signed in anyone's name."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
 }
