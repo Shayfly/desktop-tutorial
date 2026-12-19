@@ -2,6 +2,7 @@
 hero he approves is used by the build and is not paid for twice. No real provider: only the HTTP transport (urlopen) is a fake; the real Google connector,
 `game_studio_art`, `game_hero_preview` and the worker's wiring run."""
 import hashlib
+import io
 import json
 import os
 import sys
@@ -266,3 +267,143 @@ def test_a_rejected_photo_is_not_previewed_and_paid_for_again(monkeypatch):
     with pytest.raises(GA.ArtError, match='rejected'):
         make_preview(t, store=store)
     assert t.bodies == []
+
+
+# ---- production 2026-12-19: the PRODUCTION store class (S3ArtifactStore over boto3) says a missing key with ClientError NoSuchKey, not KeyError ----
+class FakeS3Client:
+    """Only the boto3 client is faked: the production S3ArtifactStore (put_bytes, get_bytes, its checksum) runs. A missing key raises botocore's own
+    ClientError with the code NoSuchKey, exactly what R2 answers; `fail` makes every read an AccessDenied (a real failure, not absence)."""
+
+    def __init__(self, fail=None):
+        self.objects, self.fail = {}, fail
+
+    def _error(self, code):
+        from botocore.exceptions import ClientError
+        return ClientError({'Error': {'Code': code, 'Message': 'x'}}, 'GetObject')
+
+    def put_object(self, *, Bucket, Key, Body, Metadata=None, **kw):
+        self.objects[Key] = (bytes(Body), dict(Metadata or {}))
+
+    def get_object(self, *, Bucket, Key):
+        if self.fail:
+            raise self._error(self.fail)
+        if Key not in self.objects:
+            raise self._error('NoSuchKey')
+        data, meta = self.objects[Key]
+        return {'Body': io.BytesIO(data), 'Metadata': meta}
+
+
+def s3_store(fail=None):
+    from omni_prod.storage import S3ArtifactStore
+    store = S3ArtifactStore.__new__(S3ArtifactStore)      # no network: only the client is replaced
+    store.bucket, store.client = 'b', FakeS3Client(fail)
+    return store
+
+
+def test_the_first_preview_on_the_production_store_class_treats_a_missing_key_as_the_first_time():
+    store = s3_store()
+    t, _, out = make_preview(store=store)
+    assert len(t.bodies) == 1 and out['reused'] is False and HP.hero_key(PROJECT, SHA) in store.client.objects
+    t2, _, again = make_preview(store=store)
+    assert t2.bodies == [] and again['reused'] is True
+    assert HP.approved_hero(store, project_id=PROJECT, photo_sha=SHA) is None and not HP.is_rejected(store, project_id=PROJECT, photo_sha=SHA)
+    HP.approve(store, project_id=PROJECT, photo_sha=SHA, hero_sha=out['hero_sha256'])
+    assert HP.approved_hero(store, project_id=PROJECT, photo_sha=SHA)[0] == out['hero_png']
+
+
+def test_a_real_store_failure_is_not_taken_for_absence():
+    from botocore.exceptions import ClientError
+    t = Transport()
+    with pytest.raises(ClientError):
+        make_preview(t, store=s3_store(fail='AccessDenied'))
+    assert t.bodies == []                                           # nothing was asked of the provider when the store could not be read
+
+
+def test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly(monkeypatch):
+    client, _store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    prod = s3_store()
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=prod))), raising=False)
+    first = client.post(URL, json=BODY)
+    assert first.status_code == 200 and first.json()['reused'] is False
+    ok = client.post(URL + '/approve', json={'photo_sha256': first.json()['photo_sha256'], 'hero_sha256': first.json()['hero_sha256']})
+    assert ok.status_code == 200
+    broken = s3_store(fail='AccessDenied')
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=broken))), raising=False)
+    for path, body in ((URL, BODY), (URL + '/approve', {'photo_sha256': SHA, 'hero_sha256': SHA}), (URL + '/reject', {'photo_sha256': SHA})):
+        r = client.post(path, json=body)
+        assert r.status_code == 502 and r.json()['detail']['error'] == 'hero_preview_unavailable', (path, r.status_code, r.text[:200])
+        assert 'ClientError' in r.json()['detail']['message']
+
+
+# ---- review of #808: the money sentence is true per step, and a missing stored picture is said plainly -------------------------------------
+def _s3_failing_put():
+    store = s3_store()
+    def boom(**kw):
+        from botocore.exceptions import ClientError
+        raise ClientError({'Error': {'Code': 'InternalError', 'Message': 'x'}}, 'PutObject')
+    store.client.put_object = boom
+    return store
+
+
+def test_a_store_write_failing_after_the_provider_answered_says_it_may_have_been_charged(monkeypatch):
+    client, _store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=_s3_failing_put()))), raising=False)
+    r = client.post(URL, json=BODY)
+    assert len(t.bodies) == 1                                       # Google WAS asked and answered
+    assert r.status_code == 502 and 'may have been charged once; asking again does not pay again' in r.json()['detail']['message']
+    assert 'nothing was approved or charged' not in r.json()['detail']['message']
+
+
+def test_approve_and_reject_failures_still_say_nothing_was_charged(monkeypatch):
+    client, _store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=s3_store(fail='AccessDenied')))), raising=False)
+    for path, body in ((URL + '/approve', {'photo_sha256': SHA, 'hero_sha256': SHA}), (URL + '/reject', {'photo_sha256': SHA})):
+        r = client.post(path, json=body)
+        assert r.status_code == 502 and 'nothing was approved or charged by this step' in r.json()['detail']['message']
+
+
+def _client_with_read(monkeypatch, read):
+    client, store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    repo = SimpleNamespace(get=lambda **kw: {'mime': 'image/png'}, read=read)
+    monkeypatch.setattr(IA, '_attachments', lambda: repo)
+    return client, t
+
+
+def test_a_picture_object_missing_from_storage_is_a_404_and_another_read_failure_is_a_plain_502(monkeypatch):
+    from botocore.exceptions import ClientError
+    def read(code):
+        def f(row):
+            raise ClientError({'Error': {'Code': code, 'Message': 'x'}}, 'GetObject')
+        return f
+    client, t = _client_with_read(monkeypatch, read('NoSuchKey'))
+    assert client.post(URL, json=BODY).status_code == 404 and t.bodies == []
+    client, t = _client_with_read(monkeypatch, read('AccessDenied'))
+    r = client.post(URL, json=BODY)
+    assert r.status_code == 502 and 'charged' in r.json()['detail']['message'] and 'may have been' not in r.json()['detail']['message'] and t.bodies == []
+
+
+def test_photos_from_request_says_a_picture_gone_from_storage_in_plain_words(monkeypatch):
+    from botocore.exceptions import ClientError
+    from omni_prod import attachments
+    request = dict(GAME, prompt='a game ' + binding(sha='b' * 64), public_project_id=PROJECT)
+
+    def fake(read):
+        class Repo:
+            def __init__(self, pool, store): pass
+            def get(self, **kw): return {'sha256': 'b' * 64, 'mime': 'image/png'}
+            def read(self, row): return read()
+        return Repo
+    def gone():
+        raise ClientError({'Error': {'Code': 'NoSuchKey', 'Message': 'x'}}, 'GetObject')
+    monkeypatch.setattr(attachments, 'AttachmentRepository', fake(gone))
+    with pytest.raises(GA.ArtError, match='no longer in storage'):
+        GA.photos_from_request(request, pool=object(), store=object())
+    def denied():
+        raise ClientError({'Error': {'Code': 'AccessDenied', 'Message': 'x'}}, 'GetObject')
+    monkeypatch.setattr(attachments, 'AttachmentRepository', fake(denied))
+    with pytest.raises(ClientError):
+        GA.photos_from_request(request, pool=object(), store=object())

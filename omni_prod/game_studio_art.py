@@ -300,8 +300,15 @@ def photos_from_request(request: dict, *, pool, store) -> list:
             if row['sha256'] != m[3]:
                 raise ArtError(f'uploaded picture {m[1]}: its digest changed since the brief')
             out.append((repo.read(row), row['mime'], m[7], m[6]))          # (bytes, mime, what it shows, the role the customer gave it: person|product|place|other)
+        except ArtError:
+            raise
         except KeyError as exc:
             raise ArtError(f'uploaded picture {m[1]} is not this customer\'s or this project\'s: {exc}') from exc
+        except Exception as exc:  # noqa: BLE001 -- the stored object is gone (R2 says ClientError NoSuchKey, not KeyError): the clear error, not a raw store exception
+            from .media_store import _absent
+            if _absent(exc):
+                raise ArtError(f'uploaded picture {m[1]} is no longer in storage ({type(exc).__name__})') from exc
+            raise
     return out
 
 

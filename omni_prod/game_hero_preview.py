@@ -31,10 +31,16 @@ def rejected_key(project_id: str, photo_sha: str) -> str:
 
 
 def _get(store, key: str):
+    """The object, or None when there is none. The production store (S3/R2 through boto3) raises a ClientError with the code NoSuchKey for a missing
+    key, not KeyError (production 2026-12-19: every first preview was an unhandled 500); `media_store._absent` is the platform's one test for "absent".
+    Any other failure (access, network, integrity) is NOT absence and propagates."""
+    from .media_store import _absent
     try:
         return store.get_bytes(key)
-    except KeyError:
-        return None
+    except Exception as exc:  # noqa: BLE001 -- only an absent object is the first-time case; everything else is re-raised
+        if _absent(exc):
+            return None
+        raise
 
 
 def preview(provider, *, store, translate, account_id, project_id: str, build_id: str, description: str, photo: tuple, role: str = 'other') -> dict:
