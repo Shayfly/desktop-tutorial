@@ -208,6 +208,7 @@
   "latest_answer_wins.json": 2,
   "led_conversation.json": 58,
   "led_output_cut.json": 8,
+  "led_reads_attachments.json": 7,
   "led_retry.json": 10,
   "led_owner_no_caps.json": 10,
   "lens11_image_match.json": 9,
@@ -442,6 +443,7 @@
   "write_env_build_incidents.json": 2
  },
  "_local": "image_reading.json and image_reading_upload.json (2026-12-17, the owner's picture reading, P1 and P2): 12 s and 6 s are LOCAL measurements, not from the run above: `python scripts/run_negative_controls.py image_reading_upload` took 6.4 s wall for its 3 controls and the same command with `image_reading` took 18.2 s for the 12 controls of both, so 11.8 s for the 9 of image_reading.json (serial, 4-core container, the pg spec image_reading_pg.json skipped as not run here). The CI value replaces them at the next nc_spec_costs_refresh.py run.",
+ "_local_p3": "led_reads_attachments.json (2026-12-19, the led conversation reads attachments): 19 s is a LOCAL measurement, not from the run above: `python scripts/run_negative_controls.py led_reads_attachments` took 19.0 s wall for its 7 controls (serial, 4-core container). The CI value replaces it at the next nc_spec_costs_refresh.py run.",
  "costs": {
   "a2_approved_research.json": 4,
   "a2_live_search.json": 340,
@@ -650,6 +652,7 @@
   "latest_answer_wins.json": 3,
   "led_conversation.json": 112,
   "led_output_cut.json": 8,
+  "led_reads_attachments.json": 19,
   "led_retry.json": 18,
   "led_owner_no_caps.json": 15,
   "lens11_image_match.json": 12,
