@@ -1420,6 +1420,9 @@ class ConversationSupervisor:
                                          and _bindable_images(attachments) else 'attached_kept']}
         if attachments and intent != 'attachment':
             turn.reply = (turn.reply + ' ' + T['attached_note'].format(n=T['images'](len(attachments)))).strip()
+            unread = ML.unread_note(attachments, lang) if getattr(turn, 'led', False) else ''
+            if unread:                    # a picture with no reading is said so by the platform, whatever the model wrote
+                turn.reply = (turn.reply + ' ' + unread).strip()
         if turn.blocked and turn.plan is None:              # blocked before gate 1: edit the spec (there is no plan)
             if not any(a['type'] in ('edit_requirements', 'open_requirements') for a in turn.actions):
                 turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
@@ -1970,6 +1973,8 @@ class ConversationSupervisor:
             source.platform = _platform_truth(account_id)
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
+                if attachments:                           # what each attached picture shows (its one reading), or why it was not read
+                    led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
                 # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
                 # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
@@ -2543,9 +2548,9 @@ class ConversationSupervisor:
         if not FC.led():
             return False
         log = logging.getLogger(__name__)
-        if answers or attachments or not message:
-            if answers or attachments:
-                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers' if answers else 'attachment')
+        if answers or not message:
+            if answers:        # an attachment no longer falls through (the owner, 2026-12-19): the model reads it (led.attachments)
+                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers')
             return False
         try:
             has_version = bool((self.context(project_id) or {}).get('latest_version_id'))

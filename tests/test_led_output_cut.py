@@ -291,7 +291,7 @@ class C_TheOutputIsAskedToBeShort(unittest.TestCase):
     def test_h_the_led_rules_state_the_output_budget_and_the_version_moved(self):
         self.assertIn('450 tokens', ML.LED_SYSTEM)
         self.assertIn('350 characters', ML.LED_SYSTEM)
-        self.assertEqual(ML.LED_PROMPT_VERSION, 'intake-prompt/9-led-b')
+        self.assertEqual(ML.LED_PROMPT_VERSION, 'intake-prompt/9-led-c')       # rule 10 (attachments), 2026-12-19
         self.assertEqual(ML.LED_MAX_TOKENS, 4000)                                  # raised on the owner's word of 2026-12-17 (test_led_owner_no_caps)
 
 
