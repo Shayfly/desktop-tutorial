@@ -1,3 +1,8 @@
+# 2026-12-19 - Release note: main ea93f598 to production (Claude Code, orchestrator)
+
+- Releases #807 (worker env default for image reading) and #808 (fix: first hero preview crashed with NoSuchKey on the production store; now a plain controlled error and a real first preview). Merged ea93f598 at head 181bce67, CI green on that SHA.
+- Docs-only commit; the Vercel build runs because the merge title ends with [release]. Worker deploy dispatched from this main.
+
 # 2026-12-19 - Hero preview: a missing key in the production store is the first time, not a 500 (Claude Code; base main 4989a72, branch `claude/hero-preview-missing-key`)
 
 - WHAT BROKE (production, dpl_2qgDACFx, the owner's click on the preview): `POST /api/v28/projects/<pid>/game-hero-preview` answered an unhandled 500, root `NoSuchKey` at botocore `GetObject`.
