@@ -4495,6 +4495,12 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
     return public(row)
 
 
+def _hero_unavailable(exc: Exception, what: str):
+    """An unexpected failure of the hero preview is a plain, controlled answer (502) and a log line with its type, never an unhandled 500 (production 2026-12-19)."""
+    logging.getLogger(__name__).exception('game hero %s failed: %s', what, type(exc).__name__)
+    return HTTPException(502, detail={'error': 'hero_preview_unavailable', 'message': f'the hero {what} could not be completed ({type(exc).__name__}); nothing was approved or charged by this step'})
+
+
 @app.get('/api/v28/projects/{project_id}/game-hero-preview')
 def v28_game_hero_status(project_id: str, request: Request) -> dict:
     """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)"""
@@ -4538,6 +4544,8 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
                          build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
     except (GA.ArtError, ImagePromptError) as exc:
         raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
+    except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
+        raise _hero_unavailable(exc, 'preview') from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
 
 
@@ -4550,6 +4558,8 @@ def v28_game_hero_approve(project_id: str, req: V28HeroApprove, request: Request
         return HP.approve(store, project_id=project_id, photo_sha=req.photo_sha256, hero_sha=req.hero_sha256)
     except GA.ArtError as exc:
         raise HTTPException(409, detail={'error': 'hero_approval_refused', 'message': str(exc)[:400]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _hero_unavailable(exc, 'approval') from exc
 
 
 @app.post('/api/v28/projects/{project_id}/game-hero-preview/reject')
@@ -4561,6 +4571,8 @@ def v28_game_hero_reject(project_id: str, req: V28HeroReject, request: Request) 
         return HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
     except GA.ArtError as exc:
         raise HTTPException(409, detail={'error': 'hero_rejection_refused', 'message': str(exc)[:400]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _hero_unavailable(exc, 'rejection') from exc
 
 
 @app.get('/api/v28/projects/{project_id}/attachments')

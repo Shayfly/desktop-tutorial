@@ -358,6 +358,61 @@
    "expect_failed": [
     "test_a_rejected_photo_is_not_previewed_and_paid_for_again"
    ]
+  },
+  {
+   "id": "H21",
+   "what": "the store read treats only KeyError as absent, so the production store (ClientError NoSuchKey) fails every first preview with an unhandled 500",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "        if _absent(exc):\n            return None\n        raise",
+     "new": "        if isinstance(exc, KeyError):\n            return None\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_first_preview_on_the_production_store_class_treats_a_missing_key_as_the_first_time",
+    "tests/test_game_hero_preview.py::test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ],
+   "expect_failed": [
+    "test_the_first_preview_on_the_production_store_class_treats_a_missing_key_as_the_first_time",
+    "test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ]
+  },
+  {
+   "id": "H22",
+   "what": "every store failure is taken for absence (an AccessDenied would pay for a new hero)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "        if _absent(exc):\n            return None\n        raise",
+     "new": "        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_real_store_failure_is_not_taken_for_absence",
+    "tests/test_game_hero_preview.py::test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ],
+   "expect_failed": [
+    "test_a_real_store_failure_is_not_taken_for_absence",
+    "test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ]
+  },
+  {
+   "id": "H23",
+   "what": "an unexpected failure of the preview route is left as an unhandled 500",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        raise _hero_unavailable(exc, 'preview') from exc",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ],
+   "expect_failed": [
+    "test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ]
   }
  ]
 }

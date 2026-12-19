@@ -2,6 +2,7 @@
 hero he approves is used by the build and is not paid for twice. No real provider: only the HTTP transport (urlopen) is a fake; the real Google connector,
 `game_studio_art`, `game_hero_preview` and the worker's wiring run."""
 import hashlib
+import io
 import json
 import os
 import sys
@@ -266,3 +267,70 @@ def test_a_rejected_photo_is_not_previewed_and_paid_for_again(monkeypatch):
     with pytest.raises(GA.ArtError, match='rejected'):
         make_preview(t, store=store)
     assert t.bodies == []
+
+
+# ---- production 2026-12-19: the PRODUCTION store class (S3ArtifactStore over boto3) says a missing key with ClientError NoSuchKey, not KeyError ----
+class FakeS3Client:
+    """Only the boto3 client is faked: the production S3ArtifactStore (put_bytes, get_bytes, its checksum) runs. A missing key raises botocore's own
+    ClientError with the code NoSuchKey, exactly what R2 answers; `fail` makes every read an AccessDenied (a real failure, not absence)."""
+
+    def __init__(self, fail=None):
+        self.objects, self.fail = {}, fail
+
+    def _error(self, code):
+        from botocore.exceptions import ClientError
+        return ClientError({'Error': {'Code': code, 'Message': 'x'}}, 'GetObject')
+
+    def put_object(self, *, Bucket, Key, Body, Metadata=None, **kw):
+        self.objects[Key] = (bytes(Body), dict(Metadata or {}))
+
+    def get_object(self, *, Bucket, Key):
+        if self.fail:
+            raise self._error(self.fail)
+        if Key not in self.objects:
+            raise self._error('NoSuchKey')
+        data, meta = self.objects[Key]
+        return {'Body': io.BytesIO(data), 'Metadata': meta}
+
+
+def s3_store(fail=None):
+    from omni_prod.storage import S3ArtifactStore
+    store = S3ArtifactStore.__new__(S3ArtifactStore)      # no network: only the client is replaced
+    store.bucket, store.client = 'b', FakeS3Client(fail)
+    return store
+
+
+def test_the_first_preview_on_the_production_store_class_treats_a_missing_key_as_the_first_time():
+    store = s3_store()
+    t, _, out = make_preview(store=store)
+    assert len(t.bodies) == 1 and out['reused'] is False and HP.hero_key(PROJECT, SHA) in store.client.objects
+    t2, _, again = make_preview(store=store)
+    assert t2.bodies == [] and again['reused'] is True
+    assert HP.approved_hero(store, project_id=PROJECT, photo_sha=SHA) is None and not HP.is_rejected(store, project_id=PROJECT, photo_sha=SHA)
+    HP.approve(store, project_id=PROJECT, photo_sha=SHA, hero_sha=out['hero_sha256'])
+    assert HP.approved_hero(store, project_id=PROJECT, photo_sha=SHA)[0] == out['hero_png']
+
+
+def test_a_real_store_failure_is_not_taken_for_absence():
+    from botocore.exceptions import ClientError
+    t = Transport()
+    with pytest.raises(ClientError):
+        make_preview(t, store=s3_store(fail='AccessDenied'))
+    assert t.bodies == []                                           # nothing was asked of the provider when the store could not be read
+
+
+def test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly(monkeypatch):
+    client, _store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    prod = s3_store()
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=prod))), raising=False)
+    first = client.post(URL, json=BODY)
+    assert first.status_code == 200 and first.json()['reused'] is False
+    ok = client.post(URL + '/approve', json={'photo_sha256': first.json()['photo_sha256'], 'hero_sha256': first.json()['hero_sha256']})
+    assert ok.status_code == 200
+    broken = s3_store(fail='AccessDenied')
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=broken))), raising=False)
+    for path, body in ((URL, BODY), (URL + '/approve', {'photo_sha256': SHA, 'hero_sha256': SHA}), (URL + '/reject', {'photo_sha256': SHA})):
+        r = client.post(path, json=body)
+        assert r.status_code == 502 and r.json()['detail']['error'] == 'hero_preview_unavailable', (path, r.status_code, r.text[:200])
+        assert 'ClientError' in r.json()['detail']['message']

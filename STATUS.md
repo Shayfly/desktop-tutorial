@@ -1,3 +1,10 @@
+# 2026-12-19 - Hero preview: a missing key in the production store is the first time, not a 500 (Claude Code; base main 4989a72, branch `claude/hero-preview-missing-key`)
+
+- WHAT BROKE (production, dpl_2qgDACFx, the owner's click on the preview): `POST /api/v28/projects/<pid>/game-hero-preview` answered an unhandled 500, root `NoSuchKey` at botocore `GetObject`.
+- ROOT CAUSE (mine, #805): `game_hero_preview._get` treated only `KeyError` as "no such object". The production store (`S3ArtifactStore` over boto3, R2) raises `ClientError` with the code `NoSuchKey`, so the very first read (no kept hero yet) raised. The tests used `MemoryArtifactStore`, which raises `KeyError`: a seam gap, the double was kinder than the real boundary.
+- FIX: `_get` uses `media_store._absent` (the platform's one test: KeyError, FileNotFoundError, NoSuchKey/404/NotFound); any other store failure still raises. The three POST routes answer an unexpected failure as a plain 502 `hero_preview_unavailable` with the exception type and a log line, never an unhandled 500.
+- VERIFIED LOCALLY: new tests run the real `S3ArtifactStore` code over a fake boto client that raises botocore's own `ClientError` (NoSuchKey; AccessDenied for a real failure): they fail on main (2 of 24) and pass on the fix; controls H21 to H23 added, `game_hero_preview` 19/19 default (browser controls unchanged).
+- NOT VERIFIED: the live R2 bucket and a real click; to be seen in the owner's next preview.
 # 2026-12-18 - Release of main d60b5183 (#803, #804, #805) to Vercel production (Claude Code; docs-only note)
 
 - Contains #804 (rights triage matches a name as a word: "מסירות", "מסיבה" no longer stop a football game; real names with a context word stay blocked), #803 (image reading in the owner's intake chat, flag `OMNI_IMAGE_READING` OFF) and #805 (the owner's single picture is the hero by default, plus a hero preview card before the build, owner account only, flag off). Worker deployed from this main (dispatched after #805). Also in main since the last release: #801 (tests only).
