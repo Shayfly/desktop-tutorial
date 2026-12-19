@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "7772466d03d6ce284009a123d61a3d258533cd1e1a0f551725c53af01a7636fb",
+ "reason": "the preview route's picture read: the try/except KeyError and the one-line 502 helper are re-written so a missing stored picture is a 404 and the money sentence is true per step (may_have_charged); nothing removed that guarded anything",
+ "pr": "808",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it fixes a production 500 on the owner's first hero preview (S3 NoSuchKey was not treated as absent), a separate-agent review of ea5543b3 confirmed the deleted lines' sha256 and that a real store failure still raises."
+}

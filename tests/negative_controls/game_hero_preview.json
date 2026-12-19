@@ -358,6 +358,129 @@
    "expect_failed": [
     "test_a_rejected_photo_is_not_previewed_and_paid_for_again"
    ]
+  },
+  {
+   "id": "H21",
+   "what": "the store read treats only KeyError as absent, so the production store (ClientError NoSuchKey) fails every first preview with an unhandled 500",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "        if _absent(exc):\n            return None\n        raise",
+     "new": "        if isinstance(exc, KeyError):\n            return None\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_first_preview_on_the_production_store_class_treats_a_missing_key_as_the_first_time",
+    "tests/test_game_hero_preview.py::test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ],
+   "expect_failed": [
+    "test_the_first_preview_on_the_production_store_class_treats_a_missing_key_as_the_first_time",
+    "test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ]
+  },
+  {
+   "id": "H22",
+   "what": "every store failure is taken for absence (an AccessDenied would pay for a new hero)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "        if _absent(exc):\n            return None\n        raise",
+     "new": "        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_real_store_failure_is_not_taken_for_absence",
+    "tests/test_game_hero_preview.py::test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ],
+   "expect_failed": [
+    "test_a_real_store_failure_is_not_taken_for_absence",
+    "test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ]
+  },
+  {
+   "id": "H23",
+   "what": "an unexpected failure of the preview route is left as an unhandled 500",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ],
+   "expect_failed": [
+    "test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly"
+   ]
+  },
+  {
+   "id": "H24",
+   "what": "the preview 502 says nothing was charged although the provider was asked and answered",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc",
+     "new": "raise _hero_unavailable(exc, 'preview') from exc"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_store_write_failing_after_the_provider_answered_says_it_may_have_been_charged"
+   ],
+   "expect_failed": [
+    "test_a_store_write_failing_after_the_provider_answered_says_it_may_have_been_charged"
+   ]
+  },
+  {
+   "id": "H25",
+   "what": "approve and reject claim a charge that did not happen",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "money = ('it may have been charged once; asking again does not pay again' if may_have_charged\n             else 'nothing was approved or charged by this step')",
+     "new": "money = 'it may have been charged once; asking again does not pay again'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_approve_and_reject_failures_still_say_nothing_was_charged"
+   ],
+   "expect_failed": [
+    "test_approve_and_reject_failures_still_say_nothing_was_charged"
+   ]
+  },
+  {
+   "id": "H26",
+   "what": "a picture object missing from storage is an unhandled error on the preview route",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if _absent(exc):\n            raise HTTPException(404, 'attachment not found') from exc\n        raise _hero_unavailable(exc, 'picture read') from exc",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_a_picture_object_missing_from_storage_is_a_404_and_another_read_failure_is_a_plain_502"
+   ],
+   "expect_failed": [
+    "test_a_picture_object_missing_from_storage_is_a_404_and_another_read_failure_is_a_plain_502"
+   ]
+  },
+  {
+   "id": "H27",
+   "what": "photos_from_request lets the raw store exception out for a picture gone from storage",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if _absent(exc):\n                raise ArtError(f'uploaded picture {m[1]} is no longer in storage ({type(exc).__name__})') from exc\n            raise",
+     "new": "            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_hero_preview.py::test_photos_from_request_says_a_picture_gone_from_storage_in_plain_words"
+   ],
+   "expect_failed": [
+    "test_photos_from_request_says_a_picture_gone_from_storage_in_plain_words"
+   ]
   }
  ]
 }
