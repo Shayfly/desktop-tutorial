@@ -135,6 +135,11 @@ grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
 # $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
 grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
+# The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only
+# (OMNI_IMAGE_READING=on: the code checks pricing.owner_account too; the code default is off and an unknown value raises). A value from
+# WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. It also needs the reservation service and the cap of
+# the host (the reading says `not_connected` without them); this line sets neither.
+grep -q '^OMNI_IMAGE_READING=.' .env || echo "OMNI_IMAGE_READING=on" >> .env
 # The owner 2026-12-12 ("תחבר את ננו בננה במקום רפליקייט. אני לא רוצה שרפליקייט יהיה"): Google (Nano Banana) is the image
 # provider of the worker. The model is gemini-nano-banana-2.1 (first of DIRECT_IMAGE_MODELS in omni_prod/model_discovery.py and the
 # successor named for imagen-4.0 in omni_prod/intelligence/lifecycle.py). With OMNI_GOOGLE_IMAGE_MODEL set the code never calls

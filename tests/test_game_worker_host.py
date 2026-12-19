@@ -50,6 +50,30 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         code, out, dotenv = run(overrides='OMNI_GAME_FREE_ART=off')
         self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_ART'), ['off'])
 
+    def test_write_env_turns_the_picture_reading_on_for_the_owner_only(self):
+        # The owner 2026-12-19: OMNI_IMAGE_READING=on (the code default is off); WORKER_ENV wins, `off` reverts.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_IMAGE_READING'), ['on'])
+        import os
+        from unittest import mock
+        from omni_prod.image_reading import allowed
+        with mock.patch.dict(os.environ, {'OMNI_IMAGE_READING': values(dotenv, 'OMNI_IMAGE_READING')[0]}):
+            self.assertTrue(allowed('usr_GCWlMxENgr9vpwph'))
+            self.assertFalse(allowed('usr_someone_else'))
+        code, out, dotenv = run(overrides='OMNI_IMAGE_READING=off')
+        self.assertEqual(values(dotenv, 'OMNI_IMAGE_READING'), ['off'])
+
+    def test_write_env_carries_every_name_the_hero_preview_path_reads_on_the_worker(self):
+        # The hero path (#805): the flags of the free studio and its art, and the Google image connector's own names; the key is a secret, not here.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        # (the three flags have their own tests above; this one is the connector's names)
+        for name, want in (('OMNI_GOOGLE_IMAGE_MODEL', 'gemini-nano-banana-2.1'), ('OMNI_GOOGLE_IMAGE_MAXIMUM_USD', '0.0336'),
+                           ('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', 'https://ai.google.dev/gemini-api/docs/pricing')):
+            self.assertEqual(values(dotenv, name), [want], name)
+        self.assertEqual(values(dotenv, 'GEMINI_API_KEY'), [])           # never defaulted: a secret
+
     def test_an_explicit_art_value_from_the_operator_is_kept(self):
         code, out, dotenv = run(overrides='OMNI_GAME_ART=procedural')
         self.assertEqual(code, 0, out)
