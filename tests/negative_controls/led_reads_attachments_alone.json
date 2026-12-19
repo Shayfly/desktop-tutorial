@@ -1,0 +1,64 @@
+{
+ "pr": "led-reads-attachments-alone",
+ "sha256": [
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/intake/model_led.py",
+  "tests/test_led_reads_attachments.py"
+ ],
+ "controls": [
+  {
+   "id": "LA8",
+   "what": "a picture with no text is answered with the fixed \"no analysis yet\" text",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if led_alone:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_m_a_picture_with_no_text_is_read_by_the_model_not_answered_with_the_fixed_text",
+    "test_n2_the_picture_alone_is_still_bound_to_the_brief_as_before",
+    "test_n_a_picture_with_no_text_after_the_first_message_is_read_too",
+    "test_o_a_picture_alone_whose_reading_failed_says_so_in_the_platforms_words"
+   ]
+  },
+  {
+   "id": "LA9",
+   "what": "pictures beyond the bound are not listed as not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "        if i >= ATTACH_MAX:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
+   ]
+  },
+  {
+   "id": "LA10",
+   "what": "a picture alone is no longer bound to the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row is None or not images:\n            return row",
+     "new": "        if True:\n            return row"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_n2_the_picture_alone_is_still_bound_to_the_brief_as_before"
+   ]
+  }
+ ]
+}

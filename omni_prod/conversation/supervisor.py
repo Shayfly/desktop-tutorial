@@ -1353,12 +1353,17 @@ class ConversationSupervisor:
                 intent = 'answer'
         if attachments and not message and not answers:
             intent = 'attachment'
-        if intent == 'attachment' and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
+        led_alone = intent == 'attachment' and self._led_typed(project_id, message, answers, attachments, alone=True)    # a picture alone, led
+        if intent == 'attachment' and not led_alone and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
             intent = 'requirements'   # an image alone, before anything was built, is part of the request: never dropped
         turn = Turn(intent, lang, '')
         if intent == 'attachment':
             turn.brief_row = row
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
+            if led_alone:
+                # a picture alone in a led conversation (the owner, 2026-12-19): the model reads it and answers; the fixed "no analysis yet" text is
+                # not said (it was false once the picture had a reading)
+                turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
             proposal = _PROPOSAL.get()
@@ -2542,13 +2547,13 @@ class ConversationSupervisor:
     # ------------------------------------------------------------------------------ the model-led turn (OMNI_INTAKE_CONVERSATION=owner_led)
     # The model's reply STANDS; this layer checks it (the customer's quotes, the declared defaults, what the platform cannot build, the price, the
     # fingerprint, the approve action, the bounds of intake/model_led.py). Design: docs/design/model_led_intake_2026-12-16.md, slice 2.
-    def _led_typed(self, project_id, message, answers, attachments) -> bool:
-        """A led turn covers typed text before the first built version. A card answer, an attachment or a built version fall through to the
-        `owner` behaviour, loudly."""
+    def _led_typed(self, project_id, message, answers, attachments, alone=False) -> bool:
+        """A led turn covers typed text, and a picture with or without text (the model reads it: led.attachments), before the first built version.
+        A card answer or a built version fall through to the `owner` behaviour, loudly (LED_FALLTHROUGH)."""
         if not FC.led():
             return False
         log = logging.getLogger(__name__)
-        if answers or not message:
+        if answers or (not message and not alone):
             if answers:        # an attachment no longer falls through (the owner, 2026-12-19): the model reads it (led.attachments)
                 log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers')
             return False
@@ -2560,6 +2565,67 @@ class ConversationSupervisor:
             log.warning('LED_FALLTHROUGH project=%s reason=has_version', project_id)
             return False
         return True
+
+    def _bind_picture_alone(self, project_id, account_id, row, attachments):
+        """What `_requirements` does with a picture before anything was built (and what the old path did for a picture alone): bind it to the brief as its
+        image, its role to be decided, unless that image is already decided. No brief yet: nothing to bind to, and the picture stays in the conversation."""
+        images = _bindable_images(attachments)
+        if row is None or not images:
+            return row
+        decided = {img.get('sha256') for img in row.brief.assets.get('images') or ()}
+        fresh = [a for a in images if a['sha256'] not in decided]
+        if not fresh:
+            return row
+        a = fresh[-1]
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        if (brief.assets.get('image') or {}).get('sha256') != a['sha256']:
+            for f in d.IMAGE_FIELDS:
+                brief.fields.pop(f, None)
+            brief.hints.pop('image_change', None)
+            brief.assets['image'] = {k: a.get(k) for k in ('id', 'sha256', 'mime', 'size_bytes', 'width', 'height')}
+            return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+        return row
+
+    def _led_picture_alone(self, project_id, account_id, row, lang, T, attachments, request_key) -> Turn:
+        """A picture with no text, in a led conversation: ONE model call (the same bounds, key and cost record as a led turn), the model answers from the
+        reading of the picture, and nothing is written to the brief (the pattern of a question the model answers without starting a brief). A model
+        that gave nothing usable is said as `_led_failed` says it, never as "there is no image analysis"."""
+        log = logging.getLogger(__name__)
+        turn = Turn('attachment', lang, '')
+        turn.led = True
+        row = self._bind_picture_alone(project_id, account_id, row, attachments)     # a picture alone is still part of the request, as before
+        turn.brief_row = row
+        messages = self._messages(project_id)
+        closed = self._closed(project_id)
+        try:
+            bound = None if closed else ML.led_bound(messages)
+        except FC.CallBoundExceeded as exc:
+            log.error('LED_CALL_BOUND project=%s %s', project_id, exc)
+            bound = None
+        if closed or bound is None:
+            turn.reply = ML.no_answer(lang, messages)
+            return turn
+        source = self._interpreter(project_id, account_id, request_key, task='conversation')
+        source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
+                          if not (m.get('interpretation') or {}).get('system')][-4:]
+        source.platform = _platform_truth(account_id)
+        led_ctx = self._led_state(row, messages, lang, '')
+        led_ctx['attachments'] = ML.attachment_facts(attachments)
+        source.led = led_ctx
+        interp = source.interpret('', row.brief if row else None)
+        interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
+        record = self._led_call_record(interp, bound)
+        turn.interpretation = {'picture_alone': True, **({'fc_call': record} if record else {})}
+        turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+        turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
+        if str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip():
+            turn.reply = interp.reply.strip()
+            unread = ML.unread_note(attachments, lang)
+            if unread:                    # the same sentence as above: the platform says it, whatever the model wrote
+                turn.reply = (turn.reply + ' ' + unread).strip()
+        else:
+            turn.reply = T['model_refused'] if _provider_refused(interp) else ML.no_answer(lang, messages)
+        return turn
 
     def _led_unbuildable(self, row, lang) -> list:
         """[(token, name)] of what the feasibility gate finds blocked for this request AND the conversation may exclude (sign-in, integrations)."""

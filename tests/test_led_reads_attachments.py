@@ -98,6 +98,49 @@ class A_TheModelReadsIt(unittest.TestCase):
         self.assertTrue(any('LED_FALLTHROUGH' in line and 'answers' in line for line in logs.output))
 
 
+class A2_APictureAlone(unittest.TestCase):
+    def test_m_a_picture_with_no_text_is_read_by_the_model_not_answered_with_the_fixed_text(self):
+        t, model = turn([attachment(reading_of())], message='')
+        self.assertEqual(len(model.calls), 1)
+        self.assertTrue(getattr(t, 'led', False))
+        self.assertEqual(model.leds[0]['attachments'][0]['reading']['subject'], ANSWER['subject'])
+        self.assertTrue(t.reply.startswith('אני רואה כריכה של משחק וינטג׳'), t.reply)
+        self.assertNotIn('עדיין אין ניתוח תמונה אוטומטי', t.reply)
+
+    def test_n_a_picture_with_no_text_after_the_first_message_is_read_too(self):
+        model = L.LedModel(lambda n, m, led, b: L.reply('הבנתי את הבקשה.') if n == 0 else L.reply('אני רואה כריכה של משחק וינטג׳ בפיקסלים.'))
+        with T._env('owner_led', **L.ENV):
+            sup = R._Supervisor(model)
+            sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=MESSAGE, lang='he')
+            t = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='', lang='he', attachments=[attachment(reading_of())])
+        self.assertEqual(len(model.calls), 2)
+        self.assertNotIn('עדיין אין ניתוח תמונה אוטומטי', t.reply)
+        self.assertEqual(model.leds[1]['attachments'][0]['reading']['subject'], ANSWER['subject'])
+
+    def test_n2_the_picture_alone_is_still_bound_to_the_brief_as_before(self):
+        row_image = attachment(reading_of())
+        model = L.LedModel(lambda n, m, led, b: L.reply('הבנתי את הבקשה.') if n == 0 else L.reply('אני רואה כריכה של משחק וינטג׳.'))
+        with T._env('owner_led', **L.ENV):
+            sup = R._Supervisor(model)
+            sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=MESSAGE, lang='he')
+            t = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='', lang='he', attachments=[row_image])
+            brief = sup.briefs.latest(PROJECT).brief
+        self.assertEqual(brief.assets['image']['sha256'], row_image['sha256'])
+        self.assertEqual(t.brief_row.brief.assets['image']['id'], row_image['id'])
+
+    def test_o_a_picture_alone_whose_reading_failed_says_so_in_the_platforms_words(self):
+        t, model = turn([attachment(failed('cap'))], message='')
+        self.assertEqual(len(model.calls), 1)
+        self.assertIn('לא הצלחתי לקרוא את התמונה', t.reply)
+
+    def test_p_a_picture_alone_in_the_other_flags_is_the_old_fixed_text(self):
+        for flag, account in (('owner', OWNER_ACCOUNT_ID), ('owner_led', OTHER)):
+            with self.subTest(flag=flag):
+                t, model = turn([attachment(reading_of())], message='', flag=flag, account=account)
+                self.assertEqual(model.calls, [])
+                self.assertIn('עדיין אין ניתוח תמונה אוטומטי', t.reply)
+
+
 class B_APictureThatWasNotReadIsSaidSo(unittest.TestCase):
     CLAIMS = staticmethod(lambda n, m, led, b: L.reply('כן, אני רואה את התמונה: דמות בכובע אדום על גבעה ירוקה.'))    # a model that pretends
 
@@ -124,7 +167,7 @@ class B_APictureThatWasNotReadIsSaidSo(unittest.TestCase):
                 self.assertIn(words, t.reply)
         self.assertEqual(set(ML.UNREAD_NOTE), {'he', 'en', 'ar'})
         for lang in ML.UNREAD_WHY:
-            self.assertEqual(set(ML.UNREAD_WHY[lang]), {'no_reading', 'pending', 'not_connected', 'cap', 'busy', 'unreadable', 'protected', 'unknown'})
+            self.assertEqual(set(ML.UNREAD_WHY[lang]), {'no_reading', 'pending', 'not_connected', 'cap', 'busy', 'unreadable', 'protected', 'unknown', 'over_limit'})
 
     def test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not(self):
         t, model = turn([attachment(reading_of(), n=0), attachment(failed('busy'), n=1)], script=self.CLAIMS)
@@ -136,11 +179,22 @@ class B_APictureThatWasNotReadIsSaidSo(unittest.TestCase):
 class C_BoundedAndHonest(unittest.TestCase):
     def test_i_at_most_three_pictures_and_a_long_description_is_cut(self):
         rows = [attachment(reading_of(), n=i) for i in range(5)]
-        self.assertEqual(len(ML.attachment_facts(rows)), ML.ATTACH_MAX)
         long = reading_of()
         long['description'] = {**long['description'], 'subject': 'x' * 400, 'style': 'y' * 300, 'layout': 'z' * 400}
         fact = ML.attachment_facts([attachment(long)])[0]
         self.assertLessEqual(len(json.dumps(fact['reading'], ensure_ascii=False)), ML.ATTACH_FIELD_CHARS)
+
+    def test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so(self):
+        rows = [attachment(reading_of(), n=i) for i in range(5)]
+        facts = ML.attachment_facts(rows)
+        self.assertEqual(len(facts), 5)
+        self.assertEqual(['reading' in f for f in facts], [True, True, True, False, False])
+        self.assertEqual([f.get('not_read') for f in facts[3:]], ['over_limit', 'over_limit'])
+        self.assertEqual(len(ML.attachment_facts([attachment(reading_of(), n=i) for i in range(25)])), ML.ATTACH_LISTED)
+        t, model = turn(rows)
+        self.assertEqual([f.get('not_read') for f in model.leds[0]['attachments'][3:]], ['over_limit', 'over_limit'])
+        self.assertIn(ML.UNREAD_WHY['he']['over_limit'], t.reply)
+        self.assertEqual(ML.unread_note([attachment(failed('cap'), n=0), attachment(failed('cap'), n=1), attachment(failed('busy'), n=2)], 'en').count(';'), 1)
 
     def test_j_a_forged_or_empty_reading_is_not_a_reading(self):
         for forged in ({'schema': IR.SCHEMA, 'status': 'read'}, {'schema': IR.SCHEMA, 'status': 'read', 'description': {}},

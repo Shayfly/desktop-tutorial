@@ -12,7 +12,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if answers or not message:\n            if answers:",
+     "old": "        if answers or (not message and not alone):\n            if answers:",
      "new": "        if answers or attachments or not message:\n            if answers or attachments:"
     }
    ],
@@ -25,7 +25,11 @@
     "test_e_each_reason_is_said_in_the_customers_words_after_the_models_reply",
     "test_f_no_reading_at_all_and_a_reading_still_pending_are_not_a_look",
     "test_g_every_language_has_its_sentence",
-    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not"
+    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not",
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so",
+    "test_m_a_picture_with_no_text_is_read_by_the_model_not_answered_with_the_fixed_text",
+    "test_n_a_picture_with_no_text_after_the_first_message_is_read_too",
+    "test_o_a_picture_alone_whose_reading_failed_says_so_in_the_platforms_words"
    ]
   },
   {
@@ -45,7 +49,8 @@
     "test_a_an_attachment_keeps_the_turn_led_and_the_reading_is_in_the_models_context",
     "test_e_each_reason_is_said_in_the_customers_words_after_the_models_reply",
     "test_f_no_reading_at_all_and_a_reading_still_pending_are_not_a_look",
-    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not"
+    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not",
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
    ]
   },
   {
@@ -65,7 +70,8 @@
     "test_e_each_reason_is_said_in_the_customers_words_after_the_models_reply",
     "test_f_no_reading_at_all_and_a_reading_still_pending_are_not_a_look",
     "test_g_every_language_has_its_sentence",
-    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not"
+    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not",
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
    ]
   },
   {
@@ -99,7 +105,7 @@
     "tests/test_led_reads_attachments.py"
    ],
    "expect_failed": [
-    "test_i_at_most_three_pictures_and_a_long_description_is_cut"
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
    ]
   },
   {

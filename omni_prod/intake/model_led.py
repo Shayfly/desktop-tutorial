@@ -123,7 +123,8 @@ LED_SYSTEM = LED_SYSTEM + (
     'never claim to see more than the reading says. With "not_read", say plainly you could not read it and ask for a few words about it; never pretend.')
 LED_PROMPT_VERSION = 'intake-prompt/9-led-c'          # rule 10 (attachments) was added to the led text
 
-ATTACH_MAX = 3                       # pictures given to the model in one turn
+ATTACH_MAX = 3                       # pictures given to the model in one turn (the rest are listed as not_read: over_limit)
+ATTACH_LISTED = 20                   # = attachments.MAX_PER_MESSAGE: the most a message can carry
 ATTACH_FIELD_CHARS = 700             # the description of one picture, in all (its own bounds are image_reading.MAX_*)
 
 
@@ -134,7 +135,10 @@ def attachment_facts(attachments) -> list[dict]:
     import json
     from .. import image_reading as IR
     out = []
-    for a in list(attachments or ())[:ATTACH_MAX]:
+    for i, a in enumerate(list(attachments or ())[:ATTACH_LISTED]):
+        if i >= ATTACH_MAX:          # beyond the bound: listed, never read, and the platform says so (over_limit)
+            out.append({'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12], 'not_read': 'over_limit'})
+            continue
         reading = (a.get('annotation') or {}).get('reading') if isinstance(a, dict) else None
         item = {'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12]}
         if IR.saw(reading):
@@ -155,13 +159,13 @@ UNREAD_NOTE = {
     'ar': 'لم أتمكن من قراءة الصورة ({why})، لذلك ما قلته لا يعتمد عليها. اكتبوا لي بضع كلمات عنها وسأتابع من هناك.'}
 UNREAD_WHY = {
     'he': {'no_reading': 'הקריאה לא פעילה', 'pending': 'היא עדיין נקראת', 'not_connected': 'הקריאה לא מחוברת כרגע', 'cap': 'הגעתי לתקרת הקריאות של הפרויקט',
-           'busy': 'הקריאה עסוקה כרגע', 'unreadable': 'היא לא ברורה לי', 'protected': 'היא כוללת שם מוגן שלא אתאר', 'unknown': 'היא לא נקראה'},
+           'busy': 'הקריאה עסוקה כרגע', 'unreadable': 'היא לא ברורה לי', 'protected': 'היא כוללת שם מוגן שלא אתאר', 'unknown': 'היא לא נקראה', 'over_limit': 'קראתי רק את שלוש הראשונות'},
     'en': {'no_reading': 'reading is not active', 'pending': 'it is still being read', 'not_connected': 'reading is not connected right now',
            'cap': 'the reading cap of the project was reached', 'busy': 'reading is busy right now', 'unreadable': 'it is not clear to me',
-           'protected': 'it contains a protected name I will not describe', 'unknown': 'it was not read'},
+           'protected': 'it contains a protected name I will not describe', 'unknown': 'it was not read', 'over_limit': 'I read only the first three'},
     'ar': {'no_reading': 'القراءة غير مفعّلة', 'pending': 'ما زالت قيد القراءة', 'not_connected': 'القراءة غير متصلة حالياً',
            'cap': 'تم بلوغ سقف القراءة للمشروع', 'busy': 'القراءة مشغولة حالياً', 'unreadable': 'غير واضحة لي',
-           'protected': 'تحتوي على اسم محمي لن أصفه', 'unknown': 'لم تُقرأ'}}
+           'protected': 'تحتوي على اسم محمي لن أصفه', 'unknown': 'لم تُقرأ', 'over_limit': 'قرأت الثلاث الأولى فقط'}}
 
 
 def unread_note(attachments, lang: str) -> str:
@@ -169,7 +173,7 @@ def unread_note(attachments, lang: str) -> str:
     reading is never passed off as a look (the model is also told, rule 10, but its words are not what this depends on). '' when every picture was read."""
     lang = lang if lang in ('he', 'ar') else 'en'
     why = [f['not_read'] for f in attachment_facts(attachments) if 'not_read' in f]
-    return UNREAD_NOTE[lang].format(why=UNREAD_WHY[lang][why[0]]) if why else ''
+    return UNREAD_NOTE[lang].format(why='; '.join(UNREAD_WHY[lang][w] for w in dict.fromkeys(why))) if why else ''
 
 
 def system(base: str) -> str:
