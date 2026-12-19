@@ -4495,10 +4495,14 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
     return public(row)
 
 
-def _hero_unavailable(exc: Exception, what: str):
-    """An unexpected failure of the hero preview is a plain, controlled answer (502) and a log line with its type, never an unhandled 500 (production 2026-12-19)."""
+def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = False):
+    """An unexpected failure of the hero preview is a plain, controlled answer (502) and a log line with its type, never an unhandled 500 (production 2026-12-19).
+    The sentence about money is true for the step: only the preview step asks the provider, and when its store write fails after Google answered the owner WAS
+    charged once (a retry replays the kept request, so asking again does not pay again); the other steps charge nothing."""
     logging.getLogger(__name__).exception('game hero %s failed: %s', what, type(exc).__name__)
-    return HTTPException(502, detail={'error': 'hero_preview_unavailable', 'message': f'the hero {what} could not be completed ({type(exc).__name__}); nothing was approved or charged by this step'})
+    money = ('it may have been charged once; asking again does not pay again' if may_have_charged
+             else 'nothing was approved or charged by this step')
+    return HTTPException(502, detail={'error': 'hero_preview_unavailable', 'message': f'the hero {what} could not be completed ({type(exc).__name__}); {money}'})
 
 
 @app.get('/api/v28/projects/{project_id}/game-hero-preview')
@@ -4531,11 +4535,14 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
     account, store = _hero_parts(project_id, request)
     repo = _attachments()
+    from .media_store import _absent
     try:
         row = repo.get(project_id=project_id, account_id=account.id, attachment_id=req.attachment_id)
         data = repo.read(row)
-    except KeyError:
-        raise HTTPException(404, 'attachment not found')
+    except Exception as exc:  # noqa: BLE001 -- a missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)
+        if _absent(exc):
+            raise HTTPException(404, 'attachment not found') from exc
+        raise _hero_unavailable(exc, 'picture read') from exc
     provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
     if provider is None:
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
@@ -4545,7 +4552,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     except (GA.ArtError, ImagePromptError) as exc:
         raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
     except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
-        raise _hero_unavailable(exc, 'preview') from exc
+        raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
 
 

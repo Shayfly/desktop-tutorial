@@ -334,3 +334,76 @@ def test_the_route_on_the_production_store_class_works_the_first_time_and_says_a
         r = client.post(path, json=body)
         assert r.status_code == 502 and r.json()['detail']['error'] == 'hero_preview_unavailable', (path, r.status_code, r.text[:200])
         assert 'ClientError' in r.json()['detail']['message']
+
+
+# ---- review of #808: the money sentence is true per step, and a missing stored picture is said plainly -------------------------------------
+def _s3_failing_put():
+    store = s3_store()
+    def boom(**kw):
+        from botocore.exceptions import ClientError
+        raise ClientError({'Error': {'Code': 'InternalError', 'Message': 'x'}}, 'PutObject')
+    store.client.put_object = boom
+    return store
+
+
+def test_a_store_write_failing_after_the_provider_answered_says_it_may_have_been_charged(monkeypatch):
+    client, _store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=_s3_failing_put()))), raising=False)
+    r = client.post(URL, json=BODY)
+    assert len(t.bodies) == 1                                       # Google WAS asked and answered
+    assert r.status_code == 502 and 'may have been charged once; asking again does not pay again' in r.json()['detail']['message']
+    assert 'nothing was approved or charged' not in r.json()['detail']['message']
+
+
+def test_approve_and_reject_failures_still_say_nothing_was_charged(monkeypatch):
+    client, _store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=s3_store(fail='AccessDenied')))), raising=False)
+    for path, body in ((URL + '/approve', {'photo_sha256': SHA, 'hero_sha256': SHA}), (URL + '/reject', {'photo_sha256': SHA})):
+        r = client.post(path, json=body)
+        assert r.status_code == 502 and 'nothing was approved or charged by this step' in r.json()['detail']['message']
+
+
+def _client_with_read(monkeypatch, read):
+    client, store, t = _client(monkeypatch)
+    from omni_prod import investor_app as IA
+    repo = SimpleNamespace(get=lambda **kw: {'mime': 'image/png'}, read=read)
+    monkeypatch.setattr(IA, '_attachments', lambda: repo)
+    return client, t
+
+
+def test_a_picture_object_missing_from_storage_is_a_404_and_another_read_failure_is_a_plain_502(monkeypatch):
+    from botocore.exceptions import ClientError
+    def read(code):
+        def f(row):
+            raise ClientError({'Error': {'Code': code, 'Message': 'x'}}, 'GetObject')
+        return f
+    client, t = _client_with_read(monkeypatch, read('NoSuchKey'))
+    assert client.post(URL, json=BODY).status_code == 404 and t.bodies == []
+    client, t = _client_with_read(monkeypatch, read('AccessDenied'))
+    r = client.post(URL, json=BODY)
+    assert r.status_code == 502 and 'charged' in r.json()['detail']['message'] and 'may have been' not in r.json()['detail']['message'] and t.bodies == []
+
+
+def test_photos_from_request_says_a_picture_gone_from_storage_in_plain_words(monkeypatch):
+    from botocore.exceptions import ClientError
+    from omni_prod import attachments
+    request = dict(GAME, prompt='a game ' + binding(sha='b' * 64), public_project_id=PROJECT)
+
+    def fake(read):
+        class Repo:
+            def __init__(self, pool, store): pass
+            def get(self, **kw): return {'sha256': 'b' * 64, 'mime': 'image/png'}
+            def read(self, row): return read()
+        return Repo
+    def gone():
+        raise ClientError({'Error': {'Code': 'NoSuchKey', 'Message': 'x'}}, 'GetObject')
+    monkeypatch.setattr(attachments, 'AttachmentRepository', fake(gone))
+    with pytest.raises(GA.ArtError, match='no longer in storage'):
+        GA.photos_from_request(request, pool=object(), store=object())
+    def denied():
+        raise ClientError({'Error': {'Code': 'AccessDenied', 'Message': 'x'}}, 'GetObject')
+    monkeypatch.setattr(attachments, 'AttachmentRepository', fake(denied))
+    with pytest.raises(ClientError):
+        GA.photos_from_request(request, pool=object(), store=object())
