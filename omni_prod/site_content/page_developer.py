@@ -286,7 +286,7 @@ class PageDeveloper:
         brief = p['brief']
         goals = {s['key']: s['goal'] for s in brief.get('sections') or () if s['key'] in found[group]}
         body = {'group': group, 'job': GROUP_JOB[group], 'character_limit': G.GROUP_MAX_CHARS,
-                'whole_page_character_limit': G.MAX_CHARS, 'group_share': G.MAX_CHARS // max(1, sum(1 for g in GROUPS if found[g])),
+                'whole_page_character_limit': G.MAX_CHARS, 'group_share': G.MAX_CHARS // max(1, sum(1 for g in GROUPS if found.get(g))),
                 'design_brief': {k: brief[k] for k in ('idea', 'quote', 'signature', 'palette', 'fonts', 'direction', 'layout',
                                                        'hero_art', 'placement', 'not') if k in brief},
                 'section_goals': goals, 'tokens': list(p['tokens']), 'markup': found[group],
