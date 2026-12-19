@@ -5,7 +5,7 @@
 
 ## 0. מה לא היה בידי (נאמר בגלוי)
 
-- **הטקסט של סעיף 6 ברשימת הסקילים של תוכנית V10 לא נמצא במאגר.** `parked/INDEX.md` אומר זאת במפורש על 137 הסקילים המקוריים: "הרשימה המילולית ... לא קיימת במאגר". `V10_RECOVERY_AND_PARITY_HE.md` מתאר את ה-V10 המקורי כקובץ zip שלא נקרא. לכן **סעיף 3 להלן ממפה מול הרשימות שכן קיימות בקוד**, ולא מול סעיף 6. הוא דורש השלמה אחרי שהטקסט יסופק (שאלה נשלחה ל-`@parent`).
+- **הטקסט של סעיף 6 לא נמצא במאגר** (`parked/INDEX.md`: "הרשימה המילולית ... לא קיימת במאגר"). הוא התקבל מהמתזמר בהודעה בשיחה, כנתון ולא כקובץ במאגר, ולכן סעיף 4.4 ממפה מולו. **המספרים שבטקסט של V10 (למשל 77 לא ממומשים) הם מהביקורת החיצונית ולא אומתו כאן.** המספרים של המסמך הזה נספרו מהקוד, והם עשויים להיות שונים.
 - **לא נקראו נתוני ייצור** (`build_jobs`, `agent_tasks`, `evidence_json`). לכן לשאלה "האם סקיל השפיע על תוצר שנמסר" אין כאן תשובה מבנייה אמיתית. נאמר "לא נבדק" ולא "כן".
 - לא הורצה חבילת הבדיקות (משימת מסמכים בלבד, CLAUDE.md סעיף 2 כלל 8).
 
@@ -107,7 +107,7 @@ Agent OS: 7 מצבים (`NOT_IMPLEMENTED … LIVE, BLOCKED`). קטלוג: `DEFIN
 | C | MASTER קורא דרך הצליבה; מסירים סטטוסים ידניים | בינוני: `product_architect` ו-`truth_lock` קוראים אותו |
 | D | `applied_skills()` מדווח רק מה שרץ (חוק 4) | נוגע בנתיב בנייה: דורש מדידה לפני ואחרי |
 
-## 4. סקילים מול רשימה — **לא מול סעיף 6** (ראו סעיף 0)
+## 4. סקילים מול הרשימות הקיימות, ומול סעיף 6 (4.4)
 
 הסיווג למטה הוא מהקוד בלבד. "קיים" פירושו: יש בדיקה שרצה בבנייה. "מוזכר רק בפרומפט" פירושו: יש `guidance` או `purpose` ואין בדיקה. "חסר" פירושו: אין מימוש. **אף שורה לא מסומנת מאומתת בגלל פרומפט.** האם סקיל שינה תוצר שנמסר: לא נבדק (אין גישה לבניות).
 
@@ -138,6 +138,91 @@ Agent OS: 7 מצבים (`NOT_IMPLEMENTED … LIVE, BLOCKED`). קטלוג: `DEFIN
 
 (STALE = אומת בעבר והקוד השתנה מאז; אין לקרוא לזה מאומת.)
 
+
+### 4.4 מול סעיף 6 של V10 (66 סקילים בחמש קבוצות)
+
+מקור הרשימה: הודעת המתזמר, 2026-12-19. הרשימה אינה מגבלה על סוגי משחקים. חיפשתי לכל סקיל התאמה בשישה הרישומים ובקוד (חיפוש מילות מפתח, ולא קריאת כל מימוש). **התאמה לפי שם היא ניחוש**: הקוד לא קושר סקיל V10 לשורה. המפתחות הם בשפת הרישום; סטטוס `IMPLEMENTED` ב-Agent OS פירושו קוד שמיובא בלי ראיית בדיקה, לא "עובד".
+
+מקרא: **ממומש** = יש קוד וגם בדיקה/שער שרץ בבנייה (לפי הקוד, לא הורצה בנייה). **רשום, מימוש בלי ראיה** = שורה ב-Agent OS בסטטוס IMPLEMENTED/UNIT_TESTED. **רשום, לא ממומש** = NOT_IMPLEMENTED. **הנחיה בלבד** = רק `skills_runtime`. **קוד לא רשום** = קוד קיים בנתיב שאין לו שורה ברישום. **חסר** = לא נמצא דבר.
+
+| סקיל V10 | סיווג | התאמה שנמצאה |
+|---|---|---|
+| **הבנת מוצר** | | |
+| Brief Analysis | רשום, מימוש בלי ראיה | `brief.summarize` (TESTED) |
+| Intent Understanding | רשום, מימוש בלי ראיה | `intent_classification` (IMPLEMENTED); `intent.parse` (STALE) |
+| Requirement Extraction | רשום, מימוש בלי ראיה | `requirement_extraction` (IMPLEMENTED); `requirements.extract` (STALE) |
+| Requirement Traceability | רשום, מימוש בלי ראיה | `requirement_traceability_test` (IMPLEMENTED) |
+| Constraint Recognition | רשום, מימוש בלי ראיה | `constraint_extraction` (IMPLEMENTED) |
+| Domain Understanding | רשום, מימוש בלי ראיה | `domain.classify` (STALE; לפי הפער ברישום: מבוסס מילות מפתח, "משחק" נקרא לא נכון) |
+| Acceptance Criteria Generation | רשום, מימוש בלי ראיה | `acceptance_criteria_generation` (IMPLEMENTED) |
+| Context Management | רשום, לא ממומש | `context.select` (NOT_IMPLEMENTED) |
+| Change Impact Analysis | **חסר** | לא נמצא |
+| **פיתוח** | | |
+| Architecture Planning | רשום, לא ממומש | 13 שורות `*_architecture` ב-Agent OS (frontend/backend/database/auth/integration/storage ...), חלקן NOT_IMPLEMENTED |
+| Code Generation | רשום, מימוש בלי ראיה | `code.generate` (STALE) |
+| Code Refactoring | רשום, לא ממומש | `safe_refactor` (NOT_IMPLEMENTED) |
+| Dependency Analysis | רשום, מימוש בלי ראיה | `dependency_analysis` (IMPLEMENTED), `dependencies.close` (TESTED) |
+| API Integration | רשום, מימוש בלי ראיה | `api_binding`, `api_endpoint_generation` (IMPLEMENTED); `api_connector_generation` ו-`api_key_connector` NOT_IMPLEMENTED |
+| Database Design | רשום, מימוש בלי ראיה | `data_model_design`, `schema_generation` (IMPLEMENTED); `database_architecture` NOT_IMPLEMENTED; גיבוי: REAL_SERVER_VERIFIED |
+| Authentication | רשום, לא ממומש | `auth_architecture`, `auth_ui` NOT_IMPLEMENTED; Google/Apple OAuth BLOCKED |
+| Authorization | רשום, לא ממומש | `authorization_enforcement`, `authorization.verify` (NOT_IMPLEMENTED) |
+| Error Handling | רשום, מימוש בלי ראיה | `server_error_handling`, `error_state_design` (IMPLEMENTED); `error_ui` ו-`frontend_error_boundary` NOT_IMPLEMENTED; `error_resilience` הנחיה בלבד |
+| State Management | רשום, לא ממומש | `state_management`, `workflow_state` (NOT_IMPLEMENTED); `empty/loading/error_state_design` IMPLEMENTED; `ui_states` הנחיה בלבד |
+| Data Validation | ממומש חלקית | `client_validation`, `request_validation` (IMPLEMENTED); `form_validation` ו-`data_integrity` ב-runtime עם בדיקה סטטית אחת כל אחד |
+| Responsive Development | רשום, מימוש בלי ראיה | `responsive_layout` (IMPLEMENTED), `responsive_implementation` NOT_IMPLEMENTED, `responsive_test` INTEGRATION_TESTED |
+| RTL Development | ממומש חלקית | `rtl_design/implementation/layout` (IMPLEMENTED); שער RTL בקוד (`rtl_verify`, קודי כשל ב-`skills/REGISTRY.md`) |
+| Cross-Browser Compatibility | **חסר** | אין סקיל. נמצאו רק אזכורים בקבצי CSS ו-rendition, לא בדיקה |
+| **עיצוב** | | |
+| Visual Hierarchy | קוד לא רשום | `g_apple.reviewer.typography_layout` (מבקר דגם: היררכיה, גדלי טקסט, מרווח); אין שורה ברישום סקילים |
+| Typography | רשום, מימוש בלי ראיה | `typography.select` (IMPLEMENTED); `g_apple.static` אוכף טוקנים |
+| Color Theory | רשום, מימוש בלי ראיה | `palette.propose` (IMPLEMENTED) |
+| Design Systems | רשום, מימוש בלי ראיה | `design_system_generation`, `design.tokens` (IMPLEMENTED) |
+| Layout Composition | רשום, מימוש בלי ראיה | `responsive_layout`, `rtl_layout` (IMPLEMENTED); `mobile_layout`, `ltr_layout` NOT_IMPLEMENTED |
+| Brand Identity | רשום, לא ממומש | `brand.profile`, `brand_consistency` (NOT_IMPLEMENTED); יחידה `skill.brand.name` (בדיקת שם); מבקר `brand_category` |
+| Art Direction | **חסר** | לא נמצא סקיל בשם או במהות |
+| Image Generation | רשום, חסום | `text_to_image` (BLOCKED); `image_quality_check` UNIT_TESTED; `PredictionImageProvider` מסומן בקטלוג "לא על נתיב הבנייה" (נכון ל-`AGENT_SKILL_STATUS.md`) |
+| Image Editing | רשום, לא ממומש | `image_edit`, `image.edit` (NOT_IMPLEMENTED) |
+| Icon Design | **חסר** | אין סקיל. נבדק רק איסור אימוג'י כאייקון ב-`g_apple.static` |
+| Animation | רשום, לא ממומש | `animation_2d` (NOT_IMPLEMENTED) |
+| Micro Interactions | **חסר** | אין התאמה בקוד |
+| Mobile UX | רשום, מימוש בלי ראיה | `mobile_view_test`, `touch_target_test` (INTEGRATION_TESTED); `mobile_layout` NOT_IMPLEMENTED; בדיקת `CONTROL_UNDER_44` ב-`g_apple.render` |
+| Accessibility | ממומש חלקית | 5 יחידות a11y ב-G3 (חוסם כברירת מחדל); `accessibility_design`, `accessibility.check` NOT_IMPLEMENTED; `skill.accessibility` ב-runtime עם 2 בדיקות |
+| Hebrew Typography | רשום, מימוש בלי ראיה | `hebrew_localization` (IMPLEMENTED); 3 יחידות HE; יעד: `he.normalise`, `he.mixed_runs`, `he.numbers_dates_currency` |
+| **משחקים** | | |
+| Gameplay Design | רשום, לא ממומש | `gameplay_test` (NOT_IMPLEMENTED); `skill.game_2d` הנחיה בלבד |
+| Physics | רשום, לא ממומש + קוד לא רשום | `physics_2d`, `physics.configure` NOT_IMPLEMENTED; קיים `omni_prod/game_free/physics.js` |
+| Collision Detection | רשום, לא ממומש | `collision` (NOT_IMPLEMENTED) |
+| AI Opponents | רשום, לא ממומש | `enemy_ai_2d` (NOT_IMPLEMENTED) |
+| Character Animation | רשום, לא ממומש | `character_consistency` (NOT_IMPLEMENTED) |
+| Sprite Animation | רשום, לא ממומש | `sprite_management` (NOT_IMPLEMENTED) |
+| Virtual Joystick | קוד לא רשום | `game_free/probe.py` נכשל כשהבריף מבקש ג'ויסטיק והטלפון בלי בקרת תנועה (`missing_move_control`). אין שורה ברישום |
+| Touch Controls | רשום, לא ממומש + קוד לא רשום | `touch_controls` NOT_IMPLEMENTED; הבדיקה למעלה |
+| Level Design | רשום, לא ממומש | `level_system`, `levels.generate` (NOT_IMPLEMENTED) |
+| Difficulty Balancing | רשום, לא ממומש | `difficulty_system` (NOT_IMPLEMENTED) |
+| Game Progression | רשום, לא ממומש | `progression_system` (NOT_IMPLEMENTED); `game_free/save.js` קיים, לא נבדק |
+| Scoring Systems | רשום, לא ממומש | `score_system` (NOT_IMPLEMENTED) |
+| Game Economy | **חסר** | לא נמצא |
+| Audio Integration | רשום, לא ממומש | `audio_game`, `audio_mix` (NOT_IMPLEMENTED); ב-MASTER: sfx/music/tts NOT_IMPLEMENTED |
+| Game Performance | רשום, לא ממומש | `game.performance` (NOT_IMPLEMENTED) |
+| Football/Fighting/Strategy/Racing/Puzzle | **חסר כסקילים** | אין מכניקה לפי ז'אנר ברישום. קיימים `game_free` ו-`game_kit` (כולל `rider.js`), לא רשומים כסקילים ולא נבדקה כאן יכולתם. נאמר: הרשימה אינה מגבלת סוגים |
+| **בדיקות** | | |
+| Functional Testing | רשום, מימוש בלי ראיה | `tests.run` (STALE), `behavioral_acceptance_test` (IMPLEMENTED) |
+| Browser Automation | רשום, מימוש בלי ראיה | `browser_launch`, `browser_acceptance_test` (IMPLEMENTED); `browser.flow.verify` (STALE) |
+| Visual Regression | רשום, לא ממומש | `visual.compare` (NOT_IMPLEMENTED) |
+| Screenshot Analysis | רשום, לא ממומש + קוד לא רשום | `visual.inspect` NOT_IMPLEMENTED; קיים `omni_prod/visual_qa.py` ו-`g_apple.render` |
+| Mutation Testing | **חסר כסקיל** | יש בקרות שליליות/מוטציות כנוהל CI (CLAUDE.md סעיף 3), לא סקיל בבנייה של המוצר |
+| Security Testing | ממומש חלקית | `security.negative_test` (VERIFIED), 5 יחידות G6 (סודות); `security_header_check` NOT_IMPLEMENTED |
+| Performance Profiling | רשום, לא ממומש | `frontend/backend/database_performance_test` (NOT_IMPLEMENTED); 6 יחידות G4 הן בדיקות סטטיות, לא פרופיילינג |
+| API Testing | רשום, מימוש בלי ראיה | `api_test` (IMPLEMENTED), `api.behavior.verify` (STALE) |
+| Mobile Testing | רשום, מימוש בלי ראיה | `mobile_view_test` (INTEGRATION_TESTED) |
+| Root Cause Analysis | רשום, לא ממומש | `root_cause_analysis` (NOT_IMPLEMENTED); `skill.repair_method` הנחיה בלבד |
+| Autonomous Repair | רשום, מימוש בלי ראיה | `repair_execution` (UNIT_TESTED), `repair.patch` (STALE); `repair_plan_generation`, `regression_after_repair` NOT_IMPLEMENTED |
+| Production Smoke Testing | קוד לא רשום | `preview_smoke.py`, `runtime_load` (G8), נתיב `postdeploy-checks`; אין שורת סקיל בשם הזה |
+
+**סיכום ספירה של הטבלה** (66 שורות, מהסיווג בטבלה ולא מהביקורת החיצונית): רשום, מימוש בלי ראיה 24; רשום, לא ממומש 23 (עוד 3 שגם יש להם קוד לא רשום); ממומש חלקית 4; קוד לא רשום 3; רשום וחסום 1; חסר לגמרי 6 (Change Impact Analysis, Cross-Browser, Art Direction, Icon Design, Micro Interactions, Game Economy) ועוד 2 חסרים כסקיל (ז'אנרים, Mutation Testing). **אף שורה לא "מאומתת" ברמת סקיל V10**: הסטטוסים הגבוהים שנמצאו הם `security.negative_test` ו-`repository.inspect` (VERIFIED בקטלוג) ו-`database_backup` (REAL_SERVER_VERIFIED ב-Agent OS), ואף אחד מהם אינו סקיל מהרשימה, מלבד Security Testing בחלקו.
+
+**ממצא משני:** הרישומים **מצמצמים** את יכולות המשחקים (כל 41 סקילי 2D ב-Agent OS הם NOT_IMPLEMENTED) בזמן שבקוד קיימים `game_free` (בנייה, probe, physics.js, save.js) ו-`game_kit`. כלומר גם הפער ההפוך אמיתי: קוד שפועל ואינו נספר. לא נבדק כאן אם הם עובדים.
+
 ## 5. מה משפיע ישירות על איכות המוצר, ומה לממש ראשון
 
 מסנן: האם הלקוח רואה את הכשל בתוצר? עוגן: הוראת הבעלים 2026-12-12 (`inbox/016`): "אנחנו לא מייצרים תוצאות גנריות... ברמה הכי גבוהה". הרף עוד **לא נמדד** (שם עצמו נאמר), לכן הדירוג הוא הערכה לפי חומרת הכשל, ולא מדידה.
@@ -159,7 +244,7 @@ Agent OS: 7 מצבים (`NOT_IMPLEMENTED … LIVE, BLOCKED`). קטלוג: `DEFIN
 
 ## 6. מה עוד פתוח
 
-- הטקסט של **סעיף 6 של V10** חסר: סעיף 4 לא ממופה מולו, והשלמה תדרוש עדכון מסמך זה.
+- ההתאמות בסעיף 4.4 הן לפי חיפוש מילות מפתח ושמות, לא לפי קישור בקוד, ומצריכות אישור אנושי לפני שנעשה בהן שימוש כצליבה. מספרי הביקורת החיצונית של V10 לא אומתו.
 - אין קריאה מבניות אמיתיות: "האם סקיל השפיע" לא נבדק. נדרש שאילתה קריאה-בלבד על `build_jobs.evidence_json` (לא בוצעה, ולא בסמכות המשימה).
 - 4 תפקידים בקטלוג עם Binding אך בלי התאמה ל-Agent OS לפי קוד: `capability_resolver`, `repository_maintainer`, `registry_auditor`, `provider_evaluator`. מי מקבל אותם בצליבה — החלטה לפני שלב A.
 - הערכות ההיקף לא נמדדו.
