@@ -6,6 +6,7 @@ plan_floor.enforce, quality_gate.assess_repository, the real RemoteSandboxReposi
 sandbox_request_policy, dependency_policy.scan, web_saas_acceptance.acceptance_scope, design_brief.validate. Only the
 model's answer is scripted. One negative control per fix: tests/negative_controls/prompt_gate_fixes.json.
 """
+import datetime
 import json
 import unittest
 from unittest import mock
@@ -100,45 +101,71 @@ class TheRepairGuidanceAgreesWithTheTestEditGuard(unittest.TestCase):
 
 # ---- 15: the plan floor and the repairer's date instruction ------------------------------------------------------------------
 class TheFloorKeepsAFixedDateCorrectedToAPlaceholder(unittest.TestCase):
-    def block(self, date):
+    TODAY = datetime.date(2026, 12, 19)
+
+    def setUp(self):
+        patcher = mock.patch.object(plan_floor, '_today', lambda: self.TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def block(self, date, past='2020-01-01', ref='ref-12345-67-89012'):
         return {'product_family': 'managed_web_saas_v1', 'required_kinds': ['data_create'],
                 'personas': [{'id': 'user', 'steps': [
                     {'id': 'S1', 'kind': 'data_create', 'acceptance_ids': ['A1'], 'method': 'POST', 'path': '/api/bookings',
-                     'json': {'name': 'Dana', 'date': date}, 'expect_status': 201},
+                     'json': {'name': 'Dana', 'date': date, 'ref': ref}, 'expect_status': 201},
                     {'id': 'S2', 'kind': 'data_create', 'acceptance_ids': ['A1'], 'method': 'POST', 'path': '/api/bookings',
-                     'json': {'name': 'Dana', 'date': '2020-01-01'}, 'expect_status': 400}]}]}
+                     'json': {'name': 'Dana', 'date': past}, 'expect_status': 400}]}]}
 
     def repo(self, block):
         return {'.omni/project.json': json.dumps({'web_saas_acceptance': block}), 'app.py': 'x = 1\n'}
 
-    def test_a_fixed_date_written_as_a_placeholder_is_kept(self):
-        floor = self.block('2026-01-05')
-        fixed = self.block('${date_plus_7}')
-        fixed['personas'][0]['steps'][1]['json']['date'] = '${date_minus_1}'       # S2 is the past-date check: still a placeholder
+    S1 = ['step S1 (POST /api/bookings -> 201)']
+    S2 = ['step S2 (POST /api/bookings -> 400)']
+
+    def test_a_fixed_date_written_as_a_placeholder_on_the_same_side_of_today_is_kept(self):
+        floor = self.block('2027-01-05')                                         # a future date and a past date
+        fixed = self.block('${date_plus_7}', past='${date_minus_1}')
         restored, lost = plan_floor.enforce(self.repo(fixed), floor)
         self.assertEqual(lost, [])
         self.assertEqual(plan_floor.plan_block(restored), fixed)
+        self.assertEqual(plan_floor.weakened(self.block('2026-12-19', past='2026-12-18'),
+                                             self.block('${today}', past='${today}')), [])
 
     def test_a_weakening_is_still_restored(self):
-        floor = self.block('2026-01-05')
-        cut = self.block('${today}')
+        floor = self.block('2027-01-05')
+        cut = self.block('${date_plus_7}', past='${date_minus_1}')
         cut['personas'][0]['steps'][1]['expect_status'] = 201                       # S2 now "accepted"
-        self.assertEqual(plan_floor.weakened(floor, cut), ['step S2 (POST /api/bookings -> 400)'])
-        gone = self.block('${today}')
+        self.assertEqual(plan_floor.weakened(floor, cut), self.S2)
+        gone = self.block('${date_plus_7}', past='${date_minus_1}')
         del gone['personas'][0]['steps'][1]
         restored, lost = plan_floor.enforce(self.repo(gone), floor)
-        self.assertEqual(lost, ['step S2 (POST /api/bookings -> 400)'])
+        self.assertEqual(lost, self.S2)
         self.assertEqual(plan_floor.plan_block(restored), floor)
 
-    def test_only_a_date_may_change_and_only_into_a_placeholder(self):
-        floor = self.block('2026-01-05')
-        other_date = self.block('2027-03-09')                                       # one fixed date for another: refused
-        self.assertEqual(plan_floor.weakened(floor, other_date), ['step S1 (POST /api/bookings -> 201)'])
-        pinned = self.block('2026-01-05')
-        self.assertEqual(plan_floor.weakened(self.block('${today}'), pinned), ['step S1 (POST /api/bookings -> 201)'])
-        other_field = self.block('${today}')
-        other_field['personas'][0]['steps'][0]['json']['name'] = 'someone else'
-        self.assertEqual(plan_floor.weakened(floor, other_field), ['step S1 (POST /api/bookings -> 201)'])
+    def test_a_placeholder_of_the_floor_stays_that_exact_placeholder(self):
+        floor = self.block('${date_plus_120}')
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_minus_1}')), self.S1)
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_plus_121}')), self.S1)
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_plus_120}')), [])
+
+    def test_a_fixed_date_may_not_cross_today(self):
+        floor = self.block('2027-01-05', past='2020-01-01')
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_minus_3}')), self.S1)     # future became past
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_plus_7}', past='${date_plus_400}')), self.S2)
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_plus_7}', past='${today}')), [])
+
+    def test_one_date_for_another_a_pinned_placeholder_and_another_field_are_refused(self):
+        floor = self.block('2027-01-05')
+        self.assertEqual(plan_floor.weakened(floor, self.block('2027-03-09')), self.S1)
+        self.assertEqual(plan_floor.weakened(self.block('${today}'), self.block('2026-12-19')), self.S1)
+        other = self.block('${date_plus_7}')
+        other['personas'][0]['steps'][0]['json']['name'] = 'someone else'
+        self.assertEqual(plan_floor.weakened(floor, other), self.S1)
+
+    def test_a_run_of_digits_that_only_looks_like_a_date_is_not_one(self):
+        floor = self.block('${date_plus_7}', ref='ref-12345-67-89012')
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_plus_7}', ref='ref-1${today}012')), self.S1)
+        self.assertEqual(plan_floor.weakened(floor, self.block('${date_plus_7}', ref='ref-12345-67-89012')), [])
 
 
 # ---- 16: the secret blocker and sign-in tests ---------------------------------------------------------------------------------
@@ -163,6 +190,21 @@ class TheSecretBlockerNamesTheFileAndTheTestPasswordPasses(unittest.TestCase):
         leaked = 'def test_x():\n    api_key = "AbCdEfGhIjKlMnOp1234"\n    assert api_key\n'
         q = self.assess({'app.py': self.APP, 'tests/test_x.py': leaked})
         self.assertEqual([b for b in q.blockers if 'secret' in b], ['possible hard-coded secret in tests/test_x.py:2'])
+
+    def test_a_long_or_token_shaped_credential_in_a_test_file_is_still_a_blocker_in_every_form(self):
+        forms = {'db password': 'DB_PASSWORD = "R3alProdPassw0rd2026xyzQ"',
+                 'google key': 'GOOGLE_API_KEY = "AIza' + 'SyA1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuV' + '"',
+                 'stripe key': 'STRIPE_API_KEY = "sk_live_' + '4eC39HqLyjWDarjtT1zdp7dc' + '"',
+                 'jwt token': 'AUTH_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcDEF123456"',
+                 'special password': 'password = "Xk9#mQ2$vL8@pR4!zT7&"',
+                 'sixteen characters': 'password = "Xk9#mQ2$vL8@pR4!"'}
+        for name, line in forms.items():
+            for path in ('tests/test_app.py', 'app/config.py'):
+                with self.subTest(form=name, path=path):
+                    q = self.assess({path: f'import os\n{line}\n'})
+                    self.assertEqual([b for b in q.blockers if 'secret' in b], [f'possible hard-coded secret in {path}:2'])
+        short = self.assess({'tests/test_app.py': 'import os\nPASSWORD = "Passw0rd!x1234"\n'})        # 14 characters
+        self.assertFalse([b for b in short.blockers if 'secret' in b])
 
     def test_the_generator_is_told_the_limit_the_gate_uses(self):
         text = SR.guidance_for('generator')
@@ -193,6 +235,16 @@ class AFileTheSandboxRefusesIsARepairableFailure(unittest.TestCase):
         self.assertTrue(failure.message.startswith('sandbox refused the repository: auth/credentials.py'), failure.message)
         self.assertIn('private or generated files not allowed', failure.message)
         self.assertIn('auth_store.py', failure.evidence)
+
+    def test_a_request_that_is_too_large_is_not_called_a_refused_file(self):
+        repo = {'.omni/project.json': MANIFEST, 'app.py': 'x = 1\n', 'tests/test_app.py': 'def test_x():\n    assert True\n'}
+        executor, calls = self.executor()
+        with mock.patch('omni_prod.remote_sandbox.MAX_BODY_BYTES', 10):
+            report = executor.execute(repository=repo, spec=SPEC)
+        self.assertFalse(report.passed)
+        self.assertEqual(calls, [])
+        self.assertTrue(report.failures[0].message.startswith('sandbox refused the request: serialized'), report.failures[0].message)
+        self.assertNotIn('repository', report.failures[0].message)
 
     def test_every_example_the_prompt_names_is_really_refused_and_the_allowed_ones_are_not(self):
         for name in SP.PRIVATE_FILE_EXAMPLES:
