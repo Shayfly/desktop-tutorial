@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/attachments.py",
+ "deleted_sha256": "2fa09f2179f4ca6d41d07300341f3f214bba933c5c83cfe6e9e213fadc920cd4",
+ "reason": "public() builds the analysis block through the new analysis_of(row) instead of inline: NOT_ANALYZED keeps exactly the old block (the note and the state), every other state carries the state alone, because the note 'image analysis is not enabled' contradicts ANALYZED (tests/test_image_reading_upload.py, control IR15)",
+ "pr": "803",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: owner's picture is read once behind an owner-only flag, a protected name in the description is refused, and a separate-agent review of ae105acd confirmed this declaration's claim matches the diff."
+}

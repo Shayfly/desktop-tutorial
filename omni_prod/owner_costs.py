@@ -463,6 +463,9 @@ INTAKE_TASK_ACTIONS = ('direction_sketch', 'screenshot_fix')
 # A2 live search (#658): its grounding calls are intake reservations of task a2_grounding, an action of their own
 ACTION_TYPES = ACTION_TYPES + ('a2_grounding',)
 INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('a2_grounding',)
+# 2026-12-17: the one reading of a picture the owner uploads (image_reading.py) is an action of its own, not a conversation turn
+ACTION_TYPES = ACTION_TYPES + ('image_reading',)
+INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('image_reading',)
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 

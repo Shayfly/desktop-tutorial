@@ -177,10 +177,18 @@ _COLS = ('id, project_id, account_id, kind, mime, size_bytes, width, height, sha
          'analysis_state, created_at')
 
 
+def analysis_of(row: dict) -> dict:
+    """The `analysis` block a client sees. NOT_ANALYZED keeps the standing note (nothing read the picture); once the owner's reading ran
+    (image_reading.py: PENDING, ANALYZED, FAILED) the note "it is not enabled" would contradict the state, so it carries the state alone."""
+    if row['analysis_state'] == 'NOT_ANALYZED':
+        return {**VISION_NOTE, 'state': row['analysis_state']}
+    return {'state': row['analysis_state']}
+
+
 def public(row: dict) -> dict:
     return {'id': row['id'], 'kind': row['kind'], 'mime': row['mime'], 'size_bytes': row['size_bytes'],
             'width': row['width'], 'height': row['height'], 'annotation': row['annotation'] or {},
-            'analysis': {**VISION_NOTE, 'state': row['analysis_state']},
+            'analysis': analysis_of(row),
             'created_at': str(row['created_at']), 'sha256': row['sha256']}
 
 
@@ -237,6 +245,36 @@ class AttachmentRepository:
         if r is None:
             raise KeyError(attachment_id)
         return self._row(r)
+
+    # The one reading of a picture (image_reading.py, the owner 2026-12-17) lives on the attachment, under annotation['reading'], and
+    # analysis_state says where it stands (PENDING while the consent is registered and the call is out, ANALYZED, FAILED). No new column:
+    # validate_annotation never lets a client write this key, so only this method does.
+    READING_STATE = {'pending': 'PENDING', 'read': 'ANALYZED', 'failed': 'FAILED'}
+
+    def set_reading(self, *, project_id: str, account_id: str, attachment_id: str, reading: dict) -> dict:
+        state = self.READING_STATE.get((reading or {}).get('status'))
+        if state is None:
+            raise AttachmentError('bad_reading', f'a reading is one of {sorted(self.READING_STATE)}, not {(reading or {}).get("status")!r}')
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                r = conn.execute(
+                    'UPDATE conversation_attachments SET annotation = annotation || jsonb_build_object(\'reading\', %s::jsonb), '
+                    f'analysis_state = %s WHERE id = %s AND project_id = %s AND account_id = %s AND deleted_at IS NULL RETURNING {_COLS}',
+                    (json.dumps(reading), state, attachment_id, project_id, account_id)).fetchone()
+        if r is None:
+            raise KeyError(attachment_id)
+        return self._row(r)
+
+    def reading_for_sha(self, *, project_id: str, account_id: str, sha256: str) -> dict | None:
+        """A finished reading (status `read`) of a picture with this digest, from a live attachment of this account and project: one
+        reading per picture, never a second call for the same bytes. A failed or pending one is not reused."""
+        with self.pool.connection() as conn:
+            r = conn.execute("SELECT annotation -> 'reading' FROM conversation_attachments WHERE project_id = %s AND account_id = %s "
+                             "AND sha256 = %s AND deleted_at IS NULL AND annotation -> 'reading' ->> 'status' = 'read' "
+                             'ORDER BY created_at LIMIT 1', (project_id, account_id, sha256)).fetchone()
+        if r is None or r[0] is None:
+            return None
+        return json.loads(r[0]) if isinstance(r[0], str) else r[0]
 
     def read(self, row: dict) -> bytes:
         data = self.store.get_bytes(row['storage_key'])

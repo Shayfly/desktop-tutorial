@@ -51,6 +51,7 @@ class ArtPlan:
     photo: tuple | None = None
     consent: str | None = None
     photo_note: str | None = None        # why no photo was sent when the customer gave pictures (several, or none of them marked as the person)
+    ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
 
 
 class ArtError(RuntimeError):
@@ -186,7 +187,24 @@ def strip_photo(data: bytes, mime: str) -> tuple[bytes, str]:
     return out.getvalue(), 'image/png'
 
 
-def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None) -> ArtResult:
+MAX_DESCRIPTION_CHARS = 900       # what the translation is asked for: the English line is bounded (image_prompt.MAX_CHARS), so is its source
+
+
+def art_description(request: str, *, limit: int = MAX_DESCRIPTION_CHARS) -> str:
+    """What the game's art is made from: the game's name and play line and the customer's answer about the picture FIRST,
+    then the request as it came, the whole bounded to `limit` characters at a word. A long brief (the owner's run past 1,700
+    characters) put the subject at the end of the text and a bound cut it off; now the subject is what the bound keeps. A
+    request with neither is returned unchanged."""
+    from .capability_planner import game_subject, recorded_picture_answer
+    head = [part for part in (game_subject(request), recorded_picture_answer(request)) if part]
+    if not head:
+        return request
+    text = ' | '.join(dict.fromkeys(head)) + '\n\n' + request
+    return text if len(text) <= limit else text[:limit].rsplit(' ', 1)[0]
+
+
+def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
+             ready_hero: tuple | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
@@ -198,6 +216,8 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
     if photo is None and photo_note:
         rep['photo']['reason'] = photo_note
+    if photo is not None and photo_note:
+        rep['photo']['note'] = photo_note        # a default taken for the photo (the only picture is the person): said in the report, not silent
     if photo is not None:
         photo = strip_photo(*photo)          # metadata (EXIF/GPS) never leaves; what is sent, and recorded, is this re-encoded picture
         rep['photo']['sha256'] = hashlib.sha256(photo[0]).hexdigest()
@@ -207,8 +227,20 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             rep['photo']['consent'] = consent
     spend = {'quoted': Decimal('0')}
     jobs = []
+    if ready_hero is not None:
+        # the owner approved this very picture in the preview: it is the hero, nothing is sent again (the report says so, and it carries no quote)
+        data, mime = ready_hero
+        if mime not in EXT:
+            raise ArtError(f'the approved hero is of type {mime!r}, which cannot be carried')
+        path = HERO_PATH.format(n='1', ext=EXT[mime])
+        out.files[path], out.hero = (bytes(data), mime), path
+        rep['images'].append({'role': 'hero', 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'approved-preview'})
+        if photo is not None:
+            rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
     if photo is not None and (consent or '').strip():
         jobs.append(('hero', 'game hero character', hero_prompt(english), '3:4', photo))
+    if ready_hero is not None:
+        jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it
     for n in range(1, stages + 1):
         jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), '16:9', None))
     for role, purpose, prompt, ratio, ph in jobs:
@@ -240,7 +272,7 @@ def public_report(report: dict) -> dict:
     customer's photo. What was sent stays visible as true/false/unknown, with the quotes and the failures."""
     out = {k: v for k, v in (report or {}).items() if k != 'photo'}
     photo = (report or {}).get('photo') or {}
-    out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason', 'other_pictures')}
+    out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason', 'note', 'other_pictures')}
     return out
 
 
@@ -273,5 +305,22 @@ def photos_from_request(request: dict, *, pool, store) -> list:
     return out
 
 
+def pick_person(photos) -> tuple[tuple | None, str | None, str | None]:
+    """The picture that becomes the hero, as (photo, why-none, defaulted). `photos` are (bytes, mime, shows, role) as `photos_from_request` returns them.
+    Exactly one marked `person` is the one. Owner's order 2026-12-18 (the coordinator approved it): when the owner's game brief carries ONE picture and its
+    role is not an explicit other one (`product`, `place`), it is the person, the report says it was a default, and the preview card lets the owner reject it.
+    Several pictures, or one the owner marked as a product or a place: none is sent (which one shows the person is not known)."""
+    persons = [p for p in photos if len(p) > 3 and p[3] == 'person']
+    if len(persons) == 1:
+        return (persons[0][0], persons[0][1]), None, None
+    if len(photos) == 1 and (photos[0][3] if len(photos[0]) > 3 else 'other') == 'other':
+        return (photos[0][0], photos[0][1]), None, "the only picture of the brief was taken as the person (its role is 'other', not a product or a place)"
+    if not photos:
+        return None, None, None
+    return None, (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '
+                  'which one shows the person is not known, so none was sent and no hero was made'), None
+
+
 def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:
-    return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note)
+    return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
+                    ready_hero=plan.ready_hero)

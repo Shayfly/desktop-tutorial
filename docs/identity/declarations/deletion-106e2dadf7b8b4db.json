@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "4ff9b8c792f33945447e96457df30324061e9f5684fd4175f902d23ce8837f4e",
+ "reason": "the count of negative-controls shards in two lines, 28 to 29",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\", \"תמיד המודל צריך להיות פעיל\", and the 29th shard: \"לגבי המקטע תעשה 1.\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
+}

@@ -539,6 +539,9 @@ def failure_code(exc: BaseException) -> str:
     from .capability_executor import CapabilityProviderFailure
     if isinstance(exc, CapabilityProviderFailure):  # a required image the provider refused (quota, safety block, HTTP n): named, not "internal error"
         return 'capability_gate_failed'
+    from .game_free.builder import GameCodeRejected
+    if isinstance(exc, GameCodeRejected):          # the free game studio's model returned code the checker refused in every round it was given (2026-12-17, the owner's football game)
+        return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
@@ -1592,6 +1595,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                     carried_budget = build_checkpoint.resume_budget(
                         gateway, attempt_pool, build_id, worker=getattr(getattr(gateway, 'recorder', None), 'trace_id', None))
         if capability_stage is not None:
+            # a free game (game_engine_for's own test) makes its pictures itself: no generic hero or icon is made for it, said not silent
+            from .generated_images import without_free_game_pictures
+            capability_plan = without_free_game_pictures(capability_plan, request=request, prompt=prompt)
             _report_phase(jobs, build_id, 'ASSETS', 'generating and verifying required assets')
             # #324 (Michael 2026-11-13): an image is generated from an ENGLISH prompt translated once from the brief
             # (saved, never translated again) with a fixed negative list. The translation is a call through THIS
@@ -2177,6 +2183,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
         # OMNI_GAME_FREE=owner and the owner's account: the model WRITES the game against the Studio kit (omni_prod/game_free), no four-kind form
         from .attempt_ledger import RecordingExecutor
         from .game_free.builder import free_game_engine
+        from .pricing import owner_account as _owner_account
         from .investor_app import _verification_executor
         from .remote_sandbox import remote_executor_from_env
         recorder = getattr(gateway, 'recorder', None)
@@ -2200,14 +2207,22 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             # The binding carries the role the customer gave each picture: exactly one marked `person` is the one made into the hero; with none or several, which one
             # shows the person is not known, so none is sent (every picture is carried as g.photo(i), re-encoded) and the report says why.
-            persons = [p for p in photos if len(p) > 3 and p[3] == 'person']
-            photo = (persons[0][0], persons[0][1]) if len(persons) == 1 else None
-            note = None if photo or not photos else (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '
-                                                     'which one shows the person is not known, so none was sent and no hero was made')
+            photo, note, defaulted = GA.pick_person(photos)
+            ready = None
+            if photo is not None and store is not None:
+                from .game_hero_preview import approved_hero, is_rejected
+                import hashlib as _hl
+                _pid, _sha = str(request.get('public_project_id')), _hl.sha256(photo[0]).hexdigest()
+                if is_rejected(store, project_id=_pid, photo_sha=_sha):        # the owner saw the preview and did not want it: no hero is made from this picture
+                    photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
+                else:
+                    ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
             art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
-                                  consent=GA.consent_text(request.get('user_id')) if photo else None, photo_note=note)
+                                  consent=GA.consent_text(request.get('user_id')) if photo else None,
+                                  photo_note=note or defaulted, ready_hero=ready)
         return free_game_engine(gateway, build_id=build_id, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
+                                owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None

@@ -1113,6 +1113,10 @@ class RoutedModelGateway:
         detail = '; '.join(failures[-4:]) if failures else str(last_error)
         error = ModelGatewayError(f'all model routes failed: {detail}')
         error.route_failures = tuple(failure_kinds)
+        # the answer of the route that failed on its FORMAT travels with the error (ModelJSONRejected.raw), so a caller that can use part of it
+        # (the intake reply cut at max_tokens, 2026-12-17) does not lose it to the aggregate message
+        error.last_raw = getattr(last_error, 'raw', None)
+        error.last_diagnostic = getattr(last_error, 'diagnostic', None)
         raise error
 
     def complete(self, *, system: str, user: str, temperature: float = 0.1, max_tokens: int = 4096,

@@ -17,6 +17,7 @@
   "tests/test_contract_scope_lineage_pg.py": 1.8,
   "tests/test_media_reading_128_pg.py": 2.6,
   "tests/test_shot_fix_pg.py": 4.6,
+  "tests/test_image_reading_pg.py": 1.1,
   "tests/test_shot_fix_routes_pg.py": 7.5,
   "tests/test_crash_recovery_and_change_parity.py": 0.7,
   "tests/test_golden_mod_path_live_postgres.py": 1.7,

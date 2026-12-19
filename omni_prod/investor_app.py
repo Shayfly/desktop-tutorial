@@ -2728,6 +2728,21 @@ class V28AttachmentUpload(BaseModel):
     annotation: dict | None = None
 
 
+class V28HeroPreview(BaseModel):
+    attachment_id: str = Field(min_length=4, max_length=80)
+    description: str = Field(default='', max_length=2000)
+    role: str = Field(default='other', pattern='^(person|product|place|other)$')
+
+
+class V28HeroApprove(BaseModel):
+    photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+    hero_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class V28HeroReject(BaseModel):
+    photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
 class V28LocateRequest(BaseModel):
     selection: dict
 
@@ -2817,7 +2832,11 @@ def _conversation_message(m: dict) -> dict:
             'attachments': (m.get('interpretation') or {}).get('attachments') or [],
             # the owner, 2026-11-26: a bound that applied to this turn, in the customer's words (never silent)
             'notices': (m.get('interpretation') or {}).get('notices') or [],
-            'ai_status': _conversation_message_status(m)}
+            'ai_status': _conversation_message_status(m),
+            # the owner's led conversation (OMNI_INTAKE_CONVERSATION=owner_led, his account only): the model is the conversation, so the screen shows no mode line
+            # ("מצב שאלון מובנה — שיחת AI אינה פעילה כרגע") and no interpreter note for it. That line is chosen from `chat.interpreter` = `_intake_mode`, a pre-check
+            # of the environment and the spend, not from what answered (2026-12-17: it said "not active" over a reply the model wrote and was paid for)
+            'led': bool((m.get('interpretation') or {}).get('led'))}
 
 
 def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bool = False) -> dict:
@@ -2863,6 +2882,9 @@ def _conversation_message_status(message: dict) -> str:
     interpreter = str(message.get('interpreter') or '')
     if interpretation.get('limit'):
         return 'limit'           # the conversation stopped at a limit and says so; not "built from fixed rules"
+    if interpretation.get('led'):
+        # the owner's led conversation: a turn the model could not answer says one true sentence (supervisor._led_failed); it is never labelled "built from fixed rules"
+        return 'model' if interpreter.startswith(('model:', 'model+')) else 'led'
     if interpreter.startswith(('model:', 'model+')):
         return 'model'
     if lane in ('standard', 'escalated'):
@@ -4455,14 +4477,90 @@ def _owner(project_id: str, request: Request):
 @app.post('/api/v28/projects/{project_id}/attachments')
 def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Request) -> dict:
     from .attachments import AttachmentError, decode_base64, public
-    account, _ = _owner(project_id, request)
+    from . import image_reading as IR
+    account, key = _owner(project_id, request)
     repo = _attachments()
+    reading_allowed = IR.allowed(account.id)        # first: an unknown OMNI_IMAGE_READING raises before anything is stored
     try:
-        row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind,
-                          data=decode_base64(req.data_base64), annotation=req.annotation)
+        data = decode_base64(req.data_base64)
+        row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind, data=data, annotation=req.annotation)
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    if reading_allowed and row['kind'] == 'image':  # a screenshot of a build is the shot-fix's, not a picture to understand
+        # the picture is stored either way; the reading is its own outcome, with a code when it failed (never a silent skip)
+        record = IR.read_attachment(repo, row, data, account_id=account.id, project_id=project_id,
+                                    supervisor=_supervisor(key, account.id))
+        if record is not None:
+            row = repo.get(project_id=project_id, account_id=account.id, attachment_id=row['id'])
     return public(row)
+
+
+@app.get('/api/v28/projects/{project_id}/game-hero-preview')
+def v28_game_hero_status(project_id: str, request: Request) -> dict:
+    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)"""
+    from . import game_studio_art as GA
+    account, _ = _owner(project_id, request)
+    return {'enabled': GA.art_enabled(account.id)}
+
+
+def _hero_parts(project_id: str, request: Request):
+    from . import game_studio_art as GA
+    account, _ = _owner(project_id, request)
+    if not GA.art_enabled(account.id):
+        raise HTTPException(404, 'not available')
+    store = getattr(_v28.engine.workspace, 'storage', None)
+    if _v28_pool is None or store is None:
+        raise HTTPException(503, detail={'error': 'hero_preview_unavailable', 'message': 'the hero preview needs PostgreSQL and durable object storage'})
+    return account, store
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview')
+def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
+    """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
+    import base64 as _b64
+    import hashlib as _hashlib
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    from .image_prompt import ImagePromptError, gateway_translator
+    from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
+    account, store = _hero_parts(project_id, request)
+    repo = _attachments()
+    try:
+        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=req.attachment_id)
+        data = repo.read(row)
+    except KeyError:
+        raise HTTPException(404, 'attachment not found')
+    provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
+    if provider is None:
+        raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
+    try:
+        out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
+                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
+    except (GA.ArtError, ImagePromptError) as exc:
+        raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
+    return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/approve')
+def v28_game_hero_approve(project_id: str, req: V28HeroApprove, request: Request) -> dict:
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    _account, store = _hero_parts(project_id, request)
+    try:
+        return HP.approve(store, project_id=project_id, photo_sha=req.photo_sha256, hero_sha=req.hero_sha256)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'hero_approval_refused', 'message': str(exc)[:400]}) from exc
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/reject')
+def v28_game_hero_reject(project_id: str, req: V28HeroReject, request: Request) -> dict:
+    from . import game_hero_preview as HP
+    from . import game_studio_art as GA
+    _account, store = _hero_parts(project_id, request)
+    try:
+        return HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'hero_rejection_refused', 'message': str(exc)[:400]}) from exc
 
 
 @app.get('/api/v28/projects/{project_id}/attachments')

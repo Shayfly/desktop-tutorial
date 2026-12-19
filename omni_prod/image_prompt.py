@@ -87,9 +87,22 @@ def validate_english(text: str) -> str:
     return line
 
 
-def final_prompt(english: str, purpose: str) -> str:
-    """The English description, the page purpose, and the fixed negative list."""
-    return f'{english.rstrip(".")}. Original {purpose} for a web page; realistic, high quality. {NEGATIVE}'
+# A picture that is drawn, not photographed: the English line (which carries the style) or the stated style says so. For
+# it the fixed "realistic, high quality" is not said (production 2026-12-17: a 2D illustration was asked for twice and
+# both prompts ended "realistic, high quality").
+_DRAWN = re.compile(r'illustrat|\b2[\s-]?d\b|cartoon|\bflat\b|pixel|vector|comic|anime|\bdrawn\b|drawing|watercolou?r|sketch|'
+                    r'paint(?:ed|ing)|איור|ציור|קריקטור|דו[\s-]?ממד|פיקסל|וקטור|קומיקס|رسم|كرتون', re.I)
+
+
+def finish_for(english: str, style: str = '') -> str:
+    """'; realistic, high quality' for a picture that is not drawn, else nothing."""
+    return '' if _DRAWN.search(f'{style or ""} {english or ""}') else '; realistic, high quality'
+
+
+def final_prompt(english: str, purpose: str, style: str = '') -> str:
+    """The English description, the page purpose, and the fixed negative list. `style`: the picture's stated style
+    (constraints.style); an illustration, 2D or cartoon style never gets "realistic, high quality"."""
+    return f'{english.rstrip(".")}. Original {purpose} for a web page{finish_for(english, style)}. {NEGATIVE}'
 
 
 def _cached(store, key):
@@ -165,7 +178,7 @@ def prepare_image_prompts(plan: CapabilityPlan, *, translate, store, build_id: s
         constraints['prompt_en'] = english
         if stripped:                                    # evidence: what the translation kept and the prompt left out
             constraints['prompt_stripped'] = stripped
-        constraints['prompt'] = final_prompt(english, req.purpose)
+        constraints['prompt'] = final_prompt(english, req.purpose, str(constraints.get('style') or ''))
         changed.append(replace(req, constraints=constraints))
     return replace(plan, requirements=tuple(changed), notes=tuple(plan.notes) + tuple(dropped))
 

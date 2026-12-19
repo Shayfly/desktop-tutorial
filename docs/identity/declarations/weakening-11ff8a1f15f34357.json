@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_image_reading_pg.py",
+ "line_sha256": "9a2ee5045957933a8594777fa69b6c91a7eaf136a1e45faf4f1c941e56d2d6c6",
+ "count": 1,
+ "reason": "the real-PostgreSQL test of the owner's picture reading skips on a machine with no PostgreSQL, exactly as tests/test_shot_fix_pg.py does; intake-budget-pg.yml provides PostgreSQL and fails the job when any test was skipped, so it cannot be skipped where it matters (run locally: 12 passed on PostgreSQL 16.15)",
+ "pr": "803",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: owner's picture is read once behind an owner-only flag, a protected name in the description is refused, and a separate-agent review of ae105acd confirmed this declaration's claim matches the diff."
+}
