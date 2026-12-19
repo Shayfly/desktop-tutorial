@@ -36,23 +36,32 @@ def _clamp(value: int) -> int:
     return max(0, min(100, int(value)))
 
 
+TEST_PASSWORD_MAX = 16      # a quoted value in a TEST file is a throwaway sign-in password only when it is shorter than this
+_SECRET_VALUE = re.compile(r"""[:=]\s*["']([^"']*)["']$""")
+
+
 def _secret_hits(repository: dict[str, str], is_test) -> list[tuple[str, int]]:
     """(path, line) of every possible hard-coded secret, in the repository's order.
 
     2026-12-17 (audit of prompt against gate): the rule matched any quoted value of 8+ characters after password/token/
     secret/api_key in EVERY file, a sign-in test's `login(password="Passw0rd!x")` included, named no file, and the repairer
-    may not edit a test (test_edit_guard), so the build could not leave the blocker. The platform's own scanner
-    (secret_scan.scan_text, the G6 gate) does not treat that value as a secret. In a TEST file a match is therefore waived
-    unless secret_scan flags the same line (a token-shaped value of 16+ characters, a key, a private key, a connection
-    string...). Application code and config keep the rule exactly as it was."""
+    may not edit a test (test_edit_guard), so the build could not leave the blocker. In a TEST file a match is waived only
+    when BOTH hold: the quoted value is shorter than TEST_PASSWORD_MAX (16) characters -- the rule the generator's
+    guidance states -- and secret_scan.scan_text (the G6 gate) does not flag the same line. secret_scan alone is not enough:
+    its assignment pattern needs a word boundary before the name, so DB_PASSWORD="<long value>" or GOOGLE_API_KEY="AIza..."
+    is not flagged by it, and the long value stays a blocker here as it was. Application code and config keep the old rule
+    exactly."""
     from .secret_scan import scan_text
     out: list[tuple[str, int]] = []
     for path, content in repository.items():
         flagged = {f.line for f in scan_text(content, path=path)} if is_test(path) else None
         for m in _SECRET_RE.finditer(content):
             line = content.count('\n', 0, m.start()) + 1
-            if flagged is None or line in flagged:
-                out.append((path, line))
+            if flagged is not None:
+                value = _SECRET_VALUE.search(m.group(0))
+                if value is not None and len(value.group(1)) < TEST_PASSWORD_MAX and line not in flagged:
+                    continue
+            out.append((path, line))
     return out
 
 
