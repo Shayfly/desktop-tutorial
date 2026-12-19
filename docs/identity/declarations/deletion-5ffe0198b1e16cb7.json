@@ -3,7 +3,7 @@
  "path": "tests/test_led_output_cut.py",
  "deleted_sha256": "2667408f8a085df465f5fb23ca4d91342b0e15943ea3fb8d3ead6a15ae591d74",
  "reason": "the pin of LED_PROMPT_VERSION moves from 9-led-b to 9-led-c because rule 10 (attachments) was added to the led text; the same assertion, the new value (control LA7)",
- "pr": "unopened",
+ "pr": "813",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-19",
