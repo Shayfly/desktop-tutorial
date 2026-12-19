@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/remote_sandbox.py",
  "deleted_sha256": "07afff5c1f1dde2b649b7aa64ce2c40f243213df9e339f1bf0c163e1da637132",
- "reason": "execute() is renamed _execute and wrapped so a refused repository becomes a failure report instead of an exception; the import line gains the policy helpers",
+ "reason": "execute() is renamed _execute and wrapped so a refused repository becomes a failure report ('sandbox refused the repository' for named files, 'sandbox refused the request' otherwise) instead of an exception; the import line gains the policy helpers",
  "pr": "prompt-gate-contradiction-fixes",
  "author": "claude",
  "reviewer": "pending",

@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/quality_gate.py",
  "deleted_sha256": "2f5aa1ed4f129a2292e2a7181b28e058e276594fb49e368cf0d7fc93e9424c1e",
- "reason": "the secret count and blocker become per-file with file:line and a waiver for test files unless secret_scan flags the line; the maintainability and security advice strings are reworded",
+ "reason": "the secret count and blocker become per-file with file:line; in a test file a match is waived only when its quoted value is shorter than 16 characters AND secret_scan does not flag the line (application code keeps the old rule); the maintainability and security advice strings are reworded",
  "pr": "prompt-gate-contradiction-fixes",
  "author": "claude",
  "reviewer": "pending",

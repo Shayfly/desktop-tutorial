@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/plan_floor.py",
  "deleted_sha256": "53cc51f8a6a4697864e6a72b3e78508faa61cfae1d0aacf6fc0f6c628d191919",
- "reason": "the weakened() comparison now also keeps a step whose only change is a fixed date written as a placeholder, and the restore note names that one exception; every other change is still restored",
+ "reason": "the weakened() comparison also keeps a step whose only change is a fixed date written as a placeholder on the same side of today (a placeholder of the floor stays itself; the date pattern is anchored); the restore note names that one exception; every other change is still restored",
  "pr": "prompt-gate-contradiction-fixes",
  "author": "claude",
  "reviewer": "pending",
