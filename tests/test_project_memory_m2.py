@@ -300,3 +300,31 @@ class BuildPathTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WorkerStartupTests(unittest.TestCase):
+    """Coordinator 2026-12-20 on #834: a wrong OMNI_PROJECT_MEMORY stops the worker at start (deploy-worker's health step
+    sees it), so a customer build never fails on a typo; the in-job parse stays as a second guard."""
+
+    def test_a_wrong_value_stops_the_worker_and_a_right_one_goes_on(self):
+        import types
+        from fake_modules import fake_modules
+        from omni_prod import evidence_export, worker
+
+        class Started(Exception):
+            """The worker got past the flag checks and started connecting to its queue."""
+        redis = types.ModuleType('redis')
+        redis.Redis = mock.MagicMock(**{'from_url.side_effect': Started})
+        rq = types.ModuleType('rq')
+        rq.Queue = rq.Worker = mock.MagicMock()
+        base = {'OMNI_REDIS_URL': 'redis://127.0.0.1:1', 'OMNI_VISUAL_MOTION': 'off'}
+        with fake_modules({'redis': redis, 'rq': rq}), \
+                mock.patch('omni_prod.secret_redaction.install_log_redaction'), \
+                mock.patch('omni_prod.build_incidents.config_from_env'):
+            with mock.patch.dict(os.environ, {**base, 'OMNI_PROJECT_MEMORY': 'recrod'}):
+                with self.assertRaises(ValueError):
+                    worker.main()
+            for good in ('record', 'off', 'inject'):
+                with mock.patch.dict(os.environ, {**base, 'OMNI_PROJECT_MEMORY': good}), self.assertRaises(Started):
+                    worker.main()
+        self.assertIn('OMNI_PROJECT_MEMORY', evidence_export.NON_SECRET_FLAGS)

@@ -19,6 +19,7 @@
     "tests/test_project_memory_m2.py"
    ],
    "expect_failed": [
+    "test_a_wrong_value_stops_the_worker_and_a_right_one_goes_on",
     "test_an_unknown_flag_fails_the_build_loudly",
     "test_an_unknown_flag_fails_the_change_loudly",
     "test_reads_the_process_environment_by_default",
@@ -235,6 +236,23 @@
     "test_off_keeps_the_evidence_exactly_as_it_was",
     "test_off_reads_nothing_and_stores_nothing",
     "test_off_writes_no_fix_marks"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the worker starts with a wrong OMNI_PROJECT_MEMORY (the startup check is dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker.py",
+     "old": "    project_memory_mode()                         # project memory (M2)",
+     "new": "    pass                                          # NEGATIVE CONTROL (M2)"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_value_stops_the_worker_and_a_right_one_goes_on"
    ]
   }
  ]
