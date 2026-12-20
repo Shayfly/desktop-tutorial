@@ -1,0 +1,42 @@
+{
+ "pr": "multiplayer-negation",
+ "sha256": [
+  "tests/test_multiplayer_negation.py"
+ ],
+ "controls": [
+  {
+   "id": "MN1",
+   "what": "a multiplayer the customer excludes (\"not multiplayer\", \"לא משחק מרובה משתתפים\") is read as a request again: the plan gets an unpriced external capability and the build is blocked",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "            if cls._MULTI_NEGATOR.search(before):\n                continue\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN2",
+   "what": "the plan screen adds quoteUnverified beside b_cost_quote_unknown again: two near-identical red lines",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "        && !titles.includes(t('b_cost_quote_unknown'))) {",
+     "new": "        ) {  /* NEGATIVE CONTROL */"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::PlanScreenDuplicateBlockerTests::test_quote_unverified_is_not_added_when_the_unknown_title_already_says_it"
+   ],
+   "expect_failed": [
+    "test_quote_unverified_is_not_added_when_the_unknown_title_already_says_it"
+   ]
+  }
+ ]
+}

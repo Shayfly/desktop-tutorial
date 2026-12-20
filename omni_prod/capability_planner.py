@@ -788,7 +788,7 @@ class CapabilityPlanner:
         if self._has_any(low, "realtime voice", "real-time voice", "live voice", "voice chat", "שיחה קולית", "קול בזמן אמת"):
             add("media.audio.realtime_voice", "real-time bidirectional voice")
 
-        if self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים"):
+        if self._asks_multiplayer(low):
             add("game.multiplayer", "multiplayer gameplay")
         if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
             add("game.matchmaking", "player matchmaking")
@@ -963,6 +963,29 @@ class CapabilityPlanner:
         )
         self.registry.validate_plan(result)
         return result
+
+    # 2026-12-20 (the owner's live game, "multiplayer gameplay" blocked a plan for a single-player football game): a
+    # mention of multiplayer that the customer EXCLUDES is not a request. `intake.contract.strip_negated` reads only
+    # "בלי/ללא/אין/without/no"; "לא משחק מרובה משתתפים", "not multiplayer", "single player" and "(not a multiplayer game)"
+    # passed it and added an unpriced external capability. The check is local to the mention: a negator in the same
+    # clause, up to 40 characters before it.
+    _MULTI_TERMS = re.compile(
+        r"(?<![a-z0-9])(?:online[\s\-]+)?multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)",
+        re.I)
+    _MULTI_NEGATOR = re.compile(
+        r"(?<![\w\u0590-\u05FF])(?:no|not|non|never|without|isn'?t|aren'?t|don'?t|doesn'?t|won'?t|"
+        r"בלי|ללא|אין|לא|אל|בלעדי)(?![\w\u0590-\u05FF])", re.I)
+
+    @classmethod
+    def _asks_multiplayer(cls, low: str) -> bool:
+        """True only for a mention of multiplayer that is not negated in its own clause (see _MULTI_TERMS)."""
+        for m in cls._MULTI_TERMS.finditer(low):
+            clause_start = max(low.rfind(c, 0, m.start()) for c in ".,;:\n!?") + 1
+            before = low[max(clause_start, m.start() - 40):m.start()]
+            if cls._MULTI_NEGATOR.search(before):
+                continue
+            return True
+        return False
 
     @staticmethod
     def _has_any(text: str, *terms: str) -> bool:
