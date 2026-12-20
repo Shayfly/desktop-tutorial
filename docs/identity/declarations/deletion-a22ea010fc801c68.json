@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "89d14281c5ee649f103b3f65bd2bb5069f5a758ee89038b19535671fc14d4546",
+ "reason": "the matrix and NC_SHARD lines rewritten from 29 to 30 shards (the owner's approval of a 30th shard, relayed by the orchestrator on 2026-12-20: \"אל תשאל אותי, מאשר לך כבר עכשיו\"), with the explanatory comment; the spec's mutations carry the same lists",
+ "pr": "819",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: prepared by Claude Code (author); signature is the owner's (CLAUDE.md section 8)."
+}
