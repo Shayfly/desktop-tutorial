@@ -1,0 +1,97 @@
+{
+ "pr": "v10-exhausted-output-retry",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an answer that was all thinking is not retried (the old stop)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            if bound < 1 or self.endpoint.api_style != 'anthropic'",
+     "new": "            if True or bound < 1 or self.endpoint.api_style != 'anthropic'"
+    }
+   ],
+   "targets": [
+    "tests/test_output_exhausted_retry.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_was_all_thinking_is_retried_at_low_effort_and_returned",
+    "test_the_retry_replaces_a_higher_effort_and_keeps_the_json_schema_format",
+    "test_a_retry_that_is_cut_with_text_is_continued_as_usual_inside_the_same_bound",
+    "test_a_retry_that_is_all_thinking_again_stays_loud_and_typed_and_is_one_request_only",
+    "test_a_budget_refusal_is_a_stop_not_a_retry_and_names_itself",
+    "test_with_the_routers_ledger_the_retry_is_authorized_and_recorded_as_its_own_attempt"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the retry ignores the continuation bound (OMNI_MODEL_MAX_CONTINUATIONS=0)",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "            if bound < 1 or self.endpoint.api_style",
+     "new": "            if self.endpoint.api_style"
+    }
+   ],
+   "targets": [
+    "tests/test_output_exhausted_retry.py"
+   ],
+   "expect_failed": [
+    "test_the_continuation_bound_binds_the_retry_too"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the retry is sent at the model's own effort, not the low one",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "**({'effort_override': EXHAUSTED_RETRY_EFFORT} if not text else {}), ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_output_exhausted_retry.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_was_all_thinking_is_retried_at_low_effort_and_returned",
+    "test_the_retry_replaces_a_higher_effort_and_keeps_the_json_schema_format"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a failed retry returns an empty answer silently instead of the typed failure",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": "        if exhausted is not None and not text:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_output_exhausted_retry.py"
+   ],
+   "expect_failed": [
+    "test_a_retry_that_is_all_thinking_again_stays_loud_and_typed_and_is_one_request_only",
+    "test_a_budget_refusal_is_a_stop_not_a_retry_and_names_itself"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a model that takes no effort is retried anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/model_gateway.py",
+     "old": " or str(self.endpoint.model) not in ANTHROPIC_EFFORT_MODELS \\\n                    or self.endpoint.effort == EXHAUSTED_RETRY_EFFORT:",
+     "new": "\\\n                    or self.endpoint.effort == EXHAUSTED_RETRY_EFFORT:"
+    }
+   ],
+   "targets": [
+    "tests/test_output_exhausted_retry.py"
+   ],
+   "expect_failed": [
+    "test_nothing_to_lower_means_the_old_behaviour_one_request_and_the_typed_error[no-effort-model]"
+   ]
+  }
+ ]
+}

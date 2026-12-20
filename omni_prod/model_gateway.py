@@ -232,6 +232,9 @@ ANTHROPIC_NO_UPFRONT_THINKING = frozenset({'claude-sonnet-5-5'})
 # Sonnet 5.5 is held on thinking between_tools above, and an effort there would change what that route does.
 ANTHROPIC_EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
 ANTHROPIC_EFFORT_MODELS = frozenset({'claude-opus-5-5', 'claude-fable-5-2'})
+# An answer that is ALL thinking (stop_reason=max_tokens, no text: ModelOutputExhausted) is retried once at this effort,
+# the one documented lever that makes adaptive thinking spend less. Only for a model that takes an effort.
+EXHAUSTED_RETRY_EFFORT = 'low'
 
 
 def validate_effort(effort, *, api_style: str, model: str) -> None:
@@ -418,9 +421,10 @@ class OpenAICompatibleGateway:
     def _request_once(self, *, system: str, user: str, temperature: float = 0.1,
                       max_tokens: int = 4096, idempotency_key: str | None = None, images: tuple = (),
                       output_schema: dict | None = None, so_far: str | None = None,
-                      cache_breaks: tuple = ()) -> str:
+                      cache_breaks: tuple = (), effort_override: str | None = None) -> str:
         """ONE provider request. `so_far` = the answer already received: the request then carries it as the assistant's
-        turn plus the continue instruction (output_continuation.CONTINUE_USER) -- a continuation of a cut answer."""
+        turn plus the continue instruction (output_continuation.CONTINUE_USER) -- a continuation of a cut answer.
+        `effort_override`: the retry of an answer that was all thinking (complete(), EXHAUSTED_RETRY_EFFORT)."""
         if not 0 <= temperature <= 2:
             raise ValueError('temperature out of range')
         if max_tokens < 1:
@@ -490,6 +494,8 @@ class OpenAICompatibleGateway:
         if self.endpoint.effort is not None:
             # merged into output_config, never replacing it: the JSON-schema format (repair) keeps its place beside effort
             body['output_config'] = {**(body.get('output_config') or {}), 'effort': self.endpoint.effort}
+        if effort_override is not None:
+            body['output_config'] = {**(body.get('output_config') or {}), 'effort': effort_override}
         req = request.Request(url, data=json.dumps(body).encode('utf-8'), headers=headers, method='POST')
         self.last_usage = None
         self.last_finish_reason = None
@@ -589,7 +595,18 @@ class OpenAICompatibleGateway:
         kw = dict(system=system, user=user, temperature=temperature, max_tokens=max_tokens, images=images,
                   output_schema=output_schema, cache_breaks=cache_breaks)
         bound = self._continuation_bound()          # a bad bound raises before any paid request
-        text = self._request_once(idempotency_key=idempotency_key, **kw)
+        exhausted = None
+        try:
+            text = self._request_once(idempotency_key=idempotency_key, **kw)
+        except ModelOutputExhausted as exc:
+            # The whole allowance went to thinking: there is no text to continue from, so the only recovery is the
+            # same request again with less thinking, as continuation #1 (same bound, same budget authorization, same
+            # ledger). Nothing to retry with (bound 0, a model that takes no effort, already at that effort): as before.
+            if bound < 1 or self.endpoint.api_style != 'anthropic' or str(self.endpoint.model) not in ANTHROPIC_EFFORT_MODELS \
+                    or self.endpoint.effort == EXHAUSTED_RETRY_EFFORT:
+                raise
+            exhausted, text = exc, ''
+            self.last_finish_reason = 'max_tokens'
         first_usage, reason = self.last_usage, self.last_finish_reason
         self.last_continuations = 0
         model, why = self.endpoint.model, ''
@@ -621,7 +638,8 @@ class OpenAICompatibleGateway:
             started = time.monotonic()
             try:
                 more = self._request_once(
-                    idempotency_key=(f'{idempotency_key}:cont{n}' if idempotency_key else None), so_far=text, **kw)
+                    idempotency_key=(f'{idempotency_key}:cont{n}' if idempotency_key else None), so_far=text,
+                    **({'effort_override': EXHAUSTED_RETRY_EFFORT} if not text else {}), **kw)
             except Exception as exc:
                 if ticket is not None:
                     self.continuation_ledger.end(ticket, self.last_usage, self.last_finish_reason,
@@ -640,6 +658,10 @@ class OpenAICompatibleGateway:
             _OC.log_truncated_final(model, self.last_continuations, bound, len(text), reason, why)
         self.last_usage = first_usage if self.continuation_ledger is not None else total_usage
         self.last_finish_reason = reason
+        if exhausted is not None and not text:
+            # the low-effort retry did not give text either (or was refused): the failure stays loud and keeps its type,
+            # so the router moves to the next route and the build says model_output_exhausted
+            raise ModelOutputExhausted(f'{exhausted} (retry at effort {EXHAUSTED_RETRY_EFFORT} gave no text: {why})') from exhausted
         return text
 
     def complete_json(self, *, system: str, user: str, max_tokens: int = 4096, images: tuple = (),

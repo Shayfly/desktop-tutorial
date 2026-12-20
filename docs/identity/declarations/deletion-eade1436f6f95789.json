@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "a76de0a18bfe9bc613ee502db0d5f0e771c716fdf2c087211418182b01a2d86b",
+ "reason": "V10 exhausted-output retry: lines of the existing gateway/test rewritten in place (signature, call, and the architecture test that pinned the old no-retry route order); no check removed",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8)"
+}
