@@ -45,11 +45,13 @@ def png(color='red', size=(160, 90), mark=False) -> bytes:
 class Transport:
     """urlopen: records every request body and answers with a picture; `fail_on` makes one call (by position) raise."""
 
-    def __init__(self, fail_on=(), color='white'):
-        self.bodies, self.fail_on, self.color = [], set(fail_on), color
+    def __init__(self, fail_on=(), color='white', clock=None, seconds=0.0):
+        self.bodies, self.fail_on, self.color, self.clock, self.seconds = [], set(fail_on), color, clock, seconds
 
     def __call__(self, req, **kwargs):
         self.bodies.append(json.loads(req.data))
+        if self.clock is not None:
+            self.clock.now += self.seconds                       # a slow provider: each call takes `seconds` of the step's wall clock
         if len(self.bodies) in self.fail_on:
             raise OSError('boom')
         return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {
@@ -64,9 +66,9 @@ def engine(**core):
     return SimpleNamespace(core=SimpleNamespace(**{'repository_transform': None, 'generated_images': [], 'uploaded_images': [], **core}))
 
 
-def install(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1'):
+def install(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
-                      provider_factory=factory, env=env)
+                      provider_factory=factory, env=env, **kw)
 
 
 def prompts(t):
@@ -131,7 +133,7 @@ def test_the_per_build_cap_refuses_the_fourth_picture_before_any_request():
         SA.ask(p, build_id='b1', role=role, purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
     assert len(t.bodies) == SA.MAX_SITE_IMAGES == 3
     with pytest.raises(SA.SiteArtError, match='3 of 3 site pictures'):
-        SA.ask(p, build_id='b1', role='hero', purpose='x', prompt='again. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
+        SA.ask(p, build_id='b2', role='hero', purpose='x', prompt='again. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
     assert len(t.bodies) == 3
 
 
@@ -172,8 +174,25 @@ def test_no_provider_configured_keeps_the_code_drawn_result():
     assert all('no image provider is configured' in f['reason'] for f in eng.core.site_art['fallbacks'])
 
 
-def test_a_failed_hero_keeps_todays_hero_and_the_rest_is_made():
+def test_a_call_with_an_unknown_outcome_stops_the_step_and_every_role_names_why():
     t = Transport(fail_on={1})
+    eng = engine()
+    out = install(eng, lambda: make_provider(t))
+    rep = eng.core.site_art
+    assert out == PROMPT and len(t.bodies) == 1 and eng.core.generated_images == []
+    assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share']
+    assert all('unknown outcome' in f['reason'] for f in rep['fallbacks'][1:])
+
+
+def test_a_failed_hero_keeps_todays_hero_and_the_rest_is_made(monkeypatch):
+    import omni_prod.game_kit.art as ART
+    real, calls = ART.check_image, []
+
+    def first_fails(role, data, mime):
+        calls.append(role)
+        return 'refused for the test' if len(calls) == 1 else real(role, data, mime)
+    monkeypatch.setattr(ART, 'check_image', first_fails)
+    t = Transport()
     eng = engine()
     out = install(eng, lambda: make_provider(t))
     rep = eng.core.site_art
@@ -310,3 +329,138 @@ def test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_i
     worker = compose['services']['worker']
     assert '.env' in (worker['env_file'] if isinstance(worker['env_file'], list) else [worker['env_file']])   # the worker reads what write-env wrote
     assert 'OMNI_SITE_ART' not in (worker.get('environment') or {})                                          # nothing in compose widens or overrides it
+
+
+# ---- review of 52651b99 (the coordinator, 2026-12-20) -----------------------------------------------------------------------------
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures():
+    store, journal = MemoryArtifactStore(), Durable()
+    t = Transport()
+    prompt = 'אתר למאפייה משפחתית בחיפה. טלפון 050-1234567.\n\n--- Approved project brief\nProduct kind: CONTENT-ONLY website\n'   # a Hebrew category: translated
+    first = engine()
+    SA.install(first, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id='b1', translate=lambda s: 'a family bakery',
+               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store)
+    assert len(t.bodies) == 3 and not first.core.site_art['fallbacks']
+    second, asked = engine(), []                                   # attempt 2, a fresh provider; its translator would answer differently
+    SA.install(second, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id='b1',
+               translate=lambda s: asked.append(s) or 'an artisan bread shop',
+               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store)
+    assert len(t.bodies) == 3 and not second.core.site_art['fallbacks']
+    assert [i['source'] for i in second.core.site_art['images']] == ['stored', 'stored', 'stored']
+    assert second.core.site_art['cost']['quoted_usd'] == '0' and second.core.site_art['cost']['calls'] == 0
+    assert second.core.generated_images[-1].sha256 == first.core.generated_images[-1].sha256
+    assert asked == []                                             # the English line of attempt 1 was kept in the durable store
+
+
+def test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed():
+    store, journal = MemoryArtifactStore(), Durable()
+    t = Transport()
+    p = make_provider(t, store=store, journal=journal)
+    spend = {'quoted': SA.Decimal('0'), 'calls': 0}
+    SA.ask(p, build_id='b1', role='hero', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='16:9', spend=spend, note={})
+    note = {}
+    data, mime = SA.ask(make_provider(t, store=store, journal=journal), build_id='b1', role='hero', purpose='x',
+                        prompt='a different line. ' + SA.NEGATIVE, ratio='16:9', spend=spend, note=note)
+    assert len(t.bodies) == 1 and note['source'] == 'stored' and spend['calls'] == 1 and data
+
+
+def test_a_slow_provider_is_stopped_by_the_step_budget():
+    clock = Clock()
+    t = Transport(clock=clock, seconds=100.0)
+    eng = engine()
+    install(eng, lambda: make_provider(t), clock=clock)
+    rep = eng.core.site_art
+    assert len(t.bodies) == 2 and [i['role'] for i in rep['images']] == ['hero', 'symbol']
+    assert rep['fallbacks'] == [{'role': 'share', 'kept': SA.FALLBACK['share'], 'reason': f'the step used its {SA.STEP_BUDGET_SECONDS:.0f} s budget before this picture was asked'}]
+
+
+def test_an_unpriced_quote_is_refused_before_any_request():
+    from omni_prod.provider_contracts import UNPRICED_PREFIX
+
+    class Unpriced:
+        name = 'unpriced'
+        submitted = 0
+
+        def quote(self, req):
+            return SimpleNamespace(pricing_version=UNPRICED_PREFIX + 'x', maximum_cost_usd='0')
+
+        def submit(self, *a, **k):
+            self.submitted += 1
+    p, note = Unpriced(), {}
+    with pytest.raises(SA.SiteArtError, match='carries no price'):
+        SA.ask(p, build_id='b1', role='hero', purpose='x', prompt='p', ratio='1:1', spend={'quoted': SA.Decimal('0'), 'calls': 0}, note=note)
+    assert p.submitted == 0 and note['quote'] == 'unknown'
+
+
+def test_the_idempotency_key_is_the_build_and_the_role_only():
+    seen = []
+    p = make_provider(Transport())
+    real = p.submit
+    p.submit = lambda req, idempotency_key: seen.append(idempotency_key) or real(req, idempotency_key=idempotency_key)
+    install(engine(), lambda: p)
+    assert seen == ['b1:site-art:hero', 'b1:site-art:symbol', 'b1:site-art:share']
+
+
+def test_a_photo_the_customer_placed_as_the_hero_gets_no_generated_hero():
+    t = Transport()
+    eng = engine(uploaded_images=[SimpleNamespace(place='hero', index=1)])
+    install(eng, lambda: make_provider(t))
+    assert {'role': 'hero', 'reason': 'the page already has a main picture'} in eng.core.site_art['skipped'] and len(t.bodies) == 2
+
+
+def test_tags_the_page_already_has_are_never_added_twice():
+    eng = engine()
+    install(eng, lambda: make_provider(Transport()))
+    page = PAGE.replace('</head>', '<link rel=icon href=a.png><link rel="apple-touch-icon" href="b.png">'
+                                   '<meta name="og:image" content="c.png"></head>')
+    out = eng.core.repository_transform({'public/index.html': page})['public/index.html']
+    assert out.count('og:image') == 1 and out.count('apple-touch-icon') == 1 and 'site-art/favicon' not in out
+    alt = PAGE.replace('</head>', '<link rel="alternate icon" href="a.ico"></head>')
+    assert SA.present(alt) == {'icon'}
+
+
+def test_the_plans_logo_icon_is_the_symbol_and_no_second_mark_is_asked():
+    t = Transport()
+    icon = SimpleNamespace(purpose='product icon', index=1, data=png('white', (128, 128), mark=True))
+    eng = engine(generated_images=[icon])
+    install(eng, lambda: make_provider(t))
+    rep = eng.core.site_art
+    assert len(t.bodies) == 2 and [i['role'] for i in rep['images']] == ['symbol', 'hero', 'share']
+    assert rep['images'][0]['source'] == 'capability plan icon' and rep['images'][2]['mark'] == 'generated symbol'
+    assert f'{SA.ART_DIR}/favicon-32.png' in eng.core.repository_transform.files
+
+
+def test_item_pictures_alone_are_not_a_main_picture():
+    from omni_prod.a4 import ITEM_PURPOSE
+    t = Transport()
+    eng = engine(generated_images=[SimpleNamespace(purpose=ITEM_PURPOSE, index=1)])
+    install(eng, lambda: make_provider(t))
+    assert [i['role'] for i in eng.core.site_art['images']] == ['hero', 'symbol', 'share']
+
+
+def test_the_customers_raw_sentence_is_never_the_subject():
+    assert SA.subject_of('Call Dana at 050-1234567, 12 Herzl St.') == SA.GENERIC_SUBJECT
+
+
+def test_only_real_new_requests_are_counted_in_the_quote():
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    a = engine()
+    install(a, lambda: make_provider(t, store=store, journal=journal))
+    assert a.core.site_art['cost'] == {**a.core.site_art['cost'], 'quoted_usd': '0.45', 'calls': 3}
+    b = engine()
+    install(b, lambda: make_provider(t, store=store, journal=journal))
+    assert b.core.site_art['cost']['quoted_usd'] == '0' and b.core.site_art['cost']['calls'] == 0
+
+
+def test_a_typo_in_the_flag_never_reaches_a_customer_build():
+    bad = {'OMNI_SITE_ART': 'everyone'}
+    assert SA.site_art_enabled(CUSTOMER, bad) is False
+    with pytest.raises(ValueError, match='OMNI_SITE_ART'):
+        SA.site_art_enabled(OWNER, bad)

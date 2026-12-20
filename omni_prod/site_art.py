@@ -29,6 +29,7 @@ import io
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -45,6 +46,9 @@ MAX_SITE_IMAGES = 3
 # from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.20 a picture, 0.50 a build
 # (three pictures at the configured Google price, 0.15, are 0.45; above 0.1667 a picture the third one is refused and the report says so).
 MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')
+# A wall-clock budget for the whole step (review of 52651b99: three slow calls took about 588 s). No role is started once it is spent, and none after
+# the first call whose outcome is unknown; the worst case is the budget plus one call already under way.
+STEP_BUDGET_SECONDS = 180.0
 MAX_IMAGE_BYTES = 300_000          # game_kit.schema.ART_MAX_BYTES: the bound check_image holds every picture to
 OG_SIZE = (1200, 630)
 ICON_SIZES = (16, 32, 48)
@@ -53,6 +57,8 @@ OG_PATH = f'{ART_DIR}/og-image.jpg'
 KIT_OG = 'assets/brand/og-image.png'
 HERO_PURPOSE = 'hero/brand visual'
 HERO_REQUIREMENT = 'site-art-hero'
+SUBJECT_REQUIREMENT = 'site-art-subject'        # the durable English line of a build (image_prompt.english_for's store key)
+GENERIC_SUBJECT = 'a welcoming local business'  # when the brief names no business: never the customer's raw sentence
 FALLBACK = {
     'hero': "today's hero: the section library's line-art panel, or the code model's own hero",
     'symbol': 'no favicon, apple-touch icon or app icon (as on main)',
@@ -75,11 +81,12 @@ def site_art_mode(env=None) -> str:
 
 
 def site_art_enabled(account_id, env=None) -> bool:
-    """May THIS account's site get generated visuals? Only the owner's own account (pricing.owner_account, hard-coded), and only with the flag on."""
-    if site_art_mode(env) == 'off':
-        return False
+    """May THIS account's site get generated visuals? Only the owner's own account (pricing.owner_account, hard-coded), and only with the flag on.
+    The account is checked FIRST: the flag is read only for the owner, so a typo in it can fail only the owner's build, never a customer's."""
     from .pricing import owner_account
-    return owner_account(account_id)
+    if not owner_account(account_id):
+        return False
+    return site_art_mode(env) != 'off'
 
 
 def customer_words(prompt: str) -> str:
@@ -92,9 +99,42 @@ def is_site(prompt: str) -> bool:
 
 
 def subject_of(prompt: str) -> str:
-    """What the pictures show: the approved brief's business (capability_planner, the default hero's own source), else the customer's words."""
-    from .capability_planner import _brief_business_line, business_subject
-    return business_subject(prompt) or _brief_business_line(prompt) or customer_words(prompt).strip()[:600]
+    """What the pictures show: the business as the platform's category catalogue names it, with the first dishes of a menu
+    (capability_planner.business_subject), else GENERIC_SUBJECT. The customer's raw sentence is never sent (it can carry a phone, a name or an
+    address); that is why the brief's "Main action:" line, which may be the customer's first sentence, is not read here."""
+    from .capability_planner import business_subject
+    return business_subject(prompt) or GENERIC_SUBJECT
+
+
+def english_line(prompt: str, *, translate, store, project_id, build_id: str) -> str:
+    """The build's English subject, translated once and kept in the durable store (image_prompt.english_for, as prepare_image_prompts does), so a
+    re-queued attempt sends the very same requests and the provider's idempotency key finds the pictures already paid for. The three role prompts
+    are fixed text around this one line, so one line per build fixes every role's request."""
+    from .artifact_keys import build_capability_artifact_key
+    from .image_prompt import FILENAME
+    key = build_capability_artifact_key(project_id=str(project_id or 'none'), build_id=build_id, requirement_id=SUBJECT_REQUIREMENT, filename=FILENAME)
+    return english_for({'subject': subject_of(prompt)}, translate=translate, store=store, key=key)
+
+
+def stored_handle(provider, key: str):
+    """The handle of the picture this idempotency key already holds, whatever request made it; None when it holds none. Reading it sends nothing and
+    costs nothing. The provider's own `stored` is used when it has one (#842 adds GoogleImageProvider.stored); until then the same manifest is read
+    here, the same way (an overlap with #842, said in the PR body: this branch goes once #842 merges)."""
+    own = getattr(provider, 'stored', None)
+    if callable(own):
+        return own(key)
+    get = getattr(provider, '_get', None)
+    if get is None or getattr(provider, 'store', None) is None:
+        return None
+    from .provider_contracts import ProviderTaskHandle
+    task = hashlib.sha256((provider.name + '\0' + key).encode()).hexdigest()
+    if not get('provider-results/google-image/' + task + '/manifest.json'):
+        return None
+    return ProviderTaskHandle(provider.name, task, 'stored', key)
+
+
+def idempotency_key(build_id: str, role: str) -> str:
+    return f'{build_id}:site-art:{role}'
 
 
 def hero_prompt(english: str) -> str:
@@ -114,11 +154,17 @@ def share_prompt(english: str) -> str:
 
 
 def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, spend: dict, note: dict) -> tuple[bytes, str]:
-    """One picture through the provider seam: the count cap and the spend caps first, then submit with `<build>:site-art:<role>`, poll, collect."""
+    """One picture through the provider seam. A picture this build's key already holds is used as it is (no quote, no spend, nothing sent);
+    otherwise the count cap and the spend caps first, then submit with `<build>:site-art:<role>`, poll, collect."""
     from .capabilities import CapabilityRequirement
     from .provider_contracts import unpriced
     if role not in ROLES:
         raise ValueError(f'unknown site art role {role!r}; one of {ROLES}')
+    key = idempotency_key(build_id, role)
+    handle = stored_handle(provider, key)
+    if handle is not None:
+        note['source'] = 'stored'                  # paid by an earlier attempt of this build: not counted again
+        return _collected(provider, handle, role)
     if spend['calls'] >= MAX_SITE_IMAGES:
         raise SiteArtError(f'{role} refused before any request: {spend["calls"]} of {MAX_SITE_IMAGES} site pictures of this build are used')
     req = CapabilityRequirement(id=f'site-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False,
@@ -143,7 +189,12 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
                            f'{MAX_BUILD_USD} USD cap of the site pictures of one build')
     spend['quoted'] += price
     spend['calls'] += 1
-    handle = provider.submit(req, idempotency_key=f'{build_id}:site-art:{role}')
+    note['source'] = 'provider'
+    handle = provider.submit(req, idempotency_key=key)
+    return _collected(provider, handle, role)
+
+
+def _collected(provider, handle, role: str) -> tuple[bytes, str]:
     state = provider.poll(handle)
     if state.status != 'SUCCEEDED':
         raise SiteArtError(f'the image provider ended {role} as {state.status}')
@@ -228,10 +279,25 @@ def head_links(files: dict) -> dict:
 
 _HEAD_END = re.compile(r'</head\s*>', re.I)
 _TEST_FILE = re.compile(r'(?:^|/)(?:tests?/|test_[^/]*\.py$)|\.test\.[a-z]+$', re.I)
-_ICON_LINK = re.compile(r'<link\b[^>]*\brel\s*=\s*["\'](?:shortcut\s+)?icon["\']', re.I)
-_APPLE_LINK = re.compile(r'<link\b[^>]*\brel\s*=\s*["\']apple-touch-icon', re.I)
-_OG_IMAGE = re.compile(r'<meta\b[^>]*\bproperty\s*=\s*["\']og:image["\']', re.I)
-_PRESENT = {'icon': _ICON_LINK, 'apple-touch-icon': _APPLE_LINK, 'og:image': _OG_IMAGE}
+_TAG = re.compile(r'<(link|meta)\b([^>]*)>', re.I)
+_ATTR = re.compile(r'([\w:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))')
+
+
+def present(html: str) -> set:
+    """Which of 'icon', 'apple-touch-icon', 'og:image' a page already declares: rel quoted or not, any rel holding the token `icon` ("icon",
+    "shortcut icon", "alternate icon"), and og:image as property= or name=. A tag the page has is never added twice."""
+    found = set()
+    for m in _TAG.finditer(html or ''):
+        attrs = {a.lower(): (b or c or d or '') for a, b, c, d in _ATTR.findall(m.group(2))}
+        if m.group(1).lower() == 'link':
+            tokens = attrs.get('rel', '').lower().split()
+            if 'icon' in tokens:
+                found.add('icon')
+            if 'apple-touch-icon' in tokens or 'apple-touch-icon-precomposed' in tokens:
+                found.add('apple-touch-icon')
+        elif (attrs.get('property') or attrs.get('name') or '').lower() == 'og:image':
+            found.add('og:image')
+    return found
 
 
 def place_files(repo: dict, files: dict, links: dict, *, kit_og: bool) -> dict:
@@ -244,7 +310,8 @@ def place_files(repo: dict, files: dict, links: dict, *, kit_og: bool) -> dict:
         new = text
         if kit_og and OG_PATH in files:
             new = new.replace(f'content="{KIT_OG}"', f'content="{OG_PATH}"')
-        add = ''.join(tag for kind, tag in links.items() if not _PRESENT[kind].search(new))
+        has = present(new)
+        add = ''.join(tag for kind, tag in links.items() if kind not in has)
         m = _HEAD_END.search(new)
         if add and m:
             new = new[:m.start()] + add + new[m.start():]
@@ -287,6 +354,7 @@ class Needs:
     symbol: bool
     share: bool
     lockup: object = None              # the kit's light lockup as RGBA (PIL), when the site carries a kit
+    icon: bytes | None = None          # the logo icon the capability plan already made: the symbol, so no second mark is asked
     panel: str = '#ffffff'             # the panel colour behind the mark: the kit's light background
     skipped: list = field(default_factory=list)
 
@@ -296,7 +364,9 @@ def needs_for(core, *, prompt: str) -> Needs:
     skipped = []
     generated = list(getattr(core, 'generated_images', None) or ())
     uploaded = list(getattr(core, 'uploaded_images', None) or ())
-    has_hero = any(_kind(getattr(i, 'purpose', '')) == 'hero' and getattr(i, 'purpose', '') != _gallery() for i in generated)
+    from .a4 import GALLERY_PURPOSE, ITEM_PURPOSE
+    # a picture of one item or of the gallery is not a main picture (a4.plan places them in products and the gallery)
+    has_hero = any(_kind(getattr(i, 'purpose', '')) == 'hero' and getattr(i, 'purpose', '') not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)
     has_hero = has_hero or any(getattr(i, 'place', None) == 'hero' for i in uploaded)
     from . import photo_picker as PP
     has_hero = has_hero or 'hero' in PP.picks_from_prompt(prompt)
@@ -308,7 +378,10 @@ def needs_for(core, *, prompt: str) -> Needs:
         skipped.append({'role': 'hero', 'reason': 'the customer asked for no pictures'})
     kit_files = getattr(core, 'logo_kit_files', None)
     uploaded_logo = '148ai-asset://logo' in (prompt or '') and not kit_files
-    symbol = not kit_files and not uploaded_logo
+    icon = next((getattr(i, 'data', None) for i in generated if _kind(getattr(i, 'purpose', '')) == 'icon' and getattr(i, 'data', None)), None)
+    symbol = not kit_files and not uploaded_logo and icon is None
+    if icon is not None and not kit_files and not uploaded_logo:
+        skipped.append({'role': 'symbol', 'reason': 'the capability plan already made the logo icon: it is the symbol, no second mark is asked'})
     if kit_files:
         skipped.append({'role': 'symbol', 'reason': 'the site carries the logo kit: its own favicons and icons are used'})
     elif uploaded_logo:
@@ -322,15 +395,18 @@ def needs_for(core, *, prompt: str) -> Needs:
     share = not uploaded_logo
     if uploaded_logo:
         skipped.append({'role': 'share', 'reason': 'the customer uploaded a logo: the share picture is left as on main'})
-    return Needs(hero=hero, symbol=symbol, share=share, lockup=lockup, panel=panel, skipped=skipped)
+    return Needs(hero=hero, symbol=symbol, share=share, lockup=lockup, panel=panel, skipped=skipped,
+                 icon=icon if not kit_files and not uploaded_logo else None)
 
 
-def _gallery() -> str:
-    from .a4 import GALLERY_PURPOSE
-    return GALLERY_PURPOSE
+def _png_of(data: bytes) -> bytes:
+    png = io.BytesIO()
+    _open(data).convert('RGB').save(png, 'PNG')
+    return png.getvalue()
 
 
-def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate) -> dict:
+def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, store=None, project_id=None,
+             clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS, unavailable: str | None = None) -> dict:
     """The pictures this site needs, at most MAX_SITE_IMAGES. Returns {'hero': (bytes, mime, w, h) | None, 'files': {path: (bytes, mime)},
     'report': {...}}. Every failure is in report['failed'] and report['fallbacks'] with its reason; nothing replaces a missing picture."""
     rep = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'fallbacks': [],
@@ -338,28 +414,42 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate) -
     out = {'hero': None, 'files': {}, 'report': rep}
     spend = {'quoted': Decimal('0'), 'calls': 0}
     wanted = [r for r in ROLES if getattr(needs, r)]
+    started = clock()
     try:
-        english = english_for({'subject': subject_of(prompt)}, translate=translate, store=None, key='') if wanted else ''
+        english = english_line(prompt, translate=translate, store=store, project_id=project_id, build_id=build_id) if wanted and not unavailable else ''
     except Exception as exc:  # noqa: BLE001 -- no prompt, no picture: every wanted role falls back, said once each
         for role in wanted:
             rep['failed'].append({'role': role, 'reason': f'no English prompt: {type(exc).__name__}: {str(exc)[:160]}'})
             rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': 'the prompt could not be made'})
         return out
     symbol_png = None
+    if needs.icon is not None:                   # the plan's own logo icon is the symbol: its icons are made from it, nothing is asked
+        try:
+            symbol_png = _png_of(needs.icon)
+            out['files'].update({p: (b, 'image/png') for p, b in icons_from_symbol(symbol_png).items()})
+            rep['images'].append({'role': 'symbol', 'source': 'capability plan icon', 'sha256': hashlib.sha256(needs.icon).hexdigest()})
+        except Exception as exc:  # noqa: BLE001 -- the icon cannot be used: no favicon, as on main
+            symbol_png = None
+            rep['fallbacks'].append({'role': 'symbol', 'kept': FALLBACK['symbol'], 'reason': f'the plan icon could not be used: {type(exc).__name__}'})
+    stop = unavailable
     jobs = {'hero': (HERO_PURPOSE, hero_prompt, '16:9', 'hero'), 'symbol': ('brand symbol', symbol_prompt, '1:1', 'icon'),
             'share': ('link preview scene', share_prompt, '16:9', 'hero')}
+    from .capability_executor import CapabilityOutcomeUnknown
     for role in wanted:
         purpose, make, ratio, place = jobs[role]
         note = {'role': role}
+        if stop is None and clock() - started >= budget:
+            stop = f'the step used its {budget:.0f} s budget before this picture was asked'
+        if stop is not None:
+            rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': stop})
+            continue
         try:
             data, mime = ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
             data, mime, w, h = checked(data, mime, role=role, place=place)
             if role == 'hero':
                 out['hero'] = (data, mime, w, h)
             elif role == 'symbol':
-                png = io.BytesIO()
-                _open(data).convert('RGB').save(png, 'PNG')
-                symbol_png = png.getvalue()
+                symbol_png = _png_of(data)
                 out['files'].update({p: (b, 'image/png') for p, b in icons_from_symbol(symbol_png).items()})
             else:
                 mark = needs.lockup if needs.lockup is not None else (_open(symbol_png) if symbol_png else None)
@@ -367,16 +457,20 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate) -
                 note['mark'] = 'kit lockup' if needs.lockup is not None else ('generated symbol' if symbol_png else 'none')
         except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the code-drawn result stays
             reason = f'{type(exc).__name__}: {str(exc)[:200]}'
+            if isinstance(exc, CapabilityOutcomeUnknown):
+                stop = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
             rep['failed'].append({'role': role, 'reason': reason, **({'quote': note['quote']} if 'quote' in note else {})})
             rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
             continue
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
+    rep['seconds'] = round(clock() - started, 3)
     rep['cost'] = {'quoted_usd': str(spend['quoted']), 'calls': spend['calls'],
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 
 
-def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, env=None) -> str:
+def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, env=None, store=None,
+            clock=time.monotonic) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the
     hero's line when a hero was made). For any account but the owner's, or with the flag off, nothing happens and no provider is built."""
     if not site_art_enabled(request.get('user_id'), env):
@@ -394,18 +488,17 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
                          'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': 'what the site lacks could not be read: ' + reason} for r in ROLES]}
         _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
         return prompt
-    try:
-        provider = provider_factory() if any((needs.hero, needs.symbol, needs.share)) else None
-        if provider is None and any((needs.hero, needs.symbol, needs.share)):
-            raise SiteArtError('no image provider is configured')
-    except Exception as exc:  # noqa: BLE001 -- not configured or the kill switch: every needed role keeps the code-drawn result
-        reason = f'{type(exc).__name__}: {str(exc)[:200]}'
-        core.site_art = {'skipped': needs.skipped, 'failed': [], 'images': [],
-                         'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': reason} for r in ROLES if getattr(needs, r)]}
-        _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
-        return prompt
-    made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate) if provider is not None else \
-        {'hero': None, 'files': {}, 'report': {'skipped': needs.skipped, 'failed': [], 'images': [], 'fallbacks': []}}
+    provider, unavailable = None, None
+    if any((needs.hero, needs.symbol, needs.share)):
+        try:
+            provider = provider_factory()
+            if provider is None:
+                raise SiteArtError('no image provider is configured')
+        except Exception as exc:  # noqa: BLE001 -- not configured: every needed role keeps the code-drawn result, said with the reason
+            provider, unavailable = None, f'{type(exc).__name__}: {str(exc)[:200]}'
+            _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, unavailable)
+    made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate, store=store,
+                    project_id=request.get('public_project_id'), clock=clock, unavailable=unavailable)
     core.site_art = made['report']
     if made['files']:
         core.repository_transform = SiteArtTransform(getattr(core, 'repository_transform', None), made['files'],

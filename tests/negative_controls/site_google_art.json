@@ -61,8 +61,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    from .pricing import owner_account\n    return owner_account(account_id)\n",
-     "new": "    return True\n"
+     "old": "    if not owner_account(account_id):\n        return False\n",
+     "new": "    if False:\n        return False\n"
     }
    ],
    "targets": [
@@ -80,8 +80,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "idempotency_key=f'{build_id}:site-art:{role}')",
-     "new": "idempotency_key=f'{build_id}:site-art:{role}:' + __import__('uuid').uuid4().hex)"
+     "old": "    return f'{build_id}:site-art:{role}'\n",
+     "new": "    return f'{build_id}:site-art:{role}:' + __import__('uuid').uuid4().hex\n"
     }
    ],
    "targets": [
@@ -242,6 +242,231 @@
    ],
    "expect_failed": [
     "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
+  },
+  {
+   "id": "S15",
+   "what": "a picture this build already paid for is asked again instead of used",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if handle is not None:\n        note['source'] = 'stored'",
+     "new": "    if False:\n        note['source'] = 'stored'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures",
+    "tests/test_site_art.py::test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed",
+    "tests/test_site_art.py::test_only_real_new_requests_are_counted_in_the_quote"
+   ],
+   "expect_failed": [
+    "test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures",
+    "test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed",
+    "test_only_real_new_requests_are_counted_in_the_quote"
+   ]
+  },
+  {
+   "id": "S16",
+   "what": "the English line is not kept: a re-queued attempt translates again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return english_for({'subject': subject_of(prompt)}, translate=translate, store=store, key=key)",
+     "new": "    return english_for({'subject': subject_of(prompt)}, translate=translate, store=None, key=key)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures"
+   ],
+   "expect_failed": [
+    "test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures"
+   ]
+  },
+  {
+   "id": "S17",
+   "what": "the step has no wall-clock budget",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if stop is None and clock() - started >= budget:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_slow_provider_is_stopped_by_the_step_budget"
+   ],
+   "expect_failed": [
+    "test_a_slow_provider_is_stopped_by_the_step_budget"
+   ]
+  },
+  {
+   "id": "S18",
+   "what": "the step goes on asking after a call whose outcome is unknown",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if isinstance(exc, CapabilityOutcomeUnknown):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_call_with_an_unknown_outcome_stops_the_step_and_every_role_names_why"
+   ],
+   "expect_failed": [
+    "test_a_call_with_an_unknown_outcome_stops_the_step_and_every_role_names_why"
+   ]
+  },
+  {
+   "id": "S19",
+   "what": "an unpriced quote is not refused (M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if unpriced(quote.pricing_version):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_unpriced_quote_is_refused_before_any_request"
+   ],
+   "expect_failed": [
+    "test_an_unpriced_quote_is_refused_before_any_request"
+   ]
+  },
+  {
+   "id": "S20",
+   "what": "the idempotency key changes per worker process (M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return f'{build_id}:site-art:{role}'\n",
+     "new": "    return f'{build_id}:site-art:{role}:{os.getpid()}'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_idempotency_key_is_the_build_and_the_role_only"
+   ],
+   "expect_failed": [
+    "test_the_idempotency_key_is_the_build_and_the_role_only"
+   ]
+  },
+  {
+   "id": "S21",
+   "what": "a photo the customer placed as the hero is ignored (M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    has_hero = has_hero or any(getattr(i, 'place', None) == 'hero' for i in uploaded)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_photo_the_customer_placed_as_the_hero_gets_no_generated_hero"
+   ],
+   "expect_failed": [
+    "test_a_photo_the_customer_placed_as_the_hero_gets_no_generated_hero"
+   ]
+  },
+  {
+   "id": "S22",
+   "what": "favicon and og tags are added although the page has them (M8)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        add = ''.join(tag for kind, tag in links.items() if kind not in has)",
+     "new": "        add = ''.join(tag for kind, tag in links.items())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_tags_the_page_already_has_are_never_added_twice"
+   ],
+   "expect_failed": [
+    "test_tags_the_page_already_has_are_never_added_twice"
+   ]
+  },
+  {
+   "id": "S23",
+   "what": "a second mark is asked although the plan made the logo icon",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    symbol = not kit_files and not uploaded_logo and icon is None\n",
+     "new": "    symbol = not kit_files and not uploaded_logo\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_plans_logo_icon_is_the_symbol_and_no_second_mark_is_asked"
+   ],
+   "expect_failed": [
+    "test_the_plans_logo_icon_is_the_symbol_and_no_second_mark_is_asked"
+   ]
+  },
+  {
+   "id": "S24",
+   "what": "item pictures alone count as a main picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)",
+     "new": "!= GALLERY_PURPOSE for i in generated)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_item_pictures_alone_are_not_a_main_picture"
+   ],
+   "expect_failed": [
+    "test_item_pictures_alone_are_not_a_main_picture"
+   ]
+  },
+  {
+   "id": "S25",
+   "what": "the customer's raw sentence is sent as the subject",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return business_subject(prompt) or GENERIC_SUBJECT",
+     "new": "    return business_subject(prompt) or customer_words(prompt).strip()[:600]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_customers_raw_sentence_is_never_the_subject"
+   ],
+   "expect_failed": [
+    "test_the_customers_raw_sentence_is_never_the_subject"
+   ]
+  },
+  {
+   "id": "S26",
+   "what": "the flag is read before the owner check (a typo fails a customer build)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not owner_account(account_id):\n        return False\n    return site_art_mode(env) != 'off'\n",
+     "new": "    if site_art_mode(env) == 'off':\n        return False\n    return owner_account(account_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_typo_in_the_flag_never_reaches_a_customer_build"
+   ],
+   "expect_failed": [
+    "test_a_typo_in_the_flag_never_reaches_a_customer_build"
+   ]
+  },
+  {
+   "id": "S27",
+   "what": "a stored picture is counted as a new request",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        note['source'] = 'stored'                  # paid by an earlier attempt of this build: not counted again\n",
+     "new": "        note['source'] = 'stored'\n        spend['calls'] += 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_only_real_new_requests_are_counted_in_the_quote"
+   ],
+   "expect_failed": [
+    "test_only_real_new_requests_are_counted_in_the_quote"
    ]
   }
  ]
