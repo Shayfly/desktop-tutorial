@@ -363,31 +363,50 @@ _LINE_ITEM = re.compile(r'^\s*(?:[-*–]|\d+[.)])\s+(?=\S)')
 
 
 def request_units(text: str) -> list[tuple[str | None, str]]:
-    """[(heading or None, item)] in the order written. A heading is a sentence that ends with a colon; the bullet items after it, up to the
-    next heading or the next plain sentence, stand under it. A heading with no item under it is no unit. Bounded by the text's length."""
+    """[(heading or None, item)] in the order written. A heading is a sentence that ends with a colon. What stands under it: the bullet items
+    after it, and (review of #840) the plain LINES after it, up to a blank line or the next heading; a plain sentence on the heading's own
+    line after a bullet ends the section. A heading with nothing under it is kept only when it says something itself ("השליטה בחצים ובמקש
+    רווח:"), as an item of its own; a bare label ("שליטה:") is no unit. Bounded by the text's length."""
     units: list[tuple[str | None, str]] = []
-    heading: str | None = None
+    state = {'heading': None, 'items': 0}
+
+    def close():
+        head = state['heading']
+        if head is not None and not state['items'] and len(head[:-1].split()) > 2:
+            units.append((None, head[:-1].rstrip() + '.'))       # a heading that carries its own content
+        state['heading'], state['items'] = None, 0
+
+    def add(item: list[str]):
+        if item:
+            units.append((state['heading'], ' '.join(item)))
+            state['items'] += 1 if state['heading'] is not None else 0
+
     for line in (text or '').splitlines():
+        if not line.strip():
+            close()                                         # a blank line ends the section
+            continue
+        continuing = state['heading'] is not None           # a plain line right under a heading stands under it
         segments = _BULLET_MARK.split(line)
         for n, segment in enumerate(segments):
-            bullet = n > 0 or bool(_LINE_ITEM.match(segment))
+            bullet = n > 0 or bool(_LINE_ITEM.match(segment)) or continuing
             segment = _LINE_ITEM.sub('', segment) if n == 0 else segment
             item: list[str] = []
             for sentence in (x.strip() for x in _SENTENCE.findall(segment)):
                 if not sentence:
                     continue
                 if sentence.endswith(':'):
-                    if item:
-                        units.append((heading, ' '.join(item)))
-                        item = []
-                    heading = sentence
+                    add(item)
+                    item = []
+                    close()
+                    state['heading'] = sentence
+                    bullet = True                           # what follows a heading on its own line stands under it
                 elif bullet:
                     item.append(sentence)
                 else:
-                    heading = None                      # a plain sentence ends the section above it
+                    close()                                 # a plain sentence ends the section above it
                     units.append((None, sentence))
-            if item:
-                units.append((heading, ' '.join(item)))
+            add(item)
+    close()
     return units
 
 
