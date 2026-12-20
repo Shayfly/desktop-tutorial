@@ -21,53 +21,11 @@
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
+    "test_a_resumed_build_stops_where_the_whole_one_does",
     "test_on_stops_at_once_off_pays_every_round",
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
+    "test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes",
     "test_the_second_chance_stays_the_same_ceiling",
     "test_two_identical_discards_stop_at_two_calls"
-   ]
-  },
-  {
-   "id": "NC2",
-   "what": "A failure set that comes back after a different round is no longer a cycle (the previous round only is compared)",
-   "mutations": [
-    {
-     "file": "omni_prod/autonomous_core.py",
-     "old": "cycle = strat is not None and not same_failure and seen_signatures.get(now_signature, 0) >= 1",
-     "new": "cycle = False"
-    }
-   ],
-   "targets": [
-    "tests/test_repair_strategy_all.py"
-   ],
-   "expect_failed": [
-    "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does"
-   ]
-  },
-  {
-   "id": "NC3",
-   "what": "Control: every changed failure set counts as a cycle, so real progress is stopped",
-   "mutations": [
-    {
-     "file": "omni_prod/autonomous_core.py",
-     "old": "cycle = strat is not None and not same_failure and seen_signatures.get(now_signature, 0) >= 1",
-     "new": "cycle = strat is not None and not same_failure"
-    }
-   ],
-   "targets": [
-    "tests/test_repair_strategy_all.py"
-   ],
-   "expect_failed": [
-    "test_a_changing_value_is_paid_exactly_as_main_pays",
-    "test_a_checkpoint_from_before_the_history_still_resumes",
-    "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
-    "test_a_loop_whose_failures_keep_changing_is_still_bounded_by_the_round_ceiling",
-    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
-    "test_real_progress_is_never_stopped",
-    "test_the_build_goes_on_and_passes_with_the_strategy_on_and_off",
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does"
    ]
   },
   {
@@ -84,14 +42,14 @@
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_a_checkpoint_from_before_the_history_still_resumes",
     "test_a_customer_gets_the_loop_switch_and_nothing_of_the_owner_rescue",
-    "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
+    "test_a_resumed_build_stops_where_the_whole_one_does",
     "test_all_reaches_every_account_only_when_the_owner_turns_it_on",
     "test_on_changes_target_for_a_customer_and_never_calls_more",
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
     "test_on_stops_at_once_off_pays_every_round",
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call",
+    "test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes",
     "test_the_second_chance_stays_the_same_ceiling",
     "test_two_identical_discards_stop_at_two_calls"
    ]
@@ -145,13 +103,13 @@
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_a_checkpoint_from_before_the_history_still_resumes",
     "test_a_customer_gets_the_loop_switch_and_nothing_of_the_owner_rescue",
-    "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
+    "test_a_resumed_build_stops_where_the_whole_one_does",
     "test_on_changes_target_for_a_customer_and_never_calls_more",
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
     "test_on_stops_at_once_off_pays_every_round",
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call",
+    "test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes",
     "test_the_second_chance_stays_the_same_ceiling",
     "test_two_identical_discards_stop_at_two_calls"
    ]
@@ -188,7 +146,8 @@
    ],
    "expect_failed": [
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
-    "test_the_bounds_are_the_ones_the_owner_rescue_had"
+    "test_the_bounds_are_the_ones_the_owner_rescue_had",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call"
    ]
   },
   {
@@ -222,11 +181,11 @@
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
+    "test_a_resumed_build_stops_where_the_whole_one_does",
     "test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key",
     "test_a_timing_or_a_temp_path_inside_a_test_failure_is_not_a_new_failure",
     "test_on_stops_at_once_off_pays_every_round",
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
+    "test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes",
     "test_the_second_chance_stays_the_same_ceiling",
     "test_timings_paths_line_numbers_and_ids_do_not_make_a_new_failure",
     "test_two_identical_discards_stop_at_two_calls"
@@ -268,23 +227,6 @@
    "expect_failed": [
     "test_on_changes_target_for_a_customer_and_never_calls_more",
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version"
-   ]
-  },
-  {
-   "id": "NC14",
-   "what": "A resumed build forgets the failure sets of earlier rounds",
-   "mutations": [
-    {
-     "file": "omni_prod/autonomous_core.py",
-     "old": "for pairs, n in ((loop.get('notes') or {}).get('signature_history') or ())}",
-     "new": "for pairs, n in ()}"
-    }
-   ],
-   "targets": [
-    "tests/test_repair_strategy_all.py"
-   ],
-   "expect_failed": [
-    "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does"
    ]
   },
   {
@@ -342,6 +284,31 @@
    ],
    "expect_failed": [
     "test_off_is_a_real_kill_switch_even_with_the_owner_rescue_on"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "Every round counts as the same failure: an oscillation that ends in success, and real progress, are stopped (review of #816, round three)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            same_failure = self._signature(new_report.failures) == self._signature(report.failures)\n",
+     "new": "            same_failure = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_loop_whose_failures_keep_changing_is_still_bounded_by_the_round_ceiling",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_off_repairs_the_same_first_failure_six_times",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_stops_at_once_off_pays_every_round",
+    "test_real_progress_is_never_stopped",
+    "test_the_build_goes_on_and_passes_with_the_strategy_on_and_off",
+    "test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes",
+    "test_the_strategy_pays_what_main_pays_and_passes"
    ]
   }
  ]

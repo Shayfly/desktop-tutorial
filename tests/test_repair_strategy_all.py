@@ -242,9 +242,19 @@ SAME_SHAPE = {'v0': [a1(404)], 'v1': [a1(3)], 'v2': [a1(7)], 'v3': []}
 DISCARDS = {'v0': [('A1', 'unit tests failed')], **{f'v{i}': [('A1', 'unit tests failed'), ('B1', f'build failed after {i}.5s')]
                                                   for i in range(1, 8)}}
 
-# A, B, A, B ...: two different failing checks that alternate, the message of A carrying a timing that differs each time
-CYCLE = {f'v{i}': [('A1', f'GET / failed after {0.3 + i}s')] if i % 2 == 0 else [('A2', 'form does not save')]
-         for i in range(8)}
+# A, B, A, B ... and then it passes: an oscillation that ends in success (review of #816: the strategy may not end it)
+def _a(i):
+    return ('A1', f'GET / failed after {i}.5s')
+
+
+OSC_AB = {'v0': [_a(0)], 'v1': [('A2', 'form does not save')], 'v2': [_a(2)], 'v3': [('A2', 'form does not save')], 'v4': []}
+OSC_ABC = {'v0': [_a(0)], 'v1': [('A2', 'form does not save')], 'v2': [_a(2)], 'v3': [('A3', 'other')], 'v4': []}
+# the known price of the idle stop (it is main's own rule with OMNI_BUILD_RESCUE=owner): the kept version's failing set
+# never improves, every candidate is discarded for a different reason, and the fifth candidate would have passed
+IDLE_PRICE = {'v0': [('A1', 'stuck'), ('A2', 'x')],
+              **{f'v{i}': [('A1', 'stuck'), ('A2', 'x'), ('B1', f'build failed value {i}')] for i in range(1, 5)}, 'v5': []}
+# the known price of the volatile-text same-failure stop: the same failure three times, text differing only by timing/path
+SAME_THEN_PASS = {'v0': SAME_FAILURE['v0'], 'v1': SAME_FAILURE['v1'], 'v2': SAME_FAILURE['v2'], 'v3': []}
 
 # real progress: one more check fixed every round, whatever the timing text says
 PROGRESS = {'v0': [('A1', 'a after 1.1s'), ('A2', 'b after 1.2s'), ('A3', 'c after 1.3s')],
@@ -306,15 +316,17 @@ class NextAssertOfTheSameTestIsProgress(unittest.TestCase):
             self.assertEqual((off.status, rep_off.calls), ('ready', 3), retries)
 
 
-class CycleAcrossRounds(unittest.TestCase):
-    def test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop(self):
-        engine, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True)
-        self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 2))
-        self.assertIn('going round', engine.trace[-1]['stopped'])                         # said out loud, not silent
+class OscillationEndingInSuccess(unittest.TestCase):
+    """Review of #816, round three: a failure set that returns after another round is NOT a stop (main passes these)."""
 
-    def test_without_the_strategy_the_cycle_is_paid_for_to_the_ceiling(self):
-        _, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=False)
-        self.assertEqual((result.stop_reason, rep.calls), ('max_repair_rounds', 6))
+    def test_the_strategy_pays_what_main_pays_and_passes(self):
+        nxt = {f'v{i}': f'v{i + 1}' for i in range(6)}
+        for name, table in (('A,B,A,B,pass', OSC_AB), ('A,B,A,C,pass', OSC_ABC)):
+            for retries in (0, 1):
+                _, on, rep_on, _ = run_loop(table, nxt, strategy=True, retries=retries)
+                _, off, rep_off, _ = run_loop(table, nxt, strategy=False, retries=retries)
+                self.assertEqual((on.status, rep_on.calls), ('ready', 4), (name, retries))
+                self.assertEqual((off.status, rep_off.calls), ('ready', 4), (name, retries))
 
     def test_real_progress_is_never_stopped(self):
         nxt = {'v0': 'v1', 'v1': 'v2', 'v2': 'v3'}
@@ -323,32 +335,38 @@ class CycleAcrossRounds(unittest.TestCase):
         self.assertEqual(getattr(engine, 'repair_strategy_events', []), [])
 
 
+class KnownPrice(unittest.TestCase):
+    """What the strategy costs, pinned and said (review of #816, round three): two cases where it ends a build that main
+    (without the owner rescue) would have passed later. The first is main's own rule when OMNI_BUILD_RESCUE=owner is on;
+    which value production has is not known to this task."""
+
+    def test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call(self):
+        fresh = [f'v{i}' for i in range(1, 8)]
+        engine, on, rep_on, _ = run_loop(IDLE_PRICE, fresh, strategy=True)
+        _, off, rep_off, _ = run_loop(IDLE_PRICE, fresh, strategy=False)
+        self.assertEqual((on.status, on.stop_reason, rep_on.calls), ('failed', 'no_progress_same_failure', 4))
+        self.assertEqual([e['event'] for e in engine.repair_strategy_events], ['switched', 'stopped'])
+        self.assertEqual((off.status, rep_off.calls), ('ready', 5))
+
+    def test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes(self):
+        nxt = {f'v{i}': f'v{i + 1}' for i in range(6)}
+        _, on, rep_on, _ = run_loop(SAME_THEN_PASS, nxt, strategy=True)
+        _, off, rep_off, _ = run_loop(SAME_THEN_PASS, nxt, strategy=False)
+        self.assertEqual((on.status, on.stop_reason, rep_on.calls), ('failed', 'no_progress_same_failure', 1))
+        self.assertEqual((off.status, rep_off.calls), ('ready', 3))
+
+
 class Resume(unittest.TestCase):
-    def test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does(self):
+    def test_a_resumed_build_stops_where_the_whole_one_does(self):
         seen = []
-        run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, hook=lambda stage, payload: seen.append((stage, payload)))
-        rounds = [(s, p) for s, p in seen if s == 'round']
-        loop = json.loads(json.dumps(rounds[1][1]['loop']))              # after repair round 1: JSON only
-        self.assertEqual(loop['rounds'], 1)
-        self.assertTrue(loop['notes']['signature_history'])
-        point = ResumePoint('round', rounds[1][1]['spec'], 1, json.loads(json.dumps(rounds[1][1]['repository'])), loop)
-        _, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, resume=point)
-        self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 1))
-
-    def test_a_checkpoint_from_before_the_history_still_resumes(self):
-        seen = []
-        run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, hook=lambda stage, payload: seen.append((stage, payload)))
-        payload = [p for s, p in seen if s == 'round'][1]
-        loop = json.loads(json.dumps(payload['loop']))
-        del loop['notes']['signature_history']
+        _, whole, rep_whole, _ = run_loop(SAME_FAILURE, SAME_TEST_NEXT, strategy=True, retries=1,
+                                          hook=lambda stage, payload: seen.append((stage, payload)))
+        payload = [p for s, p in seen if s == 'round'][1]                  # after repair round 1
+        loop = json.loads(json.dumps(payload['loop']))                     # JSON only
         point = ResumePoint('round', payload['spec'], 1, json.loads(json.dumps(payload['repository'])), loop)
-        _, result, _, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, resume=point)
-        self.assertIn(result.status, ('failed', 'ready'))                  # it ends; a bound still holds
-
-    def test_off_leaves_the_notes_as_before(self):
-        seen = []
-        run_loop(CYCLE, SAME_TEST_NEXT, strategy=False, hook=lambda stage, payload: seen.append((stage, payload)))
-        self.assertTrue(all('signature_history' not in p['loop']['notes'] for s, p in seen if s == 'round'))
+        _, result, rep, _ = run_loop(SAME_FAILURE, SAME_TEST_NEXT, strategy=True, retries=1, resume=point)
+        self.assertEqual((whole.stop_reason, rep_whole.calls), ('no_progress_same_failure', 2))
+        self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 1))     # the second call only
 
     def test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key(self):
         engine = bare_engine()

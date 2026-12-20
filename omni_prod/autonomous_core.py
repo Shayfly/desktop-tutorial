@@ -159,9 +159,10 @@ def _regression_evidence(introduced) -> str:
 
 
 # V10 repair-quality map, task 1 (2026-12-20; docs/v10/REPAIR_QUALITY_MAP_HE.md items 1-2): "the same failure" was an exact
-# match of (acceptance_id, message), so a message that carried a timing, a temp path, a line number or the model's own
-# changing value (bld_590d9bc2: one test, six different assertion texts) looked like a NEW failure every round and the
-# loop paid for rounds that never moved. stable_failure_key is the one identity every comparison below uses.
+# match of (acceptance_id, message), so a message that carried a timing, a temp path, a line number or an id that differs
+# between two runs of the SAME failure looked like a NEW failure every round, and the loop paid for rounds that never
+# moved. stable_failure_key is the identity the strategy step, the discard count and the same-failure stop use when
+# OMNI_REPAIR_STRATEGY reaches the build; it masks only such run-to-run noise, never a value the repair may have changed.
 _VOLATILE = (
     (re.compile(r'\b(?:bld|wf|run)_[0-9a-f]{6,}\b'), '<id>'),
     (re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b', re.I), '<uuid>'),
@@ -185,8 +186,8 @@ def stable_failure_key(acceptance_id, message) -> tuple[str, str]:
     A failing test is its node id, the exception class and the failure's own text (a different exception, assertion or
     asserted VALUE is a different failure: review of #816, the strategy may never end a build that main would pass).
     Any other message is itself with its timings, temp paths, line numbers, ids and addresses replaced, whitespace
-    collapsed, cut at STABLE_MESSAGE_CHARS. Idempotent: a key fed back in is
-    returned unchanged (a resumed build reads its stored keys through this function again)."""
+    collapsed, cut at STABLE_MESSAGE_CHARS. Idempotent: a key fed back in is returned unchanged (a resumed build reads
+    its stored keys through this function again)."""
     aid, text = str(acceptance_id), str(message or '')
     first = text.strip().split('\n', 1)[0]
     found = _TEST_NODE.match(first)
@@ -317,8 +318,8 @@ class AutonomousProductEngine:
         return frozenset((f.acceptance_id, f.message) for f in report.failures)
 
     def _failure_key(self, acceptance_id, message) -> tuple:
-        """The identity of one failure in this build's loop. With the repair strategy installed (OMNI_REPAIR_STRATEGY,
-        the default for every account) it is stable_failure_key; with it off it is the exact pair, as before."""
+        """The identity of one failure in this build's loop. With the repair strategy installed (OMNI_REPAIR_STRATEGY: the
+        owner's account by default) it is stable_failure_key; with it off it is the exact pair, as before."""
         if getattr(self, 'repair_strategy', False):
             return stable_failure_key(acceptance_id, message)
         return (acceptance_id, message)
@@ -631,9 +632,6 @@ class AutonomousProductEngine:
             # Two discarded candidates that fail in exactly the same way (against the same best version) stop the loop:
             # the repairer is not reaching the cause, and a third identical regression would be paid for again.
             discarded_signatures: dict = {}
-            # every verified round's failure signature and how often it came up (V10 task 1): a failure set that
-            # comes back after a DIFFERENT round is a cycle the previous-round comparison cannot see (A, B, A)
-            seen_signatures: dict = {self._signature(report.failures): 1}
         else:
             # The checkpoint's round, exactly as the lost worker left it: the current version and its report, the best
             # version so far with its full failure list (they differ after a candidate that was adopted without
@@ -654,9 +652,6 @@ class AutonomousProductEngine:
             best_failures = [failure_from_dict(f) for f in best['failures']]
             discarded_signatures = {frozenset(self._failure_key(str(a), str(m)) for a, m in pairs): int(n)
                                     for pairs, n in loop['discarded_signatures']}
-            seen_signatures = {frozenset(self._failure_key(str(a), str(m)) for a, m in pairs): int(n)
-                               for pairs, n in ((loop.get('notes') or {}).get('signature_history') or ())}
-            seen_signatures.setdefault(self._signature(report.failures), 1)    # a checkpoint from before the history
             # the same budgets: never more rounds than the build had when it started
             self.max_repair_rounds = min(self.max_repair_rounds, int(loop['max_repair_rounds']))
         notes = (loop or {}).get('notes') or {}
@@ -690,10 +685,7 @@ class AutonomousProductEngine:
             return {'version': LOOP_STATE_VERSION, 'rounds': rounds, 'max_repair_rounds': self.max_repair_rounds,
                     'report': report_to_dict(report), 'seen': sorted(seen), 'stop_reason': stop_reason,
                     'notes': {'discarded': discarded_note, 'plan': plan_note, 'progress': progress_note,
-                              'test': test_note, 'test_refusals': test_refusals, 'plan_refusals': plan_refusals,
-                              **({'signature_history': [[sorted(list(k) for k in sig), n]
-                                                        for sig, n in seen_signatures.items()]}
-                                 if strat is not None else {})},
+                              'test': test_note, 'test_refusals': test_refusals, 'plan_refusals': plan_refusals},
                     'floor': floor, 'test_edits': edit_ledger_to_dict(self.test_edits), 'chances': chances,
                     'trace': [dict(t) for t in self.trace],
                     'taxonomy': [[i, [failure_to_dict(f) for f in fs]] for i, fs in self._taxonomy_rounds],
@@ -925,26 +917,18 @@ class AutonomousProductEngine:
                     stop_reason = 'no_progress_same_failure'
                     break
                 continue
-            now_signature = self._signature(new_report.failures)
-            same_failure = now_signature == self._signature(report.failures)
-            # V10 task 1: the same failure set as any EARLIER verified round (not only the previous one) is a cycle:
-            # the repair is going round, not forward. Bounded like every other stop: it ends the loop by the same name.
-            cycle = strat is not None and not same_failure and seen_signatures.get(now_signature, 0) >= 1
-            seen_signatures[now_signature] = seen_signatures.get(now_signature, 0) + 1
+            same_failure = self._signature(new_report.failures) == self._signature(report.failures)
             repo, report = candidate, new_report
             if best_now:
                 best_repo, best_report, best_failures = repo, report, observed
                 discarded_signatures = {}
-            if same_failure or cycle:
+            if same_failure:
                 # bld_96ab03c8 (founder 2026-11-01 23:33): the repository changed every round, but the failure did
                 # not -- four paid rounds on one identical message. The same set of (acceptance_id, message) as the
                 # round before means the repair is not reaching the cause; stop instead of paying again.
                 stop_reason = 'no_progress_same_failure'
                 if second_chance(stop_reason):
                     continue
-                if cycle:
-                    self.trace[-1]['stopped'] = ('the same failures as an earlier round came back after a different '
-                                                 'one: the repairs are going round')
                 break
         else:
             # The loop ran out of rounds (no break): a second chance used earlier must not leave its no_progress label.
