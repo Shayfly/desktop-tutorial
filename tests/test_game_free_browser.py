@@ -315,22 +315,26 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         self.assertIn('button jump', warned[0])
         self.assertIn('stopped the movement', warned[0])
         self.assertEqual(self.real(r), [], 'a warning only: no finding of the real-controls kinds, so no refusal and no repair round')
+        self.assertNotIn('controls_not_simultaneous', kinds(r), 'never a finding of its own: a warning is evidence, not a refusal')
 
     def test_direction_buttons_are_not_tried_yet_and_say_nothing(self):
         # a limit, not a pass: only the stick is held with an action button. Direction buttons with an action button are not tried (the kit's dpad plus a button gave no_touch_controls in this fixture).
         r = self.probe(pitch_game(controls="{ move: 'dpad' }", update=MOVES), passes=('phone',))
         self.assertEqual(self.simultaneous(r), [])
         self.assertNotIn('simultaneous', r['measures']['phone'])
+        self.assertIn('no stick', r['measures']['phone']['simultaneous_skipped'])
 
     def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
         r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
         self.assertEqual(self.simultaneous(r), [])
         self.assertNotIn('simultaneous', r['measures']['phone'])
+        self.assertIn('no action button', r['measures']['phone']['simultaneous_skipped'])
 
     def test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button(self):
         r = self.probe(pitch_game(controls=STICK, update='p.x += 0.5;'), passes=('phone',))
         self.assertIn('controls_dead', kinds(r))
         self.assertEqual(self.simultaneous(r), [])
+        self.assertIn('under twice the threshold', r['measures']['phone']['simultaneous_skipped'])
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

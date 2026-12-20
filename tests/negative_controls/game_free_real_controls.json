@@ -517,6 +517,50 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCR22",
+   "what": "the simultaneous-touch warning becomes a finding (a refusal and a repair round)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "otherwise let the movement go on while the button is pressed\")\n",
+     "new": "otherwise let the movement go on while the button is pressed\")\n                        bad('controls_not_simultaneous', 'NEGATIVE CONTROL: a finding', 'x')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR23",
+   "what": "the reason the two-finger try was not made is no longer recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        m['simultaneous_skipped'] = skipped",
+     "new": "        m['simultaneous_skipped_off'] = skipped"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_direction_buttons_are_not_tried_yet_and_say_nothing",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_game_with_no_action_button_has_nothing_to_hold_together",
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button"
+   ],
+   "expect_failed": [
+    "test_direction_buttons_are_not_tried_yet_and_say_nothing",
+    "test_a_game_with_no_action_button_has_nothing_to_hold_together",
+    "test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
