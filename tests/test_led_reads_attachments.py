@@ -133,6 +133,46 @@ class A2_APictureAlone(unittest.TestCase):
         self.assertEqual(len(model.calls), 1)
         self.assertIn('לא הצלחתי לקרוא את התמונה', t.reply)
 
+    def alone_with(self, during=None):
+        model = L.LedModel(lambda n, m, led, b: L.reply('אני רואה כריכה של משחק וינטג׳.'))
+        with T._env('owner_led', **L.ENV):
+            sup = R._Supervisor(model)
+            sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=MESSAGE, lang='he')
+            before = len(model.calls)
+            with (during(sup) if during else mock.MagicMock()):
+                t = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='', lang='he', attachments=[attachment(reading_of())])
+            stored = [m for m in sup.store.messages_for(PROJECT, limit=50) if m['role'] == 'assistant'][-1]
+        return t, model, before, stored
+
+    def test_p0_at_the_conversations_cost_cap_a_picture_alone_says_the_cap_and_calls_nothing(self):
+        from omni_prod.intake import free_conversation as FC
+
+        t, model, before, stored = self.alone_with(lambda sup: mock.patch.object(ML, 'led_bound', side_effect=FC.CallBoundExceeded('led cap')))
+        self.assertEqual(len(model.calls), before)                                 # no call was made
+        self.assertNotIn('המודל לא ענה', t.reply)
+        self.assertTrue(ML.say(ML.CAP_SAID, 'he') in t.reply or ML.say(ML.CAP_NO_SUMMARY, 'he') in t.reply, t.reply)    # as a text turn: the summary when the request names one
+        self.assertTrue(((stored.get('interpretation') or {}).get('led') or {}).get('capped'))
+
+    def test_p1_a_closed_conversation_says_so_and_stores_the_limit(self):
+        t, model, before, stored = self.alone_with(lambda sup: mock.patch.object(type(sup), '_closed', lambda self_, project_id: 'turns'))
+        self.assertEqual(len(model.calls), before)
+        self.assertNotIn('המודל לא ענה', t.reply)
+        self.assertEqual(((stored.get('interpretation') or {}).get('limit') or {}).get('kind'), 'turns')
+
+    def test_p2_a_daily_pause_is_said_and_stored_the_same_way(self):
+        t, model, before, stored = self.alone_with(lambda sup: mock.patch.object(type(sup), '_closed', lambda self_, project_id: 'daily'))
+        self.assertEqual(len(model.calls), before)
+        self.assertNotIn('המודל לא ענה', t.reply)
+        self.assertEqual(((stored.get('interpretation') or {}).get('limit') or {}).get('kind'), 'daily')
+
+    def test_p3_more_than_one_picture_is_said_in_the_plural(self):
+        note = ML.unread_note([attachment(reading_of(), n=0), attachment(failed('cap'), n=1)], 'he')
+        self.assertIn('לא הצלחתי לקרוא את כל התמונות', note)
+        self.assertNotIn('את התמונה (', note)
+        self.assertIn('לא הצלחתי לקרוא את התמונה (', ML.unread_note([attachment(failed('cap'))], 'he'))
+        for lang in ('he', 'en', 'ar'):
+            self.assertTrue(ML.UNREAD_NOTE_MANY[lang] and '{why}' in ML.UNREAD_NOTE_MANY[lang])
+
     def test_p_a_picture_alone_in_the_other_flags_is_the_old_fixed_text(self):
         for flag, account in (('owner', OWNER_ACCOUNT_ID), ('owner_led', OTHER)):
             with self.subTest(flag=flag):

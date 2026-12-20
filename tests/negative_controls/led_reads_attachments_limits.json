@@ -1,0 +1,62 @@
+{
+ "pr": "led-reads-attachments-limits",
+ "sha256": [
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/intake/model_led.py",
+  "tests/test_led_reads_attachments.py"
+ ],
+ "controls": [
+  {
+   "id": "LA11",
+   "what": "a picture alone at the conversation's cost cap is answered \"the model did not answer\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if limit is not None and limit.get('kind') == 'budget':\n            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap",
+     "new": "        if False:\n            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_p0_at_the_conversations_cost_cap_a_picture_alone_says_the_cap_and_calls_nothing"
+   ]
+  },
+  {
+   "id": "LA12",
+   "what": "a picture alone in a closed conversation is answered \"the model did not answer\" and no limit is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if limit is not None:\n            return self._closing_turn(project_id, turn, row, limit, [], lang, T)      # closed or paused",
+     "new": "        if False:\n            return self._closing_turn(project_id, turn, row, limit, [], lang, T)      # closed or paused"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_p1_a_closed_conversation_says_so_and_stores_the_limit",
+    "test_p2_a_daily_pause_is_said_and_stored_the_same_way"
+   ]
+  },
+  {
+   "id": "LA13",
+   "what": "several pictures are said in the singular",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    table = UNREAD_NOTE_MANY if len(facts) > 1 else UNREAD_NOTE",
+     "new": "    table = UNREAD_NOTE"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_p3_more_than_one_picture_is_said_in_the_plural"
+   ]
+  }
+ ]
+}

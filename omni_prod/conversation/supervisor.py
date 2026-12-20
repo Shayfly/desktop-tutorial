@@ -2588,8 +2588,9 @@ class ConversationSupervisor:
 
     def _led_picture_alone(self, project_id, account_id, row, lang, T, attachments, request_key) -> Turn:
         """A picture with no text, in a led conversation: ONE model call (the same bounds, key and cost record as a led turn), the model answers from the
-        reading of the picture, and nothing is written to the brief (the pattern of a question the model answers without starting a brief). A model
-        that gave nothing usable is said as `_led_failed` says it, never as "there is no image analysis"."""
+        reading of the picture, and the brief gets nothing but the picture bound to it (`_bind_picture_alone`, as the old path did). The limits are said
+        as a led turn says them: the conversation's cost cap by `_led_capped`, a closed or daily-paused conversation by `_closing_turn` (and the limit is
+        stored with the reply); a model that gave nothing usable is said as `_led_failed` says it, never as "there is no image analysis"."""
         log = logging.getLogger(__name__)
         turn = Turn('attachment', lang, '')
         turn.led = True
@@ -2602,22 +2603,29 @@ class ConversationSupervisor:
         except FC.CallBoundExceeded as exc:
             log.error('LED_CALL_BOUND project=%s %s', project_id, exc)
             bound = None
-        if closed or bound is None:
-            turn.reply = ML.no_answer(lang, messages)
-            return turn
-        source = self._interpreter(project_id, account_id, request_key, task='conversation')
+        capped = not closed and bound is None
+        source = (_AtLimit(closed, 'the conversation was closed at its limit', source='closed') if closed else
+                  _AtLimit('budget', 'the led conversation reached its call cap', source='led_cap') if capped else
+                  self._interpreter(project_id, account_id, request_key, task='conversation'))
         source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
                           if not (m.get('interpretation') or {}).get('system')][-4:]
         source.platform = _platform_truth(account_id)
-        led_ctx = self._led_state(row, messages, lang, '')
-        led_ctx['attachments'] = ML.attachment_facts(attachments)
-        source.led = led_ctx
+        if not closed and not capped:
+            led_ctx = self._led_state(row, messages, lang, '')
+            led_ctx['attachments'] = ML.attachment_facts(attachments)
+            source.led = led_ctx
         interp = source.interpret('', row.brief if row else None)
-        interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
+        if not closed and not capped:
+            interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
         record = self._led_call_record(interp, bound)
         turn.interpretation = {'picture_alone': True, **({'fc_call': record} if record else {})}
         turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
         turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
+        limit = self._turn_limit(project_id, interp, {})
+        if limit is not None and limit.get('kind') == 'budget':
+            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap: said, with the summary when the request names one
+        if limit is not None:
+            return self._closing_turn(project_id, turn, row, limit, [], lang, T)      # closed or paused for the day: said, and the limit is stored
         if str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip():
             turn.reply = interp.reply.strip()
             unread = ML.unread_note(attachments, lang)

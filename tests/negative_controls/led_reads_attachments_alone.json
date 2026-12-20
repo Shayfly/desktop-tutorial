@@ -23,7 +23,10 @@
     "test_m_a_picture_with_no_text_is_read_by_the_model_not_answered_with_the_fixed_text",
     "test_n2_the_picture_alone_is_still_bound_to_the_brief_as_before",
     "test_n_a_picture_with_no_text_after_the_first_message_is_read_too",
-    "test_o_a_picture_alone_whose_reading_failed_says_so_in_the_platforms_words"
+    "test_o_a_picture_alone_whose_reading_failed_says_so_in_the_platforms_words",
+    "test_p0_at_the_conversations_cost_cap_a_picture_alone_says_the_cap_and_calls_nothing",
+    "test_p1_a_closed_conversation_says_so_and_stores_the_limit",
+    "test_p2_a_daily_pause_is_said_and_stored_the_same_way"
    ]
   },
   {

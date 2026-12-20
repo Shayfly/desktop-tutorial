@@ -157,6 +157,10 @@ UNREAD_NOTE = {
     'he': 'לא הצלחתי לקרוא את התמונה ({why}), ולכן מה שאמרתי לא מבוסס עליה. תכתבו לי כמה מילים עליה ואמשיך משם.',
     'en': 'I could not read the picture ({why}), so what I said is not based on it. Tell me a few words about it and I will go on from there.',
     'ar': 'لم أتمكن من قراءة الصورة ({why})، لذلك ما قلته لا يعتمد عليها. اكتبوا لي بضع كلمات عنها وسأتابع من هناك.'}
+UNREAD_NOTE_MANY = {            # more than one picture in the message: never "the picture"
+    'he': 'לא הצלחתי לקרוא את כל התמונות ({why}), ולכן מה שאמרתי לא מבוסס על כולן. תכתבו לי כמה מילים על מה שלא נקרא ואמשיך משם.',
+    'en': 'I could not read all of the pictures ({why}), so what I said is not based on all of them. Tell me a few words about the ones not read and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة كل الصور ({why})، لذلك ما قلته لا يعتمد عليها كلها. اكتبوا لي بضع كلمات عن التي لم تُقرأ وسأتابع من هناك.'}
 UNREAD_WHY = {
     'he': {'no_reading': 'הקריאה לא פעילה', 'pending': 'היא עדיין נקראת', 'not_connected': 'הקריאה לא מחוברת כרגע', 'cap': 'הגעתי לתקרת הקריאות של הפרויקט',
            'busy': 'הקריאה עסוקה כרגע', 'unreadable': 'היא לא ברורה לי', 'protected': 'היא כוללת שם מוגן שלא אתאר', 'unknown': 'היא לא נקראה', 'over_limit': 'קראתי רק את שלוש הראשונות'},
@@ -172,8 +176,10 @@ def unread_note(attachments, lang: str) -> str:
     """The sentence the PLATFORM adds to a led reply when a picture of the turn has no reading, whatever the model said: deterministic, so a failed
     reading is never passed off as a look (the model is also told, rule 10, but its words are not what this depends on). '' when every picture was read."""
     lang = lang if lang in ('he', 'ar') else 'en'
-    why = [f['not_read'] for f in attachment_facts(attachments) if 'not_read' in f]
-    return UNREAD_NOTE[lang].format(why='; '.join(UNREAD_WHY[lang][w] for w in dict.fromkeys(why))) if why else ''
+    facts = attachment_facts(attachments)
+    why = [f['not_read'] for f in facts if 'not_read' in f]
+    table = UNREAD_NOTE_MANY if len(facts) > 1 else UNREAD_NOTE
+    return table[lang].format(why='; '.join(UNREAD_WHY[lang][w] for w in dict.fromkeys(why))) if why else ''
 
 
 def system(base: str) -> str:
