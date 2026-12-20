@@ -104,12 +104,12 @@ class TheReferenceGamesPassTheProbe(unittest.TestCase):
         self.assertGreaterEqual(ended, 2, 'the ski and the penalty games end under the bot')
 
 
-def pitch_game(*, controls, update, play='g.play = { x: 0, y: 0, w: g.W, h: g.H };', track='g.track(g.state.p);', draw_ui=''):
+def pitch_game(*, controls, update, play='g.play = { x: 0, y: 0, w: g.W, h: g.H };', track='g.track(g.state.p);', draw_ui='', draw_extra=''):
     """A game for the real-controls checks: one player (g.state.p) that `update` moves, a playing area, controls. Nothing is declared unless the arguments say so."""
     return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, "
             "controls: " + controls + ", init: function (g) { g.state.p = { x: 100, y: 100 }; " + track + " }, "
             "update: function (g, dt, input) { " + play + " var p = g.state.p; " + update + " }, "
-            "draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#ffcc00'; c.fillRect(g.state.p.x - 20, g.state.p.y - 20, 40, 40); }, "
+            "draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#ffcc00'; c.fillRect(g.state.p.x - 20, g.state.p.y - 20, 40, 40); " + draw_extra + " }, "
             "drawUI: function (g, c) { " + draw_ui + " } });")
 
 
@@ -169,7 +169,7 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
     def test_direction_buttons_that_are_not_read_are_controls_dead(self):
         r = self.probe(pitch_game(controls="{ move: 'dpad' }", update=''), passes=('phone',))
         self.assertIn('controls_dead', kinds(r))
-        self.assertIn('button left', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
+        self.assertIn('direction buttons left', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
 
     def test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works(self):
         r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
@@ -215,6 +215,38 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         self.assertIn('g.track(g.state.player);', by_kind['player_not_tracked'])
         for message in by_kind.values():
             self.assertLess(len(message), 700, 'the repairer cuts a message at 700 characters: the example must survive')
+
+    # ---- what a game that works must never be refused for (the review of #817 found five of six good games refused)
+    def test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed(self):
+        shots = pitch_game(controls=STICK, update=MOVES + ' if (input.action) g.state.n = (g.state.n || 0) + 1;', draw_extra='c.fillStyle = "#f00"; c.fillRect(10, 10, 4 * (g.state.n || 0), 20);')
+        self.assertEqual(self.real(self.probe(shots, passes=('phone',))), [])
+
+    def test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it(self):
+        r = self.probe(pitch_game(controls="{ move: 'dpad' }", update='p.x += input.x * 3; if (input.up) p.y -= 3;'), passes=('phone',))
+        self.assertEqual(self.real(r), [])
+
+    def test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area(self):
+        board = 'var side = Math.min(g.W, g.H) * 0.92; g.play = { x: (g.W - side) / 2, y: (g.H - side) / 2, w: side, h: side };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=board), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+
+    def test_two_circles_that_move_are_a_wheel_not_a_joystick(self):
+        wheel = "var x = 60 + (g.steps % 50); c.strokeStyle = '#fff'; c.beginPath(); c.arc(x, g.H - 150, 50, 0, 7); c.stroke(); c.beginPath(); c.arc(x, g.H - 150, 22, 0, 7); c.stroke();"
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='if (input.pointer.justDown && input.pointer.y < g.H * 0.5) p.x += 2;', draw_ui=wheel), passes=('phone',))
+        self.assertEqual(self.real(r), [])
+
+    def test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead(self):
+        update = 'if (g.time > 1.5) { ' + MOVES + ' if (input.action) p.y -= 2; }'
+        self.assertEqual(self.real(self.probe(pitch_game(controls=STICK, update=update), passes=('phone',))), [])
+
+    def test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead(self):
+        r = self.probe(pitch_game(controls=STICK, update='p.x += input.x * 0.01; p.y += input.y * 0.01; if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertIn('stick', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
+
+    def test_a_fake_control_is_named_with_its_place_on_the_screen(self):
+        arrows = "var t = g.gfx.text; t(c, '◀', 60, g.H - 130, { size: 40 });"
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=arrows), passes=('phone',))
+        self.assertRegex([f for f in r['findings'] if f['kind'] == 'fake_controls'][0]['message'], r'at \(\d+, \d+\) px')
 
     def test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls(self):
         stick = "c.strokeStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 52, 0, 7); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 22, 0, 7); c.fill();"
