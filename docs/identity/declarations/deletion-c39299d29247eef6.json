@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "9311f48851458c7df5f314becaf41e286d32af6c7eff89720ef4bbb4c7cb6e29",
+ "reason": "One line replaced: the locked sha256 of omni_prod/browser_probe.py, which this PR changes (gate VIEW). The value equals sha256sum of the file at this head; tests/test_t4_verification_boundaries.py (8 passed) checks it and the probe observation is unchanged.",
+ "pr": "819",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: prepared by Claude Code (author); signature is the owner's (CLAUDE.md section 8)."
+}
