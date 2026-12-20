@@ -99,30 +99,42 @@ def replay(rows, load) -> dict:
 # 2026-12-20 (post-deploy verify-replay red since run 48073010801, 2026-12-08): the replay used to take the 10 newest stored
 # versions whatever happened to their build. Most of them are drafts of builds that FAILED, so once the two old PASS
 # versions left the window every run was red, and on 12-07 the one PASS had come from a draft that failed at build time.
-# Only a version that a build finished READY is replayed: a PASS then means "good at build time, still good under today's
-# gates". The second column of the output is the build's own output_family (the contract the build was admitted with),
-# which is how worker_tasks.game_engine_for decides a game.
+# Only a version that a build finished READY is replayed (the INNER JOIN LATERAL: no READY build, no row). The columns after
+# the artifact are what the build knew: its contract's output_family (how worker_tasks.game_engine_for decides a game), the
+# account and the request (the free game's limits and brief checks), and the version's creation time (the stage's freshness
+# rule, scripts/verify_replay_verdict.py). The build row is chosen deterministically (latest finish, then id).
+# Known and NOT replayed: a version made by a promoted modification has no build_jobs row of its own.
 _READY_VERSIONS_SQL = (
-    'SELECT v.id, v.project_id, v.artifact_key, '
-    "(SELECT bc.contract_json->>'output_family' FROM build_jobs b2 "
-    ' JOIN build_requests br ON br.build_id = b2.id JOIN m5_build_contracts bc ON bc.id = br.build_contract_id '
-    "  WHERE b2.result_version_id = v.id AND b2.status = 'ready' LIMIT 1) "
+    'SELECT v.id, v.project_id, v.artifact_key, rb.family, rb.user_id, rb.prompt, v.created_at '
     'FROM project_versions v JOIN project_version_specs s ON s.version_id = v.id '
-    "WHERE EXISTS (SELECT 1 FROM build_jobs b WHERE b.result_version_id = v.id AND b.status = 'ready') "
+    "JOIN LATERAL (SELECT bc.contract_json->>'output_family' AS family, br.user_id, br.prompt "
+    'FROM build_jobs b LEFT JOIN build_requests br ON br.build_id = b.id '
+    'LEFT JOIN m5_build_contracts bc ON bc.id = br.build_contract_id '
+    "WHERE b.result_version_id = v.id AND b.status = 'ready' "
+    'ORDER BY b.finished_at DESC NULLS LAST, b.id DESC LIMIT 1) rb ON TRUE '
     'ORDER BY v.created_at DESC LIMIT %s')
 
 
-def game_stage_for(repo: dict[str, str]):
+def game_stage_for(repo: dict[str, str], *, user_id=None, request: str = ''):
     """The game_probe stage factory the build used for this repository, as `_verification_executor(game_stage=...)` takes it:
     a callable that takes the preview stage and returns the stage. The free-form builder's repository carries game.js and
     .omni/design.json (game_free.builder), the four-kind builder's carries game.json (game_kit.builder.DEFINITION_FILE).
     A game that is neither RAISES: a replay that judged it as a site would fail it for a plan it never had (the report
-    then says why), never pass it."""
+    then says why), never pass it.
+
+    The free-form stage gets the state its build had (game_free.builder.free_game_engine): `owner` from the build's account
+    (pricing.owner_account, so the owner's 120,000-character ceiling applies: a 64,058-character game that was READY must not
+    fail the replay at 60,000) and the stored request (the brief's own words are checked against what the page shows)."""
     from .game_free.builder import CODE_FILE, NOTES_FILE, FreeProbeExecutor
     from .game_kit.builder import DEFINITION_FILE, GameProbeExecutor
     from .remote_sandbox import remote_executor_from_env
     if CODE_FILE in repo and NOTES_FILE in repo:
-        return FreeProbeExecutor(None, remote_executor_from_env()).attach
+        from .game_free.builder import FreeState
+        from .pricing import owner_account
+        stage = FreeProbeExecutor(None, remote_executor_from_env())
+        stage.state = FreeState(build_id='replay', owner=owner_account(user_id))
+        stage.state.request = (request or '').strip()
+        return stage.attach
     if DEFINITION_FILE in repo:
         return GameProbeExecutor(None, remote_executor_from_env()).attach
     raise ValueError(f'a game version with neither {CODE_FILE} + {NOTES_FILE} nor {DEFINITION_FILE}: its game_probe stage cannot be rebuilt')
@@ -145,7 +157,7 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     with _v28_pool.connection() as conn:
         rows = conn.execute(_READY_VERSIONS_SQL, (limit,)).fetchall()
     started, results = time.monotonic(), []
-    for vid, pid, key, family in rows:
+    for vid, pid, key, family, user_id, request, _created in rows:
         if time.monotonic() - started > deadline_s:
             results.append({'version': vid, 'status': 'NOT_RUN', 'why': 'deadline'})
             continue
@@ -154,10 +166,11 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
             spec = specs.get(vid, pid)
             # A new chain for every version: a scope set for one version must never reach the next one, which may have
             # no contract (strict floor). This call site is run by tests/test_replay_scope_matches_production.py
-            # (VerifyVersionsTests) and mutated by replay_content_scope NC4-NC7.
-            # a game gets its game_stage as at build time (worker_tasks.game_engine_for): without it the chain is a site's and
-            # a game that was READY through game_probe fails "the product has no behavioural acceptance plan"
-            chain = _verification_executor(None, game_stage=game_stage_for(repo) if family == 'game' else None)
+            # (VerifyVersionsTests) and mutated by replay_content_scope NC4-NC7 (NC7 is the line below) and by
+            # replay_ready_versions NC3/NC4 (the game_stage). A game gets its game_stage as at build time
+            # (worker_tasks.game_engine_for): without it the chain is a site's and a game that was READY through game_probe
+            # fails "the product has no behavioural acceptance plan".
+            chain = _verification_executor(None, game_stage=game_stage_for(repo, user_id=user_id, request=request) if family == 'game' else None)
             _replay_screenshots(chain, vid)
             apply_version_scope(find_in_chain(chain, BehaviorAcceptanceExecutor),
                                 contract_scope_for_version(_v28_pool, project_id=pid, version_id=vid))
@@ -175,7 +188,8 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     counts = Counter(r['status'] for r in results)
     policy = Counter(r.get('policy') for r in results if r.get('policy'))
     agree = sum(1 for r in results if r.get('policy') and (r['policy'] == 'READY') == (r['status'] == 'PASS'))
-    return {'versions': len(results), 'no_ready_versions': not rows, 'counts': dict(counts), 'policy': dict(policy),
+    return {'versions': len(results), 'no_ready_versions': not rows,
+            'newest_ready_at': rows[0][6].isoformat() if rows and hasattr(rows[0][6], 'isoformat') else (str(rows[0][6]) if rows else None), 'counts': dict(counts), 'policy': dict(policy),
             'policy_agrees_with_chain': agree, 'float_overlap': float_overlap_summary(results), 'results': results}
 
 
