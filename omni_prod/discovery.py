@@ -362,9 +362,12 @@ _BULLET_MARK = re.compile(r'\s*[•●▪◦‣]\s*')
 _LINE_ITEM = re.compile(r'^\s*(?:[-*–]|\d+[.)])\s+(?=\S)')
 
 
+_UNDER_HEADING_WORDS = 6
+
+
 def request_units(text: str) -> list[tuple[str | None, str]]:
     """[(heading or None, item)] in the order written. A heading is a sentence that ends with a colon. What stands under it: the bullet items
-    after it, and (review of #840) the plain LINES after it, up to a blank line or the next heading; a plain sentence on the heading's own
+    after it, and (review of #840) the short plain LINES after it, up to a blank line, a longer line or the next heading; a plain sentence on the heading's own
     line after a bullet ends the section. A heading with nothing under it is kept only when it says something itself ("השליטה בחצים ובמקש
     רווח:"), as an item of its own; a bare label ("שליטה:") is no unit. Bounded by the text's length."""
     units: list[tuple[str | None, str]] = []
@@ -385,7 +388,9 @@ def request_units(text: str) -> list[tuple[str | None, str]]:
         if not line.strip():
             close()                                         # a blank line ends the section
             continue
-        continuing = state['heading'] is not None           # a plain line right under a heading stands under it
+        # a plain line right under a heading stands under it while it is short, as a list line is (second review of #840: a full sentence
+        # after the list is not a control); a bullet always does
+        continuing = state['heading'] is not None and len(line.split()) <= _UNDER_HEADING_WORDS
         segments = _BULLET_MARK.split(line)
         for n, segment in enumerate(segments):
             bullet = n > 0 or bool(_LINE_ITEM.match(segment)) or continuing
