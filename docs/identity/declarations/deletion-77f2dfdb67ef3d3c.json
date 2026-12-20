@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "77d6b48d6f1127f2ae814d3075a577a94e7d63ade7c4768993c81ba9da7262b2",
+ "reason": "Tool engine PR 1: the worker's gate install (63 lines) moves unchanged into BuildGates.install, called once from the same place; no line of behaviour is removed (tests/test_build_gates_install.py, negative controls build_gates_install NC1-NC8).",
+ "pr": "838",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: the coordinator has a separate reviewer check this declaration; to be signed after that review (2026-12-20)"
+}

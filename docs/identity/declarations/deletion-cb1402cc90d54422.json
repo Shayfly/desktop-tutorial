@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skill_gate_links.py",
+ "deleted_sha256": "03a668bfe0937989b3359c4377dd0b797c15290fdf5cc3b36e2e26e3bb896491",
+ "reason": "Tool engine PR 1: the test reads the worker's build step through tests/worker_build_source.py (the install body inlined at its one call) instead of _run_live_build_job or the whole file; the same assertions run on the same text in run order (negative controls build_gates_install NC7, NC8).",
+ "pr": "838",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: the coordinator has a separate reviewer check this declaration; to be signed after that review (2026-12-20)"
+}
