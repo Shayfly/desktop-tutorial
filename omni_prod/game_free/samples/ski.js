@@ -1,7 +1,7 @@
 // Downhill slalom. Steer by dragging (or the arrow keys), pass between the flags for a combo, dodge trees and rocks.
 Studio.game({
   title: 'מורד הקרח', lang: 'he', seed: 11, lives: 3,
-  texts: { start: 'גררו שמאלה וימינה כדי לגלוש בין הדגלים. חצו את הדגלים ברצף לקומבו, והתחמקו מעצים וסלעים. אפשר גם עם החצים.',
+  texts: { start: 'גררו שמאלה וימינה כדי לגלוש בין הדגלים. חצו את הדגלים ברצף לקומבו, והתחמקו מעצים וסלעים.', keys: 'במקלדת: החצים ימינה ושמאלה.',
            win: 'חציתם את קו הסיום!', lose: 'התרסקתם בהר' },
   controls: { pointer: 'drag' }, theme: { bg: '#cfe6f7', text: '#ffffff', accent: '#ff5d5d' },
   music: { bpm: 122, root: 50, scale: 'pent', energy: 0.7 },

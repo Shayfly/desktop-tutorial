@@ -35,20 +35,25 @@
   var ICONS = { sound: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.4a8 8 0 0 1 0 11.2"/></svg>',
                 muted: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
                 pause: SVG + '<rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>' };
-  // A keyboard hint ("(or the arrows)", "(או רווח)", "on the keyboard: arrows to aim", "אפשר גם עם החצים") tells a child with a phone to press what is not there. On a device with touch
-  // the kit drops a bracket that names a key, and a sentence that names the keyboard and nothing to touch. A sentence is judged by the strict words only: "fly through space", "collect
-  // the keys", "shoot arrows" and "the profit" (רווח) stay. The game's own keyboard line goes in texts.keys, shown only where there is no touch.
-  var NOT_LETTER = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
-  var KEY_ANY = new RegExp('(?:^|' + NOT_LETTER + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keyboard|keys?|shift|esc'
-    + '|[ובלהמשכ]{0,3}(?:חצים|חיצים|מקלדת|מקשים|מקש|רווח|אנטר)|(?:ال)?(?:أسهم|مفتاح|مسافة)|لوحة المفاتيح)(?=$|' + NOT_LETTER + ')', 'i');
-  var KEY_STRICT = new RegExp('keyboard|space\\s*bar|arrow\\s*keys?|\\bwasd\\b|\\b(?:press|hit|tap)\\s+(?:space|enter|shift|esc)\\b|\\b(?:or|also)\\s+(?:with\\s+|use\\s+)?(?:the\\s+)?arrows\\b'
-    + '|(?:^|' + NOT_LETTER + ')[ובלה]{0,2}(?:מקלדת|מקשים|מקשי|מקש|אנטר)(?=$|' + NOT_LETTER + ')|(?:גם|או)\\s+(?:עם\\s+|בעזרת\\s+)?[בל]?ה?(?:חצים|חיצים)|(?:גם|או)\\s+(?:עם\\s+)?(?:מקש\\s+)?[בל]?ה?רווח'
-    + '|لوحة المفاتيح|مفتاح|(?:أو|أيضا)\\s+(?:ب)?الأسهم', 'i');
-  var TOUCH_WORDS = /tap|touch|drag|swipe|button|joystick|stick|screen|finger|גע|הקש|גרר|החלק|כפתור|ג'ויסטיק|מסך|אצבע|انقر|اسحب|زر|المس|شاشة/i;
+  // A keyboard hint ("(or the arrows)", "(או רווח)", "press space to jump", "השתמשו בחצים כדי לכוון", "on the keyboard: arrows to aim") tells a child with a phone to press what is not
+  // there. On a device with touch the kit drops it, and only it: a key word alone is game text ("the golden key", "dodge the arrows", "(5 magic keys)", "a space bar of chocolate").
+  //  - a sentence goes when it pairs a control word (press, use, לחצו, הקישו, השתמשו, اضغط, استخدم) or "on the keyboard" with a key word, and names nothing to touch;
+  //  - a bracket goes when it is an alternative ("(or the arrows)", "(או רווח)", "(أو الأسهم)") or itself pairs a control word with a key word;
+  //  - if nothing is left, the text is shown as written (a start screen is never empty). The game's own keyboard line goes in texts.keys, shown only where there is no touch.
+  var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]', HE = '[ובלהמשכ]{0,3}', AR = '(?:[وفبل]?(?:ال)?)';
+  function word(alts, pre) { return new RegExp('(?:^|' + NL + ')' + (pre || '') + '(?:' + alts + ')(?=$|' + NL + ')', 'i'); }
+  var KEY = word('space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|' + HE + '(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|' + AR + '(?:أسهم|مسافة|مفتاح|مفاتيح)');
+  var CONTROL = word('press|use|' + HE + '(?:לחצו|לחצי|לחץ|לוחצים|לחיצה|הקישו|הקישי|הקש|השתמשו|השתמשי|השתמש|משתמשים)|' + '(?:[وف]?(?:اضغط|اضغطوا|اضغطي|استخدم|استخدموا|استخدمي|استعمل))');
+  var ON_KEYBOARD = /\b(?:on|with|using)\s+(?:the\s+|a\s+)?keyboard\b|[ו]?(?:ב|עם\s+ה|בעזרת\s+ה)מקלדת|(?:على|ب)\s*لوحة\s+المفاتيح|بلوحة\s+المفاتيح/i;
+  var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|also|או|גם|أو|أيضا)' + NL);
+  var TOUCH_WORDS = word('taps?|tapping|touch(?:ing)?|drag(?:ging)?|swip(?:e|ing)|buttons?|joystick|stick|screen|fingers?|' + HE + "(?:געו|גע|נגיעה|גררו|גרור|גרר|החליקו|החלק|כפתורים|כפתורי|כפתור|ג'ויסטיק|מסך|אצבע)|" + AR + '(?:انقر|انقروا|اسحب|اسحبوا|المس|شاشة|عصا|زر|أزرار)');
+  function keyHint(t) { return KEY.test(t) && (CONTROL.test(t) || ON_KEYBOARD.test(t)); }
   function withoutKeyHints(text) {
-    var out = String(text || '').replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return KEY_ANY.test(m) ? '' : m; });
+    var src = String(text || '');
+    var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return KEY.test(m) && (ALTERNATIVE.test(m) || keyHint(m)) ? '' : m; });
     var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
-    return parts.filter(function (sn) { return !(KEY_STRICT.test(sn) && !TOUCH_WORDS.test(sn)); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim(); }
+    out = parts.filter(function (sn) { return !(keyHint(sn) && !TOUCH_WORDS.test(sn)); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
+    return out || src.trim(); }
 
   function fail(msg) { throw new Error('Studio: ' + msg); }
   function rng(seed) { var s = (seed >>> 0) || 1;
@@ -378,6 +383,9 @@
     g.meter = function (name, v) { if (['action', 'action2'].indexOf(name) < 0) fail('g.meter(name, 0..1): name is action or action2'); if (typeof v !== 'number' || !isFinite(v)) fail('g.meter(name, value): value is a number 0..1');
       var b = (ctl.buttons || []).filter(function (x) { return x.name === name; })[0] || {};
       meters[name] = { v: clamp(v, 0, 1), label: String(b.aria || b.label || name).slice(0, 16) }; ring(name); };
+    function clearMeters() {          // a new play starts with no meter: what the last play set is not shown until this one sets it again
+      Object.keys(meters).forEach(function (k) { var el = btnEls[k], r = el && el.querySelector('svg.ring'); if (r) r.parentNode.removeChild(r); if (el) el.removeAttribute('data-meter'); });
+      meters = {}; }
     function ring(name) {
       var el = btnEls[name], m = meters[name]; if (!el || !m) return;
       var svg = el.querySelector('svg.ring');
@@ -406,7 +414,7 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
-      tracked = []; g.play = null; goal = null;
+      tracked = []; g.play = null; goal = null; clearMeters();
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
