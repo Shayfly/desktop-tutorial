@@ -500,6 +500,16 @@ def _skills_evidence(reviews: list) -> dict:
                 'skills_effect_error': type(exc).__name__}
 
 
+def _skill_loading_evidence(engine) -> dict:
+    context = getattr(engine, 'skill_context', None)
+    if context is None:           # an engine that did not take part (a game's own agents): said, not left out
+        return {'kind': 'not_applicable', 'selections': [], 'rule': 'this engine does not compose prompts from skill_selection'}
+    try:
+        return context.evidence()
+    except Exception as exc:  # evidence must never fail a build
+        return {'kind': 'error', 'selections': [], 'error': type(exc).__name__}
+
+
 def _skills_applied() -> list:
     try:
         from .skills_runtime import applied_skills
@@ -1995,6 +2005,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # Law 4 (owner 2026-12-12): `skills_applied` lists only skills a review round actually executed; the rest
             # are in `skills_not_executed` with why (guidance only / not run), and `skills_effect` has each status.
             **_skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or [])),
+            # Dynamic skill orchestration: which skills each prompt-writing agent was given for this build's product kind, and why
+            # any was left out. kind 'unknown' (fallback true) means every skill was loaded as before.
+            'skill_loading': _skill_loading_evidence(engine),
             'product_review': list(getattr(getattr(engine, 'executor', None), 'reviews', None) or []),
             # Michael 2026-11-10: gates that judged the wrong artefact, and what they cost -- a separate line, never
             # hidden inside the build's cost.

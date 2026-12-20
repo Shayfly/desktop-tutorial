@@ -105,11 +105,11 @@ class Provider:
         images = kw.get('images') or ()
         if system == AD.CODE_SYSTEM:
             role, answer = 'art_director', code_brief()
-        elif system == AA._ARCHITECT_SYSTEM:
+        elif system.startswith(AA._ARCHITECT_BASE):   # the prompt of a build is the base + the skills chosen for its kind (skill_selection)
             role, answer = 'architect', copy.deepcopy(ARCHITECT_SPEC)
-        elif system == AA._GENERATOR_SYSTEM:
+        elif system.startswith(AA._GENERATOR_BASE):
             role, answer = 'generator', {'files': [{'path': 'index.html', 'content': PAGE_V1}]}
-        elif system == AA._REPAIR_SYSTEM:
+        elif system.startswith(AA._REPAIR_BASE):
             if not self.repairs:
                 raise AssertionError('no scripted revision')
             role, answer = 'developer', {'files': [{'path': 'index.html', 'content': self.repairs.pop(0)}]}
