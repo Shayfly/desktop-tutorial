@@ -954,10 +954,6 @@ class TheSavedProgressSurvivesAReload(unittest.TestCase):
             self.assertEqual(page.evaluate('() => window.__g.state.season.round'), 1)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 LAYOUTS = {      # every kind of on-screen control the kit lays out, with one or two action buttons
     'dpad, one button': "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
     'dpad, two buttons': "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
@@ -987,3 +983,7 @@ class TheControlsStayUnderTheSafeLine(unittest.TestCase):
                     for c in got['controls']:
                         self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
                         self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
+
+
+if __name__ == '__main__':
+    unittest.main()
