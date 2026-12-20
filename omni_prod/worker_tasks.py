@@ -500,6 +500,16 @@ def _skills_evidence(reviews: list) -> dict:
                 'skills_effect_error': type(exc).__name__}
 
 
+def _skill_loading_evidence(engine) -> dict:
+    context = getattr(engine, 'skill_context', None)
+    if context is None:           # an engine that did not take part (a game's own agents): said, not left out
+        return {'kind': 'not_applicable', 'selections': [], 'rule': 'this engine does not compose prompts from skill_selection'}
+    try:
+        return context.evidence()
+    except Exception as exc:  # evidence must never fail a build
+        return {'kind': 'error', 'selections': [], 'error': type(exc).__name__}
+
+
 def _skills_applied() -> list:
     try:
         from .skills_runtime import applied_skills
@@ -1397,6 +1407,32 @@ def install_build_rescue(engine, request) -> bool:
     return True
 
 
+def install_repair_strategy(engine, request) -> bool:
+    """OMNI_REPAIR_STRATEGY (pricing.repair_strategy; V10 task 1): the repair loop's change of target and its stable
+    failure identity, for the owner's account by default ('all' reaches every account when the owner turns it on). It
+    decides the loop's own switch and is the last word on it: it runs after install_build_rescue, and with the flag
+    'off' (or an account it does not reach) it clears the switch that install_build_rescue set, so OMNI_REPAIR_STRATEGY=off
+    is a real kill switch even with OMNI_BUILD_RESCUE=owner (review of #816). The owner's image rescue and phone-pattern
+    fix stay behind OMNI_BUILD_RESCUE=owner. An invalid flag value raises: the build fails loudly, never silently
+    runs without the switch."""
+    from .pricing import repair_strategy
+    core = getattr(engine, 'core', engine)
+    if not repair_strategy((request or {}).get('user_id')):
+        core.__dict__.pop('repair_strategy', None)
+        return False
+    core.repair_strategy = True
+    return True
+
+
+def repair_strategy_evidence(engine) -> dict | None:
+    """The build's `repair_strategy` evidence: the switch events of the loop (empty list = installed, never needed), or
+    None when the loop had no strategy switch installed."""
+    own = getattr(getattr(engine, 'core', engine), '__dict__', {})
+    if not own.get('repair_strategy'):
+        return None
+    return {'events': [dict(e) for e in (own.get('repair_strategy_events') or [])]}
+
+
 def build_rescue_evidence(engine) -> dict | None:
     """The build's `build_rescue` evidence (install_build_rescue), or None when it was not installed."""
     own = getattr(getattr(engine, 'core', engine), '__dict__', {})      # set by install_build_rescue, never delegated
@@ -1768,6 +1804,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
             lambda messages: needs_customer_input(messages, build_prompt))
         install_build_rescue(engine, request)
+        install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
@@ -1968,6 +2005,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # Law 4 (owner 2026-12-12): `skills_applied` lists only skills a review round actually executed; the rest
             # are in `skills_not_executed` with why (guidance only / not run), and `skills_effect` has each status.
             **_skills_evidence(list(getattr(getattr(engine, 'executor', None), 'reviews', None) or [])),
+            # Dynamic skill orchestration: which skills each prompt-writing agent was given for this build's product kind, and why
+            # any was left out. kind 'unknown' (fallback true) means every skill was loaded as before.
+            'skill_loading': _skill_loading_evidence(engine),
             'product_review': list(getattr(getattr(engine, 'executor', None), 'reviews', None) or []),
             # Michael 2026-11-10: gates that judged the wrong artefact, and what they cost -- a separate line, never
             # hidden inside the build's cost.
@@ -2143,6 +2183,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
     if dropped_icons:
         evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
+    strategy = repair_strategy_evidence(engine)
+    if strategy is not None:                                  # V10 task 1: when the loop changed target, and why
+        evidence['repair_strategy'] = strategy
     rescue = build_rescue_evidence(engine)
     if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
         evidence['build_rescue'] = rescue
