@@ -21,9 +21,9 @@
   },
   "reason": "PR #822 (skill selection stage B). The repair prompt of a build may be focused on the skills its review findings name, only when OMNI_SKILL_FOCUS is on (off by default, read once in investor_app._live_components and handed to SkillContext). The flag-off behavioural digest is equal (59ea6134 -> 59ea6134, measured with pipeline_identity on origin/main 74b4a4c8 and on the branch); the source moved because SkillContext/select gained the focus argument (skill_selection.py), RepairAgent passes its round's failures to it (autonomous_agents.py) and the build's context is made with the flag (investor_app.py). The flag-off prompts are byte for byte main's (tests/test_skill_focus.py::TestFlag). omni_prod/feature_flags.py, a file of the site_auth_v2 set, gained skill_focus_on(), which is what makes this identity check blocking; it is not part of the gate closure and is not in the path sets.",
   "author": "claude",
-  "reviewer": "pending",
+  "reviewer": "shai",
   "reviewed_at": "2026-12-20",
-  "signature_note": "UNSIGNED: prepared by Claude Code on the orchestrator's instruction; reviewer 'pending' is a placeholder, not a reviewer. A signature binds ONE content state of these three files (content hashes of their bytes): any later edit of them needs a new entry."
+  "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 76b4ae3d (2026-12-20)."
  },
   {
     "id": "sites-bundle-2026-11-26",
