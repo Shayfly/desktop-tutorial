@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/image_provider.py",
+ "deleted_sha256": "5ba1b882018f1a6fe91f2ec3392e932f2c2fc42f00ddcdaba265e0c8bb1e23d7",
+ "reason": "MemorySubmissionJournal takes a lock around begin and clear (its begin body moved into _begin, unchanged); PostgresSubmissionJournal.begin's insert-or-select moved into _insert and _record, the same SQL, so begin_capped can run it inside its own transaction (review S1). No behaviour of begin is changed.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC; rewritten after the review of 78715caf)"
+}
