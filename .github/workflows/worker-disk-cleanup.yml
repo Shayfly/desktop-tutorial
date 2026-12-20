@@ -1,12 +1,22 @@
 name: Worker disk cleanup
 
-# Runs ON the worker host (self-hosted runner, label omni-worker). Manual only.
-# Owner order 2026-12-20 ("מאשר ניקוי"): the host disk was full (No space left on device) and the deploy failed.
-# It removes only what is safe to remove: dangling images, stopped containers older than 48 hours, build cache
-# older than 48 hours, and runner diagnostic logs older than 3 days. It never uses -a, never prunes volumes,
-# never touches a running container or a tagged image (the rollback images are tagged), and does not read secrets.
+# Runs ON the worker host (self-hosted runner, label omni-worker). Weekly, and on demand.
+# Owner order 2026-12-20: the host disk was full (No space left on device) and the deploy failed; cleanup must be
+# automatic. deploy-worker.yml runs the same script after every deploy. The commands live in ONE file,
+# scripts/worker_disk_cleanup.sh (law 9); this workflow only calls it.
+# Safe set: dangling images, stopped containers older than 48 hours, build cache older than 48 hours, runner
+# diagnostic logs older than 3 days. Never -a on images, never volumes, never a running container, a tagged image
+# (the rollback images are tagged) or the previews' /data; no secrets are read.
+# deep=true (dispatch only) adds: all build cache, journal older than 3 days, apt cache, /var/log files older than 7 days.
 on:
   workflow_dispatch:
+    inputs:
+      deep:
+        description: "Also clear all build cache, journal older than 3 days, apt cache and /var/log files older than 7 days"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 3 * * 0"
 
 # Same group as the deploy: a cleanup never runs while a deploy holds the host.
 concurrency:
@@ -21,25 +31,16 @@ jobs:
     runs-on: [self-hosted, omni-worker]
     timeout-minutes: 15
     steps:
-      - name: Disk before
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clean the worker disk
+        env:
+          DEEP: ${{ github.event.inputs.deep }}
         run: |
-          set -u
-          df -h / /home
-      - name: Remove dangling images
-        run: docker image prune -f
-      - name: Remove stopped containers older than 48 hours
-        run: docker container prune -f --filter "until=48h"
-      - name: Remove build cache older than 48 hours
-        run: docker builder prune -f --filter "until=48h"
-      - name: Remove runner diagnostic logs older than 3 days
-        run: |
-          set -u
-          for d in "$HOME/actions-runner/_diag" /home/omni/actions-runner/_diag; do
-            if [ -d "$d" ]; then
-              find "$d" -type f -mtime +3 -print -delete
-            fi
-          done
-      - name: Disk after
-        run: |
-          set -u
-          df -h / /home
+          set -eu
+          if [ "${DEEP:-false}" = "true" ]; then
+            bash scripts/worker_disk_cleanup.sh --deep
+          else
+            bash scripts/worker_disk_cleanup.sh
+          fi

@@ -1,0 +1,182 @@
+{
+ "pr": "worker-disk-auto-cleanup",
+ "sha256": [
+  "tests/test_worker_disk_cleanup.py",
+  "scripts/worker_disk_cleanup.sh"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "image prune gets -a: tagged rollback images would go",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -a -f  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_nothing_forbidden_in_the_script_or_the_workflows",
+    "test_the_script_has_the_safe_commands_and_guards_find"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a volume prune is added: the previews' data would go",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -f\ndocker volume prune -f  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_nothing_forbidden_in_the_script_or_the_workflows"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a system prune is added",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -f\ndocker system prune -f  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_nothing_forbidden_in_the_script_or_the_workflows"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the cleanup step is removed from the deploy: the disk fills again",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "\n      # Owner order 2026-12-20: always clean up after a deploy, whatever its result, so the disk never fills again.\n      # Must stay the LAST step; it fails loudly (no continue-on-error) because the script's commands are guarded.\n      - name: Free disk after the deploy (safe set only)\n        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "new": "\n      - name: Unrelated final step\n        run: echo done  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_it_is_after_every_other_step_and_after_the_frozen_probe",
+    "test_the_last_step_of_the_deploy_runs_the_shared_script_always"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the cleanup step no longer runs after a failed deploy (if: always() removed)",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "new": "        run: bash scripts/worker_disk_cleanup.sh\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_last_step_of_the_deploy_runs_the_shared_script_always"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a prune failure is hidden with a trailing true",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "docker builder prune -f --filter \"until=48h\"\n",
+     "new": "docker builder prune -f --filter \"until=48h\" || true  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_no_failure_is_hidden"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the deploy cleanup step gets continue-on-error",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "new": "        if: always()\n        continue-on-error: true\n        run: bash scripts/worker_disk_cleanup.sh\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_no_failure_is_hidden"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the deploy runs the deep set",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "new": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh --deep\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deploy_never_runs_the_deep_set",
+    "test_the_last_step_of_the_deploy_runs_the_shared_script_always"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the weekly schedule is removed",
+   "mutations": [
+    {
+     "file": ".github/workflows/worker-disk-cleanup.yml",
+     "old": "  schedule:\n    - cron: \"17 3 * * 0\"\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_triggers_dispatch_and_weekly_schedule"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the deep set runs without the flag (its prune moved out of the branch)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "if [ \"$deep\" -eq 1 ]; then\n  docker builder prune -f --all\n",
+     "new": "docker builder prune -f --all\nif [ \"$deep\" -eq 1 ]; then\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_set_is_behind_the_flag"
+   ]
+  }
+ ]
+}

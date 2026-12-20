@@ -122,6 +122,11 @@ jobs:
       - name: Snapshot running consumers as rollback images (before the build)
         run: bash infra/worker-host/snapshot-rollback.sh
 
+      # Owner order 2026-12-20: a full disk (100%) failed the deploy. Free the safe set first; the same script runs
+      # again as the last step. Rollback images are tagged and are never touched (scripts/worker_disk_cleanup.sh).
+      - name: Free disk before the build (safe set only)
+        run: bash scripts/worker_disk_cleanup.sh
+
       - name: Build images
         # Bound image preparation before any worker drain or service replacement.
         timeout-minutes: 20
@@ -424,3 +429,9 @@ jobs:
           print(f"::notice title=worker-queue-probe::PASS job {job.id} enqueued on omni-builds was executed by "
                 f"worker {job.worker_name} in container {executed_on} on this host")
           PY
+
+      # Owner order 2026-12-20: always clean up after a deploy, whatever its result, so the disk never fills again.
+      # Must stay the LAST step; it fails loudly (no continue-on-error) because the script's commands are guarded.
+      - name: Free disk after the deploy (safe set only)
+        if: always()
+        run: bash scripts/worker_disk_cleanup.sh
