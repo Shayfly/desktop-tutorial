@@ -6,7 +6,7 @@
  "reason": "skipUnless(chromium and playwright) on the real-browser class: v24-ci has no Chromium; the browser-python job customer-view fails on any skipped test and on an empty report (same pattern as probe-crash).",
  "pr": "819",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: prepared by Claude Code (author); signature is the owner's (CLAUDE.md section 8). Not signed under the 2026-11-28 standing approval by this task's brief."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ddf3093 (2026-12-20); the head differs by the three small fixes the reviewer asked for and a merge of main."
 }

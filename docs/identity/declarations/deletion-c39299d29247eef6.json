@@ -5,7 +5,7 @@
  "reason": "One line replaced: the locked sha256 of omni_prod/browser_probe.py, which this PR changes (gate VIEW). The value equals sha256sum of the file at this head; tests/test_t4_verification_boundaries.py (8 passed) checks it and the probe observation is unchanged.",
  "pr": "819",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: prepared by Claude Code (author); signature is the owner's (CLAUDE.md section 8)."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ddf3093 (2026-12-20); the head differs by the three small fixes the reviewer asked for and a merge of main."
 }
