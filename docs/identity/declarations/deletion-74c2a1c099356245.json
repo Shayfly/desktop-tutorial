@@ -5,7 +5,7 @@
  "reason": "_product_kind also reads the customer's words (a 2D game has no game target): the picture question keeps saying 'of the game'; signature and call rewritten in place; no check removed",
  "pr": "claude/star-courier-intake-fixes",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
 }
