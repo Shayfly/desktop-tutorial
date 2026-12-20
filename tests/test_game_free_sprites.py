@@ -569,3 +569,77 @@ def test_s6_after_the_cap_the_repair_prompt_asks_only_for_new_roles():
     note = json.loads(gw.calls[-1]['user'])['sprite_art']
     assert note['max_sprites'] == 0 and 'At most 0 NEW sprites beyond the roles in already_decided' in note['answer']
     assert len(note['already_decided']) == 20
+
+
+# ---- the re-review of #842 at 002f9079 ------------------------------------------------------------------------------------------------------------------------
+def test_r1_a_resumed_build_that_reuses_the_stored_hero_still_says_the_photo_was_sent():
+    """Law 6: the photo left with attempt 1. Attempt 2 reads the stored hero and must not report sent = false."""
+    t, journal, store = Transport(), Durable(), MemoryArtifactStore()
+    first = art_for(provider(t, journal=journal, store=store), photo=PHOTO, consent=CONSENT)
+    assert first.report['photo']['sent'] is True and 'sent_by_earlier_attempt' not in first.report['photo']
+    n = len(t.calls)
+    again = art_for(provider(t, journal=journal, store=store), photo=PHOTO, consent=CONSENT)
+    assert len(t.calls) == n                                                     # nothing sent again
+    assert again.report['photo']['sent'] is True and again.report['photo']['sent_by_earlier_attempt'] is True
+    shown = GA.public_report(again.report)['photo']
+    assert shown['sent'] is True and shown['sent_by_earlier_attempt'] is True
+
+
+def _worker_journal(monkeypatch, *, approved):
+    """The journal the worker hands to the image provider of a free-game build with art on, the owner's account (the real game_engine_for)."""
+    import contextlib
+    from unittest import mock
+    from omni_prod import investor_app, worker_tasks as W
+    from tests.test_game_free_art import GAME, Jobs
+    for k, v in {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(investor_app, '_v28', types.SimpleNamespace(engine=types.SimpleNamespace(workspace=types.SimpleNamespace(storage=object()))), raising=False)
+    monkeypatch.setattr(investor_app, '_v28_pool', object(), raising=False)
+    seen = {}
+
+    def build(env, **kw):
+        seen.update(kw)
+        return types.SimpleNamespace(name='gemini-image-x')
+    patches = [mock.patch('omni_prod.game_kit.builder.is_game_build', return_value=True),
+               mock.patch('omni_prod.feature_flags.output_rollout', return_value=True),
+               mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', return_value=object()),
+               mock.patch('omni_prod.providers.image_provider.build_image_provider', build),
+               mock.patch('omni_prod.game_studio_art.photos_from_request', lambda *a, **k: [(PHOTO[0], 'image/png', 'a boy', 'person')]),
+               mock.patch('omni_prod.game_hero_preview.is_rejected', return_value=False),
+               mock.patch('omni_prod.game_hero_preview.approved_hero', return_value=(sprite_png(), 'image/png') if approved else None),
+               mock.patch('omni_prod.game_free.builder.free_game_engine', lambda gateway, **kw: mock.Mock())]
+    request = dict(GAME, prompt=GAME.get('prompt', '') + '\n' + __import__('tests.test_game_free_art', fromlist=['binding']).binding())
+    with contextlib.ExitStack() as stack:
+        for pt in patches:
+            stack.enter_context(pt)
+        W.game_engine_for(Jobs(request), 'bld_w1', object(), object())
+    return seen['journal']
+
+
+def test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build(monkeypatch):
+    from omni_prod.providers.image_provider import PostgresSubmissionJournal
+    journal = _worker_journal(monkeypatch, approved=False)
+    assert isinstance(journal, CappedJournal) and isinstance(journal.inner, PostgresSubmissionJournal)
+    assert (journal.prefix, journal.cap, journal.durable) == (GA.art_prefix('bld_w1'), GA.MAX_IMAGES, True)
+
+
+def test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_nineteen(monkeypatch):
+    journal = _worker_journal(monkeypatch, approved=True)
+    assert isinstance(journal, CappedJournal) and journal.cap == GA.MAX_IMAGES - 1
+
+
+def test_nit_a_role_whose_late_request_is_still_in_flight_is_not_asked_again():
+    p = Slow(1.0)
+    p.submits = 0
+    inner = p.submit
+
+    def counting(req, idempotency_key):
+        p.submits += 1
+        return inner(req, idempotency_key)
+    p.submit = counting
+    art = GA.ArtResult(english='a game')
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(1), budget_s=0.2)
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(1), budget_s=0.2)       # the next round, while the first request still runs
+    assert p.submits == 1
+    assert 'still in flight' in art.report['roles'][0]['reason'] and 'thing-0' not in art.decided
+    time.sleep(1.0)

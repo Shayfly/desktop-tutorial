@@ -57,3 +57,82 @@ class TheBuildCapOnPostgres(PG):
         j = CappedJournal(PostgresSubmissionJournal(self.pool), prefix='bld_a:game-free-art:', cap=1)
         j.begin('bld_a:game-free-art:hero:0', provider='p')
         self.assertEqual(j.keys_with_prefix('bld_a:game-free-art:'), {'bld_a:game-free-art:hero:0'})
+
+
+class _SlowCount:
+    """The real pool, its connections and cursors, with one change: after the count of begin_capped the cursor sleeps, holding its transaction open.
+    Without the advisory lock both workers count 19 inside that pause and both insert (21 keys); with it the second waits for the first to commit."""
+
+    def __init__(self, pool, pause):
+        self.pool, self.pause = pool, pause
+
+    def connection(self):
+        import contextlib
+        outer = self
+
+        @contextlib.contextmanager
+        def conn():
+            with outer.pool.connection() as c:
+                yield _Conn(c, outer.pause)
+        return conn()
+
+
+class _Conn:
+    def __init__(self, conn, pause):
+        self.conn, self.pause = conn, pause
+
+    def transaction(self):
+        return self.conn.transaction()
+
+    def cursor(self):
+        return _Cursor(self.conn.cursor(), self.pause)
+
+
+class _Cursor:
+    def __init__(self, cur, pause):
+        self.cur, self.pause = cur, pause
+
+    def __enter__(self):
+        self.cur.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self.cur.__exit__(*exc)
+
+    def execute(self, query, args=()):
+        out = self.cur.execute(query, args)
+        if query.startswith('SELECT count(*)'):
+            import time
+            time.sleep(self.pause)
+        return out
+
+    def fetchone(self):
+        return self.cur.fetchone()
+
+    def fetchall(self):
+        return self.cur.fetchall()
+
+
+class TheLockIsWhatHoldsTheCap(PG):
+    pool_size = 8
+
+    def test_two_workers_paused_between_the_count_and_the_insert_still_take_one_slot(self):
+        """Deterministic: each worker sleeps 0.6 s after counting 19. Only the advisory lock keeps the second from counting before the first inserts."""
+        prefix = 'bld_pause:game-free-art:'
+        for i in range(19):
+            PostgresSubmissionJournal(self.pool).begin(f'{prefix}stage-{i}:0', provider='gemini-image-x')
+        won, refused, barrier = [], [], threading.Barrier(2)
+
+        def worker(n):
+            j = CappedJournal(PostgresSubmissionJournal(_SlowCount(self.pool, 0.6)), prefix=prefix, cap=20)
+            barrier.wait()
+            try:
+                j.begin(f'{prefix}sprite-p{n}:0', provider='gemini-image-x')
+                won.append(n)
+            except SubmissionCapReached:
+                refused.append(n)
+        threads = [threading.Thread(target=worker, args=(n,)) for n in range(2)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual((len(won), len(refused)), (1, 1))
+        self.assertEqual(len(PostgresSubmissionJournal(self.pool).keys_with_prefix(prefix)), 20)

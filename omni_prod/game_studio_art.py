@@ -395,8 +395,10 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
                                   spend=spend, lock=out.lock)
             finally:
                 _settle_slot(out, role, note)
-            if ph is not None and not note.get('stored'):
-                rep['photo']['sent'] = True
+            if ph is not None:
+                rep['photo']['sent'] = True                       # the photo left with this request, or with an earlier attempt's (stored: true, not false)
+                if note.get('stored'):
+                    rep['photo']['sent_by_earlier_attempt'] = True
             data, mime = _fit_png(data, role) if role == 'hero' else _fit(data, mime, label=role)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the picture is absent, nothing replaces it
             if ph is not None and note.get('photo_request_made'):
@@ -534,6 +536,9 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         role, kind, note = s['role'], s['kind'], {'role': s['role']}
         if time.monotonic() >= deadline:
             return 'late', None, note, None
+        with art.lock:
+            if f'sprite-{role}' in art.pending:          # its request of an earlier round is still in flight: never a second request for it
+                return 'inflight', None, note, None
         try:
             if not _take_slot(art, provider, build_id, f'sprite-{role}'):
                 return 'cap', over_cap, note, None
@@ -558,6 +563,9 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         role, kind = s['role'], s['kind']
         if outcome == 'late':
             _role(art, role, kind, reason=f'not done within the art budget of {budget_s:g} s of this round: drawn in code (a later round reuses its picture if it lands)')
+            return
+        if outcome == 'inflight':
+            _role(art, role, kind, reason='its request of an earlier round is still in flight: drawn in code this round, not asked again (a later round reuses its picture)')
             return
         art.decided.add(role)
         if outcome in ('cap', 'failed'):
@@ -598,6 +606,8 @@ def public_report(report: dict) -> dict:
     out = {k: v for k, v in (report or {}).items() if k != 'photo'}
     photo = (report or {}).get('photo') or {}
     out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason', 'note', 'other_pictures')}
+    if photo.get('sent_by_earlier_attempt'):
+        out['photo']['sent_by_earlier_attempt'] = True
     return out
 
 

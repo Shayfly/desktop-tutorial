@@ -380,6 +380,59 @@
    ]
   },
   {
+   "id": "S22",
+   "what": "a resumed build that reuses the stored hero reports the photo as not sent (the re-review of #842, item 1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if ph is not None:\n                rep['photo']['sent'] = True",
+     "new": "            if ph is not None and not note.get('stored'):\n                rep['photo']['sent'] = True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_r1_a_resumed_build_that_reuses_the_stored_hero_still_says_the_photo_was_sent"
+   ],
+   "expect_failed": [
+    "test_r1_a_resumed_build_that_reuses_the_stored_hero_still_says_the_photo_was_sent"
+   ]
+  },
+  {
+   "id": "S23",
+   "what": "the worker hands the free game a bare journal, not the capped one (the re-review, item 3)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))",
+     "new": "            journal = PostgresSubmissionJournal(pool)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build",
+    "tests/test_game_free_sprites.py::test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_nineteen"
+   ],
+   "expect_failed": [
+    "test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build",
+    "test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_nineteen"
+   ]
+  },
+  {
+   "id": "S24",
+   "what": "a role whose late request is still in flight is asked again (nit of the re-review)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if f'sprite-{role}' in art.pending:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_nit_a_role_whose_late_request_is_still_in_flight_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_nit_a_role_whose_late_request_is_still_in_flight_is_not_asked_again"
+   ]
+  },
+  {
    "id": "SB1",
    "what": "the code-drawn fallback is drawn too when the role has its picture",
    "mutations": [
@@ -475,7 +528,28 @@
    ],
    "expect_failed": [
     "test_the_twenty_first_key_of_a_build_is_refused_and_writes_nothing",
-    "test_workers_racing_for_the_last_slots_never_pass_the_cap"
+    "test_workers_racing_for_the_last_slots_never_pass_the_cap",
+    "test_two_workers_paused_between_the_count_and_the_insert_still_take_one_slot"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "SP2",
+   "what": "the Postgres journal counts and inserts without the advisory lock (the re-review, item 2)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "                    cur.execute(\"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))\", (prefix,))",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_cap_pg.py::TheLockIsWhatHoldsTheCap"
+   ],
+   "expect_failed": [
+    "test_two_workers_paused_between_the_count_and_the_insert_still_take_one_slot"
    ],
    "envs": [
     "pg"
