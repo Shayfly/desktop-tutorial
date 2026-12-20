@@ -129,6 +129,156 @@ FILL = """(args) => { const [formIndex, round] = args; const f = document.forms[
     else v = 'בדיקה ' + (round + 1);
     if (v !== null) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); filled++; }
   } return filled; }"""
+# --- Customer view (gate VIEW, CALIBRATING): what a visitor sees and can do, on a desktop and on a phone. -------------------
+# Console errors, failed or error-status requests of the product itself, images that did not load or never show, a page that
+# did not load or is blank, internal links and anchors that lead nowhere, buttons that do nothing or cannot be pressed.
+# Everything here is generic (it never knows the product) and bounded (VIEW_BUDGET_S, caps per kind); a part that could not
+# run is NAMED in out["view"]["not_run"], never counted as a pass. Same-origin only: the sandbox has no network, so an
+# external address always fails there and says nothing about the product.
+VIEW_BUDGET_S = 40
+VIEW_PORTS = (("desktop", 1280, 900, False), ("mobile", 390, 844, True))
+VIEW_PAGE = """() => { const vis = (el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity || '1') > 0.05 && r.width > 0 && r.height > 0; };
+  const text = (document.body.innerText || '').replace(/\\s+/g, ' ').trim();
+  const shown = [...document.querySelectorAll('img, canvas, video, svg, input, button, select, textarea, a[href]')].filter(vis).length;
+  const imgs = [...document.images].map((im, i) => ({i, src: (im.currentSrc || im.getAttribute('src') || '').slice(0, 90),
+    complete: im.complete, w: im.naturalWidth, h: im.naturalHeight, shown: vis(im),
+    svg: /\\.svg(\\?|#|$)|^data:image\\/svg/i.test(im.currentSrc || im.getAttribute('src') || ''),
+    skip: !!im.closest('[hidden], [aria-hidden=true], dialog, [role=dialog], [role=tabpanel], details, template, noscript, [class*=modal], [class*=slide], [class*=carousel], [class*=swiper], [class*=tab], [class*=drawer], [class*=menu], [class*=lightbox]')}));
+  const big = [...document.querySelectorAll('canvas')].some(c => { const r = c.getBoundingClientRect(); return r.width * r.height > 0.5 * innerWidth * innerHeight; });
+  return {text: text.length, shown, imgs, canvas: big, height: document.documentElement.scrollHeight}; }"""
+VIEW_LINKS = """() => { const hrefs = [], anchors = [];
+  for (const a of document.querySelectorAll('a[href]')) { const raw = (a.getAttribute('href') || '').trim();
+    if (!raw || /^(tel|mailto|sms|javascript|data|blob):/i.test(raw)) continue;
+    const label = ((a.innerText || a.getAttribute('aria-label') || raw).trim()).slice(0, 40);
+    if (raw[0] === '#') { const id = decodeURIComponent(raw.slice(1));
+      if (id && id !== 'top' && !document.getElementById(id) && !document.getElementsByName(id).length) anchors.push([raw, label]); continue; }
+    let u; try { u = new URL(raw, location.href); } catch (e) { continue; }
+    if (u.origin !== location.origin) continue;
+    if (!hrefs.some(h => h[0] === u.pathname + u.search)) hrefs.push([u.pathname + u.search, label]); }
+  return {hrefs, anchors}; }"""
+VIEW_BUTTONS = """() => { let n = 0; const out = [];
+  for (const el of document.querySelectorAll('button, [role=button], input[type=button]')) {
+    const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0 || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    if (el.matches('[type=submit], [type=reset]') || (el.tagName === 'BUTTON' && !el.getAttribute('type') && el.closest('form'))) continue;
+    el.setAttribute('data-omni-btn', String(n++)); out.push(((el.innerText || el.value || el.getAttribute('aria-label') || '').trim() || el.tagName.toLowerCase()).slice(0, 40)); }
+  return out; }"""
+VIEW_STATE = """() => { const h = document.documentElement.outerHTML; let x = 0;
+  for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) | 0;
+  return [location.href, h.length, x, Math.round(scrollY), document.querySelectorAll('*').length].join('|'); }"""
+
+def view_audit(b):
+    """One pass per viewport on "/" (a fresh context: no state from the forms' clicks in the page). Fills out["view"] and findings."""
+    t0 = time.time()
+    v = {"status": "OK", "viewports": [], "images": {"total": 0, "broken": 0}, "links": {"checked": 0, "broken": 0},
+         "buttons": {"checked": 0, "dead": 0}, "console": 0, "failed_requests": 0, "not_run": [], "limits_hit": []}
+    out["view"] = v
+    hidden_by_port = {}
+    def add(kind, vp, message):
+        if sum(1 for f in out["findings"] if f.get("kind") == kind) < 5:
+            out["findings"].append({"kind": kind, "viewport": vp, "message": ("[%s] " % vp) + message[:380]})
+    for vp, w, h, mobile in VIEW_PORTS:
+        if time.time() - t0 > VIEW_BUDGET_S:
+            v["not_run"].append("%s: time budget %s s" % (vp, VIEW_BUDGET_S)); v["limits_hit"].append("time"); continue
+        con, bad, failed, popups, reqs_all = [], [], [], [], []
+        try:
+            ctx = b.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile, locale="he-IL")
+            pg = ctx.new_page()
+            def on_console(m):
+                if m.type == "error" and not m.text.startswith("Failed to load resource"):
+                    con.append(m.text[:200])
+            pg.on("console", on_console)
+            pg.on("pageerror", lambda e: con.append("uncaught: " + str(e)[:200]))
+            def on_resp(r):
+                if r.url.startswith(base) and r.status >= 400 and not r.url.endswith("/favicon.ico"):
+                    bad.append("%s %s -> %s" % (r.request.method, r.url[len(base):][:80], r.status))
+            def on_fail(r):
+                if r.url.startswith(base) and "ERR_ABORTED" not in str(r.failure):
+                    failed.append("%s %s (%s)" % (r.method, r.url[len(base):][:80], str(r.failure)[:60]))
+            pg.on("response", on_resp)
+            pg.on("requestfailed", on_fail)
+            pg.on("request", lambda r: reqs_all.append(r.url) if r.url.startswith(base) else None)
+            pg.on("dialog", lambda d: (popups.append("dialog"), d.accept()))
+            ctx.on("page", lambda p2: popups.append("page") if p2 is not pg else None)
+            resp = pg.goto(base + "/", wait_until="load", timeout=15000)
+            if resp is None or resp.status >= 400:
+                add("page_not_loaded", vp, 'the home page answered %s instead of a page' % (resp.status if resp else "nothing"))
+                continue
+            pg.wait_for_timeout(800)
+            for _ in range(40):                                    # scroll through the page so lazy images and sections load
+                if not pg.evaluate("() => { const y = scrollY; scrollBy(0, innerHeight * 0.9); return scrollY > y; }"):
+                    break
+                pg.wait_for_timeout(120)
+            pg.wait_for_timeout(700)
+            pg.evaluate("() => scrollTo(0, 0)")
+            page = pg.evaluate(VIEW_PAGE)
+            if page["text"] < 15 and page["shown"] < 2:
+                add("blank_page", vp, "the home page is blank: %s characters of text and %s visible elements" % (page["text"], page["shown"]))
+            broken = [i for i in page["imgs"] if i["src"] and i["complete"] and i["w"] == 0 and not i["svg"]]
+            v["images"]["total"] += len(page["imgs"]); v["images"]["broken"] += len(broken)
+            for i in broken[:3]:
+                add("broken_image", vp, "an image did not load: %s" % i["src"])
+            for i in page["imgs"]:
+                if i["w"] >= 120 and i["h"] >= 80 and not i["skip"]:
+                    hidden_by_port.setdefault((i["i"], i["src"]), {})[vp] = i["shown"]
+            for e in con[:3]:
+                add("console_error", vp, "console error on load: " + e)
+            v["console"] += len(con)
+            for e in (bad + failed)[:3]:
+                add("request_failed", vp, "the product's own request failed: " + e)
+            v["failed_requests"] += len(bad) + len(failed)
+            if vp == "desktop":
+                lk = pg.evaluate(VIEW_LINKS)
+                for raw, label in lk["anchors"][:3]:
+                    add("broken_link", vp, 'the link "%s" points to %s but nothing on the page has that id' % (label, raw))
+                v["links"]["broken"] += len(lk["anchors"])
+                for path, label in lk["hrefs"][:25]:
+                    if time.time() - t0 > VIEW_BUDGET_S:
+                        v["limits_hit"].append("links"); break
+                    v["links"]["checked"] += 1
+                    try:
+                        st = pg.request.get(base + path, timeout=5000, max_redirects=5).status
+                    except Exception as exc:
+                        st = "no answer (%s)" % str(exc)[:50]
+                    if not isinstance(st, int) or st >= 400:
+                        v["links"]["broken"] += 1
+                        add("broken_link", vp, 'the link "%s" -> %s answers %s' % (label, path[:80], st))
+            names = pg.evaluate(VIEW_BUTTONS)
+            if page["canvas"]:
+                v["not_run"].append("%s: buttons (a canvas fills the screen: a game, judged by its own probe)" % vp)
+                names = []
+            for n, name in enumerate(names[:12]):
+                if time.time() - t0 > VIEW_BUDGET_S:
+                    v["limits_hit"].append("buttons"); break
+                v["buttons"]["checked"] += 1
+                sel = '[data-omni-btn="%d"]' % n
+                try:
+                    before = pg.evaluate(VIEW_STATE); mark = len(reqs_all); npop = len(popups)
+                    pg.locator(sel).first.click(timeout=2500)
+                    pg.wait_for_timeout(600)
+                    after = pg.evaluate(VIEW_STATE)
+                    if before == after and len(reqs_all) == mark and len(popups) == npop:
+                        v["buttons"]["dead"] += 1
+                        add("dead_button", vp, 'the button "%s" did nothing when pressed: no request, no change on the page' % name)
+                except Exception as exc:
+                    reason = str(exc).split("\n")[0][:90]
+                    v["buttons"]["dead"] += 1
+                    add("button_blocked", vp, 'the button "%s" could not be pressed: %s' % (name, reason))
+                finally:
+                    try:
+                        if pg.url.rstrip("/") != base:
+                            pg.goto(base + "/", wait_until="load", timeout=10000); pg.evaluate(VIEW_BUTTONS)
+                    except Exception:
+                        pass
+            ctx.close()
+        except Exception as exc:
+            v["status"] = "PARTIAL"; v["not_run"].append("%s: %s: %s" % (vp, type(exc).__name__, str(exc)[:120]))
+    for (idx, src), seen in hidden_by_port.items():
+        if len(seen) == len(VIEW_PORTS) and not any(seen.values()):
+            add("asset_not_visible", "all", "an image loaded but is never visible on a desktop or a phone screen: %s" % src)
+    if v["not_run"] and v["status"] == "OK":
+        v["status"] = "PARTIAL"
 try:
   phase = "launch"
   with sync_playwright() as p:
@@ -181,6 +331,11 @@ try:
         elif feedback_missing(first, second):
             finding("feedback_disappears", "form %r: the first submit showed %r, the second successful submit showed no message at all "
                     "(an element hidden after the first message is never shown again)" % (fid, first["revealed"][0]))
+    phase = "view"
+    try:
+        view_audit(b)
+    except Exception as exc:                  # the customer-view pass never takes the form check down with it, and never reads as a pass
+        out["view"] = {"status": "NOT_RUN", "not_run": ["%s: %s" % (type(exc).__name__, str(exc)[:200])]}
     b.close()
 except BaseException as exc:
   import traceback
@@ -200,6 +355,51 @@ import inspect as _inspect  # noqa: E402
 PROBE = PROBE.replace('#FEEDBACK_MISSING#', _inspect.getsource(feedback_missing))   # one rule, run in both places
 
 BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')
+
+# Gate VIEW (skill_units.gate.CALIBRATING): what a visitor sees and can do, on a desktop and on a phone. It warns by default
+# (the owner's rule of 2026-11-16: a new gate warns on three builds before it blocks): the findings are in last_probe['view'],
+# in the build log and in the evidence of every build. OMNI_GATE_VIEW = block | warn | off. In block mode a finding fails the
+# build as a BROWSER failure with the repair text below, so the repair loop gets the exact element and the exact fix.
+VIEW_GATE = 'VIEW'
+VIEW_FIX = {
+    'console_error': 'Open the page, read the console error named here and remove its cause (a wrong selector, a missing '
+                     'element, a failed call). The page must load with an empty console.',
+    'request_failed': 'The product asked its own server for something that is missing or failed. Fix the path in the page, or '
+                      'add the route or file it asks for; a page must not request an address nobody serves.',
+    'broken_image': 'The image address does not load. Point it at a file that exists and is served (or an inline data URI), '
+                    'keep the alt text, and never leave an <img> with an empty or wrong src.',
+    'broken_link': 'The link leads nowhere. Add the page or section it names (an anchor needs an element with that id), or '
+                   'point the link at a page that exists. Do not leave "#" placeholders or dead routes.',
+    'dead_button': 'The button gives the visitor no sign that anything happened. Attach its handler, or make it do what its '
+                   'label says (open, close, save, filter, navigate) with a visible change; remove a button that has no job.',
+    'button_blocked': 'Something covers the button or it is outside the screen, so a visitor cannot press it. Fix the layout '
+                      '(z-index, position, overflow, an invisible layer on top) so a normal click or tap reaches it.',
+    'blank_page': 'The home page shows (almost) nothing. Make the server answer with the real page, with its content visible '
+                  'on load, and not an empty shell that depends on a script that failed.',
+    'page_not_loaded': 'The home page did not load as a page. "/" must answer 200 with the product page.',
+    'asset_not_visible': 'An image that loads is hidden on every screen size (display:none, zero size, or covered). Show it '
+                         'where the design places it, or remove it: the customer paid for it and must see it.',
+}
+VIEW_KINDS = tuple(VIEW_FIX)
+
+
+def view_mode() -> str:
+    """block | warn | off (OMNI_GATE_VIEW; any other value raises, no silent default)."""
+    from .skill_units import gate as G
+    return G.mode(VIEW_GATE)
+
+
+def view_repair_text(findings) -> str:
+    """The correction text of a VIEW failure: each finding with its viewport and element, then the fix for each kind once."""
+    lines = [f"- {f.get('message', '')}" for f in findings[:12]]
+    kinds = []
+    for f in findings:
+        if f.get('kind') in VIEW_FIX and f['kind'] not in kinds:
+            kinds.append(f['kind'])
+    fixes = [f"- {k}: {VIEW_FIX[k]}" for k in kinds]
+    return ('A headless browser loaded "/" on a desktop (1280x900) and on a phone (390x844), scrolled the whole page, '
+            'followed its own links and pressed its buttons. What it found:\n' + '\n'.join(lines)
+            + '\nHow to fix:\n' + '\n'.join(fixes))
 
 # A probe that dies before it prints its result (Chromium failed to launch, the page load timed out on a slow runner, the
 # process was killed) is run again, at most this many times in all. A probe that DID report (findings, forms) is never run
@@ -335,12 +535,47 @@ class BrowserFlowExecutor:
                            'findings': probe.get('findings', [])}
         if notes:
             self.last_probe['retried'] = len(notes)          # the probe reported only after this many attempts that did not
-        if not blocking:
-            return ExecutionReport(report.passed, report.failures, log) if notes else report
-        message = 'the product misbehaves in a real browser: ' + '; '.join(f['message'] for f in blocking[:4])
-        detail = ('A headless browser opened "/", filled every form with plausible values and submitted it twice. '
-                  'Fix the page so every action gives visible feedback every time (do not leave a message element '
-                  'permanently hidden after its first use), and so no JavaScript error is thrown.\n'
-                  + json.dumps(probe.get('forms', [])[:4], ensure_ascii=False)[:1500])
+        view_blocking, log = self._judge_view(probe, log)
+        if view_blocking is not None and not blocking and view_blocking == 'unverified':
+            return unverified(BROWSER_FAILURE_ID, 'the customer-view pass did not run: ' + '; '.join(
+                (probe.get('view') or {}).get('not_run') or ['no result']), log)
+        view_failed = [f for f in probe.get('findings', []) if f.get('kind') in VIEW_KINDS] if view_blocking == 'block' else []
+        if not blocking and not view_failed:
+            return ExecutionReport(report.passed, report.failures, log) if (notes or self.last_probe.get('view')) else report
+        failed = blocking + view_failed
+        if view_failed:
+            self.last_probe['status'] = 'failed'
+        message = 'the product misbehaves in a real browser: ' + '; '.join(f['message'] for f in failed[:4])
+        detail = ''
+        if blocking:
+            detail = ('A headless browser opened "/", filled every form with plausible values and submitted it twice. '
+                      'Fix the page so every action gives visible feedback every time (do not leave a message element '
+                      'permanently hidden after its first use), and so no JavaScript error is thrown.\n'
+                      + json.dumps(probe.get('forms', [])[:4], ensure_ascii=False)[:1500])
+        if view_failed:
+            detail = (detail + '\n' if detail else '') + view_repair_text(view_failed)
         return ExecutionReport(False, (AcceptanceFailure(BROWSER_FAILURE_ID, message, detail),),
                                log + '\n' + message)
+
+    def _judge_view(self, probe, log):
+        """The VIEW gate on a probe that reported. Returns (mode or 'unverified' or None, log). None: the probe has no view
+        pass (an older probe result) or the gate is off. warn: recorded in last_probe['view'] and the log, nothing fails.
+        A view pass that did not run is never a pass: warn names it, block returns 'unverified'."""
+        mode = view_mode()                      # a bad OMNI_GATE_VIEW raises here, on every probe, never in silence
+        view = probe.get('view')
+        if mode == 'off' or view is None:       # PROBE always writes out["view"] (NOT_RUN when the pass crashed): None = a result from before the gate
+            return None, log
+        if not isinstance(view, dict):
+            view = {'status': 'NOT_RUN', 'not_run': ['the view pass returned %s, not an object' % type(view).__name__]}
+        found = [f for f in probe.get('findings', []) if f.get('kind') in VIEW_KINDS]
+        status = view.get('status') if view.get('status') in ('OK', 'PARTIAL', 'NOT_RUN') else 'NOT_RUN'
+        self.last_probe['view'] = {'mode': mode, 'status': status, 'images': view.get('images'), 'links': view.get('links'),
+                                   'buttons': view.get('buttons'), 'console': view.get('console'),
+                                   'failed_requests': view.get('failed_requests'), 'not_run': list(view.get('not_run') or [])[:6],
+                                   'limits_hit': list(view.get('limits_hit') or [])[:6], 'findings': found[:20]}
+        for f in found[:8]:
+            log += '\nGATE_WARN gate=VIEW mode=%s %s: %s' % (mode, f.get('kind'), f.get('message', ''))
+        if status == 'NOT_RUN' or (status == 'PARTIAL' and not found and mode == 'block' and not view.get('images')):
+            log += '\nGATE_NOT_RUN gate=VIEW mode=%s %s' % (mode, '; '.join(self.last_probe['view']['not_run']))
+            return ('unverified' if mode == 'block' else mode), log
+        return mode, log

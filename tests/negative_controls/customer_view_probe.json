@@ -1,0 +1,358 @@
+{
+ "pr": "customer-view-probe",
+ "sha256": [
+  "omni_prod/browser_probe.py",
+  "tests/test_customer_view_probe.py",
+  "tests/test_customer_view_probe_real.py",
+  "omni_prod/browser_fixtures.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "warn mode no longer records the finding: the build log and the evidence say nothing about what the visitor sees",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "'findings': found[:20]}",
+     "new": "'findings': []}"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_warn_records_the_finding_and_does_not_fail_the_build"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "block mode ignores the view findings: a broken page passes where the owner asked for a block",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if view_blocking == 'block' else []",
+     "new": "if False else []"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_block_fails_with_the_element_the_viewport_and_the_fix",
+    "test_a_view_blocking_finding_does_not_hide_a_form_failure"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a view pass that did not run reads as a pass in block mode",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "return ('unverified' if mode == 'block' else mode), log",
+     "new": "return mode, log"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_a_pass_that_did_not_run_is_never_a_pass_in_block_mode"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "mode off still judges the view",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if mode == 'off' or view is None:",
+     "new": "if view is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_off_ignores_the_view_findings"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the dead-button repair text loses its instruction: the repair loop gets a complaint and no fix",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "'dead_button': 'The button gives the visitor no sign that anything happened. Attach its handler, or make it do what its '",
+     "new": "'dead_button': 'The button gives the visitor no sign that anything happened. Fix it, or make it do what its '"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_block_fails_with_the_element_the_viewport_and_the_fix",
+    "test_a_view_blocking_finding_does_not_hide_a_form_failure"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "VIEW leaves CALIBRATING: it blocks by default before three builds calibrated it",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "    'VIEW',      # what a visitor sees, on a desktop and a phone: console, requests, images, links, buttons, a blank page (omni_prod/browser_probe)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py",
+    "tests/test_gates_calibrating.py"
+   ],
+   "expect_failed": [
+    "test_view_is_a_calibrating_gate_that_warns_by_default",
+    "test_every_calibrating_gate_warns_by_default_and_the_proven_ones_block"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a view kind joins the always-blocking list: the gate stops warning for it",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')",
+     "new": "BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error', 'dead_button')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_every_kind_has_a_repair_text_and_the_probe_can_emit_it",
+    "test_off_ignores_the_view_findings",
+    "test_warn_records_the_finding_and_does_not_fail_the_build"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "browser only: the page is not scrolled, so a lazy image far below the fold is never seen",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "for _ in range(40):                                    # scroll",
+     "new": "for _ in range(0):                                    # scroll"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_broken_image_far_below_the_fold_is_caught_after_scrolling"
+   ],
+   "expect_failed": [
+    "test_a_broken_image_far_below_the_fold_is_caught_after_scrolling"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "browser only: the phone screen is dropped: an image only a phone loads, and the phone's console, are never seen",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "VIEW_PORTS = ((\"desktop\", 1280, 900, False), (\"mobile\", 390, 844, True))",
+     "new": "VIEW_PORTS = ((\"desktop\", 1280, 900, False),)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_broken_image_only_a_phone_loads_is_caught",
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_console_error_is_caught_on_both_screens"
+   ],
+   "expect_failed": [
+    "test_a_broken_image_only_a_phone_loads_is_caught",
+    "test_a_console_error_is_caught_on_both_screens"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "browser only: the status of an internal link is never judged",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if not isinstance(st, int) or st >= 400:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_link_to_a_missing_page_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_link_to_a_missing_page_is_caught"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "browser only: a button that does nothing passes",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if before == after and len(reqs_all) == mark and len(popups) == npop:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_button_that_does_nothing_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_button_that_does_nothing_is_caught"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "browser only: a button nobody can press is swallowed",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "add(\"button_blocked\", vp, 'the button \"%s\" could not be pressed: %s' % (name, reason))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_button_nobody_can_press_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_button_nobody_can_press_is_caught"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "browser only: an image that loads but is never shown is not reported",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if len(seen) == len(VIEW_PORTS) and not any(seen.values()):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_an_image_that_loads_but_never_shows_is_caught"
+   ],
+   "expect_failed": [
+    "test_an_image_that_loads_but_never_shows_is_caught"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "browser only: console errors are not collected",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if m.type == \"error\" and not m.text.startswith(\"Failed to load resource\"):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_console_error_is_caught_on_both_screens"
+   ],
+   "expect_failed": [
+    "test_a_console_error_is_caught_on_both_screens"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "browser only: the product's own failed requests are not collected",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if r.url.startswith(base) and r.status >= 400 and not r.url.endswith(\"/favicon.ico\"):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_failed_request_of_the_product_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_failed_request_of_the_product_is_caught"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "browser only: a blank home page passes",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if page[\"text\"] < 15 and page[\"shown\"] < 2:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_blank_page_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_blank_page_is_caught"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "browser only: images that did not load are not counted",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "broken = [i for i in page[\"imgs\"] if i[\"src\"] and i[\"complete\"] and i[\"w\"] == 0 and not i[\"svg\"]]",
+     "new": "broken = []"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_broken_image_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_broken_image_is_caught"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "browser only: an anchor with no target is not reported",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if (id && id !== 'top' &&",
+     "new": "if (false && id !== 'top' &&"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_an_anchor_with_no_target_is_caught"
+   ],
+   "expect_failed": [
+    "test_an_anchor_with_no_target_is_caught"
+   ]
+  }
+ ]
+}
