@@ -407,7 +407,7 @@ class _Stub:
                         body.pop('interpreter')
                     return self._send(200, body)
                 if path.endswith('/memory'):
-                    return self._send(200, {'schema': 'project-memory/1'})
+                    return self._send(200, {'schema': 'project-memory/2'})
                 return self._send(404, {})
 
             def do_GET(self):

@@ -1,0 +1,168 @@
+{
+ "pr": "project-memory-m1",
+ "sha256": [
+  "tests/test_project_memory.py",
+  "tests/test_project_memory_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the modifications section reads the PUBLIC id instead of the internal key (cross-key: its rows vanish)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    out['modifications'] = modifications(pool, internal_key)\n",
+     "new": "    out['modifications'] = modifications(pool, project_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the REJECTED changes are dropped from the digest (\"do not repeat\" lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "for m in mods if m['status'] == 'REJECTED']",
+     "new": "for m in mods if False]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_priority_order_accepted_rejected_failed_brand_failure"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "brand reads the latest brief revision instead of the one the approval binds",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "JOIN project_briefs b ON b.id = a.brief_id ",
+     "new": "JOIN project_briefs b ON b.project_id = a.project_id "
+    },
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "ORDER BY a.created_at DESC, a.id DESC LIMIT 1",
+     "new": "ORDER BY b.revision DESC LIMIT 1"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_brand_is_the_approved_revision_not_the_latest_draft",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the max_chars bound is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "            if used + len(line) + 1 > max_chars:\n",
+     "new": "            if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_bound_is_kept_and_the_cut_is_counted"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "brand is placed before accepted changes",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    lines, sections, used = [], {}, 0\n",
+     "new": "    groups = groups[3:4] + groups[:3] + groups[4:]  # NEGATIVE CONTROL\n    lines, sections, used = [], {}, 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_bound_is_kept_and_the_cut_is_counted",
+    "test_priority_order_accepted_rejected_failed_brand_failure"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "error_message / reason is not redacted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    return redact(str(text or ''))[:n]\n",
+     "new": "    return str(text or '')[:n]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_failures_are_the_failed_builds_only_redacted",
+    "test_rejection_reason_is_kept_and_redacted",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an 'unavailable' section is reported as present instead of in missing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "if snap.get(k) == 'unavailable' or k not in snap]",
+     "new": "if k not in snap]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py",
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unavailable_section_is_missing_not_empty"
+   ],
+   "expect_failed_pg": [
+    "test_a_database_error_is_unavailable_and_missing",
+    "test_an_unavailable_section_is_missing_not_empty"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the page keeps the old schema id",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "SCHEMA = 'project-memory/2'",
+     "new": "SCHEMA = 'project-memory/1'"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_schema_is_version_2"
+   ]
+  }
+ ]
+}

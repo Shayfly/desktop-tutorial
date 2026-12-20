@@ -422,7 +422,7 @@ def verify(base: str, *, expect_sha: str | None = None, bypass: str | None = Non
     check('conversation_persists', o.status == 200 and n >= 2 and contract_ok,      # PR #9 response contract
           {**_http_evidence(o), 'messages': n, 'contract_ok': contract_ok})
     o = a.call('GET', f'/api/v28/projects/{pid}/memory')
-    check('project_memory', o.status == 200 and isinstance(o.data, dict) and o.data.get('schema') == 'project-memory/1',
+    check('project_memory', o.status == 200 and isinstance(o.data, dict) and o.data.get('schema') == 'project-memory/2',
           _http_evidence(o))
     o = client().call('GET', f'/api/v28/projects/{pid}/conversation')
     check('unauthenticated_denied', o.status in (401, 403), _http_evidence(o))
