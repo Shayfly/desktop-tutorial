@@ -92,7 +92,8 @@
    ],
    "expect_failed": [
     "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
-    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
    ]
   },
   {
@@ -127,7 +128,8 @@
    ],
    "expect_failed": [
     "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
-    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
    ]
   },
   {

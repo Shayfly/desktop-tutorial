@@ -8,8 +8,10 @@ stylesheets they force nothing (the orchestrator's decision after the review of 
 Real path: the real ContentSiteGenerator, section library, css_guard, gates and RoutedModelGateway (tests/test_site_crew_review.py);
 the only double is the provider's answer. No model's judgement is verified.
 """
+import dataclasses
 import json
 import unittest
+from unittest import mock
 
 from omni_prod import skills_runtime as S
 from omni_prod import site_content as SC
@@ -148,19 +150,72 @@ class EachMeasureReadsTheStylesheetNotThePrompt(unittest.TestCase):
         self.assertEqual(measure(good, HEB)['status'], S.MET)
 
 
-class TheOtherThreeMeasures(unittest.TestCase):
-    GUARDED = '@media (prefers-reduced-motion:reduce){.btn{transition:none}}'
+class AMeasureThatCrashesIsSaidAndTheBuildGoesOn(unittest.TestCase):
+    def raising(self):
+        def boom(css, hebrew):
+            raise ValueError('a stylesheet this measure cannot read')
+        return tuple(dataclasses.replace(s, measure=boom) if s.key == COLOR else s for s in S.CREW_SKILLS)
 
-    def test_micro_interactions(self):
-        ok = '.btn{transition:background-color var(--motion-fast) var(--motion-ease)}' + self.GUARDED
-        self.assertEqual(measure(ok, MICRO)['status'], S.MET)
-        for bad in ('.btn{transition:background-color var(--motion-fast)}', '.btn{transition:all var(--motion-fast)}' + self.GUARDED,
-                    '@keyframes rise{from{opacity:0}to{opacity:1}}.hero{animation:rise var(--motion-base)}',
-                    '.btn{transition-property:all}' + self.GUARDED):
-            with self.subTest(css=bad):
-                self.assertEqual(measure(bad, MICRO)['status'], S.NOT_MET)
-        self.assertEqual(measure('.btn{border-radius:0}', MICRO)['status'], S.NOT_MEASURABLE)
-        self.assertEqual(measure('.btn{transition:color var(--motion-fast)}' + self.GUARDED.replace('transition:none', 'transition:none'), MICRO)['status'], S.MET)
+    def test_the_crashed_measure_is_not_run_and_the_others_still_measure(self):
+        with mock.patch.object(S, 'CREW_SKILLS', self.raising()):
+            out = {m['key']: m for m in S.measure_crew('h1{font-size:var(--text-56)}h2{font-size:var(--text-24)}', {'p': 'x'})}
+        self.assertEqual(out[COLOR]['status'], S.NOT_RUN)
+        self.assertEqual(out[COLOR]['detail'], 'ValueError: a stylesheet this measure cannot read')
+        self.assertEqual(out[HIER]['status'], S.MET)
+
+    def test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run(self):
+        with mock.patch.object(S, 'CREW_SKILLS', self.raising()):
+            engine, _ = build()
+        measured = {m['key']: m['status'] for m in review_of(engine)['rounds'][0]['skills']['measured']}
+        self.assertEqual(measured[COLOR], S.NOT_RUN)
+        self.assertEqual(review_of(engine)['outcome'], 'passed')
+
+
+class TheOtherThreeMeasures(unittest.TestCase):
+    RM = '@media (prefers-reduced-motion:reduce){.btn{transition:none}}'
+
+    def micro(self, css, base=''):
+        with mock.patch.object(S, '_base_css', return_value=base):
+            return measure(css, MICRO)
+
+    def test_micro_interactions_ask_the_page_not_the_design_layer_for_the_reduced_motion_rule(self):
+        moving = '.btn{transition:background-color var(--motion-fast) var(--motion-ease)}'
+        self.assertEqual(self.micro(moving + self.RM)['status'], S.MET)                           # the design layer carries it
+        self.assertEqual(self.micro(moving, base=self.RM)['status'], S.MET)                       # the library's base carries it
+        self.assertEqual(self.micro(moving)['status'], S.NOT_MET)                                 # nobody carries it
+        self.assertEqual(measure(moving, MICRO)['status'], S.MET)                                 # the real base layer has the global reset
+        self.assertIn('prefers-reduced-motion', S._base_css())
+
+    def test_only_a_reduce_rule_is_a_guard(self):
+        moving = '.btn{transition:color var(--motion-fast)}'
+        for not_a_guard in ('@media (min-width:600px){.x{color:red}}', '@media (prefers-reduced-motion:no-preference){.btn{color:red}}',
+                            '@media (max-width:600px){.btn{transition:none}}'):
+            with self.subTest(css=not_a_guard):
+                self.assertEqual(self.micro(moving + not_a_guard)['status'], S.NOT_MET)
+        self.assertEqual(self.micro(moving + '@media (prefers-reduced-motion: reduce){.btn{transition:none}}')['status'], S.MET)
+
+    def test_a_reset_or_a_zero_duration_is_no_motion(self):
+        for reset in ('.x{transition:none}', '.x{animation:none}', '.x{transition:all 0s}', '.x{transition:all 0ms}',
+                      '.x{transition-duration:0s}', '.x{animation-name:none}', '.x{transition:none}.y{animation:none}'):
+            with self.subTest(css=reset):
+                self.assertEqual(self.micro(reset)['status'], S.NOT_MEASURABLE)
+
+    def test_every_way_to_animate_every_property_is_flagged(self):
+        for css in ('.x{transition:all var(--motion-fast)}', '.x{transition:color .2s,all .2s}', '.x{transition:all .2s,color .2s}',
+                    '.x{transition-property:all;transition-duration:.2s}', '.x{transition:.2s}',
+                    '.x{transition:var(--motion-fast) var(--motion-ease)}', '.x{transition:.2s ease-in-out}',
+                    '.x{transition:color .2s,var(--motion-fast)}', '.x{transition-duration:.2s}'):
+            with self.subTest(css=css):
+                self.assertEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)
+        for css in ('.x{transition:color .2s}', '.x{transition:opacity var(--motion-fast) var(--motion-ease),transform .2s}',
+                    '.x{transition-property:opacity;transition-duration:.2s}', '.x{transition:background-color .2s ease-in}'):
+            with self.subTest(css=css):
+                self.assertEqual(self.micro(css, base=self.RM)['status'], S.MET)
+
+    def test_animation_name_and_keyframes_are_motion(self):
+        self.assertEqual(self.micro('.x{animation-name:rise}')['status'], S.NOT_MET)               # no guard anywhere
+        self.assertEqual(self.micro('.x{animation-name:rise}', base=self.RM)['status'], S.MET)
+        self.assertEqual(self.micro('@keyframes rise{from{opacity:0}to{opacity:1}}')['status'], S.NOT_MET)
 
     def colour_rules(self, accent: int, base: int) -> str:
         return ''.join(f'.a{i}{{background:var(--color-primary)}}' for i in range(accent)) + \
@@ -174,15 +229,56 @@ class TheOtherThreeMeasures(unittest.TestCase):
         keyframes = '@keyframes pulse{from{background:var(--color-primary)}to{background:var(--color-primary)}}'
         self.assertEqual(measure(self.colour_rules(3, 5) + keyframes, COLOR)['status'], S.MET)       # keyframe steps are not rules of the page
 
+    def test_the_share_is_compared_before_it_is_rounded(self):
+        self.assertEqual(measure(self.colour_rules(21, 31), COLOR)['status'], S.NOT_MET)            # 21 of 52 = 0.4038, which rounds to 0.40
+        self.assertEqual(measure(self.colour_rules(20, 32), COLOR)['status'], S.MET)                # 20 of 52 = 0.3846
+
+    def test_what_is_not_the_accent_is_not_counted_as_it(self):
+        rest = ''.join(f'.b{i}{{color:var(--color-text)}}' for i in range(8))
+        for not_accent in ('.a{background:color-mix(in srgb,var(--color-primary) 20%,var(--color-bg))}', '.a{outline:2px solid var(--color-primary)}',
+                           '.a{outline-color:var(--color-primary)}', '.btn:focus-visible{border-color:var(--color-primary)}',
+                           '.btn:focus{background:var(--color-primary)}', '.a{background:var(--color-primary-soft)}',
+                           '.a{color:var(--color-primary-dark)}'):
+            with self.subTest(css=not_accent):
+                self.assertEqual(measure(not_accent * 10 + rest, COLOR)['status'], S.MET)            # counted as the accent, 10 of 18 would fail
+
+    def test_every_property_that_names_the_accent_counts(self):
+        rest = ''.join(f'.b{i}{{color:var(--color-text)}}' for i in range(6))
+        for accent in ('.a{background:var(--color-primary)}', '.a{border:1px solid var(--color-primary)}',
+                       '.a{border-top:2px solid var(--color-primary)}', '.a{border-bottom:2px solid var(--color-primary)}',
+                       '.a{fill:var(--color-primary)}', '.a{stroke:var(--color-primary)}', '.a{color:var(--color-primary, #123456)}',
+                       '.a{box-shadow:0 0 0 1px var(--color-primary)}', '.a{text-decoration-color:var(--color-primary)}'):
+            with self.subTest(css=accent):
+                self.assertEqual(measure(accent * 5 + rest, COLOR)['status'], S.NOT_MET)            # 5 accent rules of 11
+
+    def test_the_libraries_own_stylesheets_are_not_flagged(self):
+        from omni_prod.section_library import BASE_CSS, DESIGN_CSS
+        for name, css in (('DESIGN_CSS', DESIGN_CSS), ('BASE_CSS + DESIGN_CSS', BASE_CSS + DESIGN_CSS)):
+            with self.subTest(sheet=name):
+                self.assertNotEqual(measure(css, COLOR)['status'], S.NOT_MET)
+                self.assertNotEqual(measure(css, CONS)['status'], S.NOT_MET)
+                self.assertNotEqual(measure(css, MICRO)['status'], S.NOT_MET)
+
     def test_visual_consistency(self):
         sizes = lambda n: ''.join(f'.s{i}{{font-size:var(--text-{px})}}' for i, px in enumerate((12, 14, 16, 20, 24, 32, 40, 56, 72)[:n]))
         spaces = lambda n: ''.join(f'.p{i}{{padding:var(--space-{px})}}' for i, px in enumerate((4, 8, 16, 24, 32, 48, 64, 96)[:n]))
-        self.assertEqual(measure(sizes(6) + spaces(6), CONS)['status'], S.MET)
-        self.assertEqual(measure(sizes(7), CONS)['status'], S.NOT_MET)
-        self.assertEqual(measure(spaces(7), CONS)['status'], S.NOT_MET)
+        self.assertEqual(measure(sizes(8) + spaces(8), CONS)['status'], S.MET)                      # the library itself uses 8 and 8
+        self.assertEqual(measure(sizes(9), CONS)['status'], S.NOT_MET)
         self.assertEqual(measure('h1{margin:0}', CONS)['status'], S.NOT_MEASURABLE)
         self.assertEqual(measure('.a{padding:var(--space-8) var(--space-16)}.b{margin:var(--space-8) var(--space-16)}', CONS)['detail'],
-                         '0 type sizes and 2 spacing steps')                                    # one step used twice counts once
+                         '0 type sizes and 2 spacing sizes')                                    # one step used twice counts once
+
+    def test_raw_sizes_count_and_are_never_a_pass_by_silence(self):
+        raw_text = ''.join(f'.s{i}{{font-size:{0.8 + i / 10}rem}}' for i in range(9))
+        raw_space = ''.join(f'.p{i}{{padding:{i + 1}px}}' for i in range(9))
+        font = ''.join(f'.f{i}{{font:{10 + i}px/1.4 sans-serif}}' for i in range(9))
+        for css in (raw_text, raw_space, font):
+            with self.subTest(css=css[:30]):
+                self.assertEqual(measure(css, CONS)['status'], S.NOT_MET)
+        self.assertEqual(measure('.a{padding:0;margin:0 auto;gap:0}', CONS)['status'], S.NOT_MEASURABLE)   # 0 and auto are no size
+        mobile_first = ('h1{font-size:var(--text-24)}p{font-size:var(--text-16);padding:var(--space-16)}'
+                        '@media (min-width:900px){h1{font-size:var(--text-56)}p{padding:var(--space-32)}}')
+        self.assertEqual(measure(mobile_first, CONS)['status'], S.MET)
 
 
 if __name__ == '__main__':
