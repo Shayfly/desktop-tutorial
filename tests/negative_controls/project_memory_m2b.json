@@ -1,0 +1,62 @@
+{
+ "pr": "project-memory-m2b",
+ "sha256": [
+  "tests/test_write_env_project_memory.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the host line writes inject (the digest would reach a model without the owner)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "new": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=inject\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_absent_value_becomes_record",
+    "test_the_written_value_is_a_value_the_worker_accepts_and_never_inject"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the host line overwrites a value WORKER_ENV or a secret set",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "new": "sed -i '/^OMNI_PROJECT_MEMORY=/d' .env; echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_explicit_value_is_kept",
+    "test_override_value_is_kept"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the host line is dropped (record never turns on)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_absent_value_becomes_record",
+    "test_the_written_value_is_a_value_the_worker_accepts_and_never_inject"
+   ]
+  }
+ ]
+}
