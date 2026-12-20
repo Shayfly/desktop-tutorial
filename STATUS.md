@@ -1,3 +1,8 @@
+# 2026-12-20 - Games: the probe plays the game the model drew, with a real finger (Claude Code; PR #817, draft)
+
+- Implemented, verified locally (browser one at a time): g.play and g.track declarations, a real touch (CDP) on the joystick, the buttons and the game, drawn controls, a button that sat on the joystick (fixed). Negative controls: game_free_real_controls 14/14, game_free_real_controls_prompt 2/2. CI on the head SHA: not yet.
+- Known limits (not verified, by design): a game that declares g.play as the whole screen and draws a small pitch passes (the area is the declaration, not the pixels); a rectangle drawn as a button with no arrow and no short label is not seen; games already built in production are not re-probed; a control whose effect is only on state nobody tracks and that leaves the picture unchanged is called dead (the finding says to add the field to g.track).
+
 # 2026-12-20 - Release note: main a0e0a0d9 to production (Claude Code, orchestrator)
 
 - Releases #794 (the prompts agree with the gates that judge their output) and #813 (in the owner_led conversation the model reads an attached image, or says plainly it could not; owner account only). Merged a0e0a0d9 at head b4da12e0, CI green on that SHA.
