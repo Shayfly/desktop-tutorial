@@ -448,7 +448,8 @@
    "expect_failed": [
     "test_the_committed_docs_are_the_render_of_the_mapping",
     "test_the_docs_never_read_the_inventory",
-    "test_the_master_and_skill_effect_words"
+    "test_the_master_and_skill_effect_words",
+    "test_the_mapping_of_the_plan"
    ]
   },
   {

@@ -136,7 +136,6 @@ class TheStates(unittest.TestCase):
         self.assertEqual(S.plan_state('PARTIAL'), 'PARTIAL')
         self.assertEqual(S.plan_state('NOT_CONFIGURED'), 'PARTIAL')
         self.assertEqual(S.plan_state('NOT_CONFIGURED', has_code=False), 'NOT_IMPLEMENTED')
-        self.assertEqual(S.plan_state('LIVE'), 'VERIFIED')                 # MASTER LIVE: the common rule
         words = (skill_effect.NOT_RUN, skill_effect.GUIDANCE_ONLY, skill_effect.CHECKS_RAN_CLEAN,
                  skill_effect.FINDING_CLEARED, skill_effect.FINDING_OPEN)
         for word in words:
