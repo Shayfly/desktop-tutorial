@@ -1,0 +1,101 @@
+{
+ "pr": "webp-size",
+ "sha256": [
+  "tests/test_webp_size.py"
+ ],
+ "controls": [
+  {
+   "id": "W1",
+   "what": "a WebP has no size again (check_image skips its bounds)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        width, height = _webp_size(data)\n        return \"image/webp\", width, height\n",
+     "new": "        return \"image/webp\", None, None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_an_8x8_webp_is_refused_by_check_image",
+    "tests/test_webp_size.py::test_each_webp_header_gives_its_width_and_height[kw0-VP8 ]",
+    "tests/test_webp_size.py::test_each_webp_header_gives_its_width_and_height[kw1-VP8L]",
+    "tests/test_webp_size.py::test_each_webp_header_gives_its_width_and_height[kw2-VP8X]"
+   ],
+   "expect_failed": [
+    "test_an_8x8_webp_is_refused_by_check_image",
+    "test_each_webp_header_gives_its_width_and_height[kw0-VP8 ]",
+    "test_each_webp_header_gives_its_width_and_height[kw1-VP8L]",
+    "test_each_webp_header_gives_its_width_and_height[kw2-VP8X]"
+   ]
+  },
+  {
+   "id": "W2",
+   "what": "the lossy VP8 header is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if chunk == b\"VP8 \" and len(body) >= 10",
+     "new": "    if False and len(body) >= 10"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_an_8x8_webp_is_refused_by_check_image",
+    "tests/test_webp_size.py::test_each_webp_header_gives_its_width_and_height[kw0-VP8 ]"
+   ],
+   "expect_failed": [
+    "test_an_8x8_webp_is_refused_by_check_image",
+    "test_each_webp_header_gives_its_width_and_height[kw0-VP8 ]"
+   ]
+  },
+  {
+   "id": "W3",
+   "what": "the lossless VP8L width is off by one",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1",
+     "new": "        return (bits & 0x3FFF), ((bits >> 14) & 0x3FFF) + 1"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_each_webp_header_gives_its_width_and_height[kw1-VP8L]"
+   ],
+   "expect_failed": [
+    "test_each_webp_header_gives_its_width_and_height[kw1-VP8L]"
+   ]
+  },
+  {
+   "id": "W4",
+   "what": "the extended VP8X header is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if chunk == b\"VP8X\" and len(body) >= 10:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_each_webp_header_gives_its_width_and_height[kw2-VP8X]"
+   ],
+   "expect_failed": [
+    "test_each_webp_header_gives_its_width_and_height[kw2-VP8X]"
+   ]
+  },
+  {
+   "id": "W5",
+   "what": "a header cut short raises instead of giving no size",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if chunk == b\"VP8 \" and len(body) >= 10 and",
+     "new": "    if chunk == b\"VP8 \" and"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_a_webp_cut_short_has_no_size_and_does_not_raise"
+   ],
+   "expect_failed": [
+    "test_a_webp_cut_short_has_no_size_and_does_not_raise"
+   ]
+  }
+ ]
+}
