@@ -1,0 +1,45 @@
+name: Worker disk cleanup
+
+# Runs ON the worker host (self-hosted runner, label omni-worker). Manual only.
+# Owner order 2026-12-20 ("מאשר ניקוי"): the host disk was full (No space left on device) and the deploy failed.
+# It removes only what is safe to remove: dangling images, stopped containers older than 48 hours, build cache
+# older than 48 hours, and runner diagnostic logs older than 3 days. It never uses -a, never prunes volumes,
+# never touches a running container or a tagged image (the rollback images are tagged), and does not read secrets.
+on:
+  workflow_dispatch:
+
+# Same group as the deploy: a cleanup never runs while a deploy holds the host.
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: [self-hosted, omni-worker]
+    timeout-minutes: 15
+    steps:
+      - name: Disk before
+        run: |
+          set -u
+          df -h / /home
+      - name: Remove dangling images
+        run: docker image prune -f
+      - name: Remove stopped containers older than 48 hours
+        run: docker container prune -f --filter "until=48h"
+      - name: Remove build cache older than 48 hours
+        run: docker builder prune -f --filter "until=48h"
+      - name: Remove runner diagnostic logs older than 3 days
+        run: |
+          set -u
+          for d in "$HOME/actions-runner/_diag" /home/omni/actions-runner/_diag; do
+            if [ -d "$d" ]; then
+              find "$d" -type f -mtime +3 -print -delete
+            fi
+          done
+      - name: Disk after
+        run: |
+          set -u
+          df -h / /home
