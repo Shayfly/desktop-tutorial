@@ -3,7 +3,8 @@
 READ / MEASURE ONLY. Nothing here prices, charges, routes or writes. The input is what a finished build left behind:
 
   build_jobs             id, status, repair_rounds, started_at, finished_at, build_seconds, and these evidence_json keys:
-                         repair_rounds, repair_stop_reason, cost_record (llm_known_usd, stand_in_usd, complete), provider_spend_usd
+                         repair_rounds, repair_stop_reason, economics_settlement.cost_record (llm_known_usd; worker_tasks.py ~1230/1240,
+                         stored at ~2157 -- the same path owner_costs reads)
   task_attempts          one row per model call and per verification run (attempt_ledger.AttemptRecord): task_type, attempt_seq,
                          kind, model, selection_reason, input_tokens, output_tokens, cached_tokens, latency_ms,
                          metered_cost_usd, provider_reported_cost_usd, authorized_cost_usd, outcome
@@ -19,7 +20,10 @@ Rules that keep the numbers honest (CLAUDE.md section 3):
   * A continuation of a cut answer (routed_gateway._ContinuationLedger) is its OWN task_attempts row with its own tokens.
     It is counted once, as a call, and also named in `continuation_calls`; its tokens are not added a second time.
   * Seconds of a stage = the sum of `latency_ms` of its calls: the time spent inside provider calls, not the wall time of the
-    stage. A stage's wall time (sandbox start, browser probes, waits between calls) is NOT recorded per stage; it is a named gap.
+    stage. A continuation row's latency_ms is NOT added: the parent call's latency already contains the continuations that
+    ran inside model_gateway.complete (reviewer finding S1), so adding it would count that time twice.
+  * A call refused before any service (no cost, nothing authorized, outcome 'error') is counted in `refused_calls`, not in
+    `calls`, as owner_costs does not price it either. A stage's wall time (sandbox start, browser probes, waits between calls) is NOT recorded per stage; it is a named gap.
 """
 from __future__ import annotations
 
@@ -38,15 +42,18 @@ TOP_N = 3
 SRC_IN, SRC_OUT = 'task_attempts.input_tokens', 'task_attempts.output_tokens'
 SRC_REPORTED, SRC_METERED = 'task_attempts.provider_reported_cost_usd', 'task_attempts.metered_cost_usd'
 SRC_LATENCY = 'task_attempts.latency_ms'
+SRC_COST_RECORD = 'build_jobs.evidence_json.economics_settlement.cost_record.llm_known_usd'
 SRC_ROUNDS_COLUMN, SRC_ROUNDS_EVIDENCE = 'build_jobs.repair_rounds', 'build_jobs.evidence_json.repair_rounds'
 
 # what is not measurable per stage today, named so a reader never takes silence for zero
 KNOWN_GAPS = (
+    'continuation seconds: a continuation row\'s latency_ms is not added (the parent call already contains it)',
     'stage wall time: only the sum of provider-call latency_ms is recorded per stage; sandbox start, browser probes, queue '
     'waits and the time between calls have no per-stage timing (build_jobs.started_at/finished_at is the whole build only)',
     'intake_conversation and direction_sketch: their calls live in intake_reservations, before the build; this profile reads one '
     "build's own rows only",
     'images: provider_usage_events carries cost and a request but no token counts and no latency',
+    'repair_rounds: build_jobs.repair_rounds defaults to 0, so 0 is "no repair round happened or none was recorded"; the two cannot be told apart',
     'reasoning/thinking tokens: no separate column; whatever the provider counts as output is inside output_tokens',
     'prompt-cache tokens: task_attempts.cached_tokens exists, but input_tokens is the whole prompt, so it is shown as a part of it',
 )
@@ -117,14 +124,14 @@ def _call_cost(row: dict) -> tuple[Decimal | None, str | None]:
 
 def _image_cost(row: dict) -> tuple[Decimal | None, str | None]:
     actual = _dec(row.get('actual_cost_usd'))
+    if actual is None and str(row.get('pricing_version') or '').startswith(UNPRICED_PREFIX):
+        return None, None                         # the provider has no price and no actual: unknown (owner_costs order)
     if actual is not None:
         return actual, 'provider_usage_events.actual_cost_usd'
     usage = row.get('usage_json')
     computed = _dec(usage.get('computed_cost_usd')) if isinstance(usage, dict) else _dec(row.get('computed_cost_usd'))
     if computed is not None:
         return computed, 'provider_usage_events.usage_json.computed_cost_usd'
-    if str(row.get('pricing_version') or '').startswith(UNPRICED_PREFIX):
-        return None, None                         # the provider has no price: unknown
     estimate = _dec(row.get('estimated_cost_usd'))
     if estimate is not None:
         return estimate, 'provider_usage_events.estimated_cost_usd (an estimate, not a bill)'
@@ -142,7 +149,7 @@ def build_profile(build: dict | None, attempts: Iterable[dict], usage: Iterable[
 
     def stage_acc(name: str) -> dict:
         return acc.setdefault(name, {'calls': 0, 'continuation_calls': 0, 'in': _Acc(0), 'out': _Acc(0), 'cached': _Acc(0),
-                                     'cost': _Acc(Decimal('0')), 'ms': _Acc(0), 'models': {}})
+                                     'cost': _Acc(Decimal('0')), 'ms': _Acc(0), 'models': {}, 'refused': 0})
 
     verification = {'runs': 0, 'ms': _Acc(0)}
     repair_rounds: dict[int, dict] = {}
@@ -153,22 +160,29 @@ def build_profile(build: dict | None, attempts: Iterable[dict], usage: Iterable[
             continue
         stage = stage_of(row.get('task_type'), row.get('selection_reason'))
         s = stage_acc(stage)
+        cost, source = _call_cost(row)
+        authorized = _dec(row.get('authorized_cost_usd'))
+        if cost is None and not (authorized is not None and authorized > 0) and row.get('outcome') == 'error':
+            s['refused'] += 1                     # refused before any service: nothing was spent, nothing to measure
+            continue
         s['calls'] += 1
-        if CONTINUATION_MARK in str(row.get('selection_reason') or ''):
+        continuation = CONTINUATION_MARK in str(row.get('selection_reason') or '')
+        if continuation:
             s['continuation_calls'] += 1          # a row of its own: already inside `calls` and the token sums
         s['in'].add(_int(row.get('input_tokens')), SRC_IN)
         s['out'].add(_int(row.get('output_tokens')), SRC_OUT)
         s['cached'].add(_int(row.get('cached_tokens')), 'task_attempts.cached_tokens')
-        cost, source = _call_cost(row)
         s['cost'].add(cost, source)
-        s['ms'].add(_int(row.get('latency_ms')), SRC_LATENCY)
+        if not continuation:                      # its time is already inside the parent call's latency_ms
+            s['ms'].add(_int(row.get('latency_ms')), SRC_LATENCY)
         model = str(row.get('model') or row.get('provider') or '?')
         s['models'][model] = s['models'].get(model, 0) + 1
         if stage == 'repair':                     # a repair round = the verification runs before it (owner_costs rule)
             r = repair_rounds.setdefault(max(1, verification['runs']), {'calls': 0, 'cost': _Acc(Decimal('0')), 'ms': _Acc(0)})
             r['calls'] += 1
             r['cost'].add(cost, source)
-            r['ms'].add(_int(row.get('latency_ms')), SRC_LATENCY)
+            if not continuation:
+                r['ms'].add(_int(row.get('latency_ms')), SRC_LATENCY)
 
     images = _Acc(Decimal('0'))
     image_calls = 0
@@ -188,7 +202,7 @@ def build_profile(build: dict | None, attempts: Iterable[dict], usage: Iterable[
         s = acc[name]
         calls = s['calls']
         stages[name] = {
-            'calls': calls, 'continuation_calls': s['continuation_calls'],
+            'calls': calls, 'continuation_calls': s['continuation_calls'], 'refused_calls': s['refused'],
             'input_tokens': s['in'].out(SRC_IN) if name != 'images' else _val(None, 0, calls, NOT_RECORDED),
             'output_tokens': s['out'].out(SRC_OUT) if name != 'images' else _val(None, 0, calls, NOT_RECORDED),
             'cached_tokens': s['cached'].out('task_attempts.cached_tokens') if name != 'images' else _val(None, 0, calls, NOT_RECORDED),
@@ -223,10 +237,11 @@ def build_profile(build: dict | None, attempts: Iterable[dict], usage: Iterable[
         gaps.append(f'stage images: cost recorded for {stages["images"]["cost_usd"]["known"]} of {stages["images"]["cost_usd"]["of"]} calls')
 
     ledger_cost = _ledger_llm_cost(stages)
-    record = evidence.get('cost_record') if isinstance(evidence.get('cost_record'), dict) else {}
+    settlement = evidence.get('economics_settlement') if isinstance(evidence.get('economics_settlement'), dict) else {}
+    record = settlement.get('cost_record') if isinstance(settlement.get('cost_record'), dict) else {}
     recorded_llm = _dec(record.get('llm_known_usd'))
     reconciliation = {'ledger_llm_cost_usd': ledger_cost, 'cost_record_llm_known_usd': recorded_llm,
-                      'source': 'build_jobs.evidence_json.cost_record.llm_known_usd',
+                      'source': SRC_COST_RECORD,
                       'differs': (ledger_cost['value'] is not None and recorded_llm is not None
                                   and abs(ledger_cost['value'] - recorded_llm) > Decimal('0.000001'))}
 

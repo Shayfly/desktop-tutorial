@@ -6,7 +6,8 @@ Two sources, never both:
                         --owner-approved "<his words and the date>" and without OMNI_DATABASE_URL. It is not run by CI or by
                         any agent on its own, and it never runs on production by itself.
 
-The SELECTs name columns, never `evidence_json` as a whole: only the five evidence keys the profile reads are pulled, so no
+The SELECTs name columns, never `evidence_json` as a whole: only the three evidence keys the profile reads (repair_rounds,
+repair_stop_reason, economics_settlement.cost_record) are pulled, so no
 prompt, no generated file, no account id and no e-mail leaves the database. Pure maths: omni_prod/build_cost_profile.py.
 
   python scripts/build_cost_profile.py --print-sql
@@ -30,15 +31,14 @@ BUILD_SQL = """
 SELECT id, status, repair_rounds, started_at, finished_at, build_seconds,
        jsonb_build_object('repair_rounds', evidence_json -> 'repair_rounds',
                           'repair_stop_reason', evidence_json -> 'repair_stop_reason',
-                          'cost_record', evidence_json -> 'cost_record',
-                          'provider_spend_usd', evidence_json -> 'provider_spend_usd',
-                          'external_model_calls', evidence_json -> 'external_model_calls') AS evidence_json
+                          'economics_settlement', jsonb_build_object(
+                              'cost_record', evidence_json -> 'economics_settlement' -> 'cost_record')) AS evidence_json
 FROM build_jobs WHERE id = %s
 """.strip()
 
 ATTEMPTS_SQL = """
 SELECT attempt_seq, kind, task_type, model, provider, selection_reason, input_tokens, output_tokens, cached_tokens,
-       latency_ms, metered_cost_usd, provider_reported_cost_usd, outcome
+       latency_ms, metered_cost_usd, provider_reported_cost_usd, authorized_cost_usd, outcome
 FROM task_attempts WHERE build_id = %s ORDER BY attempt_seq
 """.strip()
 
@@ -50,7 +50,7 @@ FROM provider_usage_events WHERE build_id = %s ORDER BY id
 
 BUILD_COLS = ('id', 'status', 'repair_rounds', 'started_at', 'finished_at', 'build_seconds', 'evidence_json')
 ATTEMPT_COLS = ('attempt_seq', 'kind', 'task_type', 'model', 'provider', 'selection_reason', 'input_tokens', 'output_tokens',
-                'cached_tokens', 'latency_ms', 'metered_cost_usd', 'provider_reported_cost_usd', 'outcome')
+                'cached_tokens', 'latency_ms', 'metered_cost_usd', 'provider_reported_cost_usd', 'authorized_cost_usd', 'outcome')
 USAGE_COLS = ('provider', 'requirement_id', 'pricing_version', 'estimated_cost_usd', 'actual_cost_usd', 'computed_cost_usd')
 
 

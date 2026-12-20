@@ -3,7 +3,7 @@
 The fixture has the shape of the real rows: task_attempts columns of attempt_ledger._COLUMNS (task_type, kind, attempt_seq,
 selection_reason with the gateway's own marks: 'vision call', 'continuation #n of an answer cut at the output limit', 'effort=',
 'price unknown (authorized at the stand-in)'), build_jobs columns and the evidence_json keys worker_tasks writes (repair_rounds,
-repair_stop_reason, cost_record.llm_known_usd), provider_usage_events columns (migration 017/048). No database is touched.
+repair_stop_reason, economics_settlement.cost_record.llm_known_usd -- the nested path worker_tasks stores and owner_costs reads), provider_usage_events columns (migration 017/048). No database is touched.
 """
 from __future__ import annotations
 
@@ -56,7 +56,8 @@ USAGE = [
 BUILD = {'id': 'bld_1', 'status': 'ready', 'repair_rounds': 2, 'started_at': '2026-12-19T10:00:00+00:00',
          'finished_at': '2026-12-19T10:09:30+00:00', 'build_seconds': 570,
          'evidence_json': {'repair_rounds': 2, 'repair_stop_reason': 'verified',
-                           'cost_record': {'llm_known_usd': '0.263500', 'complete': False}}}
+                           'economics_settlement': {'action': 'settled',
+                                                    'cost_record': {'llm_known_usd': '0.263500', 'complete': False}}}}
 
 
 class Pure(unittest.TestCase):
@@ -134,8 +135,43 @@ class Pure(unittest.TestCase):
         self.assertEqual(rec['ledger_llm_cost_usd']['value'], Decimal('0.263500'))      # 0.0105 + 0.184 + 0.057 + 0.012
         self.assertFalse(rec['differs'])
         other = json.loads(json.dumps(BUILD))
-        other['evidence_json']['cost_record']['llm_known_usd'] = '9.000000'
+        other['evidence_json']['economics_settlement']['cost_record']['llm_known_usd'] = '9.000000'
         self.assertTrue(build_profile(other, ATTEMPTS, USAGE)['reconciliation']['differs'])
+
+    def test_the_cost_record_is_read_from_the_nested_path_and_not_from_the_top_level(self):
+        rec = self.p['reconciliation']
+        self.assertEqual(rec['cost_record_llm_known_usd'], Decimal('0.263500'))
+        self.assertIn('economics_settlement.cost_record', rec['source'])
+        old_path = json.loads(json.dumps(BUILD))
+        old_path['evidence_json'] = {'cost_record': {'llm_known_usd': '0.263500'}}      # the shape the writer never produces
+        self.assertIsNone(build_profile(old_path, ATTEMPTS, USAGE)['reconciliation']['cost_record_llm_known_usd'])
+        self.assertIn('not recorded', render_text(build_profile(old_path, ATTEMPTS, USAGE)))
+
+    def test_a_continuation_adds_no_seconds_because_the_parent_latency_contains_it(self):
+        rows = [attempt(1, 'codegen', 100, 50, '0.01', 60000),
+                attempt(2, 'codegen', 100, 50, '0.01', 40000, reason='routed; continuation #1 of an answer cut at the output limit')]
+        cg = build_profile({'id': 'b'}, rows)['stages']['codegen']
+        self.assertEqual((cg['calls'], cg['continuation_calls']), (2, 1))
+        self.assertEqual(cg['seconds']['value'], Decimal('60'))
+        self.assertEqual(cg['cost_usd']['value'], Decimal('0.02'))               # money and tokens are the continuation's own
+        self.assertEqual(cg['output_tokens']['value'], 100)
+
+    def test_a_call_refused_before_any_service_is_not_a_call(self):
+        refused = dict(attempt(1, 'codegen', None, None, None, None, outcome='error'), authorized_cost_usd='0')
+        paid = dict(attempt(2, 'codegen', 100, 50, '0.01', 1000), authorized_cost_usd='0.05')
+        failed_after_authorizing = dict(attempt(3, 'codegen', None, None, None, None, outcome='error'), authorized_cost_usd='0.05')
+        cg = build_profile({'id': 'b'}, [refused, paid, failed_after_authorizing])['stages']['codegen']
+        self.assertEqual((cg['calls'], cg['refused_calls']), (2, 1))
+        self.assertEqual((cg['cost_usd']['known'], cg['cost_usd']['of']), (1, 2))   # the authorized-then-failed call stays unknown
+
+    def test_an_unpriced_image_is_unknown_even_with_a_computed_value_but_an_actual_wins(self):
+        unpriced = {'provider': 'p', 'pricing_version': 'unpriced:p', 'estimated_cost_usd': '0.05', 'actual_cost_usd': None,
+                    'usage_json': {'computed_cost_usd': '0.03'}}
+        with_actual = dict(unpriced, actual_cost_usd='0.02')
+        priced_computed = {'provider': 'p', 'pricing_version': 'v1', 'estimated_cost_usd': '0.05', 'actual_cost_usd': None,
+                           'usage_json': {'computed_cost_usd': '0.03'}}
+        im = build_profile({'id': 'b'}, [], [unpriced, with_actual, priced_computed])['stages']['images']['cost_usd']
+        self.assertEqual((im['value'], im['known'], im['of']), (Decimal('0.05'), 2, 3))
 
     def test_disagreeing_repair_rounds_are_reported_not_hidden(self):
         other = json.loads(json.dumps(BUILD))
@@ -163,6 +199,7 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         self.conn.statements.append((sql, params))
+        self.conn.events.append(('execute', sql))
         self.last = sql
 
     def fetchall(self):
@@ -178,7 +215,16 @@ class FakeCursor:
 
 class FakeConn:
     def __init__(self):
-        self.statements, self.read_only = [], False
+        self.statements, self.events, self._read_only = [], [], False
+
+    @property
+    def read_only(self):
+        return self._read_only
+
+    @read_only.setter
+    def read_only(self, value):
+        self._read_only = value
+        self.events.append(('read_only', value))
 
     def __enter__(self):
         return self
@@ -225,8 +271,16 @@ class Script(unittest.TestCase):
         self.assertTrue(all(p == ('bld_1',) for s, p in conn.statements if s.lstrip().upper().startswith('SELECT')))
         for sql in (S.BUILD_SQL, S.ATTEMPTS_SQL, S.USAGE_SQL):
             self.assertNotRegex(sql.upper(), r'\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE)\b')
+        self.assertIn('economics_settlement', S.BUILD_SQL)
         self.assertNotIn('prompt', ' '.join(selects).lower())
         self.assertNotIn('user_id', ' '.join(selects).lower())
+
+    def test_the_connection_is_read_only_before_the_first_statement_and_has_a_timeout(self):
+        conn = FakeConn()
+        self._run(['--build-id', 'bld_1', '--owner-approved', 'ok'], environ={'OMNI_DATABASE_URL': 'postgres://x'}, connect=lambda *a, **k: conn)
+        self.assertEqual(conn.events[0], ('read_only', True))               # before ANY statement
+        self.assertEqual(conn.events[1][0], 'execute')
+        self.assertRegex(conn.events[1][1], r'^SET LOCAL statement_timeout = \d+$')
 
     def test_exactly_one_source_is_required(self):
         with self.assertRaises(SystemExit):
