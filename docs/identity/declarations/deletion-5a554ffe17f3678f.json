@@ -5,7 +5,7 @@
  "reason": "V10 #820 review: the ledger begin() call rewritten in place to pass the effort sent (supersedes the earlier digest of this path); no check removed",
  "pr": "820",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 978eb470 (2026-12-20)."
 }
