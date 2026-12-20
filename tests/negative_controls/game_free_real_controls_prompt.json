@@ -1,0 +1,43 @@
+{
+ "pr": "game-free-real-controls-prompt",
+ "sha256": [
+  "tests/prompt_gate_pairs.py",
+  "omni_prod/game_free/prompt.py"
+ ],
+ "controls": [
+  {
+   "id": "NCP1",
+   "what": "the probe asks for a bigger playing area than the prompt says (45% to 50%)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "MIN_PLAY_AREA = 0.45 ",
+     "new": "MIN_PLAY_AREA = 0.50 "
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_free"
+   ],
+   "expect_failed": [
+    "test_pair_game_free"
+   ]
+  },
+  {
+   "id": "NCP2",
+   "what": "the prompt stops telling the model to declare what the player moves (g.track)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "Declare them: g.track(obj) in init, for the player",
+     "new": "Declare them in init, for the player"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_free"
+   ],
+   "expect_failed": [
+    "test_pair_game_free"
+   ]
+  }
+ ]
+}

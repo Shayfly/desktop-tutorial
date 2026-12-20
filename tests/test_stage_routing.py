@@ -695,15 +695,12 @@ class _Ctx:
 
 
 class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
-    def test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture(self):
+    def _architecture_gateway(self, *answers):
         from omni_prod import stage_routing as S
         from omni_prod.model_catalog import parse_model_catalog
         from omni_prod.model_gateway import OpenAICompatibleGateway
 
-        wire = _StreamWire(
-            _stream([], stop='max_tokens', model='claude-fable-5-2'),
-            _stream(['{"ok": true}']),
-        )
+        wire = _StreamWire(*answers)
         raw = (Path(__file__).resolve().parent.parent / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
         catalog = parse_model_catalog(raw, {m['api_key_env']: 'k' for m in json.loads(raw)})
         gw = RoutedModelGateway(
@@ -714,15 +711,44 @@ class TheOwnerEmptyArchitectureResponse(unittest.TestCase):
             primary=None, fallback=(), transient_retries=0)
         with _on():
             S.bind(gw, OWNER, {})
+        return gw, wire
 
+    def test_empty_max_tokens_response_is_metered_and_opus_serves_the_architecture(self):
+        # Fable spends its whole allowance thinking twice (the first request and the one low-effort retry), so the
+        # failure stays loud and the next route serves. The retry is its own metered attempt.
+        gw, wire = self._architecture_gateway(
+            _stream([], stop='max_tokens', model='claude-fable-5-2'),
+            _stream([], stop='max_tokens', model='claude-fable-5-2'),
+            _stream(['{"ok": true}']),
+        )
         self.assertEqual(gw.complete_json(system='s', user='u', task='architecture'), {'ok': True})
-        self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-opus-5-5'])
-        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000])
+        self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-fable-5-2', 'claude-opus-5-5'])
+        self.assertEqual([body['max_tokens'] for body in wire.bodies], [128000, 128000, 128000])
+        self.assertNotIn('output_config', wire.bodies[0])                 # the architecture stage sends no effort
+        self.assertEqual(wire.bodies[1]['output_config']['effort'], 'low')
         self.assertTrue(all(body['stream'] for body in wire.bodies))
-        first, second = gw.recorder.records
+        first, retry, second = gw.recorder.records
         self.assertIn('empty model response (stop_reason=max_tokens)', first.failure_reason)
         self.assertGreater(first.metered_cost_usd, 0)
+        self.assertGreater(retry.metered_cost_usd, 0)
         self.assertEqual(second.outcome, 'ok')
+        self.assertEqual(gw.state.external_calls, 3)
+
+    def test_an_answer_that_was_all_thinking_is_retried_at_low_effort_on_the_same_route(self):
+        # bld_21b7922e (2026-12-13): the architecture call died with no text on both routes. The same route, asked to
+        # think less, answers: nothing is thrown away and no second model is paid.
+        gw, wire = self._architecture_gateway(
+            _stream([], stop='max_tokens', model='claude-fable-5-2'),
+            _stream(['{"ok": true}'], model='claude-fable-5-2'),
+        )
+        self.assertEqual(gw.complete_json(system='s', user='u', task='architecture'), {'ok': True})
+        self.assertEqual([body['model'] for body in wire.bodies], ['claude-fable-5-2', 'claude-fable-5-2'])
+        self.assertNotIn('output_config', wire.bodies[0])
+        self.assertEqual(wire.bodies[1]['output_config']['effort'], 'low')
+        # no text to continue from: the retry is the same request, not an assistant turn plus "continue"
+        self.assertEqual(wire.bodies[0]['messages'], wire.bodies[1]['messages'])
+        self.assertEqual(len(gw.recorder.records), 2)
+        self.assertTrue(all(r.metered_cost_usd > 0 for r in gw.recorder.records))
         self.assertEqual(gw.state.external_calls, 2)
 
     def test_empty_max_tokens_codegen_response_is_metered_then_fable_writes_the_code(self):

@@ -76,7 +76,7 @@ class _ContinuationLedger:
         return estimated_cost(self.option, input_tokens=size + 64 + 3000 * len(images or ()),
                               output_tokens=int(max_tokens))
 
-    def begin(self, n, *, system, user, so_far, max_tokens, images):
+    def begin(self, n, *, system, user, so_far, max_tokens, images, effort=None):
         from .model_policy import ModelPolicyViolation
         from .output_continuation import ContinuationRefused
         router, route = self.router, self.route
@@ -103,7 +103,8 @@ class _ContinuationLedger:
             prompt_version=content_version('prompt', system),
             price_catalog_version=router.price_catalog_version if self.option is not None else None,
             selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit'
-                             + _effort_note(route.endpoint),
+                             + (f'; effort={effort} (retry of an answer that was all thinking)' if effort
+                                else _effort_note(route.endpoint)),
             selected_candidate=route.endpoint.name, candidate_set=self.candidate_set, fallback_rank=self.rank,
             authorized_cost_usd=estimate, call_id=self.call_id)
         router.recorder.add(record)
