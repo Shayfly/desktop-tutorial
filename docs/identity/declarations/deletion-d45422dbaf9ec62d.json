@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "3a1a6b81de4945708b65eed04c06d7170f0f9f5068fd77771697dd56aae9ff6b",
+ "reason": "PR #822 (skill selection stage B): one line of the expected set of flag-reading pipeline files is rewritten to add 'omni_prod/skill_selection.py' (OMNI_SKILL_FOCUS, off, read once). The expectation grows by one entry with its reason; nothing is loosened: the exact-set assertion and the per-file checks stay.",
+ "pr": "822",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code on the orchestrator's instruction (no signature). Awaiting a signature per CLAUDE.md section 8; reviewer 'pending' is a placeholder, not a reviewer."
+}
