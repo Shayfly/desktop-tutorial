@@ -192,7 +192,7 @@ const T = {
     canonAck:'אני מאשר/ת בנייה בלי הפרטים החסרים שלמעלה (הם לא יומצאו, והחלק שתלוי בהם יושמט)', actConfirmMod:'שליחת השינוי לביצוע',
     delegateShort:'בחרו עבורי', convNotReady:'השיחה החכמה עוד לא זמינה כאן. השאלות המודרכות עובדות כרגיל.', fallbackNote:'השיחה החכמה עוד לא זמינה כאן, אז עברתי לשאלות המודרכות. הן מופיעות במסך "דרישות" ונשמרות.', archTitle:'תוכנית העבודה (מחלקות ומשימות)', feasibility:'היתכנות', layer:'שלב',
     f_FEASIBLE:'יש היתכנות טכנית', f_FEASIBLE_WITH_CONSTRAINTS:'היתכנות טכנית עם מגבלות', f_BLOCKED:'חסום כרגע', f_UNSUPPORTED:'לא נתמך עדיין', f_UNKNOWN:'לא ידוע',
-    constraints:'מגבלות', ifNeeded:'אם צריך', tasksTitle:'פרטים טכניים: מי עושה מה', buildRunning:'הבנייה רצה', interpreterNote:'הפירוש נעשה בכללים קבועים (ללא מודל AI)',
+    constraints:'מגבלות', ifNeeded:'אם צריך', tasksTitle:'פרטים טכניים: מי עושה מה', buildRunning:'הבנייה רצה', phaseQueued:'ממתינה בתור', phaseRecovering:'חוזרת לתור אחרי תקלה', phaseCancelled:'בוטלה', interpreterNote:'הפירוש נעשה בכללים קבועים (ללא מודל AI)',
     ts_SUCCEEDED:'הושלם', ts_RUNNING:'רץ', ts_PENDING:'ממתין', ts_READY:'מוכן', ts_FAILED:'נכשל', ts_BLOCKED:'חסום', ts_CANCELLED:'לא בוצע', ts_REPAIRING:'בתיקון', ts_NOT_RECORDED:'לא נרשם',
   },
   en: {
@@ -376,7 +376,7 @@ const T = {
     canonAck:'I confirm building without the missing details above (they are not invented; the part that needs them is left out)', actConfirmMod:'Send this change',
     delegateShort:'Choose for me', convNotReady:'The conversation is not installed on this server yet (database migration 036 pending). Guided questions still work.', fallbackNote:'The conversation is not installed on this server yet, so I switched to the guided questions. They are in the "Requirements" tab and are saved.', archTitle:'Work plan (departments and tasks)', feasibility:'Feasibility', layer:'Step',
     f_FEASIBLE:'Technically feasible', f_FEASIBLE_WITH_CONSTRAINTS:'Technically feasible with limitations', f_BLOCKED:'Blocked for now', f_UNSUPPORTED:'Not supported yet', f_UNKNOWN:'Unknown',
-    constraints:'Limitations', ifNeeded:'if needed', tasksTitle:'Technical details: who does what (from the server records)', buildRunning:'Build running', interpreterNote:'Interpreted with fixed rules (no AI model)',
+    constraints:'Limitations', ifNeeded:'if needed', tasksTitle:'Technical details: who does what (from the server records)', buildRunning:'Build running', phaseQueued:'waiting in the queue', phaseRecovering:'back in the queue after a fault', phaseCancelled:'cancelled', interpreterNote:'Interpreted with fixed rules (no AI model)',
     ts_SUCCEEDED:'done', ts_RUNNING:'running', ts_PENDING:'waiting', ts_READY:'ready', ts_FAILED:'failed', ts_BLOCKED:'blocked', ts_CANCELLED:'not run', ts_REPAIRING:'repairing', ts_NOT_RECORDED:'not recorded',
   },
   // Arabic (2026-11-22): translated from the Hebrew by three agents, each batch independently reviewed and corrected;
@@ -727,6 +727,9 @@ const T = {
     ifNeeded: "عند الحاجة",
     tasksTitle: "تفاصيل تقنية: من يفعل ماذا",
     buildRunning: "البناء جارٍ",
+    phaseQueued: "في الانتظار",
+    phaseRecovering: "عاد إلى الانتظار بعد عطل",
+    phaseCancelled: "أُلغي",
     interpreterNote: "تم التفسير وفق قواعد ثابتة (بدون ذكاء اصطناعي)",
     ts_SUCCEEDED: "اكتمل",
     ts_RUNNING: "جارٍ",
@@ -2233,6 +2236,17 @@ async function cancelBuild() {
   } catch (e) { b.cancelRequested = false; renderControls(); $('buildMsg').textContent = explain(e); }
 }
 const PHASE_ORDER = ['PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING'];
+// The owner's chat, 2026-12-20: the status line read "הבנייה רצה · GENERATING", the server's stage name shown to a customer. A phase is
+// said by the name of its step on the build track, in the customer's language; a phase this list does not know is logged and left out,
+// never shown raw.
+const PHASE_STEP = { QUEUED: 'phaseQueued', RECOVERING: 'phaseRecovering', PLANNING: 'stepPlanning', INFRASTRUCTURE: 'stepInfra', ASSETS: 'stepAssets',
+  GENERATING: 'stepGenerate', VERIFYING: 'stepGates', CANCELLED: 'phaseCancelled' };
+function phaseLabel(phase) {
+  if (!phase) return '';
+  const key = PHASE_STEP[String(phase).toUpperCase()];
+  if (!key) { console.error('unknown build phase, not shown:', phase); return ''; }
+  return t(key);
+}
 function renderTrack() {
   if (S.build?.status) rememberBuildState(S.build.status);
   if (S.build && buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card follows the build
@@ -3723,7 +3737,7 @@ function renderChat() {
     const st = String(S.build.status).toLowerCase();
     const counts = (S.tasks && S.tasks.tasks || []).reduce((a, x) => { a[x.state] = (a[x.state] || 0) + 1; return a; }, {});
     const label = st === 'ready' ? t('buildReady') : st === 'failed' ? friendlyError(S.build) :
-      st === 'cancelled' ? t('buildCancelled') : `${t('buildRunning')}${S.build.phase ? ` · ${S.build.phase}` : ''}`;
+      st === 'cancelled' ? t('buildCancelled') : `${t('buildRunning')}${phaseLabel(S.build.phase) ? ` · ${phaseLabel(S.build.phase)}` : ''}`;
     kids.push(h('button', { type: 'button', class: `statusline ghost${st === 'failed' ? ' bad' : ''}`, onclick: () => openTab('build') }, label,
       counts.SUCCEEDED ? ` · ${counts.SUCCEEDED} ${t('ts_SUCCEEDED')}` : ''));
   }
