@@ -175,7 +175,6 @@ class TheScriptRunsExactlyTheApprovedCommands(unittest.TestCase):
         self.assertEqual(acting, want)
         self.assertEqual(sum(1 for c in calls if c.startswith("docker system df")), 2)  # before and after
 
-    @unittest.skipUnless(Path("/var/log").is_dir(), "needs /var/log")
     def test_the_deep_run_adds_only_the_deep_argv(self):
         done, calls, _ = self._run("--deep")
         self.assertEqual(done.returncode, 0, done.stderr)
