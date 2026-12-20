@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_logo_photos_ui.py",
+ "deleted_sha256": "a900b1fc00c20b7c161cc95f72788d2bd4622da174038ce29329c24705971d03",
+ "reason": "follow-up of #837 (coordinator's review, 2026-12-20): exact_cap/catalog-floor tests, missing brand_logo library on offer and GET, explain() in he/en/ar, ArithmeticError caught in both translations, corrected comment; the logo browser test waits for the GET /logo after the choice (root cause of its 1-in-3 failure); the logo card reads once per state instead of on every render after a failure. Changed lines are replaced by stronger ones; no test, control or check is removed.",
+ "pr": "translate-followup-gaps",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "awaiting the owner's signature; not signed by the author"
+}
