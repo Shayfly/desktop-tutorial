@@ -992,9 +992,11 @@ class ContentSiteGenerator:
         try:
             design = developer.style(self._design_payload(site, sheet, route, brief))
         except SiteContentInvalid as exc:
-            evidence.update(calls=developer.calls, rounds=developer.rounds, problems=exc.problems)
+            evidence.update(calls=developer.calls, rounds=developer.rounds, problems=exc.problems,
+                            skills_loaded=developer.skill_loads)
             raise
-        evidence.update(calls=developer.calls, rounds=developer.rounds, chars=len(PD.assemble(design['css'])))
+        evidence.update(calls=developer.calls, rounds=developer.rounds, chars=len(PD.assemble(design['css'])),
+                        skills_loaded=developer.skill_loads)
         self.core.site_design = design
         return design
 
@@ -1077,6 +1079,8 @@ class ContentSiteGenerator:
             try:
                 verdict = reviewer.review(PR.build_payload(brief, subject['site'].every, subject['design']['css'], metric, groups),
                                           groups=groups, distinctness=metric)
+                entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded,
+                                   'forced_fix_by': verdict.get('forced_by', [])}
             except PR.ReviewFailed as exc:
                 entry.update(failed=exc.reason, why=str(exc)[:300])
                 _LOG.error('SITE_CREW_REVIEW look=%s failed %s', look, exc)
