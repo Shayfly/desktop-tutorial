@@ -45,7 +45,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     return args
 
 
-def run(argv: list[str], out=None, environ=None) -> int:
+def run(argv: list[str], out=None, environ=None, connect=None) -> int:
     out = out or sys.stdout
     environ = os.environ if environ is None else environ
     args = parse(argv)
@@ -59,8 +59,10 @@ def run(argv: list[str], out=None, environ=None) -> int:
     if not url:
         print('refused: OMNI_DATABASE_URL is not set; nothing was read.', file=sys.stderr)
         return 2
-    import psycopg
-    with psycopg.connect(url, connect_timeout=15) as conn:
+    if connect is None:                # the tests hand in a fake connection; production imports the driver here
+        import psycopg
+        connect = psycopg.connect
+    with connect(url, connect_timeout=15) as conn:
         conn.read_only = True
         with conn.cursor() as cur:
             cur.execute('SET LOCAL statement_timeout = 30000')

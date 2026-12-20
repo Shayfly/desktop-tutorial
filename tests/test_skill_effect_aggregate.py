@@ -55,18 +55,18 @@ class TestAggregate(unittest.TestCase):
             self.assertNotIn(write, S.SQL.upper())
 
     def test_print_sql_connects_to_nothing(self):
-        out = io.StringIO()
-        with mock.patch.dict(sys.modules, {'psycopg': None}):
-            self.assertEqual(S.run(['--print-sql'], out=out, environ={}), 0)
+        out, connect = io.StringIO(), mock.Mock()
+        self.assertEqual(S.run(['--print-sql'], out=out, environ={}, connect=connect), 0)
+        connect.assert_not_called()
         self.assertIn('skills_effect', out.getvalue())
 
     def test_refused_without_the_owner_words_and_without_a_url(self):
-        fake = mock.Mock()
-        with mock.patch.dict(sys.modules, {'psycopg': fake}):
-            self.assertEqual(S.run([], environ={'OMNI_DATABASE_URL': 'postgresql://x'}), 2)
-            self.assertEqual(S.run(['--owner-approved', '  '], environ={'OMNI_DATABASE_URL': 'postgresql://x'}), 2)
-            self.assertEqual(S.run(['--owner-approved', 'yes, 2026-12-20'], environ={}), 2)
-        fake.connect.assert_not_called()
+        connect = mock.Mock()
+        url = {'OMNI_DATABASE_URL': 'postgresql://x'}
+        self.assertEqual(S.run([], environ=url, connect=connect), 2)
+        self.assertEqual(S.run(['--owner-approved', '  '], environ=url, connect=connect), 2)
+        self.assertEqual(S.run(['--owner-approved', 'yes, 2026-12-20'], environ={}, connect=connect), 2)
+        connect.assert_not_called()
 
     def test_days_are_bounded(self):
         for bad in ('0', '-1', '366', 'x'):
@@ -75,12 +75,9 @@ class TestAggregate(unittest.TestCase):
 
     def test_the_read_is_read_only_one_parameterised_select_and_the_approval_travels_with_the_numbers(self):
         conn = FakeConn()
-        fake = mock.Mock()
-        fake.connect.return_value = conn
         out = io.StringIO()
-        with mock.patch.dict(sys.modules, {'psycopg': fake}):
-            code = S.run(['--owner-approved', 'approved, 2026-12-20', '--days', '14'], out=out,
-                         environ={'OMNI_DATABASE_URL': 'postgresql://x'})
+        code = S.run(['--owner-approved', 'approved, 2026-12-20', '--days', '14'], out=out,
+                     environ={'OMNI_DATABASE_URL': 'postgresql://x'}, connect=mock.Mock(return_value=conn))
         self.assertEqual(code, 0)
         self.assertIs(conn.read_only, True)
         selects = [s for s in conn.statements if s[0] == S.SQL]
