@@ -9,13 +9,17 @@ from real runs, and the migration. Agent and skill registries are out of scope. 
 
 ## 0. The main finding
 
-**The build's language models do not call tools.** No model request in `omni_prod/` declares `tools`,
-`tool_choice` or `input_schema`: a grep for those names finds only `supports_tool_calls: bool`
-(`intelligence/inventory.py:86`), which is set to False. The orchestrator code calls every tool. The one exception
-is the agentic repair loop, `agentic_repair.py:175`. In that loop the model picks one action per step from its own
-JSON schema (`ACTION_SCHEMA`), and the code runs that action:
-`_read` (`:107`), `_search` (`:123`), `_proposed`/`_apply` (`:138`/`:160`) and `_check`, which is the consistency scan
-(`:168`).
+**The models of the build path do not call tools.**
+- Outside A2, no model request in `omni_prod/` declares `tools`, `tool_choice` or `input_schema`.
+- The one request that does is A2 live search: `a2/search.py:158` sends `tools: [{google_search: {}}]`. It has no
+  production caller (section 1.4).
+- `supports_tool_calls: bool` (`intelligence/inventory.py:86`) is set to False.
+
+The orchestrator code calls every tool on the build path. The one exception is the agentic repair loop
+(`agentic_repair.py:175`). There the model picks one action per step from `ACTION_SCHEMA` (`:84-89`): `read`,
+`search`, `edit` or `submit`. The code runs it through `_read` (`:107`), `_search` (`:123`) and
+`_proposed`/`_apply` (`:138`/`:160`). `_check`, the consistency scan (`:168`), is **not** a model action: the code
+runs it after every edit (`:228`).
 
 In this document a "tool" is any step that the build runs to make or judge an output and that is not an agent's own
 prompt. Examples: a sandbox command, a browser pass, a provider call, a validator, a repair helper, or a file write.
@@ -79,7 +83,7 @@ The chain is built in this order:
 | Skill-unit gates G3/G4/G6 | `skill_units/gate.py` | each unit's probe on every page | none | `gate-<G>-<unit>`; EJ `skill_gates` (`worker_tasks.py:2166`) | unit tests per unit |
 | Markup/code probes | declared in `probe_manifest.py:14` and run by `skills_runtime` and `product_review` | page/source → findings | none | `product_review[].findings` | `test_frozen_run_conditions_20261110.py` |
 | Round preflight | `round_preflight.py:43`, `:66`, `:129`, `:167`, `:255` | repo → findings and a narrow repair | the repair call is a TA `provider_call` | `_preflight_events` → EJ `failure_taxonomy` | `StaticChain` fake; the real chain only with fastapi (`test_round_preflight.py:196`) |
-| Release policy | `release_policy.py:133` `build_report`, `:342` `persist` | the build's result → 12 checks (`acceptance` … `visual`) | none | **BSR** rows, best effort (`worker_tasks.py:415-425`) | not mapped |
+| Release policy | `release_policy.py:133` `build_report`, `:342` `persist` | the build's result → 18 `check_key`s across 12 stages (for example stage `visual`, check_key `browser_flow`, `:236`) | none | **BSR** rows, best effort (`worker_tasks.py:415-425`) | not mapped |
 
 ### 1.3 Model-backed tools (all routed through the gateway; cost lands in TA)
 
@@ -118,6 +122,26 @@ The chain is built in this order:
 | Offscreen rewrite | `offscreen.py:172` | none | EJ `offscreen_rewrites` | pure |
 | Screenshot sink | `worker_tasks.py:380` | none | `screenshot_error` (does not change the outcome) | none found |
 
+### 1.6 Gates the worker installs (`worker_tasks.py:1716-1800`)
+
+These are installed on the engine by the worker, not by `investor_app._verification_executor`. The rehearsal installs
+the same ones (`skill_units/gate.py:225-227`).
+
+| Tool | Installed at | Evidence key | Note |
+|---|---|---|---|
+| Skill-unit gates `WORKER_GATES` = G3, G4, G6, HE, G10, G11, G1, BRAND, SHARE, G5, PRO (`skill_units/gate.py:227`) | `worker_tasks.py:1742-1752` | `skill_gates` (`:2166`) | each unit's probe on every page; the units are skill forms (section 5) |
+| Window catalog | `:1740-1741` | not traced | approved windows gate the build |
+| Runtime load (G8) | `:1762-1763` | `runtime_load` (`:2170`) | |
+| RTL verify | `:1765-1766` | `rtl_verify` (`:2172`) | also in section 1.2 |
+| App states | `:1770-1771` | `app_states` (`:2174`) | |
+| App design | `:1775-1777` | `app_design` (`:2176-2178`), only with `OMNI_WEBAPP_QUALITY` | |
+| A4 asset plan | `:1780-1781` | `asset_plan` (`:2182`) | |
+| Chosen photos | `:1782-1783` | not traced | Unsplash picks from intake |
+| Asset markers | `:1785-1786` | not traced | |
+| Click flow | `:1793-1794` | `click_flow` (`:2180`) | also in section 1.2 |
+| G-APPLE design contract | `:1797-1800` | `g_apple` (`:2168`) | **makes a model call** through `TaskTaggedGateway` (`:1798`), so its cost lands in TA |
+| Badge icons, platform icons | `:1716-1717`, `:1732-1733` | not traced | prompt rows and an acceptance install |
+
 Code that is not on the build path today: `acceptance_pipeline.py:25` (called only from `staging_simulation`),
 `repair_loop.py:11` with `error_taxonomy.classify_error` (used only by `orchestrator`), `build_budget.py`/`usage.py`
 (legacy and in-memory), and `vision_probe.py` (a manual ops script).
@@ -125,7 +149,8 @@ Code that is not on the build path today: `acceptance_pipeline.py:25` (called on
 ## 2. One registry: extend `omni_prod/probe_manifest.py`
 
 **Proposal:** `probe_manifest.py` becomes the tool manifest. `PROBES` stays, as the subset whose `kind` is `probe`, so
-its two importers keep working: `product_review.py:27` and `test_frozen_run_conditions_20261110.py`. Every other tool
+its three importers keep working: `product_review.py:27` (`is_critical`), `tests/test_frozen_run_conditions_20261110.py`
+and `tests/test_rtl_time_ranges.py:13`. Every other tool
 in section 1 gets one entry in a new `TOOLS` dict in the same file.
 
 Why this module:
@@ -151,8 +176,8 @@ Entry shape (all fields declared, none inferred):
 
 ```
 'browser.flow': {'kind': 'browser', 'entry': 'omni_prod.browser_probe:BrowserFlowExecutor.check',
-                 'layer': 'BROWSER', 'stage_check': 'acceptance', 'cost_channel': 'task_attempts.verification',
-                 'failure_channel': 'evidence_json.browser_check', 'seam_test': 'tests/test_browser_probe.py::RealBrowserTests',
+                 'layer': 'BROWSER', 'release_check': 'browser_flow', 'cost_channel': None,
+                 'run_evidence': 'evidence_json.browser_check', 'seam_test': 'tests/test_browser_probe.py::RealBrowserTests',
                  'capability': None, 'provider': None, 'critical': False, 'flag': None}
 ```
 
@@ -161,17 +186,19 @@ An unknown value raises (CLAUDE.md §3). Each entry must name a `seam_test` that
 `'seam_test': None` with a `seam_gap` reason. Today that reason is required for the five law-2 fakes and for
 auth-form.
 
+Reserved id: `sandbox`, the default `provider` of the chain-level TA row (`attempt_ledger.py:212`). It names the whole
+verification chain, so the existing row maps onto exactly one tool.
+
 ## 3. Status derived from real runs (no "available" without a run)
 
-The manifest never stores a status. A tool's status is computed by one read-only function,
-`tool_status(pool, tool_id, *, since)`, from rows a real build wrote. The status words come from the existing
-verification axis in `intelligence/states.py` (UNVERIFIED, REAL_EXECUTION_VERIFIED, PRODUCTION_LIVE), so no third
-status vocabulary is added (law 9; AGENTS.md law 9 already counts two).
-
-As in #827 §2, the output goes through the one mapping, `system_map.PLAN_STATE`:
-- `REAL_EXECUTION_VERIFIED` already maps to VERIFIED (`system_map.py:75`).
-- `UNVERIFIED` has no row yet. It gets a row and a reason in `MAPPING_DECISIONS` (IMPLEMENTED when the code imports),
-  in PR 4.
+The manifest never stores a status. A tool's status is computed by one read-only function, `tool_status()`, from
+what real builds already stored. It uses #827's ladder and the one mapping, `system_map.PLAN_STATE`, so no new status
+word is added (law 9; #827 §1 counts five vocabularies already):
+- **IMPLEMENTED:** the tool is declared and its entry imports, but it has fewer than N counted runs.
+- **CONNECTED:** at least N counted runs in the snapshot window.
+- **VERIFIED:** CONNECTED, plus fresh live evidence on the existing ladder (`registry_evidence_lock.json`), as in #827
+  §4.2.
+- **LIVE:** never derived.
 
 How production is read follows #827 §4.1 input 4:
 - CI has no database. `tool_status()` reads a **committed aggregate snapshot**: counts only, with the date, the
@@ -179,50 +206,68 @@ How production is read follows #827 §4.1 input 4:
 - The snapshot is written by the read-only aggregate script of #827 (`scripts/skill_effect_aggregate.py`, extended
   with a tools section). It is not a second script.
 - Every production read needs the owner's explicit words (`--owner-approved`, CLAUDE.md §5).
-- With no snapshot, every tool stays UNVERIFIED. The snapshot is evidence, not a status file (law 3).
+- With no snapshot, no tool rises above IMPLEMENTED. The snapshot is evidence, not a status file (law 3).
 
 | Kind | Evidence that counts as a run | Source |
 |---|---|---|
-| gate, browser, sandbox | a TA row with `kind='verification'` and `provider=<tool id>` from a real build. A row with `outcome='ok'` and a non-NOT_RUN class counts | TA (`attempt_ledger.py:220`) |
+| gate, browser, sandbox | the stage's own report in EJ (`browser_check`, `preview_smoke`, `behavior_acceptance`, `visual_qa`, `click_flow`, `rtl_verify`, `skill_gates`, `runtime_load`, `app_states`, `app_design`, `asset_plan`, `g_apple`, `consistency_gate`, `design_review`) with a status other than NOT_RUN or NOT_APPLICABLE | EJ |
 | release-policy checks | a BSR row for `check_key`, with status PASS or FAIL. NOT_RUN and UNKNOWN do not count | BSR |
 | model | a TA `provider_call` row with the tool's task tag and `outcome='ok'` | TA |
 | provider | a PEA row in SUCCEEDED and a PUE row for the same requirement | PEA, PUE |
 | intake tools | a settled `intake_reservations` row | `intake/budget.py` |
-| probe, file_op, repair_action | the parent tool's run, plus the probe's entry in `product_review[].skill_execution` | EJ |
+| probe | `product_review[].skill_execution[].checks[].probe` equal to the tool id, completed | EJ |
+| file_op, repair_action | the parent tool's run (agentic repair: `agentic_repair.trace`) | EJ |
 
 Rules:
-- REAL_EXECUTION_VERIFIED needs at least N counted runs in the snapshot window.
+- CONNECTED needs at least N counted runs in the snapshot window.
   - N and the window are the same parameters as #827 §4.2 (estimate: 3 builds in 30 days). The owner sets them once,
     for skills and tools together.
   - A snapshot older than its window does not count.
-- Otherwise the status is UNVERIFIED, with the reason `no run since <date>` or `only NOT_RUN`.
-- PRODUCTION_LIVE is never granted, as in `states.py` today.
-- A tool whose runs are all NOT_RUN is UNVERIFIED and is reported as such, never hidden.
+- Otherwise the status is IMPLEMENTED, with the reason `no run since <date>` or `only NOT_RUN`. A tool whose runs are
+  all NOT_RUN or NOT_APPLICABLE is reported that way, never hidden.
 
-Today the TA writes **one** verification row per whole chain run, named after the chain, so per-tool rows do not
-exist yet. PR 2 below adds them without a schema change: `kind` stays `verification` and `provider` carries the tool id.
+**No per-stage `task_attempts` rows** (coordinator's decision on review findings S2, S3 and S5). Three facts rule
+them out:
+- Wrapping a stage records nothing. `VerificationGroup` calls stages through `.check` (`verification_group.py:70-73`),
+  while `RecordingExecutor` intercepts only `.execute` (`attempt_ledger.py:219-220`). Wrapping would also rename the
+  layer, because `layer_id` reads `type(stage).__name__` (`verification_group.py:57-59`).
+- `verification_class` has no NOT_RUN value (`027_task_attempts.sql:48-49`). A disabled stage would be recorded as
+  PASS (`browser_probe.py:449-450`, `auth_form_check.py:129-131`).
+- Extra verification rows would change the repair-round numbers of `owner_costs.py:176-217`, which counts
+  verification rows to number the rounds. That reader must stay unchanged.
+
+The existing whole-chain row (provider `sandbox`) stays as it is.
 
 ## 4. Migration: small reversible PRs, each with negative controls
 
 Each PR reverts with `git revert`. None touches the schema, pricing or a provider.
 
 1. **Manifest.** Add `TOOLS` to `probe_manifest.py` and keep `PROBES` as a view.
-   - Add `tests/test_tool_manifest.py`. It walks the real `_verification_executor()` chain and fails when a stage class
-     has no entry. It also fails on an entry with a `status` field and on an unknown `kind`.
+   - Add `tests/test_tool_manifest.py`. It walks two things and fails when a stage class or gate has no entry:
+     - the worker's gate installation: `WORKER_GATES` and each `install` of `worker_tasks.py:1716-1800`, by running
+       the worker's install step on a stub engine;
+     - the `_verification_executor()` chain. It raises without docker or a runner URL (`investor_app.py:892`), so the
+       test builds it with a placeholder runner URL and never calls it.
+   - It also fails on an entry with a `status` field and on an unknown `kind`.
    - Negative controls (`tests/negative_controls/tool_manifest.json`): delete the `browser.flow` entry; add
      `'status': 'LIVE'`; set `kind` to `'x'`; empty the `seam_gap` of a fake. Each mutation must make the test fail.
-2. **Per-tool run rows.** Wrap each `VerificationGroup` stage, and the threshold, in `RecordingExecutor` with its
-   tool id (`verification_group.py:64`).
-   - The test goes through the real chain with a recorder and asserts one row per stage. NOT_RUN stages are included.
-   - Negative control: drop the wrapper on one stage.
-   - **Before this PR:** list every reader of `task_attempts` rows with `kind='verification'`: `owner_costs.py`,
-     `attempt_ledger.py:173-186` (`by_task_type` counts) and the economics reports. If any of them feeds billing or a
-     customer-visible number, the PR is **HELD for the owner** (money).
+2. **Stage reports reach the evidence.** Every stage in section 1.2 and 1.6 must leave its report, NOT_RUN and
+   NOT_APPLICABLE included, in EJ.
+   - Known gap: `AuthFormExecutor.last_auth_form` reaches no key. Others are marked "not traced" in 1.6.
+   - The fix is a stage-level recorder that wraps `check()`. It keeps `type(stage)`, so `layer_id` and the failure ids
+     do not change, and it writes the report into EJ. It writes no `task_attempts` row.
+   - Tests:
+     - go through the real `VerificationGroup` and assert one EJ entry per stage, NOT_RUN included;
+     - assert that the `owner_costs.py:176-217` round numbers of a fixed build are unchanged.
+   - Negative controls:
+     - drop the recorder on one stage;
+     - let it change `type(stage)` (the layer id test fails);
+     - let it write a `task_attempts` row (the round-count test fails).
 3. **Status deriver.** `tool_status()` in the same module, read-only, with the rules of section 3.
    - It reads the snapshot. The aggregate script's tools section is tested with real PG in `intake-budget-pg`
      (`"envs": ["pg"]`).
    - Negative controls:
-     - count a NOT_RUN row as a run;
+     - count a NOT_RUN or NOT_APPLICABLE report as a run;
      - accept a snapshot older than its window;
      - accept an `error` outcome;
      - give a tool a status when no snapshot exists.
@@ -230,11 +275,9 @@ Each PR reverts with `git revert`. None touches the schema, pricing or a provide
      duplicated.
 4. **Surface.** Add a "tools" section to the existing system map (`system_map.py`, `docs/SYSTEM_MAP.md`) rather than a
    new report file.
-   - It shows the declarations from the manifest and the derived status through `PLAN_STATE`.
-   - `UNVERIFIED` gets its row in `PLAN_STATE`, with the reason in `MAPPING_DECISIONS`.
-   - Negative control: drop that row, and the unmapped-word test of `tests/test_system_map.py` must fail.
+   - It shows the declarations from the manifest and the derived status in the six plan states.
+   - Negative control: let a tool with no snapshot show CONNECTED; the test must fail.
 5. **Gap fixes**, one PR each:
-   - persist `last_auth_form` into EJ;
    - give auth-form an executor test;
    - replace the law-2 fakes one at a time with the real validator path (`test_sandbox_callers_real_policy.py`
      shows the pattern).
@@ -243,9 +286,8 @@ Each PR reverts with `git revert`. None touches the schema, pricing or a provide
 - Logo sketch spend has no table today (`brand_logo/spend_log.py`). Recording it in PUE or a new table touches money,
   and possibly the schema.
 - Google image `actual_cost_usd` is always NULL. Deriving a cost needs a price basis, which is a pricing decision.
-- A new `task_attempts.kind` value such as `tool` (CHECK constraint, `027_task_attempts.sql:22`) is a schema change.
-  This design avoids it (PR 2).
-- PR 2 if a reader of verification rows feeds billing (see PR 2).
+- A new `task_attempts.kind` value such as `tool` (`027_task_attempts.sql:22`), or a NOT_RUN value for
+  `verification_class` (`:48-49`). Both are schema changes, and this design needs neither.
 - Wiring `HTTPMediaGateway`, A2 live search or `ProviderQuotaCircuitManager.record_http_result` into production
   (spend and provider choice).
 - Media providers: `intelligence/media_providers.py` `PRODUCTION_PROVIDERS` is empty on purpose, and choosing a
@@ -274,7 +316,8 @@ Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head 
   meaning. This matches #827's "nothing is renamed".
 - **Gate units.** A gate is one tool (`gate.G3`, `gate.G4`, `gate.G6`). Its units stay in `skill_units/` as skill
   forms, and #827 step 3 maps each gate id to one Agent OS skill.
-- **The `'skill'` field in `PROBES`** (`probe_manifest.py:16-37`) points the wrong way (tool → skill).
+- **The `'skill'` field in `PROBES`** (`probe_manifest.py:16-37`, and the flag-only `_auth_source_rules` at `:43`)
+  points the wrong way (tool → skill).
   - It is removed in **one joint PR**, after #827 step 3 (aliases) has given each runtime `Skill` its `skill_key`.
   - That PR adds the skill → probe reference on the skills side and deletes the field on the tools side, together.
     Neither design removes the field alone.
@@ -289,6 +332,9 @@ Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head 
   `:155`) is #827's to keep or migrate. When it names a tool's entry, the two must agree. Tool PR 1 adds a check that
   every `IMPL` path naming a `TOOLS` entry point resolves to a declared tool. This is a read of #827's data, not a
   second copy.
+  - A class-level `IMPL` path (`module:Class`) matches every tool whose entry is `module:Class.<method>`.
+  - A method-level path (`module:Class.method` or `module:function`) must equal one entry exactly.
+  - An `IMPL` path that names a tool module but matches no entry is a test failure.
 - Agent status (law 3, `agent_tasks`) is not touched here.
 
 ## 6. Not verified (honest list)
@@ -306,12 +352,18 @@ Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head 
 - Whether click-flow time falls inside the chain's TA verification row: the wrapping order at
   `worker_tasks.py:2269`/`:2298` versus `click_flow.py:1150` was not traced.
 - Whether `RemoteSandboxError` ends in a particular `build_jobs.error_code`.
+- Whether the worker's install step and `_verification_executor()` can be built in a test without network, docker or
+  a database, as PR 1 needs.
+- The evidence keys of the window catalog, chosen photos, asset markers and the icon installs (section 1.6).
 - Whether CI hosts have docker and Chromium, which decides whether the "real" seam tests above actually run or
   are skipped. No test was run for this document.
 - Whether BSR rows are written in production today: the write is best effort (`worker_tasks.py:415-425`). No database
   was queried.
 - The internals of `DependencyGateExecutor`, `ProductReviewExecutor`, the game probe, and the G8, A4 and G-APPLE
   reports.
+- Review at `14d295da` (CHANGES-REQUIRED) addressed in commit 3. Its nit that the `LocalSandbox` names are swapped
+  was checked and does not hold: `_LocalSandbox` is at `test_preview_smoke.py:45` and `LocalSandbox` at
+  `test_behavior_acceptance_in_build.py:67`, as written.
 - Section 5 is aligned with #827 at head `89cf336d`. If #827 changes, this section must be re-read against it.
 - #827 itself does not know whether gate-unit results land in `skill_execution` (its §8), so the gate → probe link
   above is not traced end to end.
