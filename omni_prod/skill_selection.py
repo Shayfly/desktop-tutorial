@@ -1,0 +1,163 @@
+"""Which quality skills a build's agents are told about: chosen by the product kind and the stage, with no model call.
+
+Before this module every architect, generator and repair prompt carried every runtime skill of its role
+(`skills_runtime.guidance_for`, composed once at import time), whatever was being built. Now the prompt of one build is
+composed from the skills that apply to the product kind the platform ALREADY decided:
+
+  content_site  the approved brief block records a CONTENT-ONLY website (`product_architect.content_only_approved`, or
+                the "site-content" requirement of the spec that brief produced)
+  web           an approved brief block exists and says neither a game nor a content-only site: a website or an app
+                (the prompt does not say which, so nothing that separates the two is dropped)
+  game          the approved brief's output type line says a game (`intake.families.read_output_type`)
+  unknown       no approved brief block, or nothing readable: EVERY skill of the role is loaded exactly as before, and
+                the record says so (a warning in the log and `fallback: true` in the evidence). Never silent.
+
+This reads decisions the intent mechanism already wrote. It does not classify, parse or change that mechanism.
+
+A skill is left out only where the repository itself says it does not apply to the kind, and the reason is written next
+to the entry in `NOT_FOR` (the skill's own `boundaries`, or the platform's own CONTENT_ONLY_RULES). Nothing is left out
+because of the stage: the roles already differ by stage (the architect loads 6 skills, the generator 17), and a repair
+round needs the same rules the review judges it by. `tests/test_skill_selection.py` holds the other direction: for every
+kind and role, every skill that the repository declares as required for that kind is still in the prompt.
+
+The static probes and the review checklist (`skills_runtime.static_findings`, `checklist_for_review`) are not touched:
+review judges every build against every probe, whichever skills the writing prompts carried.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+
+from . import skills_runtime as SR
+
+log = logging.getLogger(__name__)
+
+KIND_CONTENT_SITE, KIND_WEB, KIND_GAME, KIND_UNKNOWN = 'content_site', 'web', 'game', 'unknown'
+KINDS = (KIND_CONTENT_SITE, KIND_WEB, KIND_GAME, KIND_UNKNOWN)
+
+STAGE_OF_ROLE = {SR.ROLE_ARCHITECT: 'plan', SR.ROLE_GENERATOR: 'write', SR.ROLE_REPAIR: 'repair',
+                 SR.ROLE_EVOLUTION: 'change', SR.ROLE_REVIEWER: 'review'}
+
+_CONTENT_RULES = ('autonomous_agents.CONTENT_ONLY_RULES tells every model role: "Do NOT add a database, login, forms that '
+                  'store anything, /api/* record endpoints"')
+
+# skill key -> {kind: why the skill does not apply to that kind}. The ONLY place a skill is left out of a prompt.
+NOT_FOR: dict[str, dict[str, str]] = {
+    'skill.game_2d': {
+        KIND_CONTENT_SITE: 'its own boundaries: "ONLY when the request is a game; every other product ignores this skill"',
+        KIND_WEB: 'its own boundaries: "ONLY when the request is a game; every other product ignores this skill"',
+    },
+    'skill.landing_conversion': {
+        KIND_GAME: 'its own boundaries: "ONLY content/marketing sites and landing pages"',
+    },
+    'skill.data_model': {KIND_CONTENT_SITE: 'a content-only site has no storage schema; ' + _CONTENT_RULES},
+    'skill.data_integrity': {KIND_CONTENT_SITE: 'a content-only site has no server-side records to protect; ' + _CONTENT_RULES},
+    'skill.api_design': {KIND_CONTENT_SITE: 'a content-only site has no record API; ' + _CONTENT_RULES},
+}
+
+
+def kind_from_prompt(prompt: str) -> tuple[str, str]:
+    """(kind, basis) of an approved build prompt. Reads only what discovery wrote into the approved-brief block."""
+    from .intake.families import read_output_type
+    from .persistence import _MARKER
+    from .product_architect import content_only_approved
+    flat = ' '.join((prompt or '').split())
+    if not _MARKER.search(flat):
+        return KIND_UNKNOWN, 'the prompt has no approved-brief block'
+    if read_output_type(prompt) == 'game':
+        return KIND_GAME, 'the approved brief says output type game'
+    if content_only_approved(prompt):
+        return KIND_CONTENT_SITE, 'the approved brief records a CONTENT-ONLY website with no sign-in and no personal data'
+    return KIND_WEB, 'an approved brief with no game line and no content-only record: a website or an app'
+
+
+def kind_from_spec(spec) -> tuple[str, str]:
+    """A spec says content_site only through the requirement the CONTENT-ONLY floor writes; anything else is not known."""
+    for req in getattr(spec, 'requirements', ()) or ():
+        if getattr(req, 'id', '') == 'site-content' and str(getattr(req, 'text', '')).startswith('CONTENT-ONLY website'):
+            return KIND_CONTENT_SITE, 'the spec carries the CONTENT-ONLY "site-content" requirement'
+    return KIND_UNKNOWN, 'the spec does not say what kind of product it is'
+
+
+@dataclass(frozen=True)
+class Selection:
+    role: str
+    stage: str
+    kind: str
+    loaded: tuple[str, ...]
+    skipped: tuple[tuple[str, str], ...]            # (skill key, reason)
+    chars_all: int                                  # guidance characters of every skill of the role (the old prompt)
+    chars_loaded: int
+
+    @property
+    def fallback(self) -> bool:
+        return self.kind == KIND_UNKNOWN
+
+    def to_dict(self) -> dict:
+        return {'role': self.role, 'stage': self.stage, 'kind': self.kind, 'fallback': self.fallback,
+                'loaded': list(self.loaded), 'skipped': [{'skill': k, 'reason': r} for k, r in self.skipped],
+                'guidance_chars_all': self.chars_all, 'guidance_chars_loaded': self.chars_loaded}
+
+
+def select(role: str, kind: str) -> Selection:
+    if kind not in KINDS:
+        raise ValueError(f'unknown product kind {kind!r}; one of {KINDS}')
+    every = SR.skills_for(role)
+    loaded, skipped = [], []
+    for skill in every:
+        why = NOT_FOR.get(skill.key, {}).get(kind)
+        (skipped if why else loaded).append((skill, why))
+    return Selection(role=role, stage=STAGE_OF_ROLE.get(role, role), kind=kind,
+                     loaded=tuple(s.key for s, _ in loaded), skipped=tuple((s.key, w) for s, w in skipped),
+                     chars_all=sum(len(s.guidance) for s in every), chars_loaded=sum(len(s.guidance) for s, _ in loaded))
+
+
+def guidance_text(role: str, selection: Selection) -> str:
+    """The same text `skills_runtime.guidance_for(role)` writes, over the selected skills only."""
+    chosen = [s for s in SR.skills_for(role) if s.key in selection.loaded]
+    if not chosen:
+        return ''
+    return ' Product quality skills (' + ', '.join(f'{s.key}@{s.version}' for s in chosen) + '): ' + \
+        ' '.join(s.guidance for s in chosen)
+
+
+@dataclass
+class SkillContext:
+    """One build's view of its product kind, shared by the architect, generator and repair agents of that build."""
+    kind: str = KIND_UNKNOWN
+    basis: str = 'nothing observed yet'
+    records: list[dict] = field(default_factory=list)
+
+    def observe(self, kind: str, basis: str) -> None:
+        # content_site is the most specific thing the platform records, so it wins over web; unknown never replaces a kind.
+        if kind == KIND_UNKNOWN:
+            return
+        if self.kind in (KIND_UNKNOWN, KIND_WEB) or kind == self.kind:
+            self.kind, self.basis = kind, basis
+
+    def observe_prompt(self, prompt: str) -> None:
+        self.observe(*kind_from_prompt(prompt))
+
+    def observe_spec(self, spec) -> None:
+        self.observe(*kind_from_spec(spec))
+
+    def system(self, role: str, base: str, default: str) -> str:
+        """The system prompt of `role` for this build. `default` is the old whole prompt (base + every skill of the
+        role); it is returned byte for byte whenever nothing is left out, so an unknown kind changes nothing."""
+        selection = select(role, self.kind)
+        self._record(selection)
+        if not selection.skipped:
+            return default
+        return base + guidance_text(role, selection)
+
+    def _record(self, selection: Selection) -> None:
+        entry = {**selection.to_dict(), 'basis': self.basis}
+        if selection.fallback:
+            log.warning('skill_selection: product kind unknown (%s); loading every %s skill as before', self.basis, selection.role)
+        if entry not in self.records:
+            self.records.append(entry)
+        del self.records[:-40]
+
+    def evidence(self) -> dict:
+        return {'kind': self.kind, 'basis': self.basis, 'selections': list(self.records),
+                'rule': 'a skill is left out only where skill_selection.NOT_FOR names the reason; kind unknown loads every skill'}
