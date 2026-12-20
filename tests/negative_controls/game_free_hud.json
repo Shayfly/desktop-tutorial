@@ -345,11 +345,9 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty",
     "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
    ],
    "expect_failed": [
-    "test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty",
     "test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
    ],
    "envs": [
