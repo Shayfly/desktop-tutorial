@@ -3,9 +3,9 @@
  "path": "AGENTS.md",
  "deleted_sha256": "34f2a28d2fa1f8433f7f7e683d57280ae07c77a10d36e507dc62dab792898bd7",
  "reason": "Thirtieth negative-control shard (crew design skills PR): 4 lines of law 5's text that count the shards: twenty-eight/29 becomes thirty/30. The owner's standing approval of 2026-12-20, relayed by the orchestrator, allows the shard when the 29-shard plan has no room (29 plans 282.93 s with the new spec, NC10 of nc_shards fails; 30 plans 273.40 s). Cap and timeout unchanged.",
- "pr": "crew-design-skills",
+ "pr": "821",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head c53378e9 (2026-12-20)."
 }

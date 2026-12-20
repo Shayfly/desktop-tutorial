@@ -3,9 +3,9 @@
  "path": "omni_prod/site_content/agents.py",
  "deleted_sha256": "055d9ef2b0d4dcae74cdf9a6c89b7e920b8d903ac160e40fd41928097821a443",
  "reason": "Crew design skills: 2 lines deleted in agents.py, the two evidence.update(calls=..., rounds=...) calls of PageDeveloper's _style (the refusal path and the success path); each is re-written with the same keys plus skills_loaded=developer.skill_loads. No key is removed.",
- "pr": "crew-design-skills",
+ "pr": "821",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head c53378e9 (2026-12-20)."
 }
