@@ -263,22 +263,25 @@ FIX_CRITERIA_MAX = 8                      # criteria texts kept with the marks, 
 _FIX_LOCKFILES = ('package-lock.json', 'yarn.lock', 'pnpm-lock.yaml')
 _IMPORT_LINE = re.compile(r"^(@?import\b|export\b.*\bfrom\b|(const|let|var)\b.*=\s*require\()")
 _COMMENT_LINE = re.compile(r'^(//|/\*|\*|<!--)')
-_BASE64_ALPHABET = frozenset('abcdefghijklmnopqrstuvwxyz0123456789+/=_-')
+_DATA_URL = re.compile(r'data:[a-z]+/[a-z0-9.+-]+[;,]', re.I)
+_BASE64_RUN = re.compile(r'[A-Za-z0-9+/]{40,}={0,2}')
 
 
-def _is_data_blob(text: str) -> bool:
-    """A data: URL, a ;base64, payload, or any whitespace-free token of 40+ characters of which at least 80% are in the
-    base64 / base64url alphabet (the text is already lower-cased): a blob, not a sentence a person wrote."""
-    if 'data:' in text or ';base64,' in text:
+def _is_data_blob(text: str, raw: str) -> bool:
+    """A real data URL (`data:<type>/<subtype>;` or `,`), or a whitespace-separated token that is nothing but a base64 run
+    (40+ characters of A-Za-z0-9+/ and up to two `=`, case as the customer wrote it in `raw`; surrounding quotes and
+    brackets are ignored). A token with `:`, `.`, `?`, `-` or `_` in it is a link or a name, never a blob; the word "data:" in
+    prose or code is not a data URL."""
+    if _DATA_URL.search(text):
         return True
-    return any(len(t) >= 40 and sum(c in _BASE64_ALPHABET for c in t) * 5 >= len(t) * 4 for t in text.split(' '))
+    return any(_BASE64_RUN.fullmatch(t.strip('"\'`(),;')) for t in raw.split(' '))
 
 
-def _fix_mark_candidate(text: str) -> bool:
+def _fix_mark_candidate(text: str, raw: str) -> bool:
     """16..200 characters (a longer line is skipped, never cut), some letter or digit, and not a pure import, comment or
     data blob."""
     return (FIX_MARK_MIN_CHARS <= len(text) <= FIX_MARK_MAX_CHARS and any(c.isalnum() for c in text)
-            and not _IMPORT_LINE.match(text) and not _COMMENT_LINE.match(text) and not _is_data_blob(text))
+            and not _IMPORT_LINE.match(text) and not _COMMENT_LINE.match(text) and not _is_data_blob(text, raw))
 
 
 def _fix_mark_tier(path: str) -> int | None:
@@ -296,11 +299,12 @@ def fix_marks(source: dict, candidate: dict) -> list[str]:
     the source (line-set difference per file), whitespace-collapsed and lower-cased, from text files only, and not a pure
     import, bracket/punctuation, comment or data (data: / base64) line. Lockfiles (package-lock.json, yarn.lock,
     pnpm-lock.yaml, *.lock) and minified files (`.min.` in the name) give none. Source files (.html .css .js .ts .tsx .jsx
-    .md) fill the list first, .json only after them; within each, by path, then longest first, then text: the same input
-    gives the same list whatever the dict order. (Decision on #834, replacing the design's "longest first": a real probe
+    .md) fill the list first, .json only after them; within a group the files, in path order, take turns (round-robin) so one
+    large file cannot fill every slot, each giving its longest line first, then by text: the same input gives the same list
+    whatever the dict order. (Decision on #834, replacing the design's "longest first": a real probe
     stored a 540 KB line and dropped the real fix.) Pure; the text is customer code and goes only into the change's own
     evidence, whose size this bounds at 8 x 200 characters."""
-    found: list[tuple[int, str, int, str]] = []
+    per_file: dict[int, dict[str, list[tuple[int, str]]]] = {0: {}, 1: {}}
     for path, content in candidate.items():
         tier = _fix_mark_tier(str(path))
         if tier is None or not isinstance(content, str):
@@ -310,15 +314,16 @@ def fix_marks(source: dict, candidate: dict) -> list[str]:
         for line in content.splitlines():
             if len(line) > 20 * FIX_MARK_MAX_CHARS:        # a minified or generated line: do not even normalise it
                 continue
-            text = ' '.join(line.split()).lower()
-            if text in had or not _fix_mark_candidate(text):
+            raw = ' '.join(line.split())
+            text = raw.lower()
+            if text in had or not _fix_mark_candidate(text, raw):
                 continue
-            found.append((tier, str(path), -len(text), text))
-    found.sort()
+            per_file[tier].setdefault(str(path), []).append((-len(text), text))
     marks: list[str] = []
-    for _tier, _path, _n, text in found:
-        if text not in marks:
-            marks.append(text)
-        if len(marks) == FIX_MARKS_MAX:
-            break
+    for tier in (0, 1):
+        files = [sorted(set(lines)) for _path, lines in sorted(per_file[tier].items())]     # path order; longest, then text
+        for rank in range(max((len(f) for f in files), default=0)):                         # round-robin across the files
+            for lines in files:
+                if rank < len(lines) and lines[rank][1] not in marks and len(marks) < FIX_MARKS_MAX:
+                    marks.append(lines[rank][1])
     return marks
