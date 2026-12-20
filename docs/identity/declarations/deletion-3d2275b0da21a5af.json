@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "e3e509d12f9a66c5aab517317245231f01c03451d8905b32a7bfab19380ebdb3",
+ "reason": "The 'Free game tests' step and the 'generated art' browser controls step each gain one name (tests/test_game_free_sprites_browser.py, the spec game_free_sprites); the replaced lines are the same commands with one more argument.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC)"
+}

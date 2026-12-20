@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "2cc48045ff6ac425bfbd56c3f792742009c2cd3773e3b75128195f7aa39c7c5d",
+ "reason": "build_page accepts art.sprites ({role: assets/148ai-sprite-<role>.png}, each path checked against its role); the replaced lines are the old check that allowed only hero and stages.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC)"
+}

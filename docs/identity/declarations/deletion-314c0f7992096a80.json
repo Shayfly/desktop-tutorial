@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "2353fe07e44e9a771f7c3b28a3b3cccd18a15038c0ab75db5e07ccab3b13eef8",
+ "reason": "the hero and stage prompts start with the game's style anchor; _fit_png takes the sides and the byte bound as arguments (the hero keeps 768-384 and MAX_IMAGE_BYTES); the spend dict lives on ArtResult; generate records a row per role, counts the cap of 20 and gives a slot back to a request refused before it left. Every old check is kept.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC)"
+}
