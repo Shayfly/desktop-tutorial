@@ -271,8 +271,13 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    return english_for({'subject': subject_of(prompt)}, translate=translate, store=store, key=key)",
-     "new": "    return english_for({'subject': subject_of(prompt)}, translate=translate, store=None, key=key)"
+     "old": "    saved = _cached(store, key)\n",
+     "new": "    saved = None\n"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return english_for({'subject': subject}, translate=translate, store=store, key=key), kind\n",
+     "new": "    return english_for({'subject': subject}, translate=translate, store=None, key=key), kind\n"
     }
    ],
    "targets": [
@@ -467,6 +472,152 @@
    ],
    "expect_failed": [
     "test_only_real_new_requests_are_counted_in_the_quote"
+   ]
+  },
+  {
+   "id": "S28",
+   "what": "the stop and the budget also skip pictures already paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        paid = unavailable is None and stored_handle(provider, idempotency_key(build_id, role)) is not None\n",
+     "new": "        paid = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pictures_already_paid_for_are_used_even_after_an_unknown_outcome_stops_the_step",
+    "tests/test_site_art.py::test_pictures_already_paid_for_are_used_even_when_the_budget_is_spent"
+   ],
+   "expect_failed": [
+    "test_pictures_already_paid_for_are_used_even_after_an_unknown_outcome_stops_the_step",
+    "test_pictures_already_paid_for_are_used_even_when_the_budget_is_spent"
+   ]
+  },
+  {
+   "id": "S29",
+   "what": "hero and share are asked with the generic subject when no type could be named",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if kind == 'generic' and role != 'symbol':\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "tests/test_site_art.py::test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ]
+  },
+  {
+   "id": "S30",
+   "what": "a business type carrying the customer's name is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return None if set(words.split()) & name_tokens(prompt) else words\n",
+     "new": "    return words\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back"
+   ]
+  },
+  {
+   "id": "S31",
+   "what": "a business type that is not a few plain words is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not _TYPE_RX.fullmatch(words):\n        return None\n",
+     "new": "    if not words:\n        return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[Yoga studio 24/7]",
+    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[a b c d e f g]",
+    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05dc\\u05d9\\u05d5\\u05d2\\u05d4]"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[Yoga studio 24/7]",
+    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[a b c d e f g]",
+    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05dc\\u05d9\\u05d5\\u05d2\\u05d4]"
+   ]
+  },
+  {
+   "id": "S32",
+   "what": "the classifier is never asked: an ordinary brief keeps the generic subject",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if classify is not None:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[dental clinic]",
+    "tests/test_site_art.py::test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[yoga studio]"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[dental clinic]",
+    "test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[yoga studio]"
+   ]
+  },
+  {
+   "id": "S33",
+   "what": "a request the kill switch refused before sending is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    note['source'] = 'provider'\n    from .capability_executor import CapabilityOutcomeUnknown\n",
+     "new": "    note['source'] = 'provider'\n    spend['calls'] += 1\n    from .capability_executor import CapabilityOutcomeUnknown\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_only_requests_actually_sent_are_counted"
+   ],
+   "expect_failed": [
+    "test_only_requests_actually_sent_are_counted"
+   ]
+  },
+  {
+   "id": "S34",
+   "what": "the worker gives site_art no durable store (M16)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                store=getattr(workspace, 'storage', None),        # the build's English line",
+     "new": "                store=None,        # the build's English line"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ]
+  },
+  {
+   "id": "S35",
+   "what": "the worker gives site_art no classifier",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                classify=site_art.gateway_classifier(gateway))",
+     "new": "                classify=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
    ]
   }
  ]

@@ -1788,7 +1788,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 engine, request=request, prompt=build_prompt, build_id=build_id, translate=_site_translator(gateway),
                 provider_factory=lambda: _site_provider(os.environ, journal=_SiteJournal(getattr(_site_app, '_v28_pool', None)),
                                                         artifact_store=getattr(workspace, 'storage', None)),
-                store=getattr(workspace, 'storage', None))        # the build's English line, kept so a re-queued attempt asks the same
+                store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
+                classify=site_art.gateway_classifier(gateway))    # the business type when the catalogue names none (validated, bounded)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)

@@ -58,7 +58,12 @@ KIT_OG = 'assets/brand/og-image.png'
 HERO_PURPOSE = 'hero/brand visual'
 HERO_REQUIREMENT = 'site-art-hero'
 SUBJECT_REQUIREMENT = 'site-art-subject'        # the durable English line of a build (image_prompt.english_for's store key)
-GENERIC_SUBJECT = 'a welcoming local business'  # when the brief names no business: never the customer's raw sentence
+GENERIC_SUBJECT = 'a welcoming local business'  # the symbol's subject when no business type can be named safely; never the customer's sentence
+MAX_TYPE_WORDS = 6
+TYPE_SYSTEM = ('Name the TYPE of business or product in the request below, in at most 6 plain English words (for example "yoga studio", '
+               '"dental clinic", "invoicing software", "flower shop", "consulting firm"). No names, no places, no people, no quotes, no '
+               'punctuation. Answer with the words only.')
+_TYPE_RX = re.compile(r'[a-z]+(?: [a-z]+){0,%d}' % (MAX_TYPE_WORDS - 1))
 FALLBACK = {
     'hero': "today's hero: the section library's line-art panel, or the code model's own hero",
     'symbol': 'no favicon, apple-touch icon or app icon (as on main)',
@@ -106,14 +111,64 @@ def subject_of(prompt: str) -> str:
     return business_subject(prompt) or GENERIC_SUBJECT
 
 
-def english_line(prompt: str, *, translate, store, project_id, build_id: str) -> str:
-    """The build's English subject, translated once and kept in the durable store (image_prompt.english_for, as prepare_image_prompts does), so a
-    re-queued attempt sends the very same requests and the provider's idempotency key finds the pictures already paid for. The three role prompts
-    are fixed text around this one line, so one line per build fixes every role's request."""
+NO_TYPE = 'no business type could be named safely (no catalogue category, and the type was missing, not plain words, or carried a name)'
+
+
+def name_tokens(prompt: str) -> set:
+    """The words of the customer's own names, which a business type must never carry: the canon's business names, every quoted span of the
+    customer's words, and every capitalised Latin word that does not start a sentence ("Zorblax Consulting")."""
+    from . import fact_canon as F
+    text = customer_words(prompt)
+    names = []
+    try:
+        names += list(F.build_canon(prompt).values('name'))
+    except Exception:  # noqa: BLE001 -- a canon that cannot be built names nothing; the other two sources still apply
+        pass
+    names += re.findall(r'["\u201c\u201d\u05f4\']([^"\u201c\u201d\u05f4\'\n]{1,60})["\u201c\u201d\u05f4\']', text)
+    names += re.findall(r'(?<![.!?\n]\s)(?<!^)(?<=\s)([A-Z][A-Za-z]+)', text)
+    return {w.lower() for n in names for w in re.findall(r'[^\W\d_]+', n)}
+
+
+def valid_type(answer, prompt: str) -> str | None:
+    """The business type as it may be sent: lower-case letters and spaces only, 1 to MAX_TYPE_WORDS words, none of them a word of the customer's
+    own names. Anything else: None (and the caller keeps today's code art for the hero and the share, with a named fallback)."""
+    words = ' '.join(str(answer or '').strip().strip('.').lower().split())
+    if not _TYPE_RX.fullmatch(words):
+        return None
+    return None if set(words.split()) & name_tokens(prompt) else words
+
+
+def english_line(prompt: str, *, translate, store, project_id, build_id: str, classify=None) -> tuple[str, str]:
+    """(the build's English subject, where it came from: 'category' | 'type' | 'generic'). Made once and kept in the durable store
+    (image_prompt.english_for, the key layout of prepare_image_prompts), so a re-queued attempt sends the very same requests and the provider's
+    idempotency key finds the pictures already paid for. The subject is the catalogue's category; without one, the business TYPE `classify`
+    names (validated: valid_type); without that, GENERIC_SUBJECT, which only the symbol may use."""
     from .artifact_keys import build_capability_artifact_key
-    from .image_prompt import FILENAME
+    from .image_prompt import FILENAME, _cached
     key = build_capability_artifact_key(project_id=str(project_id or 'none'), build_id=build_id, requirement_id=SUBJECT_REQUIREMENT, filename=FILENAME)
-    return english_for({'subject': subject_of(prompt)}, translate=translate, store=store, key=key)
+    saved = _cached(store, key)
+    if saved is not None:
+        return english_for({}, translate=translate, store=store, key=key), ('generic' if saved == GENERIC_SUBJECT else 'stored')
+    from .capability_planner import business_subject
+    subject, kind = business_subject(prompt), 'category'
+    if not subject:
+        answer = None
+        if classify is not None:
+            try:
+                answer = classify(customer_words(prompt)[:1200])
+            except Exception:  # noqa: BLE001 -- the call failed: no type, the named fallback below
+                answer = None
+        subject, kind = valid_type(answer, prompt), 'type'
+        if not subject:
+            subject, kind = GENERIC_SUBJECT, 'generic'
+    return english_for({'subject': subject}, translate=translate, store=store, key=key), kind
+
+
+def gateway_classifier(gateway):
+    """One bounded call through the build gateway (budget, kill switches, ledger): the business type, at most a few words."""
+    def classify(text: str) -> str:
+        return gateway.complete(system=TYPE_SYSTEM, user=text, temperature=0.0, max_tokens=20, task='general')
+    return classify
 
 
 def stored_handle(provider, key: str):
@@ -187,10 +242,16 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     if spend['quoted'] + price > MAX_BUILD_USD:
         raise SiteArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the '
                            f'{MAX_BUILD_USD} USD cap of the site pictures of one build')
-    spend['quoted'] += price
-    spend['calls'] += 1
     note['source'] = 'provider'
-    handle = provider.submit(req, idempotency_key=key)
+    from .capability_executor import CapabilityOutcomeUnknown
+    try:
+        handle = provider.submit(req, idempotency_key=key)
+    except CapabilityOutcomeUnknown:
+        spend['quoted'] += price                     # it may have been sent and charged: counted
+        spend['calls'] += 1
+        raise
+    spend['quoted'] += price                         # counted only once the request was sent (a refusal before sending counts nothing)
+    spend['calls'] += 1
     return _collected(provider, handle, role)
 
 
@@ -406,7 +467,7 @@ def _png_of(data: bytes) -> bytes:
 
 
 def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, store=None, project_id=None,
-             clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS, unavailable: str | None = None) -> dict:
+             clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS, unavailable: str | None = None, classify=None) -> dict:
     """The pictures this site needs, at most MAX_SITE_IMAGES. Returns {'hero': (bytes, mime, w, h) | None, 'files': {path: (bytes, mime)},
     'report': {...}}. Every failure is in report['failed'] and report['fallbacks'] with its reason; nothing replaces a missing picture."""
     rep = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'fallbacks': [],
@@ -416,7 +477,8 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     wanted = [r for r in ROLES if getattr(needs, r)]
     started = clock()
     try:
-        english = english_line(prompt, translate=translate, store=store, project_id=project_id, build_id=build_id) if wanted and not unavailable else ''
+        english, kind = (english_line(prompt, translate=translate, store=store, project_id=project_id, build_id=build_id, classify=classify)
+                         if wanted and not unavailable else ('', None))
     except Exception as exc:  # noqa: BLE001 -- no prompt, no picture: every wanted role falls back, said once each
         for role in wanted:
             rep['failed'].append({'role': role, 'reason': f'no English prompt: {type(exc).__name__}: {str(exc)[:160]}'})
@@ -435,14 +497,21 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     jobs = {'hero': (HERO_PURPOSE, hero_prompt, '16:9', 'hero'), 'symbol': ('brand symbol', symbol_prompt, '1:1', 'icon'),
             'share': ('link preview scene', share_prompt, '16:9', 'hero')}
     from .capability_executor import CapabilityOutcomeUnknown
+    rep['subject'] = kind
     for role in wanted:
         purpose, make, ratio, place = jobs[role]
         note = {'role': role}
-        if stop is None and clock() - started >= budget:
-            stop = f'the step used its {budget:.0f} s budget before this picture was asked'
-        if stop is not None:
-            rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': stop})
-            continue
+        # a picture this build already paid for is read first, at no cost: the stop and the budget bound NEW requests only
+        paid = unavailable is None and stored_handle(provider, idempotency_key(build_id, role)) is not None
+        if not paid:
+            if stop is None and clock() - started >= budget:
+                stop = f'the step used its {budget:.0f} s budget before this picture was asked'
+            if stop is not None:
+                rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': stop})
+                continue
+            if kind == 'generic' and role != 'symbol':
+                rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': NO_TYPE})
+                continue
         try:
             data, mime = ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
             data, mime, w, h = checked(data, mime, role=role, place=place)
@@ -470,7 +539,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
 
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, env=None, store=None,
-            clock=time.monotonic) -> str:
+            clock=time.monotonic, classify=None) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the
     hero's line when a hero was made). For any account but the owner's, or with the flag off, nothing happens and no provider is built."""
     if not site_art_enabled(request.get('user_id'), env):
@@ -498,7 +567,7 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
             provider, unavailable = None, f'{type(exc).__name__}: {str(exc)[:200]}'
             _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, unavailable)
     made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate, store=store,
-                    project_id=request.get('public_project_id'), clock=clock, unavailable=unavailable)
+                    project_id=request.get('public_project_id'), clock=clock, unavailable=unavailable, classify=classify)
     core.site_art = made['report']
     if made['files']:
         core.repository_transform = SiteArtTransform(getattr(core, 'repository_transform', None), made['files'],

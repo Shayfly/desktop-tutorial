@@ -464,3 +464,91 @@ def test_a_typo_in_the_flag_never_reaches_a_customer_build():
     assert SA.site_art_enabled(CUSTOMER, bad) is False
     with pytest.raises(ValueError, match='OMNI_SITE_ART'):
         SA.site_art_enabled(OWNER, bad)
+
+
+# ---- re-review of f8b68d2f (the coordinator, 2026-12-20) ----------------------------------------------------------------------------
+def test_pictures_already_paid_for_are_used_even_after_an_unknown_outcome_stops_the_step():
+    # the reviewer's probe: attempt 1 pays for the symbol and the share (the page had its hero then); attempt 2 has no hero, and its hero
+    # request ends with an unknown outcome. The stop holds NEW requests only: the stored symbol and share are still used, at no cost.
+    t, store, journal = Transport(fail_on={3}), MemoryArtifactStore(), Durable()
+    install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t, store=store, journal=journal))
+    assert len(t.bodies) == 2
+    eng = engine()
+    install(eng, lambda: make_provider(t, store=store, journal=journal))
+    rep = eng.core.site_art
+    assert len(t.bodies) == 3                                        # only the hero was asked again
+    assert [(i['role'], i['source']) for i in rep['images']] == [('symbol', 'stored'), ('share', 'stored')]
+    assert [f['role'] for f in rep['fallbacks']] == ['hero'] and SA.OG_PATH in eng.core.repository_transform.files
+
+
+def test_pictures_already_paid_for_are_used_even_when_the_budget_is_spent():
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t, store=store, journal=journal))
+
+    class Racing(Clock):
+        def __call__(self):                                          # every reading is 200 s later: the budget is spent at the first check
+            self.now += 200.0
+            return self.now
+    eng = engine()
+    install(eng, lambda: make_provider(t, store=store, journal=journal), clock=Racing())
+    rep = eng.core.site_art
+    assert len(t.bodies) == 2 and [i['role'] for i in rep['images']] == ['symbol', 'share']
+    assert rep['fallbacks'][0]['role'] == 'hero' and 'budget' in rep['fallbacks'][0]['reason']
+
+
+BRIEFS = {'yoga studio': 'a website for our yoga studio with morning classes. phone 050-1234567',
+          'dental clinic': 'a website for a dental clinic with three dentists. phone 050-1234567',
+          'invoicing software': 'a website for a saas tool that sends invoices for small businesses. phone 050-1234567',
+          'flower shop': 'a website for a flower shop with same day delivery. phone 050-1234567',
+          'consulting firm': 'a website for our consulting practice. phone 050-1234567'}
+
+
+@pytest.mark.parametrize('kind', sorted(BRIEFS))
+def test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type(kind):
+    from omni_prod.capability_planner import business_subject
+    brief = BRIEFS[kind]
+    assert business_subject(brief) is None                           # the catalogue names nothing: before, "a welcoming local business"
+    t, eng = Transport(), engine()
+    install(eng, lambda: make_provider(t), prompt=brief, classify=lambda text: kind.title() + '.')
+    assert eng.core.site_art['subject'] == 'type' and not eng.core.site_art['fallbacks']
+    assert all(kind in json.dumps(b) for b in t.bodies) and len(t.bodies) == 3
+
+
+def test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back():
+    brief = 'A website for Zorblax Consulting, a management consultancy. Phone 050-1234567.'
+    for answer in ('Zorblax consulting', 'consulting firm'):         # 'consulting' is a word of the name here too: refused, never guessed
+        t, eng = Transport(), engine()
+        install(eng, lambda: make_provider(t), prompt=brief, classify=lambda text, a=answer: a)
+        rep = eng.core.site_art
+        assert rep['subject'] == 'generic' and 'zorblax' not in json.dumps(t.bodies).lower()
+        assert [(f['role'], f['reason']) for f in rep['fallbacks']] == [('hero', SA.NO_TYPE), ('share', SA.NO_TYPE)]
+        assert len(t.bodies) == 1 and SA.GENERIC_SUBJECT in json.dumps(t.bodies[0])     # the symbol only, with the generic subject
+
+
+@pytest.mark.parametrize('answer', ['Yoga studio 24/7', 'a b c d e f g', '', None, 'סטודיו ליוגה'])
+def test_a_business_type_that_is_not_a_few_plain_words_is_refused(answer):
+    assert SA.valid_type(answer, BRIEFS['yoga studio']) is None
+
+
+def test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build():
+    def broken(text):
+        raise RuntimeError('model down')
+    t, eng = Transport(), engine()
+    out = install(eng, lambda: make_provider(t), prompt=BRIEFS['flower shop'], classify=broken)
+    assert out == BRIEFS['flower shop'] and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'share']
+
+
+def test_only_requests_actually_sent_are_counted():
+    eng = engine()
+    install(eng, lambda: make_provider(Transport(), env={**ENV, 'OMNI_ZERO_COST_MODE': '1'}))   # the kill switch refuses before sending
+    assert eng.core.site_art['cost']['calls'] == 0 and eng.core.site_art['cost']['quoted_usd'] == '0'
+
+
+def test_the_worker_gives_site_art_the_durable_store_and_the_classifier():
+    import inspect
+    from omni_prod import worker_tasks
+    src = inspect.getsource(worker_tasks._run_live_build_job)
+    call = src[src.index('site_art.install('):]
+    call = call[:call.index('# A4 (the owner')]
+    assert "store=getattr(workspace, 'storage', None)," in call
+    assert 'classify=site_art.gateway_classifier(gateway))' in call
