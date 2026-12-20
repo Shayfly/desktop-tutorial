@@ -142,3 +142,80 @@ def test_with_the_routers_ledger_the_retry_is_authorized_and_recorded_as_its_own
     assert gw.complete(system='s', user='u') == '{"a": 1}'
     assert ledger.begun == [(1, '')] and len(ledger.ended) == 1 and ledger.ended[0][2] is None
     assert len(sent) == 2
+
+
+# ---- review of #820 (orchestrator): the answer WITH text is unchanged, and the REAL ledger carries the money ----------
+
+from omni_prod.model_catalog import parse_model_catalog                 # noqa: E402
+from omni_prod.model_policy import ModelUsePolicy                       # noqa: E402
+from omni_prod.model_router import RoutingPolicy                        # noqa: E402
+from omni_prod.routed_gateway import RoutedModelGateway                 # noqa: E402
+
+OPUS = [{"name": "opus", "provider": "anthropic", "base_url": "https://p.example/v1", "model": "claude-opus-5-5",
+         "api": "anthropic", "api_key_env": "PROV_API_KEY", "quality": 90, "input_per_million": "4",
+         "output_per_million": "20", "max_output_tokens": 2000}]
+
+
+def routed(script, budget='1.00'):
+    sent, answers = [], list(script)
+
+    def urlopen(req, timeout=None):
+        sent.append(json.loads(req.data.decode('utf-8')))
+        if len(sent) > 12:
+            raise TimeoutError('runaway loop')
+        content, stop = answers.pop(0)
+        return _Resp(json.dumps({'content': content, 'stop_reason': stop, 'model': 'claude-opus-5-5',
+                                 'usage': {'input_tokens': 200, 'output_tokens': 2000}}).encode())
+    policy = ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal(budget),
+                            max_external_calls_per_build=50)
+    gw = RoutedModelGateway(ranked=parse_model_catalog(json.dumps(OPUS), {'PROV_API_KEY': 'k'}),
+                            routing_policy=RoutingPolicy(minimum_quality=70), policy=policy,
+                            gateway_factory=lambda ep: OpenAICompatibleGateway(ep, urlopen=urlopen))
+    return gw, sent
+
+
+def test_a_cut_answer_with_text_is_continued_without_any_effort_and_the_first_request_has_none():
+    gw, sent = gateway([CUT, TAIL])                       # endpoint effort None, a model that takes an effort
+    assert gw.complete_json(system='s', user='u') == {'a': 1}
+    assert len(sent) == 2
+    assert all('output_config' not in body for body in sent)       # the low-effort retry is for "no text" only
+
+
+def test_a_cut_answer_with_text_keeps_the_endpoints_own_effort_in_the_continuation():
+    gw, sent = gateway([CUT, TAIL], effort='high')
+    gw.complete_json(system='s', user='u')
+    assert [b['output_config']['effort'] for b in sent] == ['high', 'high']
+
+
+def test_another_api_style_that_comes_back_empty_is_never_sent_an_effort():
+    sent = []
+
+    def urlopen(req, timeout=None):
+        sent.append(json.loads(req.data.decode('utf-8')))
+        return _Resp(json.dumps({'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}],
+                                 'usage': {'prompt_tokens': 1, 'completion_tokens': 1}}).encode())
+    ep = ModelEndpoint(name='m', base_url='https://example.invalid/v1', model='claude-opus-5-5', api_style='openai')
+    with pytest.raises(ModelGatewayError) as ctx:
+        OpenAICompatibleGateway(ep, urlopen=urlopen).complete(system='s', user='u')
+    assert not isinstance(ctx.value, ModelOutputExhausted)
+    assert len(sent) == 1 and 'output_config' not in sent[0]
+
+
+def test_the_real_ledger_authorizes_the_retry_and_records_the_effort_that_was_sent():
+    gw, sent = routed([THINK, DONE])
+    assert gw.complete_json(system='s', user='u', call_id='c1', task='architecture') == {'a': 1}
+    assert [b.get('output_config', {}).get('effort') for b in sent] == [None, 'low']
+    first, retry = gw.recorder.records
+    assert 'continuation #1' in retry.selection_reason and 'effort=low (retry of an answer that was all thinking)' in retry.selection_reason
+    assert 'effort=' not in first.selection_reason
+    assert gw.state.external_calls == 2 and gw.state.continuation_calls == 1
+    assert retry.metered_cost_usd > 0
+
+
+def test_the_real_ledger_refuses_the_retry_when_the_budget_has_no_room_and_nothing_extra_is_sent():
+    gw, sent = routed([THINK, DONE], budget='0.05')       # one call at the model maximum is about $0.04
+    with pytest.raises(Exception) as ctx:
+        gw.complete_json(system='s', user='u', call_id='c2', task='architecture')
+    assert len(sent) == 1                                  # no request beyond the budget
+    assert 'continuation 1 refused: external model budget exceeded' in str(ctx.value)   # a stop, named as a budget stop
+    assert gw.state.continuation_calls == 0 and gw.state.external_spend_usd <= Decimal('0.05')

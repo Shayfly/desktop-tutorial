@@ -622,8 +622,10 @@ class OpenAICompatibleGateway:
             ticket = None
             try:
                 if self.continuation_ledger is not None:
-                    ticket = self.continuation_ledger.begin(n, system=system, user=user, so_far=text,
-                                                            max_tokens=max_tokens, images=images)
+                    ticket = self.continuation_ledger.begin(
+                        n, system=system, user=user, so_far=text, max_tokens=max_tokens, images=images,
+                        # what is actually sent is what the attempt row records (the endpoint's own effort may differ)
+                        **({'effort': EXHAUSTED_RETRY_EFFORT} if not text else {}))
             except _OC.ContinuationRefused as refusal:
                 why = f'continuation {n} refused: {refusal}'
                 break
