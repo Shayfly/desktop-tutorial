@@ -26,6 +26,7 @@ from omni_prod.skill_units import gate as G
 from tests.test_contract_prompt_readers import (CARRIED, MARKER, PHOTO_FILE, PHOTO_SHA, PHOTO_URI, PROD_SHA, _Recording,
                                                 contract, engine_for, hero, worker_install)
 from tests.test_skill_gates import BUTCHER, _Arch, _Files, _Sandbox, as_app_py
+from tests.worker_build_source import worker_build_source
 
 RIGHTS = ['rights_font_source', 'rights_image_source', 'rights_media_source']
 PLACEHOLDER = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='         # stands for the generated hero in the recorded page
@@ -404,7 +405,7 @@ class TheRegistry(unittest.TestCase):
 class TheWorker(unittest.TestCase):
     def test_the_worker_installs_the_gate_before_the_photo(self):
         from omni_prod import worker_tasks
-        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
+        src = worker_build_source()
         self.assertIn("install_skill_gate(engine, 'G5')", src)
         self.assertLess(src.index("install_skill_gate(engine, 'G5')"), src.index('build_prompt = install_main_image('))
 

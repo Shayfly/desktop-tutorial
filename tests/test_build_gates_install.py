@@ -4,8 +4,10 @@
 moved unchanged. These tests pin what it installs and in which order, on the worker's own chain (the real stage
 executors and the real install functions), and that the worker runs exactly this step: a gate dropped, reordered or
 installed somewhere else fails here (tests/negative_controls/build_gates_install.json)."""
+import ast
 import inspect
 import os
+import textwrap
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -64,10 +66,35 @@ class BuildGatesInstall(unittest.TestCase):
             installed()
         self.assertEqual(calls, [tuple(WORKER_GATES)])
 
-    def test_the_build_prompt_comes_back(self):
-        _, _, out = installed()
-        self.assertIsInstance(out, str)
-        self.assertTrue(out.startswith(PROMPT))
+    def test_the_prompt_each_install_extends_is_the_one_that_comes_back(self):
+        # A4 and G-APPLE return the build prompt with their rules added; the next install and the build must get it.
+        # Here each marks the prompt it returns, so a dropped assignment or a wrong return shows as a missing mark.
+        from omni_prod import a4, g_apple
+        real_a4, real_apple = a4.install, g_apple.install
+        seen = {}
+
+        def a4_marks(engine, *, prompt):
+            return real_a4(engine, prompt=prompt) + ' [A4]'
+
+        def apple_marks(engine, *, prompt, **kw):
+            seen['apple_got'] = prompt
+            return real_apple(engine, prompt=prompt, **kw) + ' [APPLE]'
+
+        with mock.patch.object(a4, 'install', a4_marks), mock.patch.object(g_apple, 'install', apple_marks):
+            _, _, out = installed()
+        self.assertTrue(seen['apple_got'].endswith(' [A4]'), seen['apple_got'][-40:])
+        self.assertTrue(out.endswith(' [A4] [APPLE]'), out[-40:])
+
+    def test_the_worker_passes_its_own_values_to_the_step(self):
+        tree = ast.parse(textwrap.dedent(inspect.getsource(W._run_live_build_job)))
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                 and n.func.attr == 'install' and isinstance(n.func.value, ast.Name) and n.func.value.id == 'BuildGates']
+        self.assertEqual(len(calls), 1)
+        call = calls[0]
+        self.assertEqual([a.id for a in call.args if isinstance(a, ast.Name)], ['engine'])
+        self.assertEqual({k.arg: getattr(k.value, 'id', None) for k in call.keywords},
+                         {'build_prompt': 'build_prompt', 'prompt': 'prompt', 'request': 'request',
+                          'attempt_pool': 'attempt_pool', 'workspace': 'workspace', 'gateway': 'gateway'})
 
     def test_the_worker_runs_this_step_and_installs_no_gate_itself(self):
         src = inspect.getsource(W._run_live_build_job)

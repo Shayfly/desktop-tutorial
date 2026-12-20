@@ -16,6 +16,7 @@ from omni_prod import window_catalog as W
 from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
 from omni_prod.fact_canon import build_canon
 from omni_prod.repository_patch import parse_patch
+from tests.worker_build_source import worker_build_source
 
 OWNER_LIST = ('mega_menu', 'age_gate', 'cookie_banner', 'entry_popup', 'cart_drawer', 'promo_bar', 'chips',
               'question_widget')
@@ -168,7 +169,7 @@ class TheGateHoldsTheBuild(unittest.TestCase):
     def test_the_worker_installs_the_gate(self):
         import inspect
         from omni_prod import worker_tasks
-        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
+        src = worker_build_source()
         self.assertIn('install_window_gate(engine, prompt=build_prompt)', src)
 
 

@@ -17,6 +17,7 @@ from omni_prod import worker_tasks
 from omni_prod.skill_units import gate as G
 from tests.test_gate_rules_reach_the_generator import SPEC, Architect
 from tests.test_m3_preview_logic import BuildHarness
+from tests.worker_build_source import worker_build_source
 
 
 def clean_env():
@@ -60,7 +61,7 @@ class TheWorkerCarriesTheRules(unittest.TestCase):
                 self.assertIn(G.manifest(unit)['description'], text, unit)
 
     def test_the_rules_are_carried_after_the_last_gate_and_before_the_build(self):
-        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
+        src = worker_build_source()
         carry = src.index('carry_rules(engine, WORKER_GATES)')
         self.assertLess(src.index("install_skill_gate(engine, 'G5')"), carry)
         self.assertLess(carry, src.index('result = engine.build(build_prompt)'))

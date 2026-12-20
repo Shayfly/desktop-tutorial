@@ -20,7 +20,8 @@
     "tests/test_build_gates_install.py"
    ],
    "expect_failed": [
-    "test_every_gate_in_the_worker_order"
+    "test_every_gate_in_the_worker_order",
+    "test_the_prompt_each_install_extends_is_the_one_that_comes_back"
    ]
   },
   {
@@ -111,7 +112,7 @@
     "tests/test_build_gates_install.py"
    ],
    "expect_failed": [
-    "test_the_build_prompt_comes_back"
+    "test_the_prompt_each_install_extends_is_the_one_that_comes_back"
    ]
   },
   {
@@ -149,6 +150,40 @@
    ],
    "expect_failed": [
     "test_it_enters_at_warn_and_is_installed_last_right_before_the_build"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the worker passes the build prompt where the customer's prompt belongs (prompt=build_prompt)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,\n",
+     "new": "        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=build_prompt, request=request,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_passes_its_own_values_to_the_step"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "A4's extended prompt is dropped (its return value is not kept)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        build_prompt = install_asset_plan(engine, prompt=build_prompt)\n",
+     "new": "        install_asset_plan(engine, prompt=build_prompt)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_the_prompt_each_install_extends_is_the_one_that_comes_back"
    ]
   }
  ]

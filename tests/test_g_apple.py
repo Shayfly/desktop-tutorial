@@ -12,6 +12,7 @@ from omni_prod import rehearsal
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.g_apple import contract as C, reviewers as V, static as S
 from omni_prod.skill_units import gate as G
+from tests.worker_build_source import worker_build_source
 
 CAFE = ('אתר לבית קפה שכונתי בתל אביב בשם קפה נחמה: תפריט עם מחירים, הסיפור שלנו, שעות פתיחה 07:00-19:00, '
         'טלפון 03-5551234, כתובת אבן גבירול 100 תל אביב')
@@ -201,7 +202,7 @@ class TheGate(unittest.TestCase):
         self.assertEqual(engine.gate_modes['APPLE'], 'warn')
         self.assertIn(f"Design contract {CONTRACT['fingerprint']}", prompt)
         self.assertEqual(A.report(engine)['contract']['fingerprint'], CONTRACT['fingerprint'])
-        worker = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()   # the worker's build step in run order
+        worker = worker_build_source()   # the worker's build step in run order
         at = worker.index('build_prompt = install_apple_gate(engine')
         for earlier in ('install_asset_marker_gate(engine)', 'install_asset_plan(engine', 'install_runtime_load(engine)',
                         'install_main_image(engine', "install_skill_gate(engine, 'G5')"):

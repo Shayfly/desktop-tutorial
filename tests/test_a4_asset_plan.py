@@ -17,6 +17,7 @@ from omni_prod.uploaded_assets import _MainImage
 from omni_prod.web_rendition import PLACE_SIDE
 from tests import real_images
 from tests.test_skill_gates import BUTCHER, _Arch, _Files, _Sandbox, as_app_py
+from tests.worker_build_source import worker_build_source
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -183,7 +184,7 @@ class OnTheBuild(unittest.TestCase):
         self.assertIn('Asset plan', prompt)                       # the plan is still told; only the check is off
 
     def test_the_worker_plans_after_the_images_are_bound_and_writes_the_evidence(self):
-        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()   # the worker's build step in run order
+        src = worker_build_source()   # the worker's build step in run order
         self.assertLess(src.index('build_prompt = install_main_image(engine'), src.index('build_prompt = install_asset_plan(engine'))
         self.assertLess(src.index('generated_images import install as install_generated_images'),
                         src.index('build_prompt = install_asset_plan(engine'))
