@@ -1,3 +1,8 @@
+# 2026-12-20 - Release note: main a0e0a0d9 to production (Claude Code, orchestrator)
+
+- Releases #794 (the prompts agree with the gates that judge their output) and #813 (in the owner_led conversation the model reads an attached image, or says plainly it could not; owner account only). Merged a0e0a0d9 at head b4da12e0, CI green on that SHA.
+- Docs-only commit; the Vercel build runs because the merge title ends with [release]. The worker host disk was full on 2026-12-19, so the worker deploy of these changes waits for the owner's cleanup.
+
 # 2026-12-19 - Release note: main ea93f598 to production (Claude Code, orchestrator)
 
 - Releases #807 (worker env default for image reading) and #808 (fix: first hero preview crashed with NoSuchKey on the production store; now a plain controlled error and a real first preview). Merged ea93f598 at head 181bce67, CI green on that SHA.
