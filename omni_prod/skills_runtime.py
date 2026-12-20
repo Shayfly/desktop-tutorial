@@ -1123,11 +1123,28 @@ def _design_rules(css: str) -> list[dict]:
     return [r for r in css_guard.rules(css) if 'declarations' in r]
 
 
-_DIRECTION = re.compile(r'\[data-direction\s*=\s*["\']?([\w-]+)["\']?\]')
+_DIRECTION = re.compile(r'\[\s*data-direction\s*=\s*["\']?([\w-]+)["\']?(?:\s+[is])?\s*\]', re.I)
+_NOT = re.compile(r':not\((?:[^()]|\([^()]*\))*\)', re.I)
+
+
+def _direction_of(selector: str) -> str | None:
+    """The art direction a selector belongs to (`[data-direction="x"]`, any case, an `i` flag allowed); a `:not(...)` names the directions
+    the rule is NOT for, so what is inside it is not read."""
+    found = _DIRECTION.search(_NOT.sub('', selector))
+    return found.group(1).lower() if found else None
+
+
 HIERARCHY_TARGET = 1.4      # what the skill asks of the model (VISUAL_DESIGN's own rule for a business site)
 HIERARCHY_FLOOR = 1.25      # below it the headings are flat: the library's own lowest accepted pair (its elegant direction 72/56 = 1.29, a phone 40/32 = 1.25)
 
 
+# DECLARED LIMITS of the hierarchy measure (the review of #848, SF2 and SF3; it only informs and forces nothing, so they are stated, not fixed):
+#   SF2  the cascade is not replayed. A rule for an art direction beats the base rule in specificity, whatever the order of the sheet; the
+#        measure lets a direction's own size win over the base size of the same block, which is the usual case, and does not model the
+#        exceptions (a later, more specific base rule that wins again, or a direction rule that sets only one of the two headings).
+#   SF3  the base group is judged as if it were a page of its own. In the library every page carries a `data-direction`, so the base
+#        sizes are only what a direction does not override; a base pair that is flat while every direction is clear reads NOT_MET for
+#        the base (tests/test_crew_design_skills.py holds this, so that changing it is a decision).
 def _measure_hierarchy(css: str, hebrew: bool) -> dict:
     """Visual hierarchy of the design layer: where one block of rules (the top level, or one @media) sets the font-size of both
     h1 and h2 as type tokens, the h1 is clearly larger than the h2: the skill asks 1.4 times (VISUAL_DESIGN's ratio for a business
@@ -1143,11 +1160,10 @@ def _measure_hierarchy(css: str, hebrew: bool) -> dict:
             m = re.match(r'^h([12])(?![\w-])', _last_compound(sel))
             if not m:
                 continue
-            found = _DIRECTION.search(sel)
             for prop, value in r['declarations']:
                 t = _TEXT_TOKEN.fullmatch(value.strip()) if prop == 'font-size' else None
                 if t:
-                    sizes.setdefault((r['context'], found.group(1) if found else None), {})['h' + m.group(1)] = int(t.group(1))
+                    sizes.setdefault((r['context'], _direction_of(sel)), {})['h' + m.group(1)] = int(t.group(1))
     per_direction: dict[str | None, dict[str, float]] = {}
     for (context, direction), own in sizes.items():
         effective = dict(own) if direction is None else {**sizes.get((context, None), {}), **own}
@@ -1271,17 +1287,78 @@ def _transition_parts_without_property(value: str) -> bool:
     return False
 
 
-_SIMPLE_SELECTOR = re.compile(r'::?[\w-]+(?:\([^)]*\))?|\.[\w-]+|#[\w-]+|\[[^\]]*\]|^[\w-]+|\*')
 _LEGACY_PSEUDO_ELEMENTS = {':before', ':after', ':first-line', ':first-letter'}
+_OPENERS = {'(': ')', '[': ']'}
+
+
+def _split_top(text: str, separators: str) -> list[str]:
+    """`text` cut at the separator characters that are outside parentheses, square brackets and quotes (so the commas of
+    `:not(.a, .b)`, the `+` of `:nth-child(2n+1)`, the `>` of `:has(> img)` and the space of `[aria-label="a b"]` stay inside)."""
+    pieces, depth, quote, start = [], 0, '', 0
+    for i, ch in enumerate(text):
+        if quote:
+            quote = '' if ch == quote else quote
+        elif ch in '"\'':
+            quote = ch
+        elif ch in '([':
+            depth += 1
+        elif ch in ')]':
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch in separators:
+            pieces.append(text[start:i])
+            start = i + 1
+    pieces.append(text[start:])
+    return [p.strip() for p in pieces if p.strip()]
+
+
+def _tokens(compound: str) -> list[str]:
+    """The simple selectors of one compound selector: a tag or `*`, `.class`, `#id`, `[attr]`, `:pseudo-class(args)`, `::pseudo-element`."""
+    out, i, n = [], 0, len(compound)
+    while i < n:
+        j = i + 1
+        if compound[i] in '.#:':
+            while j < n and compound[j] == ':':
+                j += 1
+            while j < n and (compound[j].isalnum() or compound[j] in '-_\\'):
+                j += 1
+        elif compound[i] == '[':
+            j = i
+        elif compound[i] == '*':
+            j = i + 1
+        else:
+            while j < n and (compound[j].isalnum() or compound[j] in '-_'):
+                j += 1
+        if compound[i] == '[' or (compound[i] == ':' and j < n and compound[j] == '('):
+            # a balanced argument list or attribute block, quotes respected
+            k, depth, quote = j, 0, ''
+            while k < n:
+                ch = compound[k]
+                if quote:
+                    quote = '' if ch == quote else quote
+                elif ch in '"\'':
+                    quote = ch
+                elif ch in '([':
+                    depth += 1
+                elif ch in ')]':
+                    depth -= 1
+                    if depth == 0:
+                        k += 1
+                        break
+                k += 1
+            j = k
+        out.append(compound[i:j])
+        i = max(j, i + 1)
+    return out
 
 
 def _simple_selectors(selector: str) -> tuple[set[str], set[str]]:
     """(the simple selectors, the pseudo-elements) of the last compound of a selector: `.card .btn.big:hover` is
-    ({.btn, .big, :hover}, {})."""
-    last = re.split(r'\s*[>+~]\s*|\s+(?![^(]*\))', selector.strip())[-1]
-    items = set(_SIMPLE_SELECTOR.findall(last))
-    elements = {i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}
-    return items - elements, elements
+    ({.btn, .big, :hover}, {}). Pseudo-classes and pseudo-elements are case-insensitive (`:AFTER` is `:after`); class names are not."""
+    pieces = _split_top(selector, ' \t\n>+~')
+    last = pieces[-1] if pieces else ''
+    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}
+    elements = {':' + i if i in _LEGACY_PSEUDO_ELEMENTS else i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}
+    return {i for i in items if not (i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS)}, elements
 
 
 def _names_for(named: str, selector: str) -> bool:
@@ -1312,7 +1389,7 @@ def _measure_micro_interactions(css: str, hebrew: bool) -> dict:
         prop = decls.get('transition-property')
         names_by_property = prop is not None and not _no_motion(prop) and not re.search(r'(?:^|[\s,])all(?:[\s,]|$)', prop)
         if names_by_shorthand or names_by_property:
-            named += [sel.strip() for sel in r['selector'].split(',')]
+            named += _split_top(r['selector'], ',')
     moving, bad = False, []
     for r in rules:
         where = r['selector'].split(',')[0].strip()
@@ -1324,7 +1401,7 @@ def _measure_micro_interactions(css: str, hebrew: bool) -> dict:
                 if re.search(r'(?:^|[\s,])all(?:[\s,]|$)', v) or (prop == 'transition' and _transition_parts_without_property(v)):
                     bad.append(f'{where}: the transition animates every property')
         duration = decls.get('transition-duration')
-        if duration is not None and not _no_motion(duration) and any(not any(_names_for(n, sel) for n in named) for sel in r['selector'].split(',')):
+        if duration is not None and not _no_motion(duration) and any(not any(_names_for(n, sel) for n in named) for sel in _split_top(r['selector'], ',')):
             bad.append(f'{where}: transition-duration with no property named for this selector animates every property')
     if re.search(r'@keyframes', css):
         moving = True

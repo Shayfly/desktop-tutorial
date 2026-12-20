@@ -354,5 +354,85 @@ class TheOtherThreeMeasures(unittest.TestCase):
         self.assertEqual(measure(mobile_first, CONS)['status'], S.MET)
 
 
+class TheSelectorReaderAndItsDocumentedLimits(unittest.TestCase):
+    """Micro Interactions reads which elements a property is named for. Real selectors have brackets, parentheses, quotes and commas
+    in them; none of those is a separator. The limits are stated, and held, so that a change to them is a decision (the measure only
+    informs and forces nothing)."""
+    RM = '@media (prefers-reduced-motion:reduce){*{transition:none}}'
+
+    def micro(self, css):
+        with mock.patch.object(S, '_base_css', return_value=self.RM):
+            return measure(css, MICRO)['status']
+
+    def named_then_duration(self, named, selector):
+        return self.micro(named + '{transition-property:opacity}' + selector + '{transition-duration:.2s}')
+
+    def test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator(self):
+        for selector in ('.item:nth-child(2n+1)', '.item:nth-child(n + 3)', '.item:nth-child(2n + 1 of .x > .y)', '.item:has(> img)',
+                         '.item:has(+ .y, ~ .z)', '.item[aria-label="Close menu"]', '.item[data-x~="y z"]', '.item[data-x="a,b"]',
+                         '.item:not(.a, .b)', '.item:is(a, button)', '.item:where(.a > .b)'):
+            with self.subTest(selector=selector):
+                self.assertEqual(self.named_then_duration('.item', selector), S.MET)               # `.item` names for all of them
+                self.assertEqual(self.named_then_duration(selector, selector), S.MET)              # and a selector names for itself
+                self.assertEqual(self.named_then_duration('.other', selector), S.NOT_MET)          # another element does not
+        self.assertEqual(S._split_top('.x:not(.a, .b), .y:is(a, button), [data-x~="y,z"]', ','),
+                         ['.x:not(.a, .b)', '.y:is(a, button)', '[data-x~="y,z"]'])
+        self.assertEqual(self.micro('.a,.b{transition-property:opacity}.a:not(.x, .y),.b:is(a, button){transition-duration:.2s}'), S.MET)
+
+    def test_a_selector_list_names_each_of_its_members(self):
+        self.assertEqual(self.micro('.a:not(.x, .y),.b{transition-property:opacity}.b:hover{transition-duration:.2s}'), S.MET)
+        self.assertEqual(self.micro('.a:not(.x, .y){transition-property:opacity}.b{transition-duration:.2s}'), S.NOT_MET)
+
+    def test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two(self):
+        for element in (':after', '::after', ':AFTER', '::After', ':before', '::BEFORE', ':first-line', ':first-letter', '::marker'):
+            with self.subTest(element=element):
+                self.assertEqual(self.named_then_duration('.a', '.a' + element), S.NOT_MET)         # the element does not inherit from `.a`
+                self.assertEqual(self.named_then_duration('.a' + element, '.a'), S.NOT_MET)          # and `.a` does not inherit from it
+                self.assertEqual(self.named_then_duration('.a' + element, '.a' + element.upper()), S.MET)
+        self.assertEqual(self.named_then_duration('.a:before', '.a::before'), S.MET)                 # `:before` is `::before`
+        self.assertEqual(self.named_then_duration('.a::AFTER', '.a:after'), S.MET)
+        self.assertEqual(S._simple_selectors('.a:AFTER'), ({'.a'}, {'::after'}))
+
+    def test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not(self):
+        self.assertEqual(self.named_then_duration('.Btn', '.btn'), S.NOT_MET)
+        self.assertEqual(self.named_then_duration('.btn:HOVER', '.btn:hover'), S.MET)
+
+    def test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision(self):
+        # documented in `_names_for`: only the last compound is read; ancestors, specificity and source order are not modelled
+        self.assertEqual(self.named_then_duration('.card .btn', '.btn'), S.MET)                       # an ancestor is ignored
+        self.assertEqual(self.named_then_duration('.btn', '.card .btn:hover'), S.MET)
+        self.assertEqual(self.named_then_duration('.a > .btn', '.b + .btn.big'), S.MET)
+        self.assertEqual(self.named_then_duration('.card .a', '.card .btn'), S.NOT_MET)               # the last compounds differ
+        self.assertEqual(S._simple_selectors('.card .btn.big:hover'), ({'.btn', '.big', ':hover'}, set()))
+
+    def test_a_direction_is_read_in_any_form_and_never_from_inside_not(self):
+        base = '.band h2{font-size:var(--text-40)}.hero h1{font-size:var(--text-56)}'
+        for form in ('[data-direction="flat"]', "[data-direction='flat']", '[data-direction=flat]', '[DATA-DIRECTION=FLAT]',
+                     '[data-direction="flat" i]', '[ data-direction = "flat" ]'):
+            with self.subTest(form=form):
+                flat = f'{form} .hero h1{{font-size:var(--text-16)}}{form} .band h2{{font-size:var(--text-16)}}'
+                bad = measure(base + flat, HIER)
+                self.assertEqual(bad['status'], S.NOT_MET)
+                self.assertIn('direction flat', bad['detail'])                                        # lower-cased, named
+        inside_not = '.page:not([data-direction="flat"]) .hero h1{font-size:var(--text-16)}.page:not([data-direction="flat"]) .band h2{font-size:var(--text-16)}'
+        self.assertNotIn('direction flat', measure(base + inside_not, HIER)['detail'])               # `:not(...)` names where the rule is NOT for
+
+    def test_the_base_is_judged_as_a_page_of_its_own_a_declared_limit(self):
+        # SF3 of the review of #848, documented above `_measure_hierarchy`: the base pair is judged alone although every library page carries a
+        # direction. A flat base with clear directions reads NOT_MET for the base, and the detail names no direction.
+        flat_base = '.hero h1{font-size:var(--text-20)}.band h2{font-size:var(--text-20)}'
+        clear_direction = '[data-direction="a"] .hero h1{font-size:var(--text-72)}[data-direction="a"] .band h2{font-size:var(--text-24)}'
+        verdict = measure(flat_base + clear_direction, HIER)
+        self.assertEqual(verdict['status'], S.NOT_MET)
+        self.assertNotIn('direction a', verdict['detail'])
+        self.assertIn('top level 1.00', verdict['detail'])
+
+    def test_the_note_about_the_target_appears_when_any_direction_stays_under_it(self):
+        strong = '[data-direction="a"] .hero h1{font-size:var(--text-56)}[data-direction="a"] .band h2{font-size:var(--text-24)}'
+        weaker = '[data-direction="b"] .hero h1{font-size:var(--text-72)}[data-direction="b"] .band h2{font-size:var(--text-56)}'
+        self.assertNotIn('under the 1.4', measure(strong, HIER)['detail'])
+        self.assertIn('above the floor 1.25, under the 1.4', measure(strong + weaker, HIER)['detail'])   # one direction under the target: said
+
+
 if __name__ == '__main__':
     unittest.main()
