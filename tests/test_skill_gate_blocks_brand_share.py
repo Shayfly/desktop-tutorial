@@ -63,7 +63,7 @@ class TheThreeGates(unittest.TestCase):
 
     def test_the_worker_installs_the_three(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         self.assertIn("for g in ('G1', 'BRAND', 'SHARE'):", src)
         self.assertIn('install_skill_gate(engine, g)', src)
 

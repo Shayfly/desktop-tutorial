@@ -432,7 +432,7 @@ class TheWorkerRecordsTheGate(unittest.TestCase):
 
     def test_the_worker_installs_it_before_the_build(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         self.assertLess(src.index('install_app_design(engine'), src.index('engine.build(build_prompt)'))
         self.assertLess(src.index('carry_app_design_rule(engine)'), src.index('engine.build(build_prompt)'))
         self.assertIn("evidence['app_design'] = _app_design", inspect.getsource(worker_tasks))

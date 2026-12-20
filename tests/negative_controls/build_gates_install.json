@@ -1,45 +1,155 @@
 {
  "pr": "tool-engine-pr1-build-gates-install",
- "sha256": ["tests/test_build_gates_install.py", "omni_prod/worker_tasks.py"],
+ "sha256": [
+  "tests/test_build_gates_install.py",
+  "omni_prod/worker_tasks.py",
+  "tests/worker_build_source.py"
+ ],
  "controls": [
-  {"id": "NC1", "what": "a gate dropped from the worker's install step (G-APPLE)",
-   "mutations": [{"file": "omni_prod/worker_tasks.py",
-                  "old": "        build_prompt = install_apple_gate(engine, prompt=build_prompt, applicable=not is_game_build(request),",
-                  "new": "        build_prompt = (lambda engine, prompt, **kw: prompt)(engine, prompt=build_prompt, applicable=not is_game_build(request),"}],
-   "targets": ["tests/test_build_gates_install.py"],
-   "expect_failed": ["test_every_gate_in_the_worker_order"]},
-  {"id": "NC2", "what": "two installs reordered (click flow before the asset-marker gate)",
-   "mutations": [{"file": "omni_prod/worker_tasks.py",
-                  "old": "        install_asset_marker_gate(engine)\n",
-                  "new": "        install_asset_marker_gate(engine) if False else None\n"},
-                 {"file": "omni_prod/worker_tasks.py",
-                  "old": "        install_click_flow(engine, prompt=prompt)\n",
-                  "new": "        install_click_flow(engine, prompt=prompt)\n        install_asset_marker_gate(engine)\n"}],
-   "targets": ["tests/test_build_gates_install.py"],
-   "expect_failed": ["test_every_gate_in_the_worker_order"]},
-  {"id": "NC3", "what": "a skill-unit gate dropped (G11)",
-   "mutations": [{"file": "omni_prod/worker_tasks.py",
-                  "old": "        install_skill_gate(engine, 'G11')",
-                  "new": "        pass  # install_skill_gate(engine, 'G11')"}],
-   "targets": ["tests/test_build_gates_install.py"],
-   "expect_failed": ["test_every_gate_in_the_worker_order", "test_the_skill_unit_gates_are_worker_gates_in_their_order"]},
-  {"id": "NC4", "what": "the gates' rules are not carried to the generator",
-   "mutations": [{"file": "omni_prod/worker_tasks.py",
-                  "old": "        carry_rules(engine, WORKER_GATES)\n",
-                  "new": "        pass\n"}],
-   "targets": ["tests/test_build_gates_install.py"],
-   "expect_failed": ["test_the_worker_gates_rules_are_carried_to_the_generator"]},
-  {"id": "NC5", "what": "the worker installs a gate itself instead of calling the step",
-   "mutations": [{"file": "omni_prod/worker_tasks.py",
-                  "old": "        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,\n",
-                  "new": "        from .runtime_load import install as install_runtime_load\n        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,\n"}],
-   "targets": ["tests/test_build_gates_install.py"],
-   "expect_failed": ["test_the_worker_runs_this_step_and_installs_no_gate_itself"]},
-  {"id": "NC6", "what": "the step returns None instead of the build prompt that A4 and G-APPLE extend",
-   "mutations": [{"file": "omni_prod/worker_tasks.py",
-                  "old": "        return build_prompt\n\n\ninstall_build_gates = BuildGates.install\n",
-                  "new": "        return None\n\n\ninstall_build_gates = BuildGates.install\n"}],
-   "targets": ["tests/test_build_gates_install.py"],
-   "expect_failed": ["test_the_build_prompt_comes_back"]}
+  {
+   "id": "NC1",
+   "what": "a gate dropped from the worker's install step (G-APPLE)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        build_prompt = install_apple_gate(engine, prompt=build_prompt, applicable=not is_game_build(request),",
+     "new": "        build_prompt = (lambda engine, prompt, **kw: prompt)(engine, prompt=build_prompt, applicable=not is_game_build(request),"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_every_gate_in_the_worker_order"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "two installs reordered (click flow before the asset-marker gate)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_asset_marker_gate(engine)\n",
+     "new": "        install_asset_marker_gate(engine) if False else None\n"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_click_flow(engine, prompt=prompt)\n",
+     "new": "        install_click_flow(engine, prompt=prompt)\n        install_asset_marker_gate(engine)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_every_gate_in_the_worker_order"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a skill-unit gate dropped (G11)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_skill_gate(engine, 'G11')",
+     "new": "        pass  # install_skill_gate(engine, 'G11')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_every_gate_in_the_worker_order",
+    "test_the_skill_unit_gates_are_worker_gates_in_their_order"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the gates' rules are not carried to the generator",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        carry_rules(engine, WORKER_GATES)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_gates_rules_are_carried_to_the_generator"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the worker installs a gate itself instead of calling the step",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,\n",
+     "new": "        from .runtime_load import install as install_runtime_load\n        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_runs_this_step_and_installs_no_gate_itself"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the step returns None instead of the build prompt that A4 and G-APPLE extend",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return build_prompt\n\n\ninstall_build_gates = BuildGates.install\n",
+     "new": "        return None\n\n\ninstall_build_gates = BuildGates.install\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_gates_install.py"
+   ],
+   "expect_failed": [
+    "test_the_build_prompt_comes_back"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the tests' view of the worker loses the gate install (the call is not replaced by its body)",
+   "mutations": [
+    {
+     "file": "tests/worker_build_source.py",
+     "old": "    return src[:line_start] + install_body() + src[call_end:]\n",
+     "new": "    return src\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_gate_copy.py",
+    "tests/test_window_catalog.py",
+    "tests/test_worker_carries_gate_rules.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_the_gate",
+    "test_the_rules_are_carried_after_the_last_gate_and_before_the_build"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a gate installed after G-APPLE (G-APPLE must stay last; read in run order, not by file position)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                          gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))\n",
+     "new": "                                          gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))\n        install_runtime_load(engine)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_g_apple.py"
+   ],
+   "expect_failed": [
+    "test_it_enters_at_warn_and_is_installed_last_right_before_the_build"
+   ]
+  }
  ]
 }

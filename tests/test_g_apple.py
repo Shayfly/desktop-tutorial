@@ -201,14 +201,14 @@ class TheGate(unittest.TestCase):
         self.assertEqual(engine.gate_modes['APPLE'], 'warn')
         self.assertIn(f"Design contract {CONTRACT['fingerprint']}", prompt)
         self.assertEqual(A.report(engine)['contract']['fingerprint'], CONTRACT['fingerprint'])
-        worker = (ROOT / 'omni_prod' / 'worker_tasks.py').read_text(encoding='utf-8')
+        worker = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()   # the worker's build step in run order
         at = worker.index('build_prompt = install_apple_gate(engine')
         for earlier in ('install_asset_marker_gate(engine)', 'install_asset_plan(engine', 'install_runtime_load(engine)',
                         'install_main_image(engine', "install_skill_gate(engine, 'G5')"):
             self.assertLess(worker.index(earlier), at, earlier)
         rest = worker[worker.index("'review'))", at):worker.index("_report_phase(jobs, build_id, 'GENERATING'")]
         self.assertNotIn('install', rest)                                  # nothing is installed after it
-        self.assertIn("evidence['g_apple'] = apple_gate_report(engine)", worker)
+        self.assertIn("evidence['g_apple'] = apple_gate_report(engine)", (ROOT / 'omni_prod' / 'worker_tasks.py').read_text(encoding='utf-8'))
         self.assertIn('install_apple_gate(engine, prompt=prompt', (ROOT / 'omni_prod' / 'rehearsal.py').read_text(encoding='utf-8'))
 
     def test_in_warn_everything_is_recorded_and_nothing_blocks(self):

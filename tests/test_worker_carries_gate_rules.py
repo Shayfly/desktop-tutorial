@@ -60,7 +60,7 @@ class TheWorkerCarriesTheRules(unittest.TestCase):
                 self.assertIn(G.manifest(unit)['description'], text, unit)
 
     def test_the_rules_are_carried_after_the_last_gate_and_before_the_build(self):
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         carry = src.index('carry_rules(engine, WORKER_GATES)')
         self.assertLess(src.index("install_skill_gate(engine, 'G5')"), carry)
         self.assertLess(carry, src.index('result = engine.build(build_prompt)'))

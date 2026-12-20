@@ -168,7 +168,7 @@ class TheGateHoldsTheBuild(unittest.TestCase):
     def test_the_worker_installs_the_gate(self):
         import inspect
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         self.assertIn('install_window_gate(engine, prompt=build_prompt)', src)
 
 

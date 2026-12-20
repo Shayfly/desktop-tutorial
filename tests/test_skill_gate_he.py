@@ -67,7 +67,7 @@ class TheHebrewGate(unittest.TestCase):
 
     def test_the_worker_installs_the_gate(self):
         from omni_prod import worker_tasks
-        self.assertIn("install_skill_gate(engine, 'HE')", inspect.getsource(worker_tasks._run_live_build_job))
+        self.assertIn("install_skill_gate(engine, 'HE')", __import__('tests.worker_build_source', fromlist=['x']).worker_build_source())
 
 
 if __name__ == '__main__':

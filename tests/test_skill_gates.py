@@ -198,7 +198,7 @@ class TheSwitch(unittest.TestCase):
 
     def test_the_build_evidence_carries_the_gates(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         self.assertIn("evidence['skill_gates'] = skill_gate_report(engine)", src)
         self.assertLess(src.index("evidence['skill_gates']"), src.index('target = BuildStatus.READY if ready'))
 
@@ -217,7 +217,7 @@ class TheSwitch(unittest.TestCase):
 
     def test_the_worker_installs_the_gate(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         self.assertIn("install_skill_gate(engine, 'G3')", src)
         self.assertIn("install_skill_gate(engine, 'G4')", src)
         self.assertIn("install_skill_gate(engine, 'G6')", src)

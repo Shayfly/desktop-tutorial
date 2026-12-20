@@ -404,7 +404,7 @@ class TheRegistry(unittest.TestCase):
 class TheWorker(unittest.TestCase):
     def test_the_worker_installs_the_gate_before_the_photo(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = __import__('tests.worker_build_source', fromlist=['x']).worker_build_source()
         self.assertIn("install_skill_gate(engine, 'G5')", src)
         self.assertLess(src.index("install_skill_gate(engine, 'G5')"), src.index('build_prompt = install_main_image('))
 
