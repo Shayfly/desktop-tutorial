@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 
 from .. import discovery as d
@@ -190,3 +191,79 @@ def digest(snap: dict, *, max_chars: int = 4000) -> dict:
     text = '\n'.join(lines)
     return {'text': text, 'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'chars': len(text),
             'sections': sections, 'missing': missing}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# M2 (docs/design/project-memory.md section 4 and 6): the flag, the record in evidence, and fix_marks.
+# ---------------------------------------------------------------------------------------------------------------------
+MEMORY_MODES = ('off', 'record', 'inject')
+
+
+def project_memory_mode(env=None) -> str:
+    """OMNI_PROJECT_MEMORY = off | record | inject. Unset or empty is off; any other value raises (CLAUDE.md section 3).
+    `inject` parses but, until M3/M4 are built, behaves exactly like `record`: nothing reaches a generator."""
+    raw = (os.environ if env is None else env).get('OMNI_PROJECT_MEMORY', '')
+    value = raw.strip().lower()
+    if value == '':
+        return 'off'
+    if value not in MEMORY_MODES:
+        raise ValueError(f'OMNI_PROJECT_MEMORY={raw!r} is not one of {"|".join(MEMORY_MODES)}')
+    return value
+
+
+def record_evidence(pool, *, internal_key: str, public_id: str | None, contract_id: str | None) -> dict:
+    """What a build or a change stores under evidence_json['project_memory']: the sha256, the length, the per-section
+    counts and the missing sections of the digest -- NEVER its text. The key pair must be the one on the request row:
+    an unbound request (no public id, or no contract to read the approved brief from) reads nothing and says so in
+    `missing`; a key is never guessed. Never raises: a failure is {'error': <class name>, 'missing': [...]}."""
+    try:
+        absent = [name for name, v in (('public_project_id', public_id), ('build_contract_id', contract_id)) if not v]
+        if absent:
+            text = ''
+            return {'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'chars': 0, 'sections': {},
+                    'missing': absent}
+        if pool is None:
+            raise LookupError('no database pool')
+        snap = {'modifications': modifications(pool, internal_key), 'failures': failures(pool, internal_key),
+                'brand': approved_brand(pool, public_id, contract_id=contract_id)}
+        out = digest(snap)
+        return {'sha256': out['sha256'], 'chars': out['chars'], 'sections': out['sections'], 'missing': out['missing']}
+    except Exception as exc:
+        return {'error': type(exc).__name__, 'missing': list(MEMORY_SECTIONS)}
+
+
+_FIX_SUFFIXES = ('.html', '.css', '.js', '.ts', '.tsx', '.jsx', '.json', '.md')
+FIX_MARKS_MAX, FIX_MARK_MIN_CHARS = 8, 16
+_IMPORT_LINE = re.compile(r"^(@?import\b|export\b.*\bfrom\b|(const|let|var)\b.*=\s*require\()")
+_COMMENT_LINE = re.compile(r'^(//|/\*|\*|<!--)')
+
+
+def _fix_mark_candidate(text: str) -> bool:
+    return (len(text) >= FIX_MARK_MIN_CHARS and any(c.isalnum() for c in text) and not _IMPORT_LINE.match(text)
+            and not _COMMENT_LINE.match(text))
+
+
+def fix_marks(source: dict, candidate: dict) -> list[str]:
+    """At most 8 lines a change ADDED: present in the candidate and absent from the SAME file of the source (line-set
+    difference per file), whitespace-collapsed and lower-cased, >= 16 characters, text files only, and not a pure
+    import, bracket/punctuation or comment line. Longest first, then path, then text: the same input gives the same
+    list whatever the dict order. Pure; the text is customer code and goes only into the change's own evidence."""
+    found: list[tuple[str, str]] = []
+    for path, content in candidate.items():
+        if not str(path).lower().endswith(_FIX_SUFFIXES) or not isinstance(content, str):
+            continue
+        before = source.get(path)
+        had = {' '.join(line.split()).lower() for line in before.splitlines()} if isinstance(before, str) else set()
+        for line in content.splitlines():
+            text = ' '.join(line.split()).lower()
+            if text in had or not _fix_mark_candidate(text):
+                continue
+            found.append((str(path), text))
+    found.sort(key=lambda item: (-len(item[1]), item[0], item[1]))
+    marks: list[str] = []
+    for _path, text in found:
+        if text not in marks:
+            marks.append(text)
+        if len(marks) == FIX_MARKS_MAX:
+            break
+    return marks

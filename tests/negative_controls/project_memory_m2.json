@@ -1,0 +1,241 @@
+{
+ "pr": "project-memory-m2",
+ "sha256": [
+  "tests/test_project_memory_m2.py",
+  "tests/test_project_memory_m2_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unknown OMNI_PROJECT_MEMORY value parses",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    if value not in MEMORY_MODES:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_fails_the_build_loudly",
+    "test_an_unknown_flag_fails_the_change_loudly",
+    "test_reads_the_process_environment_by_default",
+    "test_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "off performs a read (a query is issued)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if mode == 'off':\n        return {}\n    from .conversation.memory import MEMORY_SECTIONS, record_evidence\n",
+     "new": "    from .conversation.memory import MEMORY_SECTIONS, record_evidence\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py",
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_off_adds_nothing",
+    "test_off_keeps_the_evidence_exactly_as_it_was",
+    "test_off_reads_nothing"
+   ],
+   "expect_failed_pg": [
+    "test_off_adds_nothing",
+    "test_off_build_reads_nothing",
+    "test_off_keeps_the_evidence_exactly_as_it_was",
+    "test_off_reads_nothing",
+    "test_off_reads_nothing_and_stores_nothing"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the digest text (not only the sha) is stored in evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "'sections': out['sections'], 'missing': out['missing']}\n    except",
+     "new": "'sections': out['sections'], 'missing': out['missing'], 'text': out['text']}\n    except"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py",
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_record_stores_the_sha_and_never_the_text"
+   ],
+   "expect_failed_pg": [
+    "test_a_contract_bound_build_records_the_digest_of_its_own_contract",
+    "test_record_stores_the_sha_and_never_the_text",
+    "test_record_writes_the_four_keys_into_a_real_modifications_evidence"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the modification job takes its public id from somewhere other than the contracted request row",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    return (row[1], row[0]) if row else (None, None)\n",
+     "new": "    return (project_id, row[0]) if row else (None, None)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_changes_keys_come_from_the_contracted_request_row_through_the_lineage",
+    "test_record_writes_the_four_keys_into_a_real_modifications_evidence"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an unbound request without public_project_id gets a digest with brand",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "        if absent:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py",
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unbound_build_records_missing_public_id_and_no_digest",
+    "test_an_unbound_request_has_no_digest_text_and_no_read"
+   ],
+   "expect_failed_pg": [
+    "test_a_change_on_a_version_with_no_contracted_build_records_missing_and_no_text",
+    "test_an_unbound_build_gets_no_digest",
+    "test_an_unbound_build_records_missing_public_id_and_no_digest",
+    "test_an_unbound_request_has_no_digest_text_and_no_read"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "fix_marks takes lines the source already had",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "            if text in had or not _fix_mark_candidate(text):\n",
+     "new": "            if not _fix_mark_candidate(text):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py",
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_marks_fragment_never_reaches_a_log_line",
+    "test_lines_the_source_already_had_are_not_marks",
+    "test_only_added_lines_per_file",
+    "test_record_writes_fix_marks_with_the_criteria_texts"
+   ],
+   "expect_failed_pg": [
+    "test_a_fix_marks_fragment_never_reaches_a_log_line",
+    "test_lines_the_source_already_had_are_not_marks",
+    "test_only_added_lines_per_file",
+    "test_record_writes_fix_marks_with_the_criteria_texts",
+    "test_record_writes_the_four_keys_into_a_real_modifications_evidence"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "fix_marks order is not deterministic (the sort is dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    found.sort(key=lambda item: (-len(item[1]), item[0], item[1]))\n",
+     "new": "    found.sort(key=lambda item: 0)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_at_most_eight_longest_first",
+    "test_only_added_lines_per_file",
+    "test_order_is_deterministic_whatever_the_dict_order",
+    "test_whitespace_collapsed_and_lowercased"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a fix_marks fragment appears in a captured log line of the modification path",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    logging.getLogger(__name__).info('PROJECT_MEMORY_FIX_MARKS id=%s marks=%d criteria=%d', modification_id, len(marks),\n                                     len(criteria))\n",
+     "new": "    logging.getLogger(__name__).info('PROJECT_MEMORY_FIX_MARKS id=%s marks=%s criteria=%d', modification_id, marks,\n                                     len(criteria))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_marks_fragment_never_reaches_a_log_line"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the brand ignores the build contract id (the latest approval is read instead)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    if contract_id is not None:\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_contract_bound_build_records_the_digest_of_its_own_contract",
+    "test_brand_is_the_brief_bound_to_this_builds_contract",
+    "test_record_writes_the_four_keys_into_a_real_modifications_evidence"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "fix_marks is written with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if memory_mode != 'off' and status == 'READY_FOR_REVIEW':",
+     "new": "    if status == 'READY_FOR_REVIEW':"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if mode == 'off':\n        return {}\n    try:\n        from .conversation.memory import fix_marks",
+     "new": "    try:\n        from .conversation.memory import fix_marks"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py",
+    "tests/test_project_memory_m2_pg.py"
+   ],
+   "expect_failed": [
+    "test_off_keeps_the_evidence_exactly_as_it_was",
+    "test_off_writes_no_fix_marks"
+   ],
+   "expect_failed_pg": [
+    "test_off_keeps_the_evidence_exactly_as_it_was",
+    "test_off_reads_nothing_and_stores_nothing",
+    "test_off_writes_no_fix_marks"
+   ]
+  }
+ ]
+}
