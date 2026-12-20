@@ -34,7 +34,7 @@ import re
 from decimal import Decimal
 
 from . import page_developer as PD
-from ..skills_runtime import NOT_MET, ROLE_PAGE_REVIEWER, crew_guidance, measure_crew
+from ..skills_runtime import ROLE_PAGE_REVIEWER, crew_guidance, measure_crew
 from .agents import SiteContentInvalid, _complete, attempt_cost
 
 _LOG = logging.getLogger(__name__)
@@ -51,7 +51,6 @@ SCORES = ('identity', 'hierarchy', 'not_a_template')
 PASS_MIN = 6                       # a `pass` needs every score at least this, out of 10
 MARKUP_CHARS_PER_BLOCK = 2_500     # what the reviewer reads of one section's markup
 MARKUP_CHARS_TOTAL = 36_000        # and of the whole page
-MAX_FORCED = 2                     # looks per build in which a measured NOT_MET turns a pass into a fix (the loop's own bound still holds)
 
 _PROSE_REFUSED = re.compile(r'[<>{}`\x00-\x08\x0b-\x1f]')
 
@@ -121,9 +120,11 @@ def build_payload(brief: dict, pages: dict[str, str], css: dict[str, str], disti
         'groups': list(groups), 'markup': markup,
         'stylesheet': {g: css.get(g, '') for g in groups},
         'distinctness': distinctness,
-        # what the design skills measured on this stylesheet (skills_runtime.measure_crew): facts, not opinions. A NOT_MET
-        # is never a pass: review() turns it into a fix.
+        # what the design skills measured on this stylesheet (skills_runtime.measure_crew): facts for the reviewer to weigh and
+        # for the build evidence; they force no verdict until they are calibrated on real stylesheets.
         'measured': measure_crew(PD.assemble(css), pages),
+        'measured_note': 'measured on the stylesheet by a program; NOT_MET is evidence to weigh against what the page looks like, '
+                         'not a verdict; NOT_MEASURABLE means the stylesheet does not decide it',
         'design_skills': crew_guidance(ROLE_PAGE_REVIEWER, 'review')[0].strip(),
         'screenshots': 'none: the page is read as markup and stylesheet (no browser has opened it yet)',
         'shape': {'schema': SCHEMA, 'verdict': 'pass | fix', 'scores': {k: 'integer 0-10' for k in SCORES},
@@ -211,31 +212,12 @@ def validate(data, *, groups, distinctness: dict | None = None) -> tuple[dict | 
             'total': sum(clean_scores.values())}, []
 
 
-def enforce_measures(verdict: dict, measured: list[dict], groups) -> dict:
-    """The measured design checks that are NOT_MET become fixes, and a `pass` becomes a `fix`: a skill's measurement is a fact about
-    the stylesheet, and the reviewer's opinion cannot overrule it. The fixes stay inside MAX_FIXES and the groups the page has."""
-    failed = [m for m in measured if m.get('status') == NOT_MET]
-    if not failed:
-        return verdict
-    fixes = list(verdict['fixes'])
-    for m in failed:
-        if len(fixes) >= MAX_FIXES:
-            break
-        group = m.get('group') if m.get('group') in groups else list(groups)[0]
-        problem = _prose(_PROSE_REFUSED.sub('', f"{m['key']}: {m['detail']}"), MAX_PROBLEM_CHARS)
-        change = _prose(_PROSE_REFUSED.sub('', m.get('change') or ''), MAX_CHANGE_CHARS)
-        if problem and change:
-            fixes.append({'group': group, 'problem': problem, 'change': change})
-    return {**verdict, 'verdict': 'fix', 'fixes': fixes, 'forced_by': [m['key'] for m in failed]}
-
-
 class PageReviewer:
     """One call per look, a ceiling in code, every failure a ReviewFailed with a closed reason."""
 
     def __init__(self, gateway):
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'review')
         self.calls = 0
-        self.forced = 0                           # looks in which a measured NOT_MET overrode the verdict (MAX_FORCED)
         self.skills_loaded: list[str] = []        # the design skills the last look's instruction carried
         self.measures_recorded: list[dict] = []   # what they measured on the last look: {key, status, detail}
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
@@ -270,7 +252,4 @@ class PageReviewer:
         measured = payload.get('measured') or []
         self.skills_loaded = [x['key'] for x in crew_guidance(ROLE_PAGE_REVIEWER, 'review')[1]]
         self.measures_recorded = [{k: m[k] for k in ('key', 'status', 'detail')} for m in measured]
-        if self.forced < MAX_FORCED and any(m.get('status') == NOT_MET for m in measured):
-            self.forced += 1
-            verdict = enforce_measures(verdict, measured, groups)
         return verdict

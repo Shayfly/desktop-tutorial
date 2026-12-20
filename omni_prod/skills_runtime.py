@@ -77,7 +77,8 @@ class Skill:
     # reviewer's 'review'). () = every call of its roles, the behaviour of every skill that existed before kinds did.
     kinds: tuple[str, ...] = ()
     # Measures the DELIVERED stylesheet, not the prompt: measure(css, hebrew) -> {'status': MET | NOT_MET | NOT_MEASURABLE,
-    # 'detail': str, 'group': str, 'change': str}. NOT_MET is never read as a pass (page_reviewer.review).
+    # 'detail': str}. The result goes to the reviewer as a fact and into the build evidence; it forces nothing until it is
+    # calibrated on real stylesheets (the orchestrator's decision of 2026-12-20, after the review of #821).
     measure: Callable[[str, bool], dict] | None = None
     # Contract fields (§10) that are the same for every skill in this pack.
     side_effects: str = 'none (pure guidance and repository inspection)'
@@ -1108,10 +1109,8 @@ def guidance_for_kind(role: str, kind: str | None, skills: tuple[Skill, ...] = W
 # A skill here is CONNECTED only through the build's own evidence (skill_effect), never through this tuple.
 MET, NOT_MET, NOT_MEASURABLE = 'MET', 'NOT_MET', 'NOT_MEASURABLE'
 _HEBREW_LETTER = re.compile(r'[\u0590-\u05FF]')
-_CTRL_SELECTOR = re.compile(r'(?:^|[.#])(?:btn|button|cta)[\w-]*$|^(?:button|input|select|textarea|a\.[\w-]*(?:btn|button|cta)[\w-]*)')
-_TEXT_SELECTOR = re.compile(r'^(?:h[1-6]|p|li|body|blockquote)$|(?:title|heading|lead|hero|logo|brand|wordmark)[\w-]*$')
+_TEXT_SELECTOR = re.compile(r'^(?:h[1-6]|p|li|body|blockquote)$|(?:title|heading|lead)[\w-]*$')
 _TEXT_TOKEN = re.compile(r'var\(--text-(\d+)\)')
-_SPACE_TOKEN = re.compile(r'var\(--space-(\d+)\)')
 
 
 def _last_compound(selector: str) -> str:
@@ -1125,12 +1124,12 @@ def _design_rules(css: str) -> list[dict]:
 
 
 def _measure_hierarchy(css: str, hebrew: bool) -> dict:
-    """Visual hierarchy of the design layer: the page's h1 is at least 1.4 times its h2 (the ratio VISUAL_DESIGN states for a
-    business site), read from the top-level rules (a phone's @media may shrink both)."""
-    size: dict[str, int] = {}
+    """Visual hierarchy of the design layer: where one block of rules (the top level, or one @media) sets the font-size of both
+    h1 and h2 as type tokens, the h1 is at least 1.4 times the h2 (the ratio VISUAL_DESIGN states for a business site). MET when
+    any block that sets both meets it (a mobile-first sheet keeps small sizes at the top and the large ones under min-width),
+    NOT_MET only when every block that sets both misses it. Sizes that are not a type token (clamp, em) are not read."""
+    blocks: dict[str, dict[str, int]] = {}
     for r in _design_rules(css):
-        if r['context']:
-            continue
         for sel in r['selector'].split(','):
             m = re.match(r'^h([12])(?![\w-])', _last_compound(sel))
             if not m:
@@ -1138,27 +1137,29 @@ def _measure_hierarchy(css: str, hebrew: bool) -> dict:
             for prop, value in r['declarations']:
                 t = _TEXT_TOKEN.fullmatch(value.strip()) if prop == 'font-size' else None
                 if t:
-                    size['h' + m.group(1)] = max(size.get('h' + m.group(1), 0), int(t.group(1)))
-    if 'h1' not in size or 'h2' not in size:
-        return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no font-size on both h1 and h2 (the base layer decides)'}
-    ratio = round(size['h1'] / size['h2'], 2)
-    if ratio >= 1.4:
-        return {'status': MET, 'detail': f"h1 {size['h1']}px over h2 {size['h2']}px = {ratio}"}
-    return {'status': NOT_MET, 'group': 'opening', 'detail': f"h1 {size['h1']}px over h2 {size['h2']}px = {ratio}, under 1.4",
-            'change': 'Make the page title clearly the largest thing: raise the h1 size at least one step on the type scale '
-                      'above its current size, so it is at least 1.4 times the h2, and keep the h2 above the body text.'}
+                    sizes = blocks.setdefault(r['context'], {})
+                    sizes['h' + m.group(1)] = int(t.group(1))
+    both = {c: v for c, v in blocks.items() if 'h1' in v and 'h2' in v}
+    if not both:
+        return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no type-token font-size on both h1 and h2 in one block (the base layer decides)'}
+    ratios = {c: round(v['h1'] / v['h2'], 2) for c, v in both.items()}
+    if any(x >= 1.4 for x in ratios.values()):
+        return {'status': MET, 'detail': 'h1 over h2: ' + ', '.join(f"{c or 'top level'} {x}" for c, x in ratios.items())}
+    return {'status': NOT_MET,
+            'detail': 'h1 over h2 under 1.4 in every block that sets both: ' + ', '.join(f"{c or 'top level'} {x}" for c, x in ratios.items())}
 
 
 def _tracking_em(value: str) -> float:
-    """A letter-spacing value in em (px counted at 16px); an unreadable value counts as visible tracking. Up to 0.05em is optical
-    fine-tuning nobody sees as tracking."""
-    if value in ('normal', '0'):
+    """Positive letter-spacing in em (px counted at 16px); 0 for normal, zero, negative or inherited values (a tight negative
+    tracking on a Latin wordmark or a heading is not the Hebrew problem). An unreadable value counts as visible tracking.
+    Up to 0.05em is optical fine-tuning nobody sees as tracking."""
+    if value in ('normal', '0', 'inherit', 'initial', 'unset', 'revert'):
         return 0.0
     m = re.fullmatch(r'(-?\d*\.?\d+)(em|rem|px)', value)
     if not m:
         return 1.0
     n = float(m.group(1))
-    return abs(n / 16 if m.group(2) == 'px' else n)
+    return max(0.0, n / 16 if m.group(2) == 'px' else n)
 
 
 def _measure_hebrew_typography(css: str, hebrew: bool) -> dict:
@@ -1184,49 +1185,14 @@ def _measure_hebrew_typography(css: str, hebrew: bool) -> dict:
                 bad.append(f'{texty[0]}: line-height {v}')
     if not bad:
         return {'status': MET, 'detail': 'no italic, no visible letter-spacing and no tight body line-height on a text rule'}
-    return {'status': NOT_MET, 'group': 'offer', 'detail': '; '.join(sorted(set(bad))[:4]),
-            'change': 'Set the Hebrew text upright, with no letter-spacing, and body copy at a line-height of at least 1.5: '
-                      'Hebrew letters are read by their shape, and tracking or slanting them hurts that.'}
-
-
-def _measure_mobile_ux(css: str, hebrew: bool) -> dict:
-    """Touch and form basics the design layer can break: a control shorter than 44px, or a form field under 16px (the phone
-    zooms the page when a field is focused)."""
-    bad: list[str] = []
-    seen = False
-    for r in _design_rules(css):
-        for sel in r['selector'].split(','):
-            comp = _last_compound(sel)
-            if not _CTRL_SELECTOR.search(comp):
-                continue
-            field = bool(re.match(r'^(?:input|select|textarea)', comp))
-            for prop, value in r['declarations']:
-                if prop in ('min-height', 'height'):
-                    t = _SPACE_TOKEN.fullmatch(value.strip())
-                    if t:
-                        seen = True
-                        if int(t.group(1)) < 44:
-                            bad.append(f'{comp}: {prop} {t.group(1)}px')
-                elif prop == 'font-size' and field:
-                    t = _TEXT_TOKEN.fullmatch(value.strip())
-                    if t:
-                        seen = True
-                        if int(t.group(1)) < 16:
-                            bad.append(f'{comp}: font-size {t.group(1)}px')
-    if not seen:
-        return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no control height or field size (the base layer decides)'}
-    if not bad:
-        return {'status': MET, 'detail': 'every control the design layer sizes is at least 44px tall, every field at least 16px'}
-    return {'status': NOT_MET, 'group': 'contact', 'detail': '; '.join(sorted(set(bad))[:4]),
-            'change': 'On a phone every button and link-button is at least 44px tall (use the 48 space step) and every form field '
-                      'is at least 16px text, so a thumb hits it and the page does not zoom when it is tapped.'}
+    return {'status': NOT_MET, 'detail': '; '.join(sorted(set(bad))[:4])}
 
 
 VISUAL_HIERARCHY = Skill(
     key='skill.visual_hierarchy', version='1',
     purpose='A visitor knows in a second what to read first, second and third.',
     boundaries='The look of the page only: never a new fact, a new colour outside the palette or a hidden fact.',
-    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('opening', 'offer', 'review'),
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'review'),
     guidance=(
         'Visual hierarchy. One thing is first on every screen: the h1 is the largest text by at least 1.4 times the h2, the '
         'h2 clearly above the body, and the one filled call to action is the only filled button in view. Make the order with '
@@ -1241,7 +1207,7 @@ HEBREW_TYPOGRAPHY = Skill(
     key='skill.hebrew_typography', version='1',
     purpose='Hebrew text is set the way a Hebrew typographer would set it.',
     boundaries='Type of Hebrew text only; never changes words, facts or the page direction.',
-    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('opening', 'offer', 'proof', 'contact', 'review'),
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),
     guidance=(
         'Hebrew typography. Hebrew has no italics and no capitals: never set Hebrew text italic or oblique, never add '
         'letter-spacing to it (it breaks the word shape), and use weight and size for emphasis. Body copy needs more air '
@@ -1252,20 +1218,7 @@ HEBREW_TYPOGRAPHY = Skill(
     measure=_measure_hebrew_typography,
 )
 
-MOBILE_UX = Skill(
-    key='skill.mobile_ux', version='1',
-    purpose='The page works under a thumb: targets are big enough and a tapped field does not zoom the page.',
-    boundaries='Sizes of controls only; never hides a fact or a control.',
-    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('opening', 'contact', 'review'),
-    guidance=(
-        'Mobile UX. Design for a 390px phone first: every button, link-button and menu toggle is at least 44px tall '
-        '(the 48 space step), with 8px or more between neighbours; every form field is at least 16px text, or the phone '
-        'zooms when it is tapped; the main action sits where a thumb reaches, never behind a floating button.'),
-    checklist=('Every control is at least 44px tall.', 'Every form field is at least 16px text.'),
-    measure=_measure_mobile_ux,
-)
-
-CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY, MOBILE_UX)
+CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY)
 
 
 def crew_guidance(role: str, kind: str) -> tuple[str, list[dict]]:

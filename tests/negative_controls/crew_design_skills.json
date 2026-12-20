@@ -6,41 +6,6 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "a measured NOT_MET no longer turns a reviewer pass into a fix (the skill would only be in the prompt)",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/page_reviewer.py",
-     "old": "if self.forced < MAX_FORCED and any(m.get('status') == NOT_MET for m in measured):",
-     "new": "if False and any(m.get('status') == NOT_MET for m in measured):"
-    }
-   ],
-   "targets": [
-    "tests/test_crew_design_skills.py"
-   ],
-   "expect_failed": [
-    "test_a_pass_on_a_page_that_breaks_a_measure_is_returned_and_the_returned_page_meets_it",
-    "test_the_measure_forces_at_most_max_forced_returns_and_then_the_loop_ends_on_its_own_bounds"
-   ]
-  },
-  {
-   "id": "NC2",
-   "what": "the forcing has no bound: every look is forced",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/page_reviewer.py",
-     "old": "if self.forced < MAX_FORCED and any(",
-     "new": "if any("
-    }
-   ],
-   "targets": [
-    "tests/test_crew_design_skills.py"
-   ],
-   "expect_failed": [
-    "test_the_measure_forces_at_most_max_forced_returns_and_then_the_loop_ends_on_its_own_bounds"
-   ]
-  },
-  {
-   "id": "NC3",
    "what": "a design skill loads for every kind of call, not only its own",
    "mutations": [
     {
@@ -53,13 +18,14 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_each_group_loads_only_its_own_skills",
     "test_a_call_with_no_kind_loads_none_of_them",
+    "test_a_kind_no_skill_names_loads_nothing",
+    "test_each_group_loads_only_its_own_skills",
     "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
    ]
   },
   {
-   "id": "NC4",
+   "id": "NC2",
    "what": "the build evidence drops the skills each group loaded",
    "mutations": [
     {
@@ -76,8 +42,25 @@
    ]
   },
   {
-   "id": "NC5",
-   "what": "the developer call no longer carries its group's skills",
+   "id": "NC3",
+   "what": "a refused design drops the skills each group loaded from its evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "rounds=developer.rounds, problems=exc.problems,\n                            skills_loaded=developer.skill_loads)",
+     "new": "rounds=developer.rounds, problems=exc.problems)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_design_still_records_what_each_group_loaded"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the developer's call no longer carries its group's skills",
    "mutations": [
     {
      "file": "omni_prod/site_content/page_developer.py",
@@ -93,13 +76,85 @@
    ]
   },
   {
+   "id": "NC5",
+   "what": "the reviewer's look carries no measurement",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        'measured': measure_crew(PD.assemble(css), pages),",
+     "new": "        'measured': [],"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+   ]
+  },
+  {
    "id": "NC6",
+   "what": "the reviewer's look carries no design skills",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        'design_skills': crew_guidance(ROLE_PAGE_REVIEWER, 'review')[0].strip(),",
+     "new": "        'design_skills': '',"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the build keeps no record of the reviewer's skills and measures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded}",
+     "new": "entry['skills'] = {'loaded': [], 'measured': []}"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the frame group loads no skill although its job is the body type and the headings",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "kinds=('frame', 'opening', 'offer', 'review'),",
+     "new": "kinds=('opening', 'offer', 'review'),"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_frame_group_gets_its_skills_because_the_job_of_frame_is_type_and_headings",
+    "test_each_group_loads_only_its_own_skills",
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+   ]
+  },
+  {
+   "id": "NC9",
    "what": "the hierarchy measure accepts any ratio",
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    if ratio >= 1.4:\n",
-     "new": "    if ratio >= 0:\n"
+     "old": "    if any(x >= 1.4 for x in ratios.values()):",
+     "new": "    if any(x >= 0 for x in ratios.values()):"
     }
    ],
    "targets": [
@@ -107,29 +162,29 @@
    ],
    "expect_failed": [
     "test_visual_hierarchy",
-    "test_a_pass_on_a_page_that_breaks_a_measure_is_returned_and_the_returned_page_meets_it",
-    "test_the_measure_forces_at_most_max_forced_returns_and_then_the_loop_ends_on_its_own_bounds"
+    "test_a_mobile_first_sheet_is_not_a_failure",
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
    ]
   },
   {
-   "id": "NC7",
-   "what": "the hierarchy measure reads a phone's @media as the page's own size",
+   "id": "NC10",
+   "what": "the hierarchy measure fails a mobile-first sheet whose large sizes sit under min-width",
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "        if r['context']:\n            continue\n        for sel in r['selector'].split(','):\n            m = re.match(r'^h([12])",
-     "new": "        for sel in r['selector'].split(','):\n            m = re.match(r'^h([12])"
+     "old": "    if any(x >= 1.4 for x in ratios.values()):",
+     "new": "    if all(x >= 1.4 for x in ratios.values()):"
     }
    ],
    "targets": [
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_visual_hierarchy"
+    "test_a_mobile_first_sheet_is_not_a_failure"
    ]
   },
   {
-   "id": "NC8",
+   "id": "NC11",
    "what": "the Hebrew measure lets tracking of any size through",
    "mutations": [
     {
@@ -146,7 +201,7 @@
    ]
   },
   {
-   "id": "NC9",
+   "id": "NC12",
    "what": "the Hebrew measure judges a page with no Hebrew",
    "mutations": [
     {
@@ -163,54 +218,37 @@
    ]
   },
   {
-   "id": "NC10",
-   "what": "the mobile measure lets a short control through",
+   "id": "NC13",
+   "what": "a tight negative tracking counts as visible tracking",
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "if int(t.group(1)) < 44:",
-     "new": "if int(t.group(1)) < 4:"
+     "old": "return max(0.0, n / 16 if m.group(2) == 'px' else n)",
+     "new": "return abs(n / 16 if m.group(2) == 'px' else n)"
     }
    ],
    "targets": [
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_mobile_ux"
+    "test_css_that_is_good_is_not_flagged"
    ]
   },
   {
-   "id": "NC11",
-   "what": "the mobile measure lets a small form field through",
+   "id": "NC14",
+   "what": "a Latin wordmark or brand class is judged as Hebrew text",
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "if int(t.group(1)) < 16:",
-     "new": "if int(t.group(1)) < 1:"
+     "old": "(?:title|heading|lead)[\\w-]*$",
+     "new": "(?:title|heading|lead|logo|brand|wordmark)[\\w-]*$"
     }
    ],
    "targets": [
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_mobile_ux"
-   ]
-  },
-  {
-   "id": "NC12",
-   "what": "a fix forced by a measure can exceed the reviewer's fix bound",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/page_reviewer.py",
-     "old": "        if len(fixes) >= MAX_FIXES:\n            break\n        group = m.get('group')",
-     "new": "        group = m.get('group')"
-    }
-   ],
-   "targets": [
-    "tests/test_crew_design_skills.py"
-   ],
-   "expect_failed": [
-    "test_forced_fixes_stay_inside_the_reviewers_bounds"
+    "test_css_that_is_good_is_not_flagged"
    ]
   }
  ]

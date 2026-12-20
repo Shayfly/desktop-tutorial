@@ -1079,8 +1079,7 @@ class ContentSiteGenerator:
             try:
                 verdict = reviewer.review(PR.build_payload(brief, subject['site'].every, subject['design']['css'], metric, groups),
                                           groups=groups, distinctness=metric)
-                entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded,
-                                   'forced_fix_by': verdict.get('forced_by', [])}
+                entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded}
             except PR.ReviewFailed as exc:
                 entry.update(failed=exc.reason, why=str(exc)[:300])
                 _LOG.error('SITE_CREW_REVIEW look=%s failed %s', look, exc)
