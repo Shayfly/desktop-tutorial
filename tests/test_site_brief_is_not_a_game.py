@@ -35,4 +35,6 @@ def test_real_game_request_is_still_a_game():
     kinds = _kinds(OmniUniversalBrain().decide(msg))
     assert AssetKind.ICON in kinds
     assert not (kinds & GAME_KINDS)
-    assert GAME_KINDS <= _kinds(OmniUniversalBrain().decide('תבנה לי משחק פלטפורמה תלת ממדי לילדים'))
+    # the owner, 2026-12-20: games are 2D for now -- a 3D platform game asks for none of the three; a 3D scene (no game) still does
+    assert not (_kinds(OmniUniversalBrain().decide('תבנה לי משחק פלטפורמה תלת ממדי לילדים')) & GAME_KINDS)
+    assert GAME_KINDS <= _kinds(OmniUniversalBrain().decide('תבנה לי סצנה תלת ממדית של חדר ילדים'))

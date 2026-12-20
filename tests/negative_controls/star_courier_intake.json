@@ -23,7 +23,8 @@
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
   {
@@ -45,7 +46,8 @@
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
     "test_real_game_request_is_still_a_game"
    ]
   },
@@ -68,7 +70,8 @@
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
     "test_real_game_request_is_still_a_game"
    ]
   },
@@ -235,7 +238,7 @@
   },
   {
    "id": "SC13",
-   "what": "a 3D game request stops being planned as 3D (built silently as 2D)",
+   "what": "a game asked in 3D no longer gets the honest 2D line (asks_for_3d_game is never true)",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -248,14 +251,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_a_a_game_that_asks_for_3d_still_plans_it",
-    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told",
-    "test_real_game_request_is_still_a_game"
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
   {
    "id": "SC14",
-   "what": "a negated 3D token counts again (\"לא תלת מימד\", \"not 3D\", \"שלא יהיה תלת מימד\")",
+   "what": "a negated 3D (\"לא תלת מימד\", \"not 3D\") gets the 2D line as if 3D were asked",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -268,12 +269,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
   {
    "id": "SC15",
-   "what": "a 2D word wins over a counted 3D token again (\"3D game, not a 2D one\" planned as 2D)",
+   "what": "a 2D word silences the 2D line of a game asked in 3D (\"3D game, not a 2D one\")",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -286,12 +287,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
   {
    "id": "SC16",
-   "what": "any 3D word counts, whatever governs it (negation, appearance)",
+   "what": "every 3D word gets the 2D line, whatever governs it (a negation, a look)",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -304,7 +305,7 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
   {
@@ -364,7 +365,7 @@
   },
   {
    "id": "SC20",
-   "what": "\"שלא\" no longer negates (\"משחק שלא יהיה תלת מימד\" becomes 3D)",
+   "what": "\"שלא יהיה תלת מימד\" gets the 2D line as if 3D were asked",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -377,12 +378,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
   {
    "id": "SC21",
-   "what": "a negation anywhere in the request negates every 3D token (the reverse: a real 3D request with a \"not\" becomes 2D)",
+   "what": "a negation anywhere in the request silences the 2D line of a real 3D ask",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -395,13 +396,13 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
-    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
   {
    "id": "SC22",
-   "what": "a story told in the first person makes the game 3D",
+   "what": "a story told in the first person gets the 2D line",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -414,12 +415,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
   {
    "id": "SC23",
-   "what": "a first-person shooter is no longer 3D",
+   "what": "a first-person shooter no longer gets the 2D line",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -432,12 +433,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
   {
    "id": "SC24",
-   "what": "a genre word without a game noun no longer makes a 3D request (\"3D shooter\", \"יריות בתלת מימד\")",
+   "what": "a genre word without a game noun (\"3D shooter\") no longer gets the 2D line",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -450,12 +451,12 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
   {
    "id": "SC25",
-   "what": "an appearance word no longer discounts a 3D token (\"דמויות שנראות תלת ממדיות\" becomes 3D)",
+   "what": "a 3D look (\"דמויות שנראות תלת ממדיות\") gets the 2D line",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
@@ -468,7 +469,7 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
   {
@@ -487,6 +488,80 @@
    ],
    "expect_failed": [
     "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
+   ]
+  },
+  {
+   "id": "SC28",
+   "what": "a game asked in 3D is planned as 3D again (target.game.3d, 3D model, texture: the \"cannot be built\" lines come back)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return False if is_a_game(text) else is_3d_request(text)",
+     "new": "    return is_3d_request(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC29",
+   "what": "the honest 2D line is dropped from the summary of a game asked in 3D",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        excluded += _game_3d_note(row.brief, lang)",
+     "new": "        excluded += []"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC30",
+   "what": "a game that says \"2D\" is given the unpriced 2D game target again (\"a 2D game cannot be built\")",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target.",
+     "new": "        if explicit_2d:\n            add(\"target.game.2d\", \"2D game target\")\n        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target."
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC31",
+   "what": "a 3D request that names play is a 3D experience again (refused instead of built in 2D)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if family == '3d_experience' and _PLAYS_PRODUCT.search(text or ''):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   }
  ]

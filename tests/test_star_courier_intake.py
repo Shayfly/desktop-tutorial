@@ -108,8 +108,9 @@ class A_OnlyWhatWasAskedIsSaidUnbuildable(unittest.TestCase):
                 self.assertFalse({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture', 'media.audio.sfx'} & keys, keys)
                 self.assertNotIn('media.audio.tts', keys)                              # "צלילים" is no voice
 
-    def test_a_a_game_that_asks_for_3d_still_plans_it(self):
-        keys = {r.key for r in requirements('בנה לי משחק כדורגל תלת ממדי לדפדפן עם שחקנים ומגרש').requirements}
+    def test_a_a_3d_scene_that_is_no_game_still_plans_3d(self):
+        # the owner, 2026-12-20: games are 2D for now; a 3D scene that is no game keeps its 3D plan (the control of the 2D-only rule)
+        keys = {r.key for r in requirements('Build a 3D delivery city scene in Unreal with original environment and textures').requirements}
         self.assertTrue({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture'} <= keys, keys)
 
     def test_a_sound_effects_are_built_by_the_game_kit_with_its_mute_button(self):
@@ -275,19 +276,41 @@ class R_ReviewOf840(unittest.TestCase):
              'בנה לי משחק תלת מימד עם תפריטים דו ממדיים', 'Build me a game in three dimensions', 'בנה לי משחק בשלושה ממדים',
              'בנה לי משחק עם דמויות תלת ממדיות')
 
-    def test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game(self):
+    NOTE_HE = 'כרגע אנחנו בונים משחקים דו־ממדיים; המשחק ייבנה בדו־ממד.'
+    THREE_D_KEYS = {'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture', 'media.audio.sfx'}
+    ORDINARY_TAIL = ' יש 3 שלבים, 3 חיים, ושליטה במגע על המסך.'      # each phrasing inside an ordinary brief, so the summary is reached
+
+    def summary(self, phrase):
+        turns, _sup = led_drive(phrase + self.ORDINARY_TAIL, real_admission)
+        final = turns[-1]
+        self.assertTrue(any(a['type'] == 'approve_spec' for a in final.actions), (phrase, final.reply[-200:]))   # never refused
+        return final.reply
+
+    def test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note(self):
         for text in self.NOT_3D:
             keys = {r.key for r in requirements(text).requirements}
+            reply = self.summary(text)
             with self.subTest(text=text):
-                self.assertFalse({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture', 'media.audio.sfx'} & keys, keys)
+                self.assertFalse(self.THREE_D_KEYS & keys, keys)
+                self.assertNotIn(self.NOTE_HE, reply)
+                self.assertNotIn('ייבנה בלעדיו', reply)
 
-    def test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told(self):
+    def test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so(self):
+        """The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): every game is built in 2D; a 3D ask gets one honest line, never a refusal
+        and never a "cannot be built" line."""
         for text in self.IS_3D:
             keys = {r.key for r in requirements(text).requirements}
+            reply = self.summary(text)
             with self.subTest(text=text):
-                self.assertTrue({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture'} <= keys, keys)
-        turns, _sup = led_drive('Build me a three-dimensional racing game', real_admission)
-        self.assertIn('משחק תלת־ממדי', turns[-1].reply)            # said in the summary, never built silently as 2D
+                self.assertFalse(self.THREE_D_KEYS & keys, keys)
+                self.assertIn(self.NOTE_HE, reply)
+                for said in UNBUILDABLE_SAID + ('ייבנה בלעדיו',):
+                    self.assertNotIn(said, reply)
+
+    def test_r2_the_note_exists_in_every_language(self):
+        from omni_prod.conversation.supervisor import _GAME_3D_NOTE
+        self.assertEqual(set(_GAME_3D_NOTE), {'he', 'en', 'ar'})
+        self.assertIn('2D', _GAME_3D_NOTE['en'])
 
     def test_r3_a_best_score_kept_in_the_cloud_an_account_or_with_other_items_still_gets_the_note(self):
         from unittest import mock
