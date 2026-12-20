@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "e7df2bee69f658001614c1926b9a10481ad6951e0fd085f780b45c75f273ec67",
+ "reason": "PR #832: two comment lines of the step 'Negative controls (browser, real controls)' are rewritten: the control count (28) and the measured control time replace 'about 6 minutes'. Comments only: no step, condition, command or limit changes.",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: awaiting the coordinator's signature after review (#832 review of 2026-12-20); not signed by the author"
+}

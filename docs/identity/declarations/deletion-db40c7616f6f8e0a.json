@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free.json",
+ "deleted_sha256": "ce49f1bf1945660388d3e89bbcf7a94434d1ba7d1222e2fea1ac6f969613b913",
+ "reason": "PR #832: NCB25's mutation follows the rewritten g.safe.bottom line: it removes both the stick's fixed floor and the stick from the measured cover, so the same test still fails; one line of its description is extended. No control removed.",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: awaiting the coordinator's signature after review (#832 review of 2026-12-20); not signed by the author"
+}
