@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/prompt.py",
+ "deleted_sha256": "8cf44f66f023a0dca7802167ae196e66e7e2f10a1fdc6a9472b022fdb41ae6a0",
+ "reason": "#839 replaces these lines: the kit's HUD layer and bands, drawn icons, the start screen's progress line and keyboard-hint rule, the prompt's HUD, save and play-area sentences, the play area measured between the bands, and the samples' keyboard sentences moved to texts.keys",
+ "pr": "839",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: not signed. Claude Code may not sign this; the orchestrator's order of 2026-12-20 leaves the signature to the owner."
+}
