@@ -179,8 +179,8 @@ class FixMarksTests(unittest.TestCase):
                      'a.html': '<p>same length line aa</p>\n<p>same length line mm</p>',
                      'm.css': '.mid { color: red; margin: 0 }'}
         reversed_candidate = dict(reversed(list(candidate.items())))
-        expected = ['<p>same length line aa</p>', '<p>same length line mm</p>', '.mid { color: red; margin: 0 }',
-                    '<p>longest line of them all here</p>', '<p>same length line zz</p>']
+        expected = ['<p>same length line aa</p>', '.mid { color: red; margin: 0 }', '<p>longest line of them all here</p>',
+                    '<p>same length line mm</p>', '<p>same length line zz</p>']
         self.assertEqual(M.fix_marks({}, candidate), expected)
         self.assertEqual(M.fix_marks({}, reversed_candidate), expected)
 
@@ -216,6 +216,36 @@ class FixMarksTests(unittest.TestCase):
                      'b.js': f'const blob = "{b64}";\n' + b64,
                      'index.html': '<h1>the real heading</h1>'}
         self.assertEqual(M.fix_marks({}, candidate), ['<h1>the real heading</h1>'])
+
+    REAL_FIXES = [
+        '<a href="https://wa.me/972501234567?text=Hello%20there">WhatsApp</a>',
+        '<a href="https://www.google.com/maps/place/Dizengoff+Street,+Tel+Aviv/@32.0853,34.7818,15z">Find us</a>',
+        '<a href="https://shop.example.com/sale?utm_source=newsletter&utm_medium=email&utm_campaign=summer_sale_2026">Sale</a>',
+        '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?si=AbCdEfGhIjKlMnOp" title="Intro video"></iframe>',
+        '<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700&display=swap" rel="stylesheet">',
+        "bg-[url('/images/hero-summer-collection-2026.webp')]",
+        "fetch('/api/orders', { method: 'POST', data: payload })",
+        "metadata: { title: 'Summer collection', description: 'New arrivals' }",
+        '<li>Update data: every morning at 7</li>',
+    ]
+
+    def test_real_customer_lines_that_mention_data_or_long_urls_are_kept(self):
+        for line in self.REAL_FIXES:
+            self.assertEqual(M.fix_marks({}, {'index.html': line}), [' '.join(line.split()).lower()], line)
+
+    def test_a_base64_run_is_judged_in_the_original_case_and_only_as_a_whole_token(self):
+        run = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9w'
+        self.assertEqual(M.fix_marks({}, {'a.js': f"const blob = '{run}';"}), [])
+        self.assertEqual(M.fix_marks({}, {'a.js': f'const blob = "{run}==";'}), [])
+        for with_punctuation in (f'const link = "https://x.example.com/{run}";', f'const key = "{run}-{run}";'):
+            self.assertEqual(len(M.fix_marks({}, {'a.js': with_punctuation})), 1, with_punctuation)
+
+    def test_one_large_file_does_not_fill_every_slot(self):
+        css = '\n'.join(f'.rule-number-{i} {{ color: red; margin: {i}px }}' for i in range(10))
+        out = M.fix_marks({}, {'site.css': css, 'index.html': '<h1>the real heading</h1>'})
+        self.assertIn('<h1>the real heading</h1>', out)
+        self.assertEqual(len(out), 8)
+        self.assertEqual(out, M.fix_marks({}, {'index.html': '<h1>the real heading</h1>', 'site.css': css}))
 
     def test_source_files_come_before_json(self):
         candidate = {'a.json': '\n'.join(f'"key{i}": "value number {i}"' for i in range(10)),

@@ -132,8 +132,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "            if text in had or not _fix_mark_candidate(text):\n",
-     "new": "            if not _fix_mark_candidate(text):\n"
+     "old": "if text in had or not _fix_mark_candidate(text, raw):",
+     "new": "if not _fix_mark_candidate(text, raw):"
     }
    ],
    "targets": [
@@ -156,12 +156,12 @@
   },
   {
    "id": "NC7",
-   "what": "fix_marks order is not deterministic (the sort is dropped)",
+   "what": "fix_marks order is not deterministic (path order and the sort are dropped)",
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "    found.sort()\n",
-     "new": "    found.sort(key=lambda item: 0)  # NEGATIVE CONTROL\n"
+     "old": "files = [sorted(set(lines)) for _path, lines in sorted(per_file[tier].items())]",
+     "new": "files = [list(dict.fromkeys(lines)) for _path, lines in per_file[tier].items()]  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -169,8 +169,8 @@
    ],
    "expect_failed": [
     "test_at_most_eight_longest_first",
+    "test_one_large_file_does_not_fill_every_slot",
     "test_order_is_deterministic_whatever_the_dict_order",
-    "test_source_files_come_before_json",
     "test_whitespace_collapsed_and_lowercased"
    ]
   },
@@ -435,7 +435,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "and not _is_data_blob(text))",
+     "old": "and not _is_data_blob(text, raw))",
      "new": ")"
     }
    ],
@@ -443,6 +443,7 @@
     "tests/test_project_memory_m2.py"
    ],
    "expect_failed": [
+    "test_a_base64_run_is_judged_in_the_original_case_and_only_as_a_whole_token",
     "test_data_urls_and_base64_are_not_marks"
    ]
   },
@@ -452,8 +453,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "found.append((tier, str(path), -len(text), text))",
-     "new": "found.append((0, str(path), -len(text), text))"
+     "old": "    for tier in (0, 1):\n",
+     "new": "    for tier in (1, 0):\n"
     }
    ],
    "targets": [
@@ -469,8 +470,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "        if len(marks) == FIX_MARKS_MAX:\n",
-     "new": "        if False:  # NEGATIVE CONTROL\n"
+     "old": " and len(marks) < FIX_MARKS_MAX:",
+     "new": ":"
     }
    ],
    "targets": [
@@ -478,6 +479,7 @@
    ],
    "expect_failed": [
     "test_at_most_eight_longest_first",
+    "test_one_large_file_does_not_fill_every_slot",
     "test_source_files_come_before_json",
     "test_the_marks_evidence_is_bounded"
    ]
@@ -514,6 +516,57 @@
    ],
    "expect_failed": [
     "test_the_marks_evidence_is_bounded"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the old wide data rule is back (any \"data:\" or \";base64,\" in a line)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    if _DATA_URL.search(text):\n",
+     "new": "    if 'data:' in text or ';base64,' in text:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_real_customer_lines_that_mention_data_or_long_urls_are_kept"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a base64 run anywhere inside a token (a link, a name) counts as a blob",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "_BASE64_RUN.fullmatch(t.strip(",
+     "new": "_BASE64_RUN.search(t.strip("
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_a_base64_run_is_judged_in_the_original_case_and_only_as_a_whole_token"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "fix_marks takes the files in plain path order instead of round-robin",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "files = [sorted(set(lines)) for _path, lines in sorted(per_file[tier].items())]",
+     "new": "files = [[x for _p, ls in sorted(per_file[tier].items()) for x in sorted(set(ls))]]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_order_is_deterministic_whatever_the_dict_order"
    ]
   }
  ]
