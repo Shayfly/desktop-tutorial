@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/replay_content_scope.json",
+ "deleted_sha256": "9264b444754388a557d3fb489e318ea062ef418253ca09571c3790c48c796558",
+ "reason": "verify-replay (#844): the replay selects READY-at-build-time versions, gives a game its game_stage and state, and the stage verdict is scripts/verify_replay_verdict.py; the removed lines are the replaced selection, chain call, inline verdict, fixture rows and the two retargeted controls",
+ "pr": "844",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: awaiting the owner's signature; not signed by the author"
+}

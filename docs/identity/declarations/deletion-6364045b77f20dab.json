@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/critical_path_freshness.json",
+ "deleted_sha256": "727f18cc9c1fabd931a5614a52202708df4cc151ddcdf7595bf1f4315c5a98b9",
+ "reason": "verify-replay (#844): the replay selects READY-at-build-time versions, gives a game its game_stage and state, and the stage verdict is scripts/verify_replay_verdict.py; the removed lines are the replaced selection, chain call, inline verdict, fixture rows and the two retargeted controls",
+ "pr": "844",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: awaiting the owner's signature; not signed by the author"
+}
