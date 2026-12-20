@@ -26,6 +26,7 @@ review judges every build against every probe, whichever skills the writing prom
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 
 from . import skills_runtime as SR
@@ -41,11 +42,16 @@ STAGE_OF_ROLE = {SR.ROLE_ARCHITECT: 'plan', SR.ROLE_GENERATOR: 'write', SR.ROLE_
 _CONTENT_RULES = ('autonomous_agents.CONTENT_ONLY_RULES tells every model role: "Do NOT add a database, login, forms that '
                   'store anything, /api/* record endpoints"')
 
+# Skills whose NOT_FOR entry holds only while nothing in the build mentions a game: a kindergarten's site with a memory
+# game inside is a website that needs the game skill (review of #818, finding 3).
+UNLESS_GAME_MENTIONED = frozenset({'skill.game_2d'})
+_GAME_WORDS = re.compile(r'game|משחק', re.I)
+
 # skill key -> {kind: why the skill does not apply to that kind}. The ONLY place a skill is left out of a prompt.
 NOT_FOR: dict[str, dict[str, str]] = {
     'skill.game_2d': {
-        KIND_CONTENT_SITE: 'its own boundaries: "ONLY when the request is a game; every other product ignores this skill"',
-        KIND_WEB: 'its own boundaries: "ONLY when the request is a game; every other product ignores this skill"',
+        KIND_CONTENT_SITE: 'its own boundaries: "ONLY when the request is a game; every other product ignores this skill", and nothing in the build mentions a game',
+        KIND_WEB: 'its own boundaries: "ONLY when the request is a game; every other product ignores this skill", and nothing in the build mentions a game',
     },
     'skill.landing_conversion': {
         KIND_GAME: 'its own boundaries: "ONLY content/marketing sites and landing pages"',
@@ -99,13 +105,15 @@ class Selection:
                 'guidance_chars_all': self.chars_all, 'guidance_chars_loaded': self.chars_loaded}
 
 
-def select(role: str, kind: str) -> Selection:
+def select(role: str, kind: str, mentions_game: bool = False) -> Selection:
     if kind not in KINDS:
         raise ValueError(f'unknown product kind {kind!r}; one of {KINDS}')
     every = SR.skills_for(role)
     loaded, skipped = [], []
     for skill in every:
         why = NOT_FOR.get(skill.key, {}).get(kind)
+        if why and mentions_game and skill.key in UNLESS_GAME_MENTIONED:
+            why = None
         (skipped if why else loaded).append((skill, why))
     return Selection(role=role, stage=STAGE_OF_ROLE.get(role, role), kind=kind,
                      loaded=tuple(s.key for s, _ in loaded), skipped=tuple((s.key, w) for s, w in skipped),
@@ -121,30 +129,49 @@ def guidance_text(role: str, selection: Selection) -> str:
         ' '.join(s.guidance for s in chosen)
 
 
+def _spec_text(spec) -> str:
+    parts = [getattr(spec, 'title', ''), getattr(spec, 'summary', '')]
+    parts += [getattr(r, 'text', '') for r in getattr(spec, 'requirements', ()) or ()]
+    parts += [getattr(a, 'text', '') for a in getattr(spec, 'acceptance', ()) or ()]
+    return ' '.join(str(p) for p in parts)
+
+
 @dataclass
 class SkillContext:
-    """One build's view of its product kind, shared by the architect, generator and repair agents of that build."""
+    """One build's view of its product kind, shared by the architect, generator and repair agents of that build.
+
+    `observing=False` is the context of an agent that nobody gave a shared one (the modification path builds its agents
+    that way): it observes nothing, selects nothing and returns the old prompt, exactly as before this module. A spec of
+    an existing product says nothing about what the customer's change asks for (review of #818, finding 1)."""
     kind: str = KIND_UNKNOWN
     basis: str = 'nothing observed yet'
+    observing: bool = True
+    mentions_game: bool = False
     records: list[dict] = field(default_factory=list)
 
     def observe(self, kind: str, basis: str) -> None:
         # content_site is the most specific thing the platform records, so it wins over web; unknown never replaces a kind.
-        if kind == KIND_UNKNOWN:
+        if not self.observing or kind == KIND_UNKNOWN:
             return
         if self.kind in (KIND_UNKNOWN, KIND_WEB) or kind == self.kind:
             self.kind, self.basis = kind, basis
 
     def observe_prompt(self, prompt: str) -> None:
+        if self.observing:
+            self.mentions_game = self.mentions_game or bool(_GAME_WORDS.search(prompt or ''))
         self.observe(*kind_from_prompt(prompt))
 
     def observe_spec(self, spec) -> None:
+        if self.observing:
+            self.mentions_game = self.mentions_game or bool(_GAME_WORDS.search(_spec_text(spec)))
         self.observe(*kind_from_spec(spec))
 
     def system(self, role: str, base: str, default: str) -> str:
         """The system prompt of `role` for this build. `default` is the old whole prompt (base + every skill of the
         role); it is returned byte for byte whenever nothing is left out, so an unknown kind changes nothing."""
-        selection = select(role, self.kind)
+        if not self.observing:
+            return default
+        selection = select(role, self.kind, self.mentions_game)
         self._record(selection)
         if not selection.skipped:
             return default
@@ -159,5 +186,9 @@ class SkillContext:
         del self.records[:-40]
 
     def evidence(self) -> dict:
-        return {'kind': self.kind, 'basis': self.basis, 'selections': list(self.records),
-                'rule': 'a skill is left out only where skill_selection.NOT_FOR names the reason; kind unknown loads every skill'}
+        out = {'kind': self.kind, 'basis': self.basis, 'mentions_game': self.mentions_game, 'selections': list(self.records),
+               'rule': 'a skill is left out only where skill_selection.NOT_FOR names the reason; kind unknown loads every skill'}
+        if not self.records:
+            out['note'] = ('no prompt of this build was composed through skill_selection: the build\'s route wrote it with '
+                           'its own agents (the site-content library route, the crew, a game), or its agents never ran')
+        return out

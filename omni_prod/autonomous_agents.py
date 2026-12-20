@@ -161,7 +161,7 @@ _CHANGE_SYSTEM = (
 class ArchitectAgent:
     def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
-        self.skills = skills if skills is not None else SkillContext()
+        self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
     def create_spec(self, prompt: str, *, deterministic_floor: dict | None = None) -> ProductSpec:
         if not prompt.strip():
             raise ValueError('prompt cannot be empty')
@@ -223,7 +223,7 @@ def _guarded(gateway) -> dict:
 class GeneratorAgent:
     def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
-        self.skills = skills if skills is not None else SkillContext()
+        self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
     def generate(self, spec: ProductSpec) -> tuple:
         self.skills.observe_spec(spec)
         data = self.gateway.complete_json(
@@ -256,7 +256,7 @@ _REPAIR_SYSTEM_V1 = (
 class RepairAgent:
     def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
-        self.skills = skills if skills is not None else SkillContext()
+        self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         structured = os.getenv('OMNI_REPAIR_STRUCTURED_V1') == '1'
         payload = {'spec': spec.to_dict(), 'repository': _filter_repo_summary(repo_summary), 'failures': failures}

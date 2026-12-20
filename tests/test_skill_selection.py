@@ -172,6 +172,65 @@ class TestTheRealAgents(unittest.TestCase):
         AA.GeneratorAgent(gen).generate(ProductSpec.from_dict(SPEC_DICT))
         self.assertEqual(gen.systems, [AA._GENERATOR_SYSTEM])
 
+    def test_an_agent_with_no_shared_context_never_filters_even_for_a_content_only_spec(self):
+        # The modification path builds RepairAgent() with no context. A content-only site whose customer now asks to
+        # "save the leads" must keep data_model, data_integrity and api_design: the old spec says nothing about the change.
+        spec = ProductSpec.from_dict(CONTENT_SPEC_DICT)
+        gen, rep = Recorder(FILES), Recorder(FILES)
+        AA.GeneratorAgent(gen).generate(spec)
+        AA.RepairAgent(rep).repair(spec=spec, repo_summary={'files': []}, failures=[])
+        self.assertEqual(gen.systems, [AA._GENERATOR_SYSTEM])
+        self.assertEqual(rep.systems, [AA._REPAIR_SYSTEM])
+        for sent in (gen.systems[0], rep.systems[0]):
+            for kept in ('skill.data_model@1', 'skill.api_design@1', 'skill.game_2d@1'):
+                self.assertIn(kept, sent)
+
+    def test_a_site_that_mentions_a_game_keeps_the_game_skill(self):
+        # "a kindergarten site with a memory game" is a website that needs the game skill (review of #818, finding 3)
+        for prompt in (WEB_PROMPT.replace('booking tool', 'kindergarten site with a memory game'),
+                       CONTENT_PROMPT.replace('bakery', 'kindergarten with a משחק זיכרון')):
+            gen = Recorder(FILES)
+            ctx = SS.SkillContext()
+            AA.ArchitectAgent(Recorder(SPEC_DICT), ctx).create_spec(prompt)
+            AA.GeneratorAgent(gen, ctx).generate(ProductSpec.from_dict(SPEC_DICT))
+            self.assertIn('skill.game_2d@1', gen.systems[0], prompt)
+            self.assertTrue(ctx.evidence()['mentions_game'])
+
+    def test_a_game_mentioned_only_in_the_spec_keeps_the_game_skill_too(self):
+        spec = dict(CONTENT_SPEC_DICT, summary='a site with a small game for the children')
+        gen = Recorder(FILES)
+        AA.GeneratorAgent(gen, SS.SkillContext(kind=SS.KIND_CONTENT_SITE)).generate(ProductSpec.from_dict(spec))
+        self.assertIn('skill.game_2d@1', gen.systems[0])
+        self.assertNotIn('skill.data_model@1', gen.systems[0])      # the storage skills still go: a game is not storage
+
+
+class TestTheWiringOfARealBuild(unittest.TestCase):
+    """The pieces above are only worth something if a real build is wired to them (review of #818, finding 2)."""
+
+    def test_live_components_share_one_context_with_the_three_agents_and_the_engine(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from omni_prod import investor_app
+        with mock.patch.object(investor_app, '_model_gateway_and_executor', return_value=(SimpleNamespace(recorder=None), object())):
+            engine, _gateway = investor_app._live_components()
+        context = engine.skill_context
+        self.assertIsInstance(context, SS.SkillContext)
+        self.assertTrue(context.observing)
+        for agent in (engine.architect, engine.generator, engine.repairer):
+            self.assertIs(agent.skills, context)
+
+    def test_the_build_evidence_carries_skill_loading(self):
+        import inspect
+        from omni_prod import worker_tasks
+        source = inspect.getsource(worker_tasks._run_live_build_job)
+        self.assertIn("'skill_loading': _skill_loading_evidence(engine)", source)
+
+    def test_a_route_that_replaced_the_agents_says_why_there_is_no_selection(self):
+        evidence = SS.SkillContext().evidence()
+        self.assertEqual(evidence['kind'], SS.KIND_UNKNOWN)
+        self.assertEqual(evidence['selections'], [])
+        self.assertIn('own agents', evidence['note'])
+
 
 class TestEvidence(unittest.TestCase):
     def test_an_engine_without_a_context_says_so(self):

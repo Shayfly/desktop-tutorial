@@ -1,28 +1,131 @@
 {
   "pr": "skill-selection",
-  "sha256": ["tests/test_skill_selection.py", "omni_prod/skill_selection.py"],
+  "sha256": [
+    "tests/test_skill_selection.py",
+    "omni_prod/skill_selection.py"
+  ],
   "controls": [
     {
       "id": "NC1",
       "what": "a skill the content-only kind still needs (request_fidelity) is left out of its prompt",
-      "mutations": [{
-        "file": "omni_prod/skill_selection.py",
-        "old": "    'skill.data_model': {KIND_CONTENT_SITE: 'a content-only site has no storage schema; ' + _CONTENT_RULES},",
-        "new": "    'skill.request_fidelity': {KIND_CONTENT_SITE: 'NEGATIVE CONTROL: a skill every kind needs, dropped'},\n    'skill.data_model': {KIND_CONTENT_SITE: 'a content-only site has no storage schema; ' + _CONTENT_RULES},"
-      }],
-      "targets": ["tests/test_skill_selection.py"],
-      "expect_failed": ["test_every_kind_and_role_keeps_what_it_requires", "test_a_content_site_build_drops_the_storage_skills_and_keeps_the_rest"]
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "    'skill.data_model': {KIND_CONTENT_SITE: 'a content-only site has no storage schema; ' + _CONTENT_RULES},",
+          "new": "    'skill.request_fidelity': {KIND_CONTENT_SITE: 'NEGATIVE CONTROL: a skill every kind needs, dropped'},\n    'skill.data_model': {KIND_CONTENT_SITE: 'a content-only site has no storage schema; ' + _CONTENT_RULES},"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_every_kind_and_role_keeps_what_it_requires",
+        "test_a_content_site_build_drops_the_storage_skills_and_keeps_the_rest"
+      ]
     },
     {
       "id": "NC2",
       "what": "a prompt with no approved brief is read as a known web product, so skills are left out silently instead of loading all of them",
-      "mutations": [{
-        "file": "omni_prod/skill_selection.py",
-        "old": "        return KIND_UNKNOWN, 'the prompt has no approved-brief block'",
-        "new": "        return KIND_WEB, 'NEGATIVE CONTROL: no brief block read as web'"
-      }],
-      "targets": ["tests/test_skill_selection.py"],
-      "expect_failed": ["test_text_the_customer_typed_without_the_brief_block_decides_nothing", "test_unknown_kind_sends_the_old_prompts_byte_for_byte"]
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "        return KIND_UNKNOWN, 'the prompt has no approved-brief block'",
+          "new": "        return KIND_WEB, 'NEGATIVE CONTROL: no brief block read as web'"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_text_the_customer_typed_without_the_brief_block_decides_nothing",
+        "test_unknown_kind_sends_the_old_prompts_byte_for_byte"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the engine of a live build no longer carries its skill context, so its evidence cannot say what was loaded",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "    engine.skill_context=skills\n",
+          "new": "    pass  # NEGATIVE CONTROL\n"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_live_components_share_one_context_with_the_three_agents_and_the_engine"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "the architect of a live build is not given the shared context, so it never reads the approved brief",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "ArchitectAgent(TaskTaggedGateway(gateway,'architecture'),skills)",
+          "new": "ArchitectAgent(TaskTaggedGateway(gateway,'architecture'))"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_live_components_share_one_context_with_the_three_agents_and_the_engine"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "the build evidence no longer carries skill_loading",
+      "mutations": [
+        {
+          "file": "omni_prod/worker_tasks.py",
+          "old": "'skill_loading': _skill_loading_evidence(engine),",
+          "new": "'skill_loading_off': _skill_loading_evidence(engine),"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_the_build_evidence_carries_skill_loading"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "an agent nobody gave a shared context starts filtering by its spec (the modification path would lose skills)",
+      "mutations": [
+        {
+          "file": "omni_prod/autonomous_agents.py",
+          "old": "class GeneratorAgent:\n    def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):\n        self.gateway = gateway\n        self.skills = skills if skills is not None else SkillContext(observing=False)",
+          "new": "class GeneratorAgent:\n    def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):\n        self.gateway = gateway\n        self.skills = skills if skills is not None else SkillContext()"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_an_agent_with_no_shared_context_never_filters_even_for_a_content_only_spec"
+      ]
+    },
+    {
+      "id": "NC7",
+      "what": "a site that mentions a game loses the game skill",
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "        if why and mentions_game and skill.key in UNLESS_GAME_MENTIONED:",
+          "new": "        if False and mentions_game and skill.key in UNLESS_GAME_MENTIONED:"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_selection.py"
+      ],
+      "expect_failed": [
+        "test_a_site_that_mentions_a_game_keeps_the_game_skill",
+        "test_a_game_mentioned_only_in_the_spec_keeps_the_game_skill_too"
+      ]
     }
   ]
 }
