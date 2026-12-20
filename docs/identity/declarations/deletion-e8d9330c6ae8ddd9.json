@@ -5,7 +5,7 @@
  "reason": "PR #818 (dynamic skill selection). The deleted lines are rewritten in the same change: the three prompt constants gain a *_BASE name (the whole *_SYSTEM prompt keeps its value) and the engine gets a shared SkillContext; the two test doubles that told roles apart by whole-prompt equality now match the role's base prompt with startswith. What changes in behaviour is declared here, not hidden: for a build whose approved brief is a content-only site (or, with no game mentioned, a website or app), skill_selection.NOT_FOR leaves some skills out of the architect, generator and repair prompts, each with its reason; an unknown kind sends the old prompt byte for byte. No test assertion is removed; tests/test_skill_selection.py holds the skills each kind must still be told.",
  "pr": "818",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: prepared by Claude Code on the orchestrator's instruction (no signature). Awaiting a signature per CLAUDE.md section 8; reviewer 'pending' is a placeholder, not a reviewer."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head a5da62a7 (2026-12-20)."
 }
