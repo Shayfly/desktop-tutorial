@@ -967,24 +967,45 @@ class CapabilityPlanner:
     # 2026-12-20 (the owner's live game, "multiplayer gameplay" blocked a plan for a single-player football game): a
     # mention of multiplayer that the customer EXCLUDES is not a request. `intake.contract.strip_negated` reads only
     # "בלי/ללא/אין/without/no"; "לא משחק מרובה משתתפים", "not multiplayer", "single player" and "(not a multiplayer game)"
-    # passed it and added an unpriced external capability. The check is local to the mention: a negator in the same
-    # clause, up to 40 characters before it.
+    # passed it and added an unpriced external capability.
+    # Review round 1 of #849: a window of characters before the term threw away real requests ("not only single player but
+    # multiplayer too", "the game should not lag in multiplayer"). The negation must be ADJACENT to the term: walking back
+    # from it inside its own clause, only closed filler words ("any kind of online or offline", "a", "game", "mode") may
+    # stand between, and the first other word -- "only", "lag", "boring", "but", "make" -- ends the walk as a request. A
+    # doubt is a request (blocked and shown to the customer), never a silent drop.
     _MULTI_TERMS = re.compile(
-        r"(?<![a-z0-9])(?:online[\s\-]+)?multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)",
+        r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)"
+        r"|متعدد(?:ة|ي)?\s+اللاعبين|لعب(?:ة)?\s+جماعي",
         re.I)
-    _MULTI_NEGATOR = re.compile(
-        r"(?<![\w\u0590-\u05FF])(?:no|not|non|never|without|isn'?t|aren'?t|don'?t|doesn'?t|won'?t|"
-        r"בלי|ללא|אין|לא|אל|בלעדי)(?![\w\u0590-\u05FF])", re.I)
+    _MULTI_CLAUSE_END = re.compile(r"[.,;:!?\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
+    _MULTI_NEGATORS = frozenset((
+        "no", "not", "non", "never", "without", "isn't", "aren't", "don't", "doesn't", "won't", "can't", "cannot",
+        "בלי", "ללא", "אין", "לא", "אל", "בלעדי", "بدون", "لا", "ليس", "غير"))
+    _MULTI_FILLER = frozenset((
+        "any", "kind", "kinds", "of", "type", "types", "sort", "sorts", "online", "offline", "local", "network", "or", "and", "a", "an",
+        "the", "game", "games", "mode", "modes", "play", "want", "wanted", "need", "include", "have", "support", "add", "make",
+        "build", "be", "there", "will", "do", "to", "gameplay", "football", "soccer",
+        "משחק", "מצב", "שום", "כל", "סוג", "של", "אונליין", "או", "צריך", "רוצה", "רוצים", "צריכים", "תוסיפו", "תכללו",
+        "תבנו", "תעשו", "לבנות", "להוסיף", "יהיה", "מסוג", "ברשת",
+        "لعبة", "أي", "نوع", "من", "أو", "عبر", "الإنترنت", "اللعب"))
 
     @classmethod
     def _asks_multiplayer(cls, low: str) -> bool:
-        """True only for a mention of multiplayer that is not negated in its own clause (see _MULTI_TERMS)."""
+        """True unless EVERY mention of multiplayer is excluded: a negator reached from the term through filler words only,
+        inside the term's own clause (see _MULTI_TERMS). Anything else, including a doubt, is a request."""
         for m in cls._MULTI_TERMS.finditer(low):
-            clause_start = max(low.rfind(c, 0, m.start()) for c in ".,;:\n!?") + 1
-            before = low[max(clause_start, m.start() - 40):m.start()]
-            if cls._MULTI_NEGATOR.search(before):
-                continue
-            return True
+            starts = [e.end() for e in cls._MULTI_CLAUSE_END.finditer(low, 0, m.start())]
+            clause = low[(starts[-1] if starts else 0):m.start()]
+            words = [w for w in re.split(r"[\s\-()\"\u201c\u201d]+", clause) if w]
+            for w in reversed(words):
+                bare = w[1:] if w[0] == "\u05d5" and len(w) > 1 else w      # Hebrew "ו" (and): "ולא", "ובלי"
+                if w in cls._MULTI_NEGATORS or bare in cls._MULTI_NEGATORS:
+                    break                                                    # excluded: look at the next mention
+                if w in cls._MULTI_FILLER or bare in cls._MULTI_FILLER:
+                    continue
+                return True                                                  # another word stands between: a request
+            else:
+                return True                                                  # no negator in the clause: a request
         return False
 
     @staticmethod

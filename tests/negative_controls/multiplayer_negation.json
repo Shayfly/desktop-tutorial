@@ -6,12 +6,12 @@
  "controls": [
   {
    "id": "MN1",
-   "what": "a multiplayer the customer excludes (\"not multiplayer\", \"לא משחק מרובה משתתפים\") is read as a request again: the plan gets an unpriced external capability and the build is blocked",
+   "what": "a negator is never recognised: an excluded multiplayer is a request again",
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "            if cls._MULTI_NEGATOR.search(before):\n                continue\n",
-     "new": "            pass  # NEGATIVE CONTROL\n"
+     "old": "if w in cls._MULTI_NEGATORS or bare in cls._MULTI_NEGATORS:",
+     "new": "if False:"
     }
    ],
    "targets": [
@@ -23,7 +23,109 @@
   },
   {
    "id": "MN2",
-   "what": "the plan screen adds quoteUnverified beside b_cost_quote_unknown again: two near-identical red lines",
+   "what": "filler words stop the walk: \"any kind of online or offline multiplayer\" is a request again",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "if w in cls._MULTI_FILLER or bare in cls._MULTI_FILLER:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN3",
+   "what": "any word between the negator and the term is skipped (the window of review round 1): real requests are dropped silently",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "return True                                                  # another word stands between: a request",
+     "new": "continue"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_a_requested_multiplayer_still_is"
+   ],
+   "expect_failed": [
+    "test_a_requested_multiplayer_still_is"
+   ]
+  },
+  {
+   "id": "MN5",
+   "what": "the Hebrew \"ו\" prefix is not read: \"ולא מרובה משתתפים\" is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "bare = w[1:] if w[0] == \"\\u05d5\" and len(w) > 1 else w",
+     "new": "bare = w"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN6",
+   "what": "the Arabic term is not read: an Arabic request for multiplayer is silently dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "|متعدد(?:ة|ي)?\\s+اللاعبين|لعب(?:ة)?\\s+جماعي",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_a_requested_multiplayer_still_is"
+   ],
+   "expect_failed": [
+    "test_a_requested_multiplayer_still_is"
+   ]
+  },
+  {
+   "id": "MN7",
+   "what": "the Arabic negator is not read: \"بدون ... متعدد اللاعبين\" is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "\"בלי\", \"ללא\", \"אין\", \"לא\", \"אל\", \"בלעדי\", \"بدون\", \"لا\", \"ليس\", \"غير\"",
+     "new": "\"בלי\", \"ללא\", \"אין\", \"לא\", \"אל\", \"בלעדי\""
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN8",
+   "what": "a negation that ends in the last of two mentions hides the first request: only the last mention is judged",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "for m in cls._MULTI_TERMS.finditer(low):",
+     "new": "for m in list(cls._MULTI_TERMS.finditer(low))[-1:]:"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_the_rule_itself_on_the_same_phrases_without_the_earlier_negation_strip"
+   ],
+   "expect_failed": [
+    "test_the_rule_itself_on_the_same_phrases_without_the_earlier_negation_strip"
+   ]
+  },
+  {
+   "id": "MN9",
+   "what": "the plan screen adds quoteUnverified beside b_cost_quote_unknown again: two near-identical red lines (executed in Chromium)",
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
@@ -32,10 +134,13 @@
     }
    ],
    "targets": [
-    "tests/test_multiplayer_negation.py::PlanScreenDuplicateBlockerTests::test_quote_unverified_is_not_added_when_the_unknown_title_already_says_it"
+    "tests/test_modification_failure_screen.py::ThePlanScreenBlockers"
    ],
    "expect_failed": [
-    "test_quote_unverified_is_not_added_when_the_unknown_title_already_says_it"
+    "test_one_missing_price_is_one_red_line_in_every_language"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
