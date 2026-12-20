@@ -235,12 +235,12 @@
   },
   {
    "id": "SC13",
-   "what": "a 3D game request stops being planned as 3D (the reverse direction: built silently as 2D)",
+   "what": "a 3D game request stops being planned as 3D (built silently as 2D)",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "    return bool(_3D_GAME.search(said))",
-     "new": "    return False"
+     "old": "        return True                                    # a counted 3D token: 3D, whatever 2D words are there",
+     "new": "        return False"
     }
    ],
    "targets": [
@@ -255,12 +255,12 @@
   },
   {
    "id": "SC14",
-   "what": "a negated 3D (\"לא תלת מימד\", \"not 3D\") makes the game 3D again",
+   "what": "a negated 3D token counts again (\"לא תלת מימד\", \"not 3D\", \"שלא יהיה תלת מימד\")",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "    said = _3D_NEGATED.sub(' ', strip_negated(text or '') or '')",
-     "new": "    said = text or ''"
+     "old": "    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))",
+     "new": "    return not _APPEARANCE.search(window)"
     }
    ],
    "targets": [
@@ -273,12 +273,30 @@
   },
   {
    "id": "SC15",
-   "what": "an explicit 2D statement no longer wins over a 3D mention",
+   "what": "a 2D word wins over a counted 3D token again (\"3D game, not a 2D one\" planned as 2D)",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "    if _2D_STATED.search(said):",
-     "new": "    if False:"
+     "old": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):",
+     "new": "    if not re.search(r'2[\\s-]?d|דו[\\s\\u05be\\-]*(?:ממד|מימד)', said, re.I) and (any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said)):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "SC16",
+   "what": "any 3D word counts, whatever governs it (negation, appearance)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))",
+     "new": "    return True"
     }
    ],
    "targets": [
@@ -290,32 +308,13 @@
    ]
   },
   {
-   "id": "SC16",
-   "what": "any 3D word anywhere makes the game 3D (an effect, a background, an object)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "    return bool(_3D_GAME.search(said))",
-     "new": "    return bool(re.search(_3D_WORD, said, re.I))"
-    }
-   ],
-   "targets": [
-    "tests/test_star_courier_intake.py",
-    "tests/test_site_brief_is_not_a_game.py"
-   ],
-   "expect_failed": [
-    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
-    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
-   ]
-  },
-  {
    "id": "SC17",
-   "what": "a best score kept in the cloud or an account is dropped as best-score only",
+   "what": "a best-score sentence that names an iPad, friends, skins, the cloud or an account is dropped as best-score only",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "r'התקדמות|עונה|עונת|שלב|ענן|חשבון|",
-     "new": "r'התקדמות|עונה|עונת|שלב|"
+     "old": "        return bool(_BEST_SCORE.search(sentence)) and not re.search(r'[א-ت\\w]{2,}', _BEST_ONLY_PARTS.sub(' ', sentence).replace('-', ' '))",
+     "new": "        return bool(_BEST_SCORE.search(sentence))"
     }
    ],
    "targets": [
@@ -323,7 +322,8 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
-    "test_r3_a_best_score_kept_in_the_cloud_an_account_or_with_other_items_still_gets_the_note"
+    "test_r3_a_best_score_kept_in_the_cloud_an_account_or_with_other_items_still_gets_the_note",
+    "test_s_progress_or_a_season_kept_is_still_said_not_built"
    ]
   },
   {
@@ -332,7 +332,7 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "        continuing = state['heading'] is not None",
+     "old": "        continuing = state['heading'] is not None and len(line.split()) <= _UNDER_HEADING_WORDS",
      "new": "        continuing = False"
     }
    ],
@@ -352,6 +352,133 @@
      "file": "omni_prod/discovery.py",
      "old": "        if head is not None and not state['items'] and len(head[:-1].split()) > 2:",
      "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
+   ]
+  },
+  {
+   "id": "SC20",
+   "what": "\"שלא\" no longer negates (\"משחק שלא יהיה תלת מימד\" becomes 3D)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|",
+     "new": "(?:לא|בלי|ללא|שבלי|אין|ואין|ולא|"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+   ]
+  },
+  {
+   "id": "SC21",
+   "what": "a negation anywhere in the request negates every 3D token (the reverse: a real 3D request with a \"not\" becomes 2D)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    before = _CLAUSE_START.split(text[:match.start()])[-1].split()[-_WINDOW_WORDS:]",
+     "new": "    before = text.split()"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
+    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "SC22",
+   "what": "a story told in the first person makes the game 3D",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\\s+מבט)\\s+(?:\\S+\\s+)?בגוף\\s+ראשון'",
+     "new": "r'בגוף\\s+ראשון'"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+   ]
+  },
+  {
+   "id": "SC23",
+   "what": "a first-person shooter is no longer 3D",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):",
+     "new": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "SC24",
+   "what": "a genre word without a game noun no longer makes a 3D request (\"3D shooter\", \"יריות בתלת מימד\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):",
+     "new": "    if re.search(r'משחק|game', said, re.I) and (any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said)):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "SC25",
+   "what": "an appearance word no longer discounts a 3D token (\"דמויות שנראות תלת ממדיות\" becomes 3D)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))",
+     "new": "    return not _NEGATOR.search(window)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+   ]
+  },
+  {
+   "id": "SC27",
+   "what": "every plain line under a heading stands under it, however long (a full sentence joins the controls)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        continuing = state['heading'] is not None and len(line.split()) <= _UNDER_HEADING_WORDS",
+     "new": "        continuing = state['heading'] is not None"
     }
    ],
    "targets": [

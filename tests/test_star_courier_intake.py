@@ -260,10 +260,20 @@ class R_ReviewOf840(unittest.TestCase):
               'בנה לי משחק חלל לטלפון. רקע של כוכבים בעומק (אפקט תלת ממד).',
               'בנה לי משחק חלל לטלפון. אסטרואידים נראים כמו כדורים תלת ממדיים.',
               'בנה לי משחק חלל לטלפון, לא בתלת ממד', 'Build me a space game, not a 3D game',     # a negation alone decides
-              'בנה לי משחק 2D עם דמויות במראה של משחק 3D')                                          # the 2D statement alone decides
+              'בנה לי משחק 2D עם דמויות במראה של משחק 3D',                                          # the 3D one is an appearance
+              # the coordinator's rule after the second review (2026-12-20): "שלא" negates, a story told in the first person is no 3D
+              'בנה לי משחק שלא יהיה תלת מימד, משחק חלל פשוט', 'I do not want a 3D game, just a simple space shooter game',
+              'בנה לי משחק הרפתקאות לטלפון. הסיפור מסופר בגוף ראשון.', 'בנה לי משחק עם דמויות שנראות תלת ממדיות')
     IS_3D = ('Build me a three-dimensional racing game', 'בנה לי משחק מרוצים תלת-ממדי', 'בנה לי משחק מרוצים תלת־מימדי',
              'בנה לי משחק מרוצים תלת ממדי', 'בנה לי משחק כדורגל בתלת ממד', 'בנה לי משחק יריות בגוף ראשון',
-             'Build me a first-person shooter game', 'בנה לי משחק מכוניות ב-3D')
+             'Build me a first-person shooter game', 'בנה לי משחק מכוניות ב-3D',
+             # the coordinator's rule after the second review: any 3D token that is not negated, no game noun needed, 3D over a 2D word
+             '3D shooter', 'Build me a 3D shooter', 'Build me a 3D platformer', 'בנה לי יריות בתלת מימד',
+             'אני רוצה משחק מרוצים עם מכוניות ומסלולים בתלת מימד', 'Build me a racing game where everything is in 3D',
+             'Build me a racing game. Make it 3D.', 'בנה לי משחק מרוצים. הכל צריך להיות בתלת מימד.', 'בנה לי משחק כדורגל, תלת מימד',
+             'Build me a 3D game, not a 2D one', 'בנה לי משחק בתלת מימד, לא דו מימד', 'I want a fully 3D world racing game with 2D menus',
+             'בנה לי משחק תלת מימד עם תפריטים דו ממדיים', 'Build me a game in three dimensions', 'בנה לי משחק בשלושה ממדים',
+             'בנה לי משחק עם דמויות תלת ממדיות')
 
     def test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game(self):
         for text in self.NOT_3D:
@@ -283,7 +293,10 @@ class R_ReviewOf840(unittest.TestCase):
         from unittest import mock
         from omni_prod.conversation.supervisor import _game_storage_note
         for text in ('משחק חלל. השיא נשמר בענן כדי שאשחק ממחשב אחר.', 'משחק חלל. השיא נשמר בחשבון שלי.',
-                     'משחק חלל. השיא והמטבעות שאספתי נשמרים בטלפון.'):
+                     'משחק חלל. השיא והמטבעות שאספתי נשמרים בטלפון.',
+                     # second review: no list of devices or items -- whatever else the sentence names keeps the note
+                     'משחק חלל. השיא נשמר באייפד.', 'משחק חלל. השיא נשמר גם בטאבלט.', 'משחק חלל. השיא נשמר ומשותף עם חברים.',
+                     'משחק חלל. השיא והסקינים נשמרים בטלפון.'):
             with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value=text):
                 self.assertTrue(_game_storage_note(object(), 'he'), text)
 
@@ -298,6 +311,9 @@ class R_ReviewOf840(unittest.TestCase):
                 self.assertTrue(controls, brief.fields.keys())               # answered by the request, not asked
                 self.assertNotIn('3 שלבים', controls)                         # the blank line ended the section
                 self.assertTrue('ג׳ויסטיק' in said or 'קופצים עם רווח' in said, said)
+        # second review: a full sentence after the list is not part of it (a plain line stays under a heading only while it is short)
+        units = d.request_units('שליטה:\nג׳ויסטיק בצד שמאל.\nהמשחק מתרחש בחלל העמוק ויש בו הרבה אסטרואידים מסוכנים.')
+        self.assertEqual(units, [('שליטה:', 'ג׳ויסטיק בצד שמאל.'), (None, 'המשחק מתרחש בחלל העמוק ויש בו הרבה אסטרואידים מסוכנים.')])
         self.assertEqual(d.request_units('השליטה בחצים ובמקש רווח:'), [(None, 'השליטה בחצים ובמקש רווח.')])     # says something itself: kept
         self.assertEqual(d.request_units('שליטה:'), [])                                                     # a bare label: no unit
 
