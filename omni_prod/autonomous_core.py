@@ -2,6 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import re
 from typing import Protocol
 from .product_spec import ProductSpec
 from .repository_patch import apply_patch
@@ -157,6 +158,53 @@ def _regression_evidence(introduced) -> str:
     return '\n---\n'.join(parts)[:REGRESSION_EVIDENCE_TOTAL]
 
 
+# V10 repair-quality map, task 1 (2026-12-20; docs/v10/REPAIR_QUALITY_MAP_HE.md items 1-2): "the same failure" was an exact
+# match of (acceptance_id, message), so a message that carried a temp path, a timestamp or a memory address, which differ
+# between two runs of the SAME failure, looked like a NEW failure every round. stable_failure_key is the identity the
+# strategy step, the discard count and the same-failure stop use when OMNI_REPAIR_STRATEGY reaches the build. It masks
+# ONLY what is plainly run-to-run noise: a temp path (/tmp, /var/folders; never /workspace, the app's own folder), a full timestamp, pytest's own total run time, a memory address and
+# a local port. It never masks a line or column number, a duration that is the checked value, a hash or an id: the
+# repair may have changed those (review of #816: lint errors on other lines, a performance assert at 4.2s, then 2.5s,
+# then 1.4s, are steps, not one failure).
+_VOLATILE = (
+    (re.compile(r'\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'), '<time>'),
+    (re.compile(r'0x[0-9a-fA-F]{6,}'), '<addr>'),
+    (re.compile(r'((?:failed|passed|errors?|skipped|warnings?)[^\n=]*?) in \d+(?:\.\d+)?s(?: \(\d+:\d{2}:\d{2}\))?'),
+     r'\1 in <dur>'),
+    (re.compile(r'(?:127\.0\.0\.1|localhost|0\.0\.0\.0):\d{2,5}'), 'localhost:<port>'),
+    (re.compile(r'/(?:tmp|var/folders)[^\s:\'")\]]*'), '<path>'),
+)
+# one test of the repository: "tests/test_app.py::test_a26 - AssertionError: assert ..." (pytest's own summary line)
+_TEST_NODE = re.compile(r'^\s*(?:(?:FAILED|ERROR)\s+)?(?!test:)(?P<node>\S+\.py::\S+)(?:\s+-\s+(?P<detail>.*))?$')
+_EXCEPTION_NAME = re.compile(r'^(?P<name>[A-Za-z_][\w.]*(?:Error|Exception|Failure|Timeout))\b')
+STABLE_MESSAGE_CHARS = 300
+
+
+def stable_failure_key(acceptance_id, message) -> tuple[str, str]:
+    """What identifies a failure across rounds: the check and WHAT failed, never the run-to-run noise around it.
+    A failing test is its node id, the exception class and the failure's own text (a different exception, assertion or
+    asserted VALUE is a different failure, so a repair that moves the failure along is not stopped as "the same").
+    This is not a guarantee that no build ends sooner than on main: STATUS.md names the two cases where it does.
+    Any other message is itself with only the noise listed at _VOLATILE replaced (temp paths, full timestamps, pytest's
+    total run time, memory addresses, local ports), whitespace collapsed, cut at STABLE_MESSAGE_CHARS. Idempotent: a key fed back in is returned unchanged (a resumed build reads
+    its stored keys through this function again)."""
+    aid, text = str(acceptance_id), str(message or '')
+    first = text.strip().split('\n', 1)[0]
+    found = _TEST_NODE.match(first)
+    if found:
+        detail = (found.group('detail') or '').strip()
+        named = _EXCEPTION_NAME.match(detail)
+        exc = named.group('name') if named else ('AssertionError' if detail.startswith('assert') else '')
+        rest = detail[named.end():].lstrip(' :') if named else detail
+        for pattern, repl in _VOLATILE:                  # only what changes between two runs of the SAME failure
+            rest = pattern.sub(repl, rest)
+        rest = ' '.join(rest.split())[:STABLE_MESSAGE_CHARS]
+        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '') + ('|' + rest if rest else '')
+    for pattern, repl in _VOLATILE:
+        text = pattern.sub(repl, text)
+    return aid, ' '.join(text.split())[:STABLE_MESSAGE_CHARS]
+
+
 STRATEGY_STUCK_ROUNDS = 2      # rounds the kept version's failing set and first failure stay the same before a switch
 STRATEGY_IDLE_ROUNDS = 2       # rounds after the switch with no new best version before the loop stops
 _IMAGE_IDS = ('generated-image', 'asset-marker')
@@ -164,12 +212,16 @@ _IMAGE_IDS = ('generated-image', 'asset-marker')
 
 def _strategy_step(engine, strat: dict, rounds: int, best_failures, report) -> bool:
     """Update the repair strategy at the top of a round (OMNI_BUILD_RESCUE=owner); True = stop the loop now."""
-    best = sorted([str(f.acceptance_id), str(f.message)] for f in best_failures)
-    head = [str(report.failures[0].acceptance_id), str(report.failures[0].message)] if report.failures else None
+    best = sorted(list(stable_failure_key(f.acceptance_id, f.message)) for f in best_failures)
+    head = list(stable_failure_key(report.failures[0].acceptance_id, report.failures[0].message)) \
+        if report.failures else None
     events = engine.__dict__.setdefault('repair_strategy_events', [])
     if rounds == 0 or strat['last'] is None:
         strat['last'], strat['head'] = best, head
         return False
+    stored = sorted(list(stable_failure_key(a, m)) for a, m in (strat['last'] or ()))    # a resumed build's raw keys
+    stored_head = list(stable_failure_key(*strat['head'])) if strat['head'] else None
+    strat['last'], strat['head'] = stored, stored_head
     if best != strat['last']:                 # a new best version: progress, the strategy starts over
         strat.update(stuck=0, idle=0, switched=None, last=best, head=head)
         return False
@@ -195,12 +247,18 @@ def _strategy_step(engine, strat: dict, rounds: int, best_failures, report) -> b
 def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
     """The round's failures with the resisted one last and the images first, and a note that says why."""
     head = strat['head'] or ['', '']
-    resisted = [f for f in failures if [str(f.get('acceptance_id')), str(f.get('message'))] == head]
+    resisted = [f for f in failures if list(stable_failure_key(f.get('acceptance_id'), f.get('message'))) == head]
     others = [f for f in failures if f not in resisted]
     others = [f for f in others if f.get('acceptance_id') in _IMAGE_IDS] + \
              [f for f in others if f.get('acceptance_id') not in _IMAGE_IDS]
     if not others:
-        return failures
+        # only the resisted failure is left: there is nothing else to put first, so the repair is told, in words, that
+        # the same kind of change has not worked and to look for another cause (no call is added; it is a note)
+        return failures + [{'acceptance_id': 'NO_PROGRESS', 'evidence': '',
+                            'message': (f'The check {head[0]} has failed in the same way after every repair since round '
+                                        f'{strat["switched"] - STRATEGY_STUCK_ROUNDS}, and those repairs were discarded. '
+                                        'The same kind of change does not work. Do not repeat it: read the failing check '
+                                        'again, find the code it exercises, and look for a different cause.')}]
     note = {'acceptance_id': 'NO_PROGRESS', 'evidence': '',
             'message': (f'The check {head[0]} has failed in the same way after every repair since round '
                         f'{strat["switched"] - STRATEGY_STUCK_ROUNDS}, and those repairs were discarded. In this round '
@@ -258,6 +316,16 @@ class AutonomousProductEngine:
         not change is caught earlier by the fingerprint. Evidence is NOT part of it either: it carries timings and
         log tails that differ on every run of the same failure, so including it would never match."""
         return frozenset((f.acceptance_id, f.message) for f in report.failures)
+
+    def _failure_key(self, acceptance_id, message) -> tuple:
+        """The identity of one failure in this build's loop. With the repair strategy installed (OMNI_REPAIR_STRATEGY: the
+        owner's account by default) it is stable_failure_key; with it off it is the exact pair, as before."""
+        if getattr(self, 'repair_strategy', False):
+            return stable_failure_key(acceptance_id, message)
+        return (acceptance_id, message)
+
+    def _signature(self, failures) -> frozenset:
+        return frozenset(self._failure_key(f.acceptance_id, f.message) for f in failures)
 
     @staticmethod
     def _fingerprint(repo: dict[str, str]) -> str:
@@ -582,7 +650,7 @@ class AutonomousProductEngine:
             best_repo = repo if best['same_as_current'] else dict(resume.best_repository)
             best_report = report_from_dict(best['report'])
             best_failures = [failure_from_dict(f) for f in best['failures']]
-            discarded_signatures = {frozenset((str(a), str(m)) for a, m in pairs): int(n)
+            discarded_signatures = {frozenset(self._failure_key(str(a), str(m)) for a, m in pairs): int(n)
                                     for pairs, n in loop['discarded_signatures']}
             # the same budgets: never more rounds than the build had when it started
             self.max_repair_rounds = min(self.max_repair_rounds, int(loop['max_repair_rounds']))
@@ -842,14 +910,14 @@ class AutonomousProductEngine:
                                                  'is the better version again. Do not repeat that change.',
                                       'evidence': _regression_evidence(introduced)}
                 repo, report = best_repo, best_report
-                signature = frozenset((f.acceptance_id, f.message) for f in observed)
+                signature = self._signature(observed)
                 discarded_signatures[signature] = discarded_signatures.get(signature, 0) + 1
                 if discarded_signatures[signature] >= 2:
                     self.trace[-1]['stopped'] = 'two discarded candidates failed in exactly the same way'
                     stop_reason = 'no_progress_same_failure'
                     break
                 continue
-            same_failure = self.failure_signature(new_report) == self.failure_signature(report)
+            same_failure = self._signature(new_report.failures) == self._signature(report.failures)
             repo, report = candidate, new_report
             if best_now:
                 best_repo, best_report, best_failures = repo, report, observed
