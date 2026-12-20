@@ -137,7 +137,11 @@ def _touch_run(page, cdp, fingers: list[list[tuple[float, float]]] | None, steps
             pictures[row['s']] = row['h']
     adv(settle)                                          # a game starts with the hero still falling to the ground, the ball still placed: a real finger comes after that
     if fingers is None:
-        adv(steps + DENSE, 1)                            # a shot that is on the screen for two steps is seen only by a read at every step: the first steps after a touch are read at each one
+        # a shot that is on the screen for two steps is seen only by a read at every step: the steps after a touch starts and after it ends are read one by one, in both kinds of run
+        # (a run with a finger of one or three points presses for exactly `steps` steps, see part below)
+        adv(DENSE, 1)
+        adv(steps - DENSE)
+        adv(DENSE, 1)
         adv(tail - DENSE)
     else:
         longest = max(len(f) for f in fingers)

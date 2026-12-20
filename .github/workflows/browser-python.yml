@@ -366,7 +366,7 @@ jobs:
   # (tests/negative_controls/game_free.json, the NCB controls; tests/negative_controls/game_free_art.json, AB1-AB5). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
   game-free:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
         with:
@@ -389,7 +389,7 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
           exit 1
       - name: Free game tests
-        timeout-minutes: 8
+        timeout-minutes: 16
         run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py
       - name: No test may be skipped
         if: always()
@@ -428,6 +428,18 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_art game_free_rights
+      # 2026-12-20 (the real-controls probe, PR #817): the real finger, the declared pitch and the drawn controls add 30 browser tests (a probe of a phone pass now plays the game with
+      # a real touch on every control, three times) and 18 browser controls (tests/negative_controls/game_free_real_controls.json; each runs only the tests it must break, about 20 s).
+      # Measured locally on a 4-core machine: the three test files 9:01 (3:14-3:36 for the free-game files and 5:08 for the whole step before, run 50573356570), at the worst ratio of
+      # a run to its plan on record (1.645) 14:50, so 'Free game tests' has 16; the new controls about 6 minutes of work, so the new step has 10. Job limit: 9 + 16 + 20 + 10 + 10 + 1 = 66, rounded up to 70.
+      - name: Negative controls (browser, real controls)
+        if: always()
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free_real_controls
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages
