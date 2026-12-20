@@ -440,8 +440,8 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_real_controls
-      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): tests/test_game_free_hud_browser.py, 14 tests in 46 s locally (4 cores, Chromium 1243), is in 'Free game tests'
-      # (+3 minutes there, 2:00 at the worst ratio of a run to its plan on record, 1.645); its 16 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH16) run here,
+      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): tests/test_game_free_hud_browser.py, 15 tests in 46 s locally (4 cores, Chromium 1243), is in 'Free game tests'
+      # (+3 minutes there, 2:00 at the worst ratio of a run to its plan on record, 1.645); its 17 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH17) run here,
       # each a single test file of 3-50 s, about 6 minutes of work with 2 workers at that ratio, so 12. Job limit: 9 + 19 + 20 + 10 + 10 + 12 + 1 = 81, rounded up to 85.
       - name: Negative controls (browser, HUD layer)
         if: always()

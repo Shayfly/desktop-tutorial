@@ -164,6 +164,11 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
             self.assertIn("הג'ויסטיק", text)
             self.assertIn('טורבו', text)
 
+    def test_a_sentence_about_space_keys_or_arrows_in_the_game_is_not_a_hint_and_stays(self):
+        start = 'Fly through space and collect the keys. Shoot arrows at the ghosts. Press space to jump (or use the arrow keys).'
+        text = self.screen_text(ship_game(lang='en', start=start, keys=None), PHONE, True)
+        self.assertEqual(text, 'Fly through space and collect the keys. Shoot arrows at the ghosts.', 'only the hint went')
+
     def test_on_a_computer_the_keys_are_shown(self):
         text = self.screen_text(ship_game(), DESKTOP, False)
         self.assertIn(OWNER_KEYS, text)

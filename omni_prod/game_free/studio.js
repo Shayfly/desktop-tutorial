@@ -35,14 +35,20 @@
   var ICONS = { sound: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.4a8 8 0 0 1 0 11.2"/></svg>',
                 muted: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
                 pause: SVG + '<rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>' };
-  // A keyboard hint is a sentence or a bracket that names a key ("(or the arrows)", "(או רווח)", "space to jump") and nothing to touch. On a device that has touch it is not shown:
-  // the phone has no keyboard, and the hint tells the child to press what is not there. The game's own keyboard line goes in texts.keys, shown only where there is no touch.
-  var KEY_WORDS = /(?:^|[^\w\u05d0-\u05ea\u0600-\u06ff])(?:space\s*bar|spacebar|space|enter|arrow\s*keys?|arrows?|wasd|keyboard|keys?|shift|esc|[\u05d5\u05d1\u05dc\u05d4\u05de\u05e9\u05db]{0,3}(?:\u05d7\u05e6\u05d9\u05dd|\u05d7\u05d9\u05e6\u05d9\u05dd|\u05de\u05e7\u05dc\u05d3\u05ea|\u05de\u05e7\u05e9\u05d9\u05dd|\u05de\u05e7\u05e9|\u05e8\u05d5\u05d5\u05d7|\u05d0\u05e0\u05d8\u05e8)|(?:\u0627\u0644)?(?:\u0623\u0633\u0647\u0645|\u0645\u0641\u062a\u0627\u062d|\u0645\u0633\u0627\u0641\u0629)|\u0644\u0648\u062d\u0629 \u0627\u0644\u0645\u0641\u0627\u062a\u064a\u062d)(?=$|[^\w\u05d0-\u05ea\u0600-\u06ff])/i;
-  var TOUCH_WORDS = /tap|touch|drag|swipe|button|joystick|stick|screen|finger|\u05d2\u05e2|\u05d4\u05e7\u05d9\u05e9|\u05d2\u05e8\u05e8|\u05d4\u05d7\u05dc\u05d9\u05e7|\u05db\u05e4\u05ea\u05d5\u05e8|\u05d2'\u05d5\u05d9\u05e1\u05d8\u05d9\u05e7|\u05de\u05e1\u05da|\u05d0\u05e6\u05d1\u05e2|\u0627\u0646\u0642\u0631|\u0627\u0633\u062d\u0628|\u0632\u0631|\u0627\u0644\u0645\u0633|\u0634\u0627\u0634\u0629/i;
+  // A keyboard hint ("(or the arrows)", "(או רווח)", "on the keyboard: arrows to aim", "אפשר גם עם החצים") tells a child with a phone to press what is not there. On a device with touch
+  // the kit drops a bracket that names a key, and a sentence that names the keyboard and nothing to touch. A sentence is judged by the strict words only: "fly through space", "collect
+  // the keys", "shoot arrows" and "the profit" (רווח) stay. The game's own keyboard line goes in texts.keys, shown only where there is no touch.
+  var NOT_LETTER = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
+  var KEY_ANY = new RegExp('(?:^|' + NOT_LETTER + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keyboard|keys?|shift|esc'
+    + '|[ובלהמשכ]{0,3}(?:חצים|חיצים|מקלדת|מקשים|מקש|רווח|אנטר)|(?:ال)?(?:أسهم|مفتاح|مسافة)|لوحة المفاتيح)(?=$|' + NOT_LETTER + ')', 'i');
+  var KEY_STRICT = new RegExp('keyboard|space\\s*bar|arrow\\s*keys?|\\bwasd\\b|\\b(?:press|hit|tap)\\s+(?:space|enter|shift|esc)\\b|\\b(?:or|also)\\s+(?:with\\s+|use\\s+)?(?:the\\s+)?arrows\\b'
+    + '|(?:^|' + NOT_LETTER + ')[ובלה]{0,2}(?:מקלדת|מקשים|מקשי|מקש|אנטר)(?=$|' + NOT_LETTER + ')|(?:גם|או)\\s+(?:עם\\s+|בעזרת\\s+)?[בל]?ה?(?:חצים|חיצים)|(?:גם|או)\\s+(?:עם\\s+)?(?:מקש\\s+)?[בל]?ה?רווח'
+    + '|لوحة المفاتيح|مفتاح|(?:أو|أيضا)\\s+(?:ب)?الأسهم', 'i');
+  var TOUCH_WORDS = /tap|touch|drag|swipe|button|joystick|stick|screen|finger|גע|הקש|גרר|החלק|כפתור|ג'ויסטיק|מסך|אצבע|انقر|اسحب|زر|المس|شاشة/i;
   function withoutKeyHints(text) {
-    var out = String(text || '').replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return KEY_WORDS.test(m) ? '' : m; });
+    var out = String(text || '').replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return KEY_ANY.test(m) ? '' : m; });
     var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
-    return parts.filter(function (sn) { return !(KEY_WORDS.test(sn) && !TOUCH_WORDS.test(sn)); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim(); }
+    return parts.filter(function (sn) { return !(KEY_STRICT.test(sn) && !TOUCH_WORDS.test(sn)); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim(); }
 
   function fail(msg) { throw new Error('Studio: ' + msg); }
   function rng(seed) { var s = (seed >>> 0) || 1;

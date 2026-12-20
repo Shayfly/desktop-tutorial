@@ -138,7 +138,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "return KEY_WORDS.test(m) ? '' : m;",
+     "old": "return KEY_ANY.test(m) ? '' : m;",
      "new": "return m;"
     }
    ],
@@ -331,6 +331,26 @@
    ],
    "expect_failed": [
     "test_a_play_area_under_the_controls_is_warned_about_and_never_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH17",
+   "what": "a sentence is judged by the broad key words: \"fly through space\" and \"shoot arrows\" disappear from a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return !(KEY_STRICT.test(sn) && !TOUCH_WORDS.test(sn));",
+     "new": "return !(KEY_ANY.test(sn) && !TOUCH_WORDS.test(sn));"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_a_sentence_about_space_keys_or_arrows_in_the_game_is_not_a_hint_and_stays"
+   ],
+   "expect_failed": [
+    "test_a_sentence_about_space_keys_or_arrows_in_the_game_is_not_a_hint_and_stays"
    ],
    "envs": [
     "browser"
