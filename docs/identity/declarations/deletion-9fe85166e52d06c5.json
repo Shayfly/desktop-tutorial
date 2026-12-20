@@ -5,7 +5,7 @@
  "reason": "#839 replaces these lines: the play area measured between the kit's own bands with a 30% floor of the whole screen, and the warning that reads the same bands",
  "pr": "839",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "pending: not signed. Claude Code may not sign this; the orchestrator's order of 2026-12-20 leaves the signature to the owner."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1f481669 (2026-12-20)."
 }
