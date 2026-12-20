@@ -3235,7 +3235,7 @@ def v28_conversation_history(project_id: str, request: Request, before: str | No
 
 @app.get('/api/v28/projects/{project_id}/memory')
 def v28_project_memory(project_id: str, request: Request) -> dict:
-    """Structured project memory: ten separate sections from durable tables."""
+    """Structured project memory: thirteen separate sections from durable tables."""
     token = _v28_bearer(request)
     try:
         _, key = _v28.resolve_project_key(token=token, project_id=project_id)
