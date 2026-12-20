@@ -627,7 +627,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_browser.py::TheControlsStayUnderTheSafeLine::test_every_control_is_on_the_screen_and_under_the_safe_line"
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_every_control_is_on_the_screen_and_under_the_safe_line"
    ],
    "expect_failed": [
     "test_every_control_is_on_the_screen_and_under_the_safe_line"
@@ -667,7 +667,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_browser.py::TheControlsStayUnderTheSafeLine::test_every_control_is_on_the_screen_and_under_the_safe_line"
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_every_control_is_on_the_screen_and_under_the_safe_line"
    ],
    "expect_failed": [
     "test_every_control_is_on_the_screen_and_under_the_safe_line"

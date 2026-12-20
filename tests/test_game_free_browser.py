@@ -364,6 +364,20 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         self.assertEqual(self.simultaneous(r), [])
         self.assertIn('no stick and no direction button', r['measures']['phone']['simultaneous_skipped'])
 
+    # ---- the safe line: the kit promises g.safe.bottom, whatever the game keeps above it is not under an on-screen control. Found by the review of #832: the d-pad's cross rose 168 px
+    # while g.safe.bottom was a fixed 124 px; now it is measured from the controls' own top edges. Every layout, upright and sideways, keeps every control on the screen and under the line.
+    def test_every_control_is_on_the_screen_and_under_the_safe_line(self):
+        for name, controls in LAYOUTS.items():
+            for w, h in SCREENS:
+                with self.subTest(layout=name, screen=f'{w}x{h}'):
+                    code = pitch_game(controls=controls, update=MOVES)
+                    with phone_page(w, h, code) as page:
+                        got = page.evaluate(_UNDER_SAFE)
+                    self.assertTrue(got['controls'], 'no control was shown')
+                    for c in got['controls']:
+                        self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
+                        self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
+
     def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
         r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
         self.assertEqual(self.simultaneous(r), [])
@@ -965,24 +979,6 @@ SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360)]
 _UNDER_SAFE = """() => { const st = window.__studio.stats(), s = st.scale, ch = innerHeight, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
   const els = [...document.querySelectorAll('#touch .tb'), ...document.querySelectorAll('.stick.rest')];
   return { line, controls: els.map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
-
-
-@BROWSER_ONLY
-class TheControlsStayUnderTheSafeLine(unittest.TestCase):
-    """The kit promises g.safe.bottom: whatever the game keeps above it is not under an on-screen control. Found by the review of #832: the d-pad's cross rose 168 px while
-    g.safe.bottom was a fixed 124 px. Now it is measured from the controls' own top edges; every layout, upright and sideways, keeps every control on the screen and under the line."""
-
-    def test_every_control_is_on_the_screen_and_under_the_safe_line(self):
-        for name, controls in LAYOUTS.items():
-            for w, h in SCREENS:
-                with self.subTest(layout=name, screen=f'{w}x{h}'):
-                    code = pitch_game(controls=controls, update=MOVES)
-                    with phone_page(w, h, code) as page:
-                        got = page.evaluate(_UNDER_SAFE)
-                    self.assertTrue(got['controls'], 'no control was shown')
-                    for c in got['controls']:
-                        self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
-                        self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
 
 
 if __name__ == '__main__':
