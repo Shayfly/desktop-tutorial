@@ -1031,3 +1031,31 @@ IMAGE_READING = Pair(
                     'the voice of the crowd as speech bubbles', 'a superhero in a red cape'))),
                reading_accepted, 'a description in the shape the prompt asks for passes description_of')))
 PAIRS = PAIRS + (IMAGE_READING,)
+
+
+# The owner's site art (2026-12-20, #843): the business-type prompt and the gate that judges its answer (site_art.valid_type: plain words,
+# at most MAX_TYPE_WORDS, every word in the closed vocabulary). Every example the prompt quotes must pass the gate, and the word limit it
+# states is the one the gate holds.
+def _sa():
+    from omni_prod import site_art as SA
+    return SA
+
+
+def type_accepted(answer) -> list:
+    return [] if _sa().valid_type(answer, '') == answer else [f'valid_type refuses {answer!r}']
+
+
+def type_words_accepted(n: int) -> bool:
+    return _sa().valid_type(' '.join(['studio'] * n), '') is not None and _sa().valid_type(' '.join(['studio'] * (n + 1)), '') is None
+
+
+SITE_ART_TYPE = Pair(
+    key='site_art_type',
+    name='the site art business-type prompt (site_art.TYPE_SYSTEM) vs site_art.valid_type',
+    modules=('omni_prod.site_art',),
+    prompts={'TYPE_SYSTEM': lambda: _sa().TYPE_SYSTEM},
+    gate='site_art.valid_type',
+    checks=(
+        Max('TYPE_SYSTEM', r'at most (\d+) plain English words', type_words_accepted, 'the words a business type may have'),
+        Examples('TYPE_SYSTEM', lambda text: re.findall(r'"([a-z ]+)"', text), type_accepted, 5, 'the example types the prompt quotes')))
+PAIRS = PAIRS + (SITE_ART_TYPE,)

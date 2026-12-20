@@ -868,6 +868,40 @@
    "expect_failed": [
     "test_a_journal_row_alone_counts_as_already_spent"
    ]
+  },
+  {
+   "id": "S49",
+   "what": "the gate holds another word limit than the business-type prompt states",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_TYPE_WORDS = 6\n",
+     "new": "MAX_TYPE_WORDS = 5\n"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_site_art_type"
+   ],
+   "expect_failed": [
+    "test_pair_site_art_type"
+   ]
+  },
+  {
+   "id": "S50",
+   "what": "an example the business-type prompt quotes is refused by the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "flower flowers food",
+     "new": "flowers food"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_site_art_type"
+   ],
+   "expect_failed": [
+    "test_pair_site_art_type"
+   ]
   }
  ]
 }
