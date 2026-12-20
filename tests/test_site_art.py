@@ -139,8 +139,8 @@ def test_the_per_build_cap_refuses_the_fourth_picture_before_any_request():
 
 def test_the_spend_cap_of_a_build_refuses_before_any_request():
     t = Transport()
-    p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'})
-    spend = {'quoted': SA.Decimal('0'), 'calls': 0}
+    p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.15'})
+    spend = {'quoted': SA.Decimal('0'), 'calls': 0, 'earlier': SA.Decimal('0.15')}      # one picture of an earlier attempt, counted
     SA.ask(p, build_id='b1', role='hero', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
     SA.ask(p, build_id='b1', role='symbol', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
     with pytest.raises(SA.SiteArtError, match='0.50 USD cap'):
@@ -151,7 +151,7 @@ def test_the_spend_cap_of_a_build_refuses_before_any_request():
 def test_a_picture_quoted_over_the_image_cap_is_refused():
     t = Transport()
     p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.25'})
-    with pytest.raises(SA.SiteArtError, match='0.20 USD cap of one picture'):
+    with pytest.raises(SA.SiteArtError, match='0.16 USD cap of one picture'):
         SA.ask(p, build_id='b1', role='hero', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend={'quoted': SA.Decimal('0'), 'calls': 0}, note={})
     assert t.bodies == []
 
@@ -564,13 +564,13 @@ class WriteFailsAfterPayment(MemoryArtifactStore):
 
 def test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds():
     t = Transport()
-    p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}, store=WriteFailsAfterPayment())
-    spend = {'quoted': SA.Decimal('0'), 'calls': 0}
+    p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.15'}, store=WriteFailsAfterPayment())
+    spend = {'quoted': SA.Decimal('0'), 'calls': 0, 'earlier': SA.Decimal('0.15')}      # one picture of an earlier attempt, counted
     for role in ('hero', 'symbol'):
         with pytest.raises(RuntimeError, match='refused the write'):
             SA.ask(p, build_id='b1', role=role, purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
-    assert len(t.bodies) == 2 and spend['calls'] == 2 and spend['quoted'] == SA.Decimal('0.38')   # sent, paid, failed after: counted
-    with pytest.raises(SA.SiteArtError, match='0.50 USD cap'):                                     # the third (0.57 > 0.50) is refused
+    assert len(t.bodies) == 2 and spend['calls'] == 2 and spend['quoted'] == SA.Decimal('0.30')   # sent, paid, failed after: counted
+    with pytest.raises(SA.SiteArtError, match='0.50 USD cap'):                                     # the third (0.15 + 0.30 + 0.15 = 0.60) is refused
         SA.ask(p, build_id='b1', role='share', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
     assert len(t.bodies) == 2
 
@@ -687,3 +687,41 @@ def test_ordinary_business_types_are_in_the_vocabulary(kind):
 def test_a_common_noun_in_the_customers_own_name_is_allowed():
     assert SA.valid_type('bakery', 'A website for Bakery Cohen in Haifa.') == 'bakery'
     assert SA.valid_type('spa', 'A website for Golden Spa.') == 'spa'
+
+
+# ---- fifth independent review (383b5ce7, the coordinator, 2026-12-20): the cap per build, by construction --------------------------------
+def test_the_picture_cap_times_the_roles_stays_within_the_build_cap():
+    assert SA.caps_hold() and SA.MAX_SITE_IMAGES * SA.MAX_IMAGE_USD <= SA.MAX_BUILD_USD
+
+
+def _paid(t, price):
+    return len(t.bodies) * SA.Decimal(price)
+
+
+def test_p16_the_roles_wanted_change_between_attempts_and_the_build_never_pays_over_the_cap():
+    # attempt 1 wants the symbol and the share (the page has its hero); attempt 2 wants the hero and the share (the plan made the icon)
+    store, journal, price = MemoryArtifactStore(), Durable(), '0.20'
+    t1, t2 = Transport(), Transport()
+    env = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': price}
+    install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t1, env=env, store=store, journal=journal))
+    icon = SimpleNamespace(purpose='product icon', index=1, data=png('white', (128, 128), mark=True))
+    install(engine(generated_images=[icon]), lambda: make_provider(t2, env=env, store=store, journal=journal))
+    assert _paid(t1, price) + _paid(t2, price) <= SA.MAX_BUILD_USD
+
+
+def test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap():
+    store, journal = MemoryArtifactStore(), Durable()
+    t1, t2 = Transport(), Transport()
+    install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]),
+            lambda: make_provider(t1, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.20'}, store=store, journal=journal))
+    install(engine(), lambda: make_provider(t2, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.15'}, store=store, journal=journal))
+    assert _paid(t1, '0.20') + _paid(t2, '0.15') <= SA.MAX_BUILD_USD
+    assert len(t2.bodies) == 3                                          # at 0.15 the build still gets its pictures (0.45)
+
+
+def test_a_journal_row_alone_counts_as_already_spent():
+    store, journal = MemoryArtifactStore(), Durable()
+    p = make_provider(Transport(), store=store, journal=journal)
+    assert SA.already_spent(p, 'b1:site-art:symbol') is False
+    journal.begin('b1:site-art:symbol:0', provider=p.name)              # sent, nothing stored: it may have been charged
+    assert SA.already_spent(p, 'b1:site-art:symbol') is True

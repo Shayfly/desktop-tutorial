@@ -828,6 +828,46 @@
    "expect_failed": [
     "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
    ]
+  },
+  {
+   "id": "S47",
+   "what": "the picture cap is back at 0.20: three pictures can cross the build cap across attempts (p16, p17)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
+    "tests/test_site_art.py::test_p16_the_roles_wanted_change_between_attempts_and_the_build_never_pays_over_the_cap",
+    "tests/test_site_art.py::test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
+    "test_p16_the_roles_wanted_change_between_attempts_and_the_build_never_pays_over_the_cap",
+    "test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
+    "test_a_picture_quoted_over_the_image_cap_is_refused"
+   ]
+  },
+  {
+   "id": "S48",
+   "what": "a journal row with no stored picture is not counted as already spent (M27)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return journal is not None and journal.find(key + ':0') is not None",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_journal_row_alone_counts_as_already_spent"
+   ],
+   "expect_failed": [
+    "test_a_journal_row_alone_counts_as_already_spent"
+   ]
   }
  ]
 }

@@ -43,9 +43,17 @@ ROLES = ('hero', 'symbol', 'share')
 # capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). This module adds at most 3.
 MAX_SITE_IMAGES = 3
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner's account is exempt
-# from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.20 a picture, 0.50 a build
-# (three pictures at the configured Google price, 0.15, are 0.45; above 0.1667 a picture the third one is refused and the report says so).
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')
+# from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.16 a picture, 0.50 a build.
+# The cap holds per BUILD by construction (fifth review of 383b5ce7): a role is paid at most once per build (the provider's journal refuses a
+# second request for the same key), there are MAX_SITE_IMAGES roles, and MAX_SITE_IMAGES x MAX_IMAGE_USD (0.48) is within MAX_BUILD_USD, whatever
+# the roles each attempt wants and whatever the price does between attempts. A quote over 0.16 is refused loudly, never trimmed. The configured
+# Google price (0.15) fits; production's measured price is lower.
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')
+
+
+def caps_hold() -> bool:
+    """The invariant the build cap rests on: every role paid once, at the picture cap, stays within the build cap."""
+    return MAX_SITE_IMAGES * MAX_IMAGE_USD <= MAX_BUILD_USD
 # A wall-clock budget for the whole step (review of 52651b99: three slow calls took about 588 s). No role is started once it is spent, and none after
 # the first call whose outcome is unknown; the worst case is the budget plus one call already under way.
 STEP_BUDGET_SECONDS = 180.0
