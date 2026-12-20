@@ -186,7 +186,8 @@
    ],
    "expect_failed": [
     "test_a_end_to_end_a_replay_whose_newest_ready_version_is_8_days_old_is_red",
-    "test_a_the_newest_ready_version_older_than_7_days_is_red"
+    "test_a_the_newest_ready_version_older_than_7_days_is_red",
+    "test_sf2_the_seven_day_threshold_is_pinned"
    ]
   },
   {
@@ -203,7 +204,8 @@
     "tests/test_replay_ready_versions.py"
    ],
    "expect_failed": [
-    "test_c_more_than_half_failing_is_red_and_exactly_half_is_not"
+    "test_c_more_than_half_failing_is_red_and_exactly_half_is_not",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
    ]
   },
   {
@@ -221,7 +223,8 @@
    ],
    "expect_failed": [
     "test_c_more_than_half_failing_is_red_and_exactly_half_is_not",
-    "test_every_fail_is_a_warning_with_its_version_and_gate_in_a_red_and_in_a_green_stage"
+    "test_every_fail_is_a_warning_with_its_version_and_gate_in_a_red_and_in_a_green_stage",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run"
    ]
   },
   {
@@ -238,7 +241,9 @@
     "tests/test_replay_ready_versions.py"
    ],
    "expect_failed": [
-    "test_every_fail_is_a_warning_with_its_version_and_gate_in_a_red_and_in_a_green_stage"
+    "test_every_fail_is_a_warning_with_its_version_and_gate_in_a_red_and_in_a_green_stage",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
    ]
   },
   {
@@ -385,6 +390,75 @@
    ],
    "expect_failed": [
     "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "main() stops printing the warnings",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    for line in warnings:\n        print(line)\n",
+     "new": "    for line in []:\n        print(line)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "main() prints the warnings only when the stage is green",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    for line in warnings:\n        print(line)\n    if error:",
+     "new": "    for line in warnings if not error else []:\n        print(line)\n    if error:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the threshold is 8 days: a 7.5-day-old version is green",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "MAX_AGE = dt.timedelta(days=7)",
+     "new": "MAX_AGE = dt.timedelta(days=8)"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf2_the_seven_day_threshold_is_pinned"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the comparison is >= : exactly 7 days is red",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if now - newest > MAX_AGE:",
+     "new": "    if now - newest >= MAX_AGE:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf2_the_seven_day_threshold_is_pinned"
    ]
   }
  ]

@@ -306,6 +306,48 @@ class TheFreshnessRule(unittest.TestCase):
         self.assertIn('BEHAVIOR: gate 1 failed', red[2][0])
 
 
+class TheMainOfTheVerdictScript(unittest.TestCase):
+    """SF1 and SF2, on the script as the step runs it (a file in, stdout and the exit code out)."""
+
+    def run_main(self, text):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'verify.txt'
+            path.write_text(text + '\n', encoding='utf-8')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = V.main(['verify_replay_verdict.py', str(path)])
+        return code, out.getvalue().splitlines()
+
+    def test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run(self):
+        code, lines = self.run_main(_line(results=_rows('PASS', 'FAIL')))
+        self.assertEqual(code, 0)
+        warnings = [x for x in lines if x.startswith('::warning ')]
+        self.assertEqual(len(warnings), 1, lines)
+        self.assertIn('verify replay FAIL v1', warnings[0])
+        self.assertIn('BEHAVIOR: gate 1 failed', warnings[0])
+        self.assertTrue(any(x.startswith('::notice title=verify replay evidence') for x in lines), lines)
+
+    def test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run(self):
+        code, lines = self.run_main(_line(results=_rows('PASS', 'FAIL', 'FAIL')))
+        self.assertEqual(code, 1)
+        warnings = [x for x in lines if x.startswith('::warning ')]
+        self.assertEqual(len(warnings), 2, lines)
+        self.assertTrue(any(x.startswith('::error title=verify replay::') and 'more than half' in x for x in lines), lines)
+
+    def test_sf2_the_seven_day_threshold_is_pinned(self):
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+
+        def at(age):
+            return V.evaluate(_line(newest_ready_at=(now - age).isoformat(), results=_rows('PASS')), now)[0]
+        self.assertIn('no READY build in 7 days', at(timedelta(days=7, hours=12)))      # 7.5 days: red
+        self.assertIsNone(at(timedelta(days=7)))                                          # exactly 7 days: green
+        self.assertIn('no READY build in 7 days', at(timedelta(days=7, seconds=1)))      # one second over: red
+        self.assertIsNone(at(timedelta(days=6, hours=12)))
+
+
 class NoReadyVersionIsRedAndNamesWhy(unittest.TestCase):
     def test_an_empty_ready_set_is_reported_as_such(self):
         out, db, _, _ = _replay(ready_only_rows=(), all_rows=ALL_VERSIONS)
