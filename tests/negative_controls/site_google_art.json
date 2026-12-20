@@ -1,0 +1,197 @@
+{
+ "pr": "site-google-art",
+ "sha256": [
+  "tests/test_site_art.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "the per-build cap of site pictures is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if spend['calls'] >= MAX_SITE_IMAGES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+   ],
+   "expect_failed": [
+    "test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+   ]
+  },
+  {
+   "id": "S2",
+   "what": "the spend cap of one build is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if spend['quoted'] + price > MAX_BUILD_USD:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_spend_cap_of_a_build_refuses_before_any_request"
+   ],
+   "expect_failed": [
+    "test_the_spend_cap_of_a_build_refuses_before_any_request"
+   ]
+  },
+  {
+   "id": "S3",
+   "what": "the spend cap of one picture is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if price > MAX_IMAGE_USD:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_picture_quoted_over_the_image_cap_is_refused"
+   ]
+  },
+  {
+   "id": "S4",
+   "what": "every account gets the site art, not only the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    from .pricing import owner_account\n    return owner_account(account_id)\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::TestOtherAccountsAreMain::test_a_customer_account_runs_nothing_and_builds_no_provider",
+    "tests/test_site_art.py::TestOtherAccountsAreMain::test_the_flag_is_owner_only_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_a_customer_account_runs_nothing_and_builds_no_provider",
+    "test_the_flag_is_owner_only_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "S5",
+   "what": "a repair or a resumed build pays again (a new idempotency key each time)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "idempotency_key=f'{build_id}:site-art:{role}')",
+     "new": "idempotency_key=f'{build_id}:site-art:{role}:' + __import__('uuid').uuid4().hex)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_repair_or_a_resumed_build_pays_nothing_again"
+   ],
+   "expect_failed": [
+    "test_a_repair_or_a_resumed_build_pays_nothing_again"
+   ]
+  },
+  {
+   "id": "S6",
+   "what": "a picture that fails check_image is used anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if why:\n        raise SiteArtError(f'{role} failed check_image: {why}')\n",
+     "new": "    if False:\n        raise SiteArtError(f'{role} failed check_image: {why}')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_that_fails_check_image_is_not_used"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_fails_check_image_is_not_used"
+   ]
+  },
+  {
+   "id": "S7",
+   "what": "the kill switch fails the build instead of keeping the code-drawn result",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the code-drawn result stays\n",
+     "new": "        except SiteArtError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_kill_switch_keeps_the_code_drawn_result_and_names_each_fallback"
+   ],
+   "expect_failed": [
+    "test_the_kill_switch_keeps_the_code_drawn_result_and_names_each_fallback"
+   ]
+  },
+  {
+   "id": "S8",
+   "what": "a hero is drawn although the customer asked for no pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    hero = not has_hero and not no_pictures\n",
+     "new": "    hero = not has_hero\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_customers_no_pictures_is_respected"
+   ],
+   "expect_failed": [
+    "test_the_customers_no_pictures_is_respected"
+   ]
+  },
+  {
+   "id": "S9",
+   "what": "the share picture carries no logo (the mark is not composited)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        layer.paste(mark, ((w - mark.width) // 2, (h - mark.height) // 2), mark)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_share_picture_is_the_scene_with_the_real_mark_in_the_centre"
+   ],
+   "expect_failed": [
+    "test_the_share_picture_is_the_scene_with_the_real_mark_in_the_centre"
+   ]
+  },
+  {
+   "id": "S10",
+   "what": "a second hero is asked although the page already has one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    hero = not has_hero and not no_pictures\n",
+     "new": "    hero = not no_pictures\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_site_that_already_has_a_main_picture_gets_no_second_hero"
+   ],
+   "expect_failed": [
+    "test_a_site_that_already_has_a_main_picture_gets_no_second_hero"
+   ]
+  },
+  {
+   "id": "S11",
+   "what": "a brief that cannot be read fails the build instead of keeping the code-drawn result",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    except Exception as exc:  # noqa: BLE001 -- what the site lacks could not be read: nothing is asked, today's result stays\n",
+     "new": "    except KeyError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing"
+   ]
+  }
+ ]
+}

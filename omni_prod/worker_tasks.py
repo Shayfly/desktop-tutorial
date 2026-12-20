@@ -1776,6 +1776,18 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .game_kit.builder import is_game_build as _is_game_build
         install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
         carry_app_design_rule(engine)
+        # The owner 2026-12-20 ("גוגל יצייר את הכול"), his account only (OMNI_SITE_ART=owner): Google draws the hero a site lacks, the brand
+        # symbol of a site with no logo kit and the share scene. Before the asset plan, so a generated hero is placed like any other. Any other
+        # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
+        from . import site_art
+        if site_art.site_art_enabled(request.get('user_id')):
+            from .image_prompt import gateway_translator as _site_translator
+            from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider
+            from . import investor_app as _site_app
+            build_prompt = site_art.install(
+                engine, request=request, prompt=build_prompt, build_id=build_id, translate=_site_translator(gateway),
+                provider_factory=lambda: _site_provider(os.environ, journal=_SiteJournal(getattr(_site_app, '_v28_pool', None)),
+                                                        artifact_store=getattr(workspace, 'storage', None)))
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
@@ -1880,6 +1892,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                     capability_evidence = {**capability_evidence, 'badge_table': {
                         'rows': kept_table['rows'], 'complete': kept_table['complete'],
                         'compared_to_the_page': last is not None, 'not_checked': (last or {}).get('not_checked', [])}}
+            site_art_report = getattr(getattr(engine, 'core', engine), 'site_art', None)
+            if site_art_report is not None:                # the owner's site pictures: what was made, each fallback and its reason
+                capability_evidence = {**capability_evidence, 'site_art': site_art_report}
             icon_row = getattr(getattr(engine, 'core', engine), 'icon_from_logo', None)
             if icon_row:                                   # and so does where the app-style icon comes from
                 capability_evidence = {**capability_evidence, 'icon_from_logo': icon_row}
