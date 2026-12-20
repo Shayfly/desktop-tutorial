@@ -125,6 +125,7 @@ jobs:
       # Owner order 2026-12-20: a full disk (100%) failed the deploy. Free the safe set first; the same script runs
       # again as the last step. Rollback images are tagged and are never touched (scripts/worker_disk_cleanup.sh).
       - name: Free disk before the build (safe set only)
+        timeout-minutes: 10
         run: bash scripts/worker_disk_cleanup.sh
 
       - name: Build images
@@ -434,4 +435,5 @@ jobs:
       # Must stay the LAST step; it fails loudly (no continue-on-error) because the script's commands are guarded.
       - name: Free disk after the deploy (safe set only)
         if: always()
+        timeout-minutes: 10
         run: bash scripts/worker_disk_cleanup.sh

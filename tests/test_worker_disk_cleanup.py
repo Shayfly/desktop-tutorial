@@ -1,8 +1,12 @@
 """Owner order 2026-12-20: the worker host disk filled to 100% and deploys failed; cleanup must run automatically after
 every deploy. These tests parse the real workflows and the one shared script (scripts/worker_disk_cleanup.sh) and pin
 what the owner approved: the safe set only, in one place, always run, never hidden."""
+import os
 from pathlib import Path
 import re
+import shlex
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -114,6 +118,81 @@ class TheSafeSetOnly(unittest.TestCase):
         self.assertIn("exit 2", text)  # an unknown flag is an error, not a default
 
 
+SAFE = [
+    "docker image prune -f",
+    'docker container prune -f --filter "until=48h" --filter "label!=com.docker.compose.project"',
+    'docker builder prune -f --filter "until=48h"',
+    'find "$d" -type f -mtime +3 -print -delete',
+]
+DEEP = [
+    "docker builder prune -f --all",
+    "as_root journalctl --vacuum-time=3d",
+    "as_root apt-get clean",
+    "as_root find /var/log -xdev -type f \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\) -mtime +7 -print -delete",
+]
+MUTATING = re.compile(r"^(docker|as_root|sudo|find|rm|rmi|mv|dd|truncate|kill|pkill|systemctl|apt|apt-get|journalctl|xargs)\b|\$\(|`")
+
+
+class TheScriptRunsExactlyTheApprovedCommands(unittest.TestCase):
+    """The deny-list above is text; this is the allow-list. A new command line in the script must be added here, by a
+    person, with the owner's approval (CLAUDE.md section 1: deletions are the owner's decision)."""
+
+    def test_the_only_acting_lines_are_the_approved_ones(self):
+        lines = [ln.strip() for ln in code_lines(SCRIPT.read_text(encoding="utf-8"))]
+        acting = [ln for ln in lines if MUTATING.search(ln) and not ln.startswith(("as_root() {", 'if [ "$(id -u)'))]
+        # as_root's own body and the report's read-only commands are not acting lines.
+        acting = [ln for ln in acting if not ln.startswith(("df ", "docker system df", "du ", 'if [ "$(id'))]
+        self.assertEqual(sorted(acting), sorted(SAFE + DEEP))
+
+    def _run(self, *args):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            bindir, home, log = tmp / "bin", tmp / "home", tmp / "calls.log"
+            (home / "actions-runner" / "_diag").mkdir(parents=True)
+            bindir.mkdir()
+            for name in ("docker", "journalctl", "apt-get", "find", "df", "du"):
+                f = bindir / name
+                f.write_text('#!/bin/bash\nprintf "%s" "$(basename "$0")" >> "$CALLS"\nfor a in "$@"; do printf " %q" "$a" >> "$CALLS"; done\necho >> "$CALLS"\n')
+                f.chmod(0o755)
+            sudo = bindir / "sudo"
+            sudo.write_text('#!/bin/bash\nshift\nexec "$@"\n')
+            sudo.chmod(0o755)
+            env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "CALLS": str(log)}
+            done = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
+            calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            return done, calls, str(home)
+
+    def test_the_safe_run_calls_exactly_the_safe_argv(self):
+        done, calls, home = self._run()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        acting = [c for c in calls if not c.startswith(("df ", "du ", "docker system df"))]
+        want = [
+            "docker image prune -f",
+            "docker container prune -f --filter until=48h --filter label\\!=com.docker.compose.project",
+            "docker builder prune -f --filter until=48h",
+            f"find {home}/actions-runner/_diag -type f -mtime +3 -print -delete",
+        ]
+        self.assertEqual(acting, want)
+        self.assertEqual(sum(1 for c in calls if c.startswith("docker system df")), 2)  # before and after
+
+    @unittest.skipUnless(Path("/var/log").is_dir(), "needs /var/log")
+    def test_the_deep_run_adds_only_the_deep_argv(self):
+        done, calls, _ = self._run("--deep")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        acting = [c for c in calls if not c.startswith(("df ", "du ", "docker system df"))][4:]
+        self.assertEqual(acting, [
+            "docker builder prune -f --all",
+            "journalctl --vacuum-time=3d",
+            "apt-get clean",
+            "find /var/log -xdev -type f ( -name \\*.gz -o -name \\*.\\[0-9\\] -o -name \\*.old ) -mtime +7 -print -delete".replace("( ", "\\( ").replace(" )", " \\)"),
+        ])
+
+    def test_an_unknown_flag_is_an_error(self):
+        done, calls, _ = self._run("--everything")
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(calls, [])
+
+
 class TheManualWorkflow(unittest.TestCase):
     def setUp(self):
         wf = load(CLEANUP)
@@ -143,7 +222,26 @@ class TheManualWorkflow(unittest.TestCase):
         self.assertEqual(len(checkout), 1)
         # Never into the workspace root: it holds the worker's untracked .env.
         self.assertEqual(checkout[0]["with"]["path"], "repo-src")
-        self.assertEqual(load(CLEANUP)["concurrency"]["group"], "deploy-worker")
+
+    def test_it_never_shares_the_deploy_group_and_skips_while_a_deploy_runs(self):
+        wf = load(CLEANUP)
+        # A pending run in deploy-worker's group is cancelled by a newer one: a cleanup must not be able to cancel a release.
+        self.assertNotEqual(wf["concurrency"]["group"], "deploy-worker")
+        self.assertIs(wf["concurrency"]["cancel-in-progress"], False)
+        self.assertEqual(wf["permissions"].get("actions"), "read")
+        gate, clean = self.steps[1], self.steps[2]
+        self.assertIn("workflows/deploy-worker.yml/runs?status=$status", gate["run"])
+        self.assertIn("in_progress queued", gate["run"])
+        self.assertIn("curl -fsS", gate["run"])
+        self.assertEqual(clean["if"], "steps.gate.outputs.busy == '0'")
+
+    def test_the_cleanup_steps_have_timeouts(self):
+        for s in self.steps:
+            if "run" in s:
+                self.assertIn("timeout-minutes", s, s.get("name"))
+        for s in deploy_steps():
+            if CALL in str(s.get("run", "")):
+                self.assertLessEqual(s["timeout-minutes"], 10)
 
 
 if __name__ == "__main__":

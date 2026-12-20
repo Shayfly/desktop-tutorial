@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": ".github/workflows/worker-disk-cleanup.yml",
  "deleted_sha256": "7de0fbda38fa7dab39d21d2c5eb82fc9f5ea28e196a73b97179c8f1caf28b6aa",
- "reason": "The manual-only cleanup workflow is rewritten: its inline docker/find commands moved into scripts/worker_disk_cleanup.sh (law 9, one shared script); a weekly schedule, a deep input and a checkout step were added. The same safe commands are kept, now in the script.",
+ "reason": "The manual-only cleanup workflow is rewritten: its inline docker/find commands moved into scripts/worker_disk_cleanup.sh (law 9, one shared script); a weekly schedule, a deep input and a checkout step were added. The same safe commands are kept, now in the script. The 'Disk before'/'Disk after' steps (df -h / /home) are replaced by the script's report, which prints df -h / plus docker system df and du of /var/lib/docker, /home and /var/log (owner order 2026-12-20); /home is covered by the du, so df -h /home is intentionally not repeated.",
  "pr": "claude/worker-disk-auto-cleanup",
  "author": "claude",
  "reviewer": "pending",

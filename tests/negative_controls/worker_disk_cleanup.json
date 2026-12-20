@@ -20,6 +20,8 @@
    ],
    "expect_failed": [
     "test_nothing_forbidden_in_the_script_or_the_workflows",
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv",
     "test_the_script_has_the_safe_commands_and_guards_find"
    ]
   },
@@ -37,7 +39,10 @@
     "tests/test_worker_disk_cleanup.py"
    ],
    "expect_failed": [
-    "test_nothing_forbidden_in_the_script_or_the_workflows"
+    "test_nothing_forbidden_in_the_script_or_the_workflows",
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
    ]
   },
   {
@@ -54,7 +59,10 @@
     "tests/test_worker_disk_cleanup.py"
    ],
    "expect_failed": [
-    "test_nothing_forbidden_in_the_script_or_the_workflows"
+    "test_nothing_forbidden_in_the_script_or_the_workflows",
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
    ]
   },
   {
@@ -63,7 +71,7 @@
    "mutations": [
     {
      "file": ".github/workflows/deploy-worker.yml",
-     "old": "\n      # Owner order 2026-12-20: always clean up after a deploy, whatever its result, so the disk never fills again.\n      # Must stay the LAST step; it fails loudly (no continue-on-error) because the script's commands are guarded.\n      - name: Free disk after the deploy (safe set only)\n        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "old": "\n      # Owner order 2026-12-20: always clean up after a deploy, whatever its result, so the disk never fills again.\n      # Must stay the LAST step; it fails loudly (no continue-on-error) because the script's commands are guarded.\n      - name: Free disk after the deploy (safe set only)\n        if: always()\n        timeout-minutes: 10\n        run: bash scripts/worker_disk_cleanup.sh\n",
      "new": "\n      - name: Unrelated final step\n        run: echo done  # NEGATIVE CONTROL\n"
     }
    ],
@@ -81,7 +89,7 @@
    "mutations": [
     {
      "file": ".github/workflows/deploy-worker.yml",
-     "old": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "old": "        if: always()\n        timeout-minutes: 10\n        run: bash scripts/worker_disk_cleanup.sh\n",
      "new": "        run: bash scripts/worker_disk_cleanup.sh\n"
     }
    ],
@@ -89,6 +97,7 @@
     "tests/test_worker_disk_cleanup.py"
    ],
    "expect_failed": [
+    "test_the_cleanup_steps_have_timeouts",
     "test_the_last_step_of_the_deploy_runs_the_shared_script_always"
    ]
   },
@@ -106,7 +115,8 @@
     "tests/test_worker_disk_cleanup.py"
    ],
    "expect_failed": [
-    "test_no_failure_is_hidden"
+    "test_no_failure_is_hidden",
+    "test_the_only_acting_lines_are_the_approved_ones"
    ]
   },
   {
@@ -115,8 +125,8 @@
    "mutations": [
     {
      "file": ".github/workflows/deploy-worker.yml",
-     "old": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
-     "new": "        if: always()\n        continue-on-error: true\n        run: bash scripts/worker_disk_cleanup.sh\n"
+     "old": "        if: always()\n        timeout-minutes: 10\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "new": "        if: always()\n        timeout-minutes: 10\n        continue-on-error: true\n        run: bash scripts/worker_disk_cleanup.sh\n"
     }
    ],
    "targets": [
@@ -132,8 +142,8 @@
    "mutations": [
     {
      "file": ".github/workflows/deploy-worker.yml",
-     "old": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh\n",
-     "new": "        if: always()\n        run: bash scripts/worker_disk_cleanup.sh --deep\n"
+     "old": "        if: always()\n        timeout-minutes: 10\n        run: bash scripts/worker_disk_cleanup.sh\n",
+     "new": "        if: always()\n        timeout-minutes: 10\n        run: bash scripts/worker_disk_cleanup.sh --deep\n"
     }
    ],
    "targets": [
@@ -175,7 +185,8 @@
     "tests/test_worker_disk_cleanup.py"
    ],
    "expect_failed": [
-    "test_the_deep_set_is_behind_the_flag"
+    "test_the_deep_set_is_behind_the_flag",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
    ]
   },
   {
@@ -193,6 +204,204 @@
    ],
    "expect_failed": [
     "test_it_checks_the_repository_out_and_serialises_with_the_deploy"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "image prune widened with --filter dangling=false (every unused image, tagged ones included)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -f --filter dangling=false  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "docker volume rm added",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -f\ndocker volume rm omni_preview_data  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "deep find reads /var instead of /var/log",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "as_root find /var/log -xdev",
+     "new": "as_root find /var -xdev"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a docker rmi of the rollback images is added",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -f\ndocker rmi omni-rollback/worker:prev  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "every container is force-removed",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "\ndocker image prune -f\n",
+     "new": "\ndocker image prune -f\ndocker rm -f $(docker ps -aq)  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "compose containers are no longer exempt from the container prune (drain-stopped consumers deleted)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": " --filter \"label!=com.docker.compose.project\"",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_only_acting_lines_are_the_approved_ones",
+    "test_the_safe_run_calls_exactly_the_safe_argv"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "deep find loses -xdev",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "find /var/log -xdev -type f",
+     "new": "find /var/log -type f"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "deep find deletes every old file, not only rotated ones",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": " \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_deep_run_adds_only_the_deep_argv",
+    "test_the_only_acting_lines_are_the_approved_ones"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the cleanup workflow goes back to the deploy's concurrency group (it can cancel a waiting release)",
+   "mutations": [
+    {
+     "file": ".github/workflows/worker-disk-cleanup.yml",
+     "old": "group: worker-disk-cleanup",
+     "new": "group: deploy-worker"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_it_never_shares_the_deploy_group_and_skips_while_a_deploy_runs"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the cleanup runs even while a deploy holds the host",
+   "mutations": [
+    {
+     "file": ".github/workflows/worker-disk-cleanup.yml",
+     "old": "        if: steps.gate.outputs.busy == '0'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_it_never_shares_the_deploy_group_and_skips_while_a_deploy_runs"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the deploy's final cleanup step loses its timeout",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        if: always()\n        timeout-minutes: 10\n",
+     "new": "        if: always()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_the_cleanup_steps_have_timeouts"
    ]
   }
  ]

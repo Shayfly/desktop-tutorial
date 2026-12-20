@@ -5,9 +5,14 @@
 #   bash scripts/worker_disk_cleanup.sh          # safe set, runs after every deploy and before its image build
 #   bash scripts/worker_disk_cleanup.sh --deep   # safe set, then also the deep set (manual dispatch with deep=true)
 #
-# Safe set: dangling images; stopped containers older than 48 hours; build cache older than 48 hours; runner
-# _diag logs older than 3 days.
-# Deep set: all build cache; journal older than 3 days; the apt cache; files under /var/log older than 7 days.
+# Safe set: dangling images; stopped containers older than 48 hours that are NOT docker-compose containers; build
+# cache older than 48 hours; runner _diag logs older than 3 days.
+# Deep set: all build cache; journal older than 3 days; the apt cache; ROTATED files (*.gz, *.N, *.old) under /var/log
+# older than 7 days, on the root filesystem only (never wtmp, btmp, lastlog or a live log).
+#
+# Why compose containers are exempt: `container prune --filter until=` filters by CREATION time, not by the time of
+# the stop. After a failed or cancelled deploy the drain has just stopped consumers that were created more than 48
+# hours ago; pruning them would delete them with their logs before recover.sh can start them again.
 #
 # Never: `image prune -a`, a volume prune, a system prune, a running container, a tagged image (the rollback images
 # omni-rollback/<svc>:prev are tagged) or the previews' /data. Every command either succeeds or fails the step; none
@@ -37,7 +42,7 @@ report() {
 report before
 
 docker image prune -f
-docker container prune -f --filter "until=48h"
+docker container prune -f --filter "until=48h" --filter "label!=com.docker.compose.project"
 docker builder prune -f --filter "until=48h"
 for d in "$HOME/actions-runner/_diag" /home/omni/actions-runner/_diag; do
   if [ -d "$d" ]; then
@@ -50,7 +55,7 @@ if [ "$deep" -eq 1 ]; then
   as_root journalctl --vacuum-time=3d
   as_root apt-get clean
   if [ -d /var/log ]; then
-    as_root find /var/log -type f -mtime +7 -print -delete
+    as_root find /var/log -xdev -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -mtime +7 -print -delete
   fi
 fi
 
