@@ -227,9 +227,9 @@ class C_OneYesMovesOnToThePlan(unittest.TestCase):
 APP_JS = Path(__file__).resolve().parents[1] / 'omni_prod/assets/app.js'
 
 
-@unittest.skipUnless(shutil.which('node'), 'node is required to execute app.js phaseLabel()')
 class D_TheStageIsSaidInTheCustomersLanguage(unittest.TestCase):
     def run_js(self, calls: str):
+        self.assertTrue(shutil.which('node'), 'node is required to execute app.js phaseLabel() (a missing node fails this test)')
         source = APP_JS.read_text(encoding='utf-8')
         translations = source[source.index('const T ='):source.index('const S =')]
         start = source.index('const PHASE_STEP =')
