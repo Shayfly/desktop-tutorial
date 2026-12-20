@@ -19,7 +19,9 @@
    ],
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
-    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there"
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned"
    ]
   },
   {
@@ -39,6 +41,8 @@
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
     "test_real_game_request_is_still_a_game"
    ]
   },
@@ -59,6 +63,8 @@
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
     "test_real_game_request_is_still_a_game"
    ]
   },
@@ -76,6 +82,8 @@
     "tests/test_star_courier_intake.py"
    ],
    "expect_failed": [
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
     "test_p_no_required_picture_and_no_picture_question",
     "test_p_the_summary_says_nothing_about_a_missing_picture_description"
    ]
@@ -94,6 +102,7 @@
     "tests/test_star_courier_intake.py"
    ],
    "expect_failed": [
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_s_progress_or_a_season_kept_is_still_said_not_built",
     "test_s_the_summary_has_no_season_line"
    ]

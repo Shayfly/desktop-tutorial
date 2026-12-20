@@ -224,6 +224,35 @@ class C_OneYesMovesOnToThePlan(unittest.TestCase):
         self.assertTrue((done.plan or {}).get('executable'), done.reply)
 
 
+ORDINARY = {   # the coordinator's set (2026-12-20): ordinary briefs; none asks for 3D, a voice, a generated sound file or a described picture
+    'bakery site': ('אני רוצה אתר למאפייה שלי "לחם של בוקר" בחיפה: תפריט של לחמים ועוגות עם מחירים, שעות פתיחה, טלפון 04-8123456 וכפתור '
+                    'וואטסאפ להזמנות. עיצוב חם בצבעי חום וקרם.'),
+    'shooter game': ('בנה לי משחק יריות לטלפון: חללית שיורה בחייזרים שיורדים מלמעלה. 3 שלבים, 3 חיים, בוס בסוף. צלילי יריות ופיצוצים, '
+                     'מוזיקת רקע וכפתור השתקה. שיא נשמר במכשיר.'),
+    'quiz app': ('אני רוצה אפליקציית טריוויה בעברית: 10 שאלות על היסטוריה של ישראל, 4 תשובות לכל שאלה, ניקוד בסוף ומסך תוצאות עם כפתור '
+                 '"שחק שוב". צליל קטן לתשובה נכונה ולא נכונה.'),
+}
+
+
+class O_OrdinaryBriefsAreToldNothingTheyDidNotAsk(unittest.TestCase):
+    def test_o_no_unpriced_capability_is_planned(self):
+        for name, text in ORDINARY.items():
+            plan = requirements(text)
+            unpriced = [r.key for r in plan.requirements if r.required and r.key not in DEFAULT_NATIVE_BUILD_CAPABILITIES
+                        and r.key != 'media.image.generate']
+            with self.subTest(brief=name):
+                self.assertEqual(unpriced, [])
+                self.assertNotIn('image-subject-unresolved', plan.notes)
+
+    def test_o_no_summary_lists_an_exclusion_or_a_missing_picture(self):
+        for name, text in ORDINARY.items():
+            turns, _sup = led_drive(text, real_admission)
+            final = turns[-1]
+            with self.subTest(brief=name):
+                for said in UNBUILDABLE_SAID + ('ייבנה בלעדיו', NO_PICTURE_SAID, SEASON_SAID):
+                    self.assertNotIn(said, final.reply)
+
+
 APP_JS = Path(__file__).resolve().parents[1] / 'omni_prod/assets/app.js'
 
 
