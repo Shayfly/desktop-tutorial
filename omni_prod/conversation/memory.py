@@ -241,7 +241,7 @@ def record_evidence(pool, *, internal_key: str, public_id: str | None, contract_
     an unbound request (no public id, or no contract to read the approved brief from) reads nothing and says so in
     `missing`; a key is never guessed. Never raises: a failure is {'error': <class name>, 'missing': [...]}."""
     try:
-        absent = [name for name, v in (('public_project_id', public_id), ('build_contract_id', contract_id)) if not v]
+        absent = [name for name, v in (('no_public_project', public_id), ('no_build_contract', contract_id)) if not v]
         if absent:
             text = ''
             return {'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'chars': 0, 'sections': {},
@@ -256,36 +256,67 @@ def record_evidence(pool, *, internal_key: str, public_id: str | None, contract_
         return {'error': type(exc).__name__, 'missing': list(MEMORY_SECTIONS)}
 
 
-_FIX_SUFFIXES = ('.html', '.css', '.js', '.ts', '.tsx', '.jsx', '.json', '.md')
-FIX_MARKS_MAX, FIX_MARK_MIN_CHARS = 8, 16
+_FIX_SOURCE_SUFFIXES = ('.html', '.css', '.js', '.ts', '.tsx', '.jsx', '.md')      # preferred: the customer's own source
+_FIX_DATA_SUFFIXES = ('.json',)                                                    # only after every source file
+FIX_MARKS_MAX, FIX_MARK_MIN_CHARS, FIX_MARK_MAX_CHARS = 8, 16, 200
+FIX_CRITERIA_MAX = 8                      # criteria texts kept with the marks, each cut at FIX_MARK_MAX_CHARS
+_FIX_LOCKFILES = ('package-lock.json', 'yarn.lock', 'pnpm-lock.yaml')
 _IMPORT_LINE = re.compile(r"^(@?import\b|export\b.*\bfrom\b|(const|let|var)\b.*=\s*require\()")
 _COMMENT_LINE = re.compile(r'^(//|/\*|\*|<!--)')
+_BASE64_ALPHABET = frozenset('abcdefghijklmnopqrstuvwxyz0123456789+/=_-')
+
+
+def _is_data_blob(text: str) -> bool:
+    """A data: URL, a ;base64, payload, or any whitespace-free token of 40+ characters of which at least 80% are in the
+    base64 / base64url alphabet (the text is already lower-cased): a blob, not a sentence a person wrote."""
+    if 'data:' in text or ';base64,' in text:
+        return True
+    return any(len(t) >= 40 and sum(c in _BASE64_ALPHABET for c in t) * 5 >= len(t) * 4 for t in text.split(' '))
 
 
 def _fix_mark_candidate(text: str) -> bool:
-    return (len(text) >= FIX_MARK_MIN_CHARS and any(c.isalnum() for c in text) and not _IMPORT_LINE.match(text)
-            and not _COMMENT_LINE.match(text))
+    """16..200 characters (a longer line is skipped, never cut), some letter or digit, and not a pure import, comment or
+    data blob."""
+    return (FIX_MARK_MIN_CHARS <= len(text) <= FIX_MARK_MAX_CHARS and any(c.isalnum() for c in text)
+            and not _IMPORT_LINE.match(text) and not _COMMENT_LINE.match(text) and not _is_data_blob(text))
+
+
+def _fix_mark_tier(path: str) -> int | None:
+    """0 source file, 1 json, None not a file whose lines are marks: not text, a lockfile, or minified."""
+    base = path.lower().rsplit('/', 1)[-1]
+    if base in _FIX_LOCKFILES or base.endswith('.lock') or '.min.' in base:
+        return None
+    if base.endswith(_FIX_SOURCE_SUFFIXES):
+        return 0
+    return 1 if base.endswith(_FIX_DATA_SUFFIXES) else None
 
 
 def fix_marks(source: dict, candidate: dict) -> list[str]:
-    """At most 8 lines a change ADDED: present in the candidate and absent from the SAME file of the source (line-set
-    difference per file), whitespace-collapsed and lower-cased, >= 16 characters, text files only, and not a pure
-    import, bracket/punctuation or comment line. Longest first, then path, then text: the same input gives the same
-    list whatever the dict order. Pure; the text is customer code and goes only into the change's own evidence."""
-    found: list[tuple[str, str]] = []
+    """At most 8 lines a change ADDED, each 16..200 characters: present in the candidate and absent from the SAME file of
+    the source (line-set difference per file), whitespace-collapsed and lower-cased, from text files only, and not a pure
+    import, bracket/punctuation, comment or data (data: / base64) line. Lockfiles (package-lock.json, yarn.lock,
+    pnpm-lock.yaml, *.lock) and minified files (`.min.` in the name) give none. Source files (.html .css .js .ts .tsx .jsx
+    .md) fill the list first, .json only after them; within each, by path, then longest first, then text: the same input
+    gives the same list whatever the dict order. (Decision on #834, replacing the design's "longest first": a real probe
+    stored a 540 KB line and dropped the real fix.) Pure; the text is customer code and goes only into the change's own
+    evidence, whose size this bounds at 8 x 200 characters."""
+    found: list[tuple[int, str, int, str]] = []
     for path, content in candidate.items():
-        if not str(path).lower().endswith(_FIX_SUFFIXES) or not isinstance(content, str):
+        tier = _fix_mark_tier(str(path))
+        if tier is None or not isinstance(content, str):
             continue
         before = source.get(path)
         had = {' '.join(line.split()).lower() for line in before.splitlines()} if isinstance(before, str) else set()
         for line in content.splitlines():
+            if len(line) > 20 * FIX_MARK_MAX_CHARS:        # a minified or generated line: do not even normalise it
+                continue
             text = ' '.join(line.split()).lower()
             if text in had or not _fix_mark_candidate(text):
                 continue
-            found.append((str(path), text))
-    found.sort(key=lambda item: (-len(item[1]), item[0], item[1]))
+            found.append((tier, str(path), -len(text), text))
+    found.sort()
     marks: list[str] = []
-    for _path, text in found:
+    for _tier, _path, _n, text in found:
         if text not in marks:
             marks.append(text)
         if len(marks) == FIX_MARKS_MAX:
