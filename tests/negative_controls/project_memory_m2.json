@@ -195,8 +195,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "    if contract_id is not None:\n",
-     "new": "    if False:  # NEGATIVE CONTROL\n"
+     "old": "    if contract_id is None:\n        rows = _q(pool, _BRAND_SQL + \"AND a.status = 'USED'",
+     "new": "    if True:  # NEGATIVE CONTROL\n        rows = _q(pool, _BRAND_SQL + \"AND a.status = 'USED'"
     }
    ],
    "targets": [
