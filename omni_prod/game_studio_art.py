@@ -15,6 +15,15 @@ around it. At most 1 hero and STAGES backgrounds are asked: 6 calls.
 
 The hero is drawn on a flat chroma-key green (#00ff00) because the model returns no transparency: the kit keys the green out in the browser
 (studio.js `g.hero()`), so the picture needs no image editor on the worker.
+
+Every other visual (the owner 2026-12-20: "גוגל יצייר את הכול ... מסכים לו להוסיף עד 20 פריטים, אויבים רקעים ואת כל מה שצריך"): the game model names the
+sprites its game needs in its answer (`sprites`: role, kind, look; `parse_sprites`), and `draw_sprites` asks the provider for each one as a TRANSPARENT
+picture (the transparent model and check of omni_prod/game_kit/art.py, reused: `check_image`), in one style: every prompt of the game starts with the same
+`style_anchor`, and with OMNI_GAME_ART_REFERENCE=player (game_kit.art.reference_mode, default off) the hero is sent as a reference image. The game draws
+a sprite with g.drawSprite(c, role, x, y, h, opts, fallback): the generated picture when there is one, the code-drawn `fallback` only when that role fell
+back. At most MAX_IMAGES (20) pictures per game, the hero and the stage backgrounds included (`_take_slot`, in code): a role past the cap is drawn in code
+and the report says so. The idempotency key is the build and the role, so a repair round (the same ArtResult) and a resumed build (the provider's
+journal) pay nothing again. The report lists every role: its source (google or fallback), the reason of a fallback and its quoted_usd.
 """
 from __future__ import annotations
 
@@ -22,6 +31,7 @@ import base64
 import hashlib
 import os
 from dataclasses import dataclass, field
+import re
 from decimal import Decimal
 
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
@@ -40,6 +50,15 @@ MAX_IMAGE_BYTES = 360_000          # one picture as carried: six of them stay un
 # is exempt from that cap and keeps only the runaway bound (25 USD, 400 calls), so these two are this module's own, not a restatement of pricing.
 # 6 pictures at up to 0.20 would be 1.20: the sixth is refused once 1.00 is spent, and says so in the report.
 MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
+# The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included. At the worker's approved 0.0336 USD a picture
+# 20 of them quote 0.672 USD, under MAX_BUILD_USD: the money cap does not cut the 20.
+MAX_IMAGES = 20
+SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop')
+SPRITE_PATH = 'assets/148ai-sprite-{role}.png'
+ROLE_RE = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
+MAX_ROLE_CHARS, MAX_LOOK_CHARS = 24, 300
+MAX_SPRITE_BYTES = 160_000         # one sprite as carried: 5 stages, a hero and 14 sprites stay under 4.5 MB
+SPRITE_SIDES = (512, 384, 320, 256)
 
 
 @dataclass
@@ -79,16 +98,86 @@ def consent_text(account_id) -> str:
     return f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; sent once to the image provider'
 
 
+STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
+         'light from the top left, the same proportions and rendering in every picture')
+
+
+def style_anchor(english: str) -> str:
+    """The first line of EVERY picture's prompt in one game (the hero, the backgrounds, the sprites): the same words verbatim, so the pictures are asked as one set."""
+    return f'Art style for every picture of this game ({english.rstrip(".")}): {STYLE}.'
+
+
 def hero_prompt(english: str) -> str:
-    return ('Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
+    return (style_anchor(english) + '\n'
+            'Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
             'thick clean outlines, soft cel shading, a big head, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
             'Standing, facing right, the whole body in view. The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
 
 
 def stage_prompt(english: str, n: int, total: int) -> str:
     mood = STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]
-    return (f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
+    return (style_anchor(english) + '\n'
+            f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
             'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground, a clear empty area at the bottom for characters to stand on), no characters, no UI. ' + NEGATIVE)
+
+
+_KIND_WORDS = {'hero': 'the hero (the character the player controls)', 'enemy': 'an enemy', 'boss': 'a boss enemy, bigger and more menacing',
+               'obstacle': 'an obstacle', 'collectible': 'a collectible item', 'powerup': 'a power-up item', 'projectile': 'a projectile',
+               'npc': 'a friendly character', 'prop': 'a prop of the world'}
+_ISOLATED = ('isolated on a fully transparent background, nothing behind it: no scenery, no backdrop, no floor, no shadow, no frame, no border, '
+             'no checkerboard pattern')
+
+
+def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False) -> str:
+    """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
+    a transparent background, game_kit.art)."""
+    lines = [style_anchor(english),
+             f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
+             f'around it, {_ISOLATED}.']
+    if reference:
+        lines.append('The attached image is the hero of this same game: match its art style, line, rendering and palette'
+                     + ('.' if kind == 'hero' else '; draw this subject, not the hero.'))
+    return '\n'.join(lines + [NEGATIVE])
+
+
+def parse_sprites(raw) -> tuple[list[dict], list[str]]:
+    """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems (nothing is repaired). Absent or null: no sprites.
+    More than MAX_IMAGES is a problem: the game must fit the owner's cap of pictures."""
+    if raw is None:
+        return [], []
+    if not isinstance(raw, list):
+        return [], ['sprites must be a list of {"role", "kind", "look"}']
+    out, problems, seen = [], [], set()
+    if len(raw) > MAX_IMAGES:
+        problems.append(f'sprites names {len(raw)} pictures; at most {MAX_IMAGES} per game, the hero and the stage backgrounds included')
+    for i, item in enumerate(raw[:MAX_IMAGES + 1]):
+        if not isinstance(item, dict):
+            problems.append(f'sprites[{i}] must be an object {{"role", "kind", "look"}}')
+            continue
+        role, kind, look = item.get('role'), item.get('kind'), item.get('look')
+        if not isinstance(role, str) or len(role) > MAX_ROLE_CHARS or not ROLE_RE.match(role):
+            problems.append(f'sprites[{i}].role must be lowercase letters and digits joined by single hyphens, at most {MAX_ROLE_CHARS} characters, not {str(role)[:40]!r}')
+            continue
+        if role in seen:
+            problems.append(f'sprites names the role {role!r} twice')
+            continue
+        if kind not in SPRITE_KINDS:
+            problems.append(f'sprites[{i}].kind must be one of {list(SPRITE_KINDS)}, not {str(kind)[:40]!r}')
+            continue
+        if not isinstance(look, str) or not 3 <= len(look.strip()) <= MAX_LOOK_CHARS:
+            problems.append(f'sprites[{i}].look must be text of 3 to {MAX_LOOK_CHARS} characters (what the picture shows)')
+            continue
+        seen.add(role)
+        out.append({'role': role, 'kind': kind, 'look': look.strip()})
+    return out, problems
+
+
+SPRITE_CALL = re.compile(r"""\b(?:sprite|drawSprite)\s*\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?['"]([^'"]*)['"]""")
+
+
+def sprite_roles_in(code: str) -> set:
+    """The roles the game's code names literally in g.sprite('role') or g.drawSprite(c, 'role', ...)."""
+    return set(SPRITE_CALL.findall(code or ''))
 
 
 @dataclass
@@ -97,6 +186,11 @@ class ArtResult:
     hero: str | None = None
     stages: list = field(default_factory=list)
     report: dict = field(default_factory=dict)
+    sprites: dict = field(default_factory=dict)      # role -> repository path of a generated sprite (only the roles Google drew)
+    decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
+    english: str = ''                                # the game's description in English, translated once
+    slots: int = 0                                   # pictures counted against MAX_IMAGES: every request that may have reached the provider, and an approved hero
+    spend: dict = field(default_factory=lambda: {'quoted': Decimal('0')})
 
 
 def _fit(data: bytes, mime: str, *, label: str) -> tuple[bytes, str]:
@@ -108,9 +202,9 @@ def _fit(data: bytes, mime: str, *, label: str) -> tuple[bytes, str]:
     return r['data'], r['mime']
 
 
-def _fit_png(data: bytes, label: str) -> tuple[bytes, str]:
-    """The keyed hero as the page carries it: LOSSLESS PNG (a lossy WebP smears the green key into the figure's edge), at most MAX_IMAGE_BYTES, by stepping the long
-    side down 768, 640, 512, 384 px until it fits; none fits: ArtError."""
+def _fit_png(data: bytes, label: str, *, sides=(768, 640, 512, 384), max_bytes: int = MAX_IMAGE_BYTES) -> tuple[bytes, str]:
+    """The keyed hero (and every sprite) as the page carries it: LOSSLESS PNG (a lossy WebP smears the green key into the figure's edge, and a sprite keeps its
+    alpha), at most `max_bytes`, by stepping the long side down `sides` until it fits; none fits: ArtError."""
     import io
     from PIL import Image, UnidentifiedImageError
     try:
@@ -118,24 +212,28 @@ def _fit_png(data: bytes, label: str) -> tuple[bytes, str]:
             base = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise ArtError(f'{label} is not an image: {type(exc).__name__}') from exc
-    for side in (768, 640, 512, 384):
+    for side in sides:
         im = base.copy()
         im.thumbnail((side, side))
         out = io.BytesIO()
         im.save(out, format='PNG', optimize=True)
-        if out.tell() <= MAX_IMAGE_BYTES:
+        if out.tell() <= max_bytes:
             return out.getvalue(), 'image/png'
-    raise ArtError(f'{label} does not fit {MAX_IMAGE_BYTES} bytes as a lossless PNG even at 384 px')
+    raise ArtError(f'{label} does not fit {max_bytes} bytes as a lossless PNG even at {sides[-1]} px')
 
 
-def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict) -> tuple[bytes, str]:
+def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
+         shows_person: bool = True, transparent: bool = False) -> tuple[bytes, str]:
     from .capabilities import CapabilityRequirement
     constraints = {'prompt': prompt, 'aspect_ratio': ratio}
+    if transparent:
+        constraints['background'] = 'transparent'               # the transparent model (game_kit.art's road): refused before any call when none is configured
     if photo is not None:
         # main's reference-image path (#751: one image, REFERENCE_MODELS, hashed into the idempotency key) plus the person gate of the connector
         constraints['reference_image'] = {'mime': photo[1], 'data': base64.b64encode(photo[0]).decode('ascii')}
-        constraints['reference_shows_person'] = True
-        constraints['reference_consent'] = consent
+        if shows_person:
+            constraints['reference_shows_person'] = True
+            constraints['reference_consent'] = consent
     req = CapabilityRequirement(id=f'game-free-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False, constraints=constraints)
     quote = provider.quote(req)                                  # read before the call, and the call is refused when it is unpriced or over a cap
     from .provider_contracts import unpriced as is_unpriced
@@ -156,6 +254,7 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
     if spend['quoted'] + price > MAX_BUILD_USD:
         raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {MAX_BUILD_USD} USD cap of the art of one build')
     spend['quoted'] += price
+    note['requested'] = True                                     # from here the request may reach the provider: it counts against MAX_IMAGES
     if photo is not None:
         note['photo_request_made'] = True                        # from here the picture may have left the platform, whatever happens next
     handle = provider.submit(req, idempotency_key=f'{build_id}:game-free-art:{role}')
@@ -211,8 +310,9 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
     english = english_for({'subject': description}, translate=translate, store=None, key='')
-    out = ArtResult()
-    rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [],
+    out = ArtResult(english=english)
+    rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
+                        'cap': {'max_images': MAX_IMAGES, 'counted': 0},
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
     if photo is None and photo_note:
         rep['photo']['reason'] = photo_note
@@ -225,7 +325,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             rep['photo']['reason'] = 'no consent recorded: the photo was not sent to the provider and no hero was generated'
         else:
             rep['photo']['consent'] = consent
-    spend = {'quoted': Decimal('0')}
+    spend = out.spend
     jobs = []
     if ready_hero is not None:
         # the owner approved this very picture in the preview: it is the hero, nothing is sent again (the report says so, and it carries no quote)
@@ -235,6 +335,8 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         path = HERO_PATH.format(n='1', ext=EXT[mime])
         out.files[path], out.hero = (bytes(data), mime), path
         rep['images'].append({'role': 'hero', 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'approved-preview'})
+        out.slots += 1                                       # a generated picture of this game (made in the preview): it counts against MAX_IMAGES
+        _role(out, 'hero', 'hero', source=_source(provider), path=path, note='approved in the preview: not asked again, no quote')
         if photo is not None:
             rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
     if photo is not None and (consent or '').strip():
@@ -245,15 +347,24 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), '16:9', None))
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
+        kind = 'hero' if role == 'hero' else 'background'
+        if not _take_slot(out):
+            why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
+            rep['failed'].append({'role': role, 'reason': why})
+            _role(out, role, kind, reason=why)
+            continue
         try:
             data, mime = _ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note, spend=spend)
             if ph is not None:
                 rep['photo']['sent'] = True
             data, mime = _fit_png(data, role) if role == 'hero' else _fit(data, mime, label=role)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the picture is absent, nothing replaces it
+            _release_slot(out, note)
             if ph is not None and note.get('photo_request_made'):
                 rep['photo']['sent'] = 'unknown'                  # the request went out and did not come back whole: say that, not "no"
-            rep['failed'].append({'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}', **({'quote': note['quote']} if 'quote' in note else {})})
+            why = f'{type(exc).__name__}: {str(exc)[:200]}'
+            rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
+            _role(out, role, kind, reason=why, quoted=note.get('quote'))
             continue
         path = (HERO_PATH if role == 'hero' else STAGE_PATH).format(n=role.split('-')[-1], ext=EXT[mime])
         out.files[path] = (data, mime)
@@ -261,10 +372,112 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             out.hero = path
         else:
             out.stages.append(path)
-        rep['images'].append({**note, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
-    rep['cost'] = {'quoted_usd': str(spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(MAX_BUILD_USD),
-                   'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
+        rep['images'].append({**{k: v for k, v in note.items() if k not in ('requested', 'photo_request_made')}, 'path': path, 'bytes': len(data),
+                              'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
+        _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'))
+    _cost(out)
     return out
+
+
+# ---- the cap, the per-role report ----------------------------------------------------------------------------------------------------------------------
+def _take_slot(art: ArtResult) -> bool:
+    """One more picture of this game, if the cap allows it (MAX_IMAGES, the owner's 20). False: the role is NOT asked; the caller says why."""
+    if art.slots >= MAX_IMAGES:
+        return False
+    art.slots += 1
+    return True
+
+
+def _release_slot(art: ArtResult, note: dict) -> None:
+    """A request refused before it could reach the provider (no price, over a money cap, a transparent model missing) spent nothing: its slot is free again."""
+    if not note.get('requested'):
+        art.slots -= 1
+
+
+def _source(provider) -> str:
+    name = str(getattr(provider, 'name', type(provider).__name__))
+    return 'google' if name.startswith('gemini') or 'google' in name.lower() else name
+
+
+def _role(art: ArtResult, role: str, kind: str, *, source: str = 'fallback', reason: str | None = None, path: str | None = None,
+          quoted=None, note: str | None = None) -> None:
+    """One row of the report per role: where its picture came from (google, or fallback = drawn in code), why it fell back, and the quote it was asked at."""
+    row = {'role': role, 'kind': kind, 'source': source, 'reason': reason, 'quoted_usd': quoted if quoted not in ('unknown', 'unreadable') else None, 'path': path}
+    if note:
+        row['note'] = note
+    rows = art.report.setdefault('roles', [])
+    rows[:] = [r for r in rows if r['role'] != role] + [row]
+    art.report.setdefault('cap', {})['counted'] = art.slots
+
+
+def _cost(art: ArtResult) -> None:
+    art.report['cost'] = {'quoted_usd': str(art.spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(MAX_BUILD_USD),
+                          'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
+    art.report.setdefault('cap', {}).update(max_images=MAX_IMAGES, counted=art.slots)
+
+
+def fallbacks(report: dict) -> list[dict]:
+    """Every role that was drawn in code instead of by the provider, with its reason: what the build's evidence names."""
+    return [{'role': r['role'], 'kind': r.get('kind'), 'reason': r.get('reason')} for r in (report or {}).get('roles', []) if r.get('source') == 'fallback']
+
+
+def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None) -> ArtResult:
+    """Ask the provider for every sprite the game named (parse_sprites) that this build has not decided yet: a TRANSPARENT picture each, in the game's one
+    style, within MAX_IMAGES. A role decided earlier in this build (a repair round) is never asked again, whatever its new look. A failure, a picture that
+    fails game_kit.art.check_image, or the cap: that role is drawn in code (the game's fallback) and the report says why. Never raises for a picture.
+    `reference`: 'off' | 'player' (default OMNI_GAME_ART_REFERENCE, game_kit.art.reference_mode): with 'player' the hero (a generated hero sprite, else
+    the cartoon of the customer's photo) is sent as the reference image of every other sprite."""
+    from .game_kit.art import check_image, reference_mode
+    mode = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
+    rep = art.report
+    rep.setdefault('roles', []), rep.setdefault('failed', []), rep.setdefault('images', [])
+    english = art.english or 'a 2D game'
+    ordered = [s for s in sprites if s['kind'] == 'hero'] + [s for s in sprites if s['kind'] != 'hero']      # the hero first: the others can follow it
+    for s in ordered:
+        role, kind = s['role'], s['kind']
+        if role in art.decided:
+            continue
+        art.decided.add(role)
+        if kind == 'hero' and art.hero:
+            _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
+            continue
+        if not _take_slot(art):
+            why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
+            rep['failed'].append({'role': role, 'reason': why})
+            _role(art, role, kind, reason=why)
+            continue
+        ref, person = None, False
+        if mode == 'player' and kind != 'hero':
+            heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
+            hero_sprite = art.sprites[heroes[0]] if heroes else None
+            if hero_sprite:
+                ref = art.files[hero_sprite]
+            elif art.hero:
+                ref, person = art.files[art.hero], True
+        note = {'role': role}
+        try:
+            data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio='1:1',
+                              prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref, consent=consent if person else None,
+                              shows_person=person, transparent=True, note=note, spend=art.spend)
+            if mime != 'image/png':
+                raise ArtError(f'a sprite must be a PNG with transparency, not {mime}')
+            data, mime = _fit_png(data, role, sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)
+            why = check_image('item', data, mime)            # the same check as the template path's transparent sprites: a PNG with alpha, its size, its sides
+            if why:
+                raise ArtError(why)
+        except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the game draws this role in code
+            _release_slot(art, note)
+            why = f'{type(exc).__name__}: {str(exc)[:200]}'
+            rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
+            _role(art, role, kind, reason=why, quoted=note.get('quote'))
+            continue
+        path = SPRITE_PATH.format(role=role)
+        art.files[path], art.sprites[role] = (data, mime), path
+        rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
+                              **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
+        _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'))
+    _cost(art)
+    return art
 
 
 def public_report(report: dict) -> dict:
@@ -326,6 +539,10 @@ def pick_person(photos) -> tuple[tuple | None, str | None, str | None]:
         return None, None, None
     return None, (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '
                   'which one shows the person is not known, so none was sent and no hero was made'), None
+
+
+def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict]) -> ArtResult:
+    return draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
 
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:

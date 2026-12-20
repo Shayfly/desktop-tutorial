@@ -36,7 +36,7 @@ touch screen:
   photo_not_loaded   a picture the customer gave does not load
   photo_unused       the customer gave a picture and the game never draws it
   art_not_loaded     a picture generated for the game (hero, stage background) does not load
-  art_unused         generated art exists and the game never draws it
+  art_unused         generated art exists and the game never draws it (the hero, a stage background, or not one of the generated sprites)
 
 It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
 Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
@@ -485,6 +485,13 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it visibly (on the canvas, at least 5% of its height): use Studio.art.sprite(c, g.hero(), x, feetY, height)')
         if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:
             bad('art_unused', 'stage backgrounds were generated for this game and the game never draws one visibly (at least half the canvas width): use Studio.art.backdrop(c, g, g.stage(i))')
+        spr = ar.get('sprites') or {'declared': 0, 'loaded': 0, 'drawn': 0}
+        if spr['declared'] and spr['loaded'] < spr['declared']:
+            missing = sorted(r for r, x in spr.get('roles', {}).items() if x.get('declared') and not x.get('loaded'))
+            bad('art_not_loaded', f'a sprite generated for this game did not load ({", ".join(missing[:8])}): the file is missing or is not an image')
+        if spr['declared'] and spr['loaded'] == spr['declared'] and spr['drawn'] == 0:
+            # enforced: at least one generated sprite is visibly drawn in the probe's play. NOT enforced per role: a boss of the last level may never appear in it
+            bad('art_unused', f"{spr['declared']} sprite(s) were drawn by Google for this game and the game never draws one visibly: draw each role with g.drawSprite(c, role, x, feetY, height, opts, fallback)")
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)

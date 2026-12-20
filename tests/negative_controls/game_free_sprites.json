@@ -1,0 +1,284 @@
+{
+ "pr": "google-draws-all",
+ "sha256": [
+  "tests/test_game_free_sprites.py",
+  "tests/test_game_free_sprites_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "the cap of 20 pictures per game is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if art.slots >= MAX_IMAGES:\n        return False",
+     "new": "    if False:\n        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+   ]
+  },
+  {
+   "id": "S2",
+   "what": "the cap is 21, not the owner's 20",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "MAX_IMAGES = 20\n",
+     "new": "MAX_IMAGES = 21\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+   ]
+  },
+  {
+   "id": "S3",
+   "what": "the external-spend kill switch of the Google connector is bypassed",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        if not external_spend_enabled(self.env):\n            raise ModelPolicyViolation(SPEND_DISABLED)\n        for index",
+     "new": "        if False:\n            raise ModelPolicyViolation(SPEND_DISABLED)\n        for index"
+    },
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "    def _generate(self, prompt, ratio, *, transparent=False, reference=None):\n        if not external_spend_enabled(self.env):",
+     "new": "    def _generate(self, prompt, ratio, *, transparent=False, reference=None):\n        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_with_the_external_spend_switch_closed_nothing_is_sent_and_every_role_falls_back"
+   ],
+   "expect_failed": [
+    "test_with_the_external_spend_switch_closed_nothing_is_sent_and_every_role_falls_back"
+   ]
+  },
+  {
+   "id": "S4",
+   "what": "a repair round asks again for a role the build already decided",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if role in art.decided:\n            continue",
+     "new": "        if False:\n            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_a_repair_round_asks_nothing_again_and_a_new_role_once",
+    "tests/test_game_free_sprites.py::test_a_repair_round_reuses_every_sprite_and_pays_nothing_again"
+   ],
+   "expect_failed": [
+    "test_a_repair_round_asks_nothing_again_and_a_new_role_once",
+    "test_a_repair_round_reuses_every_sprite_and_pays_nothing_again"
+   ]
+  },
+  {
+   "id": "S5",
+   "what": "the idempotency key is not the build and the role (a resumed build pays again)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "idempotency_key=f'{build_id}:game-free-art:{role}'",
+     "new": "idempotency_key=f'{build_id}:game-free-art:{role}:{id(spend)}'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_a_resumed_build_gets_the_stored_pictures_and_pays_nothing"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_gets_the_stored_pictures_and_pays_nothing"
+   ]
+  },
+  {
+   "id": "S6",
+   "what": "a sprite is asked as an opaque picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        constraints['background'] = 'transparent'               #",
+     "new": "        pass                                                    #"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_every_named_sprite_is_asked_as_a_transparent_picture_and_lands_in_the_report"
+   ],
+   "expect_failed": [
+    "test_every_named_sprite_is_asked_as_a_transparent_picture_and_lands_in_the_report"
+   ]
+  },
+  {
+   "id": "S7",
+   "what": "a picture that fails game_kit.art.check_image is used anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            why = check_image('item', data, mime)",
+     "new": "            why = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_check_image_is_the_net_for_any_provider"
+   ],
+   "expect_failed": [
+    "test_check_image_is_the_net_for_any_provider"
+   ]
+  },
+  {
+   "id": "S8",
+   "what": "a sprite is asked without the game's style anchor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    lines = [style_anchor(english),\n",
+     "new": "    lines = [\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_one_style_every_prompt_of_the_game_starts_with_the_same_anchor_and_the_hero_is_asked_first"
+   ],
+   "expect_failed": [
+    "test_one_style_every_prompt_of_the_game_starts_with_the_same_anchor_and_the_hero_is_asked_first"
+   ]
+  },
+  {
+   "id": "S9",
+   "what": "the code may draw a role its answer does not name",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if undeclared:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_code_may_draw_only_the_roles_its_answer_names"
+   ],
+   "expect_failed": [
+    "test_the_code_may_draw_only_the_roles_its_answer_names"
+   ]
+  },
+  {
+   "id": "S10",
+   "what": "the build evidence does not name the roles that fell back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "                                      art_fallbacks=GA.fallbacks(art.report))",
+     "new": "                                      art_fallbacks=[])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_a_role_that_fell_back_is_named_in_art_json_and_in_the_build_evidence"
+   ],
+   "expect_failed": [
+    "test_a_role_that_fell_back_is_named_in_art_json_and_in_the_build_evidence"
+   ]
+  },
+  {
+   "id": "S11",
+   "what": "a role past the cap is not reported as a fallback",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'\n            rep['failed'].append({'role': role, 'reason': why})\n            _role(art, role, kind, reason=why)\n            continue",
+     "new": "            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites.py::test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+   ]
+  },
+  {
+   "id": "SB1",
+   "what": "the code-drawn fallback is drawn too when the role has its picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (im) return window.StudioArt.sprite(c, im, x, y, h, o);",
+     "new": "      if (im) window.StudioArt.sprite(c, im, x, y, h, o);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::GoogleDrawsTheSprites"
+   ],
+   "expect_failed": [
+    "test_the_canvas_shows_the_generated_picture_of_a_role_and_never_its_fallback"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SB2",
+   "what": "the generated sprite is never drawn, only the fallback",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    g.sprite = function (role) { var im = spriteImgs[role]; return ready(im) ? im : null; };",
+     "new": "    g.sprite = function (role) { return null; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::GoogleDrawsTheSprites"
+   ],
+   "expect_failed": [
+    "test_the_canvas_shows_the_generated_picture_of_a_role_and_never_its_fallback",
+    "test_the_code_drawn_fallback_appears_only_for_the_role_that_fell_back"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SB3",
+   "what": "a game that never draws a generated sprite passes the probe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if spr['declared'] and spr['loaded'] == spr['declared'] and spr['drawn'] == 0:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::TheProbeReadsTheSprites"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_draws_a_generated_sprite_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SB4",
+   "what": "a sprite that does not load is not reported",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if spr['declared'] and spr['loaded'] < spr['declared']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sprites_browser.py::TheProbeReadsTheSprites"
+   ],
+   "expect_failed": [
+    "test_a_sprite_that_does_not_load_is_reported"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

@@ -390,7 +390,7 @@ jobs:
           exit 1
       - name: Free game tests
         timeout-minutes: 16
-        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_sprites_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -427,7 +427,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_art game_free_rights
+        run: python scripts/run_negative_controls.py game_free_art game_free_rights game_free_sprites
       # 2026-12-20 (the real-controls probe, PR #817): the real finger, the declared pitch and the drawn controls add 30 browser tests (a probe of a phone pass now plays the game with
       # a real touch on every control, three times) and 23 browser controls (tests/negative_controls/game_free_real_controls.json: the 18 of #817, three of #823 for the stick and a button together, two for the warning that is never a finding and for the reason it was skipped; each runs only the tests it must break, about 20 s).
       # Measured locally on a 4-core machine: the three test files 9:01 (3:14-3:36 for the free-game files and 5:08 for the whole step before, run 50573356570), at the worst ratio of
