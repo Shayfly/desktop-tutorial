@@ -419,8 +419,8 @@
    "mutations": [
     {
      "file": "omni_prod/browser_probe.py",
-     "old": "hero = next((i for i in page[\"imgs\"] if i[\"own\"] and i[\"w\"] >= 300 and i[\"h\"] >= 200 and not i[\"skip\"] and not i[\"chrome\"]), None)",
-     "new": "hero = next((i for i in page[\"imgs\"] if i[\"own\"] and i[\"w\"] >= 300 and i[\"h\"] >= 200 and not i[\"chrome\"] and not i[\"shown\"]), None)"
+     "old": "hero = None if page[\"canvas\"] else next((i for i in page[\"imgs\"] if i[\"own\"] and i[\"w\"] >= 300 and i[\"h\"] >= 200 and not i[\"skip\"] and not i[\"chrome\"]), None)",
+     "new": "hero = None if page[\"canvas\"] else next((i for i in page[\"imgs\"] if i[\"own\"] and i[\"w\"] >= 300 and i[\"h\"] >= 200 and not i[\"chrome\"] and not i[\"shown\"]), None)"
     }
    ],
    "targets": [
@@ -429,6 +429,43 @@
    ],
    "expect_failed": [
     "test_working_site_carousel"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "re-review of 7ddf3093, item 3: a view pass that did not run leaves the evidence status at passed in block mode (release_policy browser_flow would read PASS)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            self.last_probe['status'] = 'unavailable'\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_a_part_that_ran_partly_is_never_a_pass_in_block_mode"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "browser only, working-site guard: a game with a canvas on screen and its sprite sheet off screen is called an image that never shows",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "hero = None if page[\"canvas\"] else next(",
+     "new": "hero = None if False else next("
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_canvas_game"
+   ],
+   "expect_failed": [
+    "test_working_site_canvas_game"
    ]
   }
  ]

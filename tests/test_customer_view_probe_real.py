@@ -1,5 +1,5 @@
 """Gate VIEW in a real Chromium (omni_prod/browser_probe.PROBE as the sandbox runs it), on a fixture café site with one defect
-switched on at a time, and on 16 WORKING sites, each built around a pattern a careless rule calls a defect (review of #819, finding 2):
+switched on at a time, and on 17 WORKING sites, each built around a pattern a careless rule calls a defect (review of #819, finding 2):
 they must give no finding. A skip fails the job (browser-python.yml,
 `customer-view`); v24-ci has no Chromium, so there the file skips. One browser run at a time on a machine (flock /tmp/browser.lock)."""
 import json
@@ -74,11 +74,11 @@ class RealBrowser(unittest.TestCase):
         self.assertEqual(out['view']['status'], 'OK', out['view'])
         self.assertEqual([f['message'] for f in out['findings']], [], name)
 
-    def test_there_are_sixteen_working_sites_and_each_has_its_test(self):
+    def test_there_are_seventeen_working_sites_and_each_has_its_test(self):
         # review of #819, finding 2: 13 of 16 working sites had a finding (carousel, quantity buttons, tabs, a modal, a hash router,
         # a 401 for a logged-out visitor, a hover overlay, a canvas, content after one second, a back-to-top button, an external
-        # image, an optional API that answers 404, an svg without a size, a lazy image, reveal on scroll, a desktop-only image)
-        self.assertEqual(len(HEALTHY_SITES), 16)
+        # image, an optional API that answers 404, an svg without a size, a lazy image, reveal on scroll, a desktop-only image; and a canvas game whose sprite sheet is off screen, found by the re-review of 7ddf3093)
+        self.assertEqual(len(HEALTHY_SITES), 17)
         for name in HEALTHY_SITES:
             self.assertTrue(hasattr(RealBrowser, f'test_working_site_{name}'), name)
 

@@ -75,7 +75,7 @@ def fixture_repository(*, feedback_bug: bool = False, dead_form: bool = False, j
 # --- the customer-view fixtures (gate VIEW, omni_prod/browser_probe) ---------------------------------------------------------------
 # One server for both: routes come from `routes.json` (path -> [status, content type, body]); /hero.png, /small.png and /logo.svg
 # are always served. `view_fixture_repository` is a small caf\u00e9 site with one defect switch per kind VIEW judges;
-# `healthy_site_repository` is one of 16 WORKING sites, each built around a pattern that looks like a defect and is not (a
+# `healthy_site_repository` is one of 17 WORKING sites, each built around a pattern that looks like a defect and is not (a
 # carousel, a tab panel, a 401 from a logged-out API call...). A working site must give no finding.
 _VIEW_SERVER = r"""
 import json, os, struct, zlib
@@ -140,7 +140,7 @@ def view_fixture_repository(*, port: int = 8000, **defects: bool) -> dict[str, s
 
 HEALTHY_SITES = ('carousel', 'quantity_buttons', 'tabs', 'modal', 'hash_router', 'logged_out_api', 'hover_overlay', 'canvas_only',
                  'late_content', 'to_top_button', 'external_assets', 'optional_api_404', 'svg_without_size', 'lazy_valid',
-                 'reveal_on_scroll', 'picture_and_desktop_only')
+                 'reveal_on_scroll', 'picture_and_desktop_only', 'canvas_game')
 
 
 def healthy_site_repository(name: str, *, port: int = 8000) -> dict[str, str]:
@@ -199,6 +199,9 @@ def healthy_site_repository(name: str, *, port: int = 8000) -> dict[str, str]:
         head = '<style>.r{opacity:0;transition:opacity .3s}.r.on{opacity:1}</style>'
         body = _TEXT + '<img class="r" src="/hero.png" alt="a" width="640" height="360"><div style="height:1200px"></div>'
         script = "new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&e.target.classList.add('on'))).observe(document.querySelector('.r'));"
+    elif name == 'canvas_game':
+        body = '<canvas id="c" width="200" height="150"></canvas><img id="sprite" src="/hero.png" alt="" style="display:none" width="400" height="300">'
+        script = "c=document.getElementById('c').getContext('2d');s=document.getElementById('sprite');c.drawImage(s,0,0,200,150);"
     elif name == 'picture_and_desktop_only':
         head = '<style>.d{display:block}@media(max-width:600px){.d{display:none}}</style>'
         body = _TEXT + ('<picture><source media="(max-width:600px)" srcset="/small.png"><img src="/hero.png" alt="a" width="640" height="360"></picture>'

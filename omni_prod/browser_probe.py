@@ -177,7 +177,8 @@ VIEW_PAGE = """() => { const vis = (el) => { const s = getComputedStyle(el), r =
   const imgs = [...document.images].map((im, i) => { const u = im.currentSrc || im.getAttribute('src') || '';
     return {i, src: u.slice(0, 90), own: own(u), complete: im.complete, w: im.naturalWidth, h: im.naturalHeight, shown: vis(im),
     svg: /\\.svg(\\?|#|$)|^data:image\\/svg/i.test(u), skip: !!im.closest(hidden), chrome: !!im.closest('nav, header, footer, aside')}; });
-  return {text: text.length, media, imgs}; }"""
+  const canvas = [...document.querySelectorAll('canvas')].some(vis);
+  return {text: text.length, media, imgs, canvas}; }"""
 
 def view_audit(b, done):
     """One pass per viewport on "/", in a fresh context (no state from the forms). Fills out["view"] and findings."""
@@ -234,7 +235,7 @@ def view_audit(b, done):
             v["images"]["total"] += len(own_imgs); v["images"]["broken"] += len(broken)
             for i in broken[:3]:
                 add("broken_image", vp, "an image did not load: %s" % i["src"])
-            hero = next((i for i in page["imgs"] if i["own"] and i["w"] >= 300 and i["h"] >= 200 and not i["skip"] and not i["chrome"]), None)
+            hero = None if page["canvas"] else next((i for i in page["imgs"] if i["own"] and i["w"] >= 300 and i["h"] >= 200 and not i["skip"] and not i["chrome"]), None)   # a game keeps its sprites off screen
             if hero:
                 hero_seen[vp] = (hero["i"], hero["src"], hero["shown"])
             for e in con[:3]:
@@ -508,6 +509,10 @@ class BrowserFlowExecutor:
             self.last_probe['retried'] = len(notes)          # the probe reported only after this many attempts that did not
         view_blocking, log = self._judge_view(probe, log)
         if view_blocking is not None and not blocking and view_blocking == 'unverified':
+            # the evidence row (release_policy browser_flow reads last_probe['status']) must not say passed for a pass that did not run
+            self.last_probe['status'] = 'unavailable'
+            self.last_probe['reason'] = 'the customer-view pass did not run: ' + '; '.join(
+                (probe.get('view') or {}).get('not_run') or ['no result'])[:260]
             return unverified(BROWSER_FAILURE_ID, 'the customer-view pass did not run: ' + '; '.join(
                 (probe.get('view') or {}).get('not_run') or ['no result']), log)
         view_failed = [f for f in probe.get('findings', []) if f.get('kind') in VIEW_KINDS] if view_blocking == 'block' else []

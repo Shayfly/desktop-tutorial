@@ -126,6 +126,11 @@ class ExecutorModes(unittest.TestCase):
         self.assertFalse(report.passed)
         self.assertEqual([f.acceptance_id for f in report.failures], ['BROWSER_UNVERIFIED'])
         self.assertIn('mobile', report.failures[0].message)
+        # re-review of 7ddf3093, item 3: release_policy's browser_flow row reads last_probe['status'] and must not say PASS
+        self.assertEqual(ex.last_probe['status'], 'unavailable')
+        self.assertIn('mobile', ex.last_probe['reason'])
+        from omni_prod import release_policy
+        self.assertEqual(release_policy._status_from(ex.last_probe['status']), release_policy.NOT_RUN)
         ex, report = _run(_out([], partial), 'warn')
         self.assertTrue(report.passed)
         self.assertEqual(ex.last_probe['view']['status'], 'PARTIAL')
