@@ -50,6 +50,9 @@ DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
 MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
+SQUARE_MIN_AREA = 0.25       # a board that spans a whole side of the screen (a square puzzle on a phone) may cover less than MIN_PLAY_AREA, never less than this
+SPANS = 0.85                 # "spans a side": this share of the screen's width or height
+LONG_HOLD, LONG_SETTLE = 240, 150      # the second, longer try of a control that seemed dead (a game with a countdown, a slow start)
 MIN_PLAY_AREA = 0.45         # the DECLARED playing area (g.play), as a share of the screen it is played on
 HOLD_STEPS = 45              # a real touch is held this many game steps (0.75 s) before the tracked state is read
 SETTLE = 30                  # steps a play runs with no touch before the finger comes
@@ -115,17 +118,18 @@ def _touch(cdp, kind: str, points: list[tuple[float, float]]):
     cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i + 1} for i, (x, y) in enumerate(points)]})
 
 
-def _touch_run(page, cdp, fingers: list[list[tuple[float, float]]] | None, steps: int = HOLD_STEPS, tail: int = 12) -> dict:
+def _touch_run(page, cdp, fingers: list[list[tuple[float, float]]] | None, steps: int = HOLD_STEPS, tail: int = 12, settle: int = SETTLE) -> dict:
     """A fresh play, then every finger down at the first point of its path, each walking the rest of its path (the game advances a share of `steps` after each move), all lifted, and `tail`
-    more steps (a button that acts on release: a kick). Returns {step count: the tracked fields}, read every SAMPLE_EVERY steps all along (a jump is over by the end: only the way shows it).
-    fingers None: a play with no finger at all, the same number of steps. The game is frozen (no real clock): the same seed and the same steps give the same state, so any difference is the touch."""
+    more steps (a button that acts on release: a kick). Returns {step count: the tracked fields}, read every SAMPLE_EVERY steps all along (a jump is over by the end: only the way shows it),
+    and under 'hash' the picture at the end. fingers None: a play with no finger at all, the same number of steps. The game is frozen (no real clock): the same seed and the same steps give
+    the same state and the same picture, so any difference is the touch."""
     page.evaluate('() => window.__studio.start()')
     seen: dict = {}
 
     def adv(n):
         for row in page.evaluate('([n, e]) => window.__studio.sample(n, e)', [n, SAMPLE_EVERY]):
             seen[row['s']] = row['v']
-    adv(SETTLE)                                          # a game starts with the hero still falling to the ground, the ball still placed: a real finger comes after that
+    adv(settle)                                          # a game starts with the hero still falling to the ground, the ball still placed: a real finger comes after that
     if fingers is None:
         adv(steps + tail)
     else:
@@ -137,39 +141,69 @@ def _touch_run(page, cdp, fingers: list[list[tuple[float, float]]] | None, steps
             _touch(cdp, 'touchMove', [f[min(i, len(f) - 1)] for f in fingers])
             adv(part)
         _touch(cdp, 'touchEnd', [])
-        adv(tail)
+        adv(tail + steps - part * longest)                # the same number of steps as the run with no finger: a picture that moves with the clock must not differ by it
+    seen['hash'] = page.evaluate('() => window.__studio.hash()')
     return seen
 
 
 def _delta_runs(a: dict, b: dict) -> float:
     """The biggest difference between two touch runs at the step counts both read."""
-    return max((_delta(a[s], b[s]) for s in a.keys() & b.keys()), default=0.0)
+    return max((_delta(a[s], b[s]) for s in a.keys() & b.keys() if s != 'hash'), default=0.0)
+
+
+def _picture_differs(a: dict, b: dict) -> bool:
+    return a.get('hash') != b.get('hash')
+
+
+def _same_place(a: list, b: list) -> list:
+    """The drawn controls of `a` that stand in the same place in `b` (2 px): a wheel, a coin or a bouncing ball in a corner moves, a button does not."""
+    return [x for x in a if any(abs(x['x'] - y['x']) <= 2 and abs(x['y'] - y['y']) <= 2 and abs(x['r'] - y['r']) <= 2 for y in b)]
 
 
 def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: dict):      # bad(kind, message, customer): _run's bad_for_customer
-    """Controls that work with a real finger (phone only). Nothing of the kit's own input is bypassed: pointer events reach the .stick, the .tb buttons and the canvas as a finger sends them."""
+    """Controls that work with a real finger (phone only). Nothing of the kit's own input is bypassed: pointer events reach the .stick, the .tb buttons and the canvas as a finger sends them.
+    A control is judged dead only on evidence that it is: nothing it could change moved (the tracked fields, and for a button also the picture), after a short try and a long one."""
     thr = max(MIN_MOVE_UNITS, 0.015 * min(W, H))
     cdp = ctx.new_cdp_session(page)
     if not page.evaluate('() => window.__studio.declared().tracked.length'):
         bad('player_not_tracked', 'the game never called g.track(obj): declare what the player moves (the player, the ball, the aim) with g.track(obj) in init, for example: g.state.player = { x: 100, y: 200 }; g.track(g.state.player);', CUSTOMER['player_not_tracked'])
         return
-    idle = _touch_run(page, cdp, None)
+    drawn_before = page.evaluate('() => window.__studio.drawnControls()')
+    idle_runs: dict = {}
     rows, dead = [], []
     cw, ch = vp['width'], vp['height']
+
+    def idle(long: bool):
+        if long not in idle_runs:
+            idle_runs[long] = _touch_run(page, cdp, None, **({'steps': LONG_HOLD, 'settle': LONG_SETTLE, 'tail': 24} if long else {}))
+        return idle_runs[long]
 
     def wiggle(x, y):                                  # a thumb that pushes a stick right, then up
         return [(x, y), (x + 48, y), (x + 48, y - 48)]
 
-    def check(label: str, tries, need_move: bool, kind: str = 'controls_dead', combo=None):
-        """tries: the sets of fingers to try; the control counts as wired if ANY of them moves a tracked field. combo (a finger that moves the player): a modifier button (run, aim) is
-        also tried held together with it, against that finger alone."""
-        best = max(_delta_runs(_touch_run(page, cdp, t), idle) for t in tries)
-        if best == 0 and combo is not None:
-            base = _touch_run(page, cdp, [combo])
-            best = max(_delta_runs(_touch_run(page, cdp, [combo, *t]), base) for t in tries)
+    def measure(tries, long: bool, combo, picture: bool):
+        """The most any of the finger sets moves a tracked field (or, for a button, changes the picture: inf) against a play with no finger; with `combo` the set is held together with a move."""
+        kw = {'steps': LONG_HOLD, 'settle': LONG_SETTLE, 'tail': 24} if long else {}
+        base = idle(long) if combo is None else _touch_run(page, cdp, [combo], **kw)
+        best = 0.0
+        for t in tries:
+            run = _touch_run(page, cdp, t if combo is None else [combo, *t], **kw)
+            best = max(best, _delta_runs(run, base))
+            if picture and _picture_differs(run, base):
+                best = float('inf')
+        return best
+
+    def judge(label: str, tries, need_move: bool, combo=None, picture: bool = False):
+        """Returns the most the control moved; dead means nothing at all (or, for a movement control, less than `thr`), in a short try and in a long one."""
+        best = 0.0
+        for long in (False, True):
+            best = measure(tries, long, None, picture)
+            if best == 0 and combo is not None:
+                best = measure(tries, long, combo, picture)
+            if best != 0 and not (need_move and best < thr):
+                break
         rows.append({'control': label, 'moved': round(best, 3) if best != float('inf') else 'inf', 'needs': thr if need_move else '>0'})
-        if best == 0 or (need_move and best < thr):
-            dead.append((label, kind))
+        return best
     buttons = [b for b in page.evaluate(_CONTROL_RECTS) if b['visible']]
     mover = None                                       # a finger that moves the player, for the buttons that only modify a move
     st = page.evaluate(_STICK_RECT) if ctl['move'] == 'stick' else None
@@ -177,30 +211,41 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         under = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('#touch .tb') ? (e.closest('.tb').getAttribute('aria-label') || 'a button') : null; }", [st['x'], st['y']])
         if under:
             bad('controls_overlap', f"the on-screen button {under!r} is on top of the joystick: a thumb put on the joystick presses the button instead", CUSTOMER['controls_overlap'])
-        check('stick', [[wiggle(st['x'], st['y'])]], True)
+        if judge('stick', [[wiggle(st['x'], st['y'])]], True) < thr:
+            dead.append(('stick', 'controls_dead'))
         mover = wiggle(st['x'], st['y'])
     dirs = [b for b in buttons if b['dir']]
-    for b in dirs:
-        check(f"button {b['name']}", [[[(b['x'], b['y'])]]], True)
-    if dirs and mover is None:
-        d0 = next((b for b in dirs if b['name'] == 'right'), dirs[0])
-        mover = [(d0['x'], d0['y'])]
+    if dirs:        # direction buttons are one group: a platformer's "down" may do nothing, but not every direction
+        moved = [judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], True) for b in dirs]
+        if max(moved) < thr:
+            dead.append(('direction buttons ' + ', '.join(b['name'] for b in dirs), 'controls_dead'))
+        if mover is None:
+            best = max(dirs, key=lambda b: moved[dirs.index(b)])
+            mover = [(best['x'], best['y'])]
     for b in buttons:
-        if not b['dir']:
-            check(f"button {b['name']}", [[[(b['x'], b['y'])]]], False, combo=mover)
+        if not b['dir']:        # an action may shoot, kick or spawn something nobody tracks: a change of the picture is an answer too
+            if judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], False, combo=mover, picture=True) == 0:
+                dead.append((f"button {b['name']} (nothing tracked moved and the picture did not change: add the field it changes to g.track(obj, ['x', 'y', 'field']))", 'controls_dead'))
     if ctl['pointer']:
         paths = [[(cw * .5, ch * .75), (cw * .35, ch * .55), (cw * .25, ch * .35)], [(cw * .3, ch * .6), (cw * .7, ch * .5), (cw * .8, ch * .3)],
                  [(cw * .5, ch * .45), (cw * .5, ch * .6), (cw * .5, ch * .78)], [(cw * .5, ch * .5)], [(cw * .3, ch * .4)]]
-        check('finger on the game', [[p] for p in paths], False)
-    for d in page.evaluate('() => window.__studio.drawnControls()')[:4]:
+        if judge('finger on the game', [[p] for p in paths], False, picture=True) == 0:
+            dead.append(('finger on the game', 'controls_dead'))
+    drawn = _same_place(drawn_before, page.evaluate('() => window.__studio.drawnControls()'))
+    for d in drawn[:4]:
         if d['kind'] == 'button' and (ctl['pointer'] or re.search(r'\d', d['label']) or len(d['label']) > 2):
             continue                                   # a labelled circle in a game played by pointer, or a number in a badge: it may be the game's own picture
-        check(f"drawn {d['kind']} {d['label']}".strip(), [[wiggle(d['x'], d['y']) if d['kind'] == 'stick' else [(d['x'], d['y'])]]], False, 'fake_controls')
+        if d['kind'] == 'stick' and not (d['x'] < cw * .5 and d['y'] > ch * .6 and 30 <= d['r'] <= 90):
+            continue                                   # two circles that are not where a thumb rests are a wheel, a target or a coin
+        where = f"at ({d['x']:.0f}, {d['y']:.0f}) px, radius {d['r']:.0f}"
+        label = f"drawn {d['kind']} {d['label']} {where}".replace('  ', ' ')
+        if judge(label, [[wiggle(d['x'], d['y']) if d['kind'] == 'stick' else [(d['x'], d['y'])]]], False, picture=True) == 0:
+            dead.append((label, 'fake_controls'))
     m['real_touch'] = rows
     for kind in ('controls_dead', 'fake_controls'):
         names = [n for n, k in dead if k == kind]
         if names:
-            bad(kind, ('a real touch on ' + ', '.join(names) + ' left every tracked field exactly as a play with no touch leaves it' + (' (a stick or direction button must move it by more than ' + str(thr) + ' units)' if kind == 'controls_dead' else '')
+            bad(kind, ('a real touch on ' + ', '.join(names) + ' left every tracked field exactly as a play with no touch leaves it, in a short try and a long one' + (' (a stick or a direction button must move it by more than ' + str(thr) + ' units)' if kind == 'controls_dead' else '')
                        + (': the control is not wired to what the game moves' if kind == 'controls_dead' else ': it is drawn on the canvas and nothing reacts; declare controls.move / controls.buttons (the kit draws and wires them) or read input.pointer')), CUSTOMER[kind])
 
 
@@ -306,8 +351,8 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             m['play'] = {'rect': pl, 'share': round(share, 3)}
             if pl['w'] <= 0 or pl['h'] <= 0 or pl['x'] < -1 or pl['y'] < -1 or pl['x'] + pl['w'] > w['W'] + 1 or pl['y'] + pl['h'] > w['H'] + 1:
                 bad_for_customer('play_area_small', f"g.play {pl} is empty or sticks out of the canvas ({w['W']:.0f} x {w['H']:.0f} units)", CUSTOMER['play_area_small'])
-            elif share < MIN_PLAY_AREA:
-                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen; at least {MIN_PLAY_AREA:.0%}: lay it out from g.W and g.H so it fills the screen (on a phone held upright: at least 60% of the width)", CUSTOMER['play_area_small'])
+            elif share < MIN_PLAY_AREA and not (share >= SQUARE_MIN_AREA and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS):
+                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen; at least {MIN_PLAY_AREA:.0%} (or {SQUARE_MIN_AREA:.0%} when it spans the whole width or height of the screen, a square board): lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
         if st['hudPx'] < MIN_HUD_PX - 0.01:
             bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
         if phone:

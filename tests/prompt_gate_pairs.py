@@ -931,7 +931,6 @@ GAME_FREE = Pair(
         Messages((('a clock', 'Studio.game({update:function(){var t = Date.now();}});', 'Date.now'),), game_code_problems,
                  'the guard names the text it refused')),
     unclaimed=tuple(('SYSTEM', m, r) for m, r in (
-        ('at least 60', 'the width of the pitch on an upright phone: a worked example of the 45% area, read by no gate (the probe measures the area)'),
         ('1-60', 'title length: read by the builder, not by guard.check_code; no pair for the builder yet'),
         ('1-40', 'save key length: judged by the kit in the browser probe, not by the text guard'),
         ('at most 64', 'save size (64 KB): judged by the kit in the browser probe, not by the text guard'),
