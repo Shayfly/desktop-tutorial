@@ -43,7 +43,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertEqual((step['env']['NC_ENV'], step['env']['NC_SCOPE'], step['if']), ('browser', 'declared', 'always()'))
         self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free_hud')
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_hud.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if c.get('envs') == ['browser']], [f'NCH{i}' for i in range(1, 23)])
+        self.assertEqual([c['id'] for c in spec['controls'] if c.get('envs') == ['browser']], [f'NCH{i}' for i in range(1, 27)])
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))

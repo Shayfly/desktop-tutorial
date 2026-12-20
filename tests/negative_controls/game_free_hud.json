@@ -134,11 +134,11 @@
   },
   {
    "id": "NCH7",
-   "what": "a bracket that offers a key as an alternative is kept on a phone (\"(או החצים)\")",
+   "what": "a bracketed alternative that names a key is kept on a phone (\"(או החצים)\")",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "return KEY.test(m) && (ALTERNATIVE.test(m) || keyHint(m)) ? '' : m;",
+     "old": "return ALTERNATIVE.test(m) && KEY.test(m) ? '' : m;",
      "new": "return m;"
     }
    ],
@@ -336,19 +336,19 @@
   },
   {
    "id": "NCH17",
-   "what": "a sentence goes on a key word alone: \"the golden key\", \"dodge the arrows\" and \"(5 magic keys)\" disappear from a phone",
+   "what": "any sentence with a key word goes: \"the golden key\", \"dodge the arrows\" and \"(5 magic keys)\" disappear from a phone",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "function keyHint(t) { return KEY.test(t) && (CONTROL.test(t) || ON_KEYBOARD.test(t)); }",
-     "new": "function keyHint(t) { return KEY.test(t); }"
+     "old": "    out = parts.filter(function (sn) { return !KEYBOARD_START.test(sn); }).join('')",
+     "new": "    out = parts.filter(function (sn) { return !KEY.test(sn); }).join('')"
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language"
    ],
    "expect_failed": [
-    "test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+    "test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language"
    ],
    "envs": [
     "browser"
@@ -376,19 +376,21 @@
   },
   {
    "id": "NCH19",
-   "what": "a control word is not needed: \"השתמש\" and \"اضغط\" are never seen, so the hints stay",
+   "what": "a sentence that begins with a keyboard marker (\"במקלדת:\", \"On a keyboard,\") stays on a phone",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "  function keyHint(t) { return KEY.test(t) && (CONTROL.test(t) || ON_KEYBOARD.test(t)); }",
-     "new": "  function keyHint(t) { return KEY.test(t) && ON_KEYBOARD.test(t); }"
+     "old": "    out = parts.filter(function (sn) { return !KEYBOARD_START.test(sn); }).join('')",
+     "new": "    out = parts.filter(function (sn) { return true; }).join('')"
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language",
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_the_reference_games_show_no_keyboard_hint_on_a_phone"
    ],
    "expect_failed": [
-    "test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+    "test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language",
+    "test_the_reference_games_show_no_keyboard_hint_on_a_phone"
    ],
    "envs": [
     "browser"
@@ -400,8 +402,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch * usable)",
-     "new": "share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)"
+     "old": "            share = whole / usable\n",
+     "new": "            share = whole\n"
     }
    ],
    "targets": [
@@ -449,6 +451,86 @@
    ],
    "expect_failed": [
     "test_g_safe_bottom_covers_every_on_screen_control_as_the_page_lays_it_out"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH23",
+   "what": "no absolute floor: half of the usable screen passes although it is 27% of the whole screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "elif whole < MIN_SCREEN_SHARE and share >= MIN_PLAY_AREA:",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_a_strip_and_an_area_under_30_percent_of_the_screen_are_refused_whatever_the_bands_take"
+   ],
+   "expect_failed": [
+    "test_a_strip_and_an_area_under_30_percent_of_the_screen_are_refused_whatever_the_bands_take"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH24",
+   "what": "the usable-share floor (MIN_USABLE) is set so high that the bands no longer count: the owner layout is refused sideways",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "MIN_USABLE = 0.4 ",
+     "new": "MIN_USABLE = 0.95 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways"
+   ],
+   "expect_failed": [
+    "test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH25",
+   "what": "the probe reads g.safe, which the game writes, instead of the kit's own bands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "sf = st.get('bands') or {}",
+     "new": "sf = st.get('safe') or {}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write"
+   ],
+   "expect_failed": [
+    "test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH26",
+   "what": "the kit's copy of the bands follows the game's own assignment to g.safe",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (kitFitting) kitBottom = +safeRaw.bottom || 0;",
+     "new": "kitBottom = +safeRaw.bottom || 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write"
+   ],
+   "expect_failed": [
+    "test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write"
    ],
    "envs": [
     "browser"

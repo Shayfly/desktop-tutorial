@@ -168,22 +168,23 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
             self.assertIn("הג'ויסטיק", text)
             self.assertIn('טורבו', text)
 
-    # (lang, game text that names a key and stays, a hint that goes): a key word alone is game text; a hint pairs a control word or "on the keyboard" with a key
+    # (lang, game text that names a key and must stay whole, a sentence that begins with a keyboard marker and goes). The kit's stripping is a narrow backup: a key word
+    # alone, a bracket that is not an alternative, or a hint written another way is never touched (texts.keys is where a keyboard line belongs).
     STAYS = (
-        ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער.', 'הקש רווח כדי לקפוץ. השתמש בחצים כדי לכוון.'),
-        ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'اضغط المسافة للقفز. استخدم الأسهم للتوجيه.'),
-        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate!', 'Press space to jump. Use the arrow keys to steer.'),
+        ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער.', 'במקלדת: חצים לכוון, רווח לקפוץ.'),
+        ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'بلوحة المفاتيح: الأسهم للتوجيه.'),
+        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate!', 'On a keyboard, press space to jump.'),
     )
 
-    def test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language(self):
+    def test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language(self):
         for lang, stays, hint in self.STAYS:
             with self.subTest(lang=lang):
                 text = self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), PHONE, True)
-                self.assertEqual(text, stays, (lang, 'the game text stays whole and the hint goes'))
+                self.assertEqual(text, stays, (lang, 'the game text stays whole and the keyboard sentence goes'))
                 self.assertEqual(self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), DESKTOP, False), stays + ' ' + hint, 'a computer shows it all')
 
     def test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty(self):
-        self.assertEqual(self.screen_text(ship_game(lang='en', start='Press space to jump.', keys=None), PHONE, True), 'Press space to jump.')
+        self.assertEqual(self.screen_text(ship_game(lang='en', start='On a keyboard, press space to jump.', keys=None), PHONE, True), 'On a keyboard, press space to jump.')
 
     def test_on_a_computer_the_keys_are_shown(self):
         text = self.screen_text(ship_game(), DESKTOP, False)
@@ -337,6 +338,33 @@ class TheGameKeepsClearOfTheControls(unittest.TestCase):
                 self.assertEqual(r['findings'], [], (name, r['findings']))
                 for where in passes:
                     self.assertGreaterEqual(r['measures'][where]['play']['share'], P.MIN_PLAY_AREA, (name, where, r['measures'][where]['play']))
+                    self.assertGreaterEqual(r['measures'][where]['play']['whole'], P.MIN_SCREEN_SHARE, (name, where, r['measures'][where]['play']))
+
+    def test_a_strip_and_an_area_under_30_percent_of_the_screen_are_refused_whatever_the_bands_take(self):
+        """The other direction: the 45% of the usable screen is not the whole bar. A fifth-width strip is refused, and so is an area that is half of the usable screen but
+        under 30% of the whole one (a d-pad held sideways: the two bands take about half of 390 px)."""
+        strip = 'g.play = { x: 0, y: g.safe.top, w: g.W / 5, h: g.H - g.safe.top - g.safe.bottom };'
+        r = P.probe_html(page_of(ship_game(play=strip)), passes=('phone', 'phone_sideways'), bot=False)
+        self.assertEqual({f['where'] for f in r['findings'] if f['kind'] == 'play_area_small'}, {'phone', 'phone_sideways'}, r['findings'])
+        half = 'g.play = { x: 0, y: g.safe.top, w: g.W * 0.5, h: g.H - g.safe.top - g.safe.bottom };'
+        r = P.probe_html(page_of(ship_game(play=half, controls=CONTROL_SETS['dpad and action'])), passes=('phone_sideways',), bot=False)
+        pm = r['measures']['phone_sideways']['play']
+        self.assertGreaterEqual(pm['share'], P.MIN_PLAY_AREA, ('it passes the usable-area rule', pm))
+        self.assertLess(pm['whole'], P.MIN_SCREEN_SHARE, ('and is under the absolute floor', pm))
+        self.assertIn('play_area_small', {f['kind'] for f in r['findings']}, (pm, r['findings']))
+
+    def test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write(self):
+        """A game that writes g.safe (g.safe.bottom = g.H, or a new g.safe object) changes what it reads, not what the probe measures: a playing area 35% of a computer's
+        screen is still refused (the kit's bands leave about 86% of it usable)."""
+        small = 'g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H * 0.35 };'
+        for cheat in ('g.safe.bottom = g.H;', 'g.safe = { top: 0, bottom: g.H, left: 0, right: 0 };'):
+            with self.subTest(cheat=cheat):
+                r = P.probe_html(page_of(ship_game(play=cheat + ' ' + small)), passes=('computer',), bot=False)
+                self.assertIn('play_area_small', {f['kind'] for f in r['findings']}, (cheat, r['measures']['computer'].get('play')))
+        with opened(ship_game(play='g.safe.bottom = g.H;'), PHONE, touch=True) as page:
+            st = page.evaluate('() => window.__studio.stats()')
+            self.assertLess(st['bands']['bottom'], st['H'] * 0.5, ('the kit kept its own band', st['bands'], st['H']))
+            self.assertGreater(st['bands']['bottom'], 0)
 
     def test_a_play_area_under_the_controls_is_warned_about_and_never_refused(self):
         full = 'g.play = { x: 0, y: 0, w: g.W, h: g.H };'
