@@ -193,7 +193,7 @@ class B_TheEchoQuotesCleanWords(unittest.TestCase):
                 self.assertLessEqual(len(screens), 301)
 
     def test_b_the_units_keep_order_and_drop_a_heading_with_nothing_under_it(self):
-        units = d.request_units('שליטה:\nמהלך המשחק:\n• 5 שלבים.\n- 3 חיים\nסוף.')
+        units = d.request_units('שליטה:\nמהלך המשחק:\n• 5 שלבים.\n- 3 חיים\n\nסוף.')      # a blank line ends the section
         self.assertEqual(units, [('מהלך המשחק:', '5 שלבים.'), ('מהלך המשחק:', '3 חיים'), (None, 'סוף.')])
         self.assertEqual(d.quote_units(units, re.compile('מהלך')), 'מהלך המשחק: 5 שלבים. 3 חיים.')
 
@@ -251,6 +251,55 @@ class O_OrdinaryBriefsAreToldNothingTheyDidNotAsk(unittest.TestCase):
             with self.subTest(brief=name):
                 for said in UNBUILDABLE_SAID + ('ייבנה בלעדיו', NO_PICTURE_SAID, SEASON_SAID):
                     self.assertNotIn(said, final.reply)
+
+
+class R_ReviewOf840(unittest.TestCase):
+    """The separate review of #840 at ee7e60f5 (2026-12-20): its probes, as tests."""
+
+    NOT_3D = ('משחק פלטפורמה דו ממדי, לא תלת מימד', 'Build me a simple 2D space game, not 3D',
+              'בנה לי משחק חלל לטלפון. רקע של כוכבים בעומק (אפקט תלת ממד).',
+              'בנה לי משחק חלל לטלפון. אסטרואידים נראים כמו כדורים תלת ממדיים.',
+              'בנה לי משחק חלל לטלפון, לא בתלת ממד', 'Build me a space game, not a 3D game',     # a negation alone decides
+              'בנה לי משחק 2D עם דמויות במראה של משחק 3D')                                          # the 2D statement alone decides
+    IS_3D = ('Build me a three-dimensional racing game', 'בנה לי משחק מרוצים תלת-ממדי', 'בנה לי משחק מרוצים תלת־מימדי',
+             'בנה לי משחק מרוצים תלת ממדי', 'בנה לי משחק כדורגל בתלת ממד', 'בנה לי משחק יריות בגוף ראשון',
+             'Build me a first-person shooter game', 'בנה לי משחק מכוניות ב-3D')
+
+    def test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game(self):
+        for text in self.NOT_3D:
+            keys = {r.key for r in requirements(text).requirements}
+            with self.subTest(text=text):
+                self.assertFalse({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture', 'media.audio.sfx'} & keys, keys)
+
+    def test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told(self):
+        for text in self.IS_3D:
+            keys = {r.key for r in requirements(text).requirements}
+            with self.subTest(text=text):
+                self.assertTrue({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture'} <= keys, keys)
+        turns, _sup = led_drive('Build me a three-dimensional racing game', real_admission)
+        self.assertIn('משחק תלת־ממדי', turns[-1].reply)            # said in the summary, never built silently as 2D
+
+    def test_r3_a_best_score_kept_in_the_cloud_an_account_or_with_other_items_still_gets_the_note(self):
+        from unittest import mock
+        from omni_prod.conversation.supervisor import _game_storage_note
+        for text in ('משחק חלל. השיא נשמר בענן כדי שאשחק ממחשב אחר.', 'משחק חלל. השיא נשמר בחשבון שלי.',
+                     'משחק חלל. השיא והמטבעות שאספתי נשמרים בטלפון.'):
+            with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value=text):
+                self.assertTrue(_game_storage_note(object(), 'he'), text)
+
+    def test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls(self):
+        for text in ('בנה לי משחק חלל לטלפון.\nשליטה:\nג׳ויסטיק בצד שמאל.\nכפתור טורבו בצד ימין.\n\nיש 3 שלבים.',
+                     'בנה לי משחק פלטפורמה.\nהשליטה בחצים ובמקש רווח:\nקופצים עם רווח.\n\nיש 3 שלבים.'):
+            with T._env('owner_led', **LC.ENV, **T.GAME_ENV):
+                brief = d.start(text, d.GUIDED)
+                controls = (brief.fields.get('game_controls') or {}).get('value') or ''
+                said = ' '.join(FC.game_lines(brief, 'he'))
+            with self.subTest(text=text):
+                self.assertTrue(controls, brief.fields.keys())               # answered by the request, not asked
+                self.assertNotIn('3 שלבים', controls)                         # the blank line ended the section
+                self.assertTrue('ג׳ויסטיק' in said or 'קופצים עם רווח' in said, said)
+        self.assertEqual(d.request_units('השליטה בחצים ובמקש רווח:'), [(None, 'השליטה בחצים ובמקש רווח.')])     # says something itself: kept
+        self.assertEqual(d.request_units('שליטה:'), [])                                                     # a bare label: no unit
 
 
 APP_JS = Path(__file__).resolve().parents[1] / 'omni_prod/assets/app.js'

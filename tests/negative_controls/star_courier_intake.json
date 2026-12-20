@@ -10,18 +10,20 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "elif target == \"game3d\" and not explicit_2d and is_3d_request(prompt.split(\"--- Approved project brief\")[0]):",
+     "old": "elif target == \"game3d\" and not explicit_2d and plans_3d(prompt.split(\"--- Approved project brief\")[0]):",
      "new": "elif target == \"game3d\" and not explicit_2d:"
     }
    ],
    "targets": [
-    "tests/test_star_courier_intake.py"
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
-    "test_o_no_unpriced_capability_is_planned"
+    "test_o_no_unpriced_capability_is_planned",
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
    ]
   },
   {
@@ -43,6 +45,7 @@
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
     "test_real_game_request_is_still_a_game"
    ]
   },
@@ -65,6 +68,7 @@
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
     "test_real_game_request_is_still_a_game"
    ]
   },
@@ -227,6 +231,135 @@
    ],
    "expect_failed": [
     "test_d_the_status_line_uses_the_label"
+   ]
+  },
+  {
+   "id": "SC13",
+   "what": "a 3D game request stops being planned as 3D (the reverse direction: built silently as 2D)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return bool(_3D_GAME.search(said))",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_a_game_that_asks_for_3d_still_plans_it",
+    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC14",
+   "what": "a negated 3D (\"לא תלת מימד\", \"not 3D\") makes the game 3D again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    said = _3D_NEGATED.sub(' ', strip_negated(text or '') or '')",
+     "new": "    said = text or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+   ]
+  },
+  {
+   "id": "SC15",
+   "what": "an explicit 2D statement no longer wins over a 3D mention",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if _2D_STATED.search(said):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game"
+   ]
+  },
+  {
+   "id": "SC16",
+   "what": "any 3D word anywhere makes the game 3D (an effect, a background, an object)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return bool(_3D_GAME.search(said))",
+     "new": "    return bool(re.search(_3D_WORD, said, re.I))"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_negation_a_2d_statement_and_a_3d_effect_are_no_3d_game",
+    "test_r2_a_3d_game_in_any_spelling_is_planned_as_3d_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "SC17",
+   "what": "a best score kept in the cloud or an account is dropped as best-score only",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "r'התקדמות|עונה|עונת|שלב|ענן|חשבון|",
+     "new": "r'התקדמות|עונה|עונת|שלב|"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r3_a_best_score_kept_in_the_cloud_an_account_or_with_other_items_still_gets_the_note"
+   ]
+  },
+  {
+   "id": "SC18",
+   "what": "plain lines under a heading no longer stand under it",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        continuing = state['heading'] is not None",
+     "new": "        continuing = False"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
+   ]
+  },
+  {
+   "id": "SC19",
+   "what": "a heading that says something itself is dropped when nothing stands under it",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        if head is not None and not state['items'] and len(head[:-1].split()) > 2:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
    ]
   }
  ]
