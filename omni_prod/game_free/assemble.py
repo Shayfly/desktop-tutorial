@@ -54,7 +54,7 @@ PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
 
 
 ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
-SPRITE_PATH = re.compile(r'^assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png$')
+SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png')      # fullmatch: no trailing newline
 
 
 def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
@@ -70,7 +70,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     if not isinstance(sprites, dict):
         raise ValueError('art sprites are {role: path}')
     for role, p in sprites.items():
-        m = SPRITE_PATH.match(p if isinstance(p, str) else '')
+        m = SPRITE_PATH.fullmatch(p if isinstance(p, str) else '')
         if not m or m.group(1) != role:
             raise ValueError(f'a generated sprite is the file assets/148ai-sprite-<role>.png of its own role, not {role!r}: {p!r}')
     for p in photos:

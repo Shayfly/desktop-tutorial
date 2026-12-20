@@ -90,7 +90,7 @@ class FreeState(GameState):
         self.notes = ''
 
 
-def _parse(data, max_chars: int = MAX_CODE_CHARS) -> tuple[str, str, str, str]:
+def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None = None) -> tuple[str, str, str, str]:
     """(title, lang, notes, code) from the model's answer, or InvalidFreeGame naming what is wrong. Nothing is repaired."""
     if not isinstance(data, dict):
         raise InvalidFreeGame(['the answer must be a JSON object {"title", "lang", "design_notes", "code"}'])
@@ -104,11 +104,14 @@ def _parse(data, max_chars: int = MAX_CODE_CHARS) -> tuple[str, str, str, str]:
     if problems:
         raise InvalidFreeGame(problems)
     problems = check_code(code, max_chars)
-    sprites, sprite_problems = GA.parse_sprites(data.get('sprites'))
-    problems += sprite_problems
-    undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites})
-    if undeclared:
-        problems.append(f'the code draws the sprite role(s) {undeclared[:10]} that the answer\'s "sprites" list does not name: name each role the code draws')
+    if sprites_known is not None:
+        # only for a build with an art plan (the review of #842, S5): without one the answer is judged exactly as on main. `sprites_known` are the roles
+        # this build already decided (S6): a repair answer may draw them without naming them again
+        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'))
+        problems += sprite_problems
+        undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites} - set(sprites_known))
+        if undeclared:
+            problems.append(f'the code draws the sprite role(s) {undeclared[:10]} that the answer\'s "sprites" list does not name: name each role the code draws')
     m = re.search(r"\blang\s*:\s*['\"](he|ar|en)['\"]", code)
     if m and m.group(1) != lang:
         problems.append(f"the lang of the answer ({lang!r}) is not the lang in Studio.game ({m.group(1)!r})")
@@ -137,6 +140,18 @@ def _lenient(data, state: FreeState):
     return title.strip(), lang, str(data.get('design_notes') or '')[:1200], data['code']
 
 
+def _known(state: FreeState):
+    """None without an art plan (the answer is parsed as on main); else the sprite roles this build already decided."""
+    if state.art_plan is None:
+        return None
+    return set(state.art.decided) if state.art else set()
+
+
+def _take_sprites(state: FreeState, data) -> None:
+    """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
+    state.sprites = GA.parse_sprites(data.get('sprites'))[0] if state.art_plan is not None else []
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
@@ -145,9 +160,9 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     state.model_calls += 1
     data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
     try:
-        got = _parse(data, limit)
+        got = _parse(data, limit, sprites_known=_known(state))
         state.rejections, state.rejection = 0, None
-        state.sprites = GA.parse_sprites(data.get('sprites'))[0]
+        _take_sprites(state, data)
         return got
     except InvalidFreeGame as first:
         state.model_calls += 1
@@ -156,9 +171,9 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
         data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
         try:
-            got = _parse(data, limit)
+            got = _parse(data, limit, sprites_known=_known(state))
             state.rejections, state.rejection = 0, None
-            state.sprites = GA.parse_sprites(data.get('sprites'))[0]
+            _take_sprites(state, data)
             return got
         except InvalidFreeGame as second:
             message = f'the model returned game code the checker refused twice: {second} (first: {first})'
@@ -202,7 +217,7 @@ def art_paths(repository: dict) -> dict:
     """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}}."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
-    sprites = {m[1]: p for p in sorted(repository) if (m := re.match(r'^assets/148ai-sprite-([a-z][a-z0-9-]*)\.png$', p))}
+    sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
     return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites}
 
 
@@ -278,15 +293,22 @@ def _files(state: FreeState) -> dict[str, str]:
             **({ART_FILE: json.dumps(art_file(state), ensure_ascii=False, indent=1) + '\n'} if state.art else {})}
 
 
+def art_rows(state: FreeState) -> list[dict]:
+    """Every role of the game's art, one row each: the report's roles, and any role the CURRENT code draws that nobody decided (a fallback). The one
+    source of .omni/art.json and of the build evidence's art_roles / art_fallbacks, so the two always list the same roles."""
+    rows = [dict(r) for r in (state.art.report.get('roles', []) if state.art else [])]
+    named = {r['role'] for r in rows}
+    for role in sorted(GA.sprite_roles_in(state.code) - named):
+        rows.append({'role': role, 'kind': None, 'source': 'fallback', 'reason': 'not asked: no answer of this build named it in "sprites"', 'quoted_usd': None, 'path': None})
+    return rows
+
+
 def art_file(state: FreeState) -> dict:
     """.omni/art.json of a free game with generated art: per role, its source (google, or fallback = drawn by the game's code), the reason of a fallback and
     the quote it was asked at; the cap and the quoted total. Public (served with the game): no account id, no photo digest. The roles the CURRENT code names
     and nobody decided (no art plan for them) are listed as fallbacks too, so the file names every sprite the game draws."""
     rep = GA.public_report(state.art.report)
-    rows = list(rep.get('roles', []))
-    named = {r['role'] for r in rows}
-    for role in sorted(GA.sprite_roles_in(state.code) - named):
-        rows.append({'role': role, 'kind': None, 'source': 'fallback', 'reason': 'not asked: the answer that named it came after the art was decided', 'quoted_usd': None, 'path': None})
+    rows = art_rows(state)
     return {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
             'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback']}
 
@@ -323,14 +345,15 @@ def _user(state: FreeState, base: dict) -> dict:
 
 def _sprite_note(state: FreeState) -> dict:
     """What the model is told about the sprites Google draws for it (only with an art plan: the system prompt stays the same for every build)."""
-    used = state.art.slots if state.art else 0
+    used = GA.counted(state.art, state.art_plan.provider, state.build_id) if state.art else 0
     left = max(0, GA.MAX_IMAGES - used)
     made = [{'role': r['role'], 'kind': r.get('kind'), 'source': r['source']} for r in (state.art.report.get('roles', []) if state.art else [])
             if r['role'] in (state.art.decided if state.art else ())]
     note = {'answer': ('Add "sprites" to your JSON: [{"role": "bat", "kind": "enemy", "look": "a purple bat with big ears and tiny fangs"}, ...]. Name EVERY character, enemy, '
                        'obstacle, collectible, power-up and prop the game shows, the hero too (kind "hero") unless g.hero() exists. role: lowercase letters and digits '
                        f'joined by hyphens (at most {GA.MAX_ROLE_CHARS} characters); kind: one of {list(GA.SPRITE_KINDS)}; look: what the picture shows, one line '
-                       f'(at most {GA.MAX_LOOK_CHARS} characters). At most {left} sprites: Google draws each one as a transparent picture, all in one art style.'),
+                       f'(at most {GA.MAX_LOOK_CHARS} characters). At most {left} NEW sprites' + (' beyond the roles in already_decided' if made else '') +
+                       ': Google draws each one as a transparent picture, all in one art style.'),
             'use': ('Draw every one with g.drawSprite(c, role, x, feetY, height, {face: 1|-1, sx, sy, rot, center: true|false}, function (c) { ...the same thing drawn '
                     'with code (Studio.art, paths) ... }): it draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
                     '(x, feetY) is its centre), and calls the function ONLY when that picture is missing (it failed or has not loaded): always give that function. '
@@ -338,7 +361,8 @@ def _sprite_note(state: FreeState) -> dict:
             'max_sprites': left}
     if made:
         note['already_decided'] = made
-        note['keep'] = 'Keep these role names: their pictures are made once per build; a new role is drawn only while the cap allows.'
+        note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '
+                        'Only a NEW role takes one of the remaining pictures.')
     return note
 
 
@@ -433,10 +457,11 @@ class FreeProbeExecutor(GameProbeExecutor):
                                                     'picture, input changes the picture, phone controls and HUD, end screen where the bot reached an end')
         warning = _art_warning(getattr(self, 'state', None))
         art = getattr(getattr(self, 'state', None), 'art', None)
-        if self.last_behavior and art is not None and art.report.get('roles'):
-            # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row)
-            self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in art.report['roles']],
-                                      art_fallbacks=GA.fallbacks(art.report))
+        rows = art_rows(self.state) if art is not None else []
+        if self.last_behavior and rows:
+            # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
+            self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
+                                      art_fallbacks=GA.fallbacks({'roles': rows}))
         if self.last_behavior and warning:
             # a provider failure is in the build's evidence (the behaviour row), not only in a log line: the game shipped without that art (nothing is added without art)
             self.last_behavior = dict(self.last_behavior, art_warning=warning, summary=str(self.last_behavior.get('summary', '')) + ' ' + warning)

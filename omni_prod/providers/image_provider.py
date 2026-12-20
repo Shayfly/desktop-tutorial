@@ -211,19 +211,46 @@ class SubmissionRecord:
     preexisting: bool
 
 
+class SubmissionCapReached(RuntimeError):
+    """A capped begin (CappedJournal) found the cap of its prefix already used: no row was written and nothing is sent."""
+
+
+def _like_prefix(prefix: str) -> str:
+    """A LIKE pattern matching exactly the keys that start with `prefix` (its own % _ and backslash escaped)."""
+    return prefix.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+
+
 class MemorySubmissionJournal:
     """Process-local journal (tests only). Production uses PostgresSubmissionJournal."""
 
     durable = False
 
     def __init__(self) -> None:
+        import threading
         self._rows: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    def keys_with_prefix(self, prefix: str) -> set:
+        with self._lock:
+            return {k for k in self._rows if k.startswith(prefix)}
+
+    def begin_capped(self, idempotency_key: str, *, provider: str, prefix: str, cap: int) -> SubmissionRecord:
+        """begin(), refused with SubmissionCapReached when `cap` other keys of `prefix` are already written: the count and the
+        write are one step under the journal's lock, so two workers of one build cannot both take the last slot."""
+        with self._lock:
+            if idempotency_key not in self._rows and sum(1 for k in self._rows if k.startswith(prefix)) >= cap:
+                raise SubmissionCapReached(f'{cap} submissions of {prefix!r} are already in the journal')
+            return self._begin(idempotency_key, provider=provider)
 
     def find(self, key):
         row = self._rows.get(key)
         return None if row is None else SubmissionRecord(key, row['provider'], row['state'], row['provider_task_id'], True)
 
     def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
+        with self._lock:
+            return self._begin(idempotency_key, provider=provider)
+
+    def _begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
         row = self._rows.get(idempotency_key)
         if row is None:
             self._rows[idempotency_key] = {"provider": provider, "state": "INTENT", "provider_task_id": None}
@@ -239,9 +266,10 @@ class MemorySubmissionJournal:
         row.update(state="SUBMITTED", provider_task_id=provider_task_id)
 
     def clear(self, idempotency_key: str) -> None:
-        row = self._rows.get(idempotency_key)
-        if row is not None and row["provider_task_id"] is None:
-            del self._rows[idempotency_key]
+        with self._lock:
+            row = self._rows.get(idempotency_key)
+            if row is not None and row["provider_task_id"] is None:
+                del self._rows[idempotency_key]
 
 
 class PostgresSubmissionJournal:
@@ -259,26 +287,57 @@ class PostgresSubmissionJournal:
                 row = cur.fetchone()
         return None if row is None else SubmissionRecord(*row, True)
 
+    def keys_with_prefix(self, prefix: str) -> set:
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT idempotency_key FROM media_provider_submissions WHERE idempotency_key LIKE %s ESCAPE '\\'", (_like_prefix(prefix),))
+                return {r[0] for r in cur.fetchall()}
+
+    def begin_capped(self, idempotency_key: str, *, provider: str, prefix: str, cap: int) -> SubmissionRecord:
+        """begin(), refused with SubmissionCapReached when `cap` other keys of `prefix` are already written. ONE transaction holds
+        an advisory lock on the prefix while it counts and inserts, so two workers of one build (a re-queued attempt, a zombie)
+        cannot both take the last slot."""
+        with self._pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (prefix,))
+                    cur.execute("SELECT 1 FROM media_provider_submissions WHERE idempotency_key=%s", (idempotency_key,))
+                    if cur.fetchone() is None:
+                        cur.execute("SELECT count(*) FROM media_provider_submissions WHERE idempotency_key LIKE %s ESCAPE '\\'", (_like_prefix(prefix),))
+                        if cur.fetchone()[0] >= cap:
+                            raise SubmissionCapReached(f'{cap} submissions of {prefix!r} are already in the journal')
+                    row, preexisting = self._insert(cur, idempotency_key, provider)
+        return self._record(row, provider, preexisting)
+
     def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
         with self._pool.connection() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
-                    cur.execute(
-                        "INSERT INTO media_provider_submissions(idempotency_key, provider, state) "
-                        "VALUES(%s,%s,'INTENT') ON CONFLICT (idempotency_key) DO NOTHING "
-                        "RETURNING idempotency_key, provider, state, provider_task_id",
-                        (idempotency_key, provider),
-                    )
-                    row = cur.fetchone()
-                    preexisting = False
-                    if row is None:
-                        preexisting = True
-                        cur.execute(
-                            "SELECT idempotency_key, provider, state, provider_task_id "
-                            "FROM media_provider_submissions WHERE idempotency_key=%s FOR UPDATE",
-                            (idempotency_key,),
-                        )
-                        row = cur.fetchone()
+                    row, preexisting = self._insert(cur, idempotency_key, provider)
+        return self._record(row, provider, preexisting)
+
+    @staticmethod
+    def _insert(cur, idempotency_key: str, provider: str):
+        cur.execute(
+            "INSERT INTO media_provider_submissions(idempotency_key, provider, state) "
+            "VALUES(%s,%s,'INTENT') ON CONFLICT (idempotency_key) DO NOTHING "
+            "RETURNING idempotency_key, provider, state, provider_task_id",
+            (idempotency_key, provider),
+        )
+        row = cur.fetchone()
+        preexisting = False
+        if row is None:
+            preexisting = True
+            cur.execute(
+                "SELECT idempotency_key, provider, state, provider_task_id "
+                "FROM media_provider_submissions WHERE idempotency_key=%s FOR UPDATE",
+                (idempotency_key,),
+            )
+            row = cur.fetchone()
+        return row, preexisting
+
+    @staticmethod
+    def _record(row, provider: str, preexisting: bool) -> SubmissionRecord:
         if row is None:
             raise RuntimeError("submission journal row vanished")
         if row[1] != provider:
@@ -306,6 +365,35 @@ class PostgresSubmissionJournal:
                         "WHERE idempotency_key=%s AND state='INTENT' AND provider_task_id IS NULL",
                         (idempotency_key,),
                     )
+
+
+class CappedJournal:
+    """A journal whose begin() for a key under `prefix` is capped at `cap` keys of that prefix (begin_capped of the inner journal):
+    the owner's 20 pictures of one game build, counted in the durable journal across attempts and workers. Every other key, and
+    every other call, goes to the inner journal unchanged."""
+
+    def __init__(self, inner, *, prefix: str, cap: int) -> None:
+        if cap < 1 or not prefix:
+            raise ValueError('a capped journal needs a prefix and a cap of at least 1')
+        self.inner, self.prefix, self.cap = inner, prefix, int(cap)
+        self.durable = getattr(inner, 'durable', False)
+
+    def begin(self, idempotency_key: str, *, provider: str) -> SubmissionRecord:
+        if idempotency_key.startswith(self.prefix):
+            return self.inner.begin_capped(idempotency_key, provider=provider, prefix=self.prefix, cap=self.cap)
+        return self.inner.begin(idempotency_key, provider=provider)
+
+    def keys_with_prefix(self, prefix: str) -> set:
+        return self.inner.keys_with_prefix(prefix)
+
+    def find(self, key):
+        return self.inner.find(key)
+
+    def record_task(self, idempotency_key: str, provider_task_id: str) -> None:
+        self.inner.record_task(idempotency_key, provider_task_id)
+
+    def clear(self, idempotency_key: str) -> None:
+        self.inner.clear(idempotency_key)
 
 
 # --------------------------------------------------------------------------

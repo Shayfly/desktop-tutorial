@@ -105,9 +105,24 @@ def test_the_code_may_draw_only_the_roles_its_answer_names():
             "draw: function (g, c) { g.drawSprite(c, 'bat', 10, 10, 20, {}, function (c) {}); var im = g.sprite('coin'); } });")
     assert GA.sprite_roles_in(game) == {'bat', 'coin'}
     with pytest.raises(B.InvalidFreeGame) as e:
-        B._parse({'title': 't', 'lang': 'en', 'code': game, 'sprites': [{'role': 'bat', 'kind': 'enemy', 'look': 'a bat'}]})
+        B._parse({'title': 't', 'lang': 'en', 'code': game, 'sprites': [{'role': 'bat', 'kind': 'enemy', 'look': 'a bat'}]}, sprites_known=set())
     assert "['coin']" in str(e.value)
-    B._parse({'title': 't', 'lang': 'en', 'code': game, 'sprites': [{'role': 'bat', 'kind': 'enemy', 'look': 'a bat'}, {'role': 'coin', 'kind': 'collectible', 'look': 'a coin'}]})
+    B._parse({'title': 't', 'lang': 'en', 'code': game, 'sprites': [{'role': 'bat', 'kind': 'enemy', 'look': 'a bat'}, {'role': 'coin', 'kind': 'collectible', 'look': 'a coin'}]},
+             sprites_known=set())
+    # a repair answer may draw a role this build already decided without naming it again (the review of #842, S6)
+    B._parse({'title': 't', 'lang': 'en', 'code': game, 'sprites': [{'role': 'bat', 'kind': 'enemy', 'look': 'a bat'}]}, sprites_known={'coin'})
+
+
+def test_with_no_art_plan_the_answer_is_parsed_exactly_as_on_main():
+    """The review of #842, S5: the flag off equals main. An unnamed role, a bad `sprites` list: neither is a problem without an art plan."""
+    game = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Tap to play it now', win: 'w', lose: 'l' }, init: function (g) {}, update: function (g, dt, i) {}, "
+            "draw: function (g, c) { g.drawSprite(c, 'bat', 10, 10, 20, {}, function (c) {}); } });")
+    assert B._parse({'title': 't', 'lang': 'en', 'code': game, 'sprites': 'not a list'})[3] == game
+    s = B.FreeState(build_id='b0')
+    s.request = 'a game'
+    gw = Gateway([answer(code=game, sprites_=[{'role': 'Bad Role', 'kind': 'x', 'look': ''}])])
+    B.FreeGenerator(gw, s).generate(None)
+    assert s.sprites == [] and s.art is None and len(gw.calls) == 1
 
 
 # ---- Google draws each one, transparent, in one style ----------------------------------------------------------------------------------------------------
@@ -135,7 +150,7 @@ def test_every_named_sprite_is_asked_as_a_transparent_picture_and_lands_in_the_r
 def test_one_style_every_prompt_of_the_game_starts_with_the_same_anchor_and_the_hero_is_asked_first():
     t = Transport()
     art = art_for(provider(t))
-    GA.draw_sprites(provider(t), art, build_id='b1', reference='off',
+    GA.draw_sprites(provider(t), art, build_id='b1', reference='off', parallel=1,
                     sprites=[{'role': 'rock', 'kind': 'obstacle', 'look': 'a grey rock'}, {'role': 'pilot', 'kind': 'hero', 'look': 'a pilot'}])
     anchor = GA.style_anchor('a space courier game')
     assert all(p.startswith(anchor + '\n') for p in t.prompts())
@@ -201,9 +216,10 @@ def test_check_image_is_the_net_for_any_provider():
 # ---- the cap of 20 (in code) --------------------------------------------------------------------------------------------------------------------------------
 def test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included():
     t = Transport()
-    art = art_for(provider(t), photo=PHOTO, consent=CONSENT)            # 1 hero + 5 backgrounds
+    p = provider(t)
+    art = art_for(p, photo=PHOTO, consent=CONSENT)                       # 1 hero + 5 backgrounds
     assert len(t.calls) == 1 + GA.STAGES
-    GA.draw_sprites(provider(t), art, build_id='b1', reference='off', sprites=sprites(25))
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(25))
     assert GA.MAX_IMAGES == 20
     assert len(t.calls) == GA.MAX_IMAGES                                  # 6 + 14, and not one more
     rows = [r for r in art.report['roles'] if r['role'].startswith('thing-')]
@@ -223,12 +239,12 @@ def test_a_request_refused_before_it_left_does_not_use_a_slot_of_the_cap():
 
         def collect(self, handle):
             return types.SimpleNamespace(payloads=[types.SimpleNamespace(data=sprite_png(), mime_type='image/png')])
-    art = GA.ArtResult(english='a game', slots=GA.MAX_IMAGES - 1)
-    GA.draw_sprites(Pricey(), art, build_id='b1', reference='off',
+    art = GA.ArtResult(english='a game', local={f'earlier-{i}' for i in range(GA.MAX_IMAGES - 1)})       # a provider with no journal: counted in this process
+    GA.draw_sprites(Pricey(), art, build_id='b1', reference='off', parallel=1,
                     sprites=[{'role': 'thing-0', 'kind': 'enemy', 'look': 'thing-0 the first'}, {'role': 'thing-1', 'kind': 'enemy', 'look': 'the second'}])
     rows = {r['role']: r for r in art.report['roles']}
     assert rows['thing-0']['source'] == 'fallback' and 'refused before any request' in rows['thing-0']['reason']
-    assert rows['thing-1']['source'] == 'other' and art.slots == GA.MAX_IMAGES
+    assert rows['thing-1']['source'] == 'other' and GA.counted(art, Pricey(), 'b1') == GA.MAX_IMAGES
 
 
 # ---- the kill switch (the provider's own, in code) ---------------------------------------------------------------------------------------------------------
@@ -253,6 +269,7 @@ def test_a_repair_round_asks_nothing_again_and_a_new_role_once():
     GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=[{**s, 'look': 'drawn otherwise now'} for s in sprites(2)])
     assert len(t.calls) == n and art.spend['quoted'] == quoted              # nothing asked, nothing quoted again
     assert {r['role']: r['source'] for r in art.report['roles']}['thing-0'] == 'google'
+    assert 'note' not in {r['role']: r for r in art.report['roles']}['thing-0']        # not asked again at all (a re-ask would read the stored picture)
     GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(3))
     assert len(t.calls) == n + 1
 
@@ -325,7 +342,8 @@ def test_a_repair_round_reuses_every_sprite_and_pays_nothing_again():
     n, quoted = len(t.calls), s.art.spend['quoted']
     gw.answers = [answer()]
     B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])
-    assert len(t.calls) == n and s.art.spend['quoted'] == quoted and s.art.slots == GA.STAGES + 2
+    assert len(t.calls) == n and s.art.spend['quoted'] == quoted and GA.counted(s.art, s.art_plan.provider, 'b9') == GA.STAGES + 2
+    assert not any(r.get('note') for r in s.art.report['roles'])                          # no role was asked again (a re-ask reads the stored picture)
     sent = json.loads(gw.calls[-1]['user'])
     assert {r['role'] for r in sent['sprite_art']['already_decided']} == {'pilot', 'rock'}
 
@@ -358,3 +376,196 @@ def test_a_bad_sprite_path_or_a_role_that_is_not_its_file_is_refused_by_the_page
         assemble.build_page(GAME, title='t', lang='en', art={'sprites': {'rock': 'assets/148ai-sprite-pilot.png'}})
     with pytest.raises(ValueError, match='148ai-sprite'):
         assemble.build_page(GAME, title='t', lang='en', art={'sprites': {'rock': 'http://x/rock.png'}})
+
+
+# ---- the review of #842 (coordinator, 2026-12-20) ----------------------------------------------------------------------------------------------------------------
+import threading
+import time
+
+from omni_prod.providers.image_provider import CappedJournal, SubmissionCapReached
+
+
+def journal_keys(journal, build='b1'):
+    return {k for k in journal.keys_with_prefix(GA.art_prefix(build))}
+
+
+def test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_twenty():
+    t, journal, store = Transport(), Durable(), MemoryArtifactStore()
+    first = art_for(provider(t, journal=journal, store=store))                       # attempt 1: 5 backgrounds
+    GA.draw_sprites(provider(t, journal=journal, store=store), first, build_id='b1', reference='off', sprites=sprites(10))
+    assert len(t.calls) == GA.STAGES + 10
+    second = art_for(provider(t, journal=journal, store=store))                      # attempt 2 (re-queued): the 5 backgrounds are reused, not counted twice
+    GA.draw_sprites(provider(t, journal=journal, store=store), second, build_id='b1', reference='off', sprites=sprites(10, start=10))
+    assert len(t.calls) == GA.MAX_IMAGES and len(journal_keys(journal)) == GA.MAX_IMAGES
+    rows = {r['role']: r for r in second.report['roles']}
+    assert sum(1 for i in range(10, 20) if rows[f'thing-{i}']['source'] == 'google') == GA.MAX_IMAGES - GA.STAGES - 10
+    assert all('over the cap of 20' in rows[f'thing-{i}']['reason'] for i in range(10, 20) if rows[f'thing-{i}']['source'] == 'fallback')
+    assert second.report['cap']['counted'] == GA.MAX_IMAGES
+
+
+def test_s1_a_zombie_first_worker_cannot_push_the_count_past_twenty():
+    t, journal, store = Transport(), Durable(), MemoryArtifactStore()
+    zombie = art_for(provider(t, journal=journal, store=store))
+    GA.draw_sprites(provider(t, journal=journal, store=store), zombie, build_id='b1', reference='off', sprites=sprites(8))
+    new = art_for(provider(t, journal=journal, store=store))
+    GA.draw_sprites(provider(t, journal=journal, store=store), new, build_id='b1', reference='off', sprites=sprites(7, start=100))
+    assert len(t.calls) == GA.MAX_IMAGES
+    GA.draw_sprites(provider(t, journal=journal, store=store), zombie, build_id='b1', reference='off', sprites=sprites(5, start=200))     # the zombie goes on
+    assert len(t.calls) == GA.MAX_IMAGES and len(journal_keys(journal)) == GA.MAX_IMAGES
+    assert all(r['source'] == 'fallback' for r in zombie.report['roles'] if r['role'] in {f'thing-{i}' for i in range(200, 205)})
+
+
+def test_s1_the_capped_journal_refuses_the_21st_key_of_a_build_in_one_step_even_when_both_workers_checked_first():
+    """The race the in-process count cannot close: two workers both saw 19 and both send. The journal itself refuses the second key, before any HTTP."""
+    t, inner, store = Transport(), Durable(), MemoryArtifactStore()
+    capped = CappedJournal(inner, prefix=GA.art_prefix('b1'), cap=GA.MAX_IMAGES)
+    p = provider(t, journal=capped, store=store)
+    for i in range(GA.MAX_IMAGES - 1):
+        inner.begin(f'{GA.art_prefix("b1")}earlier-{i}:0', provider=p.name)
+    req = lambda role: __import__('omni_prod.capabilities', fromlist=['CapabilityRequirement']).CapabilityRequirement(      # noqa: E731
+        id=f'game-free-art-sprite-{role}', key='media.image.generate', purpose='p', required=False,
+        constraints={'prompt': f'a {role}', 'aspect_ratio': '1:1', 'background': 'transparent'})
+    p.submit(req('a'), idempotency_key=GA.art_prefix('b1') + 'sprite-a')
+    assert len(t.calls) == 1
+    with pytest.raises(SubmissionCapReached):
+        p.submit(req('b'), idempotency_key=GA.art_prefix('b1') + 'sprite-b')
+    assert len(t.calls) == 1 and len(journal_keys(inner)) == GA.MAX_IMAGES
+    p.submit(req('a'), idempotency_key=GA.art_prefix('b1') + 'sprite-a')                                     # a key already in the journal is reused, never refused
+    inner.begin('b2:game-free-art:x:0', provider=p.name)                                                     # another build's keys are not this cap's
+
+
+def test_s1_concurrent_workers_of_one_build_stay_at_twenty():
+    t, inner, store = Transport(), Durable(), MemoryArtifactStore()
+    capped = CappedJournal(inner, prefix=GA.art_prefix('b1'), cap=GA.MAX_IMAGES)
+    arts = [GA.ArtResult(english='a game') for _ in range(3)]
+    threads = [threading.Thread(target=GA.draw_sprites, args=(provider(t, journal=capped, store=store), a),
+                                kwargs=dict(build_id='b1', reference='off', sprites=sprites(15, start=100 * i))) for i, a in enumerate(arts)]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    assert len(t.calls) == GA.MAX_IMAGES and len(journal_keys(inner)) == GA.MAX_IMAGES
+
+
+def test_s2_a_resumed_build_whose_prompt_changed_reuses_the_paid_picture_with_no_call():
+    t, journal, store = Transport(), Durable(), MemoryArtifactStore()
+    first = GA.generate(provider(t, journal=journal, store=store), build_id='b1', description='a space game', translate=lambda s: s)
+    GA.draw_sprites(provider(t, journal=journal, store=store), first, build_id='b1', reference='off', sprites=sprites(2))
+    n = len(t.calls)
+    again = GA.generate(provider(t, journal=journal, store=store), build_id='b1', description='a space game, translated otherwise', translate=lambda s: s)
+    GA.draw_sprites(provider(t, journal=journal, store=store), again, build_id='b1', reference='off',
+                    sprites=[{**x, 'look': 'drawn otherwise on attempt two'} for x in sprites(2)])
+    assert len(t.calls) == n
+    rows = {r['role']: r for r in again.report['roles']}
+    for role in ['stage-1', 'thing-0', 'thing-1']:
+        assert rows[role]['source'] == 'google' and rows[role]['note'] == GA.STORED_NOTE and rows[role]['quoted_usd'] is None
+    assert again.sprites.keys() == first.sprites.keys() and again.spend['quoted'] == 0
+
+
+def test_s3_a_role_with_a_trailing_newline_is_refused_before_any_request():
+    _, problems = GA.parse_sprites([{'role': 'bat\n', 'kind': 'enemy', 'look': 'a bat'}])
+    assert problems and 'lowercase' in problems[0]
+    assert B.art_paths({'assets/148ai-sprite-bat.png\n': ''})['sprites'] == {}
+    with pytest.raises(ValueError):
+        assemble.build_page(GAME, title='t', lang='en', art={'sprites': {'bat': 'assets/148ai-sprite-bat.png\n'}})
+
+
+class Ambiguous(OpaqueProvider):
+    """A provider with no journal whose every request leaves and never comes back whole: each one may have been charged."""
+
+    def __init__(self):
+        self.submits = 0
+        self.lock = threading.Lock()
+
+    def submit(self, req, idempotency_key):
+        with self.lock:
+            self.submits += 1
+        raise RuntimeError('the request may have arrived; no answer')
+
+
+def test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_twenty():
+    p = Ambiguous()
+    art = GA.ArtResult(english='a game')
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(25))
+    assert p.submits == GA.MAX_IMAGES
+    t = Transport(fail_on=set(range(1, 100)))                         # the Google road: every request ends ambiguously, its journal row stays
+    gp = provider(t)
+    GA.draw_sprites(gp, GA.ArtResult(english='a game'), build_id='b1', reference='off', sprites=sprites(25))
+    assert len(t.calls) == GA.MAX_IMAGES
+
+
+class Slow(OpaqueProvider):
+    def __init__(self, delay):
+        self.delay, self.now, self.most, self.lock = delay, 0, 0, threading.Lock()
+
+    def submit(self, req, idempotency_key):
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+        time.sleep(self.delay)
+        with self.lock:
+            self.now -= 1
+        return idempotency_key
+
+    def collect(self, handle):
+        return types.SimpleNamespace(payloads=[types.SimpleNamespace(data=sprite_png(), mime_type='image/png')])
+
+
+def test_s7_at_most_four_requests_at_a_time_and_all_of_them_drawn():
+    p = Slow(0.15)
+    art = GA.ArtResult(english='a game')
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(10))
+    assert p.most == GA.ART_PARALLEL == 4 and len(art.sprites) == 10
+
+
+def test_s7_a_round_past_its_budget_falls_back_in_code_and_the_build_goes_on():
+    p = Slow(1.5)
+    art = GA.ArtResult(english='a game')
+    began = time.monotonic()
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(6), budget_s=0.3)
+    took = time.monotonic() - began
+    assert took < 1.2, took
+    rows = {r['role']: r for r in art.report['roles']}
+    assert all(rows[f'thing-{i}']['source'] == 'fallback' and 'art budget of 0.3 s' in rows[f'thing-{i}']['reason'] for i in range(6))
+    assert not art.decided                                        # not decided: a later round reuses a picture that landed late
+    assert GA.ART_BUDGET_S == 240
+
+
+def test_s7_a_picture_that_landed_after_the_budget_is_reused_by_the_next_round_for_free():
+    class Late(Transport):
+        def __call__(self, req, **kw):
+            time.sleep(0.6)
+            return super().__call__(req, **kw)
+    t = Late()
+    p = provider(t)
+    art = GA.ArtResult(english='a game')
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(2), budget_s=0.2)
+    assert not art.sprites
+    time.sleep(1.2)                                               # the two requests finish in the background and store their pictures
+    n = len(t.calls)
+    GA.draw_sprites(p, art, build_id='b1', reference='off', sprites=sprites(2))
+    assert len(t.calls) == n == 2 and set(art.sprites) == {'thing-0', 'thing-1'}
+    assert all(r['note'] == GA.STORED_NOTE for r in art.report['roles'])
+
+
+def test_n1_art_json_and_the_evidence_list_the_same_roles():
+    code = GAME.replace("g.drawSprite(c, 'rock'", "g.drawSprite(c, 'ghost', 1, 1, 1, {}, function (c) {}); g.drawSprite(c, 'rock'")
+    t = Transport(fail_on={GA.STAGES + 2})
+    s, _, files = built(t, answers=[answer(code=code, sprites_=SPRITES + [{'role': 'ghost', 'kind': 'enemy', 'look': 'a ghost'}])])
+    s.code = s.code + " g.drawSprite(c, 'late', 1, 1, 1, {}, function (c) {});"           # a role the code draws that no answer named
+    files = {f.path: f.content for f in B._patch(s, (s.title, s.lang, s.notes, s.code))}
+    stage = B.FreeProbeExecutor(lambda page, files=None: {'ok': True, 'findings': [], 'measures': {}})
+    stage.state = s
+    stage.check(repository=files, spec=None, report=types.SimpleNamespace(passed=True, failures=(), tests_executed=1))
+    art = json.loads(files['.omni/art.json'])
+    assert [f['role'] for f in stage.last_behavior['art_fallbacks']] == art['fallbacks']
+    assert [r['role'] for r in stage.last_behavior['art_roles']] == [r['role'] for r in art['roles']]
+    assert 'late' in art['fallbacks']
+
+
+def test_s6_after_the_cap_the_repair_prompt_asks_only_for_new_roles():
+    t = Transport()
+    s, gw, _ = built(t, answers=[answer(sprites_=SPRITES + sprites(18))])
+    gw.answers = [answer()]
+    B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])
+    note = json.loads(gw.calls[-1]['user'])['sprite_art']
+    assert note['max_sprites'] == 0 and 'At most 0 NEW sprites beyond the roles in already_decided' in note['answer']
+    assert len(note['already_decided']) == 20

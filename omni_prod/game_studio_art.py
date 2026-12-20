@@ -32,6 +32,8 @@ import hashlib
 import os
 from dataclasses import dataclass, field
 import re
+import threading
+import time
 from decimal import Decimal
 
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
@@ -55,10 +57,13 @@ MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
 MAX_IMAGES = 20
 SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop')
 SPRITE_PATH = 'assets/148ai-sprite-{role}.png'
-ROLE_RE = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
+ROLE_RE = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*')      # fullmatch: '$' would let 'bat\n' through
 MAX_ROLE_CHARS, MAX_LOOK_CHARS = 24, 300
 MAX_SPRITE_BYTES = 160_000         # one sprite as carried: 5 stages, a hero and 14 sprites stay under 4.5 MB
 SPRITE_SIDES = (512, 384, 320, 256)
+# The coordinator's review of #842 (S7): the sprites of one round are asked at most ART_PARALLEL at a time and within ART_BUDGET_S seconds of wall
+# clock; a role not done by then is drawn in code (its reason says so) and the build goes on. A later round reuses a picture that landed late.
+ART_PARALLEL, ART_BUDGET_S = 4, 240.0
 
 
 @dataclass
@@ -155,7 +160,7 @@ def parse_sprites(raw) -> tuple[list[dict], list[str]]:
             problems.append(f'sprites[{i}] must be an object {{"role", "kind", "look"}}')
             continue
         role, kind, look = item.get('role'), item.get('kind'), item.get('look')
-        if not isinstance(role, str) or len(role) > MAX_ROLE_CHARS or not ROLE_RE.match(role):
+        if not isinstance(role, str) or len(role) > MAX_ROLE_CHARS or not ROLE_RE.fullmatch(role):
             problems.append(f'sprites[{i}].role must be lowercase letters and digits joined by single hyphens, at most {MAX_ROLE_CHARS} characters, not {str(role)[:40]!r}')
             continue
         if role in seen:
@@ -189,8 +194,11 @@ class ArtResult:
     sprites: dict = field(default_factory=dict)      # role -> repository path of a generated sprite (only the roles Google drew)
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     english: str = ''                                # the game's description in English, translated once
-    slots: int = 0                                   # pictures counted against MAX_IMAGES: every request that may have reached the provider, and an approved hero
+    extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
+    local: set = field(default_factory=set)          # roles whose request may have left in THIS process: the count when the provider keeps no journal
+    pending: set = field(default_factory=set)        # roles holding a slot right now (asked, not settled): parallel requests never overrun the cap
     spend: dict = field(default_factory=lambda: {'quoted': Decimal('0')})
+    lock: object = field(default_factory=threading.Lock, repr=False, compare=False)
 
 
 def _fit(data: bytes, mime: str, *, label: str) -> tuple[bytes, str]:
@@ -222,9 +230,32 @@ def _fit_png(data: bytes, label: str, *, sides=(768, 640, 512, 384), max_bytes: 
     raise ArtError(f'{label} does not fit {max_bytes} bytes as a lossless PNG even at {sides[-1]} px')
 
 
+class _NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+_NO_LOCK = _NoLock()
+
+
+def art_prefix(build_id: str) -> str:
+    """The idempotency keys of one build's generated art all start with this; the journal's child keys add ':<index>'."""
+    return f'{build_id}:game-free-art:'
+
+
 def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
-         shows_person: bool = True, transparent: bool = False) -> tuple[bytes, str]:
+         shows_person: bool = True, transparent: bool = False, lock=None) -> tuple[bytes, str]:
     from .capabilities import CapabilityRequirement
+    stored = getattr(provider, 'stored', None)
+    handle = stored(art_prefix(build_id) + role) if callable(stored) else None
+    if handle is not None:
+        # the review of #842 (S2): an earlier attempt of this build already paid for this role. Its picture is used as it is, whatever request
+        # made it (a new translation or look would make submit refuse the key): nothing is sent, nothing is quoted again, the report says so
+        note['stored'] = True
+        return _collect(provider, handle, role)
     constraints = {'prompt': prompt, 'aspect_ratio': ratio}
     if transparent:
         constraints['background'] = 'transparent'               # the transparent model (game_kit.art's road): refused before any call when none is configured
@@ -251,13 +282,18 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
     note['quote'] = str(price)
     if price > MAX_IMAGE_USD:
         raise ArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
-    if spend['quoted'] + price > MAX_BUILD_USD:
-        raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {MAX_BUILD_USD} USD cap of the art of one build')
-    spend['quoted'] += price
+    with (lock or _NO_LOCK):                                       # parallel sprites: the check and the sum are one step
+        if spend['quoted'] + price > MAX_BUILD_USD:
+            raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {MAX_BUILD_USD} USD cap of the art of one build')
+        spend['quoted'] += price
     note['requested'] = True                                     # from here the request may reach the provider: it counts against MAX_IMAGES
     if photo is not None:
         note['photo_request_made'] = True                        # from here the picture may have left the platform, whatever happens next
-    handle = provider.submit(req, idempotency_key=f'{build_id}:game-free-art:{role}')
+    handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role)
+    return _collect(provider, handle, role)
+
+
+def _collect(provider, handle, role: str) -> tuple[bytes, str]:
     state = provider.poll(handle)
     if state.status != 'SUCCEEDED':
         raise ArtError(f'the image provider ended {role} as {state.status}')
@@ -335,7 +371,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         path = HERO_PATH.format(n='1', ext=EXT[mime])
         out.files[path], out.hero = (bytes(data), mime), path
         rep['images'].append({'role': 'hero', 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'approved-preview'})
-        out.slots += 1                                       # a generated picture of this game (made in the preview): it counts against MAX_IMAGES
+        out.extra += 1                                       # a generated picture of this game (made in the preview): it counts against MAX_IMAGES
         _role(out, 'hero', 'hero', source=_source(provider), path=path, note='approved in the preview: not asked again, no quote')
         if photo is not None:
             rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
@@ -348,18 +384,21 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
         kind = 'hero' if role == 'hero' else 'background'
-        if not _take_slot(out):
+        if not _take_slot(out, provider, build_id, role):
             why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
             rep['failed'].append({'role': role, 'reason': why})
             _role(out, role, kind, reason=why)
             continue
         try:
-            data, mime = _ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note, spend=spend)
-            if ph is not None:
+            try:
+                data, mime = _ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
+                                  spend=spend, lock=out.lock)
+            finally:
+                _settle_slot(out, role, note)
+            if ph is not None and not note.get('stored'):
                 rep['photo']['sent'] = True
             data, mime = _fit_png(data, role) if role == 'hero' else _fit(data, mime, label=role)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the picture is absent, nothing replaces it
-            _release_slot(out, note)
             if ph is not None and note.get('photo_request_made'):
                 rep['photo']['sent'] = 'unknown'                  # the request went out and did not come back whole: say that, not "no"
             why = f'{type(exc).__name__}: {str(exc)[:200]}'
@@ -372,26 +411,59 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             out.hero = path
         else:
             out.stages.append(path)
-        rep['images'].append({**{k: v for k, v in note.items() if k not in ('requested', 'photo_request_made')}, 'path': path, 'bytes': len(data),
+        rep['images'].append({**{k: v for k, v in note.items() if k not in ('requested', 'photo_request_made', 'stored')}, 'path': path, 'bytes': len(data),
                               'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
-        _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'))
-    _cost(out)
+        _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+    _cost(out, provider, build_id)
     return out
 
 
 # ---- the cap, the per-role report ----------------------------------------------------------------------------------------------------------------------
-def _take_slot(art: ArtResult) -> bool:
-    """One more picture of this game, if the cap allows it (MAX_IMAGES, the owner's 20). False: the role is NOT asked; the caller says why."""
-    if art.slots >= MAX_IMAGES:
-        return False
-    art.slots += 1
-    return True
+# The cap of MAX_IMAGES is per BUILD (the review of #842, S1): it is counted from the provider's durable journal (the idempotency keys of this build's
+# art: art_prefix), so a re-queued attempt or a zombie worker of the same build sees what the other one asked. A role already in the journal is reused,
+# never counted twice. A provider with no journal (a test double, another make) is counted in this process. The worker also wraps the journal in
+# image_provider.CappedJournal, which refuses the 21st key in the same database transaction that would write it (the race of two workers).
+STORED_NOTE = 'the picture an earlier attempt of this build paid for: reused, nothing asked or quoted again'
 
 
-def _release_slot(art: ArtResult, note: dict) -> None:
-    """A request refused before it could reach the provider (no price, over a money cap, a transparent model missing) spent nothing: its slot is free again."""
-    if not note.get('requested'):
-        art.slots -= 1
+def _journal(provider):
+    j = getattr(provider, 'journal', None)
+    return j if j is not None and callable(getattr(j, 'keys_with_prefix', None)) else None
+
+
+def _used(art: ArtResult, provider, build_id: str) -> set:
+    """The roles that count against the cap now (the caller holds art.lock): in the journal (or asked in this process) and those holding a slot."""
+    journal, prefix = _journal(provider), art_prefix(build_id)
+    if journal is not None:
+        roles = {k[len(prefix):].rsplit(':', 1)[0] for k in journal.keys_with_prefix(prefix)}
+    else:
+        roles = set(art.local)
+    return roles | art.pending
+
+
+def counted(art: ArtResult, provider, build_id: str) -> int:
+    with art.lock:
+        return len(_used(art, provider, build_id)) + art.extra
+
+
+def _take_slot(art: ArtResult, provider, build_id: str, role: str) -> bool:
+    """A slot for `role` (its key role: 'hero', 'stage-2', 'sprite-bat'), taken BEFORE anything is sent. True when the role already counts (reused,
+    not counted twice) or the cap has room; False: the role is NOT asked and the caller says why."""
+    with art.lock:
+        used = _used(art, provider, build_id)
+        if role not in used and len(used) + art.extra >= MAX_IMAGES:
+            return False
+        art.pending.add(role)
+        return True
+
+
+def _settle_slot(art: ArtResult, role: str, note: dict) -> None:
+    """The request of `role` ended. When it may have reached the provider it counts from now on (the journal holds it, or this process does); a
+    request refused before it left (no price, over a money cap, no transparent model) spent nothing and frees its slot."""
+    with art.lock:
+        art.pending.discard(role)
+        if note.get('requested'):
+            art.local.add(role)
 
 
 def _source(provider) -> str:
@@ -407,13 +479,12 @@ def _role(art: ArtResult, role: str, kind: str, *, source: str = 'fallback', rea
         row['note'] = note
     rows = art.report.setdefault('roles', [])
     rows[:] = [r for r in rows if r['role'] != role] + [row]
-    art.report.setdefault('cap', {})['counted'] = art.slots
 
 
-def _cost(art: ArtResult) -> None:
+def _cost(art: ArtResult, provider, build_id: str) -> None:
     art.report['cost'] = {'quoted_usd': str(art.spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(MAX_BUILD_USD),
                           'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
-    art.report.setdefault('cap', {}).update(max_images=MAX_IMAGES, counted=art.slots)
+    art.report.setdefault('cap', {}).update(max_images=MAX_IMAGES, counted=counted(art, provider, build_id))
 
 
 def fallbacks(report: dict) -> list[dict]:
@@ -421,44 +492,58 @@ def fallbacks(report: dict) -> list[dict]:
     return [{'role': r['role'], 'kind': r.get('kind'), 'reason': r.get('reason')} for r in (report or {}).get('roles', []) if r.get('source') == 'fallback']
 
 
-def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None) -> ArtResult:
+def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None,
+                 parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
     """Ask the provider for every sprite the game named (parse_sprites) that this build has not decided yet: a TRANSPARENT picture each, in the game's one
-    style, within MAX_IMAGES. A role decided earlier in this build (a repair round) is never asked again, whatever its new look. A failure, a picture that
-    fails game_kit.art.check_image, or the cap: that role is drawn in code (the game's fallback) and the report says why. Never raises for a picture.
+    style, within MAX_IMAGES per build. At most `parallel` requests at a time, and within `budget_s` seconds of wall clock for this call: a role not done
+    by then is drawn in code with that reason and is NOT decided, so a later round gets its picture from the journal if it landed (no second spend).
+    A role decided earlier in this build (a repair round) is never asked again, whatever its new look. A failure, a picture that fails
+    game_kit.art.check_image, or the cap: that role is drawn in code (the game's fallback) and the report says why. Never raises for a picture.
     `reference`: 'off' | 'player' (default OMNI_GAME_ART_REFERENCE, game_kit.art.reference_mode): with 'player' the hero (a generated hero sprite, else
-    the cartoon of the customer's photo) is sent as the reference image of every other sprite."""
+    the cartoon of the customer's photo) is sent as the reference image of every other sprite, so the hero is asked first, alone."""
+    from concurrent.futures import ThreadPoolExecutor, wait
     from .game_kit.art import check_image, reference_mode
+    if parallel < 1 or not budget_s > 0:
+        raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
     mode = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
     rep = art.report
     rep.setdefault('roles', []), rep.setdefault('failed', []), rep.setdefault('images', [])
     english = art.english or 'a 2D game'
-    ordered = [s for s in sprites if s['kind'] == 'hero'] + [s for s in sprites if s['kind'] != 'hero']      # the hero first: the others can follow it
-    for s in ordered:
+    todo = []
+    for s in sprites:
         role, kind = s['role'], s['kind']
-        if role in art.decided:
+        if role in art.decided or any(t['role'] == role for t in todo):
             continue
-        art.decided.add(role)
         if kind == 'hero' and art.hero:
+            art.decided.add(role)
             _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
             continue
-        if not _take_slot(art):
-            why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
-            rep['failed'].append({'role': role, 'reason': why})
-            _role(art, role, kind, reason=why)
-            continue
-        ref, person = None, False
-        if mode == 'player' and kind != 'hero':
-            heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
-            hero_sprite = art.sprites[heroes[0]] if heroes else None
-            if hero_sprite:
-                ref = art.files[hero_sprite]
-            elif art.hero:
-                ref, person = art.files[art.hero], True
-        note = {'role': role}
+        todo.append(s)
+    deadline = time.monotonic() + budget_s
+    over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
+
+    def reference_for(kind):
+        if mode != 'player' or kind == 'hero':
+            return None, False
+        heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
+        if heroes:
+            return art.files[art.sprites[heroes[0]]], False
+        return (art.files[art.hero], True) if art.hero else (None, False)
+
+    def one(s):          # runs in a worker thread: it returns what happened and never touches the report or the files
+        role, kind, note = s['role'], s['kind'], {'role': s['role']}
+        if time.monotonic() >= deadline:
+            return 'late', None, note, None
         try:
-            data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio='1:1',
-                              prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref, consent=consent if person else None,
-                              shows_person=person, transparent=True, note=note, spend=art.spend)
+            if not _take_slot(art, provider, build_id, f'sprite-{role}'):
+                return 'cap', over_cap, note, None
+            ref, person = reference_for(kind)
+            try:
+                data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio='1:1',
+                                  prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
+                                  consent=consent if person else None, shows_person=person, transparent=True, note=note, spend=art.spend, lock=art.lock)
+            finally:
+                _settle_slot(art, f'sprite-{role}', note)
             if mime != 'image/png':
                 raise ArtError(f'a sprite must be a PNG with transparency, not {mime}')
             data, mime = _fit_png(data, role, sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)
@@ -466,17 +551,44 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             if why:
                 raise ArtError(why)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the game draws this role in code
-            _release_slot(art, note)
-            why = f'{type(exc).__name__}: {str(exc)[:200]}'
-            rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
-            _role(art, role, kind, reason=why, quoted=note.get('quote'))
-            continue
+            return 'failed', f'{type(exc).__name__}: {str(exc)[:200]}', note, None
+        return 'ok', (data, mime), note, ref
+
+    def apply(s, outcome, value, note, ref):        # the calling thread only
+        role, kind = s['role'], s['kind']
+        if outcome == 'late':
+            _role(art, role, kind, reason=f'not done within the art budget of {budget_s:g} s of this round: drawn in code (a later round reuses its picture if it lands)')
+            return
+        art.decided.add(role)
+        if outcome in ('cap', 'failed'):
+            rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
+            _role(art, role, kind, reason=value, quoted=note.get('quote'))
+            return
+        data, mime = value
         path = SPRITE_PATH.format(role=role)
         art.files[path], art.sprites[role] = (data, mime), path
         rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
-        _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'))
-    _cost(art)
+        _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+
+    heroes = [s for s in todo if s['kind'] == 'hero']
+    rest = [s for s in todo if s['kind'] != 'hero']
+    for batch in ([heroes, rest] if mode == 'player' else [heroes + rest]):        # the hero first and alone when the others follow it
+        if not batch:
+            continue
+        pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')
+        try:
+            futures = {pool.submit(one, s): s for s in batch}
+            done, late = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
+            for f in futures:                                         # in the order the game named them
+                if f in done:
+                    apply(futures[f], *f.result())
+                else:
+                    f.cancel()                                        # not started: it never takes a slot; started: its result is not used
+                    apply(futures[f], 'late', None, {'role': futures[f]['role']}, None)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+    _cost(art, provider, build_id)
     return art
 
 
