@@ -151,7 +151,7 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
     thr = max(MIN_MOVE_UNITS, 0.015 * min(W, H))
     cdp = ctx.new_cdp_session(page)
     if not page.evaluate('() => window.__studio.declared().tracked.length'):
-        bad('player_not_tracked', 'the game never called g.track(obj): declare what the player moves (the player, the ball, the aim) with g.track(obj), default fields x and y', CUSTOMER['player_not_tracked'])
+        bad('player_not_tracked', 'the game never called g.track(obj): declare what the player moves (the player, the ball, the aim) with g.track(obj) in init, for example: g.state.player = { x: 100, y: 200 }; g.track(g.state.player);', CUSTOMER['player_not_tracked'])
         return
     idle = _touch_run(page, cdp, None)
     rows, dead = [], []
@@ -299,7 +299,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad('play_area_small', f"the game's canvas covers {cover:.0%} of the window ({box['cw']:.0f} x {box['ch']:.0f} of {box['vw']:.0f} x {box['vh']:.0f}); at least {MIN_AREA:.0%}")
         decl = page.evaluate('() => window.__studio.declared()')
         if decl['play'] is None:
-            bad_for_customer('play_not_declared', 'the game never set g.play = {x, y, w, h} (world units) to the area where the game is played (the pitch, the arena, the board)' + (f": g.play is a {decl['playRaw']}, not an object of four finite numbers" if decl['playRaw'] else '') + '; set it in init and again in update (it follows g.W and g.H)', CUSTOMER['play_not_declared'])
+            bad_for_customer('play_not_declared', 'the game never set g.play = {x, y, w, h} (world units) to the area where the game is played (the pitch, the arena, the board)' + (f": g.play is a {decl['playRaw']}, not an object of four finite numbers" if decl['playRaw'] else '') + '; add it to update, for example: g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };', CUSTOMER['play_not_declared'])
         else:
             pl = decl['play']
             share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)

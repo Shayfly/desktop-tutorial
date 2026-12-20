@@ -205,6 +205,17 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=''), passes=('computer',))
         self.assertIn('play_not_declared', kinds(r))
 
+    def test_the_model_is_told_what_to_add_with_an_example_through_the_real_repair_path(self):
+        # the real probe's finding, through the executor's own report and the repairer's own message to the model: the declarations are required, so a model that forgot them must be told exactly what to write
+        from omni_prod.game_free import builder as B
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play='', track=''), passes=('phone',))
+        report = B.FreeProbeExecutor._report(object.__new__(B.FreeProbeExecutor), dict(r, ok=False))
+        by_kind = {f.message.split(' ')[0]: f.message for f in report.failures}
+        self.assertIn('g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };', by_kind['play_not_declared'])
+        self.assertIn('g.track(g.state.player);', by_kind['player_not_tracked'])
+        for message in by_kind.values():
+            self.assertLess(len(message), 700, 'the repairer cuts a message at 700 characters: the example must survive')
+
     def test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls(self):
         stick = "c.strokeStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 52, 0, 7); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 22, 0, 7); c.fill();"
         r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=stick), passes=('phone',))
