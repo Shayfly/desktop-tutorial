@@ -1,6 +1,30 @@
 {
  "rule": "Michael 2026-11-13: while identity.yml blocks, a flag-off change passes only with ONE signed entry that matches it exactly -- from_digest/to_digest and the exact added/removed/changed/data_changed gate-closure paths. No wildcards. reviewer must not be the author. Checked by scripts/identity_declared.py. to_digest is unique in this file: a consumed entry is never used twice. The one exception (release review 2026-11-26, docs/ops/worker-rollback.md): an entry with revert_of naming exactly one valid entry ABOVE it in this file, whose digests and path sets are exactly that entry's swapped, may repeat its from_digest as to_digest; the reverted entry is then consumed. A revert is appended at the end of changes; a plain entry may not repeat a to_digest declared above it.",
  "changes": [
+ {
+  "id": "skill-selection-stage-b-source-only",
+  "kind": "source_only",
+  "from_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+  "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+  "added": [],
+  "removed": [],
+  "changed": [
+   "omni_prod/autonomous_agents.py",
+   "omni_prod/investor_app.py",
+   "omni_prod/skill_selection.py"
+  ],
+  "data_changed": [],
+  "content": {
+   "omni_prod/autonomous_agents.py": "fc6653644009412ece934c4c44b5b2127157b6dce868053776e0f2e1ecc42f06",
+   "omni_prod/investor_app.py": "0310d78da59502ac75ded98eaecb61d5b5549c1729885c37d5be089e7fce1176",
+   "omni_prod/skill_selection.py": "b4be93c584d25e2437d21c5d164774c0f1efaf571a86474baf4e7e4e4fa8a2f8"
+  },
+  "reason": "PR #822 (skill selection stage B). The repair prompt of a build may be focused on the skills its review findings name, only when OMNI_SKILL_FOCUS is on (off by default, read once in investor_app._live_components and handed to SkillContext). The flag-off behavioural digest is equal (59ea6134 -> 59ea6134, measured with pipeline_identity on origin/main 74b4a4c8 and on the branch); the source moved because SkillContext/select gained the focus argument (skill_selection.py), RepairAgent passes its round's failures to it (autonomous_agents.py) and the build's context is made with the flag (investor_app.py). The flag-off prompts are byte for byte main's (tests/test_skill_focus.py::TestFlag). omni_prod/feature_flags.py, a file of the site_auth_v2 set, gained skill_focus_on(), which is what makes this identity check blocking; it is not part of the gate closure and is not in the path sets.",
+  "author": "claude",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-20",
+  "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 76b4ae3d (2026-12-20)."
+ },
   {
     "id": "sites-bundle-2026-11-26",
     "from_digest": "f2fd495d7d482cfec82093e5ccccf0d2965631b8ff3494c7871cced21bd40d76",
