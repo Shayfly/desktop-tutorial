@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_customer_view_probe_real.py",
+ "line_sha256": "9595217b82b683d596562150ae9cd7d860a9e04661f48a7b9dd5a772f1e1953a",
+ "count": 1,
+ "reason": "skipUnless(chromium and playwright) on the real-browser class: v24-ci has no Chromium; the browser-python job customer-view fails on any skipped test and on an empty report (same pattern as probe-crash).",
+ "pr": "819",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: prepared by Claude Code (author); signature is the owner's (CLAUDE.md section 8). Not signed under the 2026-11-28 standing approval by this task's brief."
+}
