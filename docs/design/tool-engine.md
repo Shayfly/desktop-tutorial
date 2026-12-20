@@ -68,19 +68,19 @@ The chain is built in this order:
 | Tool | Entry | In → out | Cost | Failure | Seam |
 |---|---|---|---|---|---|
 | Consistency gate | `consistency_gate.py:474` | repo → in-process syntax, import and route checks | none | `CONSISTENCY` failure (`:453`); EJ `consistency_gate` | pure (no boundary) |
-| Dependency gate | `dependency_policy.py:427` | repo → refuses installers | none | `UNSUPPORTED_DEPENDENCY` | `test_dependency_policy.py` (not read) |
+| Dependency gate | `dependency_policy.py:427` | repo → refuses installers | none | `UNSUPPORTED_DEPENDENCY`; no stage report of its own, only BSR `dependency_allowlist` | `test_dependency_policy.py` (not read) |
 | Verification group | `verification_group.py:107` | threshold, then every stage | none | `<LAYER>_EXCEPTION` / `_unspecified` (`:79-90`) | real chain: `test_verification_group.py` |
-| Preview smoke | `preview_smoke.py:261` | app start + GET / | chain TA row | `PREVIEW`; EJ `preview_smoke` | fake `_LocalSandbox` (`test_preview_smoke.py:45`), one of the five law-2 fakes |
+| Preview smoke | `preview_smoke.py:261` | app start + GET / | chain TA row | `PREVIEW`; EJ `preview_smoke` | sandbox double `_LocalSandbox` (`test_preview_smoke.py:45`), one of the five law-2 fakes |
 | Behaviour acceptance | `behavior_acceptance.py:202` | HTTP plan in sandbox | chain TA row | `BEHAVIOR`; EJ `behavior_acceptance` | fake `LocalSandbox` (`test_behavior_acceptance_in_build.py:67`), law-2 fake |
 | Browser probe (forms/JS) | `browser_probe.py:446` | repo → `last_probe` | chain TA row | `BROWSER`; EJ `browser_check` | real Chromium: `test_browser_probe.py:84`, `test_browser_probe_crash_real.py:38`. Fake `_Inner` |
 | Customer-view pass | `browser_probe.py:536` | probe view → verdict | as above | `GATE_WARN`/`GATE_NOT_RUN` log | as above |
 | Visual QA (+full page `:621`, motion `:1093`) | `visual_qa.py:1207` | repo → findings + JPEG | chain TA row; screenshots go to object storage (`worker_tasks.py:380`) | `VISUAL` only for enforced rules; EJ `visual_qa` | real Chromium: `test_visual_qa.py:100`. Fake `_Inner`, law-2 fake |
 | Click flow | `click_flow.py:1064` | two viewports → walk | not checked (section 6) | EJ `click_flow`; `AcceptanceFailure` in block mode (`:1114`) | real Chromium: `test_click_flow.py:290` |
-| RTL verify | `rtl_verify.py:589` | browser measurement | chain TA row | `gate-RTL-verify` in block mode; EJ `rtl_verify` (`worker_tasks.py:2172`) | real Chromium: `test_rtl_verify.py:93` |
+| RTL verify | `rtl_verify.py:589` | browser measurement | chain TA row | `gate-RTL-verify` in block mode; EJ `rtl_verify` (`worker_tasks.py:2172`) | sandbox double `LocalSandbox` (`test_rtl_verify.py:93`): the real script and Chromium run, but the sandbox is replaced, as for preview smoke |
 | Auth form | `auth_form_check.py:127` | sign-in at 320px/140% | chain TA row | `AUTH_FORM`; **`last_auth_form` reaches no evidence key** (grep) | no executor test |
 | Quality gate | `quality_gate.py:203` | static score < 80 → `QUALITY` | none | EJ `gates.quality`; `quality_gate_failed` | fake inner `_Pass` (`test_quality_repairable.py:33`) |
 | Security scan | `security_testing.py:22` | repo regex | none | EJ `gates.security`; `security_gate_failed` | real: `test_m49_clean_room.py` |
-| Skill-unit gates G3/G4/G6 | `skill_units/gate.py` | each unit's probe on every page | none | `gate-<G>-<unit>`; EJ `skill_gates` (`worker_tasks.py:2166`) | unit tests per unit |
+| Skill-unit gates (all 11 `WORKER_GATES`, section 1.6) | `skill_units/gate.py` | each unit's probe on every page | none | `gate-<G>-<unit>`; EJ `skill_gates` (`worker_tasks.py:2166`) | unit tests per unit |
 | Markup/code probes | declared in `probe_manifest.py:14` and run by `skills_runtime` and `product_review` | page/source → findings | none | `product_review[].findings` | `test_frozen_run_conditions_20261110.py` |
 | Round preflight | `round_preflight.py:43`, `:66`, `:129`, `:167`, `:255` | repo → findings and a narrow repair | the repair call is a TA `provider_call` | `_preflight_events` → EJ `failure_taxonomy` | `StaticChain` fake; the real chain only with fastapi (`test_round_preflight.py:196`) |
 | Release policy | `release_policy.py:133` `build_report`, `:342` `persist` | the build's result → 18 `check_key`s across 12 stages (for example stage `visual`, check_key `browser_flow`, `:236`) | none | **BSR** rows, best effort (`worker_tasks.py:415-425`) | not mapped |
@@ -124,23 +124,24 @@ The chain is built in this order:
 
 ### 1.6 Gates the worker installs (`worker_tasks.py:1716-1800`)
 
-These are installed on the engine by the worker, not by `investor_app._verification_executor`. The rehearsal installs
+These are installed on the engine by the worker, inline in `_run_live_build_job` (`worker_tasks.py:1469`), not by
+`investor_app._verification_executor`. Chosen photos (`:1782-1783`) are left out: they only set
+`approved_hotlinks` (`photo_picker.py:245`) and judge nothing. The rehearsal installs
 the same ones (`skill_units/gate.py:225-227`).
 
 | Tool | Installed at | Evidence key | Note |
 |---|---|---|---|
 | Skill-unit gates `WORKER_GATES` = G3, G4, G6, HE, G10, G11, G1, BRAND, SHARE, G5, PRO (`skill_units/gate.py:227`) | `worker_tasks.py:1742-1752` | `skill_gates` (`:2166`) | each unit's probe on every page; the units are skill forms (section 5) |
-| Window catalog | `:1740-1741` | not traced | approved windows gate the build |
+| Window catalog | `:1740-1741` | **none**: `last_windows` (`window_catalog.py:288`, `:298`) reaches no key | evidence gap |
 | Runtime load (G8) | `:1762-1763` | `runtime_load` (`:2170`) | |
 | RTL verify | `:1765-1766` | `rtl_verify` (`:2172`) | also in section 1.2 |
 | App states | `:1770-1771` | `app_states` (`:2174`) | |
 | App design | `:1775-1777` | `app_design` (`:2176-2178`), only with `OMNI_WEBAPP_QUALITY` | |
 | A4 asset plan | `:1780-1781` | `asset_plan` (`:2182`) | |
-| Chosen photos | `:1782-1783` | not traced | Unsplash picks from intake |
-| Asset markers | `:1785-1786` | not traced | |
+| Asset markers | `:1785-1786` | **none**: `last_found` (`asset_markers.py:287`, `:294`) reaches no key | evidence gap |
 | Click flow | `:1793-1794` | `click_flow` (`:2180`) | also in section 1.2 |
 | G-APPLE design contract | `:1797-1800` | `g_apple` (`:2168`) | **makes a model call** through `TaskTaggedGateway` (`:1798`), so its cost lands in TA |
-| Badge icons, platform icons | `:1716-1717`, `:1732-1733` | not traced | prompt rows and an acceptance install |
+| Badge icons, platform icons | `:1716-1717`, `:1732-1733` | under `capabilities.*` | prompt rows and an acceptance install |
 
 Code that is not on the build path today: `acceptance_pipeline.py:25` (called only from `staging_simulation`),
 `repair_loop.py:11` with `error_taxonomy.classify_error` (used only by `orchestrator`), `build_budget.py`/`usage.py`
@@ -177,7 +178,7 @@ Entry shape (all fields declared, none inferred):
 ```
 'browser.flow': {'kind': 'browser', 'entry': 'omni_prod.browser_probe:BrowserFlowExecutor.check',
                  'layer': 'BROWSER', 'release_check': 'browser_flow', 'cost_channel': None,
-                 'run_evidence': 'evidence_json.browser_check', 'seam_test': 'tests/test_browser_probe.py::RealBrowserTests',
+                 'run_evidence': 'evidence_json.browser_check', 'status_path': 'status', 'seam_test': 'tests/test_browser_probe.py::RealBrowserTests',
                  'capability': None, 'provider': None, 'critical': False, 'flag': None}
 ```
 
@@ -186,8 +187,10 @@ An unknown value raises (CLAUDE.md §3). Each entry must name a `seam_test` that
 `'seam_test': None` with a `seam_gap` reason. Today that reason is required for the five law-2 fakes and for
 auth-form.
 
-Reserved id: `sandbox`, the default `provider` of the chain-level TA row (`attempt_ledger.py:212`). It names the whole
-verification chain, so the existing row maps onto exactly one tool.
+`status_path` says where the tool's own report keeps its outcome inside its evidence key: top-level `status`,
+`last.status`, `passed` for the consistency gate, `reviews[].status` for the design critic, and so on. It is declared
+per entry, so no new shared report shape is added (coordinator's decision, law 9). The sandbox tools have no report of
+their own. Their `run_evidence` is BSR `sandbox_build_and_tests` (`release_policy.py:195`).
 
 ## 3. Status derived from real runs (no "available" without a run)
 
@@ -203,14 +206,15 @@ word is added (law 9; #827 §1 counts five vocabularies already):
 How production is read follows #827 §4.1 input 4:
 - CI has no database. `tool_status()` reads a **committed aggregate snapshot**: counts only, with the date, the
   window and the sha256 of the query.
-- The snapshot is written by the read-only aggregate script of #827 (`scripts/skill_effect_aggregate.py`, extended
-  with a tools section). It is not a second script.
+- The snapshot is written by **one** script, #827's `scripts/skill_effect_aggregate.py`. It has three sections:
+  skills, agent tasks (#827's "agent_tasks twin" becomes a section of this script, not a second script) and tools.
 - Every production read needs the owner's explicit words (`--owner-approved`, CLAUDE.md §5).
 - With no snapshot, no tool rises above IMPLEMENTED. The snapshot is evidence, not a status file (law 3).
 
 | Kind | Evidence that counts as a run | Source |
 |---|---|---|
-| gate, browser, sandbox | the stage's own report in EJ (`browser_check`, `preview_smoke`, `behavior_acceptance`, `visual_qa`, `click_flow`, `rtl_verify`, `skill_gates`, `runtime_load`, `app_states`, `app_design`, `asset_plan`, `g_apple`, `consistency_gate`, `design_review`) with a status other than NOT_RUN or NOT_APPLICABLE | EJ |
+| gate, browser | the value at the entry's `status_path` inside its EJ key (`browser_check`, `preview_smoke`, `behavior_acceptance`, `visual_qa`, `click_flow`, `rtl_verify`, `skill_gates`, `runtime_load`, `app_states`, `app_design`, `asset_plan`, `g_apple`, `consistency_gate`, `design_review`), normalised by `release_policy._status_from` (`release_policy.py:92-102`) | EJ |
+| sandbox | BSR `sandbox_build_and_tests` | BSR |
 | release-policy checks | a BSR row for `check_key`, with status PASS or FAIL. NOT_RUN and UNKNOWN do not count | BSR |
 | model | a TA `provider_call` row with the tool's task tag and `outcome='ok'` | TA |
 | provider | a PEA row in SUCCEEDED and a PUE row for the same requirement | PEA, PUE |
@@ -219,6 +223,13 @@ How production is read follows #827 §4.1 input 4:
 | file_op, repair_action | the parent tool's run (agentic repair: `agentic_repair.trace`) | EJ |
 
 Rules:
+- **Only PASS or FAIL counts as a run**, after `_status_from`. Everything else does not count:
+  - `unavailable` (`browser_probe.py:454`, `:475`, `:479`, `:484`) normalises to NOT_RUN;
+  - `NO_CHECKS` (`visual_qa.py:1277`, `behavior_acceptance.py:218`) and NOT_APPLICABLE normalise to UNKNOWN;
+  - a missing key or `last` = None normalises to NOT_RUN.
+  - Lowercase `pass`/`fail` (`runtime_load.py:185`) is matched case-insensitively by `_status_from`.
+- Cancelled builds and builds that fail on infrastructure write no stage reports (the error path at
+  `worker_tasks.py:2046+` stores billing, taxonomy and usage only). They are neither runs nor failures of a tool.
 - CONNECTED needs at least N counted runs in the snapshot window.
   - N and the window are the same parameters as #827 §4.2 (estimate: 3 builds in 30 days). The owner sets them once,
     for skills and tools together.
@@ -230,30 +241,41 @@ Rules:
 them out:
 - Wrapping a stage records nothing. `VerificationGroup` calls stages through `.check` (`verification_group.py:70-73`),
   while `RecordingExecutor` intercepts only `.execute` (`attempt_ledger.py:219-220`). Wrapping would also rename the
-  layer, because `layer_id` reads `type(stage).__name__` (`verification_group.py:57-59`).
+  layer, because `layer_id` reads `type(stage).__name__` (`verification_group.py:59-61`).
 - `verification_class` has no NOT_RUN value (`027_task_attempts.sql:48-49`). A disabled stage would be recorded as
   PASS (`browser_probe.py:449-450`, `auth_form_check.py:129-131`).
 - Extra verification rows would change the repair-round numbers of `owner_costs.py:176-217`, which counts
   verification rows to number the rounds. That reader must stay unchanged.
 
-The existing whole-chain row (provider `sandbox`) stays as it is.
+The existing whole-chain row stays as it is.
 
 ## 4. Migration: small reversible PRs, each with negative controls
 
-Each PR reverts with `git revert`. None touches the schema, pricing or a provider.
+Each PR reverts with `git revert`. None touches the schema, pricing or a provider. Only PR 1 touches the build path,
+and it moves code without changing it.
 
-1. **Manifest.** Add `TOOLS` to `probe_manifest.py` and keep `PROBES` as a view.
+1. **Extract the worker's gate install (a build-path refactor, its own PR).** Today it is inline in
+   `_run_live_build_job` (`worker_tasks.py:1716-1800`), so no test can call it.
+   - Move it, unchanged, into one function, `install_build_gates(engine, *, request, prompt, …)`, called from the
+     same place.
+   - Seam test: a build through `_run_live_build_job` with the real install. It asserts that the installed gates,
+     their order and the build prompt are byte-identical to main for a fixed request, and that
+     `pipeline_identity.py`'s baseline is unchanged.
+   - Negative controls: drop one install from the function; reorder two installs. The seam test must fail.
+   - Revert: `git revert`, which puts the code back inline.
+2. **Manifest.** Add `TOOLS` to `probe_manifest.py` and keep `PROBES` as a view.
    - Add `tests/test_tool_manifest.py`. It walks two things and fails when a stage class or gate has no entry:
-     - the worker's gate installation: `WORKER_GATES` and each `install` of `worker_tasks.py:1716-1800`, by running
-       the worker's install step on a stub engine;
+     - the worker's gate installation: `WORKER_GATES` and each install, by calling `install_build_gates` from PR 1
+       on a stub engine;
      - the `_verification_executor()` chain. It raises without docker or a runner URL (`investor_app.py:892`), so the
        test builds it with a placeholder runner URL and never calls it.
    - It also fails on an entry with a `status` field and on an unknown `kind`.
    - Negative controls (`tests/negative_controls/tool_manifest.json`): delete the `browser.flow` entry; add
      `'status': 'LIVE'`; set `kind` to `'x'`; empty the `seam_gap` of a fake. Each mutation must make the test fail.
-2. **Stage reports reach the evidence.** Every stage in section 1.2 and 1.6 must leave its report, NOT_RUN and
+3. **Stage reports reach the evidence.** Every stage in section 1.2 and 1.6 must leave its report, NOT_RUN and
    NOT_APPLICABLE included, in EJ.
-   - Known gap: `AuthFormExecutor.last_auth_form` reaches no key. Others are marked "not traced" in 1.6.
+   - Known gaps: `AuthFormExecutor.last_auth_form`, `window_catalog.last_windows` and `asset_markers.last_found`
+     reach no key.
    - The fix is a stage-level recorder that wraps `check()`. It keeps `type(stage)`, so `layer_id` and the failure ids
      do not change, and it writes the report into EJ. It writes no `task_attempts` row.
    - Tests:
@@ -263,21 +285,22 @@ Each PR reverts with `git revert`. None touches the schema, pricing or a provide
      - drop the recorder on one stage;
      - let it change `type(stage)` (the layer id test fails);
      - let it write a `task_attempts` row (the round-count test fails).
-3. **Status deriver.** `tool_status()` in the same module, read-only, with the rules of section 3.
+4. **Status deriver.** `tool_status()` in the same module, read-only, with the rules of section 3.
    - It reads the snapshot. The aggregate script's tools section is tested with real PG in `intake-budget-pg`
      (`"envs": ["pg"]`).
    - Negative controls:
-     - count a NOT_RUN or NOT_APPLICABLE report as a run;
+     - count `unavailable`, `NO_CHECKS`, NOT_APPLICABLE or a missing `last` (None) as a run;
+     - read the status from a path other than the entry's `status_path`;
      - accept a snapshot older than its window;
      - accept an `error` outcome;
      - give a tool a status when no snapshot exists.
    - This PR comes after #827 step 5, which adds the snapshot reader, so the reader is extended rather than
      duplicated.
-4. **Surface.** Add a "tools" section to the existing system map (`system_map.py`, `docs/SYSTEM_MAP.md`) rather than a
+5. **Surface.** Add a "tools" section to the existing system map (`system_map.py`, `docs/SYSTEM_MAP.md`) rather than a
    new report file.
    - It shows the declarations from the manifest and the derived status in the six plan states.
    - Negative control: let a tool with no snapshot show CONNECTED; the test must fail.
-5. **Gap fixes**, one PR each:
+6. **Gap fixes**, one PR each:
    - give auth-form an executor test;
    - replace the law-2 fakes one at a time with the real validator path (`test_sandbox_callers_real_policy.py`
      shows the pattern).
@@ -314,7 +337,7 @@ Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head 
 - **Tool ids for probes keep their names.** A probe's tool id is its existing `PROBES` key (the function name, e.g.
   `_rtl_for_hebrew`). That is the name a build already writes into `checks[].probe`, so no stored evidence changes
   meaning. This matches #827's "nothing is renamed".
-- **Gate units.** A gate is one tool (`gate.G3`, `gate.G4`, `gate.G6`). Its units stay in `skill_units/` as skill
+- **Gate units.** Each of the 11 `WORKER_GATES` (`skill_units/gate.py:227`) is one tool (`gate.G3` … `gate.PRO`). Its units stay in `skill_units/` as skill
   forms, and #827 step 3 maps each gate id to one Agent OS skill.
 - **The `'skill'` field in `PROBES`** (`probe_manifest.py:16-37`, and the flag-only `_auth_source_rules` at `:43`)
   points the wrong way (tool → skill).
@@ -323,13 +346,13 @@ Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head 
     Neither design removes the field alone.
   - The deleted lines are declared (law 5).
   - Negative control: restore the field, or drop one skill → probe reference; a test must fail.
-  - Until then, tool PR 1 keeps the field as it is.
+  - Until then, tool PR 2 (manifest) keeps the field as it is.
 - **Status.**
   - `skill_effect.py` and #827's CONNECTED rule ("its probe completed in ≥ N real builds") keep the skill status.
   - "The probe completed" is read from `tool_status()` of that probe's tool id, not re-derived.
   - Both read the same snapshot, with the same N and window.
 - **`agent_os/skills.py` `IMPL`** (skill → code path, for example `browser_launch → browser_probe:BrowserFlowExecutor`,
-  `:155`) is #827's to keep or migrate. When it names a tool's entry, the two must agree. Tool PR 1 adds a check that
+  `:155`) is #827's to keep or migrate. When it names a tool's entry, the two must agree. Tool PR 2 (manifest) adds a check that
   every `IMPL` path naming a `TOOLS` entry point resolves to a declared tool. This is a read of #827's data, not a
   second copy.
   - A class-level `IMPL` path (`module:Class`) matches every tool whose entry is `module:Class.<method>`.
@@ -353,15 +376,14 @@ Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head 
   `worker_tasks.py:2269`/`:2298` versus `click_flow.py:1150` was not traced.
 - Whether `RemoteSandboxError` ends in a particular `build_jobs.error_code`.
 - Whether the worker's install step and `_verification_executor()` can be built in a test without network, docker or
-  a database, as PR 1 needs.
-- The evidence keys of the window catalog, chosen photos, asset markers and the icon installs (section 1.6).
+  a database, as PR 1 (extraction) and PR 2 (manifest) need.
 - Whether CI hosts have docker and Chromium, which decides whether the "real" seam tests above actually run or
   are skipped. No test was run for this document.
 - Whether BSR rows are written in production today: the write is best effort (`worker_tasks.py:415-425`). No database
   was queried.
 - The internals of `DependencyGateExecutor`, `ProductReviewExecutor`, the game probe, and the G8, A4 and G-APPLE
   reports.
-- Review at `14d295da` (CHANGES-REQUIRED) addressed in commit 3. Its nit that the `LocalSandbox` names are swapped
+- Reviews at `14d295da` and `3549dba9` (both CHANGES-REQUIRED) addressed in commits 3 and 4. Its nit that the `LocalSandbox` names are swapped
   was checked and does not hold: `_LocalSandbox` is at `test_preview_smoke.py:45` and `LocalSandbox` at
   `test_behavior_acceptance_in_build.py:67`, as written.
 - Section 5 is aligned with #827 at head `89cf336d`. If #827 changes, this section must be re-read against it.
