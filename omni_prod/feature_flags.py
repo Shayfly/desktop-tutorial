@@ -70,3 +70,14 @@ def webapp_quality(account_id=None) -> bool:
         from .pricing import owner_account as _is_the_owner
         return _is_the_owner(account_id)
     return False
+
+
+# ---- skill focus in repair rounds (skill selection stage B; designed, NOT switched on) -------------------------------------
+# OMNI_SKILL_FOCUS = off | on, default off. On, a repair round whose failures are ALL review findings of named skills gets
+# the guidance of those skills plus a fixed core, instead of every skill of the role (omni_prod/skill_selection). Off, the
+# repair prompt is byte for byte what it was. Any other value raises: a mistyped switch is never read as off or as on.
+def skill_focus_on() -> bool:
+    value = (os.getenv('OMNI_SKILL_FOCUS') or 'off').strip().lower()
+    if value in ('off', 'on'):
+        return value == 'on'
+    raise ValueError(f"OMNI_SKILL_FOCUS must be 'off' or 'on', not {value!r}")

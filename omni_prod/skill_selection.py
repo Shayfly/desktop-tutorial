@@ -62,6 +62,28 @@ NOT_FOR: dict[str, dict[str, str]] = {
 }
 
 
+# Stage B (designed, switched off: feature_flags.skill_focus_on). A repair round whose failures are ALL review findings of
+# named skills ("QA review (skill.x): ...", product_review.REVIEW_FAILURE_ID) is told the guidance of those skills plus a
+# fixed core; anything else in the round (a failed test, a compile error, a gate, an unnamed or unknown skill) keeps every
+# skill of the role. A skill a failure names is ALWAYS loaded, even where NOT_FOR would leave it out for the kind.
+FOCUS_CORE = ('skill.request_fidelity', 'skill.repair_method', 'skill.security_basics')
+_REVIEW_FAILURE = re.compile(r'^QA review \((skill\.[a-z0-9_]+)\):')
+
+
+def failed_skills(failures) -> tuple[frozenset, bool]:
+    """(skills the failures name, True when EVERY failure names one that exists). A round with no failures, or with one
+    failure that is not a review finding of a known skill, is not focusable."""
+    known = {s.key for s in SR.WEB_SKILLS}
+    named, every = set(), bool(failures)
+    for failure in failures or ():
+        match = _REVIEW_FAILURE.match(str((failure or {}).get('message', '')) if isinstance(failure, dict) else '')
+        if match and match.group(1) in known:
+            named.add(match.group(1))
+        else:
+            every = False
+    return frozenset(named), every
+
+
 def kind_from_prompt(prompt: str) -> tuple[str, str]:
     """(kind, basis) of an approved build prompt. Reads only what discovery wrote into the approved-brief block."""
     from .intake.families import read_output_type
@@ -94,6 +116,7 @@ class Selection:
     skipped: tuple[tuple[str, str], ...]            # (skill key, reason)
     chars_all: int                                  # guidance characters of every skill of the role (the old prompt)
     chars_loaded: int
+    focus: tuple[str, ...] = ()                     # the skills the failures of this round named (stage B); () = no focus
 
     @property
     def fallback(self) -> bool:
@@ -102,22 +125,32 @@ class Selection:
     def to_dict(self) -> dict:
         return {'role': self.role, 'stage': self.stage, 'kind': self.kind, 'fallback': self.fallback,
                 'loaded': list(self.loaded), 'skipped': [{'skill': k, 'reason': r} for k, r in self.skipped],
-                'guidance_chars_all': self.chars_all, 'guidance_chars_loaded': self.chars_loaded}
+                'guidance_chars_all': self.chars_all, 'guidance_chars_loaded': self.chars_loaded, 'focus': list(self.focus)}
 
 
-def select(role: str, kind: str, mentions_game: bool = False) -> Selection:
+def select(role: str, kind: str, mentions_game: bool = False, focus: frozenset | None = None) -> Selection:
+    """`focus` (stage B): the skills the failures of this repair round name, or None. Only the repair role is ever
+    focused, and only with a non-empty set: the caller (SkillContext.system) passes it when the flag is on and every
+    failure of the round names a skill."""
     if kind not in KINDS:
         raise ValueError(f'unknown product kind {kind!r}; one of {KINDS}')
     every = SR.skills_for(role)
+    focused = bool(focus) and role == SR.ROLE_REPAIR
     loaded, skipped = [], []
     for skill in every:
         why = NOT_FOR.get(skill.key, {}).get(kind)
         if why and mentions_game and skill.key in UNLESS_GAME_MENTIONED:
             why = None
+        if focused:
+            if skill.key in focus:
+                why = None                                   # a failure names it: it is told, whatever the kind
+            elif not why and skill.key not in FOCUS_CORE:
+                why = 'stage B focus: this repair round\'s failures name other skills'
         (skipped if why else loaded).append((skill, why))
     return Selection(role=role, stage=STAGE_OF_ROLE.get(role, role), kind=kind,
                      loaded=tuple(s.key for s, _ in loaded), skipped=tuple((s.key, w) for s, w in skipped),
-                     chars_all=sum(len(s.guidance) for s in every), chars_loaded=sum(len(s.guidance) for s, _ in loaded))
+                     chars_all=sum(len(s.guidance) for s in every), chars_loaded=sum(len(s.guidance) for s, _ in loaded),
+                     focus=tuple(sorted(focus)) if focused else ())
 
 
 def guidance_text(role: str, selection: Selection) -> str:
@@ -166,12 +199,22 @@ class SkillContext:
             self.mentions_game = self.mentions_game or bool(_GAME_WORDS.search(_spec_text(spec)))
         self.observe(*kind_from_spec(spec))
 
-    def system(self, role: str, base: str, default: str) -> str:
+    def system(self, role: str, base: str, default: str, failures=None) -> str:
         """The system prompt of `role` for this build. `default` is the old whole prompt (base + every skill of the
-        role); it is returned byte for byte whenever nothing is left out, so an unknown kind changes nothing."""
+        role); it is returned byte for byte whenever nothing is left out, so an unknown kind changes nothing.
+        `failures` are the failures of a repair round; they matter only with OMNI_SKILL_FOCUS on (off by default)."""
         if not self.observing:
             return default
-        selection = select(role, self.kind, self.mentions_game)
+        focus = None
+        if role == SR.ROLE_REPAIR and failures:
+            from .feature_flags import skill_focus_on
+            if skill_focus_on():
+                named, every = failed_skills(failures)
+                if every:
+                    focus = named
+                else:
+                    log.info('skill_selection: repair round not focused (a failure names no known skill); every skill is loaded')
+        selection = select(role, self.kind, self.mentions_game, focus)
         self._record(selection)
         if not selection.skipped:
             return default

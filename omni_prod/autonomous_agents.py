@@ -263,7 +263,7 @@ class RepairAgent:
         if not structured:
             self.skills.observe_spec(spec)
             data = self.gateway.complete_json(
-                system=self.skills.system('repair', _REPAIR_BASE, _REPAIR_SYSTEM), user=json.dumps(payload, ensure_ascii=False), max_tokens=32000,
+                system=self.skills.system('repair', _REPAIR_BASE, _REPAIR_SYSTEM, failures), user=json.dumps(payload, ensure_ascii=False), max_tokens=32000,
                 **_guarded(self.gateway))
             return parse_patch(data)
         from .repair_contracts import validated_file_patches, sanitized_tail
