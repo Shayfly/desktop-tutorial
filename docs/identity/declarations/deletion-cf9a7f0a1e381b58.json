@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/worker_disk_cleanup.sh",
+ "deleted_sha256": "d2474dfefcd84a48d5da969cac7dd141561b1adbe30f60baa0f9b4a0db022dd7",
+ "reason": "The deep block of the cleanup script is restructured: the three root-only steps move inside a have_root guard (root, or passwordless sudo via one 'sudo -n true' probe) and an else branch prints one ::warning per skipped step and exits 0 (owner/parent order 2026-12-20 after deep run 50661846808 failed with 'sudo: a password is required'); the header comment is reworded.",
+ "pr": "claude/worker-cleanup-no-sudo",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 10c81449 (2026-12-20); the deleted lines are unchanged at 27865bc5."
+}
