@@ -1,7 +1,7 @@
 {
  "pr": "worker-cleanup-no-sudo",
  "sha256": [
-  "tests/test_worker_disk_cleanup.py",
+  "tests/test_worker_disk_cleanup_root.py",
   "scripts/worker_disk_cleanup.sh"
  ],
  "controls": [
@@ -16,7 +16,7 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
@@ -34,7 +34,7 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
@@ -51,7 +51,7 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
@@ -68,7 +68,7 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
@@ -86,12 +86,11 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
-    "test_passwordless_sudo_probes_once_then_runs_the_root_steps",
-    "test_the_only_acting_lines_are_the_approved_ones"
+    "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
    ]
   },
   {
@@ -105,11 +104,10 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
-    "test_root_runs_the_root_steps_without_asking_sudo",
-    "test_the_deep_run_adds_only_the_deep_argv"
+    "test_root_runs_the_root_steps_without_asking_sudo"
    ]
   },
   {
@@ -123,7 +121,7 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
@@ -140,11 +138,10 @@
     }
    ],
    "targets": [
-    "tests/test_worker_disk_cleanup.py"
+    "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
-    "test_passwordless_sudo_probes_once_then_runs_the_root_steps",
     "test_the_safe_run_never_asks_for_root"
    ]
   }

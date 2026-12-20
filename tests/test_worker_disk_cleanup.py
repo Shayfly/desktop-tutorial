@@ -130,7 +130,7 @@ DEEP = [
     "as_root apt-get clean",
     "as_root find /var/log -xdev -type f \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\) -mtime +7 -print -delete",
 ]
-ROOT_PROBE = ["sudo -n true 2>/dev/null"]
+ROOT_PROBE = ["sudo -n true 2>/dev/null"]  # the one root probe of have_root (tests/test_worker_disk_cleanup_root.py)
 MUTATING = re.compile(r"^(docker|as_root|sudo|find|rm|rmi|mv|dd|truncate|kill|pkill|systemctl|apt|apt-get|journalctl|xargs)\b|\$\(|`")
 
 
@@ -145,7 +145,7 @@ class TheScriptRunsExactlyTheApprovedCommands(unittest.TestCase):
         acting = [ln for ln in acting if not ln.startswith(("df ", "docker system df", "du ", 'if [ "$(id'))]
         self.assertEqual(sorted(acting), sorted(SAFE + DEEP + ROOT_PROBE))
 
-    def _run(self, *args, uid="0", sudo_mode="ok"):
+    def _run(self, *args):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             bindir, home, log = tmp / "bin", tmp / "home", tmp / "calls.log"
@@ -155,22 +155,10 @@ class TheScriptRunsExactlyTheApprovedCommands(unittest.TestCase):
                 f = bindir / name
                 f.write_text('#!/bin/bash\nprintf "%s" "$(basename "$0")" >> "$CALLS"\nfor a in "$@"; do printf " %q" "$a" >> "$CALLS"; done\necho >> "$CALLS"\n')
                 f.chmod(0o755)
-            fake_id = bindir / "id"
-            fake_id.write_text('#!/bin/bash\necho "$FAKE_UID"\n')
-            fake_id.chmod(0o755)
             sudo = bindir / "sudo"
-            sudo.write_text(
-                '#!/bin/bash\n'
-                'if [ "$SUDO_MODE" = denied ]; then\n'
-                '  echo "sudo: a password is required" >&2\n'
-                '  echo "sudo $*" >> "$CALLS"\n'
-                '  exit 1\n'
-                'fi\n'
-                'if [ "$2" = true ]; then echo "sudo $*" >> "$CALLS"; fi\n'
-                'shift\nexec "$@"\n')
+            sudo.write_text('#!/bin/bash\nshift\nexec "$@"\n')
             sudo.chmod(0o755)
-            env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "CALLS": str(log),
-                   "FAKE_UID": uid, "SUDO_MODE": sudo_mode}
+            env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "CALLS": str(log)}
             done = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
             calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
             return done, calls, str(home)
@@ -198,45 +186,6 @@ class TheScriptRunsExactlyTheApprovedCommands(unittest.TestCase):
             "apt-get clean",
             "find /var/log -xdev -type f ( -name \\*.gz -o -name \\*.\\[0-9\\] -o -name \\*.old ) -mtime +7 -print -delete".replace("( ", "\\( ").replace(" )", " \\)"),
         ])
-
-    DEEP_ARGV = [
-        "journalctl --vacuum-time=3d",
-        "apt-get clean",
-        "find /var/log -xdev -type f \\( -name \\*.gz -o -name \\*.\\[0-9\\] -o -name \\*.old \\) -mtime +7 -print -delete",
-    ]
-
-    def _deep_acting(self, calls):
-        return [c for c in calls if not c.startswith(("df ", "du ", "docker system df"))][4:]
-
-    def test_root_runs_the_root_steps_without_asking_sudo(self):
-        done, calls, _ = self._run("--deep", uid="0", sudo_mode="denied")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self._deep_acting(calls), ["docker builder prune -f --all", *self.DEEP_ARGV])
-        self.assertNotIn("warning", done.stdout)
-
-    def test_passwordless_sudo_probes_once_then_runs_the_root_steps(self):
-        done, calls, _ = self._run("--deep", uid="1000", sudo_mode="ok")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self._deep_acting(calls), ["docker builder prune -f --all", "sudo -n true", *self.DEEP_ARGV])
-        self.assertNotIn("::warning", done.stdout)
-
-    def test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0(self):
-        done, calls, _ = self._run("--deep", uid="1000", sudo_mode="denied")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        # the docker prune still ran, the root steps did not, and sudo was asked once, without a prompt (-n)
-        self.assertEqual(self._deep_acting(calls), ["docker builder prune -f --all", "sudo -n true"])
-        warnings = [ln for ln in done.stdout.splitlines() if ln.startswith("::warning title=worker-disk-cleanup::")]
-        self.assertEqual(len(warnings), 3, done.stdout)
-        for step in ("journalctl vacuum", "apt-get cache clean", "find /var/log"):
-            self.assertEqual(sum(step in w for w in warnings), 1, step)
-        for w in warnings:
-            self.assertIn("no passwordless sudo", w)
-
-    def test_the_safe_run_never_asks_for_root(self):
-        done, calls, _ = self._run(uid="1000", sudo_mode="denied")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertFalse([c for c in calls if c.startswith("sudo")])
-        self.assertNotIn("::warning", done.stdout)
 
     def test_an_unknown_flag_is_an_error(self):
         done, calls, _ = self._run("--everything")
