@@ -5,7 +5,7 @@
  "reason": "webp-size: the one line that returned no size for a WebP (return \"image/webp\", None, None) is replaced by a read of its first chunk (_webp_size: VP8, VP8L, VP8X), so check_image applies its size bounds to a WebP; a header cut short still gives no size.",
  "pr": "846",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 98cd3a0f (2026-12-20)."
 }
