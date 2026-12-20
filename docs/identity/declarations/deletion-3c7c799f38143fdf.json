@@ -1,11 +1,11 @@
 {
- "kind": "deletion",
- "path": ".github/workflows/worker-disk-cleanup.yml",
- "deleted_sha256": "07ec1aae499d55936cb599741ff054dd9e4caf4e80e1df1ae844a3987ab4b4a9",
- "reason": "The manual-only cleanup workflow is rewritten: its inline docker/find commands moved into scripts/worker_disk_cleanup.sh (law 9, one shared script); a weekly schedule, a deep input and a checkout step were added. The same safe commands are kept, now in the script. The 'Disk before'/'Disk after' steps (df -h / /home) are replaced by the script's report, which prints df -h / plus docker system df and du of /var/lib/docker, /home and /var/log (owner order 2026-12-20); /home is covered by the du, so df -h /home is intentionally not repeated. Also removed: its 'Same group as the deploy' concurrency group (now worker-disk-cleanup plus a gate step that skips while a deploy-worker run is in progress or queued, so a Sunday cleanup cannot cancel a waiting release) and the header comment lines that described the manual-only workflow.",
- "pr": "claude/worker-disk-auto-cleanup",
- "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: pending the parent session's separate review and signature (owner order 2026-12-20)"
+  "kind": "deletion",
+  "path": ".github/workflows/worker-disk-cleanup.yml",
+  "deleted_sha256": "07ec1aae499d55936cb599741ff054dd9e4caf4e80e1df1ae844a3987ab4b4a9",
+  "reason": "The manual-only cleanup workflow is rewritten: its inline docker/find commands moved into scripts/worker_disk_cleanup.sh (law 9, one shared script); a weekly schedule, a deep input and a checkout step were added. The same safe commands are kept, now in the script. The 'Disk before'/'Disk after' steps (df -h / /home) are replaced by the script's report, which prints df -h / plus docker system df and du of /var/lib/docker, /home and /var/log (owner order 2026-12-20); /home is covered by the du, so df -h /home is intentionally not repeated. Also removed: its 'Same group as the deploy' concurrency group (now worker-disk-cleanup plus a gate step that skips while a deploy-worker run is in progress or queued, so a Sunday cleanup cannot cancel a waiting release) and the header comment lines that described the manual-only workflow.",
+  "pr": "825",
+  "author": "claude",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-20",
+  "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true (digest 07ec1aae recomputed; the same safe commands are kept) at head b66e371d, and the delta to this head is the re-declaration and the removal of a skip (2026-12-20)."
 }
