@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "77b4a0d584a3d8ad6b4c0d1233ac92fc3d7227bad43f569a168edb4b63edc9fb",
+ "reason": "the 3D game target line gains a condition (the customer's words ask for 3D); the same line, rewritten in place; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

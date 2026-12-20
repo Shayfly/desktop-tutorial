@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "908494b70bd9828358a274bf317aa33a6e9a672cf0c6a9779c03be9e672676e7",
+ "reason": "the art-style and sound quotes read discovery.quote_units instead of full-stop sentences (no bullet marker, a heading with its items); rewritten in place; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

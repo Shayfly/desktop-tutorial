@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/free_conversation_loop.json",
+ "deleted_sha256": "18bce022f7db34b3809ffcbffed9834a4d2476dd2454fda787a75ddd19b9a9ed",
+ "reason": "LP12, LP13 and LP24 mutate the storage-note line, which now reads strong_cues(_beyond_best_score(text)); their old text follows the changed line, same controls and expected tests",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

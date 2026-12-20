@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "f8fe5e8fd7c0459846ae17bc0dd0397168def7c4aaa10577541ee2e8ebf11105",
+ "reason": "the storage note's cue check reads the text without its best-score-only sentences (_beyond_best_score); the same line, rewritten in place; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

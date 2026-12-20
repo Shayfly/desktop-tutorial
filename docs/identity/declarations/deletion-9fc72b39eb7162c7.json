@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/media_pipeline.py",
+ "deleted_sha256": "eaf6f4fbd1e8d60731c0a1cd89b7afe622a1c28a4bc483924637a95c62f5eee6",
+ "reason": "a game's icon is required only when asked or 3D, and 3D model/texture/sound/music only for a 3D game (the 2D kit synthesizes sound); two lines rewritten in place; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

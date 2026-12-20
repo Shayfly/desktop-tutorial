@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "91265e1b3e2b7d6bc2a8ef4dd4abb799642c582c4f4ce0bfebfd6803f219c664",
+ "reason": "the status line's raw phase (S.build.phase) is replaced in place by phaseLabel(), the step name in the customer's language; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}
