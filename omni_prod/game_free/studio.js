@@ -314,7 +314,8 @@
       left.className = 'padside'; right.className = 'padside right';
       var mv = ctl.move;
       if (mv === 'lr') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
-      else if (mv === 'dpad') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▲', 'up', 'up', 'dir')); left.appendChild(button('▼', 'down', 'down', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
+      else if (mv === 'dpad') { left.className += ' dpad';      // a cross of two rows (up above down, left and right beside it), not a row of four: a row of four 72 px buttons pushed an action button off a 390 px phone
+        left.appendChild(button('◀', 'left', 'left', 'dir d-left')); left.appendChild(button('▲', 'up', 'up', 'dir d-up')); left.appendChild(button('▼', 'down', 'down', 'dir d-down')); left.appendChild(button('▶', 'right', 'right', 'dir d-right')); }
       else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest';      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
          knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
       (ctl.buttons || []).forEach(function (b) { if (['action', 'action2'].indexOf(b.name) < 0) fail('a button is named action or action2'); right.appendChild(button(b.label || '●', b.aria || b.name, b.name, 'act')); });
