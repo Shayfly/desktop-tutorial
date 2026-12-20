@@ -168,6 +168,19 @@ The manifest never stores a status. A tool's status is computed by one read-only
 verification axis in `intelligence/states.py` (UNVERIFIED, REAL_EXECUTION_VERIFIED, PRODUCTION_LIVE), so no third
 status vocabulary is added (law 9; AGENTS.md law 9 already counts two).
 
+As in #827 §2, the output goes through the one mapping, `system_map.PLAN_STATE`:
+- `REAL_EXECUTION_VERIFIED` already maps to VERIFIED (`system_map.py:75`).
+- `UNVERIFIED` has no row yet. It gets a row and a reason in `MAPPING_DECISIONS` (IMPLEMENTED when the code imports),
+  in PR 4.
+
+How production is read follows #827 §4.1 input 4:
+- CI has no database. `tool_status()` reads a **committed aggregate snapshot**: counts only, with the date, the
+  window and the sha256 of the query.
+- The snapshot is written by the read-only aggregate script of #827 (`scripts/skill_effect_aggregate.py`, extended
+  with a tools section). It is not a second script.
+- Every production read needs the owner's explicit words (`--owner-approved`, CLAUDE.md §5).
+- With no snapshot, every tool stays UNVERIFIED. The snapshot is evidence, not a status file (law 3).
+
 | Kind | Evidence that counts as a run | Source |
 |---|---|---|
 | gate, browser, sandbox | a TA row with `kind='verification'` and `provider=<tool id>` from a real build. A row with `outcome='ok'` and a non-NOT_RUN class counts | TA (`attempt_ledger.py:220`) |
@@ -178,8 +191,10 @@ status vocabulary is added (law 9; AGENTS.md law 9 already counts two).
 | probe, file_op, repair_action | the parent tool's run, plus the probe's entry in `product_review[].skill_execution` | EJ |
 
 Rules:
-- REAL_EXECUTION_VERIFIED needs at least one counted run in the window. The default window is 7 days, after AGENTS.md
-  working rule 4.
+- REAL_EXECUTION_VERIFIED needs at least N counted runs in the snapshot window.
+  - N and the window are the same parameters as #827 §4.2 (estimate: 3 builds in 30 days). The owner sets them once,
+    for skills and tools together.
+  - A snapshot older than its window does not count.
 - Otherwise the status is UNVERIFIED, with the reason `no run since <date>` or `only NOT_RUN`.
 - PRODUCTION_LIVE is never granted, as in `states.py` today.
 - A tool whose runs are all NOT_RUN is UNVERIFIED and is reported as such, never hidden.
@@ -204,11 +219,20 @@ Each PR reverts with `git revert`. None touches the schema, pricing or a provide
      `attempt_ledger.py:173-186` (`by_task_type` counts) and the economics reports. If any of them feeds billing or a
      customer-visible number, the PR is **HELD for the owner** (money).
 3. **Status deriver.** `tool_status()` in the same module, read-only, with the rules of section 3.
-   - Test with real PG in `intake-budget-pg` (`"envs": ["pg"]`).
-   - Negative controls: count a NOT_RUN row as a run; widen the window to unbounded; accept an `error` outcome.
+   - It reads the snapshot. The aggregate script's tools section is tested with real PG in `intake-budget-pg`
+     (`"envs": ["pg"]`).
+   - Negative controls:
+     - count a NOT_RUN row as a run;
+     - accept a snapshot older than its window;
+     - accept an `error` outcome;
+     - give a tool a status when no snapshot exists.
+   - This PR comes after #827 step 5, which adds the snapshot reader, so the reader is extended rather than
+     duplicated.
 4. **Surface.** Add a "tools" section to the existing system map (`system_map.py`, `docs/SYSTEM_MAP.md`) rather than a
-   new report file. It shows declarations from the manifest. Status comes from a manual read-only run against
-   production rows, which is pasted as evidence and never committed as a status.
+   new report file.
+   - It shows the declarations from the manifest and the derived status through `PLAN_STATE`.
+   - `UNVERIFIED` gets its row in `PLAN_STATE`, with the reason in `MAPPING_DECISIONS`.
+   - Negative control: drop that row, and the unmapped-word test of `tests/test_system_map.py` must fail.
 5. **Gap fixes**, one PR each:
    - persist `last_auth_form` into EJ;
    - give auth-form an executor test;
@@ -235,13 +259,36 @@ Today the reference between tools and skills points both ways:
   `browser_launch → browser_probe:BrowserFlowExecutor` (`:155`);
 - `skill_units/*/manifest` binds a skill unit to its probe and its gate.
 
-Proposed contract:
-- The tool manifest owns **tool ids, entry points and run evidence**.
-- The skills design owns **skill ids and which tool ids a skill uses**. The reference goes from skill to tool id.
-- The tool manifest does not list skills. The existing `'skill'` field in `PROBES` stays until the skills design
-  replaces it with a skill → tool reference. That replacement is a joint PR, so neither design deletes the field alone.
-- `skill_effect.py` (skill status from review rounds) stays with skills. It may call `tool_status()`, but it does not
-  re-derive it.
+Contract, aligned with #827 (`docs/design/agents-skills-single-source.md`, head `89cf336d`):
+
+- **Who owns what.**
+  - The tool manifest owns **tool ids, entry points and run evidence**.
+  - #827 §2 owns **skill identity**: `agent_os/skills.py` `SKILLS`, keyed by `skill_key`.
+- **References go one way, from skill to tool id.**
+  - The tool manifest never lists skills.
+  - The probe a skill uses is the one #827 §4.3 names. For a runtime skill with checks, that is each function in
+    `Skill.static_checks`, recorded as `skill_execution[].checks[].probe`. For a gate unit, it is the unit's probe
+    under `skill_units/`.
+- **Tool ids for probes keep their names.** A probe's tool id is its existing `PROBES` key (the function name, e.g.
+  `_rtl_for_hebrew`). That is the name a build already writes into `checks[].probe`, so no stored evidence changes
+  meaning. This matches #827's "nothing is renamed".
+- **Gate units.** A gate is one tool (`gate.G3`, `gate.G4`, `gate.G6`). Its units stay in `skill_units/` as skill
+  forms, and #827 step 3 maps each gate id to one Agent OS skill.
+- **The `'skill'` field in `PROBES`** (`probe_manifest.py:16-37`) points the wrong way (tool → skill).
+  - It is removed in **one joint PR**, after #827 step 3 (aliases) has given each runtime `Skill` its `skill_key`.
+  - That PR adds the skill → probe reference on the skills side and deletes the field on the tools side, together.
+    Neither design removes the field alone.
+  - The deleted lines are declared (law 5).
+  - Negative control: restore the field, or drop one skill → probe reference; a test must fail.
+  - Until then, tool PR 1 keeps the field as it is.
+- **Status.**
+  - `skill_effect.py` and #827's CONNECTED rule ("its probe completed in ≥ N real builds") keep the skill status.
+  - "The probe completed" is read from `tool_status()` of that probe's tool id, not re-derived.
+  - Both read the same snapshot, with the same N and window.
+- **`agent_os/skills.py` `IMPL`** (skill → code path, for example `browser_launch → browser_probe:BrowserFlowExecutor`,
+  `:155`) is #827's to keep or migrate. When it names a tool's entry, the two must agree. Tool PR 1 adds a check that
+  every `IMPL` path naming a `TOOLS` entry point resolves to a declared tool. This is a read of #827's data, not a
+  second copy.
 - Agent status (law 3, `agent_tasks`) is not touched here.
 
 ## 6. Not verified (honest list)
@@ -265,5 +312,7 @@ Proposed contract:
   was queried.
 - The internals of `DependencyGateExecutor`, `ProductReviewExecutor`, the game probe, and the G8, A4 and G-APPLE
   reports.
-- The other session's `agents-skills-single-source.md` is not on any pushed branch, so section 5 is my proposal and
-  has not been agreed.
+- Section 5 is aligned with #827 at head `89cf336d`. If #827 changes, this section must be re-read against it.
+- #827 itself does not know whether gate-unit results land in `skill_execution` (its §8), so the gate → probe link
+  above is not traced end to end.
+- Alignment is not agreement. Neither the owner nor #827's author has accepted the seam yet.
