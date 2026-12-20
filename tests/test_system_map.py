@@ -127,6 +127,29 @@ class TheStates(unittest.TestCase):
             self.assertEqual(S.plan_state(word), 'PARTIAL', word)
             self.assertEqual(S.plan_state(word, has_code=False), 'NOT_IMPLEMENTED', word)
 
+    def test_the_master_and_skill_effect_words(self):
+        # V10 step 1 (docs/design/agents-skills-single-source.md): MASTER's CapabilityStatus and skill_effect's words
+        from omni_prod.capabilities import CapabilityStatus
+        from omni_prod import skill_effect
+        for status in CapabilityStatus:
+            self.assertIn(status.value, S.PLAN_STATE, status)              # no MASTER word raises any more
+        self.assertEqual(S.plan_state('PARTIAL'), 'PARTIAL')
+        self.assertEqual(S.plan_state('NOT_CONFIGURED'), 'PARTIAL')
+        self.assertEqual(S.plan_state('NOT_CONFIGURED', has_code=False), 'NOT_IMPLEMENTED')
+        self.assertEqual(S.plan_state('LIVE'), 'VERIFIED')                 # MASTER LIVE: the common rule
+        words = (skill_effect.NOT_RUN, skill_effect.GUIDANCE_ONLY, skill_effect.CHECKS_RAN_CLEAN,
+                 skill_effect.FINDING_CLEARED, skill_effect.FINDING_OPEN)
+        for word in words:
+            self.assertIn(word, S.PLAN_STATE, word)
+        # law 4: only a cleared finding shows an effect; ran-and-clean, guidance and an open finding do not
+        self.assertEqual(S.plan_state(skill_effect.FINDING_CLEARED), 'CONNECTED')
+        for word in (skill_effect.NOT_RUN, skill_effect.GUIDANCE_ONLY, skill_effect.CHECKS_RAN_CLEAN,
+                     skill_effect.FINDING_OPEN):
+            self.assertEqual(S.plan_state(word), 'IMPLEMENTED', word)
+        self.assertEqual(set(S.WORDS_ADDED_V10), {'PARTIAL', 'NOT_CONFIGURED', *words})
+        docs = S.render_mapping()
+        self.assertEqual(docs.count('(added V10)'), S.RULES_ADDED_V10)
+
     def test_live_is_never_derived_here(self):
         self.assertNotIn('LIVE', set(S.PLAN_STATE.values()))
         for section in ('agents', 'roles', 'skills', 'models'):

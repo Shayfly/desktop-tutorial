@@ -393,6 +393,99 @@
     "test_the_command_line_writes_the_map_and_the_summary",
     "test_the_summary_says_which_commit_it_maps"
    ]
+  },
+  {
+   "id": "NC23",
+   "what": "V10 step 1: a guidance-only skill counts as an effect (law 4)",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "    'GUIDANCE_ONLY': 'IMPLEMENTED',\n",
+     "new": "    'GUIDANCE_ONLY': 'CONNECTED',  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_the_committed_docs_are_the_render_of_the_mapping",
+    "test_the_docs_never_read_the_inventory",
+    "test_the_master_and_skill_effect_words"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "V10 step 1: a skill whose checks ran clean counts as an effect (ran is not affected)",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "    'CHECKS_RAN_CLEAN': 'IMPLEMENTED',\n",
+     "new": "    'CHECKS_RAN_CLEAN': 'CONNECTED',  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_the_committed_docs_are_the_render_of_the_mapping",
+    "test_the_docs_never_read_the_inventory",
+    "test_the_master_and_skill_effect_words"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "V10 step 1: MASTER NOT_CONFIGURED raises again",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "    'NOT_CONFIGURED': 'PARTIAL',\n",
+     "new": "    # NEGATIVE CONTROL: NOT_CONFIGURED removed\n"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_the_committed_docs_are_the_render_of_the_mapping",
+    "test_the_docs_never_read_the_inventory",
+    "test_the_master_and_skill_effect_words"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "V10 step 1: NOT_CONFIGURED without code is shown as PARTIAL (not a blocked word)",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "BLOCKED_WORDS = ('BLOCKED', 'INSUFFICIENT_CREDIT', 'CREDIT_EXHAUSTED', 'NOT_CONFIGURED')",
+     "new": "BLOCKED_WORDS = ('BLOCKED', 'INSUFFICIENT_CREDIT', 'CREDIT_EXHAUSTED')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_the_master_and_skill_effect_words"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "V10 step 1: the docs stop marking which rules were added for V10",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "(' (added V10)' if i >= v10 else",
+     "new": "('' if i >= v10 else"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_the_committed_docs_are_the_render_of_the_mapping",
+    "test_the_docs_never_read_the_inventory",
+    "test_the_master_and_skill_effect_words"
+   ]
   }
  ]
 }
