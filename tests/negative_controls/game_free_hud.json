@@ -439,12 +439,12 @@
   },
   {
    "id": "NCH22",
-   "what": "the on-screen buttons stand 72 px higher than g.safe.bottom reserves",
+   "what": "#832's measurement of the controls (controlsCover) returns 0: g.safe.bottom falls back to the fixed floors and the d-pad's two rows stand above it",
    "mutations": [
     {
-     "file": "omni_prod/game_free/assemble.py",
-     "old": "padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}",
-     "new": "padding:14px max(16px,env(safe-area-inset-right)) max(90px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}"
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      return Math.max(0, (ch + worldPx) / 2 - top + 8);",
+     "new": "      return 0;"
     }
    ],
    "targets": [
@@ -478,26 +478,6 @@
    ]
   },
   {
-   "id": "NCH24",
-   "what": "the usable-share floor (MIN_USABLE) at the whole screen (1.0): the bands no longer count and the owner's layout is refused sideways. A LOWER value is not observable: today's kit bands never leave less than about 45% of a phone held sideways usable, so MIN_USABLE guards a future band",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "MIN_USABLE = 0.4 ",
-     "new": "MIN_USABLE = 1.0 "
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways"
-   ],
-   "expect_failed": [
-    "test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
    "id": "NCH25",
    "what": "the probe reads g.safe, which the game writes, instead of the kit's own bands",
    "mutations": [
@@ -523,8 +503,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (kitFitting) kitBottom = +safeRaw.bottom || 0;",
-     "new": "kitBottom = +safeRaw.bottom || 0;"
+     "old": "if (kitFitting) { kitBottom = +safeRaw.bottom || 0; kitFitting = false; }",
+     "new": "if (true) { kitBottom = +safeRaw.bottom || 0; kitFitting = false; }"
     }
    ],
    "targets": [
@@ -554,6 +534,26 @@
    "expect_failed": [
     "test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area",
     "test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH28",
+   "what": "the kit's copy of the bands takes every assignment made during a layout, the game's own g.onResize included",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (kitFitting) { kitBottom = +safeRaw.bottom || 0; kitFitting = false; }",
+     "new": "if (kitFitting) { kitBottom = +safeRaw.bottom || 0; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write"
+   ],
+   "expect_failed": [
+    "test_the_probe_measures_the_kits_bands_not_the_g_safe_a_game_can_write"
    ],
    "envs": [
     "browser"

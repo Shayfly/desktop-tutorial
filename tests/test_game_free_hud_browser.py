@@ -171,7 +171,7 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
     # (lang, game text that names a key and must stay whole, a sentence that begins with a keyboard marker and goes). The kit's stripping is a narrow backup: a key word
     # alone, a bracket that is not an alternative, or a hint written another way is never touched (texts.keys is where a keyboard line belongs).
     STAYS = (
-        ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער.', 'במקלדת: חצים לכוון, רווח לקפוץ.'),
+        ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער. במקלדתו של המלך יש כתר. במקלדת הקסומה יש שבעה צלילים.', 'במקלדת: חצים לכוון, רווח לקפוץ.'),
         ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'بلوحة المفاتيح: الأسهم للتوجيه.'),
         ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate!', 'On a keyboard, press space to jump.'),
     )
@@ -331,8 +331,8 @@ class TheGameKeepsClearOfTheControls(unittest.TestCase):
     def test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways(self):
         """The layout the prompt asks for (g.play from g.safe.top to g.H - g.safe.bottom) must pass: on a phone held sideways the HUD band and the controls band take a
         large part of 390 px, and the playing area's 45% is measured against the screen between them (a stick and turbo game read 44.5% of the whole screen)."""
-        # the d-pad sideways only: on main its four buttons are one row that pushes an action button off an upright phone (#832 makes it a cross); both ways once #832 is merged
-        for name, passes in (('stick and turbo', ('phone', 'phone_sideways')), ('left right and jump', ('phone', 'phone_sideways')), ('dpad and action', ('phone_sideways',))):
+        both = ('phone', 'phone_sideways')        # the d-pad is #832's cross: it fits an upright phone with its action button
+        for name, passes in (('stick and turbo', both), ('left right and jump', both), ('dpad and action', both)):
             with self.subTest(controls=name):
                 r = P.probe_html(page_of(ship_game(controls=CONTROL_SETS[name])), passes=passes, bot=False)
                 self.assertEqual(r['findings'], [], (name, r['findings']))
@@ -361,6 +361,12 @@ class TheGameKeepsClearOfTheControls(unittest.TestCase):
             with self.subTest(cheat=cheat):
                 r = P.probe_html(page_of(ship_game(play=cheat + ' ' + small)), passes=('computer',), bot=False)
                 self.assertIn('play_area_small', {f['kind'] for f in r['findings']}, (cheat, r['measures']['computer'].get('play')))
+        # g.onResize runs inside the kit's own layout: a game that writes g.safe there, and asks for a layout with a resize event, still changes only its own view
+        resize = "g.onResize(function (g) { g.safe = { top: 0, bottom: g.H, left: 0, right: 0 }; });"
+        again = "if (g.steps === 2) window.dispatchEvent(new Event('resize')); "
+        r = P.probe_html(page_of(ship_game(init=resize, play=again + small)), passes=('computer',), bot=False)
+        self.assertIn('play_area_small', {f['kind'] for f in r['findings']}, ('onResize', r['measures']['computer'].get('play')))
+        self.assertGreater(r['measures']['computer']['play']['usable'], 0.6, r['measures']['computer']['play'])
         with opened(ship_game(play='g.safe.bottom = g.H;'), PHONE, touch=True) as page:
             st = page.evaluate('() => window.__studio.stats()')
             self.assertLess(st['bands']['bottom'], st['H'] * 0.5, ('the kit kept its own band', st['bands'], st['H']))
