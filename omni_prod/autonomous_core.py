@@ -178,12 +178,28 @@ _VOLATILE = (
 _TEST_NODE = re.compile(r'^\s*(?:(?:FAILED|ERROR)\s+)?(?!test:)(?P<node>\S+\.py::\S+)(?:\s+-\s+(?P<detail>.*))?$')
 _EXCEPTION_NAME = re.compile(r'^(?P<name>[A-Za-z_][\w.]*(?:Error|Exception|Failure|Timeout))\b')
 STABLE_MESSAGE_CHARS = 300
+STABLE_ASSERT_CHARS = 120
+_QUOTED = re.compile(r"'[^'\n]*'" + r'|"[^"\n]*"')
+_NUMBER = re.compile(r'(?<![\w<])\d+(?:\.\d+)?(?![\w>])')
+
+
+def _assert_shape(detail: str) -> str:
+    """The assertion's own text with its values masked: quoted strings and numbers (and the volatile parts above)
+    fall, the operators, names and structure stay. Review of #816: a repair that fixes one assert and reaches the
+    NEXT assert of the same test is progress, and the test id plus the exception class alone called it "the same
+    failure". pytest's summary line shows the introspected VALUES, not the source expression, so the structure is the
+    best that line can give; two different asserts of the same shape and different values still read as one."""
+    for pattern, repl in _VOLATILE:
+        detail = pattern.sub(repl, detail)
+    detail = _QUOTED.sub("'<s>'", detail)
+    detail = _NUMBER.sub('<n>', detail)
+    return ' '.join(detail.split())[:STABLE_ASSERT_CHARS]
 
 
 def stable_failure_key(acceptance_id, message) -> tuple[str, str]:
     """What identifies a failure across rounds: the check and WHAT failed, never the volatile text around it.
-    A failing test is its node id plus the exception class (a different exception is a different failure; a different
-    asserted value in the same test is not). Any other message is itself with its timings, temp paths, line numbers,
+    A failing test is its node id, the exception class and, for an assertion, the assertion's shape with its values
+    masked (a different exception or a different assertion is a different failure; a different asserted value is not). Any other message is itself with its timings, temp paths, line numbers,
     ids and addresses replaced, whitespace collapsed, cut at STABLE_MESSAGE_CHARS. Idempotent: a key fed back in is
     returned unchanged (a resumed build reads its stored keys through this function again)."""
     aid, text = str(acceptance_id), str(message or '')
@@ -193,7 +209,9 @@ def stable_failure_key(acceptance_id, message) -> tuple[str, str]:
         detail = (found.group('detail') or '').strip()
         named = _EXCEPTION_NAME.match(detail)
         exc = named.group('name') if named else ('AssertionError' if detail.startswith('assert') else '')
-        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '')
+        rest = detail[named.end():].lstrip(' :') if named else detail
+        shape = _assert_shape(rest) if exc == 'AssertionError' else ''
+        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '') + ('|' + shape if shape else '')
     for pattern, repl in _VOLATILE:
         text = pattern.sub(repl, text)
     return aid, ' '.join(text.split())[:STABLE_MESSAGE_CHARS]

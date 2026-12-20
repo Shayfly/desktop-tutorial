@@ -46,7 +46,14 @@ class StableKey(unittest.TestCase):
         a = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert '2026\\u002d12\\u002d14' is None")
         b = stable_failure_key('A26', f"FAILED {self.NODE} - AssertionError: assert '2026-12-14' is None")
         self.assertEqual(a, b)
-        self.assertEqual(a, ('A26', f'test:{self.NODE}|AssertionError'))
+        self.assertEqual(a, ('A26', f"test:{self.NODE}|AssertionError|assert '<s>' is None"))
+
+    def test_another_assertion_of_the_same_test_is_another_failure(self):
+        """Review of #816, finding 1: fixing one assert and reaching the next one of the same test is progress."""
+        first = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 5 == 6")
+        later = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 'ab' in 'xyz'")
+        self.assertNotEqual(first, later)
+        self.assertEqual(first, stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 7 == 80"))
 
     def test_another_exception_or_another_test_or_another_check_is_another_failure(self):
         base = stable_failure_key('A26', f'{self.NODE} - AssertionError: x')
@@ -122,6 +129,17 @@ class Installer(unittest.TestCase):
             self.assertFalse(worker_tasks.install_repair_strategy(engine, {'user_id': CUSTOMER}))
         self.assertNotIn('repair_strategy', vars(engine))
         self.assertIsNone(worker_tasks.repair_strategy_evidence(engine))
+
+    def test_off_is_a_real_kill_switch_even_with_the_owner_rescue_on(self):
+        """Review of #816, finding 3: install_build_rescue sets the loop switch; the flag's 'off' must clear it."""
+        engine = bare_engine()
+        with mock.patch.dict(os.environ, {'OMNI_BUILD_RESCUE': 'owner', 'OMNI_REPAIR_STRATEGY': 'off'}):
+            self.assertTrue(worker_tasks.install_build_rescue(engine, {'user_id': OWNER}))
+            self.assertIs(engine.repair_strategy, True)
+            self.assertFalse(worker_tasks.install_repair_strategy(engine, {'user_id': OWNER}))
+        self.assertFalse(getattr(engine, 'repair_strategy', False))
+        self.assertIsNone(worker_tasks.repair_strategy_evidence(engine))
+        self.assertEqual(engine._failure_key('A1', 'x after 3s'), ('A1', 'x after 3s'))      # the old exact identity
 
     def test_an_unknown_flag_fails_the_build_loudly(self):
         with env('maybe'), self.assertRaises(ValueError):
@@ -229,6 +247,19 @@ class SameFailureWithChangingText(unittest.TestCase):
         self.assertEqual((on.stop_reason, rep_on.calls), ('no_progress_same_failure', 2))  # one extra round, as before
 
 
+# fixing one assert of a test reaches the NEXT assert of the same test (the review's case): progress, not the same failure
+NEXT_ASSERT = {'v0': [('A1', 'tests/test_app.py::test_a1 - AssertionError: assert 5 == 6')],
+               'v1': [('A1', "tests/test_app.py::test_a1 - AssertionError: assert 'ab' in 'xyz'")], 'v2': []}
+
+
+class NextAssertOfTheSameTestIsProgress(unittest.TestCase):
+    def test_the_build_goes_on_and_passes_in_three_rounds_with_the_strategy_on_and_off(self):
+        nxt = {'v0': 'v1', 'v1': 'v2'}
+        for strategy in (True, False):
+            _, result, rep, _ = run_loop(NEXT_ASSERT, nxt, strategy=strategy)
+            self.assertEqual((result.status, rep.calls), ('ready', 2), strategy)
+
+
 class CycleAcrossRounds(unittest.TestCase):
     def test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop(self):
         engine, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True)
@@ -295,7 +326,7 @@ class BoundedAndSaid(unittest.TestCase):
     def test_the_single_resisted_failure_is_told_to_look_for_another_cause(self):
         failures = [{'acceptance_id': 'A1', 'message': 'tests/test_app.py::test_a1 - AssertionError: assert 3 == 5',
                      'evidence': ''}]
-        strat = {'stuck': 2, 'idle': 0, 'switched': 3, 'last': [], 'head': ['A1', 'test:tests/test_app.py::test_a1|AssertionError']}
+        strat = {'stuck': 2, 'idle': 0, 'switched': 3, 'last': [], 'head': list(stable_failure_key('A1', failures[0]['message']))}
         out = _other_failures_first(failures, strat)
         self.assertEqual([f['acceptance_id'] for f in out], ['A1', 'NO_PROGRESS'])
         self.assertIn('different cause', out[-1]['message'])
@@ -349,6 +380,10 @@ class CustomerReplayOfBld590d9bc2(unittest.TestCase):
         self.assertEqual([e['event'] for e in engine.repair_strategy_events], ['switched', 'stopped'])
         self.assertEqual(result.stop_reason, 'no_progress_same_failure')
         self.assertLess(repairer.calls, off.calls)
+        # Review of #816, finding 2, said plainly: two identical discards no longer end the loop at once, the strategy
+        # gets its round first. Here that is 4 calls; main, with the same owner switch, paid the same 4, and with the
+        # switch off 6. A stop at the second identical discard would pay 2 and never change target.
+        self.assertEqual((repairer.calls, off.calls), (4, 6))
         self.assertEqual(worker_tasks.repair_strategy_evidence(engine)['events'][0]['event'], 'switched')
         self.assertIn('"2026-12-14"', result.repository['pages.py'])           # the best version, round 0's page
 

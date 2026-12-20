@@ -383,7 +383,7 @@ def build_rescue(account_id) -> bool:
     'owner'. 'owner' turns on, for the owner's account only (owner_account), three things on the legacy code builder:
     generated images whose marker the model built at run time are resolved to their files (generated_images), the repair
     loop changes target when one failure resists two rounds and stops after two more without progress
-    (autonomous_core), and a failed build says how many checks failed (build_announcement). Any other value raises:
+    (autonomous_core; OMNI_REPAIR_STRATEGY=off overrides this part), and a failed build says how many checks failed (build_announcement). Any other value raises:
     no silent default. With 'off' nothing of the three runs."""
     raw = os.getenv('OMNI_BUILD_RESCUE', 'off').strip()
     if raw not in ('off', 'owner'):

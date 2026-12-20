@@ -1399,13 +1399,18 @@ def install_build_rescue(engine, request) -> bool:
 
 def install_repair_strategy(engine, request) -> bool:
     """OMNI_REPAIR_STRATEGY (pricing.repair_strategy; V10 task 1): the repair loop's change of target and its stable
-    failure identity, for the owner's account by default ('all' reaches every account when the owner turns it on). It sets only the loop's own switch; the owner's image rescue and phone-pattern
+    failure identity, for the owner's account by default ('all' reaches every account when the owner turns it on). It
+    decides the loop's own switch and is the last word on it: it runs after install_build_rescue, and with the flag
+    'off' (or an account it does not reach) it clears the switch that install_build_rescue set, so OMNI_REPAIR_STRATEGY=off
+    is a real kill switch even with OMNI_BUILD_RESCUE=owner (review of #816). The owner's image rescue and phone-pattern
     fix stay behind OMNI_BUILD_RESCUE=owner. An invalid flag value raises: the build fails loudly, never silently
     runs without the switch."""
     from .pricing import repair_strategy
+    core = getattr(engine, 'core', engine)
     if not repair_strategy((request or {}).get('user_id')):
+        core.__dict__.pop('repair_strategy', None)
         return False
-    getattr(engine, 'core', engine).repair_strategy = True
+    core.repair_strategy = True
     return True
 
 
