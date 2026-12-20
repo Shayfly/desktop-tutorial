@@ -302,6 +302,12 @@ def _chromium():
     return sync_playwright
 
 
+def _spans_square_board(pl: dict, w: dict, cw: float, ch: float) -> bool:
+    """A board about as wide as it is tall that spans SPANS of the screen's width or height (a square puzzle on a phone): the absolute floor lets it keep SQUARE_MIN_AREA."""
+    ratio = pl['w'] / pl['h']
+    return BOARD_RATIO[0] <= ratio <= BOARD_RATIO[1] and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS
+
+
 def _launch(p):
     exe = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH')
     kw = {'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}
@@ -407,7 +413,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 bad_for_customer('play_area_small', f"g.play {pl} is empty or sticks out of the canvas ({w['W']:.0f} x {w['H']:.0f} units)", CUSTOMER['play_area_small'])
             elif share < MIN_PLAY_AREA and not (share >= SQUARE_MIN_AREA and BOARD_RATIO[0] <= pl['w'] / pl['h'] <= BOARD_RATIO[1] and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS):
                 bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen between the HUD and the controls; at least {MIN_PLAY_AREA:.0%} (or {SQUARE_MIN_AREA:.0%} of the whole screen for a square board that spans the screen's width or height): lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
-            elif whole < MIN_SCREEN_SHARE and share >= MIN_PLAY_AREA:          # the floor: only an area that met the 45% on its own (a square board keeps its own SQUARE_MIN_AREA above)
+            elif whole < MIN_SCREEN_SHARE and share >= MIN_PLAY_AREA and not (whole >= SQUARE_MIN_AREA and _spans_square_board(pl, w, cw, ch)):      # the floor; a square board keeps its SQUARE_MIN_AREA
                 bad_for_customer('play_area_small', f"the declared playing area (g.play) is {whole:.0%} of the whole screen; at least {MIN_SCREEN_SHARE:.0%} of it, whatever the HUD and the controls take: lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
         if st['hudPx'] < MIN_HUD_PX - 0.01:
             bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")

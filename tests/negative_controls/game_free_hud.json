@@ -462,8 +462,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "elif whole < MIN_SCREEN_SHARE and share >= MIN_PLAY_AREA:",
-     "new": "elif False:"
+     "old": "elif whole < MIN_SCREEN_SHARE and share >= MIN_PLAY_AREA and not (",
+     "new": "elif False and not ("
     }
    ],
    "targets": [
@@ -478,12 +478,12 @@
   },
   {
    "id": "NCH24",
-   "what": "the usable-share floor (MIN_USABLE) is set so high that the bands no longer count: the owner layout is refused sideways",
+   "what": "the usable-share floor (MIN_USABLE) at the whole screen (1.0): the bands no longer count and the owner's layout is refused sideways. A LOWER value is not observable: today's kit bands never leave less than about 45% of a phone held sideways usable, so MIN_USABLE guards a future band",
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
      "old": "MIN_USABLE = 0.4 ",
-     "new": "MIN_USABLE = 0.95 "
+     "new": "MIN_USABLE = 1.0 "
     }
    ],
    "targets": [
