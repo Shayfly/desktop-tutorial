@@ -275,6 +275,23 @@ def _game_storage_note(brief, lang: str) -> list[str]:
     return out
 
 
+# The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a game is built in 2D for now. When the customer's words ask for 3D (a 3D token not
+# negated and not said as a look, or first-person play: intake.families.asks_for_3d_game), the summary they approve says it in one line, and the
+# build goes on in 2D: never a refusal and never a "cannot be built" line.
+_GAME_3D_NOTE = {
+    'he': 'כרגע אנחנו בונים משחקים דו־ממדיים; המשחק ייבנה בדו־ממד.',
+    'en': 'For now we build 2D games; this game is built in 2D.',
+    'ar': 'نبني حاليًا ألعابًا ثنائية الأبعاد؛ ستُبنى هذه اللعبة بالأبعاد الثنائية.',
+}
+
+
+def _game_3d_note(brief, lang: str) -> list[str]:
+    if not d.is_game(brief):
+        return []
+    from ..intake.families import asks_for_3d_game
+    return [_GAME_3D_NOTE[lang if lang in _GAME_3D_NOTE else 'en']] if asks_for_3d_game(d.customer_text(brief)) else []
+
+
 def _picture_notes(brief, lang: str) -> list[str]:
     """S1: what the customer answered to a picture question, or the stated default after two questions -- said in the
     summary they approve (never a silent fallback)."""
@@ -1219,6 +1236,7 @@ class ConversationSupervisor:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
+        excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
