@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_crew_code.py",
+ "deleted_sha256": "d82ad3c708527aff86f335cdc33b18839244fa59a73ccabb7801dcafd6e7a41f",
+ "reason": "PR #818 (dynamic skill selection): the removed lines are replaced in the same change, not dropped. The three prompt constants gain a *_BASE name and the agents take a shared context; the two test doubles that told roles apart by whole-prompt equality now match the role's base prompt (system.startswith). No check, assertion or behaviour is removed; the unknown kind sends the old prompt byte for byte (tests/test_skill_selection.py).",
+ "pr": "818",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code on the orchestrator's instruction (no signature). Awaiting the owner's review and signature per CLAUDE.md section 8; reviewer 'pending' is a placeholder, not a reviewer."
+}
