@@ -1,0 +1,269 @@
+# Tool engine: inventory and one registry (design, phase 1)
+
+Status: DESIGN ONLY. No code changes in this PR. V10 owner directive, stage "tool engine". Base: main `81bdea7e`.
+Written by Claude Code on 2026-12-20. Every `file:line` refers to main `81bdea7e`.
+
+Scope: every tool that a build calls today, the one registry that should hold them, how a tool's status is derived
+from real runs, and the migration. Agent and skill registries are out of scope. They belong to the parallel design
+`docs/design/agents-skills-single-source.md`. Section 5 defines the seam between the two designs.
+
+## 0. The main finding
+
+**The build's language models do not call tools.** No model request in `omni_prod/` declares `tools`,
+`tool_choice` or `input_schema`: a grep for those names finds only `supports_tool_calls: bool`
+(`intelligence/inventory.py:86`), which is set to False. The orchestrator code calls every tool. The one exception
+is the agentic repair loop, `agentic_repair.py:175`. In that loop the model picks one action per step from its own
+JSON schema (`ACTION_SCHEMA`), and the code runs that action:
+`_read` (`:107`), `_search` (`:123`), `_proposed`/`_apply` (`:138`/`:160`) and `_check`, which is the consistency scan
+(`:168`).
+
+In this document a "tool" is any step that the build runs to make or judge an output and that is not an agent's own
+prompt. Examples: a sandbox command, a browser pass, a provider call, a validator, a repair helper, or a file write.
+
+## 1. Inventory
+
+Columns:
+- **Cost:** where the money or time of the tool is recorded.
+- **Failure:** where a failed run is recorded.
+- **Seam:** the test that crosses the real boundary (law 2). "fake" means the only tests use a double, and the
+  double is named.
+
+Short names:
+- **TA**: table `task_attempts` (`infra/postgres/027`). Rows are written by `attempt_ledger.persist_attempts`
+  (`attempt_ledger.py:292`).
+- **PUE**: table `provider_usage_events` (`017`).
+- **PEA**: table `provider_execution_attempts` (`017`).
+- **BSR**: table `build_stage_results` (`035`). It has one row per release-policy check, with status
+  PASS, FAIL, NOT_RUN, UNKNOWN or NOT_APPLICABLE.
+- **EJ**: `build_jobs.evidence_json`.
+
+### 1.1 Sandbox execution
+
+There is no npm, lint or typecheck step. The sandbox runs only the argv lists that the generated repository writes
+into `.omni/project.json` under the keys `build` and `verify` (`project_manifest.py:36`). Installer commands are refused
+before the sandbox starts (`dependency_policy.py:102`, `:427`).
+
+| Tool | Entry | Caller | In → out | Cost | Failure | Seam |
+|---|---|---|---|---|---|---|
+| `sandbox.run` (docker) | `sandbox.py:147` | `sandbox_executor.py:300` (build), `:343` (verify); `sandbox_service.py:86` | source dir + argv → `SandboxResult(rc, out, err)` | none per command. TA keeps one `verification` row per **whole chain** run (`attempt_ledger.py:220-238`), with `latency_ms` only | rc 124 and "sandbox timed out" (`sandbox.py:173-180`), no exception | real docker: `test_m49_sandbox_security.py`, `test_m49_clean_room.py` (skipped without docker) |
+| Local repo executor | `sandbox_executor.py:252` | chain, when no runner URL (`investor_app.py:893`) | repo + spec → `ExecutionReport` | as above | `AcceptanceFailure(<A-id>)` (`:317`); fake-command check (`:224`); zero-tests check (`:356`) | real: `test_m49_clean_room.py`. Fake `Runner`: `test_v22_sandbox_executor.py:13` |
+| Remote sandbox client | `remote_sandbox.py:71` `_run`, `:97` `execute` | chain (`investor_app.py:890`) and every browser stage's `_run` | repo + argv + profile → HMAC POST /run | as above | `RemoteSandboxError` → TA `outcome='error'`; `SandboxRequestRejected` → `refused_report` (`:40`) | real policy, fake transport: `test_sandbox_callers_real_policy.py`. Fake `_OkSandbox`: `test_acceptance_coverage.py:29` |
+| Sandbox service | `sandbox_service.py:51` | HTTP from the remote client | signed body → JSON | none | HTTP 401/400/413/503 (`:62-78`) | real endpoint, docker doubled: `test_images_as_files.py:322` |
+| Request policy | `sandbox_request_policy.py:38`, `:108` | `remote_sandbox.py:72`; `sandbox_service.py:72` | repo/argv → None or raise | n/a | `SandboxRequestRejected`. The strict allowlist applies only with `OMNI_SANDBOX_STRICT_REQUEST_V1=1` | real: `test_sandbox_callers_real_policy.py` |
+| Staged script | `sandbox_script.py:21` | preview, behaviour, visual, RTL, auth-form | repo + script → argv | n/a | `ValueError` | covered by the callers' tests |
+
+### 1.2 Validators and gates (the production chain, `investor_app._verification_executor`, `investor_app.py:879`)
+
+The chain is built in this order:
+- `QualityAware(VerificationGroup(...))`
+- threshold: `Dependency(Consistency(sandbox))`
+- stages: Preview, Behavior, BrowserFlow, VisualQA, AuthForm (only with `OMNI_SITE_AUTH_V2`), ProductReview (only
+  when a gateway exists)
+- `RtlVerifyExecutor` is wrapped around the chain later (`worker_tasks.py:1766`).
+
+| Tool | Entry | In → out | Cost | Failure | Seam |
+|---|---|---|---|---|---|
+| Consistency gate | `consistency_gate.py:474` | repo → in-process syntax, import and route checks | none | `CONSISTENCY` failure (`:453`); EJ `consistency_gate` | pure (no boundary) |
+| Dependency gate | `dependency_policy.py:427` | repo → refuses installers | none | `UNSUPPORTED_DEPENDENCY` | `test_dependency_policy.py` (not read) |
+| Verification group | `verification_group.py:107` | threshold, then every stage | none | `<LAYER>_EXCEPTION` / `_unspecified` (`:79-90`) | real chain: `test_verification_group.py` |
+| Preview smoke | `preview_smoke.py:261` | app start + GET / | chain TA row | `PREVIEW`; EJ `preview_smoke` | fake `_LocalSandbox` (`test_preview_smoke.py:45`), one of the five law-2 fakes |
+| Behaviour acceptance | `behavior_acceptance.py:202` | HTTP plan in sandbox | chain TA row | `BEHAVIOR`; EJ `behavior_acceptance` | fake `LocalSandbox` (`test_behavior_acceptance_in_build.py:67`), law-2 fake |
+| Browser probe (forms/JS) | `browser_probe.py:446` | repo → `last_probe` | chain TA row | `BROWSER`; EJ `browser_check` | real Chromium: `test_browser_probe.py:84`, `test_browser_probe_crash_real.py:38`. Fake `_Inner` |
+| Customer-view pass | `browser_probe.py:536` | probe view → verdict | as above | `GATE_WARN`/`GATE_NOT_RUN` log | as above |
+| Visual QA (+full page `:621`, motion `:1093`) | `visual_qa.py:1207` | repo → findings + JPEG | chain TA row; screenshots go to object storage (`worker_tasks.py:380`) | `VISUAL` only for enforced rules; EJ `visual_qa` | real Chromium: `test_visual_qa.py:100`. Fake `_Inner`, law-2 fake |
+| Click flow | `click_flow.py:1064` | two viewports → walk | not checked (section 6) | EJ `click_flow`; `AcceptanceFailure` in block mode (`:1114`) | real Chromium: `test_click_flow.py:290` |
+| RTL verify | `rtl_verify.py:589` | browser measurement | chain TA row | `gate-RTL-verify` in block mode; EJ `rtl_verify` (`worker_tasks.py:2172`) | real Chromium: `test_rtl_verify.py:93` |
+| Auth form | `auth_form_check.py:127` | sign-in at 320px/140% | chain TA row | `AUTH_FORM`; **`last_auth_form` reaches no evidence key** (grep) | no executor test |
+| Quality gate | `quality_gate.py:203` | static score < 80 → `QUALITY` | none | EJ `gates.quality`; `quality_gate_failed` | fake inner `_Pass` (`test_quality_repairable.py:33`) |
+| Security scan | `security_testing.py:22` | repo regex | none | EJ `gates.security`; `security_gate_failed` | real: `test_m49_clean_room.py` |
+| Skill-unit gates G3/G4/G6 | `skill_units/gate.py` | each unit's probe on every page | none | `gate-<G>-<unit>`; EJ `skill_gates` (`worker_tasks.py:2166`) | unit tests per unit |
+| Markup/code probes | declared in `probe_manifest.py:14` and run by `skills_runtime` and `product_review` | page/source → findings | none | `product_review[].findings` | `test_frozen_run_conditions_20261110.py` |
+| Round preflight | `round_preflight.py:43`, `:66`, `:129`, `:167`, `:255` | repo → findings and a narrow repair | the repair call is a TA `provider_call` | `_preflight_events` → EJ `failure_taxonomy` | `StaticChain` fake; the real chain only with fastapi (`test_round_preflight.py:196`) |
+| Release policy | `release_policy.py:133` `build_report`, `:342` `persist` | the build's result → 12 checks (`acceptance` … `visual`) | none | **BSR** rows, best effort (`worker_tasks.py:415-425`) | not mapped |
+
+### 1.3 Model-backed tools (all routed through the gateway; cost lands in TA)
+
+| Tool | Entry | Caller | Cost | Failure | Seam |
+|---|---|---|---|---|---|
+| Model channel | `routed_gateway.py:1123`/`:1133` → `model_gateway.py:587` | every agent via `TaskTaggedGateway` (`attempt_ledger.py:241`) | write-ahead TA row with tokens, provider-reported cost and latency; EJ `provider_usage`, `provider_spend_usd`; `build_jobs.actual_provider_cost_usd` | TA `outcome`/`failure_reason`; EJ `model_route_events` | real gateway, real PG, HTTP faked: `test_owner_costs_pg.py`. Live: `model-probe.yml` |
+| Agentic repair actions | `agentic_repair.py:175` | `autonomous_core.py:780` | one TA `provider_call` per step (task `repair`); the actions themselves are not costed | EJ `agentic_repair.trace` (`worker_tasks.py:2000`) | fake `_Gw` (`test_agentic_repair.py:23`) |
+| Output continuation | `output_continuation.py:54`, `:76` | `routed_gateway.py:79` | one TA row per continuation | `ContinuationRefused` | fake `Wire` |
+| Design critic (vision) | `design_review.py:59` | `visual_qa.py:1297` | TA (task `review`) | `NOT_RUN` + reason; EJ `design_review` | fake `_Gw`; real gateway with fake urlopen (`test_design_review.py:57`) |
+| Image-prompt translation | `image_prompt.py:145` | `worker_tasks.py:1644` | TA (task `general`) | `ImagePromptError`; `IMAGE_PROMPT_DROPPED` log | fake |
+| Vision image match | `image_match.py:176` | `generated_images.py:1087` | TA (task `review`) | EJ `capabilities.image_match` | fake `Vision` |
+| Shot fix | `shot_fix.py:636` | `investor_app.py:4735` (modifications) | `measured()` (`:115`) → evidence line; `apply_measured` | `ShotReadFailed`/`ShotError` | real PG: `test_shot_fix_pg.py` (transport double) |
+
+### 1.4 Paid media and search tools
+
+| Tool | Entry | Cost | Failure | Seam |
+|---|---|---|---|---|
+| Image generation stage | `capability_worker.py:66` → `capability_executor.py:438` | **PUE** (estimated, maximum, actual; `capability_executor.py:406-419`) | **PEA** status FAILED/CANCELLED; EJ `capabilities` | fake `FakeProvider` + `MemoryCapabilityRepository` |
+| Prediction (Replicate-style) provider | `providers/image_provider.py:344` | PUE `actual_cost_usd` from the provider's `cost_usd` | `ProviderRateLimited`, `AmbiguousSubmission` | fake urlopen |
+| Google image provider | `providers/google_image.py:370` | **PUE `actual_cost_usd` is always NULL** (`cost_basis: provider_cost_not_reported`, `:472`) | `GoogleImageRefused` | fake transport. Live: `google-image-smoke.yml` (manual, paid) |
+| Image retry | `image_retry.py:129` | through the image stage (PUE) | EJ `capabilities.image_retry` | fakes |
+| Logo sketches | `logo_picker.py:258` → `brand_logo/sketcher.py` | **log line + `brief.assets[logo].spent_usd` only, no table** (`brand_logo/spend_log.py`) | `LogoError` → HTTP | fakes `FakeReplicate`, `Ledger` |
+| Unsplash search | `providers/unsplash.py:224` | request count in rate_limits `unsplash_api_hour` | `UnsplashError` → HTTP | fake `FakeUnsplash` |
+| Image reading (intake) | `image_reading.py:229` | `intake_reservations` | record `status:'failed'` + code | real PG: `test_image_reading_pg.py` |
+| A2 live search | `a2/search.py:623` | `intake_reservations` (reserve → settle) | `LiveSearchFailed`; `COST_UNKNOWN` | real PG, fake transport. **No production caller**, off by default |
+| Safe fetch | `safe_fetch.py:198` | none | `UnsafeURL` | not mapped |
+| HTTPMediaGateway | `media_gateway.py:32` | none | `MediaGatewayError` | **no production caller** (`inventory.py:247`: NOT_CONNECTED) |
+
+### 1.5 File operations
+
+| Tool | Entry | Cost | Failure | Seam |
+|---|---|---|---|---|
+| Patch apply | `repository_patch.py:41` (`parse_patch` `:22`, path normaliser `:13`) | none | `PatchValidationError`, not caught at `autonomous_core.py:818` | pure |
+| Edit resolution | `repair_edits.py:30` | none | miss codes returned to the model, kept only in the trace | pure |
+| Workspace commit | `workspace.py:157` | none | `VersionConflict` | real PG: `test_golden_mod_path_live_postgres.py` |
+| Offscreen rewrite | `offscreen.py:172` | none | EJ `offscreen_rewrites` | pure |
+| Screenshot sink | `worker_tasks.py:380` | none | `screenshot_error` (does not change the outcome) | none found |
+
+Code that is not on the build path today: `acceptance_pipeline.py:25` (called only from `staging_simulation`),
+`repair_loop.py:11` with `error_taxonomy.classify_error` (used only by `orchestrator`), `build_budget.py`/`usage.py`
+(legacy and in-memory), and `vision_probe.py` (a manual ops script).
+
+## 2. One registry: extend `omni_prod/probe_manifest.py`
+
+**Proposal:** `probe_manifest.py` becomes the tool manifest. `PROBES` stays, as the subset whose `kind` is `probe`, so
+its two importers keep working: `product_review.py:27` and `test_frozen_run_conditions_20261110.py`. Every other tool
+in section 1 gets one entry in a new `TOOLS` dict in the same file.
+
+Why this module:
+- It is already a declared, hand-reviewed list of "every probe the build is judged by". Its declared properties
+  (`critical`, `reads_source`, `flag`) are enforced by a test that fails on a missing or undeclared probe
+  (`test_frozen_run_conditions_20261110.py`).
+- A tool manifest is the same thing with more kinds.
+- It holds declarations only, never a status. That is the property law 2 needs.
+
+Alternatives rejected under law 9:
+- **`capability_registry.py`**: a taxonomy of what the **customer's product** needs (`media.image.generate`,
+  `target.web`, …). The planner reads it (`capability_planner.py`, `product_architect.py`). Adding pipeline checks
+  would make the planner see "browser probe" as a product capability. Tools *reference* a capability key where one
+  applies (the image stage references `media.image.generate`). Nothing is copied.
+- **`provider_registry.py`**: a runtime map of live provider objects, with no static declarations. A paid tool's entry
+  names its provider; the registry stays as it is.
+- **`intelligence/` (`PROVIDER_MATRIX`)**: models and provider routes. The model channel stays there. A model-backed
+  tool's entry names its task tag (`review`, `repair`, …) and never repeats the route.
+- **`agent_os/skills.py` `IMPL`** and `skill_units/*/manifest`: skill registries. They belong to the other design
+  (section 5).
+
+Entry shape (all fields declared, none inferred):
+
+```
+'browser.flow': {'kind': 'browser', 'entry': 'omni_prod.browser_probe:BrowserFlowExecutor.check',
+                 'layer': 'BROWSER', 'stage_check': 'acceptance', 'cost_channel': 'task_attempts.verification',
+                 'failure_channel': 'evidence_json.browser_check', 'seam_test': 'tests/test_browser_probe.py::RealBrowserTests',
+                 'capability': None, 'provider': None, 'critical': False, 'flag': None}
+```
+
+`kind` is one of: `sandbox`, `gate`, `browser`, `probe`, `model`, `provider`, `file_op`, `repair_action`.
+An unknown value raises (CLAUDE.md §3). Each entry must name a `seam_test` that crosses the real boundary, or
+`'seam_test': None` with a `seam_gap` reason. Today that reason is required for the five law-2 fakes and for
+auth-form.
+
+## 3. Status derived from real runs (no "available" without a run)
+
+The manifest never stores a status. A tool's status is computed by one read-only function,
+`tool_status(pool, tool_id, *, since)`, from rows a real build wrote. The status words come from the existing
+verification axis in `intelligence/states.py` (UNVERIFIED, REAL_EXECUTION_VERIFIED, PRODUCTION_LIVE), so no third
+status vocabulary is added (law 9; AGENTS.md law 9 already counts two).
+
+| Kind | Evidence that counts as a run | Source |
+|---|---|---|
+| gate, browser, sandbox | a TA row with `kind='verification'` and `provider=<tool id>` from a real build. A row with `outcome='ok'` and a non-NOT_RUN class counts | TA (`attempt_ledger.py:220`) |
+| release-policy checks | a BSR row for `check_key`, with status PASS or FAIL. NOT_RUN and UNKNOWN do not count | BSR |
+| model | a TA `provider_call` row with the tool's task tag and `outcome='ok'` | TA |
+| provider | a PEA row in SUCCEEDED and a PUE row for the same requirement | PEA, PUE |
+| intake tools | a settled `intake_reservations` row | `intake/budget.py` |
+| probe, file_op, repair_action | the parent tool's run, plus the probe's entry in `product_review[].skill_execution` | EJ |
+
+Rules:
+- REAL_EXECUTION_VERIFIED needs at least one counted run in the window. The default window is 7 days, after AGENTS.md
+  working rule 4.
+- Otherwise the status is UNVERIFIED, with the reason `no run since <date>` or `only NOT_RUN`.
+- PRODUCTION_LIVE is never granted, as in `states.py` today.
+- A tool whose runs are all NOT_RUN is UNVERIFIED and is reported as such, never hidden.
+
+Today the TA writes **one** verification row per whole chain run, named after the chain, so per-tool rows do not
+exist yet. PR 2 below adds them without a schema change: `kind` stays `verification` and `provider` carries the tool id.
+
+## 4. Migration: small reversible PRs, each with negative controls
+
+Each PR reverts with `git revert`. None touches the schema, pricing or a provider.
+
+1. **Manifest.** Add `TOOLS` to `probe_manifest.py` and keep `PROBES` as a view.
+   - Add `tests/test_tool_manifest.py`. It walks the real `_verification_executor()` chain and fails when a stage class
+     has no entry. It also fails on an entry with a `status` field and on an unknown `kind`.
+   - Negative controls (`tests/negative_controls/tool_manifest.json`): delete the `browser.flow` entry; add
+     `'status': 'LIVE'`; set `kind` to `'x'`; empty the `seam_gap` of a fake. Each mutation must make the test fail.
+2. **Per-tool run rows.** Wrap each `VerificationGroup` stage, and the threshold, in `RecordingExecutor` with its
+   tool id (`verification_group.py:64`).
+   - The test goes through the real chain with a recorder and asserts one row per stage. NOT_RUN stages are included.
+   - Negative control: drop the wrapper on one stage.
+   - **Before this PR:** list every reader of `task_attempts` rows with `kind='verification'`: `owner_costs.py`,
+     `attempt_ledger.py:173-186` (`by_task_type` counts) and the economics reports. If any of them feeds billing or a
+     customer-visible number, the PR is **HELD for the owner** (money).
+3. **Status deriver.** `tool_status()` in the same module, read-only, with the rules of section 3.
+   - Test with real PG in `intake-budget-pg` (`"envs": ["pg"]`).
+   - Negative controls: count a NOT_RUN row as a run; widen the window to unbounded; accept an `error` outcome.
+4. **Surface.** Add a "tools" section to the existing system map (`system_map.py`, `docs/SYSTEM_MAP.md`) rather than a
+   new report file. It shows declarations from the manifest. Status comes from a manual read-only run against
+   production rows, which is pasted as evidence and never committed as a status.
+5. **Gap fixes**, one PR each:
+   - persist `last_auth_form` into EJ;
+   - give auth-form an executor test;
+   - replace the law-2 fakes one at a time with the real validator path (`test_sandbox_callers_real_policy.py`
+     shows the pattern).
+
+**HELD for the owner (money, schema or provider):**
+- Logo sketch spend has no table today (`brand_logo/spend_log.py`). Recording it in PUE or a new table touches money,
+  and possibly the schema.
+- Google image `actual_cost_usd` is always NULL. Deriving a cost needs a price basis, which is a pricing decision.
+- A new `task_attempts.kind` value such as `tool` (CHECK constraint, `027_task_attempts.sql:22`) is a schema change.
+  This design avoids it (PR 2).
+- PR 2 if a reader of verification rows feeds billing (see PR 2).
+- Wiring `HTTPMediaGateway`, A2 live search or `ProviderQuotaCircuitManager.record_http_result` into production
+  (spend and provider choice).
+- Media providers: `intelligence/media_providers.py` `PRODUCTION_PROVIDERS` is empty on purpose, and choosing a
+  provider is an owner decision.
+
+## 5. Seam with the agents/skills single-source design
+
+Today the reference between tools and skills points both ways:
+- `probe_manifest.PROBES[*]['skill']` points from a probe to a skill;
+- `agent_os/skills.py` `IMPL` points from a skill to tool code paths, for example
+  `browser_launch → browser_probe:BrowserFlowExecutor` (`:155`);
+- `skill_units/*/manifest` binds a skill unit to its probe and its gate.
+
+Proposed contract:
+- The tool manifest owns **tool ids, entry points and run evidence**.
+- The skills design owns **skill ids and which tool ids a skill uses**. The reference goes from skill to tool id.
+- The tool manifest does not list skills. The existing `'skill'` field in `PROBES` stays until the skills design
+  replaces it with a skill → tool reference. That replacement is a joint PR, so neither design deletes the field alone.
+- `skill_effect.py` (skill status from review rounds) stays with skills. It may call `tool_status()`, but it does not
+  re-derive it.
+- Agent status (law 3, `agent_tasks`) is not touched here.
+
+## 6. Not verified (honest list)
+
+- Line numbers in section 1 come from two read-only inventory passes. I re-read only these spot checks:
+  - `attempt_ledger.py:218-238`
+  - `google_image.py:470-473`
+  - `agent_os/skills.py:150-161`
+  - `investor_app.py:879-945`
+  - `sandbox.py:173-180`
+  - `agentic_repair.py:107-200`
+  - `027_task_attempts.sql:22`
+  - `035_build_stage_results.sql`
+  - `release_policy.py:336-342`
+- Whether click-flow time falls inside the chain's TA verification row: the wrapping order at
+  `worker_tasks.py:2269`/`:2298` versus `click_flow.py:1150` was not traced.
+- Whether `RemoteSandboxError` ends in a particular `build_jobs.error_code`.
+- Whether CI hosts have docker and Chromium, which decides whether the "real" seam tests above actually run or
+  are skipped. No test was run for this document.
+- Whether BSR rows are written in production today: the write is best effort (`worker_tasks.py:415-425`). No database
+  was queried.
+- The internals of `DependencyGateExecutor`, `ProductReviewExecutor`, the game probe, and the G8, A4 and G-APPLE
+  reports.
+- The other session's `agents-skills-single-source.md` is not on any pushed branch, so section 5 is my proposal and
+  has not been agreed.
