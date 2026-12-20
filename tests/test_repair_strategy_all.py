@@ -56,9 +56,9 @@ class StableKey(unittest.TestCase):
         self.assertEqual(len(set(keys)), 3)
         self.assertNotEqual(keys[0], stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 'ab' in 'xyz'"))
 
-    def test_a_timing_or_a_temp_path_inside_a_test_failure_is_not_a_new_failure(self):
-        a = stable_failure_key('A1', 'tests/t.py::test_x - TimeoutError: no answer after 0.31s at /tmp/run-ab/app.py:41')
-        b = stable_failure_key('A1', 'tests/t.py::test_x - TimeoutError: no answer after 12.9s at /tmp/run-cd/app.py:97')
+    def test_a_temp_path_a_timestamp_or_an_address_inside_a_test_failure_is_not_a_new_failure(self):
+        a = stable_failure_key('A1', 'tests/t.py::test_x - OSError: no file at /tmp/run-ab/app.py on 2026-12-20T01:02:03Z 0xdeadbeef01')
+        b = stable_failure_key('A1', 'tests/t.py::test_x - OSError: no file at /tmp/run-cd/app.py on 2026-12-20T09:59:59Z 0xcafebabe02')
         self.assertEqual(a, b)
 
     def test_another_exception_or_another_test_or_another_check_is_another_failure(self):
@@ -67,11 +67,31 @@ class StableKey(unittest.TestCase):
         self.assertNotEqual(base, stable_failure_key('A26', 'tests/test_app.py::test_a27_hours - AssertionError: x'))
         self.assertNotEqual(base, stable_failure_key('A27', f'{self.NODE} - AssertionError: x'))
 
-    def test_timings_paths_line_numbers_and_ids_do_not_make_a_new_failure(self):
-        a = stable_failure_key('preview', 'GET / returned 500 after 0.31s at /tmp/build-ab12/app.py:41 (bld_590d9bc2aa)')
-        b = stable_failure_key('preview', 'GET / returned 500 after 12.9s at /tmp/build-cd34/app.py:97 (bld_77ee11cc00)')
+    def test_only_run_to_run_noise_is_masked(self):
+        a = stable_failure_key('preview', 'GET / returned 500 at /tmp/build-ab12/app.py:41 on 2026-12-20T01:02:03Z')
+        b = stable_failure_key('preview', 'GET / returned 500 at /tmp/build-cd34/app.py:41 on 2026-12-20T07:08:09Z')
         self.assertEqual(a, b)
-        self.assertNotEqual(a, stable_failure_key('preview', 'GET / returned 404 after 0.31s'))   # a real difference stays
+        self.assertNotEqual(a, stable_failure_key('preview', 'GET / returned 404 at /tmp/build-ab12/app.py:41'))
+        total = lambda t: stable_failure_key('T', f'==== 1 failed, 2 passed in {t}s ====')
+        self.assertEqual(total('1.20'), total('87.65'))                     # pytest's own total run time
+
+    def test_what_the_repair_may_have_changed_is_never_masked(self):
+        """Review of #816, round four: lint on other lines, a performance assert at 4.2s then 2.5s then 1.4s, hashes,
+        line numbers in a traceback and ids described as content are steps of a repair, not one failure."""
+        different = [
+            [('lint', 'templates/index.html:12:5 unclosed tag'), ('lint', 'templates/index.html:40:3 unclosed tag'),
+             ('lint', 'templates/index.html:77:1 unclosed tag')],
+            [('A1', 'tests/t.py::test_perf - AssertionError: assert 4.2s<=1s'),
+             ('A1', 'tests/t.py::test_perf - AssertionError: assert 2.5s<=1s'),
+             ('A1', 'tests/t.py::test_perf - AssertionError: assert 1.4s<=1s')],
+            [('A2', 'checksum 3f2a9c4e1b7d8a60 differs'), ('A2', 'checksum 9b1d2e3f4a5c6d70 differs')],
+            [('A3', 'NameError: name x is not defined at app.py:12'), ('A3', 'NameError: name x is not defined at app.py:44')],
+            [('A4', 'request bld_590d9bc2aa not found'), ('A4', 'request bld_77ee11cc00 not found')],
+            [('A5', 'page took 4.2 seconds, wanted 1'), ('A5', 'page took 2.5 seconds, wanted 1')],
+        ]
+        for group in different:
+            keys = {stable_failure_key(a, m) for a, m in group}
+            self.assertEqual(len(keys), len(group), group)
 
     def test_idempotent(self):
         for aid, msg in (('A26', f'{self.NODE} - AssertionError: assert 1 == 2'),
@@ -233,13 +253,13 @@ def a1(n):
 # strategy pays exactly what main pays
 SAME_TEST = {f'v{i}': [a1(i)] for i in range(8)}
 SAME_TEST_NEXT = {f'v{i}': f'v{i + 1}' for i in range(8)}
-# one failing test whose text differs only by what changes between two runs of the same failure (timing, temp path, line)
-SAME_FAILURE = {f'v{i}': [('A1', f'tests/test_app.py::test_a1 - TimeoutError: no answer after {i}.5s at /tmp/run{i}/app.py:{40 + i}')]
+# one failing test whose text differs only by run-to-run noise (a temp path, a timestamp)
+SAME_FAILURE = {f'v{i}': [('A1', f'tests/test_app.py::test_a1 - OSError: no file at /tmp/run{i}/app.py:41 on 2026-12-20T01:0{i}:00Z')]
                 for i in range(8)}
 # three asserts of one shape, each fixed in turn (the review's case): progress, the build passes
 SAME_SHAPE = {'v0': [a1(404)], 'v1': [a1(3)], 'v2': [a1(7)], 'v3': []}
-# a candidate that always breaks a lower stage as well (worse than the kept version) with the same message save the timing
-DISCARDS = {'v0': [('A1', 'unit tests failed')], **{f'v{i}': [('A1', 'unit tests failed'), ('B1', f'build failed after {i}.5s')]
+# a candidate that always breaks a lower stage as well (worse than the kept version) with the same message save the temp path
+DISCARDS = {'v0': [('A1', 'unit tests failed')], **{f'v{i}': [('A1', 'unit tests failed'), ('B1', f'build failed at /tmp/run{i}/x')]
                                                   for i in range(1, 8)}}
 
 # A, B, A, B ... and then it passes: an oscillation that ends in success (review of #816: the strategy may not end it)
@@ -253,10 +273,10 @@ OSC_ABC = {'v0': [_a(0)], 'v1': [('A2', 'form does not save')], 'v2': [_a(2)], '
 # never improves, every candidate is discarded for a different reason, and the fifth candidate would have passed
 IDLE_PRICE = {'v0': [('A1', 'stuck'), ('A2', 'x')],
               **{f'v{i}': [('A1', 'stuck'), ('A2', 'x'), ('B1', f'build failed value {i}')] for i in range(1, 5)}, 'v5': []}
-# the known price of the volatile-text same-failure stop: the same failure three times, text differing only by timing/path
+# the known price of the same-failure stop: the same failure three times, text differing only by temp path and timestamp
 SAME_THEN_PASS = {'v0': SAME_FAILURE['v0'], 'v1': SAME_FAILURE['v1'], 'v2': SAME_FAILURE['v2'], 'v3': []}
 
-# real progress: one more check fixed every round, whatever the timing text says
+# real progress: one more check fixed every round
 PROGRESS = {'v0': [('A1', 'a after 1.1s'), ('A2', 'b after 1.2s'), ('A3', 'c after 1.3s')],
             'v1': [('A2', 'b after 2.2s'), ('A3', 'c after 2.3s')], 'v2': [('A3', 'c after 3.3s')], 'v3': []}
 
@@ -290,7 +310,7 @@ class IdenticalDiscardsStopAsMainDoes(unittest.TestCase):
         self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 2))
         self.assertIn('exactly the same way', engine.trace[-1]['stopped'])
         self.assertLessEqual(rep.calls, rep_off.calls)
-        self.assertEqual(off.stop_reason, 'max_repair_rounds')              # without the strategy the timings differ
+        self.assertEqual(off.stop_reason, 'max_repair_rounds')              # without the strategy the temp paths differ
 
 
 # fixing one assert of a test reaches the NEXT assert of the same test (the review's case): progress, not the same failure
@@ -314,6 +334,25 @@ class NextAssertOfTheSameTestIsProgress(unittest.TestCase):
             _, off, rep_off, _ = run_loop(SAME_SHAPE, nxt, strategy=False, retries=retries)
             self.assertEqual((on.status, rep_on.calls), ('ready', 3), retries)
             self.assertEqual((off.status, rep_off.calls), ('ready', 3), retries)
+
+
+# round four of the review: lint errors that move from line to line, and a performance assert that improves each round
+LINT = {'v0': [('lint', 'templates/index.html:12:5 unclosed tag')], 'v1': [('lint', 'templates/index.html:40:3 unclosed tag')],
+        'v2': [('lint', 'templates/index.html:77:1 unclosed tag')], 'v3': []}
+PERF = {'v0': [('A1', 'tests/t.py::test_perf - AssertionError: assert 4.2s<=1s')],
+        'v1': [('A1', 'tests/t.py::test_perf - AssertionError: assert 2.5s<=1s')],
+        'v2': [('A1', 'tests/t.py::test_perf - AssertionError: assert 1.4s<=1s')], 'v3': []}
+
+
+class ProgressThatLooksLikeTheSameFailure(unittest.TestCase):
+    def test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them(self):
+        nxt = {'v0': 'v1', 'v1': 'v2', 'v2': 'v3'}
+        for name, table in (('lint', LINT), ('perf', PERF)):
+            for retries in (0, 1):
+                _, on, rep_on, _ = run_loop(table, nxt, strategy=True, retries=retries)
+                _, off, rep_off, _ = run_loop(table, nxt, strategy=False, retries=retries)
+                self.assertEqual((on.status, rep_on.calls), ('ready', 3), (name, retries))
+                self.assertEqual((off.status, rep_off.calls), ('ready', 3), (name, retries))
 
 
 class OscillationEndingInSuccess(unittest.TestCase):
@@ -348,7 +387,7 @@ class KnownPrice(unittest.TestCase):
         self.assertEqual([e['event'] for e in engine.repair_strategy_events], ['switched', 'stopped'])
         self.assertEqual((off.status, rep_off.calls), ('ready', 5))
 
-    def test_the_same_failure_with_only_a_timing_changed_stops_where_main_goes_on_and_passes(self):
+    def test_the_same_failure_with_only_a_temp_path_changed_stops_where_main_goes_on_and_passes(self):
         nxt = {f'v{i}': f'v{i + 1}' for i in range(6)}
         _, on, rep_on, _ = run_loop(SAME_THEN_PASS, nxt, strategy=True)
         _, off, rep_off, _ = run_loop(SAME_THEN_PASS, nxt, strategy=False)
@@ -371,9 +410,9 @@ class Resume(unittest.TestCase):
     def test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key(self):
         engine = bare_engine()
         engine.trace = []
-        stale = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - TimeoutError: no answer after 1.5s')
+        stale = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - OSError: no file at /tmp/run1/app.py')
         strat = {'stuck': 0, 'idle': 0, 'switched': None, 'last': [['A1', stale.message]], 'head': ['A1', stale.message]}
-        now = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - TimeoutError: no answer after 9.5s')
+        now = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - OSError: no file at /tmp/run9/app.py')
         report = ExecutionReport(False, (now,))
         _strategy_step(engine, strat, 1, [now], report)
         self.assertEqual(strat['stuck'], 1)                                  # the same failure, not a "new best version"

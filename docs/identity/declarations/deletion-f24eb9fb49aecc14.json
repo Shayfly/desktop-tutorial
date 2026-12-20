@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "64722279906e0f5460401abbbfb04a1e21e97e55b2736783e144d983452da6fa",
+ "reason": "7 lines of the repair loop's failure comparison replaced by the stable failure key (exact (id, message) pairs became stable_failure_key, read through the loop's _signature; OMNI_REPAIR_STRATEGY=off restores the old comparison)",
+ "pr": "816",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: reviewer pending; written 2026-12-20 on the orchestrator's order, the owner signs after a separate review"
+}
