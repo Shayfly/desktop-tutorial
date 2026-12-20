@@ -236,19 +236,24 @@ _GAME_MULTI_NOTE = {
 # device), yet its "נשמר" was read as a storing cue and the summary said saving a season or progress "is not built". A sentence that saves only the
 # best score is no such request; one that also names progress, a season or a level still is.
 _BEST_SCORE = re.compile(r'(?<![א-ת])[הבול]?שיא(?:\s+(?:ה)?אישי)?(?![א-ת])|\bhigh[\s-]?score|\bbest\s+score|أعلى\s+نتيجة', re.I)
-# review of #840: a best-score sentence that also names a cloud, an account, another device or another item ('השיא והמטבעות') still asks for more
-_MORE_THAN_BEST = re.compile(r'התקדמות|עונה|עונת|שלב|ענן|חשבון|מחשב\s+אחר|מכשיר\s+אחר|מכשירים|טלפון\s+אחר|אונליין|באינטרנט|ברשת|'
-                             r'מטבע|יהלומ|פריט|דמות|דמויות|הגדרות|כסף|ציוד|נשק|אוצר|'
-                             r'\bprogress|\bseason|\blevel|\bcloud|\baccount|another\s+(?:device|computer|phone)|across\s+devices|\bonline|'
-                             r'\bcoins?\b|\bgems?\b|\bitems?\b|\bcharacters?\b|\bsettings\b|'
-                             r'التقدم|الموسم|المرحلة|السحابة|حساب|جهاز\s+آخر|عملات', re.I)
+# Second review of #840: no list of devices or items (an iPad, a tablet, friends, skins are all "more"). A sentence saves ONLY the best score when,
+# after its best score, its saving verb, "on the phone / on the device" and "even after closing" are taken out, no word of its own is left.
+_BEST_ONLY_PARTS = re.compile(
+    r'(?<![א-ת\w])(?:'
+    r'[הבול]?שיא(?:\s+(?:ה)?אישי)?|high[\s-]?score|best\s+score|personal\s+best|record|أعلى\s+نتيجة|'      # the best score
+    r'נשמר|נשמרת|נשמרים|יישמר|ישמר|תישמר|נשמור|שומר|שומרת|שומרים|לשמור|נשאר|נשארת|is|are|gets?|stays?|saved|kept|stored|remembered|'
+    r'(?:ב|על\s+ה)?(?:טלפון|מכשיר|נייד)(?:\s+(?:שלי|שלו|שלך|של\s+השחקן))?|on\s+(?:the|this|my|your)\s+(?:phone|device)|locally|'
+    r'גם|אחרי|ש?סוגרים|סגירה|את|של|ו|even|after|closing|you|close|it|the|game|app|המשחק|האפליקציה|and|بعد|على|الجهاز|يحفظ|تُحفظ'
+    r')(?![א-ת\w])', re.I)
 _STORAGE_SENTENCE = re.compile(r'[^.!?\n•]+')
 
 
 def _beyond_best_score(text: str) -> str:
-    """`text` without its sentences that save only the best score (which the kit does save, so there is nothing to say about it)."""
-    return ' '.join(x for x in _STORAGE_SENTENCE.findall(text or '')
-                    if not (_BEST_SCORE.search(x) and not _MORE_THAN_BEST.search(x)))
+    """`text` without its sentences that save only the best score on the device (which the kit does save: nothing to say about it). Any other
+    word left in such a sentence -- a cloud, an account, an iPad, friends, coins, skins -- keeps it, and the storage note is said."""
+    def best_only(sentence: str) -> bool:
+        return bool(_BEST_SCORE.search(sentence)) and not re.search(r'[א-ت\w]{2,}', _BEST_ONLY_PARTS.sub(' ', sentence).replace('-', ' '))
+    return ' '.join(x for x in _STORAGE_SENTENCE.findall(text or '') if not best_only(x))
 
 
 def _game_storage_note(brief, lang: str) -> list[str]:
