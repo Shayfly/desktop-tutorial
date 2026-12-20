@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/media_pipeline.py",
  "deleted_sha256": "eaf6f4fbd1e8d60731c0a1cd89b7afe622a1c28a4bc483924637a95c62f5eee6",
- "reason": "a game's icon is required only when asked or 3D, and 3D model/texture/sound/music only for a 3D game (the 2D kit synthesizes sound); two lines rewritten in place; no check removed",
+ "reason": "3D model, texture, sound and music are planned only for a non-game 3D scene (plans_3d), never for a game (games are 2D only, the owner's decision of 2026-12-20; the 2D kit synthesizes sound); the icon is required only when asked or for a 3D scene; lines rewritten in place; no check removed",
  "pr": "claude/star-courier-intake-fixes",
  "author": "claude",
  "reviewer": "pending",
