@@ -256,7 +256,7 @@ class VerifyVersionsTests(unittest.TestCase):
         versions = []
         for vid in STORED:
             store.objects[f'repositories/{vid}.zip'] = workspace._zip_repo(_content_site())
-            versions.append((vid, 'tenant_x', f'repositories/{vid}.zip'))
+            versions.append((vid, 'tenant_x', f'repositories/{vid}.zip', 'website'))
         cls.database = _ReplayDatabase(versions, {STORED[0]: tuple(FIXTURE['row']), STORED[1]: None})
         cls.runner = _SandboxRunner()
         with mock.patch.dict(os.environ, cls.ENV), \

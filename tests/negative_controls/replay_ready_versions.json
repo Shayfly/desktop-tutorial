@@ -1,0 +1,160 @@
+{
+ "pr": "replay-ready-versions",
+ "sha256": [
+  "tests/test_replay_ready_versions.py",
+  "omni_prod/gate_replay.py",
+  "scripts/verify_replay_verdict.py",
+  "tests/test_replay_scope_matches_production.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the selection takes every stored version again (no READY build behind it): the draft of a failed build is replayed (run 48073010801: the stage red, and on 12-07 green from a draft)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "    \"WHERE EXISTS (SELECT 1 FROM build_jobs b WHERE b.result_version_id = v.id AND b.status = 'ready') \"\n",
+     "new": "    \"WHERE TRUE \"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_draft_of_a_failed_build_is_never_replayed",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_an_empty_ready_set_is_reported_as_such",
+    "test_the_selection_statement_joins_a_build_that_finished_ready",
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the build's status filter is dropped from the join: a build that failed counts as READY",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "WHERE b2.result_version_id = v.id AND b2.status = 'ready' LIMIT 1) \"\n    'FROM project_versions v JOIN project_version_specs s ON s.version_id = v.id '\n    \"WHERE EXISTS (SELECT 1 FROM build_jobs b WHERE b.result_version_id = v.id AND b.status = 'ready') \"",
+     "new": "WHERE b2.result_version_id = v.id AND b2.status = 'ready' LIMIT 1) \"\n    'FROM project_versions v JOIN project_version_specs s ON s.version_id = v.id '\n    \"WHERE EXISTS (SELECT 1 FROM build_jobs b WHERE b.result_version_id = v.id) \""
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_draft_of_a_failed_build_is_never_replayed",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_an_empty_ready_set_is_reported_as_such",
+    "test_the_selection_statement_joins_a_build_that_finished_ready",
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the replay builds every chain without game_stage again (#646 left out): a game that was READY through game_probe fails 'no behavioural acceptance plan'",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "_verification_executor(None, game_stage=game_stage_for(repo) if family == 'game' else None)",
+     "new": "_verification_executor(None)"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_game_that_was_ready_through_game_probe_passes_and_is_played"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "every version gets the game stage: a site is judged as a game",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "game_stage=game_stage_for(repo) if family == 'game' else None)",
+     "new": "game_stage=game_stage_for(repo))"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_ready_site_still_passes_todays_gates",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_replay_of_ready_versions_passes_and_says_so"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an empty READY set is no longer reported: the report says no_ready_versions False with no rows",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'no_ready_versions': not rows,",
+     "new": "'no_ready_versions': False,"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_ready_set_is_reported_as_such",
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the verdict lets an empty READY set through: the stage would be green with nothing replayed",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if report.get('no_ready_versions') is not False or not isinstance(results, list):",
+     "new": "    if not isinstance(results, list):"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass",
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the verdict passes when no row passed",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if not any(row['status'] == 'PASS' for row in results):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the workflow goes back to its inline check (any PASS of any stored version)",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "          python3 ../../scripts/verify_replay_verdict.py \"$RUNNER_TEMP/verify.txt\"",
+     "new": "          echo 'Replay lacks positive version evidence or did not finish'"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_runs_the_verdict_script"
+   ]
+  }
+ ]
+}
