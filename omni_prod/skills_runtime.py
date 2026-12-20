@@ -27,6 +27,9 @@ ROLE_GENERATOR = 'generator'
 ROLE_REPAIR = 'repair'
 ROLE_EVOLUTION = 'evolution'
 ROLE_REVIEWER = 'reviewer'
+# The website crew's stations (site_content/): their skills load by task kind (Skill.kinds), never on every call.
+ROLE_PAGE_DEVELOPER = 'page_developer'
+ROLE_PAGE_REVIEWER = 'page_reviewer'
 
 
 def reads_source(reason: str):
@@ -70,6 +73,13 @@ class Skill:
     guidance: str
     checklist: tuple[str, ...]
     static_checks: tuple[Callable[[dict, dict], list[StaticFinding]], ...] = ()
+    # Task kinds this skill's guidance loads for (a crew station's group: 'opening', 'offer', 'proof', 'contact'; the
+    # reviewer's 'review'). () = every call of its roles, the behaviour of every skill that existed before kinds did.
+    kinds: tuple[str, ...] = ()
+    # Measures the DELIVERED stylesheet, not the prompt: measure(css, hebrew) -> {'status': MET | NOT_MET | NOT_MEASURABLE,
+    # 'detail': str}. The result goes to the reviewer as a fact and into the build evidence; it forces nothing until it is
+    # calibrated on real stylesheets (the orchestrator's decision of 2026-12-20, after the review of #821).
+    measure: Callable[[str, bool], dict] | None = None
     # Contract fields (§10) that are the same for every skill in this pack.
     side_effects: str = 'none (pure guidance and repository inspection)'
     budget: str = 'no direct spend; reviewer calls are charged to the build budget'
@@ -1076,16 +1086,155 @@ if _SITE_AUTH_V2:
     WEB_SKILLS = WEB_SKILLS + (SITE_AUTH,)
 
 
-def skills_for(role: str, skills: tuple[Skill, ...] = WEB_SKILLS) -> tuple[Skill, ...]:
-    return tuple(s for s in skills if role in s.roles)
+def skills_for(role: str, skills: tuple[Skill, ...] = WEB_SKILLS, kind: str | None = None) -> tuple[Skill, ...]:
+    """The skills of `role`; a skill with `kinds` only for a call of one of those kinds (a call with no kind loads none of them)."""
+    return tuple(s for s in skills if role in s.roles and (not s.kinds or kind in s.kinds))
 
 
 def guidance_for(role: str) -> str:
-    chosen = skills_for(role)
+    return guidance_for_kind(role, None)
+
+
+def guidance_for_kind(role: str, kind: str | None, skills: tuple[Skill, ...] = WEB_SKILLS) -> str:
+    chosen = skills_for(role, skills, kind)
     if not chosen:
         return ''
     return ' Product quality skills (' + ', '.join(f'{s.key}@{s.version}' for s in chosen) + '): ' + \
         ' '.join(s.guidance for s in chosen)
+
+
+# ---- the website crew's design skills (the owner, 2026-12-12: "no generic output"; docs/v10 truth map, section 4.4) --------
+# Same Skill class, same guidance/evidence path as WEB_SKILLS; a second tuple only because WEB_SKILLS is bounded at 20 by
+# tests/test_build_reliability_20261108.py and these load for the crew's stations by task kind, not on every call.
+# A skill here is CONNECTED only through the build's own evidence (skill_effect), never through this tuple.
+MET, NOT_MET, NOT_MEASURABLE = 'MET', 'NOT_MET', 'NOT_MEASURABLE'
+_HEBREW_LETTER = re.compile(r'[\u0590-\u05FF]')
+_TEXT_SELECTOR = re.compile(r'^(?:h[1-6]|p|li|body|blockquote)$|(?:title|heading|lead)[\w-]*$')
+_TEXT_TOKEN = re.compile(r'var\(--text-(\d+)\)')
+
+
+def _last_compound(selector: str) -> str:
+    parts = re.split(r'[\s>+~]+', selector.strip())
+    return re.sub(r'::?[\w-]+(?:\([^)]*\))?$', '', parts[-1]) if parts and parts[-1] else ''
+
+
+def _design_rules(css: str) -> list[dict]:
+    from .site_content import css_guard
+    return [r for r in css_guard.rules(css) if 'declarations' in r]
+
+
+def _measure_hierarchy(css: str, hebrew: bool) -> dict:
+    """Visual hierarchy of the design layer: where one block of rules (the top level, or one @media) sets the font-size of both
+    h1 and h2 as type tokens, the h1 is at least 1.4 times the h2 (the ratio VISUAL_DESIGN states for a business site). MET when
+    any block that sets both meets it (a mobile-first sheet keeps small sizes at the top and the large ones under min-width),
+    NOT_MET only when every block that sets both misses it. Sizes that are not a type token (clamp, em) are not read."""
+    blocks: dict[str, dict[str, int]] = {}
+    for r in _design_rules(css):
+        for sel in r['selector'].split(','):
+            m = re.match(r'^h([12])(?![\w-])', _last_compound(sel))
+            if not m:
+                continue
+            for prop, value in r['declarations']:
+                t = _TEXT_TOKEN.fullmatch(value.strip()) if prop == 'font-size' else None
+                if t:
+                    sizes = blocks.setdefault(r['context'], {})
+                    sizes['h' + m.group(1)] = int(t.group(1))
+    both = {c: v for c, v in blocks.items() if 'h1' in v and 'h2' in v}
+    if not both:
+        return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no type-token font-size on both h1 and h2 in one block (the base layer decides)'}
+    ratios = {c: round(v['h1'] / v['h2'], 2) for c, v in both.items()}
+    if any(x >= 1.4 for x in ratios.values()):
+        return {'status': MET, 'detail': 'h1 over h2: ' + ', '.join(f"{c or 'top level'} {x}" for c, x in ratios.items())}
+    return {'status': NOT_MET,
+            'detail': 'h1 over h2 under 1.4 in every block that sets both: ' + ', '.join(f"{c or 'top level'} {x}" for c, x in ratios.items())}
+
+
+def _tracking_em(value: str) -> float:
+    """Positive letter-spacing in em (px counted at 16px); 0 for normal, zero, negative or inherited values (a tight negative
+    tracking on a Latin wordmark or a heading is not the Hebrew problem). An unreadable value counts as visible tracking.
+    Up to 0.05em is optical fine-tuning nobody sees as tracking."""
+    if value in ('normal', '0', 'inherit', 'initial', 'unset', 'revert'):
+        return 0.0
+    m = re.fullmatch(r'(-?\d*\.?\d+)(em|rem|px)', value)
+    if not m:
+        return 1.0
+    n = float(m.group(1))
+    return max(0.0, n / 16 if m.group(2) == 'px' else n)
+
+
+def _measure_hebrew_typography(css: str, hebrew: bool) -> dict:
+    """Hebrew has no italics, no capitals and no letter-spaced words: on a Hebrew page the text rules set no italic and no
+    letter-spacing above 0.05em, and body copy keeps a line-height of at least 1.4."""
+    if not hebrew:
+        return {'status': NOT_MEASURABLE, 'detail': 'the page has no Hebrew text'}
+    bad: list[str] = []
+    for r in _design_rules(css):
+        if any(w in r['selector'] for w in ('::before', '::after')):
+            continue
+        texty = [sel.strip() for sel in r['selector'].split(',') if _TEXT_SELECTOR.search(_last_compound(sel))]
+        if not texty:
+            continue
+        for prop, value in r['declarations']:
+            v = value.strip().lower()
+            if prop == 'font-style' and v in ('italic', 'oblique'):
+                bad.append(f'{texty[0]}: italic')
+            elif prop == 'letter-spacing' and _tracking_em(v) > 0.05:
+                bad.append(f'{texty[0]}: letter-spacing {v}')
+            elif prop == 'line-height' and re.fullmatch(r'\d*\.?\d+', v) and float(v) < 1.4 \
+                    and any(re.match(r'^(?:p|li|body|blockquote)$', _last_compound(x)) for x in texty):
+                bad.append(f'{texty[0]}: line-height {v}')
+    if not bad:
+        return {'status': MET, 'detail': 'no italic, no visible letter-spacing and no tight body line-height on a text rule'}
+    return {'status': NOT_MET, 'detail': '; '.join(sorted(set(bad))[:4])}
+
+
+VISUAL_HIERARCHY = Skill(
+    key='skill.visual_hierarchy', version='1',
+    purpose='A visitor knows in a second what to read first, second and third.',
+    boundaries='The look of the page only: never a new fact, a new colour outside the palette or a hidden fact.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'review'),
+    guidance=(
+        'Visual hierarchy. One thing is first on every screen: the h1 is the largest text by at least 1.4 times the h2, the '
+        'h2 clearly above the body, and the one filled call to action is the only filled button in view. Make the order with '
+        'size, weight and space together, never with colour alone; give the first thing more empty space around it than the '
+        'second. Refuse two elements of equal weight competing for the first look.'),
+    checklist=('The h1 is at least 1.4 times the h2 on the type scale.', 'One filled call to action per view.',
+               'The eye has one order to follow: first, second, third.'),
+    measure=_measure_hierarchy,
+)
+
+HEBREW_TYPOGRAPHY = Skill(
+    key='skill.hebrew_typography', version='1',
+    purpose='Hebrew text is set the way a Hebrew typographer would set it.',
+    boundaries='Type of Hebrew text only; never changes words, facts or the page direction.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),
+    guidance=(
+        'Hebrew typography. Hebrew has no italics and no capitals: never set Hebrew text italic or oblique, never add '
+        'letter-spacing to it (it breaks the word shape), and use weight and size for emphasis. Body copy needs more air '
+        'than Latin: line-height at least 1.5, lines about 45 to 65 characters. A Latin word, number or @handle inside Hebrew '
+        'keeps its own direction (bdi). Punctuation and quotation marks follow the Hebrew text.'),
+    checklist=('No italic and no letter-spacing on Hebrew text.', 'Body line-height at least 1.4 (1.5 asked).',
+               'Latin runs inside Hebrew keep their direction.'),
+    measure=_measure_hebrew_typography,
+)
+
+CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY)
+
+
+def crew_guidance(role: str, kind: str) -> tuple[str, list[dict]]:
+    """(the guidance text for one crew call, the skills it loads): what the build's evidence records as loaded."""
+    chosen = skills_for(role, CREW_SKILLS, kind)
+    return guidance_for_kind(role, kind, CREW_SKILLS), [s.ref() for s in chosen]
+
+
+def measure_crew(css: str, pages: dict[str, str]) -> list[dict]:
+    """Every crew skill that measures the stylesheet, on this page: [{key, version, status, detail, group?, change?}]."""
+    hebrew = any(_HEBREW_LETTER.search(html) for html in pages.values())
+    out = []
+    for s in CREW_SKILLS:
+        if s.measure is not None:
+            out.append({**s.ref(), **s.measure(css, hebrew)})
+    return out
 
 
 def checklist_for_review() -> list[dict]:

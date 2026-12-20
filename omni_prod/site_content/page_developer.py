@@ -244,6 +244,7 @@ class PageDeveloper:
         self._allowance = (0, Decimal('0'))       # (calls, cost) on top of the ceilings: only a review return has any
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
         self.rounds: list[dict] = []              # every correction and revision, for the evidence
+        self.skill_loads: list[dict] = []         # the design skills each group's call loaded (skills_runtime.CREW_SKILLS), for the evidence
         self._payload: dict | None = None
         self._hooks: set[str] = set()
 
@@ -292,6 +293,12 @@ class PageDeveloper:
                 'section_goals': goals, 'tokens': list(p['tokens']), 'markup': found[group],
                 'fact_carriers': sorted(self._hooks),
                 'shape': {'css': 'the stylesheet for this group, text'}}
+        # the design skills of this group (skills_runtime.Skill.kinds): data in the call, so SYSTEM stays one text for every call
+        from ..skills_runtime import ROLE_PAGE_DEVELOPER, crew_guidance
+        guidance, loaded = crew_guidance(ROLE_PAGE_DEVELOPER, group)
+        if loaded:
+            body['design_skills'] = guidance.strip()
+        self.skill_loads.append({'group': group, 'skills': [x['key'] for x in loaded]})
         if extra:
             body.update(extra)
         return json.dumps(body, ensure_ascii=False)

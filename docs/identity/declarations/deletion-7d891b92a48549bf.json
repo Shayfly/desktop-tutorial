@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": ".github/workflows/v24-ci.yml",
  "deleted_sha256": "ab56a5d30967db6c572565b135c3cc024ba8f2b4c2f56a5bc3d5069979fe9408",
- "reason": "the matrix and NC_SHARD lines rewritten from 29 to 30 shards (the owner's approval of a 30th shard, relayed by the orchestrator on 2026-12-20: \"אל תשאל אותי, מאשר לך כבר עכשיו\"), with the explanatory comment; the spec's mutations carry the same lists",
- "pr": "819",
- "author": "claude",
- "reviewer": "pending",
+ "reason": "Thirtieth negative-control shard (crew design skills PR): 2 lines: the matrix shard list and the NC_SHARD divisor, 29 becomes 30 (a thirtieth shard). The owner's standing approval of 2026-12-20, relayed by the orchestrator, allows the shard when the 29-shard plan has no room (29 plans 282.93 s with the new spec, NC10 of nc_shards fails; 30 plans 273.40 s). Cap and timeout unchanged.",
+ "pr": "821",
+ "author": "claude-code",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: prepared by Claude Code (author); signature is the owner's (CLAUDE.md section 8)."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head c53378e9 (2026-12-20)."
 }
