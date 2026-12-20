@@ -134,11 +134,11 @@
   },
   {
    "id": "NCH7",
-   "what": "a bracket that names a key is kept on a phone",
+   "what": "a bracket that offers a key as an alternative is kept on a phone (\"(או החצים)\")",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "return KEY_ANY.test(m) ? '' : m;",
+     "old": "return KEY.test(m) && (ALTERNATIVE.test(m) || keyHint(m)) ? '' : m;",
      "new": "return m;"
     }
    ],
@@ -336,19 +336,121 @@
   },
   {
    "id": "NCH17",
-   "what": "a sentence is judged by the broad key words: \"fly through space\" and \"shoot arrows\" disappear from a phone",
+   "what": "a sentence goes on a key word alone: \"the golden key\", \"dodge the arrows\" and \"(5 magic keys)\" disappear from a phone",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "return !(KEY_STRICT.test(sn) && !TOUCH_WORDS.test(sn));",
-     "new": "return !(KEY_ANY.test(sn) && !TOUCH_WORDS.test(sn));"
+     "old": "function keyHint(t) { return KEY.test(t) && (CONTROL.test(t) || ON_KEYBOARD.test(t)); }",
+     "new": "function keyHint(t) { return KEY.test(t); }"
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_a_sentence_about_space_keys_or_arrows_in_the_game_is_not_a_hint_and_stays"
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty",
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
    ],
    "expect_failed": [
-    "test_a_sentence_about_space_keys_or_arrows_in_the_game_is_not_a_hint_and_stays"
+    "test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty",
+    "test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH18",
+   "what": "a start text that is only a hint is shown empty on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    return out || src.trim(); }",
+     "new": "    return out; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty"
+   ],
+   "expect_failed": [
+    "test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH19",
+   "what": "a control word is not needed: \"השתמש\" and \"اضغط\" are never seen, so the hints stay",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "  function keyHint(t) { return KEY.test(t) && (CONTROL.test(t) || ON_KEYBOARD.test(t)); }",
+     "new": "  function keyHint(t) { return KEY.test(t) && ON_KEYBOARD.test(t); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+   ],
+   "expect_failed": [
+    "test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH20",
+   "what": "the play area's share is measured against the whole screen again (the HUD and controls bands counted as play): the prompt's own layout is refused sideways",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch * usable)",
+     "new": "share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways"
+   ],
+   "expect_failed": [
+    "test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH21",
+   "what": "a new play keeps the meter of the last one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "goal = null; clearMeters();",
+     "new": "goal = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_a_new_play_starts_with_no_meter_from_the_last_one"
+   ],
+   "expect_failed": [
+    "test_a_new_play_starts_with_no_meter_from_the_last_one"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH22",
+   "what": "the on-screen buttons stand 72 px higher than g.safe.bottom reserves",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}",
+     "new": "padding:14px max(16px,env(safe-area-inset-right)) max(90px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_g_safe_bottom_covers_every_on_screen_control_as_the_page_lays_it_out"
+   ],
+   "expect_failed": [
+    "test_g_safe_bottom_covers_every_on_screen_control_as_the_page_lays_it_out"
    ],
    "envs": [
     "browser"

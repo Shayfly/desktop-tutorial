@@ -45,6 +45,10 @@ KEY_HINT = re.compile(r'החצים|חצים|רווח|מקלדת|\bspace\b|\barro
 CROWDED_TOP = ("for (var i = 0; i < 60; i++) { c.fillStyle = i % 2 ? '#ffffff' : '#ffee55'; c.fillRect((i * 37) % g.W - 10, (i * 13) % (g.H * 0.2), 70, 70); }")
 
 
+# the playing field: asteroids of a few colours across the whole screen, as a real game has (a field of one colour is blank_canvas to the probe)
+FIELD = (" for (var j = 0; j < 48; j++) { c.fillStyle = ['#8a5a3c', '#c9905e', '#5d6b8a', '#e0d27a'][j % 4]; c.beginPath(); c.arc((j * 131) % g.W, (j * 89) % g.H, 18 + j % 3 * 8, 0, 7); c.fill(); }")
+
+
 def ship_game(*, lang='he', start=OWNER_START, keys=OWNER_KEYS, controls="{ move: 'stick', buttons: [{ name: 'action2', label: 'T', aria: 'טורבו' }] }",
               init='', update='', draw_ui=CROWDED_TOP, play='g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom };'):
     texts = {'start': start, 'win': 'ניצחון', 'lose': 'הפסד'}
@@ -53,7 +57,7 @@ def ship_game(*, lang='he', start=OWNER_START, keys=OWNER_KEYS, controls="{ move
     return ("Studio.game({ title: 'שליח הכוכבים', lang: '" + lang + "', texts: " + json.dumps(texts, ensure_ascii=False) + ", lives: 3, controls: " + controls + ", "
             "init: function (g) { g.state.p = { x: 200, y: 300 }; g.track(g.state.p); " + init + " }, "
             "update: function (g, dt, input) { " + play + " g.state.p.x += input.x * 3; g.state.p.y += input.y * 3; g.score = 120; g.best = 50; " + update + " }, "
-            "draw: function (g, c) { c.fillStyle = '#0a1030'; c.fillRect(0, 0, g.W, g.H); " + CROWDED_TOP + " c.fillStyle = '#7bd'; c.fillRect(g.state.p.x - 20, g.state.p.y - 20, 40, 40); }, "
+            "draw: function (g, c) { c.fillStyle = '#0a1030'; c.fillRect(0, 0, g.W, g.H); " + CROWDED_TOP + FIELD + " c.fillStyle = '#7bd'; c.fillRect(g.state.p.x - 20, g.state.p.y - 20, 40, 40); }, "
             "drawUI: function (g, c) { " + draw_ui + " } });")
 
 
@@ -164,10 +168,22 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
             self.assertIn("הג'ויסטיק", text)
             self.assertIn('טורבו', text)
 
-    def test_a_sentence_about_space_keys_or_arrows_in_the_game_is_not_a_hint_and_stays(self):
-        start = 'Fly through space and collect the keys. Shoot arrows at the ghosts. Press space to jump (or use the arrow keys).'
-        text = self.screen_text(ship_game(lang='en', start=start, keys=None), PHONE, True)
-        self.assertEqual(text, 'Fly through space and collect the keys. Shoot arrows at the ghosts.', 'only the hint went')
+    # (lang, game text that names a key and stays, a hint that goes): a key word alone is game text; a hint pairs a control word or "on the keyboard" with a key
+    STAYS = (
+        ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער.', 'הקש רווח כדי לקפוץ. השתמש בחצים כדי לכוון.'),
+        ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'اضغط المسافة للقفز. استخدم الأسهم للتوجيه.'),
+        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate!', 'Press space to jump. Use the arrow keys to steer.'),
+    )
+
+    def test_game_text_that_names_a_key_stays_and_only_the_hint_goes_in_every_language(self):
+        for lang, stays, hint in self.STAYS:
+            with self.subTest(lang=lang):
+                text = self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), PHONE, True)
+                self.assertEqual(text, stays, (lang, 'the game text stays whole and the hint goes'))
+                self.assertEqual(self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), DESKTOP, False), stays + ' ' + hint, 'a computer shows it all')
+
+    def test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty(self):
+        self.assertEqual(self.screen_text(ship_game(lang='en', start='Press space to jump.', keys=None), PHONE, True), 'Press space to jump.')
 
     def test_on_a_computer_the_keys_are_shown(self):
         text = self.screen_text(ship_game(), DESKTOP, False)
@@ -267,6 +283,21 @@ class MetersAndGoalsBelongToTheHud(unittest.TestCase):
         both, _ = self.rows("g.meter('action2', 0.4); g.goal(0.3, 'תחנה');", DESKTOP, False)
         self.assertEqual(both, 2, 'side by side when they fit')
 
+    def test_a_new_play_starts_with_no_meter_from_the_last_one(self):
+        code = ship_game(init='window.__g = g;')
+        with opened(code, PHONE, touch=True) as page:
+            page.evaluate("() => { window.__g.meter('action2', 0.5); window.__studio.freeze(true); window.__studio.run(1, []); }")
+            ring = "() => { const b = document.querySelector('#touch .tb.act'); return [b.getAttribute('data-meter'), !!b.querySelector('svg.ring')]; }"
+            self.assertEqual(page.evaluate(ring), ['0.50', True])
+            page.evaluate('() => { window.__studio.start(); window.__studio.run(1, []); }')
+            self.assertEqual(page.evaluate(ring), [None, False], 'the ring of the last play is gone')
+            self.assertEqual(page.evaluate('() => window.__studio.stats().meters'), {})
+        with opened(code, DESKTOP, touch=False) as page:
+            page.evaluate("() => { window.__g.meter('action2', 0.5); window.__studio.freeze(true); window.__studio.run(1, []); }")
+            self.assertEqual(page.evaluate('() => window.__studio.stats().hud.box.rows'), 2)
+            page.evaluate('() => { window.__studio.start(); window.__studio.run(1, []); }')
+            self.assertEqual(page.evaluate('() => window.__studio.stats().hud.box.rows'), 1, 'no meter row left from the last play')
+
     def test_the_goal_is_in_the_hud_on_a_phone_too(self):
         base, _ = self.rows('', PHONE, True)
         goal, st = self.rows("g.goal(0.6, 'תחנה');", PHONE, True)
@@ -295,6 +326,17 @@ class TheGameKeepsClearOfTheControls(unittest.TestCase):
                     line = world['voy'] + (st['H'] - st['safe']['bottom']) * st['scale']       # g.H - g.safe.bottom, in CSS px
                     self.assertIsNotNone(top)
                     self.assertLessEqual(line, top + 0.5, (name, size, 'a control starts above the line the game keeps clear', top, line, st['safe']))
+
+    def test_a_game_laid_out_between_the_two_bands_passes_the_probe_with_no_finding_on_a_phone_both_ways(self):
+        """The layout the prompt asks for (g.play from g.safe.top to g.H - g.safe.bottom) must pass: on a phone held sideways the HUD band and the controls band take a
+        large part of 390 px, and the playing area's 45% is measured against the screen between them (a stick and turbo game read 44.5% of the whole screen)."""
+        # the d-pad sideways only: on main its four buttons are one row that pushes an action button off an upright phone (#832 makes it a cross); both ways once #832 is merged
+        for name, passes in (('stick and turbo', ('phone', 'phone_sideways')), ('left right and jump', ('phone', 'phone_sideways')), ('dpad and action', ('phone_sideways',))):
+            with self.subTest(controls=name):
+                r = P.probe_html(page_of(ship_game(controls=CONTROL_SETS[name])), passes=passes, bot=False)
+                self.assertEqual(r['findings'], [], (name, r['findings']))
+                for where in passes:
+                    self.assertGreaterEqual(r['measures'][where]['play']['share'], P.MIN_PLAY_AREA, (name, where, r['measures'][where]['play']))
 
     def test_a_play_area_under_the_controls_is_warned_about_and_never_refused(self):
         full = 'g.play = { x: 0, y: 0, w: g.W, h: g.H };'
