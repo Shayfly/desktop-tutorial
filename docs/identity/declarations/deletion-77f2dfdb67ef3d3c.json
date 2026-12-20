@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "77d6b48d6f1127f2ae814d3075a577a94e7d63ade7c4768993c81ba9da7262b2",
+ "reason": "Tool engine PR 1: the worker's gate install (63 lines) moves byte-identical into BuildGates.install, called once from the same place with the same values; no line of behaviour is removed. Covered by tool-engine-pr1-build-gates-install NC1-NC10 and by the specs that mutate these lines: a4-asset-plan, click-flow, w130-app-states, g8-runtime-load, game-verification-chain, window-catalog, webapp-app-design, worker-carries-gate-rules, skill-gate-blocks-brand-share, skill-gate-rights, skill-gate-links, skill-gate-copy, skill-gate-he, unsplash-picker, skill-gates.",
+ "pr": "838",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: the coordinator has a separate reviewer check this declaration and signs after that review; reviewed_at holds the date the declaration was written because scripts/declarations.py:180-181 refuses an empty value (2026-12-20)"
+}

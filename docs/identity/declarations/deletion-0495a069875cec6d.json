@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_a4_asset_plan.py",
+ "deleted_sha256": "3119718e12ca5b7e5a48566bfb7df9c8ffa161c699a5158d9ebd6c49285ee53a",
+ "reason": "Tool engine PR 1: the test reads the worker's build step through tests/worker_build_source.py (the BuildGates.install body inlined at its one call, in run order) instead of _run_live_build_job's source or the whole file; the same assertions run on the same text. Covered by the negative-control specs a4-asset-plan.",
+ "pr": "838",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: the coordinator has a separate reviewer check this declaration and signs after that review; reviewed_at holds the date the declaration was written because scripts/declarations.py:180-181 refuses an empty value (2026-12-20)"
+}
