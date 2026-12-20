@@ -320,9 +320,11 @@ def is_3d_request(text: str) -> bool:
 #     a story told in the first person.
 # No game noun is needed: a genre word ("3D shooter", "יריות בתלת מימד") is a game request by itself (is_game_request / is_3d_request decide that).
 _3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|three\s+dimensions|3\s+dimensions|'
-            r'[בהול]?תלת[\s\u05be\-]*(?:ממד|מימד)(?:י|ית|יים|יות|ייים)?|[בהול]?שלושה\s+(?:ממדים|מימדים))')
+            r'[בהול]?תלת[\s\u05be\-]*(?:ממד|מימד)(?:י|ית|יים|יות|ייים)?|[בהול]?שלושה\s+(?:ממדים|מימדים)|'
+            # Arabic (the coordinator, 2026-12-20; the words of free_conversation._WIDE_TOPICS): "ثلاثية الأبعاد", "ثلاثي الأبعاد", "بالأبعاد الثلاثية"
+            r'ثلاثي(?:ة)?\s+ال[أا]بعاد|ثلاثية|بال[أا]بعاد\s+الثلاثية)')
 _3D_TOKEN = re.compile(r'(?<![\w])' + _3D_WORD + r'(?![\w])', re.I)
-_NEGATOR = re.compile(r'(?:^|\s)(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|not|no|without|non|never|don\'?t|doesn\'?t|do\s+not)(?=\s|$)', re.I)
+_NEGATOR = re.compile(r'(?:^|\s)(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|not|no|without|non|never|don\'?t|doesn\'?t|do\s+not|لا|بدون|ليس|ليست|غير|بلا|دون)(?=\s|$)', re.I)
 _APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect)(?=\s|$)', re.I)
 _FIRST_PERSON = re.compile(r'(?<![\w])fps(?![\w])|first[\s-]?person\s+(?:shooter|game|view|camera|perspective)|'
                            r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\s+מבט)\s+(?:\S+\s+)?בגוף\s+ראשון', re.I)
@@ -349,7 +351,11 @@ def asks_for_3d_game(text: str) -> bool:
 # 3D (asks_for_3d_game, above), the summary says so in one line (conversation.supervisor._game_3d_note) and the game is built in 2D. A 3D
 # experience that is no game (a model, a scene, a viewer) keeps is_3d_request.
 _PLAYS = re.compile(r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
-                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|[הבלמו]?מרוצ', re.I)
+                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|[הבלמו]?מרוצ|'
+                    # game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D
+                    r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\bsudoku\b|\btrivia\b|'
+                    r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'
+                    r'لعبة|ألعاب|شطرنج|تتريس|لغز|ألغاز|ثعبان|سودوكو|مسابقة', re.I)
 
 
 # a word of play that names the product ("a game studio", "a game company" are not a game)
