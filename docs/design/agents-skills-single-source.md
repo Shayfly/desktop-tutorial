@@ -116,7 +116,8 @@ Nothing is renamed. Old keys keep working, so no stored row, evidence blob or fi
 2. **Skill effect in real builds**: `build_jobs.evidence_json.skills_effect`, counted by
    `scripts/skill_effect_aggregate.py`.
 3. **Agent work in real builds**: `agent_tasks` (`agent_key`, `skill_keys`, `state`, `verified_by_task`), aggregated the
-   same way by a twin script.
+   same way, as an `agents` section of the same script (one aggregate script, `scripts/skill_effect_aggregate.py`,
+   with sections for skills, agents and tools; aligned with #829 review N7).
 
 Provenance (B2):
 - **Where the snapshot comes from.** Inputs 2-3 reach CI only as an **artifact of a workflow run** on main. CI then
@@ -202,7 +203,8 @@ evidence, and it is behind a flag.
   source identity of the gate closure but not `digest()`.
 - **The planner sees the same inputs.** `status`, `TRUTH_MATRIX.json`, and router, feasibility and supervisor decisions
   are unchanged (step 5 control).
-- No production write. Production reads only through the snapshot workflow, after the owner decides.
+- No production write. Production reads only through the snapshot workflow running the one aggregate script
+  (`scripts/skill_effect_aggregate.py`), after the owner decides.
 - The required checks (`test`, `validate`) and the frozen workflows are not touched.
 
 ## 7. Risks
