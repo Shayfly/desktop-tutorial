@@ -614,7 +614,10 @@ def _ctx(brief: 'Brief') -> dict:
     with _lead.for_brief(brief):
         v['_strong'] = bool(strong_cues(brief.prompt))           # R1/8.1, read by the persistence question
     v['_stale'] = brief.hints.get('persistence_stale') == 'yes'
-    v['_unpriced'] = unpriced_keys(brief)                     # 77, read by the "unavailable" question
+    # 77, read by the "unavailable" question: only what the customer has NOT declined yet. The owner's game (2026-12-20): the led path
+    # records a decline per item (hints['declined']) without the button's field, so the question stayed pending after every item was
+    # declined and said in the summary; "כן, זה נכון" on that summary got "עדיין אי אפשר לאשר: ... איך ממשיכים?" -- a second confirm round.
+    v['_unpriced'] = pending_unavailable(brief)
     v['_image'] = bool(brief.assets.get('image'))             # an uploaded image waits for its role
     v['_storage_conflict'] = brief.hints.get('storage_conflict') == 'yes'
     return v
