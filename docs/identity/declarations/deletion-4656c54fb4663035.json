@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/memory.py",
+ "deleted_sha256": "069eb9850aba7436b07f688af01b418be378bf9e90d2d86abdfb1ff9b4030a94",
+ "reason": "the memory page schema id moves from project-memory/1 to project-memory/2 because the page gains three sections; the old line is replaced in place by the new id, and the deployment check and its stub move with it",
+ "pr": "833",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: M1 of the project-memory design (#828) adds three read-only memory sections (modifications, failures, approved brand) and a bounded digest, tested on real PostgreSQL with 8 negative controls (tests/negative_controls/project_memory_m1.json 8/8 in v24 and pg); builds are unchanged."
+}
