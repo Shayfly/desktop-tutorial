@@ -1253,6 +1253,31 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-15",
    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-14 (chat: \"אני אישרתי לך לחתום על הכל ... אני מאשר לך לחתום ולמזג\"); precedent #371; the author did not decide this: the owner did. Rebinds this PR's own entry (#729) only: same paths, flag-off digest equal to main's."
+  },
+  {
+    "id": "prompt-gate-contradiction-fixes",
+    "from_digest": "a7d60fc54d424f268970649a3cb6fe6f22290eb6ede0da9df6a9c4f50da12bb3",
+    "to_digest": "59ea613402ed38f84fd9a6b4fc85f72896090fa67e4ee91fae8c2df449897c84",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/autonomous_agents.py",
+      "omni_prod/dependency_policy.py",
+      "omni_prod/plan_floor.py",
+      "omni_prod/quality_gate.py",
+      "omni_prod/remote_sandbox.py",
+      "omni_prod/sandbox_request_policy.py",
+      "omni_prod/site_content/art_director.py",
+      "omni_prod/site_content/page_developer.py",
+      "omni_prod/skills_runtime.py",
+      "omni_prod/web_saas_acceptance.py"
+    ],
+    "data_changed": [],
+    "reason": "The owner's order of 2026-12-17 (prompt-vs-checker audit), base main bb28dd1f (flag-off digest a7d60fc5): the instructions given to the generator, the repairer, the art director and the page developer now state what the gates that judge their output check (stylesheet whole-page limit, art director bounds, what a test edit may be, test passwords and the secret blocker, files the sandbox refuses, the one runtime, the words that make update and delete mandatory). Gate changes that do not weaken a gate: quality_gate names the file and line of a secret blocker and, in a TEST file only, excepts a quoted value shorter than 16 characters that secret_scan does not flag (in application code the rule stays as on main); plan_floor allows only a fixed date rewritten as a placeholder on the same side of today (a placeholder of the floor stays identical, the date pattern is anchored); a refused file or request is a repairable failure. The flag-off behavioural digest moves from a7d60fc5 (main bb28dd1f) to 59ea6134 because prompts and gates are in the closure; measured with python -m omni_prod.pipeline_identity on main and on the branch, paths from scripts/identity_declared.diff of the two source manifests (ten changed, none added, removed or data-changed).",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-19",
+    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. The upgrade: the prompts now state what the gates check. A separate reviewer agent recomputed both digests and the ten changed paths."
   }
  ]
 }

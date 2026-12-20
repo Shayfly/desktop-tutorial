@@ -57,6 +57,11 @@ def edits_accepted(n: int) -> bool:
     return not any(p['code'] == 'too_many' for p in edit_problems(n))
 
 
+def _css_guard():
+    from omni_prod.site_content import css_guard
+    return css_guard
+
+
 def group_limit_is_what_check_enforces(_text: str) -> None:
     PD = _pd()
     found = {'opening': {'hero': '<section class="hero" id="top"><h1>Studio</h1></section>'}}
@@ -202,6 +207,8 @@ PAGE_DEVELOPER = Pair(
             *each(('REVISE_SYSTEM', 'REVIEW_REVISE_SYSTEM'), _edits_checks),
             Custom('SYSTEM', group_limit_is_what_check_enforces,
                    'the character limit the developer is given for one group is the one check() enforces'),
+            Number('SYSTEM', r'\((\d+) characters, the program', lambda: _css_guard().MAX_CHARS,
+                   'the whole-page limit css_guard.check enforces on the assembled stylesheet'),
             Corpus(CSS_CORPUS, css_problems, 'ordinary design CSS passes the CSS guard'),
             Messages(CSS_REFUSALS, css_problems, 'the CSS guard names the offending item')),
     unclaimed=tuple((label, text, reason) for label in ('SYSTEM', 'REVISE_SYSTEM', 'REVIEW_REVISE_SYSTEM') for text, reason in (

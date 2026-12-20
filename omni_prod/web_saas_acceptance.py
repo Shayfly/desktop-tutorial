@@ -82,6 +82,17 @@ def _has_any(text: str, words) -> bool:
     return bool(re.search(f'(?<![\\w{_HE}])(?:{alts})(?![\\w{_HE}])', text or '', re.I))
 
 
+def scope_rule_text() -> str:
+    """The rule acceptance_scope applies, for the generator's prompt (2026-12-17: the prompt said 'the kinds this product
+    really has' while the gate makes data_update and data_delete mandatory when the approved text holds one of these words).
+    Read from the same word lists; the Hebrew entries are summarised, not listed."""
+    def latin(words):
+        return ', '.join(sorted({w.rstrip('*') for w in words if w.isascii()}))
+    return ('data_update is mandatory (the plan needs a step of that kind) when the request or the approved brief contains any of '
+            f'these words or their Hebrew equivalents: {latin(_UPDATE_WORDS)}; data_delete is mandatory when it contains any of: '
+            f'{latin(_DELETE_WORDS)}. Otherwise leave that kind out. ')
+
+
 def _no_login(contract: Mapping[str, Any]) -> bool:
     roles = [str(r) for r in (contract.get('user_roles') or ())]
     defaults = [str(d) for d in (contract.get('defaults') or contract.get('defaults_applied') or ())]
