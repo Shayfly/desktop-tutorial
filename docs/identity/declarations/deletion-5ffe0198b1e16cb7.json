@@ -5,7 +5,7 @@
  "reason": "the pin of LED_PROMPT_VERSION moves from 9-led-b to 9-led-c because rule 10 (attachments) was added to the led text; the same assertion, the new value (control LA7)",
  "pr": "813",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-19",
- "signature_note": "NOT SIGNED. Prepared by Claude Code in the session of 2026-12-19 for the owner's order to make the led conversation read attachments (P3 of the picture reading). Not signed in the owner's name: the reviewer is pending, to be signed by the orchestrating session under the owner's standing approval after review, or by the owner (CLAUDE.md section 8)."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim true on head cd8c4145 (author's own check, not independent)."
 }
