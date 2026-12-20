@@ -313,7 +313,7 @@ class _Stub:
                   'protected': False, 'bypass_ok': 'synthetic-bypass', 'anon_ok': False, 'redirect_to': None,
                   'set_cookie': False, 'sleep_on': None, 'drop_on': None, 'huge_on': None, 'html_on': None,
                   'no_token': False, 'reject_tokens': False, 'project_id': None, 'echo_auth': False,
-                  'me_wrong_user': False, 'bad_contract': False, **faults}
+                  'me_wrong_user': False, 'bad_contract': False, 'memory_schema': 'project-memory/2', **faults}
         self.tokens, self.owner, self.messages, self.seen = {}, {}, {}, []
         stub = self
 
@@ -407,7 +407,7 @@ class _Stub:
                         body.pop('interpreter')
                     return self._send(200, body)
                 if path.endswith('/memory'):
-                    return self._send(200, {'schema': 'project-memory/1'})
+                    return self._send(200, {'schema': stub.f['memory_schema']})
                 return self._send(404, {})
 
             def do_GET(self):
@@ -452,6 +452,14 @@ class DeploymentVerifyTests(unittest.TestCase):
         self.assertEqual(r['commit_sha'], SHA)
         self.assertEqual([c['check'] for c in r['checks']], list(dv.REQUIRED_CHECKS))
         self.assertTrue(promote(r, req=vc.DEPLOYMENT_REQUIRED_CHECKS, commit_sha=SHA)[0])
+
+    def test_memory_schema_1_and_2_both_pass_during_the_transition(self):
+        for schema in ('project-memory/1', 'project-memory/2'):
+            self.assertEqual(self.status(self.run_stub(memory_schema=schema), 'project_memory'), 'PASS', schema)
+
+    def test_memory_schema_any_other_id_fails(self):
+        for schema in ('project-memory/3', 'project-memory', '', None):
+            self.assertNotEqual(self.status(self.run_stub(memory_schema=schema), 'project_memory'), 'PASS', schema)
 
     def test_scenario_a_conversation_500_is_linked_to_the_deployed_commit(self):
         r = self.run_stub(conversation_status=500)

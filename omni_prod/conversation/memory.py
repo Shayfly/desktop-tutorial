@@ -1,7 +1,7 @@
 """Structured project memory (Unified Conversation OS §3).
 
 A read model over the durable tables -- nothing here is a second copy of the
-truth, and chat history is only one of ten separate sections:
+truth, and chat history is only one of thirteen separate sections:
 
   1 conversation          intake_messages
   2 approved requirements brief fields the customer stated/answered (project_briefs)
@@ -13,6 +13,15 @@ truth, and chat history is only one of ten separate sections:
   8 verification          build_stage_results of the latest build
   9 cost                  credit_reservations of the project's builds
  10 open items            pending questions, contradictions, feasibility blockers
+ 11 modifications         modification_requests of the project (followup, status, reason), newest first
+ 12 failures              FAILED build_jobs of the project (code, redacted message, incident signature)
+ 13 brand                 style/color/font/logo/references of the brief revision the customer APPROVED for a build
+                          (the project's latest USED build_approvals row -> project_briefs; or, with contract_id, the
+                          approval of that build contract), never the latest draft
+
+Sections 11-13 and `digest()` are M1 of docs/design/project-memory.md: derived, read-only, nothing written. A section
+whose query fails is the string 'unavailable' on the page, and `digest()` names it in `missing` -- it never stands in
+for "no rows".
 
 Every section is scoped to one project the caller is authorized for (the API
 resolves the project key first). Brief revisions are immutable, so an earlier
@@ -20,9 +29,17 @@ approved decision is never erased by a later change: `history` lists them.
 """
 from __future__ import annotations
 
-from .. import discovery as d
+import hashlib
+import json
 
-SCHEMA = 'project-memory/1'
+from .. import discovery as d
+from ..secret_redaction import redact
+
+SCHEMA = 'project-memory/2'
+BRAND_FIELDS = ('style', 'color', 'font', 'logo', 'references')
+MEMORY_SECTIONS = ('modifications', 'failures', 'brand')     # the sections a digest is built from
+MAX_MODIFICATIONS, MAX_FAILURES = 20, 5
+_FOLLOWUP_CHARS, _REASON_CHARS = 500, 300
 
 
 def _q(pool, sql, args):
@@ -81,4 +98,118 @@ def snapshot(pool, *, project_id: str, internal_key: str, store, briefs) -> dict
     out['cost'] = [{'build_id': r[0], 'credits': r[1], 'reserved_usd': str(r[2]), 'settled_usd': None if r[3] is None else str(r[3]),
                     'status': r[4]} for r in cost] if isinstance(cost, list) else 'unavailable'
     out['conversation_cost_usd'] = str(store.conversation_cost(project_id))
+    out['modifications'] = modifications(pool, internal_key)
+    out['failures'] = failures(pool, internal_key)
+    out['brand'] = approved_brand(pool, project_id)
     return out
+
+
+def _clip(text, n: int) -> str:
+    return redact(str(text or ''))[:n]
+
+
+def modifications(pool, internal_key: str):
+    """modification_requests is keyed by the INTERNAL key (investor_app.py: mods.create(project_id=key))."""
+    rows = _q(pool, 'SELECT id, followup, classification, status, error_message, promoted_version_id, created_at '
+                    'FROM modification_requests WHERE project_id = %s ORDER BY created_at DESC, id DESC LIMIT %s',
+              (internal_key, MAX_MODIFICATIONS))
+    if not isinstance(rows, list):
+        return 'unavailable'
+    return [{'modification_id': r[0], 'followup': _clip(r[1], _FOLLOWUP_CHARS), 'classification': r[2], 'status': r[3],
+             'reason': _clip(r[4], _REASON_CHARS) if r[3] in ('REJECTED', 'FAILED') and r[4] else None,
+             'promoted_version_id': r[5], 'at': r[6].isoformat()} for r in rows]
+
+
+def failures(pool, internal_key: str):
+    rows = _q(pool, "SELECT id, error_code, error_message, evidence_json -> 'build_incident' ->> 'signature', created_at "
+                    "FROM build_jobs WHERE project_id = %s AND status = 'failed' ORDER BY created_at DESC, id DESC LIMIT %s",
+              (internal_key, MAX_FAILURES))
+    if not isinstance(rows, list):
+        return 'unavailable'
+    return [{'build_id': r[0], 'error_code': r[1], 'error_message': _clip(r[2], _REASON_CHARS), 'signature': r[3],
+             'at': r[4].isoformat()} for r in rows]
+
+
+_BRAND_SQL = ("SELECT b.revision, b.brief_json FROM build_approvals a "
+              "JOIN project_briefs b ON b.id = a.brief_id AND b.project_id = a.project_id WHERE a.project_id = %s ")
+
+
+def approved_brand(pool, project_id: str, *, contract_id: str | None = None):
+    """Brand of the brief revision the customer approved for a build, never of the latest draft, which may hold
+    unapproved edits. Keyed by the PUBLIC id (build_approvals.project_id). Without contract_id: the project's latest
+    USED approval (M1, the memory page). With contract_id: the approval of THAT build contract (M2 enters a build or a
+    change by its contract). None: no such approval yet. 'unavailable': the read failed, or the approved brief has no
+    fields (an empty brand is never reported as a brand).
+
+    The logo and attachments come from the brief's own assets (discovery.Brief.assets, logo_picker.active), never from
+    the build prompt, which also carries the customer's free text."""
+    if contract_id is None:
+        rows = _q(pool, _BRAND_SQL + "AND a.status = 'USED' ORDER BY a.created_at DESC, a.id DESC LIMIT 1", (project_id,))
+    else:
+        rows = _q(pool, _BRAND_SQL + "AND a.build_contract_id = %s ORDER BY a.created_at DESC, a.id DESC LIMIT 1",
+                  (project_id, contract_id))
+    if not isinstance(rows, list):
+        return 'unavailable'
+    if not rows:
+        return None
+    revision, data = rows[0]
+    try:
+        brief = d.Brief.from_dict(data if isinstance(data, dict) else json.loads(data))
+    except Exception:          # an approved brief that no longer parses is a miss, never an empty brand
+        return 'unavailable'
+    if not brief.fields:
+        return 'unavailable'
+    from ..logo_picker import active as _kit
+    fields = {k: {'value': v.get('value'), 'source': v.get('source')} for k, v in brief.fields.items() if k in BRAND_FIELDS}
+    logo = brief.assets.get('logo') or {}
+    kit = _kit(brief) or {}
+    attachments = ([logo['id']] if logo.get('id') else []) + [i['id'] for i in brief.assets.get('images') or () if i.get('id')]
+    return {'brief_revision': int(revision), 'fields': fields,
+            'logo_kit_sha256': [kit['kit_sha256']] if kit.get('kit_sha256') else [],
+            'uploaded_logo_sha256': [logo['sha256']] if logo.get('sha256') else [],
+            'attachments': sorted(set(attachments))}
+
+
+def _one_line(value) -> str:
+    """A digest line is one line: a value the customer typed can never start a line of its own (a fake
+    '[accepted change] ...' inside a followup stays inside its own line)."""
+    return ' '.join(str(value if value is not None else '').split())
+
+
+def digest(snap: dict, *, max_chars: int = 4000) -> dict:
+    """A deterministic, bounded text of what a later build or change must not forget, in priority order: accepted
+    changes (they must survive a rebuild), rejected and failed changes (do not repeat them), the approved brand, the
+    last failure. A line that does not fit is counted as cut, never dropped silently. A section that could not be read
+    is named in `missing`, and contributes nothing -- the caller decides (fail closed), the digest never pretends."""
+    if max_chars < 256:
+        raise ValueError('max_chars too small')
+    missing = [k for k in MEMORY_SECTIONS if snap.get(k) == 'unavailable' or k not in snap]
+    mods = snap.get('modifications') if isinstance(snap.get('modifications'), list) else []
+    fails = snap.get('failures') if isinstance(snap.get('failures'), list) else []
+    brand = snap.get('brand') if isinstance(snap.get('brand'), dict) else None
+    groups = [
+        ('accepted', [f"[accepted change] {_one_line(m['followup'])}" for m in mods if m['status'] == 'ACCEPTED']),
+        ('rejected', [f"[rejected change, do not repeat] {_one_line(m['followup'])}"
+                      + (f" (reason: {_one_line(m['reason'])})" if m['reason'] else '')
+                      for m in mods if m['status'] == 'REJECTED']),
+        ('failed_change', [f"[failed change] {_one_line(m['followup'])}" + (f" (error: {_one_line(m['reason'])})" if m['reason'] else '')
+                           for m in mods if m['status'] == 'FAILED']),
+        ('brand', [f"[brand] {k}: {_one_line(brand['fields'][k]['value'])}" for k in BRAND_FIELDS
+                   if brand and k in brand['fields'] and _one_line(brand['fields'][k]['value'])]),
+        ('last_failure', [f"[last build failure] {_one_line(fails[0]['error_code'])}: {_one_line(fails[0]['error_message'])}"]
+                         if fails else []),
+    ]
+    lines, sections, used = [], {}, 0
+    for name, items in groups:
+        kept = cut = 0
+        for line in items:
+            if used + len(line) + 1 > max_chars:
+                cut += 1
+                continue
+            lines.append(line)
+            used += len(line) + 1
+            kept += 1
+        sections[name] = {'included': kept, 'cut': cut}
+    text = '\n'.join(lines)
+    return {'text': text, 'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'chars': len(text),
+            'sections': sections, 'missing': missing}

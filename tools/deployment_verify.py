@@ -57,6 +57,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from omni_prod.verification_contract import (  # noqa: E402
     DEPLOYMENT_REQUIRED_CHECKS, FAIL, FAILED, NOT_RUN, PASS, PROMOTABLE, CheckResult, VerificationResult)
 
+# The memory page's schema ids accepted during the M1 transition (#833): main's verifier runs against every preview,
+# so /1 (a deployment without M1) and /2 (with it) both pass; dropping /1 is a later follow-up.
+MEMORY_SCHEMAS = ('project-memory/1', 'project-memory/2')
+
 SUITE_VERSION = 'deployment-verify/3'
 REQUIRED_CHECKS = DEPLOYMENT_REQUIRED_CHECKS
 CATEGORY = {'deployment_endpoint': 'startup', 'commit_sha': 'deployment_identity',
@@ -422,7 +426,7 @@ def verify(base: str, *, expect_sha: str | None = None, bypass: str | None = Non
     check('conversation_persists', o.status == 200 and n >= 2 and contract_ok,      # PR #9 response contract
           {**_http_evidence(o), 'messages': n, 'contract_ok': contract_ok})
     o = a.call('GET', f'/api/v28/projects/{pid}/memory')
-    check('project_memory', o.status == 200 and isinstance(o.data, dict) and o.data.get('schema') == 'project-memory/1',
+    check('project_memory', o.status == 200 and isinstance(o.data, dict) and o.data.get('schema') in MEMORY_SCHEMAS,
           _http_evidence(o))
     o = client().call('GET', f'/api/v28/projects/{pid}/conversation')
     check('unauthenticated_denied', o.status in (401, 403), _http_evidence(o))

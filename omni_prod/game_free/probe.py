@@ -13,10 +13,10 @@ touch screen:
   (play_area_small also fires when the DECLARED playing area is under 45% of the screen on this screen, or sticks out of the canvas)
   player_not_tracked the game never called g.track(obj): nothing it declared as the player, the ball or the aim can be seen to move
   (an action button that shows no reaction at the start of a play is only a WARNING, in measures.control_warnings: a kick that needs the ball near is a working button)
-  (controls_not_simultaneous is a WARNING too, in measures.control_warnings: with the stick held (not yet a direction button), pressing an action button at the same time, with a second real finger, takes
+  (controls_not_simultaneous is a WARNING too, in measures.control_warnings: with the stick held (or, with no stick, the direction button that moved the most), pressing an action button at the same time, with a second real finger, takes
                      the movement away: the game moved the declared fields at least twice the threshold alone and less than the threshold with the button held. A game whose verb is to stand still while the button is
                      held (aiming, charging) is warned and is fine. The warning is no finding: it refuses nothing and starts no repair round. A game that THROWS only when two fingers are down is still a page_error, like any crash;
-                     measures.simultaneous_skipped says why the try was not made: no stick, no action button, or a stick that moves too little to lose anything)
+                     measures.simultaneous_skipped says why the try was not made: no stick and no direction button, no action button, or a stick or a direction button that moves too little to lose anything)
   controls_dead      a REAL touch (pointer events from the browser, not the kit's own input) on the joystick, on a direction or action button, or a finger drag on the game, left every
                      tracked field exactly as a play with no touch leaves it (a stick or a direction button must move it by more than a few units)
   controls_overlap   an on-screen button sits on top of the joystick at rest: the thumb that should steer presses the button
@@ -242,8 +242,8 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         moved = [judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], True) for b in dirs]
         if max(moved) < thr:
             dead.append(('direction buttons ' + ', '.join(b['name'] for b in dirs), 'controls_dead'))
+        best = max(dirs, key=lambda b: moved[dirs.index(b)])
         if mover is None:
-            best = max(dirs, key=lambda b: moved[dirs.index(b)])
             mover = [(best['x'], best['y'])]
     for b in buttons:
         if not b['dir']:        # an action may shoot, kick or spawn something nobody tracks: a change of the picture is an answer too
@@ -251,22 +251,27 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
                 # a kick that works only near the ball, a power-up that needs a pickup: no visible reaction at the start is a warning in the evidence, never a refusal (the coordinator's rule, 2026-12-20)
                 warnings.append(f"button {b['name']}: nothing tracked moved and the picture did not change at the start of a play; if it acts on something nobody tracks, add that field to g.track(obj, ['x', 'y', 'field'])")
     held, skipped = [], None     # the evidence of the two-finger try, apart from the rows of the single controls (m['real_touch']), and why it was not made
-    if not st:
-        skipped = 'no stick: direction buttons and games played by pointer are not tried with an action button yet'
-    else:                        # the thumb that steers (the stick) and the one that presses are two fingers at once: a press that stops the steering is a warning, never a refusal
+    steer = None                 # (what steers, the finger that steers): the stick, or else the direction button that moved the most, held still
+    if st:
+        steer = ('the stick', mover)
+    elif dirs:
+        steer = (f"direction button {best['name']}", mover)
+    if steer is None:
+        skipped = 'no stick and no direction button: games played by pointer are not tried with an action button yet'
+    else:                        # the thumb that steers and the one that presses are two fingers at once: a press that stops the steering is a warning, never a refusal
         actions = [b for b in buttons if not b['dir']][:2]
         if not actions:
-            skipped = 'no action button to hold together with the stick'
+            skipped = f'no action button to hold together with {steer[0]}'
         else:
-            alone = _delta_runs(_touch_run(page, cdp, [mover]), idle(False))
+            alone = _delta_runs(_touch_run(page, cdp, [steer[1]]), idle(False))
             if alone < 2 * thr:  # the movement alone must be clear, so a loss of it with a button held is the button's doing
-                skipped = f'the stick alone moved the declared fields {alone:.1f} units, under twice the threshold ({2 * thr:.1f}): nothing to lose'
+                skipped = f'{steer[0]} alone moved the declared fields {alone:.1f} units, under twice the threshold ({2 * thr:.1f}): nothing to lose'
             else:
                 for b in actions:
-                    both = _delta_runs(_touch_run(page, cdp, [mover, [(b['x'], b['y'])]]), idle(False))
-                    held.append({'control': f"stick with button {b['name']} held", 'moved': round(both, 3), 'alone': round(alone, 3), 'needs': thr})
+                    both = _delta_runs(_touch_run(page, cdp, [steer[1], [(b['x'], b['y'])]]), idle(False))
+                    held.append({'control': f"{steer[0]} with button {b['name']} held", 'moved': round(both, 3), 'alone': round(alone, 3), 'needs': thr})
                     if both < thr:
-                        warnings.append(f"controls_not_simultaneous: holding button {b['name']} together with the stick stopped the movement (it moved {alone:.0f} units alone and {both:.0f} with the button held); "
+                        warnings.append(f"controls_not_simultaneous: holding button {b['name']} together with {steer[0]} stopped the movement (it moved {alone:.0f} units alone and {both:.0f} with the button held); "
                                         "if the game's verb is to stand still while the button is held (aiming, charging) this is fine, otherwise let the movement go on while the button is pressed")
     if ctl['pointer']:
         paths = [[(cw * .5, ch * .75), (cw * .35, ch * .55), (cw * .25, ch * .35)], [(cw * .3, ch * .6), (cw * .7, ch * .5), (cw * .8, ch * .3)],
