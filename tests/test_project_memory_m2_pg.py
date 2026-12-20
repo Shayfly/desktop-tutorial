@@ -211,7 +211,7 @@ class ProjectMemoryM2Tests(unittest.TestCase):
                              (f'vx_{self.u}', self.key, f'unique{self.u}'))
         mid, repo = self.new_change(f'vx_{self.u}')
         _s, _r, evidence, _a = self.run_change(mid, repo, mode='record')
-        self.assertEqual(evidence['project_memory']['missing'], ['public_project_id', 'build_contract_id'])
+        self.assertEqual(evidence['project_memory']['missing'], ['no_public_project', 'no_build_contract'])
         self.assertEqual(evidence['project_memory']['chars'], 0)
 
     # -- record in a real build row path ------------------------------------------------------------------------------
@@ -239,7 +239,7 @@ class ProjectMemoryM2Tests(unittest.TestCase):
 
     def test_an_unbound_build_gets_no_digest(self):
         record = self.run_build({'internal_project_id': self.key, 'public_project_id': None, 'build_contract_id': None})['project_memory']
-        self.assertEqual((record['chars'], record['missing']), (0, ['public_project_id', 'build_contract_id']))
+        self.assertEqual((record['chars'], record['missing']), (0, ['no_public_project', 'no_build_contract']))
 
     def test_off_build_reads_nothing(self):
         counting = _CountingPool(self.pool)

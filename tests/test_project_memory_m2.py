@@ -86,8 +86,8 @@ class OffAndUnboundTests(unittest.TestCase):
         with mock.patch.object(M, 'approved_brand', side_effect=AssertionError('brand of a guessed key')):
             out = M.record_evidence(pool, internal_key='tenant_k', public_id=None, contract_id=None)
             no_contract = M.record_evidence(pool, internal_key='tenant_k', public_id='prj_p', contract_id=None)
-        self.assertEqual(out['missing'], ['public_project_id', 'build_contract_id'])
-        self.assertEqual(no_contract['missing'], ['build_contract_id'])
+        self.assertEqual(out['missing'], ['no_public_project', 'no_build_contract'])
+        self.assertEqual(no_contract['missing'], ['no_build_contract'])
         self.assertEqual((out['chars'], out['sections']), (0, {}))
         import hashlib
         self.assertEqual(out['sha256'], hashlib.sha256(b'').hexdigest())
@@ -131,7 +131,7 @@ class FixMarksTests(unittest.TestCase):
                   'style.css': 'body { color: navy; }\n'}
         candidate = {'index.html': '<h1>Welcome to the shop</h1>\n<p>old line that stays here</p>\n<p>  A NEW   paragraph, added  </p>\n',
                      'style.css': 'body { color: navy; }\n.hero { background: url(hero.png) }\n'}
-        self.assertEqual(M.fix_marks(source, candidate), ['.hero { background: url(hero.png) }', '<p> a new paragraph, added </p>'])
+        self.assertEqual(M.fix_marks(source, candidate), ['<p> a new paragraph, added </p>', '.hero { background: url(hero.png) }'])
 
     def test_a_line_the_source_had_in_another_file_still_counts_as_added(self):
         source = {'a.html': '<p>the very same line here</p>'}
@@ -179,10 +179,67 @@ class FixMarksTests(unittest.TestCase):
                      'a.html': '<p>same length line aa</p>\n<p>same length line mm</p>',
                      'm.css': '.mid { color: red; margin: 0 }'}
         reversed_candidate = dict(reversed(list(candidate.items())))
-        expected = ['<p>longest line of them all here</p>', '.mid { color: red; margin: 0 }',
-                    '<p>same length line aa</p>', '<p>same length line mm</p>', '<p>same length line zz</p>']
+        expected = ['<p>same length line aa</p>', '<p>same length line mm</p>', '.mid { color: red; margin: 0 }',
+                    '<p>longest line of them all here</p>', '<p>same length line zz</p>']
         self.assertEqual(M.fix_marks({}, candidate), expected)
         self.assertEqual(M.fix_marks({}, reversed_candidate), expected)
+
+    def test_a_line_over_200_characters_is_skipped_never_cut(self):
+        long = '<p>' + 'x ' * 150 + '</p>'
+        out = M.fix_marks({}, {'a.html': long + '\n<h1>the real heading</h1>'})
+        self.assertEqual(out, ['<h1>the real heading</h1>'])
+        edge = '<p>' + 'y z ' * 49 + '</p>'          # 3 + 196 + 4 = 203 > 200
+        self.assertEqual(M.fix_marks({}, {'a.html': edge}), [])
+        ok = 'word ' * 39 + 'words'                  # exactly 200 after collapsing
+        self.assertEqual(len(ok), 200)
+        self.assertEqual(M.fix_marks({}, {'a.html': ok}), [ok])
+
+    def test_a_500kb_added_line_is_not_stored(self):
+        out = M.fix_marks({}, {'app.js': 'var a = "' + 'q' * 540000 + '";\n<h1>kept heading</h1>'})
+        self.assertEqual(out, ['<h1>kept heading</h1>'])
+        self.assertLess(len(json.dumps(out)), 1000)
+
+    def test_lockfiles_give_no_marks_and_the_heading_survives(self):
+        lock = '\n'.join(f'"dependency-number-{i}": "resolved version {i}.0.0"' for i in range(10))
+        candidate = {'package-lock.json': lock, 'yarn.lock': lock, 'pnpm-lock.yaml': lock, 'deps/x.lock': lock,
+                     'index.html': '<h1>the real heading</h1>'}
+        self.assertEqual(M.fix_marks({}, candidate), ['<h1>the real heading</h1>'])
+
+    def test_minified_files_give_no_marks(self):
+        candidate = {'app.min.js': 'function a(){return 1+1+1+1+1}', 'style.min.css': '.a{color:red;margin:0 auto;x:1}',
+                     'index.html': '<h1>the real heading</h1>'}
+        self.assertEqual(M.fix_marks({}, candidate), ['<h1>the real heading</h1>'])
+
+    def test_data_urls_and_base64_are_not_marks(self):
+        b64 = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODk='
+        candidate = {'a.css': ".logo { background: url(data:image/png;base64,iVBORw0KGgo) }\nsrc: url(data:font/woff2,AAAA) format('woff2');",
+                     'b.js': f'const blob = "{b64}";\n' + b64,
+                     'index.html': '<h1>the real heading</h1>'}
+        self.assertEqual(M.fix_marks({}, candidate), ['<h1>the real heading</h1>'])
+
+    def test_source_files_come_before_json(self):
+        candidate = {'a.json': '\n'.join(f'"key{i}": "value number {i}"' for i in range(10)),
+                     'z.md': '\n'.join(f'a sentence in the notes, number {i}' for i in range(8))}
+        out = M.fix_marks({}, candidate)
+        self.assertEqual(len(out), 8)
+        self.assertTrue(all(m.startswith('a sentence') for m in out), out)
+        only_json = M.fix_marks({}, {'a.json': '"key": "value number one"'})
+        self.assertEqual(only_json, ['"key": "value number one"'])
+
+    def test_the_marks_evidence_is_bounded(self):
+        lines = [f'<p>{"z " * n}bounded line {n}</p>' for n in range(5, 90, 5)]
+        marks = M.fix_marks({}, {f'f{i}.html': l for i, l in enumerate(lines)})
+        self.assertEqual(len(marks), 8)
+        self.assertLessEqual(sum(len(m) for m in marks), 8 * 200)
+        many = _Spec()
+        many.acceptance = tuple(_Spec._A(f'A{i}', 'c' * 500) for i in range(20))
+        out = worker_tasks._modification_fix_marks_evidence(
+            'record', modification_id='m', source_repository={}, candidate_repository={'a.html': '<h1>a heading here</h1>'},
+            spec=many, acceptance_ids=tuple(f'A{i}' for i in range(20)))
+        criteria = out['fix_marks']['criteria']
+        self.assertEqual(len(criteria), 8)
+        self.assertTrue(all(len(c) == 200 for c in criteria))
+        self.assertLessEqual(len(json.dumps(out)), 8 * 200 + 8 * 200 + 200)
 
     def test_duplicates_across_files_are_one_mark(self):
         out = M.fix_marks({}, {'a.html': '<p>the very same line here</p>', 'b.html': '<p>the very same line here</p>'})
@@ -278,7 +335,7 @@ class BuildPathTests(unittest.TestCase):
         self.assertEqual(status, 'ready')
         record = h.final['evidence_json']['project_memory']
         self.assertEqual(set(record), TEXT_FIELDS)
-        self.assertEqual((record['chars'], record['missing']), (0, ['public_project_id', 'build_contract_id']))
+        self.assertEqual((record['chars'], record['missing']), (0, ['no_public_project', 'no_build_contract']))
 
     def test_the_record_survives_a_failed_build(self):
         h = BuildHarness(engine_exc=RuntimeError('engine down'))
@@ -296,6 +353,122 @@ class BuildPathTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 h.run()
         self.assertEqual(h.final['target'], BuildStatus.FAILED)
+
+
+class EveryEvidencePathTests(unittest.TestCase):
+    """Each terminal path of the two jobs carries evidence_json['project_memory'] with its four keys (the real job function,
+    the harnesses of the existing tests of that path). The request is unbound, so no query is made: the record is the
+    missing-keys one, which has the same four keys."""
+
+    def setUp(self):
+        patcher = mock.patch.dict(os.environ, {'OMNI_PROJECT_MEMORY': 'record'})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        keys = mock.patch.object(worker_tasks, 'contract_keys_for_version', return_value=(None, None))
+        keys.start()
+        self.addCleanup(keys.stop)
+
+    def assertRecorded(self, evidence):
+        self.assertEqual(set(evidence['project_memory']), TEXT_FIELDS)
+
+    def test_build_cancelled(self):
+        from omni_prod.build_control import BuildCancelled
+        h = BuildHarness(calls=2, engine_exc=BuildCancelled('build bld_1 stopped by its owner'))
+        h.jobs.request = dict(h.jobs.request, public_project_id=None)
+        h.workspace.pool = None
+        self.assertEqual(h.run(), 'cancelled')
+        self.assertEqual(h.final['target'], BuildStatus.CANCELLED)
+        self.assertRecorded(h.final['evidence_json'])
+
+    def test_build_infrastructure_blocked(self):
+        from omni_prod.infrastructure_provisioner import (
+            InfrastructureProvisioningService, InfrastructureStageBlocked, MemoryInfrastructureBindingRepository,
+            UnconfiguredInfrastructureProvisioner)
+        from omni_prod.product_architect import ProductArchitect
+        from tests.m5_worker_harness import ContractBuildHarness
+        from tests.test_m5_infrastructure_contracts import PROMPT
+        contract = ProductArchitect().compile(PROMPT, project_id='prj_gate', contract_version=1)
+        harness = ContractBuildHarness(contract)
+        stage = InfrastructureProvisioningService(provisioner=UnconfiguredInfrastructureProvisioner(reason='absent'),
+                                                  repository=MemoryInfrastructureBindingRepository())
+        harness.jobs.request = dict(harness.jobs.request, public_project_id=None)     # unbound: no query
+        harness.workspace.pool = None
+        with self.assertRaises(InfrastructureStageBlocked):
+            harness.run(infrastructure_stage=stage)
+        self.assertEqual(harness.final['error_code'], 'infrastructure_not_configured')
+        self.assertRecorded(harness.final['evidence_json'])
+
+    def test_build_capability_blocked(self):
+        from decimal import Decimal
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from tests.test_m495_worker_capabilities import BlockingStage, FakeJobs, passing_engine, plan_with_3d, platform_for
+        plan = plan_with_3d()
+        jobs = FakeJobs(plan)
+        with self.assertRaisesRegex(Exception, 'NOT_CONFIGURED'):
+            worker_tasks._run_live_build_job(
+                'b1', jobs=jobs, platform=platform_for(plan), workspace=MagicMock(),
+                components_factory=lambda: (passing_engine(), SimpleNamespace(
+                    state=SimpleNamespace(external_spend_usd=Decimal('0'), external_calls=0), events=[],
+                    bind_budget=lambda ceiling: {'effective_budget_usd': str(ceiling)},
+                    complete=lambda **kw: self.fail('no model call before a NOT_CONFIGURED capability blocks'))),
+                quality_fn=lambda **kw: None, security_fn=lambda repo: None, capability_stage=BlockingStage())
+        self.assertEqual(jobs.transitions[-1]['error_code'], 'capability_not_configured')
+        self.assertRecorded(jobs.transitions[-1]['evidence_json'])
+
+    def test_change_cancelled(self):
+        from omni_prod.build_control import BuildCancelled
+
+        class Cancelling:
+            def classify(self, **kw):
+                raise BuildCancelled('change mod_1 stopped by its owner')
+        h = _fix_harness()
+        h.workspace.pool = object()
+        h.classifier = Cancelling()
+        self.assertEqual(h.run(), 'CANCELLED')
+        self.assertRecorded(h.jobs.final['evidence_json'])
+
+    def test_change_failed_by_an_exception(self):
+        from tests.test_m4_worker import RaisingRepairer
+        h = ModHarness(repairer=RaisingRepairer())
+        h.workspace.pool = object()      # never queried: the lineage lookup is patched, the request unbound
+        with self.assertRaises(RuntimeError):
+            h.run()
+        self.assertEqual(h.jobs.final['error_code'], 'worker_exception')
+        self.assertRecorded(h.jobs.final['evidence_json'])
+
+    def test_change_result_not_saved(self):
+        from decimal import Decimal
+        from types import SimpleNamespace
+        from omni_prod import shot_fix as SF
+        from omni_prod.product_spec import ProductSpec
+        from omni_prod.provider_usage import ProviderUsageLedger
+        from tests.test_change_measurement import EVOLVED_SPEC, _harness, _usage
+        request = {'project_id': 'tenant_abc', 'user_id': 'u1', 'source_version_id': 'v10', 'target_markets': ('US',),
+                   'rights_evidence': [], 'followup': f"{SF.REF_MARK}prj_1:{'a' * 64}\nthe button is cut off"}
+        h = _harness(category='change_request', spend='0.20', calls=1, request=request,
+                     ledger=ProviderUsageLedger([_usage('r1', Decimal('0.0090'))]))
+        h.workspace.pool = object()      # never queried: the lineage lookup is patched, the request unbound
+        h.subs.reserved_credits.return_value = 0
+        outcome = SimpleNamespace(
+            kind='shot_fix', status='ready_for_review', billable=True, repair_rounds=0, gates=None,
+            assessment=SimpleNamespace(category='change_request', reason='screenshot fix', acceptance_ids=()),
+            source_repository={}, candidate_repository={'app.py': 'WORKING'},
+            candidate_spec=ProductSpec.from_dict(EVOLVED_SPEC), to_evidence_dict=lambda: {'kind': 'shot_fix'})
+        real_complete, calls = h.jobs.complete, []
+
+        def complete(modification_id, **kw):
+            calls.append(kw)
+            if len(calls) == 1:
+                raise RuntimeError('the database refused the completion')
+            return real_complete(modification_id, **kw)
+        h.jobs.complete = complete
+        with mock.patch.object(worker_tasks, 'CandidateModificationEngine',
+                               lambda **kw: SimpleNamespace(propose=lambda **k: outcome)):
+            with self.assertRaises(RuntimeError):
+                h.run()
+        self.assertEqual(h.jobs.final['error_code'], 'result_not_saved')
+        self.assertRecorded(h.jobs.final['evidence_json'])
 
 
 if __name__ == '__main__':

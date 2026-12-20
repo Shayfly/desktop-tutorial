@@ -113,13 +113,17 @@
    ],
    "expect_failed": [
     "test_an_unbound_build_records_missing_public_id_and_no_digest",
-    "test_an_unbound_request_has_no_digest_text_and_no_read"
+    "test_an_unbound_request_has_no_digest_text_and_no_read",
+    "test_build_cancelled",
+    "test_build_infrastructure_blocked"
    ],
    "expect_failed_pg": [
     "test_a_change_on_a_version_with_no_contracted_build_records_missing_and_no_text",
     "test_an_unbound_build_gets_no_digest",
     "test_an_unbound_build_records_missing_public_id_and_no_digest",
-    "test_an_unbound_request_has_no_digest_text_and_no_read"
+    "test_an_unbound_request_has_no_digest_text_and_no_read",
+    "test_build_cancelled",
+    "test_build_infrastructure_blocked"
    ]
   },
   {
@@ -156,7 +160,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/memory.py",
-     "old": "    found.sort(key=lambda item: (-len(item[1]), item[0], item[1]))\n",
+     "old": "    found.sort()\n",
      "new": "    found.sort(key=lambda item: 0)  # NEGATIVE CONTROL\n"
     }
    ],
@@ -165,8 +169,8 @@
    ],
    "expect_failed": [
     "test_at_most_eight_longest_first",
-    "test_only_added_lines_per_file",
     "test_order_is_deterministic_whatever_the_dict_order",
+    "test_source_files_come_before_json",
     "test_whitespace_collapsed_and_lowercased"
    ]
   },
@@ -253,6 +257,263 @@
    ],
    "expect_failed": [
     "test_a_wrong_value_stops_the_worker_and_a_right_one_goes_on"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the cancelled build carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "target=BuildStatus.CANCELLED,\n            error_code='gate_escalation' if escalated else 'cancelled_by_user', error_message=str(exc)[:500],\n            evidence_json={'billing': billing, 'economics_quote': economics_quote or None,\n                           **({'gate_waste': _gate_waste(engine, None, 0), 'escalation': str(exc)[:500]}\n                              if escalated else {}),\n                           'economics_settlement': settlement_evidence, 'build_contract': contract_evidence,\n                           'cost_data_missing': _evidence_gaps(settlement_evidence, gateway, capability_evidence, economics_quote),\n                           'provider_usage': provider_usage_evidence(gateway), **taxonomy_evidence(engine),\n                           **_aborted_review_evidence(engine),\n                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),\n                           'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,\n                           'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding,\n                           **memory_evidence",
+     "new": "target=BuildStatus.CANCELLED,\n            error_code='gate_escalation' if escalated else 'cancelled_by_user', error_message=str(exc)[:500],\n            evidence_json={'billing': billing, 'economics_quote': economics_quote or None,\n                           **({'gate_waste': _gate_waste(engine, None, 0), 'escalation': str(exc)[:500]}\n                              if escalated else {}),\n                           'economics_settlement': settlement_evidence, 'build_contract': contract_evidence,\n                           'cost_data_missing': _evidence_gaps(settlement_evidence, gateway, capability_evidence, economics_quote),\n                           'provider_usage': provider_usage_evidence(gateway), **taxonomy_evidence(engine),\n                           **_aborted_review_evidence(engine),\n                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),\n                           'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,\n                           'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding,\n                           **{}"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_build_cancelled"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the infrastructure-blocked build carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "error_code='infrastructure_not_configured', error_message=str(exc)[:2000],\n            result_version_id=version_id, artifact_key=artifact_key,\n            evidence_json={'billing': billing, 'economics_quote': economics_quote or None,\n                           'economics_settlement': settlement_evidence, 'build_contract': contract_evidence,\n                           'cost_data_missing': _evidence_gaps(settlement_evidence, gateway, capability_evidence, economics_quote),\n                           'infrastructure': exc.evidence,\n                           'provider_usage': provider_usage_evidence(gateway), **taxonomy_evidence(engine),\n                           **_aborted_review_evidence(engine),\n                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),\n                           'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,\n                           'provider_spend_basis': SPEND_BASIS, **memory_evidence",
+     "new": "error_code='infrastructure_not_configured', error_message=str(exc)[:2000],\n            result_version_id=version_id, artifact_key=artifact_key,\n            evidence_json={'billing': billing, 'economics_quote': economics_quote or None,\n                           'economics_settlement': settlement_evidence, 'build_contract': contract_evidence,\n                           'cost_data_missing': _evidence_gaps(settlement_evidence, gateway, capability_evidence, economics_quote),\n                           'infrastructure': exc.evidence,\n                           'provider_usage': provider_usage_evidence(gateway), **taxonomy_evidence(engine),\n                           **_aborted_review_evidence(engine),\n                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),\n                           'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,\n                           'provider_spend_basis': SPEND_BASIS, **{}"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_build_infrastructure_blocked"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the capability-blocked build carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "error_code=getattr(exc, 'error_code', 'capability_not_configured'), error_message=str(exc)[:2000],\n            result_version_id=version_id, artifact_key=artifact_key,\n            evidence_json={'billing': billing, 'economics_quote': economics_quote or None,\n                           'economics_settlement': settlement_evidence, 'build_contract': contract_evidence, 'capabilities': blocked_evidence,\n                           'cost_data_missing': _evidence_gaps(settlement_evidence, gateway, blocked_evidence, economics_quote),\n                           'provider_usage': provider_usage_evidence(gateway), **taxonomy_evidence(engine),\n                           **_aborted_review_evidence(engine),\n                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),\n                           'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,\n                           'provider_spend_basis': SPEND_BASIS, **memory_evidence",
+     "new": "error_code=getattr(exc, 'error_code', 'capability_not_configured'), error_message=str(exc)[:2000],\n            result_version_id=version_id, artifact_key=artifact_key,\n            evidence_json={'billing': billing, 'economics_quote': economics_quote or None,\n                           'economics_settlement': settlement_evidence, 'build_contract': contract_evidence, 'capabilities': blocked_evidence,\n                           'cost_data_missing': _evidence_gaps(settlement_evidence, gateway, blocked_evidence, economics_quote),\n                           'provider_usage': provider_usage_evidence(gateway), **taxonomy_evidence(engine),\n                           **_aborted_review_evidence(engine),\n                           'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),\n                           'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,\n                           'provider_spend_basis': SPEND_BASIS, **{}"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_build_capability_blocked"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the cancelled change carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "modification_id, project_id=project_id, status='CANCELLED',\n            error_code='cancelled_by_user', error_message=str(exc)[:500],\n            evidence_json={'billing': billing, 'provider_spend_usd': str(spent),\n                           'provider_usage': provider_usage_evidence(gateway),\n                           'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,\n                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),\n                           **memory_evidence",
+     "new": "modification_id, project_id=project_id, status='CANCELLED',\n            error_code='cancelled_by_user', error_message=str(exc)[:500],\n            evidence_json={'billing': billing, 'provider_spend_usd': str(spent),\n                           'provider_usage': provider_usage_evidence(gateway),\n                           'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,\n                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),\n                           **{}"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_change_cancelled"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the change failed by an exception carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "modification_id, project_id=project_id, status='FAILED',\n            error_code=failure_code(exc), error_message=f'{type(exc).__name__}: {exc}'[:2000],\n            evidence_json={'billing': billing, 'provider_spend_usd': str(spent),\n                           'provider_usage': provider_usage_evidence(gateway),\n                           'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,\n                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),\n                           **memory_evidence",
+     "new": "modification_id, project_id=project_id, status='FAILED',\n            error_code=failure_code(exc), error_message=f'{type(exc).__name__}: {exc}'[:2000],\n            evidence_json={'billing': billing, 'provider_spend_usd': str(spent),\n                           'provider_usage': provider_usage_evidence(gateway),\n                           'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,\n                           'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),\n                           **{}"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_change_failed_by_an_exception"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the result_not_saved change carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "evidence_json={**memory_evidence, 'billing': 'released',",
+     "new": "evidence_json={'billing': 'released',"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_change_result_not_saved"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the ready build carries no project_memory evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "'model_budget_binding': model_budget_binding, **memory_evidence,\n            'design_review'",
+     "new": "'model_budget_binding': model_budget_binding,\n            'design_review'"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_an_unbound_build_records_missing_public_id_and_no_digest"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "fix_marks keeps a line longer than 200 characters",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "FIX_MARK_MIN_CHARS <= len(text) <= FIX_MARK_MAX_CHARS and",
+     "new": "FIX_MARK_MIN_CHARS <= len(text) and"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_a_line_over_200_characters_is_skipped_never_cut"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "fix_marks reads lockfiles",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "if base in _FIX_LOCKFILES or base.endswith('.lock') or '.min.' in base:",
+     "new": "if '.min.' in base:"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_lockfiles_give_no_marks_and_the_heading_survives"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "fix_marks reads minified files",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "or base.endswith('.lock') or '.min.' in base:",
+     "new": "or base.endswith('.lock'):"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_minified_files_give_no_marks"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "fix_marks keeps data: URLs and base64 lines",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "and not _is_data_blob(text))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_data_urls_and_base64_are_not_marks"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "fix_marks does not prefer source files over json",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "found.append((tier, str(path), -len(text), text))",
+     "new": "found.append((0, str(path), -len(text), text))"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_source_files_come_before_json"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "fix_marks keeps more than eight marks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "        if len(marks) == FIX_MARKS_MAX:\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_at_most_eight_longest_first",
+    "test_source_files_come_before_json",
+    "test_the_marks_evidence_is_bounded"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the criteria texts are not capped in number",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "][:FIX_CRITERIA_MAX]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_the_marks_evidence_is_bounded"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the criteria texts are not cut in length",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "a.text[:FIX_MARK_MAX_CHARS]",
+     "new": "a.text"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_m2.py"
+   ],
+   "expect_failed": [
+    "test_the_marks_evidence_is_bounded"
    ]
   }
  ]

@@ -3199,7 +3199,8 @@ def _modification_fix_marks_evidence(mode: str, *, modification_id: str, source_
         from .conversation.memory import fix_marks
         marks = fix_marks(source_repository, candidate_repository)
         wanted = set(acceptance_ids or ())
-        criteria = [a.text for a in spec.acceptance if a.id in wanted]
+        from .conversation.memory import FIX_CRITERIA_MAX, FIX_MARK_MAX_CHARS
+        criteria = [a.text[:FIX_MARK_MAX_CHARS] for a in spec.acceptance if a.id in wanted][:FIX_CRITERIA_MAX]
     except Exception as exc:
         logging.getLogger(__name__).error('PROJECT_MEMORY_FIX_MARKS_FAILED id=%s error=%s', modification_id, type(exc).__name__)
         return {}
