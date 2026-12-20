@@ -42,7 +42,7 @@
   var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
   var KEY = new RegExp('(?:^|' + NL + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|[ובלהמשכ]{0,3}(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|(?:[وفبل]?(?:ال)?)(?:أسهم|مسافة|مفتاح|مفاتيح))(?=$|' + NL + ')', 'i');
   var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|או|أو)' + NL);
-  var KEYBOARD_START = /^\s*(?:[ו]?במקלדת|(?:on|with|using)\s+(?:a|the)\s+keyboard|(?:[وف]?(?:ب|على\s*))لوحة\s+المفاتيح)/i;
+  var KEYBOARD_START = /^\s*(?:[ו]?במקלדת\s*[:,\-\u2013]|(?:on|with|using)\s+(?:a|the)\s+keyboard\b|(?:[وف]?(?:ب|على\s*))لوحة\s+المفاتيح\s*[:,\-\u2013\u060c])/i;      // a whole marker: "במקלדתו של המלך" and "במקלדת הקסומה" are a story
   function withoutKeyHints(text) {
     var src = String(text || '');
     var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return ALTERNATIVE.test(m) && KEY.test(m) ? '' : m; });
@@ -493,7 +493,7 @@
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
     var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
     Object.defineProperty(g, 'safe', { enumerable: true, get: function () { safeRaw.top = hudTop(); return safeRaw; },
-      set: function (v) { safeRaw = v || { top: 0, bottom: 0, left: 0, right: 0 }; if (kitFitting) kitBottom = +safeRaw.bottom || 0; } });
+      set: function (v) { safeRaw = v || { top: 0, bottom: 0, left: 0, right: 0 }; if (kitFitting) { kitBottom = +safeRaw.bottom || 0; kitFitting = false; } } });     // one-shot: only the layout's own first assignment; g.onResize, called inside fit after it, is the game's
     fit = (function (layout) { return function () { kitFitting = true; try { layout(); } finally { kitFitting = false; } }; })(fit);
     function kitBands() { return { top: hudTop(), bottom: kitBottom }; }
     function drawHUD(c) {

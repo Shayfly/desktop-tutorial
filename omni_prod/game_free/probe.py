@@ -71,7 +71,6 @@ RUN_STEPS = 150
 PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
 
 MIN_SCREEN_SHARE = 0.30            # and, whatever the bands take, the declared playing area is at least this share of the whole screen (a square board keeps its own SQUARE_MIN_AREA)
-MIN_USABLE = 0.4                  # the usable share of the screen's height (between the kit's two bands) is never taken below this, so a band cannot inflate a share without bound
 UNDER_CONTROLS_SLACK = 0.02         # of g.H: a play area that ends this little under the controls' line is not warned about
 _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
   for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
@@ -410,7 +409,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             # area between them, as the prompt asks, is measured against what is left (a phone held sideways: a 102-unit HUD band of 390 px took a stick-and-turbo layout to 44.5%)
             # the bands are the kit's own copy (stats().bands), never g.safe: a game can write g.safe (g.safe.bottom = g.H would make any strip "fill" what is left)
             sf = st.get('bands') or {}
-            usable = max(MIN_USABLE, (w['H'] - (sf.get('top') or 0) - (sf.get('bottom') or 0)) / w['H'])
+            usable = max(0.01, (w['H'] - (sf.get('top') or 0) - (sf.get('bottom') or 0)) / w['H'])      # 0.01: only a guard against dividing by zero (the 30% floor below decides)
             whole = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)
             share = whole / usable
             m['play'] = {'rect': pl, 'share': round(share, 3), 'usable': round(usable, 3), 'whole': round(whole, 3)}
