@@ -80,6 +80,8 @@ pizzeria platform plumber plumbing practice print printing private property psyc
 salon school security service services shoe shoes shop small software spa sport sports store studio supply surf tailor tattoo taxi tea
 tech technology therapist therapy tour tours toy toys training translation travel tutoring university vegan veterinary vet video
 village wedding wellness wine winery workshop yoga
+bicycle bike book books bookshop bookstore car cars children cosmetic crm cycling dealer dealership erp escape grooming kids room rooms
+saas sushi teacher venue wash web website
 '''.split())
 
 
@@ -144,30 +146,17 @@ def subject_of(prompt: str) -> str:
 NO_TYPE = 'no business type could be named safely (no catalogue category, and the type was missing, not plain words, or carried a name)'
 
 
-def name_tokens(prompt: str) -> set:
-    """The words of the customer's own names, which a business type must never carry: the canon's business names, every quoted span of the
-    customer's words, and every capitalised Latin word that does not start a sentence ("Zorblax Consulting")."""
-    from . import fact_canon as F
-    text = customer_words(prompt)
-    names = []
-    try:
-        names += list(F.build_canon(prompt).values('name'))
-    except Exception:  # noqa: BLE001 -- a canon that cannot be built names nothing; the other two sources still apply
-        pass
-    names += re.findall(r'["\u201c\u201d\u05f4\']([^"\u201c\u201d\u05f4\'\n]{1,60})["\u201c\u201d\u05f4\']', text)
-    names += re.findall(r'(?<![.!?\n]\s)(?<!^)(?<=\s)([A-Z][A-Za-z]+)', text)
-    return {w.lower() for n in names for w in re.findall(r'[^\W\d_]+', n)}
-
-
 def valid_type(answer, prompt: str) -> str | None:
-    """The business type as it may be sent: lower-case letters and spaces only, 1 to MAX_TYPE_WORDS words, none of them a word of the customer's
-    own names. Anything else: None (and the caller keeps today's code art for the hero and the share, with a named fallback)."""
+    """The business type as it may be sent: lower-case letters and spaces only, 1 to MAX_TYPE_WORDS words, every word in the closed vocabulary
+    (type_vocabulary). Anything else: None (and the caller keeps today's code art, with a named fallback)."""
     words = ' '.join(str(answer or '').strip().strip('.').lower().split())
     if not _TYPE_RX.fullmatch(words):
         return None
     if not set(words.split()) <= type_vocabulary():          # a closed vocabulary: a name in lower case or a transliteration is refused
         return None
-    return None if set(words.split()) & name_tokens(prompt) else words
+    # A word of the customer's own name that is also a common noun of the closed vocabulary ('Bakery Cohen' -> 'bakery', 'Golden Spa' ->
+    # 'spa') is allowed: the vocabulary is the only word filter (a declared compromise: a family name that is a common noun passes).
+    return words
 
 
 def english_line(prompt: str, *, translate, store, project_id, build_id: str, classify=None) -> tuple[str, str]:
@@ -247,6 +236,7 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     from .provider_contracts import unpriced
     if role not in ROLES:
         raise ValueError(f'unknown site art role {role!r}; one of {ROLES}')
+    spend.setdefault('earlier', Decimal('0'))
     key = idempotency_key(build_id, role)
     handle = stored_handle(provider, key)
     if handle is not None:
@@ -256,6 +246,35 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
         raise SiteArtError(f'{role} refused before any request: {spend["calls"]} of {MAX_SITE_IMAGES} site pictures of this build are used')
     req = CapabilityRequirement(id=f'site-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False,
                                 constraints={'prompt': prompt, 'aspect_ratio': ratio})
+    price = quoted_price(provider, req, role=role, note=note)
+    if price > MAX_IMAGE_USD:
+        raise SiteArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
+    fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt paid (or may have paid) is already in `earlier`
+    if fresh and spend['earlier'] + spend['quoted'] + price > MAX_BUILD_USD:
+        raise SiteArtError(f'{role} refused before any request: {spend["earlier"] + spend["quoted"]} USD of this build so far (earlier attempts '
+                           f'included) plus {price} is over the {MAX_BUILD_USD} USD cap of the site pictures of one build')
+    note['source'] = 'provider'
+    if fresh:
+        spend['quoted'] += price                     # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
+        spend['calls'] += 1                          # on a later write stays counted, so the caps can never be crossed
+    try:
+        handle = provider.submit(req, idempotency_key=key)
+    except Exception as exc:
+        try:
+            refund = refused_before_sending(exc)
+        except Exception:  # noqa: BLE001 -- the classification itself failed: the request stays counted (fail closed)
+            refund = False
+        if refund and fresh:                         # only a closed list of refusals that send nothing gives the count back
+            spend['quoted'] -= price
+            spend['calls'] -= 1
+            note['sent'] = False
+        raise
+    return _collected(provider, handle, role)
+
+
+def quoted_price(provider, req, *, role: str, note: dict) -> Decimal:
+    """The provider's quote for one picture, read before any request: an unpriced, unreadable, negative or non-finite quote refuses."""
+    from .provider_contracts import unpriced
     quote = provider.quote(req)
     if unpriced(quote.pricing_version):
         note['quote'] = 'unknown'
@@ -269,35 +288,30 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
         note['quote'] = 'unreadable'
         raise SiteArtError(f'{role} refused before any request: the quote {price} is not a finite number of at least 0')
     note['quote'] = str(price)
-    if price > MAX_IMAGE_USD:
-        raise SiteArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
-    if spend['quoted'] + price > MAX_BUILD_USD:
-        raise SiteArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the '
-                           f'{MAX_BUILD_USD} USD cap of the site pictures of one build')
-    note['source'] = 'provider'
-    spend['quoted'] += price                         # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
-    spend['calls'] += 1                              # on a later write stays counted, so the caps can never be crossed
-    try:
-        handle = provider.submit(req, idempotency_key=key)
-    except Exception as exc:
-        if refused_before_sending(exc):              # only a closed list of refusals that send nothing gives the count back
-            spend['quoted'] -= price
-            spend['calls'] -= 1
-            note['sent'] = False
-        raise
-    return _collected(provider, handle, role)
+    return price
+
+
+def already_spent(provider, key: str) -> bool:
+    """Did an earlier attempt of this build pay, or perhaps pay, for this key? A stored picture, or a row of the provider's own submission
+    journal (the request may have been charged even when nothing came back)."""
+    if stored_handle(provider, key) is not None:
+        return True
+    journal = getattr(provider, 'journal', None)
+    return journal is not None and journal.find(key + ':0') is not None
 
 
 def refused_before_sending(exc) -> bool:
     """True only for the refusals that happen before anything is sent: the spend kill switch, a rate limit, a definite provider failure, a key
-    already used for another request, an ambiguous earlier submission. Every other error (an unknown outcome, a write that failed after the
-    provider answered) keeps the request counted."""
+    already used for another request. Every other error (an unknown outcome, a write that failed after the provider answered, an ambiguous
+    earlier submission that may have been charged) keeps the request counted."""
     from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
     from .model_policy import ModelPolicyViolation
     from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited
     if isinstance(exc, CapabilityOutcomeUnknown):
         return False
-    if isinstance(exc, (ModelPolicyViolation, ProviderRateLimited, AmbiguousSubmission)) or type(exc) is CapabilityProviderFailure:
+    if isinstance(exc, AmbiguousSubmission):       # an earlier attempt's request for this key may have been charged
+        return False
+    if isinstance(exc, (ModelPolicyViolation, ProviderRateLimited)) or type(exc) is CapabilityProviderFailure:
         return True
     return isinstance(exc, ValueError) and 'idempotency key reused' in str(exc)
 
@@ -520,7 +534,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     rep = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'fallbacks': [],
            'skipped': list(needs.skipped), 'cap': {'images': MAX_SITE_IMAGES, 'image_usd': str(MAX_IMAGE_USD), 'build_usd': str(MAX_BUILD_USD)}}
     out = {'hero': None, 'files': {}, 'report': rep}
-    spend = {'quoted': Decimal('0'), 'calls': 0}
+    spend = {'quoted': Decimal('0'), 'calls': 0, 'earlier': Decimal('0')}
     wanted = [r for r in ROLES if getattr(needs, r)]
     started = clock()
     try:
@@ -541,6 +555,20 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
             symbol_png = None
             rep['fallbacks'].append({'role': 'symbol', 'kept': FALLBACK['symbol'], 'reason': f'the plan icon could not be used: {type(exc).__name__}'})
     stop = unavailable
+    if stop is None and wanted and kind != 'generic':
+        # The cap is per BUILD, not per attempt: every role this build may pay for counts, the ones earlier attempts paid (or may have paid:
+        # a stored picture or a journal row) included. Checked once, before anything is asked: roles x price over the cap asks nothing new.
+        from .capabilities import CapabilityRequirement
+        try:
+            price = quoted_price(provider, CapabilityRequirement(id='site-art-price', key=IMAGE_CAPABILITY, purpose='price check', required=False,
+                                                                 constraints={'prompt': 'price check', 'aspect_ratio': '1:1'}), role='price', note={})
+            if price * len(wanted) > MAX_BUILD_USD:
+                stop = (f'price x roles exceeds the build cap: {len(wanted)} pictures at up to {price} USD is over the {MAX_BUILD_USD} USD cap '
+                        'of the site pictures of one build')
+            spend['earlier_roles'] = {r for r in wanted if already_spent(provider, idempotency_key(build_id, r))}
+            spend['earlier'] = price * len(spend['earlier_roles'])
+        except Exception as exc:  # noqa: BLE001 -- no price, or the store/journal cannot be read: nothing new is asked (fail closed)
+            stop = f'the price or the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
     jobs = {'hero': (HERO_PURPOSE, hero_prompt, '16:9', 'hero'), 'symbol': ('brand symbol', symbol_prompt, '1:1', 'icon'),
             'share': ('link preview scene', share_prompt, '16:9', 'hero')}
     from .capability_executor import CapabilityOutcomeUnknown
@@ -586,7 +614,9 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
             continue
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
     rep['seconds'] = round(clock() - started, 3)
+    build = spend['earlier'] + spend['quoted']
     rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
+                   'build_quoted_usd': str(build) if build else '0',          # earlier attempts' pictures of this build included
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 

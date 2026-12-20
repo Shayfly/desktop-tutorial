@@ -150,10 +150,10 @@ def test_the_spend_cap_of_a_build_refuses_before_any_request():
 
 def test_a_picture_quoted_over_the_image_cap_is_refused():
     t = Transport()
-    eng = engine()
-    install(eng, lambda: make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.25'}))
-    assert t.bodies == [] and len(eng.core.site_art['fallbacks']) == 3
-    assert all('0.20 USD cap of one picture' in f['reason'] for f in eng.core.site_art['fallbacks'])
+    p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.25'})
+    with pytest.raises(SA.SiteArtError, match='0.20 USD cap of one picture'):
+        SA.ask(p, build_id='b1', role='hero', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend={'quoted': SA.Decimal('0'), 'calls': 0}, note={})
+    assert t.bodies == []
 
 
 # ---- a build never fails because of art -------------------------------------------------------------------------------------
@@ -516,7 +516,7 @@ def test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type(kin
 
 def test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back():
     brief = 'A website for Zorblax Consulting, a management consultancy. Phone 050-1234567.'
-    for answer in ('Zorblax consulting', 'consulting firm'):         # 'consulting' is a word of the name here too: refused, never guessed
+    for answer in ('Zorblax consulting', 'zorblax'):                 # a name outside the closed vocabulary: refused, never guessed
         t, eng = Transport(), engine()
         install(eng, lambda: make_provider(t), prompt=brief, classify=lambda text, a=answer: a)
         rep = eng.core.site_art
@@ -564,12 +564,15 @@ class WriteFailsAfterPayment(MemoryArtifactStore):
 
 def test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds():
     t = Transport()
-    eng = engine()
-    install(eng, lambda: make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}, store=WriteFailsAfterPayment()))
-    rep = eng.core.site_art
-    assert len(t.bodies) == 2                                        # 0.19 + 0.19 sent; the third (0.57 > 0.50) is refused before sending
-    assert rep['cost']['calls'] == 2 and rep['cost']['quoted_usd'] == '0.38'
-    assert any('0.50 USD cap' in f['reason'] for f in rep['fallbacks'])
+    p = make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}, store=WriteFailsAfterPayment())
+    spend = {'quoted': SA.Decimal('0'), 'calls': 0}
+    for role in ('hero', 'symbol'):
+        with pytest.raises(RuntimeError, match='refused the write'):
+            SA.ask(p, build_id='b1', role=role, purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
+    assert len(t.bodies) == 2 and spend['calls'] == 2 and spend['quoted'] == SA.Decimal('0.38')   # sent, paid, failed after: counted
+    with pytest.raises(SA.SiteArtError, match='0.50 USD cap'):                                     # the third (0.57 > 0.50) is refused
+        SA.ask(p, build_id='b1', role='share', purpose='x', prompt='a bakery. ' + SA.NEGATIVE, ratio='1:1', spend=spend, note={})
+    assert len(t.bodies) == 2
 
 
 def test_an_unknown_outcome_stays_counted():
@@ -581,7 +584,7 @@ def test_an_unknown_outcome_stays_counted():
 @pytest.mark.parametrize('make, refused', [
     (lambda: __import__('omni_prod.model_policy', fromlist=['x']).ModelPolicyViolation('off'), True),
     (lambda: __import__('omni_prod.providers.image_provider', fromlist=['x']).ProviderRateLimited('slow', retry_after_seconds=1), True),
-    (lambda: __import__('omni_prod.providers.image_provider', fromlist=['x']).AmbiguousSubmission('?'), True),
+    (lambda: __import__('omni_prod.providers.image_provider', fromlist=['x']).AmbiguousSubmission('?'), False),
     (lambda: __import__('omni_prod.capability_executor', fromlist=['x']).CapabilityProviderFailure('no'), True),
     (lambda: ValueError('Image idempotency key reused for a different request'), True),
     (lambda: __import__('omni_prod.capability_executor', fromlist=['x']).CapabilityOutcomeUnknown('?'), False),
@@ -614,3 +617,73 @@ def test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type(answer):
 def test_the_closed_vocabulary_takes_the_ordinary_types():
     for kind in BRIEFS:
         assert SA.valid_type(kind, 'a brief with no names') == kind
+
+
+# ---- fifth review (24a97cd2, the coordinator, 2026-12-20): the cap is per BUILD ---------------------------------------------------------
+def test_p13_roles_times_price_over_the_build_cap_asks_nothing():
+    t, eng = Transport(), engine()
+    install(eng, lambda: make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}))
+    rep = eng.core.site_art
+    assert t.bodies == [] and [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share']
+    assert all(f['reason'].startswith('price x roles exceeds the build cap') for f in rep['fallbacks'])
+
+
+def test_the_pictures_of_earlier_attempts_count_in_the_build_total():
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t, store=store, journal=journal))
+    eng = engine()
+    install(eng, lambda: make_provider(t, store=store, journal=journal))
+    cost = eng.core.site_art['cost']
+    assert cost['quoted_usd'] == '0.15' and cost['calls'] == 1          # this attempt: the hero only
+    assert cost['build_quoted_usd'] == '0.45'                           # the build: the symbol and the share of attempt 1 too
+
+
+def test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again():
+    t, store, journal = Transport(), MemoryArtifactStore(), Durable()
+    p = make_provider(t, store=store, journal=journal)
+    journal.begin('b1:site-art:hero:0', provider=p.name)                   # attempt 1 sent the hero and nothing came back
+    eng = engine()
+    install(eng, lambda: p)
+    rep = eng.core.site_art
+    assert len(t.bodies) == 2                                           # the symbol and the share; the hero is never sent again
+    assert [f['role'] for f in rep['fallbacks']] == ['hero'] and 'AmbiguousSubmission' in rep['fallbacks'][0]['reason']
+    assert rep['cost']['build_quoted_usd'] == '0.45'                    # 0.15 the hero may have cost in attempt 1, counted once, + 0.30
+
+
+def test_one_paid_request_per_role_even_when_the_first_attempt_could_not_save_its_result():
+    class FailsOnce(MemoryArtifactStore):
+        failed = False
+
+        def put_bytes(self, key, data, *a, **k):
+            if key.endswith('/manifest.json') and not FailsOnce.failed:
+                FailsOnce.failed = True
+                raise RuntimeError('the store refused the write')
+            return super().put_bytes(key, data, *a, **k)
+    t, store, journal = Transport(), FailsOnce(), Durable()
+    install(engine(), lambda: make_provider(t, store=store, journal=journal))
+    first = len(t.bodies)
+    install(engine(), lambda: make_provider(t, store=store, journal=journal))
+    assert len(t.bodies) == first                                       # the hero's result was saved before the manifest: reused, not paid again
+
+
+def test_a_classification_that_raises_keeps_the_request_counted(monkeypatch):
+    def broken(exc):
+        raise TypeError('classification failed')
+    monkeypatch.setattr(SA, 'refused_before_sending', broken)
+    t, eng = Transport(fail_on={1}), engine()                          # the hero ends with an unknown outcome, and its classification raises
+    install(eng, lambda: make_provider(t))
+    rep = eng.core.site_art
+    assert rep['cost']['calls'] == 1 and len(t.bodies) == 1            # counted, and the step still stops (p14): the original error is kept
+    assert all('unknown outcome' in f['reason'] for f in rep['fallbacks'][1:])
+
+
+@pytest.mark.parametrize('kind', ['car wash', 'web design agency', 'bike shop', 'kids clothing store', 'car dealership', 'bookstore',
+                                  'crm software', 'escape room', 'sushi restaurant', 'pet grooming', 'music teacher', 'event venue',
+                                  'cosmetic clinic'])
+def test_ordinary_business_types_are_in_the_vocabulary(kind):
+    assert SA.valid_type(kind, 'a brief') == kind
+
+
+def test_a_common_noun_in_the_customers_own_name_is_allowed():
+    assert SA.valid_type('bakery', 'A website for Bakery Cohen in Haifa.') == 'bakery'
+    assert SA.valid_type('spa', 'A website for Golden Spa.') == 'spa'

@@ -27,15 +27,17 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    if spend['quoted'] + price > MAX_BUILD_USD:\n",
-     "new": "    if False:\n"
+     "old": "    if fresh and spend['earlier'] + spend['quoted'] + price > MAX_BUILD_USD:",
+     "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_the_spend_cap_of_a_build_refuses_before_any_request"
+    "tests/test_site_art.py::test_the_spend_cap_of_a_build_refuses_before_any_request",
+    "tests/test_site_art.py::test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds"
    ],
    "expect_failed": [
-    "test_the_spend_cap_of_a_build_refuses_before_any_request"
+    "test_the_spend_cap_of_a_build_refuses_before_any_request",
+    "test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds"
    ]
   },
   {
@@ -256,13 +258,11 @@
    ],
    "targets": [
     "tests/test_site_art.py::test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures",
-    "tests/test_site_art.py::test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed",
-    "tests/test_site_art.py::test_only_real_new_requests_are_counted_in_the_quote"
+    "tests/test_site_art.py::test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed"
    ],
    "expect_failed": [
     "test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures",
-    "test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed",
-    "test_only_real_new_requests_are_counted_in_the_quote"
+    "test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed"
    ]
   },
   {
@@ -514,19 +514,19 @@
   },
   {
    "id": "S30",
-   "what": "a business type carrying the customer's name is accepted",
+   "what": "a common noun of the customer's own name is refused again (the declared compromise is lost)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    return None if set(words.split()) & name_tokens(prompt) else words\n",
-     "new": "    return words\n"
+     "old": "    # 'spa') is allowed: the vocabulary is the only word filter (a declared compromise: a family name that is a common noun passes).\n    return words",
+     "new": "    # 'spa') is allowed: the vocabulary is the only word filter (a declared compromise: a family name that is a common noun passes).\n    return None if any(w in (prompt or '').lower() for w in words.split()) else words"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back"
+    "tests/test_site_art.py::test_a_common_noun_in_the_customers_own_name_is_allowed"
    ],
    "expect_failed": [
-    "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back"
+    "test_a_common_noun_in_the_customers_own_name_is_allowed"
    ]
   },
   {
@@ -571,8 +571,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "        if refused_before_sending(exc):",
-     "new": "        if False:"
+     "old": "            refund = refused_before_sending(exc)\n",
+     "new": "            refund = False\n"
     }
    ],
    "targets": [
@@ -622,8 +622,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "        if refused_before_sending(exc):",
-     "new": "        if True:"
+     "old": "            refund = refused_before_sending(exc)\n",
+     "new": "            refund = True\n"
     }
    ],
    "targets": [
@@ -714,6 +714,119 @@
    "expect_failed": [
     "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
     "test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ]
+  },
+  {
+   "id": "S41",
+   "what": "roles x price over the build cap is not checked up front (p13)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if price * len(wanted) > MAX_BUILD_USD:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_p13_roles_times_price_over_the_build_cap_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_p13_roles_times_price_over_the_build_cap_asks_nothing"
+   ]
+  },
+  {
+   "id": "S42",
+   "what": "the pictures of earlier attempts are not counted in the build total",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier'] = price * len(spend['earlier_roles'])",
+     "new": "            spend['earlier'] = Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ]
+  },
+  {
+   "id": "S43",
+   "what": "an ambiguous earlier submission gives the count back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if isinstance(exc, AmbiguousSubmission):       # an earlier attempt's request for this key may have been charged\n        return False\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "isinstance(exc, (ModelPolicyViolation, ProviderRateLimited))",
+     "new": "isinstance(exc, (ModelPolicyViolation, ProviderRateLimited, AmbiguousSubmission))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_only_a_closed_list_of_refusals_gives_the_count_back[ambiguous]"
+   ],
+   "expect_failed": [
+    "test_only_a_closed_list_of_refusals_gives_the_count_back[ambiguous]"
+   ]
+  },
+  {
+   "id": "S44",
+   "what": "a classification that raises replaces the original error, and the stop is lost (p14)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        except Exception:  # noqa: BLE001 -- the classification itself failed: the request stays counted (fail closed)\n",
+     "new": "        except KeyError:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_classification_that_raises_keeps_the_request_counted"
+   ],
+   "expect_failed": [
+    "test_a_classification_that_raises_keeps_the_request_counted"
+   ]
+  },
+  {
+   "id": "S45",
+   "what": "the ordinary business types are not in the vocabulary",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "bicycle bike book books bookshop bookstore car cars children cosmetic crm cycling dealer dealership erp escape grooming kids room rooms\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_ordinary_business_types_are_in_the_vocabulary[car wash]",
+    "tests/test_site_art.py::test_ordinary_business_types_are_in_the_vocabulary[bookstore]",
+    "tests/test_site_art.py::test_ordinary_business_types_are_in_the_vocabulary[escape room]"
+   ],
+   "expect_failed": [
+    "test_ordinary_business_types_are_in_the_vocabulary[car wash]",
+    "test_ordinary_business_types_are_in_the_vocabulary[bookstore]",
+    "test_ordinary_business_types_are_in_the_vocabulary[escape room]"
+   ]
+  },
+  {
+   "id": "S46",
+   "what": "a role an earlier attempt paid is counted twice",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    fresh = role not in spend.get('earlier_roles', ())",
+     "new": "    fresh = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ],
+   "expect_failed": [
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
    ]
   }
  ]
