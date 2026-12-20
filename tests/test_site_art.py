@@ -635,7 +635,7 @@ def test_the_pictures_of_earlier_attempts_count_in_the_build_total():
     install(eng, lambda: make_provider(t, store=store, journal=journal))
     cost = eng.core.site_art['cost']
     assert cost['quoted_usd'] == '0.15' and cost['calls'] == 1          # this attempt: the hero only
-    assert cost['build_quoted_usd'] == '0.45'                           # the build: the symbol and the share of attempt 1 too
+    assert cost['build_upper_bound_usd'] == '0.47'                      # the build: the symbol and the share of attempt 1 at the 0.16 cap, + 0.15
 
 
 def test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again():
@@ -647,7 +647,7 @@ def test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_aga
     rep = eng.core.site_art
     assert len(t.bodies) == 2                                           # the symbol and the share; the hero is never sent again
     assert [f['role'] for f in rep['fallbacks']] == ['hero'] and 'AmbiguousSubmission' in rep['fallbacks'][0]['reason']
-    assert rep['cost']['build_quoted_usd'] == '0.45'                    # 0.15 the hero may have cost in attempt 1, counted once, + 0.30
+    assert rep['cost']['build_upper_bound_usd'] == '0.46'               # the hero attempt 1 may have paid, at the 0.16 cap, counted once, + 0.30
 
 
 def test_one_paid_request_per_role_even_when_the_first_attempt_could_not_save_its_result():
@@ -725,3 +725,20 @@ def test_a_journal_row_alone_counts_as_already_spent():
     assert SA.already_spent(p, 'b1:site-art:symbol') is False
     journal.begin('b1:site-art:symbol:0', provider=p.name)              # sent, nothing stored: it may have been charged
     assert SA.already_spent(p, 'b1:site-art:symbol') is True
+
+
+
+# ---- round 6 (3e4da529): the build total in the evidence is an upper bound over EVERY role an earlier attempt paid ------------------------
+def test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so():
+    store, journal, price = MemoryArtifactStore(), Durable(), '0.16'
+    env = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': price}
+    t1, t2 = Transport(), Transport()
+    install(engine(generated_images=[SimpleNamespace(purpose='hero/brand visual', index=1)]), lambda: make_provider(t1, env=env, store=store, journal=journal))
+    assert len(t1.bodies) == 2                                           # attempt 1 really pays for the symbol and the share
+    icon = SimpleNamespace(purpose='product icon', index=1, data=png('white', (128, 128), mark=True))
+    eng = engine(generated_images=[icon])                                # attempt 2 wants the hero and the share, not the symbol
+    install(eng, lambda: make_provider(t2, env=env, store=store, journal=journal))
+    paid = _paid(t1, price) + _paid(t2, price)
+    assert len(t2.bodies) == 1 and paid == SA.Decimal('0.48') <= SA.MAX_BUILD_USD
+    reported = SA.Decimal(eng.core.site_art['cost']['build_upper_bound_usd'])
+    assert reported >= paid                                              # an upper bound: never less than what was paid (the symbol counts too)

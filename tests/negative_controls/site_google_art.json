@@ -739,7 +739,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            spend['earlier'] = price * len(spend['earlier_roles'])",
+     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
      "new": "            spend['earlier'] = Decimal('0')"
     }
    ],
@@ -841,13 +841,11 @@
    ],
    "targets": [
     "tests/test_site_art.py::test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
-    "tests/test_site_art.py::test_p16_the_roles_wanted_change_between_attempts_and_the_build_never_pays_over_the_cap",
     "tests/test_site_art.py::test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
     "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
    ],
    "expect_failed": [
     "test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
-    "test_p16_the_roles_wanted_change_between_attempts_and_the_build_never_pays_over_the_cap",
     "test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
     "test_a_picture_quoted_over_the_image_cap_is_refused"
    ]
@@ -901,6 +899,40 @@
    ],
    "expect_failed": [
     "test_pair_site_art_type"
+   ]
+  },
+  {
+   "id": "S51",
+   "what": "the build total counts only the roles THIS attempt wants (round 6, S1: 0.32 reported, 0.48 paid)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}",
+     "new": "            spend['earlier_roles'] = {r for r in wanted if already_spent(provider, idempotency_key(build_id, r))}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+   ],
+   "expect_failed": [
+    "test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+   ]
+  },
+  {
+   "id": "S52",
+   "what": "the earlier pictures are valued at today's price, not at the picture cap (an under-report when the price drops)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
+     "new": "            spend['earlier'] = price * len(spend['earlier_roles'])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total"
    ]
   }
  ]

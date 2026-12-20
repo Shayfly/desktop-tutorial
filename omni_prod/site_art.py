@@ -46,8 +46,8 @@ MAX_SITE_IMAGES = 3
 # from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.16 a picture, 0.50 a build.
 # The cap holds per BUILD by construction (fifth review of 383b5ce7): a role is paid at most once per build (the provider's journal refuses a
 # second request for the same key), there are MAX_SITE_IMAGES roles, and MAX_SITE_IMAGES x MAX_IMAGE_USD (0.48) is within MAX_BUILD_USD, whatever
-# the roles each attempt wants and whatever the price does between attempts. A quote over 0.16 is refused loudly, never trimmed. The configured
-# Google price (0.15) fits; production's measured price is lower.
+# the roles each attempt wants and whatever the price does between attempts. A quote over 0.16 is refused loudly, never trimmed. The worker's
+# configured price is 0.0336 a picture (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh); the tests use 0.15.
 MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')
 
 
@@ -573,8 +573,10 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
             if price * len(wanted) > MAX_BUILD_USD:
                 stop = (f'price x roles exceeds the build cap: {len(wanted)} pictures at up to {price} USD is over the {MAX_BUILD_USD} USD cap '
                         'of the site pictures of one build')
-            spend['earlier_roles'] = {r for r in wanted if already_spent(provider, idempotency_key(build_id, r))}
-            spend['earlier'] = price * len(spend['earlier_roles'])
+            # every role an earlier attempt paid or may have paid, whatever THIS attempt wants, each at the picture cap: an upper bound of what
+            # the build spent before this attempt (the price actually paid is not kept; MAX_IMAGE_USD is the most any one picture can cost)
+            spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}
+            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])
         except Exception as exc:  # noqa: BLE001 -- no price, or the store/journal cannot be read: nothing new is asked (fail closed)
             stop = f'the price or the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
     jobs = {'hero': (HERO_PURPOSE, hero_prompt, '16:9', 'hero'), 'symbol': ('brand symbol', symbol_prompt, '1:1', 'icon'),
@@ -624,7 +626,8 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     rep['seconds'] = round(clock() - started, 3)
     build = spend['earlier'] + spend['quoted']
     rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
-                   'build_quoted_usd': str(build) if build else '0',          # earlier attempts' pictures of this build included
+                   # the whole build: earlier attempts' pictures at the picture cap (an UPPER BOUND, the price paid is not kept) plus this attempt
+                   'build_upper_bound_usd': str(build) if build else '0',
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 
