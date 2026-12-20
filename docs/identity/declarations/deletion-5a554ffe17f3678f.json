@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "0b78e247a996b4a8fb2e61e8a45cc93e02d13adbedfda7bcab1584a342383827",
+ "reason": "V10 #820 review: the ledger begin() call rewritten in place to pass the effort sent (supersedes the earlier digest of this path); no check removed",
+ "pr": "820",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8)"
+}
