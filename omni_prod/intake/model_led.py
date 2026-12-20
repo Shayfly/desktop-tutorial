@@ -114,6 +114,74 @@ LED_SYSTEM = (
     '"evidence" at most 60 characters; "changes"/"asks" only when needed; no key twice.')
 
 
+# The owner, 2026-12-19: "הוא בכלל לא קורא את התמונה ומה יש בה ... פשוט שהמודל יקרא את זה, וזהו" -- open, not about a character. A picture the customer
+# attaches is given to the model as what the one vision reading (image_reading.py, #803) said it shows, or as "not read" with the reason. Rule 10.
+LED_SYSTEM = LED_SYSTEM + (
+    ' 10. ATTACHMENTS: context.led.attachments lists the pictures attached to THIS message. Each has "reading" (what the picture shows: subject, style, '
+    'colours, layout; made once by a vision model, and it is ALL you know of the picture) or "not_read" (the reason). With a reading, answer like a person who '
+    'looked: say what it shows, and use it when the customer points at it ("like this", "in this style"); never ask what is in a picture you have a reading of; '
+    'never claim to see more than the reading says. With "not_read", say plainly you could not read it and ask for a few words about it; never pretend.')
+LED_PROMPT_VERSION = 'intake-prompt/9-led-c'          # rule 10 (attachments) was added to the led text
+
+ATTACH_MAX = 3                       # pictures given to the model in one turn (the rest are listed as not_read: over_limit)
+ATTACH_LISTED = 20                   # = attachments.MAX_PER_MESSAGE: the most a message can carry
+ATTACH_FIELD_CHARS = 700             # the description of one picture, in all (its own bounds are image_reading.MAX_*)
+
+
+def attachment_facts(attachments) -> list[dict]:
+    """The `led.attachments` section of the context (data only): per picture, the stored reading or the reason it has none. A reading counts only when
+    image_reading.saw() says so; everything else is `not_read` with a reason (an image_reading code, `pending`, `no_reading` or `unknown`). Never an
+    empty reading, never a guess."""
+    import json
+    from .. import image_reading as IR
+    out = []
+    for i, a in enumerate(list(attachments or ())[:ATTACH_LISTED]):
+        if i >= ATTACH_MAX:          # beyond the bound: listed, never read, and the platform says so (over_limit)
+            out.append({'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12], 'not_read': 'over_limit'})
+            continue
+        reading = (a.get('annotation') or {}).get('reading') if isinstance(a, dict) else None
+        item = {'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12]}
+        if IR.saw(reading):
+            desc = reading['description']
+            whole = {k: desc.get(k) for k in ('subject', 'style', 'colours', 'layout')}
+            item['reading'] = whole if len(json.dumps(whole, ensure_ascii=False)) <= ATTACH_FIELD_CHARS else {'subject': str(desc.get('subject'))[:ATTACH_FIELD_CHARS]}
+        else:
+            code = reading.get('code') if isinstance(reading, dict) else None
+            status = reading.get('status') if isinstance(reading, dict) else None
+            item['not_read'] = code if code in IR.CODES else ('pending' if status == 'pending' else ('no_reading' if not reading else 'unknown'))
+        out.append(item)
+    return out
+
+
+UNREAD_NOTE = {
+    'he': 'לא הצלחתי לקרוא את התמונה ({why}), ולכן מה שאמרתי לא מבוסס עליה. תכתבו לי כמה מילים עליה ואמשיך משם.',
+    'en': 'I could not read the picture ({why}), so what I said is not based on it. Tell me a few words about it and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة الصورة ({why})، لذلك ما قلته لا يعتمد عليها. اكتبوا لي بضع كلمات عنها وسأتابع من هناك.'}
+UNREAD_NOTE_MANY = {            # more than one picture in the message: never "the picture"
+    'he': 'לא הצלחתי לקרוא את כל התמונות ({why}), ולכן מה שאמרתי לא מבוסס על כולן. תכתבו לי כמה מילים על מה שלא נקרא ואמשיך משם.',
+    'en': 'I could not read all of the pictures ({why}), so what I said is not based on all of them. Tell me a few words about the ones not read and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة كل الصور ({why})، لذلك ما قلته لا يعتمد عليها كلها. اكتبوا لي بضع كلمات عن التي لم تُقرأ وسأتابع من هناك.'}
+UNREAD_WHY = {
+    'he': {'no_reading': 'הקריאה לא פעילה', 'pending': 'היא עדיין נקראת', 'not_connected': 'הקריאה לא מחוברת כרגע', 'cap': 'הגעתי לתקרת הקריאות של הפרויקט',
+           'busy': 'הקריאה עסוקה כרגע', 'unreadable': 'היא לא ברורה לי', 'protected': 'היא כוללת שם מוגן שלא אתאר', 'unknown': 'היא לא נקראה', 'over_limit': 'קראתי רק את שלוש הראשונות'},
+    'en': {'no_reading': 'reading is not active', 'pending': 'it is still being read', 'not_connected': 'reading is not connected right now',
+           'cap': 'the reading cap of the project was reached', 'busy': 'reading is busy right now', 'unreadable': 'it is not clear to me',
+           'protected': 'it contains a protected name I will not describe', 'unknown': 'it was not read', 'over_limit': 'I read only the first three'},
+    'ar': {'no_reading': 'القراءة غير مفعّلة', 'pending': 'ما زالت قيد القراءة', 'not_connected': 'القراءة غير متصلة حالياً',
+           'cap': 'تم بلوغ سقف القراءة للمشروع', 'busy': 'القراءة مشغولة حالياً', 'unreadable': 'غير واضحة لي',
+           'protected': 'تحتوي على اسم محمي لن أصفه', 'unknown': 'لم تُقرأ', 'over_limit': 'قرأت الثلاث الأولى فقط'}}
+
+
+def unread_note(attachments, lang: str) -> str:
+    """The sentence the PLATFORM adds to a led reply when a picture of the turn has no reading, whatever the model said: deterministic, so a failed
+    reading is never passed off as a look (the model is also told, rule 10, but its words are not what this depends on). '' when every picture was read."""
+    lang = lang if lang in ('he', 'ar') else 'en'
+    facts = attachment_facts(attachments)
+    why = [f['not_read'] for f in facts if 'not_read' in f]
+    table = UNREAD_NOTE_MANY if len(facts) > 1 else UNREAD_NOTE
+    return table[lang].format(why='; '.join(UNREAD_WHY[lang][w] for w in dict.fromkeys(why))) if why else ''
+
+
 def system(base: str) -> str:
     """The system text of a led call: the base reading prompt plus the led rules."""
     return base + LED_SYSTEM
