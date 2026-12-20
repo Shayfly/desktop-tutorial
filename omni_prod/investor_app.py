@@ -2378,16 +2378,79 @@ def _photo_client():
 
 
 def _photo_translate():
+    """The one-line translation of the photo search words, as a LAZY callable on `_routed_gateway()`, never the live-build
+    builder: a photo search needs no live build and no sandbox, and the API on Vercel runs without OMNI_ENABLE_LIVE_BUILD by
+    design (the logo's bug of 2026-12-13/15, `OMNI_ENABLE_LIVE_BUILD=1 is required` as a bare 500, was here too for every
+    search in Hebrew). One call asks for exactly 30 tokens and is never continued; a gateway that cannot be built is the
+    named `translation_not_configured` (503)."""
     from . import photo_picker as pp
-    return pp.gateway_translate(_model_gateway_and_executor()[0])
+    box: list = []                  # the gateway, built on the first search that is not English
+
+    def translate(text: str) -> str:
+        if not box:
+            try:
+                box.append(pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=True))
+            except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # a model configuration that cannot be built
+                logging.getLogger('omni.photos').error('PHOTO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
+                raise pp.PickerError('translation_not_configured', 'the search words could not be translated: the model '
+                                     f'service is not configured here ({type(exc).__name__})') from None
+        return box[0](text)
+    return translate
+
+
+# A 503 of the logo and photo cards in the customer's language (the screen shows detail.messages[lang]; the English
+# `message` stays for the log and the API). Each says what is missing in plain words, never a setting's name or value.
+_UNAVAILABLE_SAID = {
+    'logo_storage_unavailable': ('עיצוב הלוגו לא זמין כרגע: חסר אצלנו מקום שמירה לתמונות. זו תקלה אצלנו, לא אצלכם, ולא חויבתם.',
+                                 'Logo design is not available right now: our image storage is missing. The problem is ours, and you were not charged.',
+                                 'تصميم الشعار غير متاح حاليًا: مساحة حفظ الصور غير جاهزة لدينا. المشكلة لدينا، ولم يتم خصم أي مبلغ.'),
+    'logo_ledger_not_wired': ('עיצוב הלוגו לא זמין כרגע: רישום העלויות שלו לא מחובר אצלנו. זו תקלה אצלנו, ולא חויבתם.',
+                              'Logo design is not available right now: its cost record is not connected on our side. You were not charged.',
+                              'تصميم الشعار غير متاح حاليًا: سجل تكاليفه غير موصول لدينا. لم يتم خصم أي مبلغ.'),
+    'durable_backend_required': ('עיצוב הלוגו לא זמין כרגע: מסד הנתונים שלנו לא מחובר. זו תקלה אצלנו, ולא חויבתם.',
+                                 'Logo design is not available right now: our database is not connected. You were not charged.',
+                                 'تصميم الشعار غير متاح حاليًا: قاعدة بياناتنا غير موصولة. لم يتم خصم أي مبلغ.'),
+    'LogoConfigError': ('עיצוב הלוגו עוד לא מוכן אצלנו: שירות יצירת התמונות לא מוגדר. זו תקלה אצלנו, ולא חויבתם.',
+                        'Logo design is not ready on our side yet: the image service is not set up. You were not charged.',
+                        'تصميم الشعار ليس جاهزًا لدينا بعد: خدمة إنشاء الصور غير مُعدّة. لم يتم خصم أي مبلغ.'),
+    'logo_spend_disabled': ('עיצוב לוגו בתשלום כבוי כרגע אצלנו. לא חויבתם. אפשר להמשיך עם לוגו טקסט.',
+                            'Paid logo sketches are switched off on our side right now. You were not charged; you can keep the text logo.',
+                            'رسومات الشعار المدفوعة متوقفة لدينا حاليًا. لم يتم خصم أي مبلغ، ويمكنكم الإبقاء على الشعار النصي.'),
+    'logo_dependency_missing': ('עיצוב הלוגו לא זמין כרגע: רכיב תוכנה שהוא צריך חסר אצלנו. זו תקלה אצלנו, ולא חויבתם על הצעד הזה.',
+                                'Logo design is not available right now: a software component it needs is missing on our side. You were not charged for this step.',
+                                'تصميم الشعار غير متاح حاليًا: مكوّن برمجي يحتاجه غير موجود لدينا. لم يتم خصم أي مبلغ عن هذه الخطوة.'),
+    'translation_not_configured': ('לא הצלחנו לתרגם את המילים לאנגלית: שירות התרגום לא מוגדר אצלנו. זו תקלה אצלנו, ולא חויבתם. אפשר לכתוב באנגלית.',
+                                   'We could not translate the words into English: the translation service is not set up on our side. You were not charged; you can write in English.',
+                                   'لم نتمكن من ترجمة الكلمات إلى الإنجليزية: خدمة الترجمة غير مُعدّة لدينا. لم يتم خصم أي مبلغ، ويمكنكم الكتابة بالإنجليزية.'),
+    'not_configured': ('חיפוש התמונות לא זמין כרגע: השירות לא מוגדר אצלנו. זו תקלה אצלנו, לא אצלכם.',
+                       'Photo search is not available right now: the service is not set up on our side.',
+                       'البحث عن الصور غير متاح حاليًا: الخدمة غير مُعدّة لدينا.'),
+    'budget_store_unavailable': ('חיפוש התמונות לא זמין כרגע: מונה השימוש שלנו לא עונה. נסו שוב בעוד כמה דקות.',
+                                 'Photo search is not available right now: our usage counter does not answer. Try again in a few minutes.',
+                                 'البحث عن الصور غير متاح حاليًا: عدّاد الاستخدام لدينا لا يستجيب. حاولوا مرة أخرى بعد بضع دقائق.'),
+}
+
+
+def _said(code: str) -> dict:
+    """{he, en, ar} for a named 503; an unknown code raises (no silent default: a new 503 needs its own sentence)."""
+    he, en, ar = _UNAVAILABLE_SAID[code]
+    return {'he': he, 'en': en, 'ar': ar}
+
+
+def _unavailable(code: str, message: str, *, error: str | None = None) -> HTTPException:
+    return HTTPException(503, detail={'error': error or code, 'message': message, 'messages': _said(code)})
 
 
 def _photo_error(exc) -> HTTPException:
     from .providers import unsplash as U
     from .photo_picker import PickerError
     if isinstance(exc, PickerError):
+        if exc.code == 'translation_not_configured':
+            return _unavailable(exc.code, str(exc))
         status = 502 if exc.code.startswith('translation') else 422
         return HTTPException(status, detail={'error': exc.code, 'message': str(exc)})
+    if exc.code in ('not_configured', 'budget_store_unavailable'):
+        return _unavailable(exc.code, str(exc))
     status = {'not_configured': 503, 'budget_exhausted': 429, 'upstream_rate_limited': 429, 'bad_request': 422,
               'budget_store_unavailable': 503}.get(exc.code, 502)
     headers = {'Retry-After': str(exc.retry_after)} if exc.retry_after else None
@@ -2496,6 +2559,9 @@ def _logo_view(brief, lang: str):
 def _logo_error(exc) -> HTTPException:
     """Every failure of a logo step is a NAMED status with a customer-readable message; the raw provider text is logged, not
     returned. 429 rate limited (Retry-After), 503 not configured, 502 the provider failed or its outcome is unknown."""
+    if isinstance(exc, ModuleNotFoundError):     # first: the imports below need PIL themselves
+        logging.getLogger('omni.logo').error('LOGO_DEPENDENCY_MISSING %s', exc.name)
+        return _unavailable('logo_dependency_missing', f'the logo needs the Python package {exc.name!r}, which this server lacks')
     from .brand_logo.guard import ScriptToImageModel
     from .brand_logo.sketcher import LogoCapReached, LogoConfigError, SketchFailed, UploadedLogoWins
     from .brand_logo.kit import VectorFallbackRefused
@@ -2523,13 +2589,16 @@ def _logo_error(exc) -> HTTPException:
                                           'project may still be in progress or its outcome is unknown; it is not paid twice.'})
     if isinstance(exc, ModelPolicyViolation):
         return HTTPException(503, detail={'error': 'logo_spend_disabled', 'message': 'Paid logo sketches are switched off on '
-                                          'this server.'})
-    if isinstance(exc, (LogoConfigError, SketchFailed, VectorFallbackRefused)):
-        return HTTPException(503 if isinstance(exc, LogoConfigError) else 502,
-                             detail={'error': type(exc).__name__, 'message': str(exc)})
+                                          'this server.', 'messages': _said('logo_spend_disabled')})
+    if isinstance(exc, LogoConfigError):
+        return _unavailable('LogoConfigError', str(exc))
+    if isinstance(exc, (SketchFailed, VectorFallbackRefused)):
+        return HTTPException(502, detail={'error': type(exc).__name__, 'message': str(exc)})
     if isinstance(exc, (ScriptToImageModel, UploadedLogoWins)):
         return HTTPException(422, detail={'error': type(exc).__name__, 'message': str(exc)})
-    status = 503 if code == 'translation_not_configured' else 502 if ((code or '').startswith('translation') or code == 'integrity') else 422
+    if code == 'translation_not_configured':
+        return _unavailable(code, str(exc))
+    status = 502 if ((code or '').startswith('translation') or code == 'integrity') else 422
     return HTTPException(status, detail={'error': code or 'logo_error', 'message': str(exc)})
 
 
@@ -2538,18 +2607,17 @@ def _logo_parts(project_id: str, account, *, paid: bool):
     from . import logo_picker as lp
     storage = getattr(_v28.engine.workspace, 'storage', None)
     if storage is None:
-        raise HTTPException(503, detail={'error': 'logo_storage_unavailable', 'message': 'the logo needs durable object storage'})
+        raise _unavailable('logo_storage_unavailable', 'the logo needs durable object storage')
     store = lp.LogoStore(storage, account.id, project_id)
     if not paid:
         return store, None, None
     ledger = _logo_ledger()
     if ledger is None:
-        raise HTTPException(503, detail={'error': 'logo_ledger_not_wired',
-                                         'message': 'logo sketches are paid and no usage ledger is wired before a build exists'})
+        raise _unavailable('logo_ledger_not_wired', 'logo sketches are paid and no usage ledger is wired before a build exists')
     from .brand_logo.sketcher import build_provider
     from .providers.image_provider import PostgresSubmissionJournal
     if _v28_pool is None:
-        raise HTTPException(503, detail={'error': 'durable_backend_required'})
+        raise _unavailable('durable_backend_required', 'paid logo sketches need the PostgreSQL submission journal')
     return store, build_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=storage), ledger
 
 
@@ -2603,7 +2671,7 @@ def v28_logo_get(project_id: str, request: Request) -> dict:
                     **lp.grid(row.brief, store)}      # the options too: the customer may still pick another one
         if rec.get('status') == 'offered':
             return {'state': 'offered', **lp.grid(row.brief, store)}
-    except lp.LogoError as exc:
+    except (lp.LogoError, ModuleNotFoundError) as exc:
         raise _logo_error(exc) from exc
     raise HTTPException(404, detail={'error': 'nothing_offered'})
 
@@ -2613,7 +2681,10 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
     from . import logo_picker as lp
     from .brief_repository import StaleBrief
     from .photo_picker import PickerError
-    from .brand_logo import guard, kit, sketcher
+    try:
+        from .brand_logo import guard, kit, sketcher          # PIL, numpy and fontTools: a missing one is a named 503
+    except ModuleNotFoundError as exc:
+        raise _logo_error(exc) from exc
     account = _discovery_account(request, project_id)
     repo = _brief_repo()
     current = repo.latest(project_id)
@@ -2633,6 +2704,7 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
     known = (lp.LogoError, PickerError, guard.ScriptToImageModel, sketcher.LogoCapReached, sketcher.LogoConfigError,
              sketcher.SketchFailed, sketcher.UploadedLogoWins, kit.VectorFallbackRefused,
              CapabilityProviderFailure, ProviderRateLimited, AmbiguousSubmission, ModelPolicyViolation)  # CapabilityOutcomeUnknown is a CapabilityProviderFailure
+    known += (ModuleNotFoundError,)         # a library the logo needs is missing here (vtracer is imported at the trace)
     try:
         store, provider, ledger = _logo_parts(project_id, account, paid=paid)   # a logo configuration error is a named 503, not a bare 500
     except sketcher.LogoConfigError as exc:
