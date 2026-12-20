@@ -24,8 +24,7 @@ jobs:
       - name: Disk before
         run: |
           set -u
-          df -h / /home 2>/dev/null || df -h
-          docker system df || true
+          df -h / /home
       - name: Remove dangling images
         run: docker image prune -f
       - name: Remove stopped containers older than 48 hours
@@ -43,5 +42,4 @@ jobs:
       - name: Disk after
         run: |
           set -u
-          df -h / /home 2>/dev/null || df -h
-          docker system df || true
+          df -h / /home
