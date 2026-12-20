@@ -209,6 +209,7 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
+    # 2026-12-20 (PR #819, gate VIEW; the orchestrator's message of the same day: the owner approved a 30th shard in chat, "אל תשאל אותי, מאשר לך כבר עכשיו"): THIRTY shards. Main 21cb3af8 plans 282.0 s at 29 and the 11 default-environment controls of customer_view_probe.json bring it to 282.81 s, so NC10's mutant (about 1.3 s) takes the slowest shard to 284.11 s over the 284 s cap. Cap and timeout unchanged.
     # 2026-12-17 (PR #790, the model-led conversation's cut-answer fix and the owner's led bounds; the owner approved a 29th shard in chat the same day: "לגבי המקטע תעשה 1." = the choice of 29 shards): TWENTY-NINE shards. The controls of #790 (led_output_cut.json 18, led_owner_no_caps.json 7 and the later ones) leave 28 shards over the 284 s cap with NC10's mutant: main alone has 0.42 s of headroom (282.72 s; its mutant adds 0.86 s), so NC10 of nc_shards trips. 29 plan 274.0 s (275.29 s with the mutant). Cap and timeout unchanged.
     # 2026-12-16 (owner-approved the same day: he answered "1" to the orchestrator's choice between a 28th shard and trimming controls): TWENTY-EIGHT shards. PR #776 (lead readers, 40 controls) merged with main 690f04b9 (#775, 54 controls) plans 283.94 s at 27, 0.06 s under the 284 s cap and without the ~1.6 s headroom NC10 of nc_shards needs. Cap and timeout unchanged.
     # 2026-12-15 (owner-approved the same day): TWENTY-SEVEN shards. The cost table scripts/nc_spec_costs.json was stale: a2_live_search was listed at 1 s for 3 controls (27 now; measured 340 s) and auto_repair (127 controls) was not listed, so it was weighted 1.41 s a control (179 s planned; measured 364 s), and 77 more specs had no line. The plan said 273.7 s at 23 shards while shard 18 held about 940 s of real work and timed out at 18 min on #728, #729, #765 and #767. The table is refreshed from main run 49632759259 (head 7154a7e0, all 23 shards green): 7,228 s over 4,536 controls, 421 specs. With it 23 shards plan 314.83 s, over the 284 s cap; 26 plan 278.5 s, 27 plan 268.0 s (room for NC10's mutant and growth). Cap and timeout unchanged. More than 27 would only queue behind GitHub's concurrent-job limit and add set-up time per job.
@@ -255,7 +256,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -268,7 +269,7 @@ jobs:
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/29"
+          NC_SHARD: "${{ matrix.shard }}/30"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot
