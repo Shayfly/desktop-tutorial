@@ -93,7 +93,8 @@ class CreativeDirector:
         # 3D is built on one page by the game kit: it draws in 2D, SYNTHESIZES its sound effects and music in the page with its own mute
         # button (game_free/studio.js g.sound) and makes its own pictures. It asks for none of these; its icon is required only when the
         # customer's words ask for one. A 3D game keeps its plan as it was.
-        three_d = is_3d_request(prompt.split('--- Approved project brief')[0])
+        from .intake.families import plans_3d
+        three_d = plans_3d(prompt.split('--- Approved project brief')[0])      # a 2D statement, a negation or a 3D effect is no 3D game
         if wants_icon or game:
             add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.',wants_icon or three_d)
         if wants_hero or game:

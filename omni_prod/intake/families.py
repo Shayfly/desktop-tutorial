@@ -301,5 +301,35 @@ def is_3d_request(text: str) -> bool:
     return classify_family(text) != 'website' and bool(_THREE_D.search(text or ''))
 
 
+# The owner's 2D game "שליח הכוכבים" (2026-12-20, review of #840): a 3D word anywhere made a game 3D. A GAME is 3D only when the customer's own
+# words say the game itself is 3D -- "משחק תלת מימד", "3D game", "a three-dimensional racing game", "משחק כדורגל בתלת ממד", a first-person game --
+# never a negated one ("לא תלת מימד", "not 3D"), never against an explicit 2D statement, and never a 3D word that describes an effect, a
+# background or an object ("רקע ... (אפקט תלת ממד)", "כדורים תלת ממדיים") away from the game noun.
+_3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|3[\s-]?dimensional|[בה]?תלת[\s\u05be\-]*(?:ממד|מימד)(?:י|ית|יים|יות)?|'
+            r'[בה]?תלת[\s\u05be\-]*(?:ממדי|מימדי)(?:ת|ים|ות)?)')
+_2D_STATED = re.compile(r'(?<![\w])2[\s-]?d(?![\w])|two[\s-]?dimensional|דו[\s\u05be\-]*(?:ממד|מימד)\w*', re.I)
+_3D_NEGATED = re.compile(r'(?<![\w\u0590-\u05ff])(?:לא|בלי|ללא|אין|not|no|without|non)[\s\-]+(?:a\s+|ב[\s\-]?)?' + _3D_WORD + r'(?![\w])', re.I)
+_GAME_NOUN = r'(?:[הבלמו]?משחק(?:י|ים|ון)?|games?)'
+_TOKEN = r'[^\s.,;:!?()]+'
+_3D_GAME = re.compile(
+    r'(?<![\w\u0590-\u05ff])' + _GAME_NOUN + r'(?![\w\u0590-\u05ff])(?:\s+' + _TOKEN + r'){0,3}?\s+(?:ב[\s\-]?)?' + _3D_WORD + r'(?![\w])'
+    r'|(?<![\w])' + _3D_WORD + r'(?:\s+' + _TOKEN + r'){0,3}?\s+' + _GAME_NOUN + r'(?![\w\u0590-\u05ff])'
+    r'|גוף\s+ראשון|first[\s-]?person', re.I)
+
+
+def asks_for_3d_game(text: str) -> bool:
+    """True when the customer's words ask for a 3D GAME (see above). Bounded: three regular expressions over the text."""
+    from .contract import strip_negated
+    said = _3D_NEGATED.sub(' ', strip_negated(text or '') or '')
+    if _2D_STATED.search(said):
+        return False                                   # an explicit 2D statement wins over any 3D mention
+    return bool(_3D_GAME.search(said))
+
+
+def plans_3d(text: str) -> bool:
+    """What the planner reads: a game is 3D only by asks_for_3d_game; a 3D experience that is no game (a model, a scene) stays is_3d_request."""
+    return asks_for_3d_game(text) if is_game_request(text) else is_3d_request(text)
+
+
 def executable(family: str) -> bool:
     return family in EXECUTABLE

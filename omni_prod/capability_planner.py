@@ -742,7 +742,7 @@ class CapabilityPlanner:
         ):
             add(key, "minimum real-product build lifecycle")
 
-        from .intake.families import is_3d_request
+        from .intake.families import plans_3d
         explicit_2d = any(term in low for term in ("2d game", "2-d game", "משחק 2d", "משחק דו ממד"))
         for target in unified_plan.targets:
             if target == "web":
@@ -755,7 +755,7 @@ class CapabilityPlanner:
                 add("target.ios.source", "iOS source target")
                 if self._has_any(low, "publish", "release", "signed", "app store", "ipa", "פרסום", "חתום"):
                     add("target.ios.build", "iOS release/build target")
-            elif target == "game3d" and not explicit_2d and is_3d_request(prompt.split("--- Approved project brief")[0]):
+            elif target == "game3d" and not explicit_2d and plans_3d(prompt.split("--- Approved project brief")[0]):
                 # 2026-12-20 ("שליח הכוכבים"): every game was a "3D game target", so a 2D phone game was told a 3D game cannot be
                 # built. The unified plan's `game3d` means "a game"; the 3D target is planned only when the customer's words ask for 3D.
                 add("target.game.3d", "3D game target")
