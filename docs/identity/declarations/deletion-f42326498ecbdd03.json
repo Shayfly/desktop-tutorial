@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/capability_planner.py",
  "deleted_sha256": "14abb8b2c6788db62d770a428c252c0820a106f3fe579ca8428302f4b2fe16ff",
- "reason": "the one line that read any mention of multiplayer (capability_planner.plan) is rewritten in place to call _asks_multiplayer: a mention is no request only when a negation is adjacent to it (through closed filler words, inside its clause); any other word between, or a doubt, is a request. tests/test_multiplayer_negation.py and negative controls MN1-MN8 cover it",
+ "reason": "the one line that read any mention of multiplayer (capability_planner.plan) is rewritten in place to call _asks_multiplayer: a mention is no request only in one closed shape (inside its clause: a negator, closed filler words, the term; only subject words before the negator); anything else, including a question or a doubt, is a request. tests/test_multiplayer_negation.py and negative controls MN1-MN14 cover it",
  "pr": "849",
  "author": "claude",
  "reviewer": "pending",

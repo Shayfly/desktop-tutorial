@@ -968,44 +968,59 @@ class CapabilityPlanner:
     # mention of multiplayer that the customer EXCLUDES is not a request. `intake.contract.strip_negated` reads only
     # "בלי/ללא/אין/without/no"; "לא משחק מרובה משתתפים", "not multiplayer", "single player" and "(not a multiplayer game)"
     # passed it and added an unpriced external capability.
-    # Review round 1 of #849: a window of characters before the term threw away real requests ("not only single player but
-    # multiplayer too", "the game should not lag in multiplayer"). The negation must be ADJACENT to the term: walking back
-    # from it inside its own clause, only closed filler words ("any kind of online or offline", "a", "game", "mode") may
-    # stand between, and the first other word -- "only", "lag", "boring", "but", "make" -- ends the walk as a request. A
-    # doubt is a request (blocked and shown to the customer), never a silent drop.
+    # Review rounds 1-2 of #849 (a window of characters, then a walk that stopped at the first negator, silenced real
+    # requests: "not only single player but multiplayer", "why not multiplayer?"): the rule is now NARROW and closed. A
+    # mention is an exclusion only in ONE shape: inside its own clause, a negator, then at most closed filler words
+    # ("any kind of online or offline"), then the term; before the negator only the clause's own subject words
+    # ("we do", "there will be", "the game is") may stand. Anything else -- another word between, a word before the
+    # negator ("why", "make", "that"), two negators in a row, a question mark, a negator in another clause -- is a
+    # request. A doubt is a request (the plan is blocked and shown), never a silent drop. "Team play" ("لعب جماعي")
+    # is not a term: it is football's own word (round 2).
     _MULTI_TERMS = re.compile(
         r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)"
-        r"|متعدد(?:ة|ي)?\s+اللاعبين|لعب(?:ة)?\s+جماعي",
+        r"|متعدد(?:ة|ي)?\s+اللاعبين",
         re.I)
-    _MULTI_CLAUSE_END = re.compile(r"[.,;:!?\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
+    _MULTI_CLAUSE_END = re.compile(r"[.,;:!?()\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
     _MULTI_NEGATORS = frozenset((
         "no", "not", "non", "never", "without", "isn't", "aren't", "don't", "doesn't", "won't", "can't", "cannot",
-        "בלי", "ללא", "אין", "לא", "אל", "בלעדי", "بدون", "لا", "ليس", "غير"))
+        "בלי", "ללא", "אין", "לא", "אל", "בלעדי", "بدون", "لا", "ليس", "ليست", "غير"))
     _MULTI_FILLER = frozenset((
         "any", "kind", "kinds", "of", "type", "types", "sort", "sorts", "online", "offline", "local", "network", "or", "and", "a", "an",
         "the", "game", "games", "mode", "modes", "play", "want", "wanted", "need", "include", "have", "support", "add", "make",
-        "build", "be", "there", "will", "do", "to", "gameplay", "football", "soccer",
+        "build", "be", "to", "gameplay", "do",
         "משחק", "מצב", "שום", "כל", "סוג", "של", "אונליין", "או", "צריך", "רוצה", "רוצים", "צריכים", "תוסיפו", "תכללו",
-        "תבנו", "תעשו", "לבנות", "להוסיף", "יהיה", "מסוג", "ברשת",
+        "תבנו", "תעשו", "לבנות", "להוסיף", "מסוג", "ברשת",
         "لعبة", "أي", "نوع", "من", "أو", "عبر", "الإنترنت", "اللعب"))
+    _MULTI_SUBJECT = frozenset((
+        "we", "i", "you", "do", "does", "will", "there", "be", "is", "are", "this", "it", "the", "game", "please", "and", "also",
+        "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם",
+        "هذه", "هي", "اللعبة"))
 
     @classmethod
     def _asks_multiplayer(cls, low: str) -> bool:
-        """True unless EVERY mention of multiplayer is excluded: a negator reached from the term through filler words only,
-        inside the term's own clause (see _MULTI_TERMS). Anything else, including a doubt, is a request."""
+        """True unless EVERY mention of multiplayer is excluded in the one closed shape of _MULTI_TERMS' comment."""
         for m in cls._MULTI_TERMS.finditer(low):
             starts = [e.end() for e in cls._MULTI_CLAUSE_END.finditer(low, 0, m.start())]
             clause = low[(starts[-1] if starts else 0):m.start()]
-            words = [w for w in re.split(r"[\s\-()\"\u201c\u201d]+", clause) if w]
-            for w in reversed(words):
-                bare = w[1:] if w[0] == "\u05d5" and len(w) > 1 else w      # Hebrew "ו" (and): "ולא", "ובלי"
-                if w in cls._MULTI_NEGATORS or bare in cls._MULTI_NEGATORS:
-                    break                                                    # excluded: look at the next mention
-                if w in cls._MULTI_FILLER or bare in cls._MULTI_FILLER:
-                    continue
-                return True                                                  # another word stands between: a request
-            else:
-                return True                                                  # no negator in the clause: a request
+            after = cls._MULTI_CLAUSE_END.search(low, m.end())
+            if after and after.group().strip() == "?":
+                return True                                                  # a question is a doubt: a request
+            words = [w for w in re.split(r"[\s\-\"\u201c\u201d]+", clause) if w]
+
+            def bare(w):                                                     # Hebrew "ו" (and): "ולא", "ובלי"
+                return w[1:] if w[0] == "\u05d5" and len(w) > 1 else w
+
+            i = len(words)
+            while i and words[i - 1] in cls._MULTI_FILLER:
+                i -= 1                                                       # the closed filler words next to the term
+            if not i or not (words[i - 1] in cls._MULTI_NEGATORS or bare(words[i - 1]) in cls._MULTI_NEGATORS):
+                return True                                                  # no negator reached: a request
+            before = words[:i - 1]
+            if before and (before[-1] in cls._MULTI_NEGATORS or bare(before[-1]) in cls._MULTI_NEGATORS):
+                return True                                                  # a double negation is a doubt
+            if any(not (w in cls._MULTI_SUBJECT or w in cls._MULTI_FILLER or w in cls._MULTI_NEGATORS
+                        or bare(w) in cls._MULTI_NEGATORS or bare(w) in cls._MULTI_FILLER) for w in before):
+                return True                                                  # "why not", "make ... that is not": a request
         return False
 
     @staticmethod
