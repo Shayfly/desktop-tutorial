@@ -5,7 +5,7 @@
  "reason": "The allow-list test's expected set gains the one root probe line (sudo -n true) that the new have_root guard runs; nothing is removed from what the test forbids.",
  "pr": "claude/worker-cleanup-no-sudo",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: pending the parent session's separate review and signature (follow-up to #825)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 10c81449 (2026-12-20); the deleted lines are unchanged at 27865bc5."
 }
