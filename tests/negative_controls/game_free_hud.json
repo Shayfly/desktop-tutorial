@@ -1,0 +1,340 @@
+{
+ "pr": "game-free-hud-layer",
+ "sha256": [
+  "tests/test_game_free_hud_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCH1",
+   "what": "the HUD has no backdrop: a sprite behind the words shows through",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();",
+     "new": "c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "expect_failed": [
+    "test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH2",
+   "what": "the HUD is drawn before the game's own layer (drawUI), which then paints over it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (def.drawUI) def.drawUI(g, c);\n      if (g.status !== 'title') drawHUD(c);\n",
+     "new": "      if (g.status !== 'title') drawHUD(c);\n      if (def.drawUI) def.drawUI(g, c);\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "expect_failed": [
+    "test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH3",
+   "what": "the HUD band is not reserved: g.safe.top stays 0",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "get: function () { safeRaw.top = hudTop(); return safeRaw; }",
+     "new": "get: function () { safeRaw.top = 0; return safeRaw; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud",
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_a_long_hud_wraps_and_is_still_reserved",
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "expect_failed": [
+    "test_a_long_hud_wraps_and_is_still_reserved",
+    "test_the_hud_is_never_overdrawn_by_what_the_game_draws",
+    "test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH4",
+   "what": "the HUD line does not wrap: it runs under the pause and sound buttons on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (cur && c2.measureText(isolate(t)).width > avail) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_a_long_hud_wraps_and_is_still_reserved",
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "expect_failed": [
+    "test_a_long_hud_wraps_and_is_still_reserved",
+    "test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH5",
+   "what": "the kit's buttons are see-through again (the old 35% black)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "background:rgba(6,10,22,.72);\ncolor:#fff;line-height:0",
+     "new": "background:rgba(0,0,0,.35);\ncolor:#fff;line-height:0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read"
+   ],
+   "expect_failed": [
+    "test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH6",
+   "what": "the start text is shown as written on a phone, keyboard hints and all",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return touchCapable ? withoutKeyHints(T.start)",
+     "new": "return false ? withoutKeyHints(T.start)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_the_owners_start_text_on_a_phone_has_no_keyboard_hint_and_still_says_how_to_play",
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_the_reference_games_show_no_keyboard_hint_on_a_phone"
+   ],
+   "expect_failed": [
+    "test_the_owners_start_text_on_a_phone_has_no_keyboard_hint_and_still_says_how_to_play",
+    "test_the_reference_games_show_no_keyboard_hint_on_a_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH7",
+   "what": "a bracket that names a key is kept on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return KEY_WORDS.test(m) ? '' : m;",
+     "new": "return m;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_the_owners_start_text_on_a_phone_has_no_keyboard_hint_and_still_says_how_to_play"
+   ],
+   "expect_failed": [
+    "test_the_owners_start_text_on_a_phone_has_no_keyboard_hint_and_still_says_how_to_play"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH8",
+   "what": "texts.keys is never shown, not even on a computer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "T.start + (T.keys ? ' ' + T.keys : '')",
+     "new": "T.start"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_on_a_computer_the_keys_are_shown"
+   ],
+   "expect_failed": [
+    "test_on_a_computer_the_keys_are_shown"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH9",
+   "what": "the pause and sound buttons are emoji again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "muteBtn.innerHTML = ICONS.sound; pauseBtn.innerHTML = ICONS.pause;",
+     "new": "muteBtn.textContent = '\\ud83d\\udd0a'; pauseBtn.textContent = '\\u23f8';"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read",
+    "tests/test_game_free_hud_browser.py::TheKitsIconsAreDrawnNotEmoji::test_pause_and_sound_are_line_icons_before_and_after_a_press"
+   ],
+   "expect_failed": [
+    "test_pause_and_sound_are_line_icons_before_and_after_a_press",
+    "test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH10",
+   "what": "the saved progress is shown on a first visit, with nothing saved (\"stage 0\")",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "!!progressText && S.stats().hits > 0;",
+     "new": "!!progressText;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::SavedProgressIsOnTheStartScreenOnly::test_a_first_visit_shows_no_progress_a_return_shows_it_and_a_play_never_does"
+   ],
+   "expect_failed": [
+    "test_a_first_visit_shows_no_progress_a_return_shows_it_and_a_play_never_does"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH11",
+   "what": "the saved progress stays on during a play",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "screenEl.hidden = true; sProgress.hidden = true; runInit();",
+     "new": "screenEl.hidden = true; runInit();"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::SavedProgressIsOnTheStartScreenOnly::test_a_first_visit_shows_no_progress_a_return_shows_it_and_a_play_never_does"
+   ],
+   "expect_failed": [
+    "test_a_first_visit_shows_no_progress_a_return_shows_it_and_a_play_never_does"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH12",
+   "what": "the probe's picture leaves out the start screen's progress line: a game that shows its save only there is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "        for (i = 0; i < progressText.length; i++) { h ^= progressText.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; },",
+     "new": "        return h >>> 0; },"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::SavedProgressIsOnTheStartScreenOnly::test_a_game_that_shows_what_it_loaded_only_on_the_start_screen_passes_the_save_check"
+   ],
+   "expect_failed": [
+    "test_a_game_that_shows_what_it_loaded_only_on_the_start_screen_passes_the_save_check"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH13",
+   "what": "a meter is never put on its button",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "meters[name] = { v: clamp(v, 0, 1), label: String(b.aria || b.label || name).slice(0, 16) }; ring(name); };",
+     "new": "meters[name] = { v: clamp(v, 0, 1), label: String(b.aria || b.label || name).slice(0, 16) }; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_a_turbo_meter_is_a_ring_on_its_button_on_a_phone"
+   ],
+   "expect_failed": [
+    "test_a_turbo_meter_is_a_ring_on_its_button_on_a_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH14",
+   "what": "the goal bar is never drawn in the HUD",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (goal) r.push(goal);\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_the_goal_is_in_the_hud_on_a_phone_too",
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+   ],
+   "expect_failed": [
+    "test_the_goal_is_in_the_hud_on_a_phone_too",
+    "test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH15",
+   "what": "without touch a meter is not shown at all",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (!padOn) Object.keys(meters).forEach(function (k) { r.push(meters[k]); });\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+   ],
+   "expect_failed": [
+    "test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH16",
+   "what": "the probe never warns about a playing area under the controls",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if sb > 0 and pl and pl['y'] + pl['h'] >",
+     "new": "if False and pl and pl['y'] + pl['h'] >"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::TheGameKeepsClearOfTheControls::test_a_play_area_under_the_controls_is_warned_about_and_never_refused"
+   ],
+   "expect_failed": [
+    "test_a_play_area_under_the_controls_is_warned_about_and_never_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
