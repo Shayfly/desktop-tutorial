@@ -1218,7 +1218,109 @@ HEBREW_TYPOGRAPHY = Skill(
     measure=_measure_hebrew_typography,
 )
 
-CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY)
+_COLOUR_TOKEN = re.compile(r'var\(--color-([\w-]+)\)')
+_COLOUR_PROPS = ('color', 'background', 'background-color', 'border', 'border-color', 'outline', 'outline-color',
+                 'border-top-color', 'border-bottom-color', 'border-inline-start-color', 'border-inline-end-color')
+_MOTION_PROPS = ('transition', 'transition-property', 'transition-duration', 'animation', 'animation-name', 'animation-duration')
+
+
+def _measure_micro_interactions(css: str, hebrew: bool) -> dict:
+    """Motion the design layer adds is respectful: any transition or animation comes with a prefers-reduced-motion rule, and
+    nothing transitions `all` (it animates layout, not only the state). A sheet with no motion has nothing to measure."""
+    rules = _design_rules(css)
+    moving = [r for r in rules for prop, _ in r['declarations'] if prop in _MOTION_PROPS] or re.search(r'@keyframes', css)
+    if not moving:
+        return {'status': NOT_MEASURABLE, 'detail': 'the design layer adds no transition or animation'}
+    bad: list[str] = []
+    if not re.search(r'prefers-reduced-motion', css):
+        bad.append('motion without a prefers-reduced-motion rule')
+    for r in rules:
+        for prop, value in r['declarations']:
+            if prop in ('transition', 'transition-property') and re.search(r'(?:^|[\s,])all(?:[\s,]|$)', value.strip().lower()):
+                bad.append(f"{r['selector'].split(',')[0].strip()}: transition all")
+    if not bad:
+        return {'status': MET, 'detail': 'motion is guarded by prefers-reduced-motion and names what it animates'}
+    return {'status': NOT_MET, 'detail': '; '.join(sorted(set(bad))[:4])}
+
+
+def _measure_color_theory(css: str, hebrew: bool) -> dict:
+    """The accent is an accent: of the rules that set a colour, at most 40 percent use --color-primary (about the 60-30-10
+    habit, loosely). Needs at least 8 colour rules to say anything."""
+    coloured = [r for r in _design_rules(css) if r['context'] != 'keyframes'
+                and any(p in _COLOUR_PROPS and _COLOUR_TOKEN.search(v) for p, v in r['declarations'])]
+    if len(coloured) < 8:
+        return {'status': NOT_MEASURABLE, 'detail': f'{len(coloured)} colour rules in the design layer; fewer than 8 say nothing'}
+    accent = [r for r in coloured if any(p in _COLOUR_PROPS and re.search(r'var\(--color-primary\)', v) for p, v in r['declarations'])]
+    share = round(len(accent) / len(coloured), 2)
+    if share <= 0.4:
+        return {'status': MET, 'detail': f'the accent is on {len(accent)} of {len(coloured)} colour rules ({share})'}
+    return {'status': NOT_MET, 'detail': f'the accent is on {len(accent)} of {len(coloured)} colour rules ({share}), over 0.4'}
+
+
+def _measure_visual_consistency(css: str, hebrew: bool) -> dict:
+    """One system, not many: the design layer uses at most 6 of the type scale's steps and at most 6 of the spacing scale's
+    for padding, margin and gap."""
+    text_steps, space_steps = set(), set()
+    for r in _design_rules(css):
+        for prop, value in r['declarations']:
+            if prop == 'font-size':
+                text_steps |= set(re.findall(r'var\(--text-(\d+)\)', value))
+            elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):
+                space_steps |= set(re.findall(r'var\(--space-(\d+)\)', value))
+    if not text_steps and not space_steps:
+        return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no type or spacing token'}
+    bad = []
+    if len(text_steps) > 6:
+        bad.append(f'{len(text_steps)} type sizes')
+    if len(space_steps) > 6:
+        bad.append(f'{len(space_steps)} spacing steps')
+    if not bad:
+        return {'status': MET, 'detail': f'{len(text_steps)} type sizes and {len(space_steps)} spacing steps'}
+    return {'status': NOT_MET, 'detail': 'the design layer uses ' + ' and '.join(bad) + ' (at most 6 of each)'}
+
+
+MICRO_INTERACTIONS = Skill(
+    key='skill.micro_interactions', version='1',
+    purpose='Controls answer a touch or a hover in a way a person feels, and never against their settings.',
+    boundaries='Motion of controls and sections only; never hides or moves a fact.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'contact', 'review'),
+    guidance=(
+        'Micro interactions. Give every button, link and field a visible state change on hover, focus-visible and press, '
+        'using only the motion tokens (var(--motion-fast) for state changes). Name the property you animate (colour, '
+        'transform, opacity), never `transition: all`. Put every transition and animation behind a prefers-reduced-motion '
+        'rule that switches it off.'),
+    checklist=('Every control changes on hover and focus-visible.', 'No transition: all.', 'prefers-reduced-motion switches motion off.'),
+    measure=_measure_micro_interactions,
+)
+
+COLOR_THEORY = Skill(
+    key='skill.color_theory', version='1',
+    purpose='The palette is used the way a colourist would: a calm base, one accent that means something.',
+    boundaries='Use of the palette only; never a colour outside the brief\'s tokens.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('opening', 'offer', 'proof', 'review'),
+    guidance=(
+        'Color theory. Let the background and ink tokens carry most of the page, the surface and border tokens give '
+        'structure, and keep the primary (the accent) for what the visitor should act on or remember: the one filled button, '
+        'a rule, a number. If most rules use the accent it stops being one. Never pair two tones of similar lightness for text '
+        'and its background.'),
+    checklist=('The accent is on a small share of the colour rules.', 'Base tokens carry most of the page.'),
+    measure=_measure_color_theory,
+)
+
+VISUAL_CONSISTENCY = Skill(
+    key='skill.visual_consistency', version='1',
+    purpose='The page reads as one system: the same few sizes and spaces everywhere.',
+    boundaries='Sizes and spacing of the design layer only.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),
+    guidance=(
+        'Visual consistency. Use few steps of the type scale (at most six across the page) and few of the spacing scale '
+        '(at most six): the same step for the same job in every section, the same padding on every card and button of one '
+        'kind, one radius. A new size needs a reason; when two sections do the same job they look the same.'),
+    checklist=('At most 6 type sizes and 6 spacing steps in the design layer.', 'The same job gets the same step everywhere.'),
+    measure=_measure_visual_consistency,
+)
+
+CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY, MICRO_INTERACTIONS, COLOR_THEORY, VISUAL_CONSISTENCY)
 
 
 def crew_guidance(role: str, kind: str) -> tuple[str, list[dict]]:

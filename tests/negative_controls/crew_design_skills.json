@@ -21,7 +21,9 @@
     "test_a_call_with_no_kind_loads_none_of_them",
     "test_a_kind_no_skill_names_loads_nothing",
     "test_each_group_loads_only_its_own_skills",
-    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them",
+    "test_a_refused_design_still_records_what_each_group_loaded",
+    "test_the_frame_group_gets_its_skills_because_the_job_of_frame_is_type_and_headings"
    ]
   },
   {
