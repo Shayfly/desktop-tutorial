@@ -22,6 +22,7 @@ def test_site_brief_has_no_game_target():
 def test_site_brief_plans_no_game_assets():
     d = OmniUniversalBrain().decide(SITE)
     assert not (_kinds(d) & GAME_KINDS)
+    assert AssetKind.ICON not in _kinds(d)          # nor a game's product icon (2026-12-20: a 2D game asks for no 3D, so the icon is what tells it apart)
     assert 'target.game.3d' not in d.capabilities.target_keys
 
 
