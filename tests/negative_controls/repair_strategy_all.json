@@ -24,7 +24,8 @@
     "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
     "test_on_stops_at_once_off_pays_every_round",
     "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
-    "test_the_second_chance_stays_the_same_ceiling"
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
    ]
   },
   {
@@ -59,11 +60,13 @@
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
+    "test_a_changing_value_is_paid_exactly_as_main_pays",
     "test_a_checkpoint_from_before_the_history_still_resumes",
     "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
     "test_a_loop_whose_failures_keep_changing_is_still_bounded_by_the_round_ceiling",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
     "test_real_progress_is_never_stopped",
-    "test_the_build_goes_on_and_passes_in_three_rounds_with_the_strategy_on_and_off",
+    "test_the_build_goes_on_and_passes_with_the_strategy_on_and_off",
     "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does"
    ]
   },
@@ -89,7 +92,8 @@
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
     "test_on_stops_at_once_off_pays_every_round",
     "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
-    "test_the_second_chance_stays_the_same_ceiling"
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
    ]
   },
   {
@@ -148,24 +152,25 @@
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
     "test_on_stops_at_once_off_pays_every_round",
     "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
-    "test_the_second_chance_stays_the_same_ceiling"
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
    ]
   },
   {
    "id": "NC8",
-   "what": "Two identical discards end the loop before the strategy changes target",
+   "what": "Two identical discards no longer end the loop (the strategy pays more than main; review of #816, finding 2)",
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "                if discarded_signatures[signature] >= 2 and strat is not None and rounds < self.max_repair_rounds:",
-     "new": "                if False and discarded_signatures[signature] >= 2 and strat is not None and rounds < self.max_repair_rounds:"
+     "old": "                if discarded_signatures[signature] >= 2:\n                    self.trace[-1]['stopped']",
+     "new": "                if discarded_signatures[signature] >= 99:\n                    self.trace[-1]['stopped']"
     }
    ],
    "targets": [
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version"
+    "test_two_identical_discards_stop_at_two_calls"
    ]
   },
   {
@@ -218,31 +223,33 @@
    ],
    "expect_failed": [
     "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
+    "test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key",
+    "test_a_timing_or_a_temp_path_inside_a_test_failure_is_not_a_new_failure",
+    "test_on_stops_at_once_off_pays_every_round",
     "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does",
-    "test_timings_paths_line_numbers_and_ids_do_not_make_a_new_failure"
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_timings_paths_line_numbers_and_ids_do_not_make_a_new_failure",
+    "test_two_identical_discards_stop_at_two_calls"
    ]
   },
   {
    "id": "NC12",
-   "what": "A failing test is identified with its full assertion text (values included)",
+   "what": "Digits of a test failure are masked in the key: 404 == 200, 3 == 5 and 7 == 9 read as one failure (review of #816, finding 1)",
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "        shape = _assert_shape(rest) if exc == 'AssertionError' else ''\n",
-     "new": "        shape = rest if exc == 'AssertionError' else ''\n"
+     "old": "        rest = ' '.join(rest.split())[:STABLE_MESSAGE_CHARS]\n",
+     "new": "        rest = re.sub(r'\\d+', '<n>', ' '.join(rest.split()))[:STABLE_MESSAGE_CHARS]\n"
     }
    ],
    "targets": [
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key",
-    "test_another_assertion_of_the_same_test_is_another_failure",
-    "test_on_changes_target_for_a_customer_and_never_calls_more",
-    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
-    "test_on_stops_at_once_off_pays_every_round",
-    "test_the_same_test_with_another_asserted_value_is_the_same_failure",
-    "test_the_second_chance_stays_the_same_ceiling"
+    "test_a_changing_value_is_paid_exactly_as_main_pays",
+    "test_another_asserted_value_or_assertion_is_another_failure",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing"
    ]
   },
   {
@@ -299,21 +306,25 @@
   },
   {
    "id": "NC16",
-   "what": "The assertion shape is dropped from the key: the next assert of the same test reads as the same failure (review of #816, finding 1)",
+   "what": "The assertion text is dropped from a test failure key: the next assert of the same test reads as the same failure",
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "        shape = _assert_shape(rest) if exc == 'AssertionError' else ''\n",
-     "new": "        shape = ''\n"
+     "old": "        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '') + ('|' + rest if rest else '')\n",
+     "new": "        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '')\n"
     }
    ],
    "targets": [
     "tests/test_repair_strategy_all.py"
    ],
    "expect_failed": [
-    "test_another_assertion_of_the_same_test_is_another_failure",
-    "test_the_build_goes_on_and_passes_in_three_rounds_with_the_strategy_on_and_off",
-    "test_the_same_test_with_another_asserted_value_is_the_same_failure"
+    "test_a_changing_value_is_paid_exactly_as_main_pays",
+    "test_another_asserted_value_or_assertion_is_another_failure",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
+    "test_the_build_goes_on_and_passes_with_the_strategy_on_and_off",
+    "test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing"
    ]
   },
   {

@@ -42,18 +42,24 @@ def env(flag):
 class StableKey(unittest.TestCase):
     NODE = 'tests/test_app.py::test_a26_copy_quality'
 
-    def test_the_same_test_with_another_asserted_value_is_the_same_failure(self):
-        a = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert '2026\\u002d12\\u002d14' is None")
-        b = stable_failure_key('A26', f"FAILED {self.NODE} - AssertionError: assert '2026-12-14' is None")
+    def test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing(self):
+        a = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert '2026-12-14' is None")
+        b = stable_failure_key('A26', f"FAILED  {self.NODE}  -  AssertionError:   assert '2026-12-14'   is None")
         self.assertEqual(a, b)
-        self.assertEqual(a, ('A26', f"test:{self.NODE}|AssertionError|assert '<s>' is None"))
+        self.assertEqual(a, ('A26', f"test:{self.NODE}|AssertionError|assert '2026-12-14' is None"))
 
-    def test_another_assertion_of_the_same_test_is_another_failure(self):
-        """Review of #816, finding 1: fixing one assert and reaching the next one of the same test is progress."""
-        first = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 5 == 6")
-        later = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 'ab' in 'xyz'")
-        self.assertNotEqual(first, later)
-        self.assertEqual(first, stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 7 == 80"))
+    def test_another_asserted_value_or_assertion_is_another_failure(self):
+        """Review of #816, finding 1 (twice): 404 == 200, then 3 == 5, then 7 == 9 are three steps, not one failure; the
+        strategy may never end a build that main would pass."""
+        keys = [stable_failure_key('A26', f"{self.NODE} - AssertionError: assert {a} == {b}")
+                for a, b in ((404, 200), (3, 5), (7, 9))]
+        self.assertEqual(len(set(keys)), 3)
+        self.assertNotEqual(keys[0], stable_failure_key('A26', f"{self.NODE} - AssertionError: assert 'ab' in 'xyz'"))
+
+    def test_a_timing_or_a_temp_path_inside_a_test_failure_is_not_a_new_failure(self):
+        a = stable_failure_key('A1', 'tests/t.py::test_x - TimeoutError: no answer after 0.31s at /tmp/run-ab/app.py:41')
+        b = stable_failure_key('A1', 'tests/t.py::test_x - TimeoutError: no answer after 12.9s at /tmp/run-cd/app.py:97')
+        self.assertEqual(a, b)
 
     def test_another_exception_or_another_test_or_another_check_is_another_failure(self):
         base = stable_failure_key('A26', f'{self.NODE} - AssertionError: x')
@@ -201,6 +207,8 @@ class Repairer:
     def repair(self, *, spec, repo_summary, failures):
         self.calls += 1
         self.told.append([f['acceptance_id'] for f in failures])
+        if isinstance(self.nxt, (list, tuple)):          # a model that answers with a new version each time, from any state
+            return (FilePatch('app.py', self.nxt[self.calls - 1]),)
         return (FilePatch('app.py', self.nxt[repo_summary['_repository']['app.py']]),)
 
 
@@ -221,9 +229,18 @@ def a1(n):
     return ('A1', f'tests/test_app.py::test_a1 - AssertionError: assert {n} == 5')
 
 
-# one failing test whose assertion text changes with every repair (the model changes the value, never the cause)
+# one failing test whose assertion VALUE changes with every repair: not "the same failure" (it may be progress), so the
+# strategy pays exactly what main pays
 SAME_TEST = {f'v{i}': [a1(i)] for i in range(8)}
 SAME_TEST_NEXT = {f'v{i}': f'v{i + 1}' for i in range(8)}
+# one failing test whose text differs only by what changes between two runs of the same failure (timing, temp path, line)
+SAME_FAILURE = {f'v{i}': [('A1', f'tests/test_app.py::test_a1 - TimeoutError: no answer after {i}.5s at /tmp/run{i}/app.py:{40 + i}')]
+                for i in range(8)}
+# three asserts of one shape, each fixed in turn (the review's case): progress, the build passes
+SAME_SHAPE = {'v0': [a1(404)], 'v1': [a1(3)], 'v2': [a1(7)], 'v3': []}
+# a candidate that always breaks a lower stage as well (worse than the kept version) with the same message save the timing
+DISCARDS = {'v0': [('A1', 'unit tests failed')], **{f'v{i}': [('A1', 'unit tests failed'), ('B1', f'build failed after {i}.5s')]
+                                                  for i in range(1, 8)}}
 
 # A, B, A, B ...: two different failing checks that alternate, the message of A carrying a timing that differs each time
 CYCLE = {f'v{i}': [('A1', f'GET / failed after {0.3 + i}s')] if i % 2 == 0 else [('A2', 'form does not save')]
@@ -234,17 +251,36 @@ PROGRESS = {'v0': [('A1', 'a after 1.1s'), ('A2', 'b after 1.2s'), ('A3', 'c aft
             'v1': [('A2', 'b after 2.2s'), ('A3', 'c after 2.3s')], 'v2': [('A3', 'c after 3.3s')], 'v3': []}
 
 
-class SameFailureWithChangingText(unittest.TestCase):
+class SameFailureWithVolatileText(unittest.TestCase):
     def test_on_stops_at_once_off_pays_every_round(self):
-        _, on, rep_on, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=True)
-        _, off, rep_off, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=False)
+        _, on, rep_on, _ = run_loop(SAME_FAILURE, SAME_TEST_NEXT, strategy=True)
+        _, off, rep_off, _ = run_loop(SAME_FAILURE, SAME_TEST_NEXT, strategy=False)
         self.assertEqual((on.status, on.stop_reason, rep_on.calls), ('failed', 'no_progress_same_failure', 1))
         self.assertEqual((off.stop_reason, rep_off.calls), ('max_repair_rounds', 6))      # the old loop, unchanged
         self.assertLessEqual(rep_on.calls, rep_off.calls)                                 # never more model calls
 
     def test_the_second_chance_stays_the_same_ceiling(self):
-        _, on, rep_on, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=True, retries=1)
+        _, on, rep_on, _ = run_loop(SAME_FAILURE, SAME_TEST_NEXT, strategy=True, retries=1)
         self.assertEqual((on.stop_reason, rep_on.calls), ('no_progress_same_failure', 2))  # one extra round, as before
+
+    def test_a_changing_value_is_paid_exactly_as_main_pays(self):
+        _, on, rep_on, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=True)
+        _, off, rep_off, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=False)
+        self.assertEqual((on.stop_reason, rep_on.calls), (off.stop_reason, rep_off.calls))
+
+
+class IdenticalDiscardsStopAsMainDoes(unittest.TestCase):
+    """Review of #816, finding 2: two discarded candidates that fail the same way end the loop (main's rule, 2 calls); the
+    strategy never defers that stop, so it never pays more than main."""
+
+    def test_two_identical_discards_stop_at_two_calls(self):
+        fresh = [f'v{i}' for i in range(1, 8)]
+        engine, result, rep, _ = run_loop(DISCARDS, fresh, strategy=True)
+        _, off, rep_off, _ = run_loop(DISCARDS, fresh, strategy=False)
+        self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 2))
+        self.assertIn('exactly the same way', engine.trace[-1]['stopped'])
+        self.assertLessEqual(rep.calls, rep_off.calls)
+        self.assertEqual(off.stop_reason, 'max_repair_rounds')              # without the strategy the timings differ
 
 
 # fixing one assert of a test reaches the NEXT assert of the same test (the review's case): progress, not the same failure
@@ -253,11 +289,21 @@ NEXT_ASSERT = {'v0': [('A1', 'tests/test_app.py::test_a1 - AssertionError: asser
 
 
 class NextAssertOfTheSameTestIsProgress(unittest.TestCase):
-    def test_the_build_goes_on_and_passes_in_three_rounds_with_the_strategy_on_and_off(self):
+    def test_the_build_goes_on_and_passes_with_the_strategy_on_and_off(self):
         nxt = {'v0': 'v1', 'v1': 'v2'}
         for strategy in (True, False):
             _, result, rep, _ = run_loop(NEXT_ASSERT, nxt, strategy=strategy)
             self.assertEqual((result.status, rep.calls), ('ready', 2), strategy)
+
+    def test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure(self):
+        """The review's case (404 == 200, then 3 == 5, then 7 == 9): main passes in 3 calls, so must the strategy, even
+        with no second chance (retries=0) and with one (retries=1, production's value)."""
+        nxt = {'v0': 'v1', 'v1': 'v2', 'v2': 'v3'}
+        for retries in (0, 1):
+            _, on, rep_on, _ = run_loop(SAME_SHAPE, nxt, strategy=True, retries=retries)
+            _, off, rep_off, _ = run_loop(SAME_SHAPE, nxt, strategy=False, retries=retries)
+            self.assertEqual((on.status, rep_on.calls), ('ready', 3), retries)
+            self.assertEqual((off.status, rep_off.calls), ('ready', 3), retries)
 
 
 class CycleAcrossRounds(unittest.TestCase):
@@ -307,9 +353,9 @@ class Resume(unittest.TestCase):
     def test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key(self):
         engine = bare_engine()
         engine.trace = []
-        stale = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - AssertionError: assert 1 == 5')
+        stale = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - TimeoutError: no answer after 1.5s')
         strat = {'stuck': 0, 'idle': 0, 'switched': None, 'last': [['A1', stale.message]], 'head': ['A1', stale.message]}
-        now = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - AssertionError: assert 2 == 5')
+        now = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - TimeoutError: no answer after 9.5s')
         report = ExecutionReport(False, (now,))
         _strategy_step(engine, strat, 1, [now], report)
         self.assertEqual(strat['stuck'], 1)                                  # the same failure, not a "new best version"
@@ -380,9 +426,7 @@ class CustomerReplayOfBld590d9bc2(unittest.TestCase):
         self.assertEqual([e['event'] for e in engine.repair_strategy_events], ['switched', 'stopped'])
         self.assertEqual(result.stop_reason, 'no_progress_same_failure')
         self.assertLess(repairer.calls, off.calls)
-        # Review of #816, finding 2, said plainly: two identical discards no longer end the loop at once, the strategy
-        # gets its round first. Here that is 4 calls; main, with the same owner switch, paid the same 4, and with the
-        # switch off 6. A stop at the second identical discard would pay 2 and never change target.
+        # 4 calls: the same as main with the owner switch (test_build_rescue pins 4 rounds), 6 with the switch off
         self.assertEqual((repairer.calls, off.calls), (4, 6))
         self.assertEqual(worker_tasks.repair_strategy_evidence(engine)['events'][0]['event'], 'switched')
         self.assertIn('"2026-12-14"', result.repository['pages.py'])           # the best version, round 0's page
