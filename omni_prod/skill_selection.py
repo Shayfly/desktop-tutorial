@@ -71,9 +71,9 @@ _REVIEW_FAILURE = re.compile(r'^QA review \((skill\.[a-z0-9_]+)\):')
 
 
 def failed_skills(failures) -> tuple[frozenset, bool]:
-    """(skills the failures name, True when EVERY failure names one that exists). A round with no failures, or with one
-    failure that is not a review finding of a known skill, is not focusable."""
-    known = {s.key for s in SR.WEB_SKILLS}
+    """(skills the failures name, True when EVERY failure names a skill of the repair role). A round with no failures, or
+    with one failure that is not a review finding of such a skill, is not focusable."""
+    known = {s.key for s in SR.skills_for(SR.ROLE_REPAIR)}      # a finding of a skill that is not told to the repair role (spec_precision: architect and reviewer only) cannot be focused: it names nothing to load
     named, every = set(), bool(failures)
     for failure in failures or ():
         match = _REVIEW_FAILURE.match(str((failure or {}).get('message', '')) if isinstance(failure, dict) else '')
@@ -125,7 +125,8 @@ class Selection:
     def to_dict(self) -> dict:
         return {'role': self.role, 'stage': self.stage, 'kind': self.kind, 'fallback': self.fallback,
                 'loaded': list(self.loaded), 'skipped': [{'skill': k, 'reason': r} for k, r in self.skipped],
-                'guidance_chars_all': self.chars_all, 'guidance_chars_loaded': self.chars_loaded, 'focus': list(self.focus)}
+                'guidance_chars_all': self.chars_all, 'guidance_chars_loaded': self.chars_loaded,
+                **({'focus': list(self.focus)} if self.focus else {})}      # the record is exactly main's unless a round was focused
 
 
 def select(role: str, kind: str, mentions_game: bool = False, focus: frozenset | None = None) -> Selection:
@@ -182,6 +183,11 @@ class SkillContext:
     mentions_game: bool = False
     records: list[dict] = field(default_factory=list)
 
+    def __post_init__(self):
+        if self.observing:
+            from .feature_flags import skill_focus_on
+            skill_focus_on()       # a mistyped OMNI_SKILL_FOCUS raises here, where the build's agents are made, not after the architect was paid for
+
     def observe(self, kind: str, basis: str) -> None:
         # content_site is the most specific thing the platform records, so it wins over web; unknown never replaces a kind.
         if not self.observing or kind == KIND_UNKNOWN:
@@ -210,10 +216,12 @@ class SkillContext:
             from .feature_flags import skill_focus_on
             if skill_focus_on():
                 named, every = failed_skills(failures)
-                if every:
+                if self.kind == KIND_UNKNOWN:
+                    log.info('skill_selection: repair round not focused (the product kind is unknown); every skill is loaded')
+                elif every:
                     focus = named
                 else:
-                    log.info('skill_selection: repair round not focused (a failure names no known skill); every skill is loaded')
+                    log.info('skill_selection: repair round not focused (a failure names no skill of the repair role); every skill is loaded')
         selection = select(role, self.kind, self.mentions_game, focus)
         self._record(selection)
         if not selection.skipped:

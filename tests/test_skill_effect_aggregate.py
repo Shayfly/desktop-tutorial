@@ -24,6 +24,7 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         self.conn.statements.append((sql, params))
+        self.conn.events.append(('execute', sql[:20]))
 
     def fetchall(self):
         return [('content_site', 'skill.visual_design', 'FINDING_CLEARED', 7), ('web', 'skill.copy_quality', 'GUIDANCE_ONLY', 3)]
@@ -31,7 +32,16 @@ class FakeCursor:
 
 class FakeConn:
     def __init__(self):
-        self.statements, self.read_only = [], False
+        self.statements, self.events, self._read_only = [], [], False
+
+    @property
+    def read_only(self):
+        return self._read_only
+
+    @read_only.setter
+    def read_only(self, value):
+        self._read_only = value
+        self.events.append(('read_only', value))      # the order against the first statement is what counts
 
     def __enter__(self):
         return self
@@ -80,6 +90,8 @@ class TestAggregate(unittest.TestCase):
                      environ={'OMNI_DATABASE_URL': 'postgresql://x'}, connect=mock.Mock(return_value=conn))
         self.assertEqual(code, 0)
         self.assertIs(conn.read_only, True)
+        self.assertEqual(conn.events[0], ('read_only', True), 'the connection is read-only BEFORE the first statement of any kind')
+        self.assertEqual([e[0] for e in conn.events[:2]], ['read_only', 'execute'])
         selects = [s for s in conn.statements if s[0] == S.SQL]
         self.assertEqual(selects, [(S.SQL, (14,))])
         self.assertTrue(all(s[0] == S.SQL or s[0].startswith('SET LOCAL statement_timeout') for s in conn.statements))

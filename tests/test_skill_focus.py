@@ -66,7 +66,11 @@ class TestFlag(unittest.TestCase):
             for flag in ('off', None):
                 sent, ctx = repair(failures, flag=flag, kind=SS.KIND_UNKNOWN)
                 self.assertEqual(sent, AA._REPAIR_SYSTEM)
-                self.assertEqual([r['focus'] for r in ctx.records], [[]])
+                self.assertNotIn('focus', ctx.records[0], 'the evidence record is exactly the one of main unless a round was focused')
+                # and for a known kind: the prompt #818 composes for that kind, with no focus
+                web, ctx = repair(failures, flag=flag, kind=SS.KIND_WEB)
+                self.assertEqual(web, AA._REPAIR_BASE + SS.guidance_text('repair', SS.select('repair', SS.KIND_WEB)))
+                self.assertNotIn('focus', ctx.records[0])
 
 
 class TestFocus(unittest.TestCase):
@@ -104,12 +108,52 @@ class TestFocus(unittest.TestCase):
             with self.subTest(failures=failures):
                 sent, ctx = repair(failures, kind=SS.KIND_UNKNOWN)
                 self.assertEqual(sent, AA._REPAIR_SYSTEM)
-                self.assertEqual(ctx.records[0]['focus'], [])
+                self.assertNotIn('focus', ctx.records[0])
 
     def test_an_unknown_skill_in_a_round_is_said_not_silent(self):
         with self.assertLogs('omni_prod.skill_selection', level=logging.INFO) as logs:
             repair([review('skill.not_a_skill')])
         self.assertTrue(any('not focused' in line for line in logs.output))
+
+    def test_every_skill_the_review_can_name_is_either_focused_or_sends_the_whole_prompt(self):
+        # review of #822, finding 1: a finding of a skill the repair role is not told (spec_precision is for the architect and the reviewer) used to be "known": the round was focused and the skill was not loaded
+        reviewer_skills = [c['skill'] for c in SR.checklist_for_review()]
+        self.assertIn('skill.spec_precision', reviewer_skills)
+        for key in reviewer_skills:
+            with self.subTest(skill=key):
+                sent, ctx = repair([review(key)])
+                if key in REPAIR_SKILLS:
+                    self.assertIn(key + '@', sent)
+                    self.assertEqual(ctx.records[0]['focus'], [key])
+                else:
+                    self.assertEqual(sent, repair([review(key)], flag='off')[0], 'the whole prompt of the kind, as with the flag off')
+                    self.assertNotIn('focus', ctx.records[0])
+
+    def test_an_unknown_product_kind_is_never_focused(self):
+        with self.assertLogs('omni_prod.skill_selection', level=logging.INFO) as logs:
+            sent, ctx = repair([review('skill.visual_design')], kind=SS.KIND_UNKNOWN)
+        self.assertEqual(sent, AA._REPAIR_SYSTEM)
+        self.assertTrue(ctx.records[0]['fallback'])
+        self.assertNotIn('focus', ctx.records[0])
+        self.assertTrue(any('product kind is unknown' in line for line in logs.output))
+
+    def test_the_real_also_failing_line_and_a_review_finding_inside_it_are_not_a_focusable_round(self):
+        from omni_prod.autonomous_core import SUMMARY_FAILURE_ID
+        from omni_prod.verification_group import SUMMARY_PREFIX
+        summary = {'acceptance_id': SUMMARY_FAILURE_ID, 'evidence': '',
+                   'message': SUMMARY_PREFIX + 'REVIEW: QA review (skill.visual_design): the page has no style'}
+        self.assertEqual(SS.failed_skills([summary]), (frozenset(), False))
+        self.assertEqual(SS.failed_skills([review('skill.visual_design'), summary])[1], False)
+        sent, _ = repair([review('skill.visual_design'), summary])
+        self.assertEqual(sent, repair([review('skill.visual_design'), summary], flag='off')[0], 'the whole prompt of the kind, as with the flag off')
+
+    def test_a_mistyped_flag_raises_where_the_context_of_a_build_is_made_not_after_the_architect_is_paid(self):
+        with mock.patch.dict(os.environ, {'OMNI_SKILL_FOCUS': 'yes'}):
+            with self.assertRaises(ValueError):
+                SS.SkillContext()
+            SS.SkillContext(observing=False)               # an agent with no shared context never reads it
+        with mock.patch.dict(os.environ, {'OMNI_SKILL_FOCUS': 'on'}):
+            SS.SkillContext()
 
     def test_focus_only_touches_the_repair_role(self):
         for role in ('architect', 'generator', 'evolution'):
