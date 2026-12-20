@@ -90,6 +90,7 @@
     "tests/test_system_map.py"
    ],
    "expect_failed": [
+    "test_the_master_and_skill_effect_words",
     "test_live_is_never_derived_here",
     "test_the_committed_docs_are_the_render_of_the_mapping",
     "test_the_docs_never_read_the_inventory"
@@ -477,6 +478,25 @@
      "file": "omni_prod/system_map.py",
      "old": "(' (added V10)' if i >= v10 else",
      "new": "('' if i >= v10 else"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_the_committed_docs_are_the_render_of_the_mapping",
+    "test_the_docs_never_read_the_inventory",
+    "test_the_master_and_skill_effect_words"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "V10 step 1: FINDING_CLEARED, the one effect word, is dropped from the mapping",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "    'FINDING_CLEARED': 'CONNECTED',\n",
+     "new": "    # NEGATIVE CONTROL: FINDING_CLEARED removed\n"
     }
    ],
    "targets": [
