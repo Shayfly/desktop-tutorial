@@ -29,14 +29,14 @@ class _Inner:
 def _out(findings, view='default'):
     probe = {'findings': findings, 'forms': [], 'page_errors': [], 'server_errors': []}
     if view == 'default':
-        view = {'status': 'OK', 'images': {'total': 2, 'broken': 0}, 'links': {'checked': 3, 'broken': 0},
-                'buttons': {'checked': 1, 'dead': 0}, 'console': 0, 'failed_requests': 0, 'not_run': [], 'limits_hit': []}
+        view = {'status': 'OK', 'images': {'total': 2, 'broken': 0}, 
+                'console': 0, 'failed_requests': 0, 'not_run': [], 'limits_hit': []}
     if view is not None:
         probe['view'] = view
     return 'noise\nOMNI_BROWSER_PROBE ' + json.dumps(probe)
 
 
-DEAD = {'kind': 'dead_button', 'viewport': 'mobile', 'message': '[mobile] the button "תפריט" did nothing when pressed: no request, no change on the page'}
+DEAD = {'kind': 'console_error', 'viewport': 'mobile', 'message': '[mobile] console error on the phone: boom: missing config'}
 BROKEN = {'kind': 'broken_image', 'viewport': 'desktop', 'message': '[desktop] an image did not load: /missing-hero.png'}
 
 
@@ -72,12 +72,13 @@ class GateStatus(unittest.TestCase):
 
 class ExecutorModes(unittest.TestCase):
     def test_warn_records_the_finding_and_does_not_fail_the_build(self):
-        ex, report = _run(_out([DEAD]), 'warn')
+        with self.assertLogs('omni_prod.browser_probe', 'WARNING') as logged:
+            ex, report = _run(_out([DEAD]), 'warn')
         self.assertTrue(report.passed)
         view = ex.last_probe['view']
         self.assertEqual((view['mode'], view['status']), ('warn', 'OK'))
-        self.assertEqual([f['kind'] for f in view['findings']], ['dead_button'])
-        self.assertIn('GATE_WARN gate=VIEW mode=warn dead_button', report.build_log)
+        self.assertEqual([f['kind'] for f in view['findings']], ['console_error'])
+        self.assertIn('GATE_WARN gate=VIEW', ''.join(logged.output))      # the worker's log: a passing group keeps no stage log
         self.assertEqual(ex.last_probe['status'], 'passed')              # the build's own verdict is unchanged in warn mode
 
     def test_block_fails_with_the_element_the_viewport_and_the_fix(self):
@@ -86,7 +87,7 @@ class ExecutorModes(unittest.TestCase):
         failure = report.failures[0]
         self.assertEqual(failure.acceptance_id, B.BROWSER_FAILURE_ID)    # the BROWSER words in gate_words apply
         self.assertIn('the product misbehaves in a real browser', failure.message)
-        for needle in ('"תפריט"', '[mobile]', '/missing-hero.png', 'Attach its handler', 'does not load'):
+        for needle in ('boom: missing config', '[mobile]', '/missing-hero.png', 'Open the page at a phone width', 'does not load'):
             self.assertIn(needle, failure.evidence)
         self.assertEqual(ex.last_probe['status'], 'failed')
 
@@ -110,16 +111,60 @@ class ExecutorModes(unittest.TestCase):
 
     def test_a_pass_that_did_not_run_is_named_in_warn_mode(self):
         crashed = {'status': 'NOT_RUN', 'not_run': ['TimeoutError: page.goto'], 'limits_hit': []}
-        ex, report = _run(_out([], crashed), 'warn')
+        with self.assertLogs('omni_prod.browser_probe', 'WARNING') as logged:
+            ex, report = _run(_out([], crashed), 'warn')
         self.assertTrue(report.passed)
+        self.assertIn('GATE_NOT_RUN gate=VIEW', ''.join(logged.output))
         self.assertEqual(ex.last_probe['view']['status'], 'NOT_RUN')
         self.assertIn('GATE_NOT_RUN gate=VIEW', report.build_log)
+
+    def test_a_part_that_ran_partly_is_never_a_pass_in_block_mode(self):
+        # review of #819, finding 4: the old condition (`not view.get('images')`) was never true, so PARTIAL passed
+        partial = {'status': 'PARTIAL', 'images': {'total': 3, 'broken': 0}, 'viewports': ['desktop'],
+                   'not_run': ['mobile: TimeoutError: page.goto'], 'limits_hit': []}
+        ex, report = _run(_out([], partial), 'block')
+        self.assertFalse(report.passed)
+        self.assertEqual([f.acceptance_id for f in report.failures], ['BROWSER_UNVERIFIED'])
+        self.assertIn('mobile', report.failures[0].message)
+        ex, report = _run(_out([], partial), 'warn')
+        self.assertTrue(report.passed)
+        self.assertEqual(ex.last_probe['view']['status'], 'PARTIAL')
+
+    def test_a_finding_wins_over_a_partial_run_in_block_mode(self):
+        partial = {'status': 'PARTIAL', 'images': {'total': 3, 'broken': 1}, 'viewports': ['desktop'],
+                   'not_run': ['mobile: time budget 12 s'], 'limits_hit': ['time']}
+        _, report = _run(_out([BROKEN], partial), 'block')
+        self.assertEqual([f.acceptance_id for f in report.failures], [B.BROWSER_FAILURE_ID])
+        self.assertIn('/missing-hero.png', report.failures[0].evidence)
+
+    def test_the_view_does_not_repeat_what_flow_and_visual_qa_judge(self):
+        # law 9 (review of #819, finding 1): no button, link or anchor kind here; FLOW and visual_qa own them
+        for gone in ('dead_button', 'button_blocked', 'broken_link', 'broken_anchor'):
+            self.assertNotIn(gone, B.VIEW_KINDS)
+            self.assertNotIn(f'"{gone}"', B.PROBE)
+        from omni_prod import click_flow
+        for owned in ('FLOW_DEAD_BUTTON', 'FLOW_LINK_BROKEN', 'FLOW_ANCHOR_MISSING'):
+            self.assertIn(owned, click_flow.CODES)
+
+    def test_the_run_is_bounded_by_a_hard_wall_clock_and_a_budget_inside_the_sandbox_cap(self):
+        # review of #819, finding 3: the sandbox stops a browser probe at 150 s (sandbox_service); a page that locks its main thread
+        # must be reported, not waited for
+        from omni_prod.sandbox_service import PROFILES
+        cap = PROFILES['browser'].timeout_seconds if isinstance(PROFILES, dict) else 150
+        import re
+        budget = int(re.search(r'^VIEW_BUDGET_S = (\d+)', B.PROBE, re.M).group(1))
+        hard = int(re.search(r'^VIEW_HARD_S = (\d+)', B.PROBE, re.M).group(1))
+        self.assertLess(budget, hard)
+        self.assertLessEqual(hard, 30)
+        self.assertLess(hard, cap // 4)
+        self.assertIn('os._exit(0)', B.PROBE)
+        self.assertIn('threading.Timer(VIEW_HARD_S', B.PROBE)
 
     def test_a_view_blocking_finding_does_not_hide_a_form_failure(self):
         form = {'kind': 'dead_form', 'message': "form 'f': submitting it sent no request and changed nothing on the page"}
         _, report = _run(_out([form, DEAD]), 'block')
         self.assertIn('Fix the page so every action gives visible feedback', report.failures[0].evidence)
-        self.assertIn('Attach its handler', report.failures[0].evidence)
+        self.assertIn('Open the page at a phone width', report.failures[0].evidence)
 
 
 if __name__ == '__main__':

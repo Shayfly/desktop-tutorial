@@ -1026,11 +1026,11 @@ jobs:
         run: python scripts/run_negative_controls.py probe_no_result
 
   # Gate VIEW (omni_prod/browser_probe, 2026-12-20): what a visitor sees and can do, on a desktop and on a phone -- the real
-  # PROBE in Chromium against a fixture café site with one defect at a time, plus the clean site. A job of its own, like
+  # PROBE in Chromium against a fixture café site with one defect at a time, and 16 working sites that must give no finding. A job of its own, like
   # `probe-crash`: browser-python's step limits already fill its cap (tests/test_ci_browser_python.py). A skip fails the job.
   customer-view:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1053,7 +1053,7 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the customer-view tests cannot run"
           exit 1
       - name: Customer view tests
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: python -m pytest -q -rs --junitxml=customer-view.xml tests/test_customer_view_probe_real.py
       - name: No test may be skipped
         if: always()
@@ -1073,7 +1073,7 @@ jobs:
           PY
       - name: Negative controls (browser)
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 12
         env:
           NC_ENV: browser
           NC_SCOPE: declared
