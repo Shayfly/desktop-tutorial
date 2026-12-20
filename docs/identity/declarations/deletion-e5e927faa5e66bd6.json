@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v11-overlay-ci.yml",
+ "deleted_sha256": "6bb25768aac5839fd7f6c8a622b33ee8ce0fc2f78f342183d99af1487cdecc72",
+ "reason": "validate is split into validate-checks, validate-shard (1..4) and an aggregating validate job: the single job header, the unit-test step (now one shard each, same env and netns_run) and the sysctl step (its || true replaced by a guarded write that fails on a failed write) move into the new jobs; the duration notices name the job and the 25-minute limit; no test and no check is removed",
+ "pr": "claude/v11-validate-shards-1797800281",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: left unsigned at the coordinator's instruction (2026-12-20); the owner or the coordinator signs"
+}
