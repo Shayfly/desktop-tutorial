@@ -121,7 +121,7 @@ grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> 
 # only reads the project's own rows and stores a hash and counts in the build's evidence, with no model call and no spend.
 # Only the literal `record` is written here; `inject` (the digest reaching a model) is the owner's decision (H4). A value
 # from WORKER_ENV or a secret wins; a wrong one stops the worker at start (omni_prod/worker.py), not a customer build.
-grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo "OMNI_PROJECT_MEMORY=record" >> .env
+grep -q '^OMNI_PROJECT_MEMORY=' .env || echo "OMNI_PROJECT_MEMORY=record" >> .env
 # The owner 2026-11-29 (games for him first): the 2D game builder is on for HIS account only (OMNI_OUTPUT_GAME=owner; the
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART: see the Google
 # image block below (2026-12-14, `owner`).

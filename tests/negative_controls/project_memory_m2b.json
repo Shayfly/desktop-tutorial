@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
-     "new": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=inject\" >> .env\n"
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "new": "grep -q '^OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=inject\" >> .env\n"
     }
    ],
    "targets": [
@@ -28,7 +28,7 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
      "new": "sed -i '/^OMNI_PROJECT_MEMORY=/d' .env; echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n"
     }
    ],
@@ -36,6 +36,7 @@
     "tests/test_write_env_project_memory.py"
    ],
    "expect_failed": [
+    "test_an_explicit_empty_value_is_kept_and_reads_as_off",
     "test_explicit_value_is_kept",
     "test_override_value_is_kept"
    ]
@@ -46,7 +47,7 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
      "new": ""
     }
    ],
@@ -56,6 +57,23 @@
    "expect_failed": [
     "test_absent_value_becomes_record",
     "test_the_written_value_is_a_value_the_worker_accepts_and_never_inject"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an explicit empty value is overridden by record (the grep requires a value again)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "new": "grep -q '^OMNI_PROJECT_MEMORY=.' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_an_explicit_empty_value_is_kept_and_reads_as_off"
    ]
   }
  ]

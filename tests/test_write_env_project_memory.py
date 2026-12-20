@@ -26,6 +26,15 @@ class ProjectMemoryDefault(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(values(dotenv, 'OMNI_PROJECT_MEMORY'), ['off'])
 
+    def test_an_explicit_empty_value_is_kept_and_reads_as_off(self):
+        """Coordinator nit on #836: Compose duplicates are last-wins, so an appended `record` would override an explicit
+        empty value; the script respects it, and the worker reads empty as off."""
+        from omni_prod.conversation.memory import project_memory_mode
+        code, out, dotenv = run(OMNI_PROJECT_MEMORY='')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_PROJECT_MEMORY'), [''])
+        self.assertEqual(project_memory_mode({'OMNI_PROJECT_MEMORY': ''}), 'off')
+
     def test_the_written_value_is_a_value_the_worker_accepts_and_never_inject(self):
         from omni_prod.conversation.memory import project_memory_mode
         code, out, dotenv = run()
