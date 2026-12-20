@@ -29,4 +29,9 @@ def test_real_game_request_is_still_a_game():
     msg = 'תבנה לי משחק פלטפורמה לילדים'
     assert is_game_request(msg)
     assert 'game3d' in UnifiedPromptPlanner().plan(msg).targets
-    assert GAME_KINDS <= _kinds(OmniUniversalBrain().decide(msg))
+    # 2026-12-20 ("שליח הכוכבים"): a game that does not ask for 3D is built by the 2D game kit, which synthesizes its own sound: it is a
+    # game (its icon is planned) and asks for no 3D model, texture or generated sound. A game that asks for 3D keeps all three.
+    kinds = _kinds(OmniUniversalBrain().decide(msg))
+    assert AssetKind.ICON in kinds
+    assert not (kinds & GAME_KINDS)
+    assert GAME_KINDS <= _kinds(OmniUniversalBrain().decide('תבנה לי משחק פלטפורמה תלת ממדי לילדים'))

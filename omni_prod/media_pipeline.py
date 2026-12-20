@@ -87,8 +87,15 @@ class CreativeDirector:
         from .badge_icons import logo_asked
         wants_icon = logo_asked(prompt)        # the owner: "אייקון" is the logo kit's app icon, never a generated picture
         wants_hero = any(t in low for t in _HERO_TERMS)
+        # The owner's 2D phone game "שליח הכוכבים" (2026-12-20) was planned as a 3D game: a 3D model, a texture set and generated sound
+        # effects, none of them priced, so the summary said "3D elements" and "sound effects" cannot be built; and a REQUIRED icon nothing
+        # describes, so the summary said "לא קיבלנו תיאור לתמונה" about a picture nobody asked for. A game whose customer does not ask for
+        # 3D is built on one page by the game kit: it draws in 2D, SYNTHESIZES its sound effects and music in the page with its own mute
+        # button (game_free/studio.js g.sound) and makes its own pictures. It asks for none of these; its icon is required only when the
+        # customer's words ask for one. A 3D game keeps its plan as it was.
+        three_d = is_3d_request(prompt.split('--- Approved project brief')[0])
         if wants_icon or game:
-            add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')
+            add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.',wants_icon or three_d)
         if wants_hero or game:
             add(AssetKind.IMAGE,'hero/brand visual','Create a premium original hero visual with no copyrighted logos or characters.',wants_hero)
         elif default_hero(full_prompt if full_prompt is not None else prompt):
@@ -101,7 +108,7 @@ class CreativeDirector:
         if gallery_asked(prompt):
             # "גלריה של 6 תמונות": the gallery is its own request, its own count (a4.pictures), apart from the hero
             add(AssetKind.IMAGE,GALLERY_PURPOSE,'Create original, varied pictures for the gallery section, each of a different subject.')
-        if game:
+        if game and three_d:
             add(AssetKind.MODEL3D,'primary 3D environment','Create an original optimized 3D environment with LOD-ready topology.')
             add(AssetKind.TEXTURE,'PBR material set','Create original PBR texture specifications suitable for realtime rendering.')
             add(AssetKind.AUDIO,'gameplay SFX','Create original gameplay sound effects with clear licensing metadata.')
