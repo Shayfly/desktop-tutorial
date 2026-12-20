@@ -4,9 +4,9 @@
  "line_sha256": "91d0033f2637c759cf50d1e306d44e0371d619fdc90e5c809e7beac86c3fcfad",
  "count": 1,
  "reason": "the new class of real-controls tests needs a Chromium, like every class of this file (the same skipUnless condition, named once); browser-python's game-free job, which has one, fails on any skip, so it cannot be skipped where it matters",
- "pr": "pending",
+ "pr": "817",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-18",
- "signature_note": "unsigned: waiting for the owner (CLAUDE.md section 8). Not signed by Claude Code."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b9b0fb73 (2026-12-20)."
 }
