@@ -499,7 +499,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "            if kind == 'generic' and role != 'symbol':\n",
+     "old": "            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)\n",
      "new": "            if False:\n"
     }
    ],
@@ -540,14 +540,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[Yoga studio 24/7]",
-    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[a b c d e f g]",
-    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05dc\\u05d9\\u05d5\\u05d2\\u05d4]"
+    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[yoga studio and pilates studio and gym]"
    ],
    "expect_failed": [
-    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[Yoga studio 24/7]",
-    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[a b c d e f g]",
-    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05dc\\u05d9\\u05d5\\u05d2\\u05d4]"
+    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[yoga studio and pilates studio and gym]"
    ]
   },
   {
@@ -571,12 +567,12 @@
   },
   {
    "id": "S33",
-   "what": "a request the kill switch refused before sending is counted",
+   "what": "a refusal before anything was sent stays counted",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    note['source'] = 'provider'\n    from .capability_executor import CapabilityOutcomeUnknown\n",
-     "new": "    note['source'] = 'provider'\n    spend['calls'] += 1\n    from .capability_executor import CapabilityOutcomeUnknown\n"
+     "old": "        if refused_before_sending(exc):",
+     "new": "        if False:"
     }
    ],
    "targets": [
@@ -618,6 +614,106 @@
    ],
    "expect_failed": [
     "test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ]
+  },
+  {
+   "id": "S36",
+   "what": "every failure gives the count back: a request sent, paid and then failed on a write is not counted and the cap is crossed (p9)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if refused_before_sending(exc):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds",
+    "tests/test_site_art.py::test_an_unknown_outcome_stays_counted"
+   ],
+   "expect_failed": [
+    "test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds",
+    "test_an_unknown_outcome_stays_counted"
+   ]
+  },
+  {
+   "id": "S37",
+   "what": "an unknown outcome gives the count back (M9a)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if isinstance(exc, CapabilityOutcomeUnknown):\n        return False\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "type(exc) is CapabilityProviderFailure",
+     "new": "isinstance(exc, CapabilityProviderFailure)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_unknown_outcome_stays_counted",
+    "tests/test_site_art.py::test_only_a_closed_list_of_refusals_gives_the_count_back[unknown-outcome]"
+   ],
+   "expect_failed": [
+    "test_an_unknown_outcome_stays_counted",
+    "test_only_a_closed_list_of_refusals_gives_the_count_back[unknown-outcome]"
+   ]
+  },
+  {
+   "id": "S38",
+   "what": "a store that cannot be read fails the owner's build (p10)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        except Exception as exc:  # noqa: BLE001 -- the store could not be read: nothing is asked for this role, today's result stays\n",
+     "new": "        except KeyError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+   ]
+  },
+  {
+   "id": "S39",
+   "what": "a business type outside the closed vocabulary is accepted (p11)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not set(words.split()) <= type_vocabulary():",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[zorblax consulting]",
+    "tests/test_site_art.py::test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[dana cohen yoga studio]",
+    "tests/test_site_art.py::test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[shanti yoga]"
+   ],
+   "expect_failed": [
+    "test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[zorblax consulting]",
+    "test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[dana cohen yoga studio]",
+    "test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[shanti yoga]"
+   ]
+  },
+  {
+   "id": "S40",
+   "what": "a symbol is drawn for a generic business",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)\n",
+     "new": "            if kind == 'generic' and role != 'symbol':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "tests/test_site_art.py::test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
    ]
   }
  ]

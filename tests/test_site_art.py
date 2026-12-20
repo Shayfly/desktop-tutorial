@@ -520,12 +520,11 @@ def test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scen
         t, eng = Transport(), engine()
         install(eng, lambda: make_provider(t), prompt=brief, classify=lambda text, a=answer: a)
         rep = eng.core.site_art
-        assert rep['subject'] == 'generic' and 'zorblax' not in json.dumps(t.bodies).lower()
-        assert [(f['role'], f['reason']) for f in rep['fallbacks']] == [('hero', SA.NO_TYPE), ('share', SA.NO_TYPE)]
-        assert len(t.bodies) == 1 and SA.GENERIC_SUBJECT in json.dumps(t.bodies[0])     # the symbol only, with the generic subject
+        assert rep['subject'] == 'generic' and t.bodies == []          # nothing is asked: no hero, no share, no symbol of a generic business
+        assert [(f['role'], f['reason']) for f in rep['fallbacks']] == [('hero', SA.NO_TYPE), ('symbol', SA.NO_TYPE), ('share', SA.NO_TYPE)]
 
 
-@pytest.mark.parametrize('answer', ['Yoga studio 24/7', 'a b c d e f g', '', None, 'סטודיו ליוגה'])
+@pytest.mark.parametrize('answer', ['Yoga studio 24/7', 'a b c d e f g', '', None, 'סטודיו ליוגה', 'yoga studio and pilates studio and gym'])
 def test_a_business_type_that_is_not_a_few_plain_words_is_refused(answer):
     assert SA.valid_type(answer, BRIEFS['yoga studio']) is None
 
@@ -535,7 +534,7 @@ def test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build():
         raise RuntimeError('model down')
     t, eng = Transport(), engine()
     out = install(eng, lambda: make_provider(t), prompt=BRIEFS['flower shop'], classify=broken)
-    assert out == BRIEFS['flower shop'] and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'share']
+    assert out == BRIEFS['flower shop'] and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'symbol', 'share'] and t.bodies == []
 
 
 def test_only_requests_actually_sent_are_counted():
@@ -552,3 +551,66 @@ def test_the_worker_gives_site_art_the_durable_store_and_the_classifier():
     call = call[:call.index('# A4 (the owner')]
     assert "store=getattr(workspace, 'storage', None)," in call
     assert 'classify=site_art.gateway_classifier(gateway))' in call
+
+
+# ---- fourth review (7e9a77ff, the coordinator, 2026-12-20) ---------------------------------------------------------------------------
+class WriteFailsAfterPayment(MemoryArtifactStore):
+    """A store whose result write fails AFTER the provider answered (the request was sent and paid): the reviewer's probe p9."""
+    def put_bytes(self, key, data, *a, **k):
+        if key.endswith('/manifest.json'):
+            raise RuntimeError('the store refused the write')
+        return super().put_bytes(key, data, *a, **k)
+
+
+def test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t, env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.19'}, store=WriteFailsAfterPayment()))
+    rep = eng.core.site_art
+    assert len(t.bodies) == 2                                        # 0.19 + 0.19 sent; the third (0.57 > 0.50) is refused before sending
+    assert rep['cost']['calls'] == 2 and rep['cost']['quoted_usd'] == '0.38'
+    assert any('0.50 USD cap' in f['reason'] for f in rep['fallbacks'])
+
+
+def test_an_unknown_outcome_stays_counted():
+    eng = engine()
+    install(eng, lambda: make_provider(Transport(fail_on={1})))
+    assert eng.core.site_art['cost']['calls'] == 1 and eng.core.site_art['cost']['quoted_usd'] == '0.15'
+
+
+@pytest.mark.parametrize('make, refused', [
+    (lambda: __import__('omni_prod.model_policy', fromlist=['x']).ModelPolicyViolation('off'), True),
+    (lambda: __import__('omni_prod.providers.image_provider', fromlist=['x']).ProviderRateLimited('slow', retry_after_seconds=1), True),
+    (lambda: __import__('omni_prod.providers.image_provider', fromlist=['x']).AmbiguousSubmission('?'), True),
+    (lambda: __import__('omni_prod.capability_executor', fromlist=['x']).CapabilityProviderFailure('no'), True),
+    (lambda: ValueError('Image idempotency key reused for a different request'), True),
+    (lambda: __import__('omni_prod.capability_executor', fromlist=['x']).CapabilityOutcomeUnknown('?'), False),
+    (lambda: RuntimeError('the store refused the write'), False),
+    (lambda: ValueError('something else'), False)],
+    ids=['kill-switch', 'rate-limit', 'ambiguous', 'definite-failure', 'key-reused', 'unknown-outcome', 'write-after-payment', 'other-value-error'])
+def test_only_a_closed_list_of_refusals_gives_the_count_back(make, refused):
+    assert SA.refused_before_sending(make()) is refused
+
+
+class ReadFails(MemoryArtifactStore):
+    def get_bytes(self, key, *a, **k):
+        raise ConnectionError('the store is down')
+
+
+def test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build():
+    t, eng = Transport(), engine()
+    out = install(eng, lambda: make_provider(t, store=ReadFails()))
+    rep = eng.core.site_art
+    assert out == PROMPT and t.bodies == []
+    assert [f['role'] for f in rep['fallbacks']] == ['hero', 'symbol', 'share']
+    assert all('the stored picture could not be read: ConnectionError' in f['reason'] for f in rep['fallbacks'])
+
+
+@pytest.mark.parametrize('answer', ['zorblax consulting', 'dana cohen yoga studio', 'shanti yoga'])
+def test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type(answer):
+    assert SA.valid_type(answer, BRIEFS['yoga studio']) is None
+
+
+def test_the_closed_vocabulary_takes_the_ordinary_types():
+    for kind in BRIEFS:
+        assert SA.valid_type(kind, 'a brief with no names') == kind

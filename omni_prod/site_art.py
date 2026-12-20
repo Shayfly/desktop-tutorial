@@ -63,6 +63,36 @@ MAX_TYPE_WORDS = 6
 TYPE_SYSTEM = ('Name the TYPE of business or product in the request below, in at most 6 plain English words (for example "yoga studio", '
                '"dental clinic", "invoicing software", "flower shop", "consulting firm"). No names, no places, no people, no quotes, no '
                'punctuation. Answer with the words only.')
+# The words a business type may use: the English words of the category catalogue (vertical_palettes) and these common nouns. A word outside
+# both (a name, lower-case or transliterated: 'zorblax', 'dana', 'cohen') refuses the type.
+TYPE_WORDS = frozenset('''
+a an and of for the
+agency academy accountant accounting advisor advisory apartment apartments app architect architecture art artisan atelier attorney auto
+bakery bar barber barbershop beauty bed bistro boutique boxing brewery bridal builder building business butcher cafe cake cakes camp care
+carpenter carpentry catering center centre chiropractor church cinema cleaning clinic clothing club coaching coffee college company
+construction consultancy consulting contractor cosmetics counseling course courses craft crossfit dance day delivery deli dental dentist
+design designer digital dog doctor driving education electrician engineering event events fashion finance financial firm fitness florist
+flower flowers food furniture gallery garage garden gardening gift gifts grocery gym hair hairdresser hardware health home hostel hotel
+house ice icecream insurance interior invoicing it jewelry jewellery kindergarten kitchen lab laboratory landscaping language law lawyer
+learning legal library local management marketing massage medical moving museum music nail nails nursery nutrition nutritionist office
+online optician optics painter painting pastry pet pets pharmacy photo photographer photography physio physiotherapy pilates pizza
+pizzeria platform plumber plumbing practice print printing private property psychologist pub real recording repair restaurant retail
+salon school security service services shoe shoes shop small software spa sport sports store studio supply surf tailor tattoo taxi tea
+tech technology therapist therapy tour tours toy toys training translation travel tutoring university vegan veterinary vet video
+village wedding wellness wine winery workshop yoga
+'''.split())
+
+
+def type_vocabulary() -> frozenset:
+    """TYPE_WORDS and every one-word English entry of the category catalogue."""
+    from . import vertical_palettes as VP
+    words = set(TYPE_WORDS)
+    for entry in VP.load()['categories'].values():
+        for w in entry.get('words', ()):
+            words.update(x for x in str(w).lower().split() if x.isascii() and x.isalpha())
+    return frozenset(words)
+
+
 _TYPE_RX = re.compile(r'[a-z]+(?: [a-z]+){0,%d}' % (MAX_TYPE_WORDS - 1))
 FALLBACK = {
     'hero': "today's hero: the section library's line-art panel, or the code model's own hero",
@@ -134,6 +164,8 @@ def valid_type(answer, prompt: str) -> str | None:
     own names. Anything else: None (and the caller keeps today's code art for the hero and the share, with a named fallback)."""
     words = ' '.join(str(answer or '').strip().strip('.').lower().split())
     if not _TYPE_RX.fullmatch(words):
+        return None
+    if not set(words.split()) <= type_vocabulary():          # a closed vocabulary: a name in lower case or a transliteration is refused
         return None
     return None if set(words.split()) & name_tokens(prompt) else words
 
@@ -243,16 +275,31 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
         raise SiteArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the '
                            f'{MAX_BUILD_USD} USD cap of the site pictures of one build')
     note['source'] = 'provider'
-    from .capability_executor import CapabilityOutcomeUnknown
+    spend['quoted'] += price                         # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
+    spend['calls'] += 1                              # on a later write stays counted, so the caps can never be crossed
     try:
         handle = provider.submit(req, idempotency_key=key)
-    except CapabilityOutcomeUnknown:
-        spend['quoted'] += price                     # it may have been sent and charged: counted
-        spend['calls'] += 1
+    except Exception as exc:
+        if refused_before_sending(exc):              # only a closed list of refusals that send nothing gives the count back
+            spend['quoted'] -= price
+            spend['calls'] -= 1
+            note['sent'] = False
         raise
-    spend['quoted'] += price                         # counted only once the request was sent (a refusal before sending counts nothing)
-    spend['calls'] += 1
     return _collected(provider, handle, role)
+
+
+def refused_before_sending(exc) -> bool:
+    """True only for the refusals that happen before anything is sent: the spend kill switch, a rate limit, a definite provider failure, a key
+    already used for another request, an ambiguous earlier submission. Every other error (an unknown outcome, a write that failed after the
+    provider answered) keeps the request counted."""
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited
+    if isinstance(exc, CapabilityOutcomeUnknown):
+        return False
+    if isinstance(exc, (ModelPolicyViolation, ProviderRateLimited, AmbiguousSubmission)) or type(exc) is CapabilityProviderFailure:
+        return True
+    return isinstance(exc, ValueError) and 'idempotency key reused' in str(exc)
 
 
 def _collected(provider, handle, role: str) -> tuple[bytes, str]:
@@ -502,14 +549,20 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
         purpose, make, ratio, place = jobs[role]
         note = {'role': role}
         # a picture this build already paid for is read first, at no cost: the stop and the budget bound NEW requests only
-        paid = unavailable is None and stored_handle(provider, idempotency_key(build_id, role)) is not None
+        try:
+            paid = unavailable is None and stored_handle(provider, idempotency_key(build_id, role)) is not None
+        except Exception as exc:  # noqa: BLE001 -- the store could not be read: nothing is asked for this role, today's result stays
+            reason = f'the stored picture could not be read: {type(exc).__name__}: {str(exc)[:160]}'
+            rep['failed'].append({'role': role, 'reason': reason})
+            rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
+            continue
         if not paid:
             if stop is None and clock() - started >= budget:
                 stop = f'the step used its {budget:.0f} s budget before this picture was asked'
             if stop is not None:
                 rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': stop})
                 continue
-            if kind == 'generic' and role != 'symbol':
+            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)
                 rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': NO_TYPE})
                 continue
         try:
@@ -533,7 +586,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
             continue
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
     rep['seconds'] = round(clock() - started, 3)
-    rep['cost'] = {'quoted_usd': str(spend['quoted']), 'calls': spend['calls'],
+    rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 
