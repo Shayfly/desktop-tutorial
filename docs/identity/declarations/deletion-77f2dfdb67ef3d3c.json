@@ -5,7 +5,7 @@
  "reason": "Tool engine PR 1: the worker's gate install (63 lines) moves byte-identical into BuildGates.install, called once from the same place with the same values; no line of behaviour is removed. Covered by tool-engine-pr1-build-gates-install NC1-NC10 and by the specs that mutate these lines: a4-asset-plan, click-flow, w130-app-states, g8-runtime-load, game-verification-chain, window-catalog, webapp-app-design, worker-carries-gate-rules, skill-gate-blocks-brand-share, skill-gate-rights, skill-gate-links, skill-gate-copy, skill-gate-he, unsplash-picker, skill-gates.",
  "pr": "838",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "pending: the coordinator has a separate reviewer check this declaration and signs after that review; reviewed_at holds the date the declaration was written because scripts/declarations.py:180-181 refuses an empty value (2026-12-20)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 15c7ad47 (2026-12-20)."
 }
