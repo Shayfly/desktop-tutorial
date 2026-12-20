@@ -354,6 +354,60 @@ _GAME_LEVELS = re.compile(r'\d+\s*(?:שלבים|רמות|levels?)|(?:שלב|רמ
 _GAME_CONTROLS = re.compile(r'שליטה|חצים|wasd|מקשים|מקלדת|מגע|עכבר|כפתורים על המסך|controls?|keyboard|touch|arrow keys', re.I)
 
 
+# The owner's game "שליח הכוכבים" (2026-12-20): the request was written as headings with bullets ("שליטה:" and under it "• ג׳ויסטיק ...").
+# Split on full stops and newlines only, the heading was a sentence of its own, so the summary quoted «שליטה:» with nothing after it, and a
+# bullet line was quoted with its marker («• כפתור להשתקת צלילים.»). A request is read as units: an item (a bullet, or a plain sentence)
+# with the heading it stands under; no bullet marker is part of an item.
+_BULLET_MARK = re.compile(r'\s*[•●▪◦‣]\s*')
+_LINE_ITEM = re.compile(r'^\s*(?:[-*–]|\d+[.)])\s+(?=\S)')
+
+
+def request_units(text: str) -> list[tuple[str | None, str]]:
+    """[(heading or None, item)] in the order written. A heading is a sentence that ends with a colon; the bullet items after it, up to the
+    next heading or the next plain sentence, stand under it. A heading with no item under it is no unit. Bounded by the text's length."""
+    units: list[tuple[str | None, str]] = []
+    heading: str | None = None
+    for line in (text or '').splitlines():
+        segments = _BULLET_MARK.split(line)
+        for n, segment in enumerate(segments):
+            bullet = n > 0 or bool(_LINE_ITEM.match(segment))
+            segment = _LINE_ITEM.sub('', segment) if n == 0 else segment
+            item: list[str] = []
+            for sentence in (x.strip() for x in _SENTENCE.findall(segment)):
+                if not sentence:
+                    continue
+                if sentence.endswith(':'):
+                    if item:
+                        units.append((heading, ' '.join(item)))
+                        item = []
+                    heading = sentence
+                elif bullet:
+                    item.append(sentence)
+                else:
+                    heading = None                      # a plain sentence ends the section above it
+                    units.append((None, sentence))
+            if item:
+                units.append((heading, ' '.join(item)))
+    return units
+
+
+def quote_units(units, *patterns) -> str:
+    """The customer's own words for what `patterns` find, in order: an item that matches, or a whole section whose heading matches (the
+    heading once, then its items). Each item keeps its own end mark; one without one gets a full stop, so items never run together."""
+    out: list[str] = []
+    shown: set[str] = set()
+    for head, item in units:
+        end = item if item[-1:] in '.!?' else item + '.'
+        if head and any(p.search(head) for p in patterns):
+            if head not in shown:
+                shown.add(head)
+                out.append(head)
+            out.append(end)
+        elif any(p.search(item) for p in patterns):
+            out.append(end)
+    return ' '.join(dict.fromkeys(out))
+
+
 def _game_facts(prompt: str) -> dict[str, dict]:
     """The three game answers a request already states, in the customer's own words (never paraphrased, never invented):
     what the player does and how they win AND lose, the levels, the controls. A part the text does not state is left out,
@@ -361,14 +415,14 @@ def _game_facts(prompt: str) -> dict[str, dict]:
     from .intake.families import classify_family
     if classify_family(prompt or '') != 'game':
         return {}
-    sentences = [x.strip() for x in _SENTENCE.findall(prompt or '') if x.strip()]
+    units = request_units(prompt)
 
     def said(*patterns) -> str:
-        return ' '.join(x for x in sentences if any(p.search(x) for p in patterns))[:600]
+        return quote_units(units, *patterns)[:600]
     out = {}
     win, lose = said(_GAME_WIN), said(_GAME_LOSE)
     if win and lose:                       # one without the other is half an answer: asked, with what was said kept
-        out['game_play'] = ' '.join(dict.fromkeys(x for x in sentences if _GAME_WIN.search(x) or _GAME_LOSE.search(x)))[:600]
+        out['game_play'] = said(_GAME_WIN, _GAME_LOSE)
     if _GAME_LEVELS.search(prompt or ''):
         out['game_levels'] = said(_GAME_LEVELS)
     if _GAME_CONTROLS.search(prompt or ''):
@@ -809,12 +863,30 @@ def _website_screens(prompt: str) -> str:
     return ', '.join(screens) if screens else 'אזורים בהתאם לבקשת הלקוח; אין להוסיף מסכי ניהול או CRUD שלא התבקשו'
 
 
+_SCREENS_HEADING = re.compile(r'^(?:ה?מסכים|screens)\s*:$', re.I)
+
+
+def _game_screens(prompt: str, limit: int = 300) -> str:
+    """A game's screens in the customer's own words: the request's "מסכים:" section when it has one, else the request itself; never a bullet
+    marker, and cut at a word (2026-12-20, "שליח הכוכבים": the row read "מסכים: בנה לי משחק ... • בצד ימין ... • צ")."""
+    units = request_units(prompt)
+    section = [(None, item) for head, item in units if head and _SCREENS_HEADING.match(head)]     # the row has its own label
+    text = ' '.join(item if item[-1:] in '.!?' else item + '.' for _, item in (section or units))
+    text = ' '.join((text or prompt or '').split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(' ', 1)[0]
+    return cut + '…'
+
+
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
     if q.recommended == '__from_request__':
         if q.field == 'goal':                    # the first business sentence, never a pasted technical line
             from .intake.text_noise import first_sentence
             return (first_sentence(brief.prompt) or brief.prompt)[:300]
-        return _website_screens(brief.prompt) if q.field == 'screens' and is_website(brief) else brief.prompt[:300]
+        if q.field == 'screens' and is_website(brief):
+            return _website_screens(brief.prompt)
+        return _game_screens(brief.prompt) if q.field == 'screens' and is_game(brief) else brief.prompt[:300]
     if q.field == 'languages' and q.field not in hints:
         # owner 2026-12-06: an English writer is not decided for ("the site will be in Hebrew"); the site follows the language the
         # customer wrote. An Arabic site is not built yet (warehouse 129 is parked), so it stays Hebrew and the chat says so.
