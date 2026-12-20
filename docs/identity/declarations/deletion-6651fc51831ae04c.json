@@ -5,7 +5,7 @@
  "reason": "the hero and stage prompts start with the game's style anchor; _fit_png takes the sides and the byte bound as arguments (the hero keeps 768-384 and MAX_IMAGE_BYTES); the spend dict lives on ArtResult; _ask reads a stored picture first (review S2) and sums the spend under a lock; its submit/poll/collect tail moved into _collect; the idempotency key is built by art_prefix (the same text); generate counts the per-build cap (review S1) and settles each slot. The line that set report.photo.sent (main: 'if ph is not None: rep[photo][sent] = True', now game_studio_art.py:398-401) keeps its meaning: sent stays true when the hero is the stored picture of an earlier attempt, and the report adds sent_by_earlier_attempt = true (re-review item 1, law 6: the photo did leave, with attempt 1). One field is dropped from the report: on main the hero's row in report.images carried the internal flag 'photo_request_made': True (the whole note was spread into the row); it is now filtered out with 'requested' and 'stored'. Whether the photo left is still in report.photo.sent (true, false or 'unknown'). Every old check is kept.",
  "pr": "842",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC; rewritten after the re-review of 002f9079, item 1)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
 }

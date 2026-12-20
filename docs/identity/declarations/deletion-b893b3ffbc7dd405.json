@@ -5,7 +5,7 @@
  "reason": "test_a_repair_round_reuses_the_art_and_makes_no_second_call: the provider double also counts stored() reads and the translator counts its calls, so a second art pass is caught now that a stored picture is read without a submit (review of #842; control A11 died without it). The two replaced lines are the same build() call and the same setup with those counters; every old assertion is kept.",
  "pr": "842",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC; rewritten after the review of 78715caf)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
 }

@@ -5,7 +5,7 @@
  "reason": "_parse takes sprites_known (sprite checks only with an art plan; flag off parses as main); the accepted answer records its sprites through _take_sprites; art_paths also returns the sprites; the generator and the repairer draw the named sprites between the model's answer and the page (the one-line returns became three lines); _files adds sprites and .omni/art.json; the probe stages the sprite files. Nothing removed in behaviour.",
  "pr": "842",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC; rewritten after the review of 78715caf)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
 }

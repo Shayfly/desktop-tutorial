@@ -6,7 +6,7 @@
  "reason": "The new browser test classes skip without Chromium, exactly as tests/test_game_free_art_browser.py; browser-python's game-free job runs them and fails on any skip (its 'No test may be skipped' step).",
  "pr": "842",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: left pending for the coordinator's review (coordinator task of 2026-12-20 for the owner's order of 19:10 UTC)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
 }
