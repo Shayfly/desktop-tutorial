@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "3bb4a697696d0c2a35d31790e7ffcf015978682252653e249605578a6efc0d5d",
+ "reason": "V10 #820 review: the continuation ledger row names the effort actually sent (begin signature and selection_reason rewritten in place); no check removed",
+ "pr": "820",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8)"
+}
