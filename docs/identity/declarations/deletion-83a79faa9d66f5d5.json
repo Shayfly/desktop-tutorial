@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "ff50d01c3ed270181feb0571210c8e63d9e7573b0e84c19f97bc3f37410ee5b3",
+ "reason": "#839 replaces these lines: the kit's HUD layer, drawn icons instead of emoji, the start screen's progress line and keyboard-hint rule, the prompt's new HUD and save sentences, hero's keyboard sentence moved to texts.keys, and the game-free job's timeouts and test line",
+ "pr": "839",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "pending: not signed. Claude Code may not sign this; the orchestrator's order of 2026-12-20 leaves the signature to the owner."
+}
