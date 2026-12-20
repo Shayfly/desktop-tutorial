@@ -258,8 +258,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "share >= SQUARE_MIN_AREA and max(",
-     "new": "False and max("
+     "old": "share >= SQUARE_MIN_AREA and BOARD_RATIO",
+     "new": "False and BOARD_RATIO"
     }
    ],
    "targets": [
@@ -329,6 +329,86 @@
    "expect_failed": [
     "test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead",
     "test_direction_buttons_that_are_not_read_are_controls_dead"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR15",
+   "what": "a strip across the screen is taken for a board",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "BOARD_RATIO[0] <= pl['w'] / pl['h'] <= BOARD_RATIO[1] and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_strip_across_the_screen_is_not_a_board"
+   ],
+   "expect_failed": [
+    "test_a_strip_across_the_screen_is_not_a_board"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR16",
+   "what": "a board under the HUD must span 85% of a side",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "SPANS = 0.75 ",
+     "new": "SPANS = 0.85 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused"
+   ],
+   "expect_failed": [
+    "test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR17",
+   "what": "the pictures of two runs are compared at the last step only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "    return any(a['pictures'][s] != b['pictures'][s] for s in a['pictures'].keys() & b['pictures'].keys())",
+     "new": "    last = max(a['pictures'].keys() & b['pictures'].keys()); return a['pictures'][last] != b['pictures'][last]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "expect_failed": [
+    "test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR18",
+   "what": "the steps right after a touch are read one in three, not one by one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        _touch(page, cdp, 'touchStart', [f[0] for f in fingers])\n        adv(DENSE, 1)",
+     "new": "        _touch(page, cdp, 'touchStart', [f[0] for f in fingers])\n        adv(DENSE)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
+   ],
+   "expect_failed": [
+    "test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times"
    ],
    "envs": [
     "browser"

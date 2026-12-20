@@ -51,11 +51,13 @@ PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
 MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
 SQUARE_MIN_AREA = 0.25       # a board that spans a whole side of the screen (a square puzzle on a phone) may cover less than MIN_PLAY_AREA, never less than this
-SPANS = 0.85                 # "spans a side": this share of the screen's width or height
+SPANS = 0.75                 # "spans a side": this share of the screen's width or height (a square board under the HUD)
+BOARD_RATIO = (0.7, 1.4)     # and only a board (width over height near 1) may use that: a strip across the screen is not a board
 LONG_HOLD, LONG_SETTLE = 240, 150      # the second, longer try of a control that seemed dead (a game with a countdown, a slow start)
 MIN_PLAY_AREA = 0.45         # the DECLARED playing area (g.play), as a share of the screen it is played on
 HOLD_STEPS = 45              # a real touch is held this many game steps (0.75 s) before the tracked state is read
 SETTLE = 30                  # steps a play runs with no touch before the finger comes
+DENSE = 12                   # steps read one by one after a touch starts and after it ends
 SAMPLE_EVERY = 3             # the tracked fields are read every 3 game steps of a touch run
 MIN_MOVE_UNITS = 4           # a stick or a direction button must move a tracked field by more than this many world units (0.015 of the short side, at least)
 RUN_STEPS = 150
@@ -85,6 +87,7 @@ _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { cons
 _CONTROL_RECTS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { name: b.getAttribute('aria-label') || '', dir: b.classList.contains('dir'), x: r.left + r.width / 2, y: r.top + r.height / 2,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
+_TWO_FRAMES = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))"
 _STICK_RECT = """() => { const e = document.querySelector('.stick'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }"""
 
 CUSTOMER = {      # what the customer reads, in plain Hebrew: the model gets the English message, the customer sees this
@@ -113,46 +116,52 @@ def _delta(a: list, b: list, fields_only: str | None = None) -> float:
     return best
 
 
-def _touch(cdp, kind: str, points: list[tuple[float, float]]):
+def _touch(page, cdp, kind: str, points: list[tuple[float, float]]):
     """One real touch event of the browser (Input.dispatchTouchEvent): the page gets real pointer events with pointerType 'touch', the same as a finger (one id per finger)."""
     cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i + 1} for i, (x, y) in enumerate(points)]})
+    page.evaluate(_TWO_FRAMES)             # the page handles the event on its own schedule: the steps that follow must start after it did, or a run presses for fewer steps than another
 
 
 def _touch_run(page, cdp, fingers: list[list[tuple[float, float]]] | None, steps: int = HOLD_STEPS, tail: int = 12, settle: int = SETTLE) -> dict:
     """A fresh play, then every finger down at the first point of its path, each walking the rest of its path (the game advances a share of `steps` after each move), all lifted, and `tail`
     more steps (a button that acts on release: a kick). Returns {step count: the tracked fields}, read every SAMPLE_EVERY steps all along (a jump is over by the end: only the way shows it),
-    and under 'hash' the picture at the end. fingers None: a play with no finger at all, the same number of steps. The game is frozen (no real clock): the same seed and the same steps give
+    and under 'pictures' the picture at each of them. fingers None: a play with no finger at all, the same number of steps. The game is frozen (no real clock): the same seed and the same steps give
     the same state and the same picture, so any difference is the touch."""
     page.evaluate('() => window.__studio.start()')
     seen: dict = {}
+    pictures: dict = {}
 
-    def adv(n):
-        for row in page.evaluate('([n, e]) => window.__studio.sample(n, e)', [n, SAMPLE_EVERY]):
+    def adv(n, every=SAMPLE_EVERY):
+        for row in page.evaluate('([n, e]) => window.__studio.sample(n, e)', [n, every]):
             seen[row['s']] = row['v']
+            pictures[row['s']] = row['h']
     adv(settle)                                          # a game starts with the hero still falling to the ground, the ball still placed: a real finger comes after that
     if fingers is None:
-        adv(steps + tail)
+        adv(steps + DENSE, 1)                            # a shot that is on the screen for two steps is seen only by a read at every step: the first steps after a touch are read at each one
+        adv(tail - DENSE)
     else:
         longest = max(len(f) for f in fingers)
         part = max(SAMPLE_EVERY, steps // longest // SAMPLE_EVERY * SAMPLE_EVERY)
-        _touch(cdp, 'touchStart', [f[0] for f in fingers])
-        adv(part)
+        _touch(page, cdp, 'touchStart', [f[0] for f in fingers])
+        adv(DENSE, 1)
+        adv(part - DENSE)
         for i in range(1, longest):
-            _touch(cdp, 'touchMove', [f[min(i, len(f) - 1)] for f in fingers])
+            _touch(page, cdp, 'touchMove', [f[min(i, len(f) - 1)] for f in fingers])
             adv(part)
-        _touch(cdp, 'touchEnd', [])
-        adv(tail + steps - part * longest)                # the same number of steps as the run with no finger: a picture that moves with the clock must not differ by it
-    seen['hash'] = page.evaluate('() => window.__studio.hash()')
+        _touch(page, cdp, 'touchEnd', [])
+        adv(DENSE, 1)
+        adv(tail - DENSE + steps - part * longest)         # the same number of steps as the run with no finger: a picture that moves with the clock must not differ by it
+    seen['pictures'] = pictures                          # the picture at every sampled step: a shot that has left the screen by the end was still seen on the way
     return seen
 
 
 def _delta_runs(a: dict, b: dict) -> float:
     """The biggest difference between two touch runs at the step counts both read."""
-    return max((_delta(a[s], b[s]) for s in a.keys() & b.keys() if s != 'hash'), default=0.0)
+    return max((_delta(a[s], b[s]) for s in a.keys() & b.keys() if s != 'pictures'), default=0.0)
 
 
 def _picture_differs(a: dict, b: dict) -> bool:
-    return a.get('hash') != b.get('hash')
+    return any(a['pictures'][s] != b['pictures'][s] for s in a['pictures'].keys() & b['pictures'].keys())
 
 
 def _same_place(a: list, b: list) -> list:
@@ -246,7 +255,7 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         names = [n for n, k in dead if k == kind]
         if names:
             bad(kind, ('a real touch on ' + ', '.join(names) + ' left every tracked field exactly as a play with no touch leaves it, in a short try and a long one' + (' (a stick or a direction button must move it by more than ' + str(thr) + ' units)' if kind == 'controls_dead' else '')
-                       + (': the control is not wired to what the game moves' if kind == 'controls_dead' else ': it is drawn on the canvas and nothing reacts; declare controls.move / controls.buttons (the kit draws and wires them) or read input.pointer')), CUSTOMER[kind])
+                       + (': if it moves something the game does not track, add that field to g.track(obj, [\'x\', \'y\', \'field\'])' if kind == 'controls_dead' else ': it is drawn on the canvas and nothing reacts; declare controls.move / controls.buttons (the kit draws and wires them) or read input.pointer')), CUSTOMER[kind])
 
 
 def _chromium():
@@ -351,8 +360,8 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             m['play'] = {'rect': pl, 'share': round(share, 3)}
             if pl['w'] <= 0 or pl['h'] <= 0 or pl['x'] < -1 or pl['y'] < -1 or pl['x'] + pl['w'] > w['W'] + 1 or pl['y'] + pl['h'] > w['H'] + 1:
                 bad_for_customer('play_area_small', f"g.play {pl} is empty or sticks out of the canvas ({w['W']:.0f} x {w['H']:.0f} units)", CUSTOMER['play_area_small'])
-            elif share < MIN_PLAY_AREA and not (share >= SQUARE_MIN_AREA and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS):
-                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen; at least {MIN_PLAY_AREA:.0%} (or {SQUARE_MIN_AREA:.0%} when it spans the whole width or height of the screen, a square board): lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
+            elif share < MIN_PLAY_AREA and not (share >= SQUARE_MIN_AREA and BOARD_RATIO[0] <= pl['w'] / pl['h'] <= BOARD_RATIO[1] and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS):
+                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen; at least {MIN_PLAY_AREA:.0%} (or {SQUARE_MIN_AREA:.0%} for a square board that spans the screen's width or height): lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
         if st['hudPx'] < MIN_HUD_PX - 0.01:
             bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
         if phone:

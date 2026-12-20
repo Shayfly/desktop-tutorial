@@ -216,6 +216,35 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         for message in by_kind.values():
             self.assertLess(len(message), 700, 'the repairer cuts a message at 700 characters: the example must survive')
 
+    # ---- the second review of #817: the same game must get the same verdict every time, a strip is not a board, a board under the HUD is
+    SHOOTER = ('var B = g.state.bul = g.state.bul || []; ' + MOVES + ' if (input.pressed("action")) B.push({ x: p.x, y: p.y }); B.forEach(function (b) { b.y -= 40; }); '
+               'g.state.bul = B.filter(function (b) { return b.y > -20; });')
+    SHOTS = 'c.fillStyle = "#f00"; (g.state.bul || []).forEach(function (b) { c.fillRect(b.x, b.y, 6, 16); });'
+
+    def test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times(self):
+        # the review found a shooter refused in 4 runs of 6 sideways: the shot was gone before the end of the hold, and the end was all that was compared
+        code = pitch_game(controls="{ move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'fire' }] }", update=self.SHOOTER, draw_extra=self.SHOTS)
+        for n in range(6):
+            self.assertEqual(self.real(self.probe(code, passes=('phone_sideways',))), [], f'run {n + 1}')
+
+    def test_a_button_that_does_nothing_is_refused_every_time_not_four_runs_in_six(self):
+        for n in range(6):
+            r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
+            dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
+            self.assertEqual(len(dead), 1, f'run {n + 1}')
+            self.assertIn('button jump', dead[0]['message'])
+            self.assertNotIn('not wired', dead[0]['message'], 'the cause may be a field nobody tracks: the message says what to track')
+
+    def test_a_strip_across_the_screen_is_not_a_board(self):
+        strip = 'g.play = { x: 0, y: g.H * 0.5, w: g.W, h: g.H * 0.26 };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=strip), passes=('phone',))
+        self.assertIn('play_area_small', kinds(r))
+
+    def test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused(self):
+        board = 'var side = Math.min(g.W * 0.92, g.H * 0.8); g.play = { x: (g.W - side) / 2, y: g.H * 0.15, w: side, h: side };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=board), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+
     # ---- what a game that works must never be refused for (the review of #817 found five of six good games refused)
     def test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed(self):
         shots = pitch_game(controls=STICK, update=MOVES + ' if (input.action) g.state.n = (g.state.n || 0) + 1;', draw_extra='c.fillStyle = "#f00"; c.fillRect(10, 10, 4 * (g.state.n || 0), 20);')

@@ -452,7 +452,7 @@
       // n steps with whatever is held NOW (a real finger on the page keeps its button down): no script, nothing released at the end; draws once
       advance: function (n) { for (var s = 0; s < n && g.status === 'playing'; s++) step(); render(); return g.status; },
       // the same, and the declared fields read every `every` steps: [{s: the step count, v: the tracked fields}]; a jump that is over by the last step is still seen
-      sample: function (n, every) { var out = []; for (var s = 0; s < n && g.status === 'playing'; s++) { step(); if ((s + 1) % every === 0) out.push({ s: g.steps, v: declaredNow().tracked }); } render(); return out; },
+      sample: function (n, every) { var out = []; for (var s = 0; s < n && g.status === 'playing'; s++) { step(); if ((s + 1) % every === 0) { render(); out.push({ s: g.steps, v: declaredNow().tracked, h: window.__studio.hash() }); } } render(); return out; },
       // persist(false): plays the probe replays start from the saved state of that moment and write nothing to the device; persist(true): back to the device's own entry
       persist: function (on) { S.persist(on); },
       // one write through the same g.save the game uses, and the read of it after a reload: the proof that this browser keeps what the kit saves
