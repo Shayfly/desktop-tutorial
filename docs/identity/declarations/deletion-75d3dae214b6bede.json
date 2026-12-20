@@ -3,9 +3,9 @@
  "path": "tests/test_stage_routing.py",
  "deleted_sha256": "a67c0d26c352a7ea1ff5698df90ee875e36d8e46d5fdebec704b60fc1766b534",
  "reason": "V10 exhausted-output retry: lines of the existing gateway/test rewritten in place (signature, call, and the architecture test that pinned the old no-retry route order); no check removed",
- "pr": "pending",
+ "pr": "820",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim (digest a67c0d26, rewritten in place) is true (2026-12-20)."
 }
