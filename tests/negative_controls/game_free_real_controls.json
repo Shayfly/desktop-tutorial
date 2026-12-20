@@ -615,6 +615,66 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCR26",
+   "what": "g.safe.bottom goes back to the fixed 124 px: the d-pad cross rises above the safe line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": ", controlsCover(ch, H * view.s)) / view.s)",
+     "new": ") / view.s)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheControlsStayUnderTheSafeLine::test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "expect_failed": [
+    "test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR27",
+   "what": "the direction button held with the action button is always the first of the row, not the one that moved",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        best = max(dirs, key=lambda b: moved[dirs.index(b)])",
+     "new": "        best = dirs[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_the_direction_button_held_is_the_one_that_moved_not_the_first"
+   ],
+   "expect_failed": [
+    "test_the_direction_button_held_is_the_one_that_moved_not_the_first"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR28",
+   "what": "two action buttons beside direction buttons are no longer stacked on a phone held upright: one goes off the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "@media (max-width:480px){.padside:not(.right)~.padside.right{",
+     "new": "@media (max-width:1px){.padside:not(.right)~.padside.right{"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheControlsStayUnderTheSafeLine::test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "expect_failed": [
+    "test_every_control_is_on_the_screen_and_under_the_safe_line"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
