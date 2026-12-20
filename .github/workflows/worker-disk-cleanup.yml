@@ -31,8 +31,11 @@ jobs:
     runs-on: [self-hosted, omni-worker]
     timeout-minutes: 15
     steps:
+      # Nested path: checkout cleans its directory, and the workspace root holds the worker's untracked .env
+      # (tests/test_worker_checkout_env_safe.py).
       - uses: actions/checkout@v4
         with:
+          path: repo-src
           persist-credentials: false
       - name: Clean the worker disk
         env:
@@ -40,7 +43,7 @@ jobs:
         run: |
           set -eu
           if [ "${DEEP:-false}" = "true" ]; then
-            bash scripts/worker_disk_cleanup.sh --deep
+            bash repo-src/scripts/worker_disk_cleanup.sh --deep
           else
-            bash scripts/worker_disk_cleanup.sh
+            bash repo-src/scripts/worker_disk_cleanup.sh
           fi

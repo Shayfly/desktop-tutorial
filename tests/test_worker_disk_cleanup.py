@@ -132,13 +132,17 @@ class TheManualWorkflow(unittest.TestCase):
 
     def test_it_calls_the_shared_script_and_only_deep_adds_the_flag(self):
         run = "\n".join(str(s.get("run", "")) for s in self.steps)
-        self.assertIn(CALL + " --deep", run)
-        self.assertEqual(run.count(CALL), 2)
+        nested = CALL.replace("scripts/", "repo-src/scripts/")
+        self.assertIn(nested + " --deep", run)
+        self.assertEqual(run.count(nested), 2)
         self.assertIn('"${DEEP:-false}" = "true"', run)
         self.assertNotIn("docker ", run)  # law 9: no command copy beside the script
 
     def test_it_checks_the_repository_out_and_serialises_with_the_deploy(self):
-        self.assertTrue(any(str(s.get("uses", "")).startswith("actions/checkout@") for s in self.steps))
+        checkout = [s for s in self.steps if str(s.get("uses", "")).startswith("actions/checkout@")]
+        self.assertEqual(len(checkout), 1)
+        # Never into the workspace root: it holds the worker's untracked .env.
+        self.assertEqual(checkout[0]["with"]["path"], "repo-src")
         self.assertEqual(load(CLEANUP)["concurrency"]["group"], "deploy-worker")
 
 

@@ -177,6 +177,23 @@
    "expect_failed": [
     "test_the_deep_set_is_behind_the_flag"
    ]
+  },
+  {
+   "id": "NC11",
+   "what": "the cleanup workflow checks out into the workspace root: git clean would delete the worker's untracked .env",
+   "mutations": [
+    {
+     "file": ".github/workflows/worker-disk-cleanup.yml",
+     "old": "          path: repo-src\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup.py"
+   ],
+   "expect_failed": [
+    "test_it_checks_the_repository_out_and_serialises_with_the_deploy"
+   ]
   }
  ]
 }
