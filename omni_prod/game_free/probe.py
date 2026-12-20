@@ -12,6 +12,7 @@ touch screen:
   play_not_declared  the game never set g.play = {x, y, w, h}: the pitch, the arena or the board is not declared, so its size on the screen cannot be checked
   (play_area_small also fires when the DECLARED playing area is under 45% of the screen on this screen, or sticks out of the canvas)
   player_not_tracked the game never called g.track(obj): nothing it declared as the player, the ball or the aim can be seen to move
+  (an action button that shows no reaction at the start of a play is only a WARNING, in measures.control_warnings: a kick that needs the ball near is a working button)
   controls_dead      a REAL touch (pointer events from the browser, not the kit's own input) on the joystick, on a direction or action button, or a finger drag on the game, left every
                      tracked field exactly as a play with no touch leaves it (a stick or a direction button must move it by more than a few units)
   controls_overlap   an on-screen button sits on top of the joystick at rest: the thumb that should steer presses the button
@@ -183,7 +184,7 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         return
     drawn_before = page.evaluate('() => window.__studio.drawnControls()')
     idle_runs: dict = {}
-    rows, dead = [], []
+    rows, dead, warnings = [], [], []
     cw, ch = vp['width'], vp['height']
 
     def idle(long: bool):
@@ -238,7 +239,8 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
     for b in buttons:
         if not b['dir']:        # an action may shoot, kick or spawn something nobody tracks: a change of the picture is an answer too
             if judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], False, combo=mover, picture=True) == 0:
-                dead.append((f"button {b['name']} (nothing tracked moved and the picture did not change: add the field it changes to g.track(obj, ['x', 'y', 'field']))", 'controls_dead'))
+                # a kick that works only near the ball, a power-up that needs a pickup: no visible reaction at the start is a warning in the evidence, never a refusal (the coordinator's rule, 2026-12-20)
+                warnings.append(f"button {b['name']}: nothing tracked moved and the picture did not change at the start of a play; if it acts on something nobody tracks, add that field to g.track(obj, ['x', 'y', 'field'])")
     if ctl['pointer']:
         paths = [[(cw * .5, ch * .75), (cw * .35, ch * .55), (cw * .25, ch * .35)], [(cw * .3, ch * .6), (cw * .7, ch * .5), (cw * .8, ch * .3)],
                  [(cw * .5, ch * .45), (cw * .5, ch * .6), (cw * .5, ch * .78)], [(cw * .5, ch * .5)], [(cw * .3, ch * .4)]]
@@ -255,6 +257,8 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         if judge(label, [[wiggle(d['x'], d['y']) if d['kind'] == 'stick' else [(d['x'], d['y'])]]], False, picture=True) == 0:
             dead.append((label, 'fake_controls'))
     m['real_touch'] = rows
+    if warnings:
+        m['control_warnings'] = warnings
     for kind in ('controls_dead', 'fake_controls'):
         names = [n for n, k in dead if k == kind]
         if names:

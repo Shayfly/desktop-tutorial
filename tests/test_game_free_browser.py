@@ -171,12 +171,11 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         self.assertIn('controls_dead', kinds(r))
         self.assertIn('direction buttons left', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
 
-    def test_a_button_that_changes_nothing_the_game_declared_is_controls_dead_while_the_stick_works(self):
+    def test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal(self):
+        # the coordinator's rule (review 3 of #817): a kick that works only near the ball is a working button; the evidence carries the warning, the build is not refused
         r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
-        dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
-        self.assertEqual(len(dead), 1)
-        self.assertIn('button jump', dead[0]['message'])
-        self.assertNotIn('stick,', dead[0]['message'])
+        self.assertEqual(self.real(r), [])
+        self.assertIn('button jump', r['measures']['phone']['control_warnings'][0])
 
     def test_a_game_that_declares_nothing_it_moves_is_player_not_tracked(self):
         r = self.probe(pitch_game(controls=STICK, update=MOVES, track=''), passes=('phone',))
@@ -225,15 +224,15 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         # the review found a shooter refused in 4 runs of 6 sideways: the shot was gone before the end of the hold, and the end was all that was compared
         code = pitch_game(controls="{ move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'fire' }] }", update=self.SHOOTER, draw_extra=self.SHOTS)
         for n in range(6):
-            self.assertEqual(self.real(self.probe(code, passes=('phone_sideways',))), [], f'run {n + 1}')
+            r = self.probe(code, passes=('phone_sideways',))
+            self.assertEqual(self.real(r), [], f'run {n + 1}')
+            self.assertNotIn('control_warnings', r['measures']['phone_sideways'], f'run {n + 1}: the shot was seen, so the button is not even warned about')
 
-    def test_a_button_that_does_nothing_is_refused_every_time_not_four_runs_in_six(self):
+    def test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused(self):
         for n in range(6):
             r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
-            dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
-            self.assertEqual(len(dead), 1, f'run {n + 1}')
-            self.assertIn('button jump', dead[0]['message'])
-            self.assertNotIn('not wired', dead[0]['message'], 'the cause may be a field nobody tracks: the message says what to track')
+            self.assertEqual(self.real(r), [], f'run {n + 1}')
+            self.assertIn('button jump', r['measures']['phone']['control_warnings'][0], f'run {n + 1}')
 
     def test_a_strip_across_the_screen_is_not_a_board(self):
         strip = 'g.play = { x: 0, y: g.H * 0.5, w: g.W, h: g.H * 0.26 };'
@@ -248,7 +247,9 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
     # ---- what a game that works must never be refused for (the review of #817 found five of six good games refused)
     def test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed(self):
         shots = pitch_game(controls=STICK, update=MOVES + ' if (input.action) g.state.n = (g.state.n || 0) + 1;', draw_extra='c.fillStyle = "#f00"; c.fillRect(10, 10, 4 * (g.state.n || 0), 20);')
-        self.assertEqual(self.real(self.probe(shots, passes=('phone',))), [])
+        r = self.probe(shots, passes=('phone',))
+        self.assertEqual(self.real(r), [])
+        self.assertNotIn('control_warnings', r['measures']['phone'], 'the picture changed: not even a warning')
 
     def test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it(self):
         r = self.probe(pitch_game(controls="{ move: 'dpad' }", update='p.x += input.x * 3; if (input.up) p.y -= 3;'), passes=('phone',))
