@@ -343,6 +343,24 @@
     "test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing",
     "test_what_the_repair_may_have_changed_is_never_masked"
    ]
+  },
+  {
+   "id": "NC20",
+   "what": "The app's own folder /workspace is masked as a temp path: three different missing files read as one failure (review of #816, round five)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "/(?:tmp|var/folders)[^",
+     "new": "/(?:tmp|var/folders|workspace)[^"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them",
+    "test_what_the_repair_may_have_changed_is_never_masked"
+   ]
   }
  ]
 }

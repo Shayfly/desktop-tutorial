@@ -88,6 +88,10 @@ class StableKey(unittest.TestCase):
             [('A3', 'NameError: name x is not defined at app.py:12'), ('A3', 'NameError: name x is not defined at app.py:44')],
             [('A4', 'request bld_590d9bc2aa not found'), ('A4', 'request bld_77ee11cc00 not found')],
             [('A5', 'page took 4.2 seconds, wanted 1'), ('A5', 'page took 2.5 seconds, wanted 1')],
+            # the app's own folder is not a temp path: three different missing files, one after another
+            [('A6', "tests/t.py::test_x - FileNotFoundError: [Errno 2] No such file or directory: '/workspace/static/logo.png'"),
+             ('A6', "tests/t.py::test_x - FileNotFoundError: [Errno 2] No such file or directory: '/workspace/templates/index.html'"),
+             ('A6', "tests/t.py::test_x - FileNotFoundError: [Errno 2] No such file or directory: '/workspace/data/menu.json'")],
         ]
         for group in different:
             keys = {stable_failure_key(a, m) for a, m in group}
@@ -337,6 +341,10 @@ class NextAssertOfTheSameTestIsProgress(unittest.TestCase):
 
 
 # round four of the review: lint errors that move from line to line, and a performance assert that improves each round
+WORKSPACE = {'v0': [('A1', "tests/t.py::test_x - FileNotFoundError: No such file or directory: '/workspace/static/logo.png'")],
+             'v1': [('A1', "tests/t.py::test_x - FileNotFoundError: No such file or directory: '/workspace/templates/index.html'")],
+             'v2': [('A1', "tests/t.py::test_x - FileNotFoundError: No such file or directory: '/workspace/data/menu.json'")],
+             'v3': []}
 LINT = {'v0': [('lint', 'templates/index.html:12:5 unclosed tag')], 'v1': [('lint', 'templates/index.html:40:3 unclosed tag')],
         'v2': [('lint', 'templates/index.html:77:1 unclosed tag')], 'v3': []}
 PERF = {'v0': [('A1', 'tests/t.py::test_perf - AssertionError: assert 4.2s<=1s')],
@@ -347,7 +355,7 @@ PERF = {'v0': [('A1', 'tests/t.py::test_perf - AssertionError: assert 4.2s<=1s')
 class ProgressThatLooksLikeTheSameFailure(unittest.TestCase):
     def test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them(self):
         nxt = {'v0': 'v1', 'v1': 'v2', 'v2': 'v3'}
-        for name, table in (('lint', LINT), ('perf', PERF)):
+        for name, table in (('lint', LINT), ('perf', PERF), ('workspace', WORKSPACE)):
             for retries in (0, 1):
                 _, on, rep_on, _ = run_loop(table, nxt, strategy=True, retries=retries)
                 _, off, rep_off, _ = run_loop(table, nxt, strategy=False, retries=retries)

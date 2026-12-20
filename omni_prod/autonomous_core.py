@@ -162,7 +162,7 @@ def _regression_evidence(introduced) -> str:
 # match of (acceptance_id, message), so a message that carried a temp path, a timestamp or a memory address, which differ
 # between two runs of the SAME failure, looked like a NEW failure every round. stable_failure_key is the identity the
 # strategy step, the discard count and the same-failure stop use when OMNI_REPAIR_STRATEGY reaches the build. It masks
-# ONLY what is plainly run-to-run noise: a temp path, a full timestamp, pytest's own total run time, a memory address and
+# ONLY what is plainly run-to-run noise: a temp path (/tmp, /var/folders; never /workspace, the app's own folder), a full timestamp, pytest's own total run time, a memory address and
 # a local port. It never masks a line or column number, a duration that is the checked value, a hash or an id: the
 # repair may have changed those (review of #816: lint errors on other lines, a performance assert at 4.2s, then 2.5s,
 # then 1.4s, are steps, not one failure).
@@ -172,7 +172,7 @@ _VOLATILE = (
     (re.compile(r'((?:failed|passed|errors?|skipped|warnings?)[^\n=]*?) in \d+(?:\.\d+)?s(?: \(\d+:\d{2}:\d{2}\))?'),
      r'\1 in <dur>'),
     (re.compile(r'(?:127\.0\.0\.1|localhost|0\.0\.0\.0):\d{2,5}'), 'localhost:<port>'),
-    (re.compile(r'/(?:tmp|var/folders|work|workspace|sandbox)[^\s:\'")\]]*'), '<path>'),
+    (re.compile(r'/(?:tmp|var/folders)[^\s:\'")\]]*'), '<path>'),
 )
 # one test of the repository: "tests/test_app.py::test_a26 - AssertionError: assert ..." (pytest's own summary line)
 _TEST_NODE = re.compile(r'^\s*(?:(?:FAILED|ERROR)\s+)?(?!test:)(?P<node>\S+\.py::\S+)(?:\s+-\s+(?P<detail>.*))?$')
@@ -183,7 +183,8 @@ STABLE_MESSAGE_CHARS = 300
 def stable_failure_key(acceptance_id, message) -> tuple[str, str]:
     """What identifies a failure across rounds: the check and WHAT failed, never the run-to-run noise around it.
     A failing test is its node id, the exception class and the failure's own text (a different exception, assertion or
-    asserted VALUE is a different failure: review of #816, the strategy may never end a build that main would pass).
+    asserted VALUE is a different failure, so a repair that moves the failure along is not stopped as "the same").
+    This is not a guarantee that no build ends sooner than on main: STATUS.md names the two cases where it does.
     Any other message is itself with only the noise listed at _VOLATILE replaced (temp paths, full timestamps, pytest's
     total run time, memory addresses, local ports), whitespace collapsed, cut at STABLE_MESSAGE_CHARS. Idempotent: a key fed back in is returned unchanged (a resumed build reads
     its stored keys through this function again)."""
