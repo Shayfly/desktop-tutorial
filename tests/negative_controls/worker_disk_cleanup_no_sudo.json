@@ -19,6 +19,7 @@
     "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run",
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
     "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
    ]
@@ -71,6 +72,8 @@
     "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
+    "test_a_failed_docker_prune_fails_the_run_and_prints_no_skip_warning",
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run",
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
     "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
    ]
@@ -89,6 +92,7 @@
     "tests/test_worker_disk_cleanup_root.py"
    ],
    "expect_failed": [
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run",
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
     "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
    ]
@@ -143,6 +147,58 @@
    "expect_failed": [
     "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
     "test_the_safe_run_never_asks_for_root"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "set +e before the deep block: a failed docker prune or a refused root step no longer fails the run",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "if [ \"$deep\" -eq 1 ]; then\n  docker builder prune",
+     "new": "set +e  # NEGATIVE CONTROL\nif [ \"$deep\" -eq 1 ]; then\n  docker builder prune"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_docker_prune_fails_the_run_and_prints_no_skip_warning",
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a refused journalctl is swallowed (partial sudo reads as success)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "    as_root journalctl --vacuum-time=3d\n",
+     "new": "    as_root journalctl --vacuum-time=3d || :\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an early exit 0 right after the skip warnings (the second disk report never runs)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason\"\n",
+     "new": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason\"\n    exit 0  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
    ]
   }
  ]
