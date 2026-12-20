@@ -232,6 +232,20 @@ _GAME_MULTI_NOTE = {
 }
 
 
+# The owner's game "שליח הכוכבים" (2026-12-20): "השיא נשמר בטלפון גם אחרי שסוגרים" asked for the ONE thing the kit saves (the best score, on the
+# device), yet its "נשמר" was read as a storing cue and the summary said saving a season or progress "is not built". A sentence that saves only the
+# best score is no such request; one that also names progress, a season or a level still is.
+_BEST_SCORE = re.compile(r'(?<![א-ת])[הבול]?שיא(?:\s+(?:ה)?אישי)?(?![א-ת])|\bhigh[\s-]?score|\bbest\s+score|أعلى\s+نتيجة', re.I)
+_MORE_THAN_BEST = re.compile(r'התקדמות|עונה|עונת|שלב|\bprogress|\bseason|\blevel|التقدم|الموسم|المرحلة', re.I)
+_STORAGE_SENTENCE = re.compile(r'[^.!?\n•]+')
+
+
+def _beyond_best_score(text: str) -> str:
+    """`text` without its sentences that save only the best score (which the kit does save, so there is nothing to say about it)."""
+    return ' '.join(x for x in _STORAGE_SENTENCE.findall(text or '')
+                    if not (_BEST_SCORE.search(x) and not _MORE_THAN_BEST.search(x)))
+
+
 def _game_storage_note(brief, lang: str) -> list[str]:
     """Review of #783 (B-1, S-3, round 2 S-1): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
     game_free/studio.js; one player per page). A request for a saved season or progress, a shared table, a profile or play online, said with or
@@ -244,7 +258,7 @@ def _game_storage_note(brief, lang: str) -> list[str]:
     text = d.customer_text(brief)
     kept = strip_negated(text) or ''
     out = []
-    if strong_cues(text) or _GAME_ONLINE.search(kept):
+    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):
         out.append(_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en'])
     if _GAME_MULTI.search(kept):
         out.append(_GAME_MULTI_NOTE[lang if lang in _GAME_MULTI_NOTE else 'en'])
