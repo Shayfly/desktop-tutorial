@@ -1,0 +1,346 @@
+"""V10 repair-quality map, task 1 (2026-12-20): the repair loop recognises "the same failure" and changes strategy for EVERY
+account, not only the owner's (docs/v10/REPAIR_QUALITY_MAP_HE.md, section A1 items 1-4; STATUS.md:1283: 48 builds with
+repair rounds in 30 days, 21 of them stopped on no_progress).
+
+Real here: AutonomousProductEngine (the loop production runs), pricing.repair_strategy, worker_tasks.install_repair_strategy
+and repair_strategy_evidence, the checkpoint round trip (ResumePoint). The replay of bld_590d9bc2 reuses tests/test_build_rescue
+(the real gates G3/G10/G5, the real generated-image transform, the app's own tests run in a subprocess) with a CUSTOMER
+account. RECONSTRUCTED, not production's: the scripted repair model and the loop scenarios (executor and repairer are
+functions of the repository text); the replay's page text, as test_build_rescue says. What this proves is the loop's
+decisions on those inputs; it does not prove what a production model would write, and no production build was read.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from omni_prod import asset_markers, generated_images as G, pricing, worker_tasks
+from omni_prod.autonomous_core import (STRATEGY_IDLE_ROUNDS, STRATEGY_STUCK_ROUNDS, AcceptanceFailure,
+                                       AutonomousProductEngine, ExecutionReport, ResumePoint, _other_failures_first,
+                                       _strategy_step, stable_failure_key)
+from omni_prod.product_spec import AcceptanceCriterion, ProductSpec, Requirement
+from omni_prod.repository_patch import FilePatch
+from omni_prod.skill_units import gate as skill_gate
+from tests import test_build_rescue as R
+
+OWNER = pricing.OWNER_ACCOUNT_ID
+CUSTOMER = 'usr_customer_not_the_owner'
+SPEC = ProductSpec(title='t', summary='s', stack=('python',), requirements=(Requirement('R1', 'x'),),
+                   acceptance=(AcceptanceCriterion('A1', 'R1', 'one'), AcceptanceCriterion('A2', 'R1', 'two'),
+                               AcceptanceCriterion('A3', 'R1', 'three')))
+
+
+def env(flag):
+    return mock.patch.dict(os.environ, {'OMNI_REPAIR_STRATEGY': flag, 'OMNI_BUILD_RESCUE': 'off'})
+
+
+class StableKey(unittest.TestCase):
+    NODE = 'tests/test_app.py::test_a26_copy_quality'
+
+    def test_the_same_test_with_another_asserted_value_is_the_same_failure(self):
+        a = stable_failure_key('A26', f"{self.NODE} - AssertionError: assert '2026\\u002d12\\u002d14' is None")
+        b = stable_failure_key('A26', f"FAILED {self.NODE} - AssertionError: assert '2026-12-14' is None")
+        self.assertEqual(a, b)
+        self.assertEqual(a, ('A26', f'test:{self.NODE}|AssertionError'))
+
+    def test_another_exception_or_another_test_or_another_check_is_another_failure(self):
+        base = stable_failure_key('A26', f'{self.NODE} - AssertionError: x')
+        self.assertNotEqual(base, stable_failure_key('A26', f'{self.NODE} - KeyError: x'))
+        self.assertNotEqual(base, stable_failure_key('A26', 'tests/test_app.py::test_a27_hours - AssertionError: x'))
+        self.assertNotEqual(base, stable_failure_key('A27', f'{self.NODE} - AssertionError: x'))
+
+    def test_timings_paths_line_numbers_and_ids_do_not_make_a_new_failure(self):
+        a = stable_failure_key('preview', 'GET / returned 500 after 0.31s at /tmp/build-ab12/app.py:41 (bld_590d9bc2aa)')
+        b = stable_failure_key('preview', 'GET / returned 500 after 12.9s at /tmp/build-cd34/app.py:97 (bld_77ee11cc00)')
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, stable_failure_key('preview', 'GET / returned 404 after 0.31s'))   # a real difference stays
+
+    def test_idempotent(self):
+        for aid, msg in (('A26', f'{self.NODE} - AssertionError: assert 1 == 2'),
+                         ('preview', 'boom after 3.2s at /tmp/x/app.py:41 line 7 0xdeadbeef'), ('G3', 'plain message')):
+            once = stable_failure_key(aid, msg)
+            self.assertEqual(stable_failure_key(*once), once)
+
+    def test_plain_messages_are_kept(self):
+        self.assertEqual(stable_failure_key('A1', 'm'), ('A1', 'm'))        # test_repair_fingerprint's own example
+
+
+class FlagIsStrict(unittest.TestCase):
+    def test_all_is_the_default(self):
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop('OMNI_REPAIR_STRATEGY', None)
+            self.assertTrue(pricing.repair_strategy(CUSTOMER))
+            self.assertTrue(pricing.repair_strategy(None))
+
+    def test_owner_and_off(self):
+        with env('owner'):
+            self.assertTrue(pricing.repair_strategy(OWNER))
+            self.assertFalse(pricing.repair_strategy(CUSTOMER))
+        with env('off'):
+            self.assertFalse(pricing.repair_strategy(OWNER))
+            self.assertFalse(pricing.repair_strategy(CUSTOMER))
+
+    def test_an_unknown_value_raises(self):
+        for raw in ('on', '1', 'true', 'ALL', 'founder', ''):
+            with env(raw), self.assertRaises(ValueError):
+                pricing.repair_strategy(OWNER)
+
+
+def bare_engine(**kw):
+    return AutonomousProductEngine(architect=mock.Mock(), generator=mock.Mock(), repairer=mock.Mock(),
+                                   executor=mock.Mock(), **kw)
+
+
+class Installer(unittest.TestCase):
+    def test_a_customer_gets_the_loop_switch_and_nothing_of_the_owner_rescue(self):
+        engine = bare_engine()
+        with env('all'):
+            self.assertTrue(worker_tasks.install_repair_strategy(engine, {'user_id': CUSTOMER}))
+            self.assertFalse(worker_tasks.install_build_rescue(engine, {'user_id': CUSTOMER}))
+        self.assertIs(engine.repair_strategy, True)
+        self.assertNotIn('build_rescue', vars(engine))                  # images and phone-pattern stay the owner's
+        self.assertEqual(worker_tasks.repair_strategy_evidence(engine), {'events': []})
+
+    def test_off_installs_nothing_and_leaves_no_evidence(self):
+        engine = bare_engine()
+        with env('off'):
+            self.assertFalse(worker_tasks.install_repair_strategy(engine, {'user_id': CUSTOMER}))
+        self.assertNotIn('repair_strategy', vars(engine))
+        self.assertIsNone(worker_tasks.repair_strategy_evidence(engine))
+
+    def test_an_unknown_flag_fails_the_build_loudly(self):
+        with env('maybe'), self.assertRaises(ValueError):
+            worker_tasks.install_repair_strategy(bare_engine(), {'user_id': CUSTOMER})
+
+    def test_the_real_build_path_installs_it(self):
+        """The worker's build function calls install_repair_strategy next to install_build_rescue (a source check: the
+        build function itself needs a database and a sandbox, which this test does not have)."""
+        tree = ast.parse(Path(worker_tasks.__file__).read_text(encoding='utf-8'))
+        homes = {}
+        for fn in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)):
+            names = {c.func.id for c in ast.walk(fn) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
+            for wanted in ('install_build_rescue', 'install_repair_strategy'):
+                if wanted in names and fn.name != wanted:
+                    homes.setdefault(wanted, set()).add(fn.name)
+        self.assertTrue(homes.get('install_repair_strategy'), homes)
+        self.assertEqual(homes['install_repair_strategy'], homes['install_build_rescue'])
+
+    def test_the_evidence_is_json(self):
+        engine = bare_engine()
+        engine.repair_strategy = True
+        engine.repair_strategy_events = [{'round': 3, 'event': 'switched', 'resisted': 'A1', 'why': 'x'}]
+        json.dumps(worker_tasks.repair_strategy_evidence(engine))
+
+
+# ---------------------------------------------------------------- the loop, on scripted executor and repairer
+
+class Gen:
+    def __init__(self, first):
+        self.first = first
+
+    def generate(self, spec):
+        return (FilePatch('app.py', self.first),)
+
+
+class Architect:
+    def create_spec(self, prompt):
+        return SPEC
+
+
+class Exec:
+    """The sandbox's verdict as a function of app.py's text: states[text] -> [(acceptance_id, message), ...]."""
+
+    def __init__(self, table):
+        self.table, self.runs = table, 0
+
+    def execute(self, *, repository, spec):
+        self.runs += 1
+        rows = self.table[repository['app.py']]
+        return ExecutionReport(not rows, tuple(AcceptanceFailure(a, m) for a, m in rows), '')
+
+
+class Repairer:
+    """The repair model: the next text after the current one (a function of app.py), and what it was told."""
+
+    def __init__(self, nxt):
+        self.nxt, self.calls, self.told = nxt, 0, []
+
+    def repair(self, *, spec, repo_summary, failures):
+        self.calls += 1
+        self.told.append([f['acceptance_id'] for f in failures])
+        return (FilePatch('app.py', self.nxt[repo_summary['_repository']['app.py']]),)
+
+
+def run_loop(table, nxt, *, strategy, first='v0', retries=0, hook=None, resume=None, rounds=6):
+    exe, rep = Exec(table), Repairer(nxt)
+    engine = AutonomousProductEngine(architect=Architect(), generator=Gen(first), repairer=rep, executor=exe,
+                                     max_repair_rounds=rounds, repair_ceiling=rounds)
+    engine.no_progress_retries = retries
+    if hook is not None:
+        engine.checkpoint_hook = hook
+    with env('all' if strategy else 'off'):
+        worker_tasks.install_repair_strategy(engine, {'user_id': CUSTOMER})
+        result = engine.build('x', resume=resume)
+    return engine, result, rep, exe
+
+
+def a1(n):
+    return ('A1', f'tests/test_app.py::test_a1 - AssertionError: assert {n} == 5')
+
+
+# one failing test whose assertion text changes with every repair (the model changes the value, never the cause)
+SAME_TEST = {f'v{i}': [a1(i)] for i in range(8)}
+SAME_TEST_NEXT = {f'v{i}': f'v{i + 1}' for i in range(8)}
+
+# A, B, A, B ...: two different failing checks that alternate, the message of A carrying a timing that differs each time
+CYCLE = {f'v{i}': [('A1', f'GET / failed after {0.3 + i}s')] if i % 2 == 0 else [('A2', 'form does not save')]
+         for i in range(8)}
+
+# real progress: one more check fixed every round, whatever the timing text says
+PROGRESS = {'v0': [('A1', 'a after 1.1s'), ('A2', 'b after 1.2s'), ('A3', 'c after 1.3s')],
+            'v1': [('A2', 'b after 2.2s'), ('A3', 'c after 2.3s')], 'v2': [('A3', 'c after 3.3s')], 'v3': []}
+
+
+class SameFailureWithChangingText(unittest.TestCase):
+    def test_on_stops_at_once_off_pays_every_round(self):
+        _, on, rep_on, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=True)
+        _, off, rep_off, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=False)
+        self.assertEqual((on.status, on.stop_reason, rep_on.calls), ('failed', 'no_progress_same_failure', 1))
+        self.assertEqual((off.stop_reason, rep_off.calls), ('max_repair_rounds', 6))      # the old loop, unchanged
+        self.assertLessEqual(rep_on.calls, rep_off.calls)                                 # never more model calls
+
+    def test_the_second_chance_stays_the_same_ceiling(self):
+        _, on, rep_on, _ = run_loop(SAME_TEST, SAME_TEST_NEXT, strategy=True, retries=1)
+        self.assertEqual((on.stop_reason, rep_on.calls), ('no_progress_same_failure', 2))  # one extra round, as before
+
+
+class CycleAcrossRounds(unittest.TestCase):
+    def test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop(self):
+        engine, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True)
+        self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 2))
+        self.assertIn('going round', engine.trace[-1]['stopped'])                         # said out loud, not silent
+
+    def test_without_the_strategy_the_cycle_is_paid_for_to_the_ceiling(self):
+        _, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=False)
+        self.assertEqual((result.stop_reason, rep.calls), ('max_repair_rounds', 6))
+
+    def test_real_progress_is_never_stopped(self):
+        nxt = {'v0': 'v1', 'v1': 'v2', 'v2': 'v3'}
+        engine, result, rep, _ = run_loop(PROGRESS, nxt, strategy=True)
+        self.assertEqual((result.status, result.stop_reason, result.repair_rounds), ('ready', 'passed', 3))
+        self.assertEqual(getattr(engine, 'repair_strategy_events', []), [])
+
+
+class Resume(unittest.TestCase):
+    def test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does(self):
+        seen = []
+        run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, hook=lambda stage, payload: seen.append((stage, payload)))
+        rounds = [(s, p) for s, p in seen if s == 'round']
+        loop = json.loads(json.dumps(rounds[1][1]['loop']))              # after repair round 1: JSON only
+        self.assertEqual(loop['rounds'], 1)
+        self.assertTrue(loop['notes']['signature_history'])
+        point = ResumePoint('round', rounds[1][1]['spec'], 1, json.loads(json.dumps(rounds[1][1]['repository'])), loop)
+        _, result, rep, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, resume=point)
+        self.assertEqual((result.stop_reason, rep.calls), ('no_progress_same_failure', 1))
+
+    def test_a_checkpoint_from_before_the_history_still_resumes(self):
+        seen = []
+        run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, hook=lambda stage, payload: seen.append((stage, payload)))
+        payload = [p for s, p in seen if s == 'round'][1]
+        loop = json.loads(json.dumps(payload['loop']))
+        del loop['notes']['signature_history']
+        point = ResumePoint('round', payload['spec'], 1, json.loads(json.dumps(payload['repository'])), loop)
+        _, result, _, _ = run_loop(CYCLE, SAME_TEST_NEXT, strategy=True, resume=point)
+        self.assertIn(result.status, ('failed', 'ready'))                  # it ends; a bound still holds
+
+    def test_off_leaves_the_notes_as_before(self):
+        seen = []
+        run_loop(CYCLE, SAME_TEST_NEXT, strategy=False, hook=lambda stage, payload: seen.append((stage, payload)))
+        self.assertTrue(all('signature_history' not in p['loop']['notes'] for s, p in seen if s == 'round'))
+
+    def test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key(self):
+        engine = bare_engine()
+        engine.trace = []
+        stale = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - AssertionError: assert 1 == 5')
+        strat = {'stuck': 0, 'idle': 0, 'switched': None, 'last': [['A1', stale.message]], 'head': ['A1', stale.message]}
+        now = AcceptanceFailure('A1', 'tests/test_app.py::test_a1 - AssertionError: assert 2 == 5')
+        report = ExecutionReport(False, (now,))
+        _strategy_step(engine, strat, 1, [now], report)
+        self.assertEqual(strat['stuck'], 1)                                  # the same failure, not a "new best version"
+
+
+class BoundedAndSaid(unittest.TestCase):
+    def test_a_loop_whose_failures_keep_changing_is_still_bounded_by_the_round_ceiling(self):
+        # the failing check's text changes in a way no key may ignore (a different value each round): not "the same
+        # failure", so only the plan's ceiling ends it -- the strategy never adds a round, and the result says why
+        table = {f'v{i}': [('A1', 'stuck'), ('A2', f'other {i}')] for i in range(8)}
+        _, result, rep, _ = run_loop(table, SAME_TEST_NEXT, strategy=True)
+        self.assertEqual((result.status, result.stop_reason, rep.calls), ('failed', 'max_repair_rounds', 6))
+
+    def test_the_single_resisted_failure_is_told_to_look_for_another_cause(self):
+        failures = [{'acceptance_id': 'A1', 'message': 'tests/test_app.py::test_a1 - AssertionError: assert 3 == 5',
+                     'evidence': ''}]
+        strat = {'stuck': 2, 'idle': 0, 'switched': 3, 'last': [], 'head': ['A1', 'test:tests/test_app.py::test_a1|AssertionError']}
+        out = _other_failures_first(failures, strat)
+        self.assertEqual([f['acceptance_id'] for f in out], ['A1', 'NO_PROGRESS'])
+        self.assertIn('different cause', out[-1]['message'])
+
+    def test_the_bounds_are_the_ones_the_owner_rescue_had(self):
+        self.assertEqual((STRATEGY_STUCK_ROUNDS, STRATEGY_IDLE_ROUNDS), (2, 2))
+
+
+# ---------------------------------------------------------------- the owner's build, replayed for a customer
+
+def customer_replay(*, strategy: bool, stubborn: bool):
+    sandbox, repairer = R.LocalSandbox(), R.ScriptedRepairer(stubborn)
+    engine = AutonomousProductEngine(architect=R.Architect(), generator=R.Generator(), repairer=repairer,
+                                     executor=sandbox, max_repair_rounds=6, repair_ceiling=6)
+    engine.no_progress_retries = 1
+    imgs = R.images()
+    engine.repository_transform = G._Transform(None, imgs)
+    engine.executor = G.GeneratedImagesExecutor(engine.executor, imgs, frozenset({'cap-hero'}))
+    asset_markers.install(engine)
+    flags = {'OMNI_ROUND_PREFLIGHT': '0', 'OMNI_BUILD_RESCUE': 'off', 'OMNI_REPAIR_STRATEGY': 'all' if strategy else 'off',
+             **{f'OMNI_GATE_{g}': 'block' for g in R.REAL_GATES}}
+    with mock.patch.dict(os.environ, flags):
+        for g in R.REAL_GATES:
+            skill_gate.install(engine, g)
+        worker_tasks.install_build_rescue(engine, {'user_id': CUSTOMER})
+        worker_tasks.install_repair_strategy(engine, {'user_id': CUSTOMER})
+        result = engine.build(R.BRIEF)
+    return engine, result, repairer
+
+
+class CustomerReplayOfBld590d9bc2(unittest.TestCase):
+    """production's symptom for a customer (STATUS.md:267): every round repairs the same first failure."""
+
+    def test_off_repairs_the_same_first_failure_six_times(self):
+        _, result, repairer = customer_replay(strategy=False, stubborn=False)
+        self.assertEqual(set(repairer.firsts), {'A26'})
+        self.assertEqual((result.stop_reason, repairer.calls), ('max_repair_rounds', 6))
+
+    def test_on_changes_target_for_a_customer_and_never_calls_more(self):
+        engine, result, repairer = customer_replay(strategy=True, stubborn=False)
+        _, _, off = customer_replay(strategy=False, stubborn=False)
+        self.assertGreater(len(set(repairer.firsts)), 1, repairer.firsts)      # it stopped repairing only A26
+        self.assertEqual(engine.repair_strategy_events[0]['event'], 'switched')
+        self.assertEqual(engine.repair_strategy_events[0]['resisted'], 'A26')
+        self.assertLessEqual(repairer.calls, off.calls)
+        self.assertLessEqual(result.repair_rounds, 6)
+
+    def test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version(self):
+        engine, result, repairer = customer_replay(strategy=True, stubborn=True)
+        _, _, off = customer_replay(strategy=False, stubborn=True)
+        self.assertEqual([e['event'] for e in engine.repair_strategy_events], ['switched', 'stopped'])
+        self.assertEqual(result.stop_reason, 'no_progress_same_failure')
+        self.assertLess(repairer.calls, off.calls)
+        self.assertEqual(worker_tasks.repair_strategy_evidence(engine)['events'][0]['event'], 'switched')
+        self.assertIn('"2026-12-14"', result.repository['pages.py'])           # the best version, round 0's page
+
+
+if __name__ == '__main__':
+    unittest.main()

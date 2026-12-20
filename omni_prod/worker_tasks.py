@@ -1397,6 +1397,27 @@ def install_build_rescue(engine, request) -> bool:
     return True
 
 
+def install_repair_strategy(engine, request) -> bool:
+    """OMNI_REPAIR_STRATEGY (pricing.repair_strategy; V10 task 1): the repair loop's change of target for every account
+    by default, not only the owner's. It sets only the loop's own switch; the owner's image rescue and phone-pattern
+    fix stay behind OMNI_BUILD_RESCUE=owner. An invalid flag value raises: the build fails loudly, never silently
+    runs without the switch."""
+    from .pricing import repair_strategy
+    if not repair_strategy((request or {}).get('user_id')):
+        return False
+    getattr(engine, 'core', engine).repair_strategy = True
+    return True
+
+
+def repair_strategy_evidence(engine) -> dict | None:
+    """The build's `repair_strategy` evidence: the switch events of the loop (empty list = installed, never needed), or
+    None when the loop had no strategy switch installed."""
+    own = getattr(getattr(engine, 'core', engine), '__dict__', {})
+    if not own.get('repair_strategy'):
+        return None
+    return {'events': [dict(e) for e in (own.get('repair_strategy_events') or [])]}
+
+
 def build_rescue_evidence(engine) -> dict | None:
     """The build's `build_rescue` evidence (install_build_rescue), or None when it was not installed."""
     own = getattr(getattr(engine, 'core', engine), '__dict__', {})      # set by install_build_rescue, never delegated
@@ -1768,6 +1789,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
             lambda messages: needs_customer_input(messages, build_prompt))
         install_build_rescue(engine, request)
+        install_repair_strategy(engine, request)    # V10 task 1: every account, not only the owner's
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
@@ -2143,6 +2165,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)
     if dropped_icons:
         evidence['generated_icons_dropped'] = dropped_icons   # an uploaded logo won over a generated icon (said, not silent)
+    strategy = repair_strategy_evidence(engine)
+    if strategy is not None:                                  # V10 task 1: when the loop changed target, and why
+        evidence['repair_strategy'] = strategy
     rescue = build_rescue_evidence(engine)
     if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
         evidence['build_rescue'] = rescue
