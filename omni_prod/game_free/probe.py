@@ -39,6 +39,7 @@ touch screen:
   art_unused         generated art exists and the game never draws it
 
 It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
+It warns, and does NOT refuse, when on a phone the declared playing area runs under the on-screen controls (measures.layout_warnings, play_under_controls).
 Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
 
 This file imports nothing of omni_prod: sandbox_script() stages its source into the browser sandbox and runs it there.
@@ -68,6 +69,7 @@ MIN_MOVE_UNITS = 4           # a stick or a direction button must move a tracked
 RUN_STEPS = 150
 PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
 
+UNDER_CONTROLS_SLACK = 0.02         # of g.H: a play area that ends this little under the controls' line is not warned about
 _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
   for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
     seen.add((d[0] >> 2) + ',' + (d[1] >> 2) + ',' + (d[2] >> 2)); } return seen.size; }"""
@@ -409,6 +411,12 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 if min(b['w'], b['h']) < MIN_TARGET_PX or not b['inside']:
                     bad('no_touch_controls', f"a control is {min(b['w'], b['h']):.0f} px or outside the screen; at least {MIN_TARGET_PX} px and inside")
                     break
+            # the on-screen controls cover the bottom band (g.safe.bottom): a playing area that runs under them puts what the player must see under a thumb (the owner's game, 2026-12-20:
+            # asteroids under the joystick). A WARNING in measures.layout_warnings, never a refusal: a platformer's ground may lie under the buttons on purpose.
+            sb, pl = (st.get('safe') or {}).get('bottom') or 0, decl.get('play')
+            if sb > 0 and pl and pl['y'] + pl['h'] > w['H'] - sb + UNDER_CONTROLS_SLACK * w['H']:
+                m['layout_warnings'] = [f"play_under_controls: g.play reaches {pl['y'] + pl['h']:.0f} of {w['H']:.0f} units, and the on-screen controls cover everything below {w['H'] - sb:.0f} (g.H - g.safe.bottom): "
+                                        "keep the playing area, and what moves in it, above g.H - g.safe.bottom"]
         # determinism and input effect: the same seed, scripted input, the picture compared
         W, H = w['W'], w['H']
 
