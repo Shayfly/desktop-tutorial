@@ -39,6 +39,7 @@ touch screen:
   art_unused         generated art exists and the game never draws it
 
 It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
+The declared playing area is measured against the screen between the kit's HUD band (g.safe.top) and its controls band (g.safe.bottom).
 It warns, and does NOT refuse, when on a phone the declared playing area runs under the on-screen controls (measures.layout_warnings, play_under_controls).
 Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
 
@@ -69,6 +70,7 @@ MIN_MOVE_UNITS = 4           # a stick or a direction button must move a tracked
 RUN_STEPS = 150
 PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
 
+MIN_USABLE = 0.4                  # the usable share of the screen's height (between the kit's two bands) is never taken below this, so a band cannot inflate a share without bound
 UNDER_CONTROLS_SLACK = 0.02         # of g.H: a play area that ends this little under the controls' line is not warned about
 _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
   for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
@@ -392,8 +394,12 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad_for_customer('play_not_declared', 'the game never set g.play = {x, y, w, h} (world units) to the area where the game is played (the pitch, the arena, the board)' + (f": g.play is a {decl['playRaw']}, not an object of four finite numbers" if decl['playRaw'] else '') + '; add it to update, for example: g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };', CUSTOMER['play_not_declared'])
         else:
             pl = decl['play']
-            share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)
-            m['play'] = {'rect': pl, 'share': round(share, 3)}
+            # the share of the USABLE screen: the band of the HUD (g.safe.top) and the band of the on-screen controls (g.safe.bottom) are the kit's, so a game that keeps its playing
+            # area between them, as the prompt asks, is measured against what is left (a phone held sideways: a 102-unit HUD band of 390 px took a stick-and-turbo layout to 44.5%)
+            sf = st.get('safe') or {}
+            usable = max(MIN_USABLE, (w['H'] - (sf.get('top') or 0) - (sf.get('bottom') or 0)) / w['H'])
+            share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch * usable)
+            m['play'] = {'rect': pl, 'share': round(share, 3), 'usable': round(usable, 3)}
             if pl['w'] <= 0 or pl['h'] <= 0 or pl['x'] < -1 or pl['y'] < -1 or pl['x'] + pl['w'] > w['W'] + 1 or pl['y'] + pl['h'] > w['H'] + 1:
                 bad_for_customer('play_area_small', f"g.play {pl} is empty or sticks out of the canvas ({w['W']:.0f} x {w['H']:.0f} units)", CUSTOMER['play_area_small'])
             elif share < MIN_PLAY_AREA and not (share >= SQUARE_MIN_AREA and BOARD_RATIO[0] <= pl['w'] / pl['h'] <= BOARD_RATIO[1] and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS):
