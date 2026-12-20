@@ -59,7 +59,8 @@
       ],
       "expect_failed": [
         "test_default_is_off_and_a_bad_value_raises",
-        "test_off_sends_exactly_the_prompt_of_main"
+        "test_off_sends_exactly_the_prompt_of_main",
+        "test_the_flag_is_read_once_where_a_build_makes_its_context_and_a_mistyped_value_raises_before_any_paid_call"
       ]
     },
     {
@@ -85,8 +86,8 @@
       "mutations": [
         {
           "file": "omni_prod/skill_selection.py",
-          "old": "                if self.kind == KIND_UNKNOWN:",
-          "new": "                if False:"
+          "old": "            if self.kind == KIND_UNKNOWN:",
+          "new": "            if False:"
         }
       ],
       "targets": [
@@ -94,6 +95,23 @@
       ],
       "expect_failed": [
         "test_an_unknown_product_kind_is_never_focused"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the build's context is made without the flag, so switching OMNI_SKILL_FOCUS on does nothing",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "SkillContext(focus_on=skill_focus_on())",
+          "new": "SkillContext()"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_the_flag_is_read_once_where_a_build_makes_its_context_and_a_mistyped_value_raises_before_any_paid_call"
       ]
     }
   ]

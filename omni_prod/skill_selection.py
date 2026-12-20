@@ -181,12 +181,8 @@ class SkillContext:
     basis: str = 'nothing observed yet'
     observing: bool = True
     mentions_game: bool = False
+    focus_on: bool = False         # stage B (OMNI_SKILL_FOCUS), decided by the one who makes the build's context (investor_app._live_components reads the flag once, where a mistyped value raises before any paid call)
     records: list[dict] = field(default_factory=list)
-
-    def __post_init__(self):
-        if self.observing:
-            from .feature_flags import skill_focus_on
-            skill_focus_on()       # a mistyped OMNI_SKILL_FOCUS raises here, where the build's agents are made, not after the architect was paid for
 
     def observe(self, kind: str, basis: str) -> None:
         # content_site is the most specific thing the platform records, so it wins over web; unknown never replaces a kind.
@@ -208,20 +204,18 @@ class SkillContext:
     def system(self, role: str, base: str, default: str, failures=None) -> str:
         """The system prompt of `role` for this build. `default` is the old whole prompt (base + every skill of the
         role); it is returned byte for byte whenever nothing is left out, so an unknown kind changes nothing.
-        `failures` are the failures of a repair round; they matter only with OMNI_SKILL_FOCUS on (off by default)."""
+        `failures` are the failures of a repair round; they matter only when the context was made with focus_on (the flag OMNI_SKILL_FOCUS, off by default)."""
         if not self.observing:
             return default
         focus = None
-        if role == SR.ROLE_REPAIR and failures:
-            from .feature_flags import skill_focus_on
-            if skill_focus_on():
-                named, every = failed_skills(failures)
-                if self.kind == KIND_UNKNOWN:
-                    log.info('skill_selection: repair round not focused (the product kind is unknown); every skill is loaded')
-                elif every:
-                    focus = named
-                else:
-                    log.info('skill_selection: repair round not focused (a failure names no skill of the repair role); every skill is loaded')
+        if role == SR.ROLE_REPAIR and failures and self.focus_on:
+            named, every = failed_skills(failures)
+            if self.kind == KIND_UNKNOWN:
+                log.info('skill_selection: repair round not focused (the product kind is unknown); every skill is loaded')
+            elif every:
+                focus = named
+            else:
+                log.info('skill_selection: repair round not focused (a failure names no skill of the repair role); every skill is loaded')
         selection = select(role, self.kind, self.mentions_game, focus)
         self._record(selection)
         if not selection.skipped:

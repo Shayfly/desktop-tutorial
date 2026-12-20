@@ -37,13 +37,15 @@ class Recorder:
 
 
 def repair(failures, *, flag='on', kind=SS.KIND_WEB, context=None):
+    """One repair round. `flag` is the value of OMNI_SKILL_FOCUS as the build's context is made (investor_app._live_components reads it once and hands the answer to SkillContext)."""
+    from omni_prod.feature_flags import skill_focus_on
     gateway = Recorder()
-    ctx = context or SS.SkillContext(kind=kind)
     env = {'OMNI_SKILL_FOCUS': flag} if flag is not None else {}
     with mock.patch.dict(os.environ, env, clear=False):
         if flag is None:
             os.environ.pop('OMNI_SKILL_FOCUS', None)
-        AA.RepairAgent(gateway, ctx).repair(spec=SPEC, repo_summary={'files': []}, failures=failures)
+        ctx = context or SS.SkillContext(kind=kind, focus_on=skill_focus_on())
+    AA.RepairAgent(gateway, ctx).repair(spec=SPEC, repo_summary={'files': []}, failures=failures)
     return gateway.systems[0], ctx
 
 
@@ -147,13 +149,26 @@ class TestFocus(unittest.TestCase):
         sent, _ = repair([review('skill.visual_design'), summary])
         self.assertEqual(sent, repair([review('skill.visual_design'), summary], flag='off')[0], 'the whole prompt of the kind, as with the flag off')
 
-    def test_a_mistyped_flag_raises_where_the_context_of_a_build_is_made_not_after_the_architect_is_paid(self):
-        with mock.patch.dict(os.environ, {'OMNI_SKILL_FOCUS': 'yes'}):
-            with self.assertRaises(ValueError):
-                SS.SkillContext()
-            SS.SkillContext(observing=False)               # an agent with no shared context never reads it
-        with mock.patch.dict(os.environ, {'OMNI_SKILL_FOCUS': 'on'}):
-            SS.SkillContext()
+    def test_the_flag_is_read_once_where_a_build_makes_its_context_and_a_mistyped_value_raises_before_any_paid_call(self):
+        from types import SimpleNamespace
+        from omni_prod import investor_app
+        def components(value):
+            env = {} if value is None else {'OMNI_SKILL_FOCUS': value}
+            with mock.patch.dict(os.environ, env, clear=False), \
+                    mock.patch.object(investor_app, '_model_gateway_and_executor', return_value=(SimpleNamespace(recorder=None), object())):
+                if value is None:
+                    os.environ.pop('OMNI_SKILL_FOCUS', None)
+                return investor_app._live_components()[0]
+        self.assertIs(components(None).skill_context.focus_on, False)
+        self.assertIs(components('off').skill_context.focus_on, False)
+        self.assertIs(components('on').skill_context.focus_on, True)
+        with self.assertRaises(ValueError):
+            components('yes')              # raised while the agents are made: no model was asked
+
+    def test_a_context_made_without_the_flag_never_focuses(self):
+        sent, ctx = repair([review('skill.visual_design')], flag='on', context=SS.SkillContext(kind=SS.KIND_WEB))
+        self.assertEqual(sent, AA._REPAIR_BASE + SS.guidance_text('repair', SS.select('repair', SS.KIND_WEB)))
+        self.assertNotIn('focus', ctx.records[0])
 
     def test_focus_only_touches_the_repair_role(self):
         for role in ('architect', 'generator', 'evolution'):

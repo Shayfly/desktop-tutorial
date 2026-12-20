@@ -986,7 +986,8 @@ def _live_components():
     recorder=getattr(gateway,'recorder',None)
     if recorder is not None: executor=RecordingExecutor(executor,recorder)
     from .skill_selection import SkillContext
-    skills=SkillContext()     # one build's product kind, shared by its three prompt-writing agents (skill_selection)
+    from .feature_flags import skill_focus_on     # OMNI_SKILL_FOCUS (off by default): read once, here, so a mistyped value raises before any paid call
+    skills=SkillContext(focus_on=skill_focus_on())     # one build's product kind, shared by its three prompt-writing agents (skill_selection)
     engine=AutonomousProductEngine(architect=ArchitectAgent(TaskTaggedGateway(gateway,'architecture'),skills),generator=GeneratorAgent(TaskTaggedGateway(gateway,'codegen'),skills),repairer=RepairAgent(TaskTaggedGateway(gateway,'repair'),skills),
         # CEO 2026-11-08: up to 6 repair rounds for a product build (was 3). The build's hard cost cap still stops
         # repairs once the budget is spent; OMNI_MAX_REPAIR_ROUNDS may lower it, never above REPAIR_ROUNDS_HARD_MAX.
