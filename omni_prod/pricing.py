@@ -392,14 +392,14 @@ def build_rescue(account_id) -> bool:
 
 
 def repair_strategy(account_id) -> bool:
-    """OMNI_REPAIR_STRATEGY (V10 repair-quality map, task 1, 2026-12-20): 'all' (the default), 'owner' or 'off'. Whether the
+    """OMNI_REPAIR_STRATEGY (V10 repair-quality map, task 1, 2026-12-20): 'owner' (the default), 'all' or 'off'. Whether the
     repair loop changes target when one failure resists two rounds (the other failures first, images first) and stops
-    after two more rounds with no better version (autonomous_core._strategy_step). Until now it ran for the owner's
-    account only, behind OMNI_BUILD_RESCUE=owner; every other customer's loop repeated the same failure in the same
-    order. It adds no model call: it reorders what the next repair is told, and can only end a build sooner, never
-    later, so the plan's repair-round ceiling is untouched. 'owner' keeps the old reach, 'off' turns it off (the
-    kill switch). Any other value raises: no silent default."""
-    raw = os.getenv('OMNI_REPAIR_STRATEGY', 'all').strip()
+    after two more rounds with no better version (autonomous_core._strategy_step). It ran for the owner's
+    account only, behind OMNI_BUILD_RESCUE=owner, and the default stays the owner's account only (the owner's order of
+    2026-12-20, relayed by the orchestrator: no widening to customer accounts now, it already works for him); 'all'
+    is an allowed value the owner may turn on. It adds no model call: it reorders what the next repair is told, and can only end a build sooner, never
+    later, so the plan's repair-round ceiling is untouched. 'off' turns it off (the kill switch). Any other value raises: no silent default."""
+    raw = os.getenv('OMNI_REPAIR_STRATEGY', 'owner').strip()
     if raw not in ('all', 'owner', 'off'):
         raise ValueError(f"OMNI_REPAIR_STRATEGY must be 'all', 'owner' or 'off', not {raw!r}")
     return raw == 'all' or (raw == 'owner' and owner_account(account_id))

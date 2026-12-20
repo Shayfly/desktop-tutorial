@@ -83,7 +83,7 @@
     "test_a_checkpoint_from_before_the_history_still_resumes",
     "test_a_customer_gets_the_loop_switch_and_nothing_of_the_owner_rescue",
     "test_a_failure_set_that_comes_back_after_a_different_one_stops_the_loop",
-    "test_all_is_the_default",
+    "test_all_reaches_every_account_only_when_the_owner_turns_it_on",
     "test_on_changes_target_for_a_customer_and_never_calls_more",
     "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
     "test_on_stops_at_once_off_pays_every_round",
@@ -115,7 +115,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        install_repair_strategy(engine, request)    # V10 task 1: every account, not only the owner's\n",
+     "old": "        install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)\n",
      "new": ""
     }
    ],
@@ -279,6 +279,23 @@
    ],
    "expect_failed": [
     "test_the_history_is_in_the_checkpoint_and_a_resumed_build_stops_where_the_whole_one_does"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "The default reaches every account again (the owner ordered the owner only)",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "os.getenv('OMNI_REPAIR_STRATEGY', 'owner')",
+     "new": "os.getenv('OMNI_REPAIR_STRATEGY', 'all')"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_owner_is_the_default_and_no_customer_account_is_reached"
    ]
   }
  ]

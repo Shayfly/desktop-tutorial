@@ -1,5 +1,6 @@
-"""V10 repair-quality map, task 1 (2026-12-20): the repair loop recognises "the same failure" and changes strategy for EVERY
-account, not only the owner's (docs/v10/REPAIR_QUALITY_MAP_HE.md, section A1 items 1-4; STATUS.md:1283: 48 builds with
+"""V10 repair-quality map, task 1 (2026-12-20): the repair loop recognises "the same failure" and changes strategy. By the
+owner's order of 2026-12-20 the default reach is the OWNER's account; OMNI_REPAIR_STRATEGY=all (explicit) reaches every
+account, and the tests below run the loop under that value to prove the mechanism, not because it is the default (docs/v10/REPAIR_QUALITY_MAP_HE.md, section A1 items 1-4; STATUS.md:1283: 48 builds with
 repair rounds in 30 days, 21 of them stopped on no_progress).
 
 Real here: AutonomousProductEngine (the loop production runs), pricing.repair_strategy, worker_tasks.install_repair_strategy
@@ -70,9 +71,19 @@ class StableKey(unittest.TestCase):
 
 
 class FlagIsStrict(unittest.TestCase):
-    def test_all_is_the_default(self):
+    def test_owner_is_the_default_and_no_customer_account_is_reached(self):
         with mock.patch.dict(os.environ, {}):
             os.environ.pop('OMNI_REPAIR_STRATEGY', None)
+            self.assertTrue(pricing.repair_strategy(OWNER))
+            self.assertFalse(pricing.repair_strategy(CUSTOMER))
+            self.assertFalse(pricing.repair_strategy(None))
+            engine = bare_engine()
+            self.assertFalse(worker_tasks.install_repair_strategy(engine, {'user_id': CUSTOMER}))
+            self.assertNotIn('repair_strategy', vars(engine))
+            self.assertTrue(worker_tasks.install_repair_strategy(bare_engine(), {'user_id': OWNER}))
+
+    def test_all_reaches_every_account_only_when_the_owner_turns_it_on(self):
+        with env('all'):
             self.assertTrue(pricing.repair_strategy(CUSTOMER))
             self.assertTrue(pricing.repair_strategy(None))
 

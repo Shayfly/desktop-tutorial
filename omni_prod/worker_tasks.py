@@ -1398,8 +1398,8 @@ def install_build_rescue(engine, request) -> bool:
 
 
 def install_repair_strategy(engine, request) -> bool:
-    """OMNI_REPAIR_STRATEGY (pricing.repair_strategy; V10 task 1): the repair loop's change of target for every account
-    by default, not only the owner's. It sets only the loop's own switch; the owner's image rescue and phone-pattern
+    """OMNI_REPAIR_STRATEGY (pricing.repair_strategy; V10 task 1): the repair loop's change of target and its stable
+    failure identity, for the owner's account by default ('all' reaches every account when the owner turns it on). It sets only the loop's own switch; the owner's image rescue and phone-pattern
     fix stay behind OMNI_BUILD_RESCUE=owner. An invalid flag value raises: the build fails loudly, never silently
     runs without the switch."""
     from .pricing import repair_strategy
@@ -1789,7 +1789,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
             lambda messages: needs_customer_input(messages, build_prompt))
         install_build_rescue(engine, request)
-        install_repair_strategy(engine, request)    # V10 task 1: every account, not only the owner's
+        install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)
         # S4.2: every checkpoint of this run goes to object storage and to build_jobs.evidence_json (CheckpointWriter);
         # a build the janitor requeued to continue reads its last checkpoint back, every byte checked, and goes on
         resume = None
