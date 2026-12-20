@@ -202,6 +202,15 @@ def _opens_with_a_game(t: str) -> bool:
 
 
 def classify_family(text: str) -> str:
+    """The family of a request. The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a 3D request that names PLAY ("3D shooter",
+    "יריות בתלת מימד", a 3D platformer) is a game, built in 2D with one line saying so, never the 3D refusal. A 3D scene or model stays 3D."""
+    family = _classify_family(text)
+    if family == '3d_experience' and _PLAYS_PRODUCT.search(text or ''):
+        return 'game'
+    return family
+
+
+def _classify_family(text: str) -> str:
     t = _norm(text)
     explicit = _explicit(t)         # the explicitly requested product wins over incidental feature keywords
     if explicit:
@@ -336,9 +345,25 @@ def asks_for_3d_game(text: str) -> bool:
     return False                                       # no counted 3D token: 2D (a 2D word, a negated or an apparent 3D one, or none)
 
 
+# The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): for now every GAME is built in 2D. A game is never planned as 3D; when its words ask for
+# 3D (asks_for_3d_game, above), the summary says so in one line (conversation.supervisor._game_3d_note) and the game is built in 2D. A 3D
+# experience that is no game (a model, a scene, a viewer) keeps is_3d_request.
+_PLAYS = re.compile(r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
+                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|[הבלמו]?מרוצ', re.I)
+
+
+# a word of play that names the product ("a game studio", "a game company" are not a game)
+_PLAYS_PRODUCT = re.compile(_PLAYS.pattern.replace(r'\bgames?\b', r'\bgames?\b(?!\s+(?:studios?|company|companies|developers?|engines?|stores?|shops?))'), re.I)
+
+
+def is_a_game(text: str) -> bool:
+    """A game, by its family or by a word of play (a genre is enough: "3D shooter"); a 3D viewer or scene is not one."""
+    return classify_family(text) == 'game' or (is_game_request(text) and bool(_PLAYS_PRODUCT.search(text or '')))
+
+
 def plans_3d(text: str) -> bool:
-    """What the planner reads: a game is 3D only by asks_for_3d_game; a 3D experience that is no game (a model, a scene) stays is_3d_request."""
-    return asks_for_3d_game(text) if is_game_request(text) else is_3d_request(text)
+    """What the planner reads: never True for a game (2D only, the owner's decision of 2026-12-20); a 3D experience that is no game: is_3d_request."""
+    return False if is_a_game(text) else is_3d_request(text)
 
 
 def executable(family: str) -> bool:

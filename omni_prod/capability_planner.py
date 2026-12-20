@@ -760,8 +760,8 @@ class CapabilityPlanner:
                 # built. The unified plan's `game3d` means "a game"; the 3D target is planned only when the customer's words ask for 3D.
                 add("target.game.3d", "3D game target")
 
-        if explicit_2d:
-            add("target.game.2d", "2D game target")
+        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target. A game that SAYS "2D" was given the unpriced
+        # target.game.2d and told "a 2D game cannot be built" (the review of #840); it is planned exactly as any other game.
         if "saas" in low:
             add("target.saas", "SaaS product target")
         if self._has_any(low, "backend", "api", "rest api", "graphql", "שרת", "ממשק api"):
