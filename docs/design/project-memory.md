@@ -14,6 +14,11 @@ Revision 2 (same day) follows the coordinator's review of `ddd3a4d`, which came 
 - `inject` also covers the free-repair path;
 - retention is settled.
 
+Revision 3 follows the re-review of `6f7c250`:
+- `memory_fix_lost` now has a stored, model-free input (`fix_marks`);
+- an unavailable section makes it report "not checked";
+- nits fixed.
+
 Goal, in the directive's words: a customer's project should remember decisions, brief, brand, fixes and what failed,
 across builds and modifications.
 
@@ -38,7 +43,7 @@ Two keys name a project:
 | Account profile (`business_name`, language) | `creator_profiles` (`054_creator_profiles.sql:8-18`) | account |
 | Build request, both keys, contract id | `build_requests` (`015_...sql:28`, `020_...sql`) | both |
 | Build row and its evidence | `build_jobs` (`001_control_plane.sql:1`), `build_jobs.evidence_json` (`013_durable_async_builds.sql:41`) | internal |
-| Keys of `evidence_json` on a finished build | `billing`, `economics_*`, `cost_data_missing`, `skill_gates`, `g_apple`, `runtime_load`, `rtl_verify`, `app_states`, `app_design`, `click_flow`, `asset_plan`, `generated_icons_dropped`, `repair_strategy`, `build_rescue`, `image_weight` (`worker_tasks.py:2155-2199`); `gate_waste`, `product_review`, `browser_check` (`:2010-2016`); `checkpoint`, `recovery`, `checkpoint_build_id` (`:1531-1536`); `execution_plan` (`:2371`); `resume_from` (`investor_app.py:3832-3836`) | internal |
+| Keys of `evidence_json` on a finished build | `billing`, `economics_*`, `cost_data_missing`, `skill_gates`, `g_apple`, `runtime_load`, `rtl_verify`, `app_states`, `app_design`, `click_flow`, `asset_plan`, `generated_icons_dropped`, `repair_strategy`, `build_rescue`, `image_weight` (`worker_tasks.py:2155-2199`); `gate_waste`, `product_review`, `browser_check` (`:2010-2016`); `checkpoint`, `recovery`, `checkpoint_build_id` (`:1531-1536`); `execution_plan` (`:2371`); `resume_from` (`investor_app.py:3834`) | internal |
 | Failure record of a FAILED build, when `OMNI_BUILD_INCIDENTS` is `record` or `issue` | `evidence_json['build_incident']` (`omni_prod/build_incidents.py:1-30`, `:49`) | internal |
 | Per-check results | `build_stage_results` (`035_...sql:13`) | internal |
 | Versions (each repository, with its parent) | `project_versions` (`010_international_product.sql:13-20`) | internal |
@@ -90,14 +95,15 @@ So every row the digest needs survives, and the derived design below loses nothi
 
 **The conversation** (`ConversationSupervisor`):
 - It reads up to 500 earlier turns (`conversation/supervisor.py:1024`, `:1271`) and the latest brief.
-- It reads one line of build state: id, status, phase and task counts (`investor_app.py:2768-2788`, used at
-  `supervisor.py:4622-4628`).
+- It reads one line of build state: id, status, phase and task counts, plus `latest_version_id`
+  (`investor_app.py:2768-2788`, the version at `:2776-2785`; used at `supervisor.py:4622-4628`).
 - It does not read why a build failed or what modifications were made.
 
 **The read model** `GET /api/v28/projects/{id}/memory` (`investor_app.py:3236-3244` → `conversation/memory.py:35-84`):
 - It shows ten sections and is authorized through the caller's bearer token.
 - Nothing in a build, a modification or the conversation reads it. The deployment check asserts its
-  `schema == 'project-memory/1'` (`tools/deployment_verify.py:425`).
+  `schema == 'project-memory/1'` (`tools/deployment_verify.py:425`; the stub in
+  `tests/test_deployment_verification.py:410` hard-codes the same id).
 - It has no section for modifications, failures or brand. A database error in a section becomes the string
   `'unavailable'` (`memory.py:28-33`).
 
@@ -126,8 +132,10 @@ Each gap is inferred from code at `81bdea7`; section 7 says what that leaves unv
 add a module or a table.
 
 **Keys, bound without a bearer token.** The worker has no bearer token, so it never calls `resolve_project_key`:
-- A build already holds both keys in its request (`internal_project_id`, `public_project_id`; `worker_tasks.py:1499`,
-  `:1512-1513`).
+- A build holds the internal key in its request (`worker_tasks.py:1499`). `public_project_id` is optional there
+  (`:1514`, `request.get`). Only a bound request is sure to have it: the column is nullable (`015_...sql:25-28`), and
+  the trigger requires it only for a contract-bound request (`020_...sql:51-52`). Memory is built only for a bound
+  request; an unbound (legacy) one reports `missing: ['public_project_id']` and nothing is injected.
 - A modification holds the internal key. Its public id is the `public_project_id` of the contracted
   `build_requests` row that `contract_scope_for_version`'s lineage reaches (`:3084-3090`). That lookup is one more
   column in the same query, not a new one.
@@ -142,10 +150,11 @@ from a key that the row does not carry.
 - `failures`: FAILED `build_jobs` rows, at most 5. Each has `build_id`, `error_code`, `error_message` (redacted,
   300 chars) and the incident signature if there is one.
 - `brand`: `style`, `color`, `font`, `logo` and `references`, with their source, taken from **the brief revision bound
-  to the approved contract**. That is `build_approvals.brief_id` / `brief_revision` for the contract
-  (`030_...sql:46-50`). For a modification it is the contract prompt `contract_scope_for_version` already returns. It
-  is never the latest draft brief, which may hold unapproved edits. The section also gives the logo kit sha256 and the
-  attachment ids from that prompt's markers.
+  to the approved contract**. Builds and modifications reach it the same way: version lineage → contract id
+  (`contract_scope_for_version`'s `contracted` CTE, `worker_tasks.py:3084-3090`) → `build_approvals.brief_id`
+  (`030_...sql:46-50`) → `project_briefs`. A build enters that chain at its own contract id. It never reads the latest
+  draft brief, which may hold unapproved edits. The section also gives the logo kit sha256 and the attachment ids from
+  that brief's prompt markers.
 
 **The digest.** A new pure function, `digest(snapshot, *, max_chars=4000)`, returns
 `{text, sha256, sections, missing}`. Its priority order:
@@ -163,7 +172,7 @@ raises nothing and returns the missing sections in `missing`. The worker then ac
   stores `{'injected': False, 'missing': [...]}`. A digest that silently has no fixes is never given to a model.
 
 **Schema version.** The page gains keys, so `SCHEMA` becomes `'project-memory/2'`. `tools/deployment_verify.py:425`
-moves with it in the same PR.
+and the stub in `tests/test_deployment_verification.py:410` move with it in the same PR.
 
 **One flag, closed values:** `OMNI_PROJECT_MEMORY = off | record | inject`. Unset means `off`; any other value raises
 (CLAUDE.md section 3).
@@ -180,10 +189,28 @@ moves with it in the same PR.
   carries the approved contract to acceptance (law 9), with no second lookup.
 - **New build.** The digest goes in as engine context, beside `install_facts`. It does NOT go into the contract
   prompt, so the approved contract (`worker_tasks.py:1512-1513`) and gate 1 stay unchanged.
-- **`memory_fix_lost`, advisory only (coordinator's decision).** For each accepted fix in the digest, the build
-  re-checks that change's own acceptance outcome: the acceptance ids its `ChangeAssessment` referenced, or the
-  outcome the change stated. It does not compare files byte for byte with a regenerated repository.
-  - A fix that is not found is written as a warning in `evidence_json['project_memory']['fix_lost']`.
+- **`memory_fix_lost`, advisory only (coordinator's decision), model-free.**
+  - **What exists today is not enough.** `ChangeAssessment.acceptance_ids` (`change_policy.py:8-12`) is never stored:
+    `CandidateOutcome.to_evidence_dict` (`modification_engine.py:66-86`) omits it. The stored diff holds only paths
+    (`modification_diff.py:31-41`). Acceptance ids are also per spec, so they cannot be matched against a from-scratch
+    rebuild.
+  - **What is stored (M2).** When a modification completes, the worker computes `fix_marks` from the source and
+    candidate repositories it already holds, and writes it into the change's own
+    `modification_requests.evidence_json` (an existing JSONB column, no schema change). `fix_marks` is at most 8 text
+    fragments that the change ADDED. Each fragment is a line present in the candidate and absent from the source,
+    whitespace-collapsed and lower-cased, at least 16 characters long, taken from text files only (`.html`, `.css`,
+    `.js`, `.ts`, `.tsx`, `.jsx`, `.json`, `.md`), and not a pure import, bracket or comment line. The fragments are
+    chosen deterministically: the longest first, then by path. The same record holds the acceptance criterion texts
+    (not ids) that the assessment referenced, for the digest only.
+  - **What is compared (M4).** For each ACCEPTED change in the digest, the check counts how many of its `fix_marks`
+    occur, after the same normalisation, anywhere in the rebuilt repository's text files. The result is
+    `{modification_id, found, total}`. A change with `found == 0` is listed in
+    `evidence_json['project_memory']['fix_lost']`. The check is substring search only: no model call, no file-by-file
+    diff, no score.
+  - **Older changes.** An accepted change without `fix_marks` (completed before M2), or with an empty list (it only
+    deleted, or only touched binary files), is listed as `not_checkable`, never as lost or found.
+  - **Missing data.** When the `modifications` section is unavailable, `fix_lost` is the string
+    `'not checked: modifications unavailable'`, never `[]`.
   - The build's status never changes. A failed build releases credits and books the provider cost as company loss
     (`resolve_billing`, `worker_tasks.py:682-693`), so a blocking check would be a money change.
   - A blocking version is held for the owner (section 5).
@@ -235,13 +262,13 @@ Builds are unchanged until the flag moves.
 
 | PR | Content | Behaviour change | Negative controls (each mutation must turn a test red) |
 |---|---|---|---|
-| M1 | `snapshot()` gains `modifications`, `failures` and `brand` (from the approved revision); `digest()` is pure and wired to nothing; `SCHEMA` becomes `project-memory/2` together with `deployment_verify.py:425` | The memory page gains three keys and a new schema id | the `modifications` query filters on the public id instead of the internal key, so its rows vanish; the REJECTED filter is dropped; `brand` reads `briefs.latest()` instead of the approved revision; the `max_chars` bound is dropped; brand is ordered before accepted fixes; redaction of `error_message` is skipped; an `'unavailable'` section is reported as present instead of in `missing` |
-| M2 | The `OMNI_PROJECT_MEMORY` parser; `record` in the build and modification jobs (sha, chars, sections and missing go into evidence); keys bound from the request row | Only with `record`; generation unchanged | an unknown value parses; `off` performs a read; the text (not the sha) is stored; the modification job takes its public id from somewhere other than the contracted request row |
-| M2b | `infra/worker-host/write-env.sh` writes `OMNI_PROJECT_MEMORY=record` when it is absent (the pattern at `:119`), with `tests/test_write_env_project_memory.py` modelled on `test_write_env_build_incidents.py` | `record` turns on at the next worker deploy | the line writes `inject`; the line overwrites an existing value |
+| M1 | `snapshot()` gains `modifications`, `failures` and `brand` (from the approved revision); `digest()` is pure and wired to nothing; `SCHEMA` becomes `project-memory/2` together with `deployment_verify.py:425` and `tests/test_deployment_verification.py:410` | The memory page gains three keys and a new schema id | the `modifications` query filters on the public id instead of the internal key, so its rows vanish; the REJECTED filter is dropped; `brand` reads `briefs.latest()` instead of following lineage → contract → `build_approvals.brief_id`; the `max_chars` bound is dropped; brand is ordered before accepted fixes; redaction of `error_message` is skipped; an `'unavailable'` section is reported as present instead of in `missing` |
+| M2 | The `OMNI_PROJECT_MEMORY` parser; `record` in the build and modification jobs (sha, chars, sections and missing go into evidence); keys bound from the request row; `fix_marks` written into each completed change's `evidence_json` | Only with `record`; generation unchanged | an unknown value parses; `off` performs a read; the text (not the sha) is stored; the modification job takes its public id from somewhere other than the contracted request row; an unbound request without `public_project_id` gets a digest; `fix_marks` takes lines the source already had; `fix_marks` order depends on dict order (it is not deterministic) |
+| M2b | `infra/worker-host/write-env.sh` writes `OMNI_PROJECT_MEMORY=record` when it is absent (the pattern at `:119`), with `tests/test_write_env_project_memory.py` modelled on `test_write_env_build_incidents.py`. Recorded as a coordinator decision under the owner's V10 order to build project memory: `record` mode is reads and a hash only, with no spend. `inject` stays H4. | `record` turns on at the next worker deploy | the line writes `inject`; the line overwrites an existing value |
 | M3 | `inject` for modifications: the evolver payload and `run_free_repair`'s repairer; fail closed on `missing` | Only with `inject` | the free-repair path is left without the digest; a digest with a missing section is injected; another project's rows reach the digest |
-| M4 | `inject` for new builds, as engine context, plus the advisory `memory_fix_lost` | Only with `inject` | the digest enters the contract prompt (the fingerprint changes); a lost fix does not appear in `fix_lost`; a lost fix changes the build status |
+| M4 | `inject` for new builds, as engine context, plus the advisory, model-free `memory_fix_lost` over `fix_marks` | Only with `inject` | the digest enters the contract prompt (the fingerprint changes); a change with `found == 0` does not appear in `fix_lost`; a lost fix changes the build status; with `modifications` unavailable, `fix_lost` is `[]` instead of `'not checked: modifications unavailable'`; a change without `fix_marks` is reported as lost instead of `not_checkable`; the check makes a model call (the gateway's call counter rises) |
 | M5 | Conversation `status` names the failed build's error code in plain words | Read only, behind `inject` | the reply carries the raw, unredacted `error_message`; the reply omits the code for a FAILED build |
-| M6 (later) | Remove the unused `AgentRuntime.remember/recall` and point `ProjectMemory`'s callers at the derived model, or keep it local-only with a stated reason; declared deletions | Dead code only | a caller of the removed methods still imports; `/api/projects/{id}/memory` still answers from the in-process store after the switch |
+| M6 (later) | Remove the unused `AgentRuntime.remember/recall` and point `ProjectMemory`'s callers at the derived model, or keep it local-only with a stated reason; declared deletions | Not dead code only: it changes what `/api/projects/{id}/memory` answers in local development (today the in-process store). `AgentRuntime.remember/recall` removal is dead code. | a caller of the removed methods still imports; `/api/projects/{id}/memory` still answers from the in-process store after the switch |
 
 Order: M1 → M2 → M2b → measure `record` → the owner decides H4 → M3 → M4. M5 and M6 are independent.
 
@@ -255,7 +282,8 @@ Order: M1 → M2 → M2b → measure `record` → the owner decides H4 → M3 �
   (`investor_app.py:4271-4330` writes `modification_requests` only). I did not run it.
 - **Direction sketches:** I found no reader of `direction_sketches.copy` in the worker (grep). I did not confirm
   whether the chosen copy reaches the build some other way.
-- **The `memory_fix_lost` signal:** I did not check whether every accepted change carries acceptance ids or a stated
-  outcome that can be re-checked. A change without either is reported as "not checkable", not as lost.
+- **The `fix_marks` signal:** I have not measured how often a correct rebuild keeps a fix while rewording all of its
+  added lines. That would read as a false "lost", which is acceptable only because the check is advisory. `record`
+  data can measure the rate before anyone proposes a blocking check (H3).
 - **Token size and effect:** the token size is an estimate, measured by `record` (M2, M2b). Whether `inject` improves
   results is not measured (inbox/016 quality bar).
