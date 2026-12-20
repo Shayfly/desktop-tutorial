@@ -192,6 +192,57 @@
    "expect_failed": [
     "test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing"
    ]
+  },
+  {
+   "id": "S12",
+   "what": "write-env.sh no longer turns OMNI_SITE_ART on for the owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
+  },
+  {
+   "id": "S13",
+   "what": "write-env.sh sets OMNI_SITE_ART=all instead of owner (widening)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
+  },
+  {
+   "id": "S14",
+   "what": "write-env.sh overwrites an explicit OMNI_SITE_ART=off with owner (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_SITE_ART=/d' .env; echo \"OMNI_SITE_ART=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
   }
  ]
 }

@@ -291,3 +291,22 @@ def test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing(monkey
     monkeypatch.setattr('omni_prod.photo_picker.picks_from_prompt', broken)
     out = install(eng, lambda: make_provider(t))
     assert out == PROMPT and t.bodies == [] and {f['role'] for f in eng.core.site_art['fallbacks']} == set(SA.ROLES)
+
+
+# ---- the worker host turns it on for the owner (the coordinator, relaying the owner's order of 2026-12-20) ----------------------------
+def test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it():
+    import yaml
+    from pathlib import Path
+    from tests.test_write_env_dedicated_secrets import run, values
+    code, out, dotenv = run()
+    assert code == 0, out
+    assert values(dotenv, 'OMNI_SITE_ART') == ['owner']
+    env = {'OMNI_SITE_ART': values(dotenv, 'OMNI_SITE_ART')[0]}
+    assert SA.site_art_enabled(OWNER, env) and not SA.site_art_enabled(CUSTOMER, env)
+    code, out, dotenv = run(overrides='OMNI_SITE_ART=off')
+    assert code == 0, out
+    assert values(dotenv, 'OMNI_SITE_ART') == ['off']
+    compose = yaml.safe_load((Path(__file__).resolve().parents[1] / 'infra/worker-host/docker-compose.yml').read_text(encoding='utf-8'))
+    worker = compose['services']['worker']
+    assert '.env' in (worker['env_file'] if isinstance(worker['env_file'], list) else [worker['env_file']])   # the worker reads what write-env wrote
+    assert 'OMNI_SITE_ART' not in (worker.get('environment') or {})                                          # nothing in compose widens or overrides it
