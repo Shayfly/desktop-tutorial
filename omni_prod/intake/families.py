@@ -301,29 +301,39 @@ def is_3d_request(text: str) -> bool:
     return classify_family(text) != 'website' and bool(_THREE_D.search(text or ''))
 
 
-# The owner's 2D game "שליח הכוכבים" (2026-12-20, review of #840): a 3D word anywhere made a game 3D. A GAME is 3D only when the customer's own
-# words say the game itself is 3D -- "משחק תלת מימד", "3D game", "a three-dimensional racing game", "משחק כדורגל בתלת ממד", a first-person game --
-# never a negated one ("לא תלת מימד", "not 3D"), never against an explicit 2D statement, and never a 3D word that describes an effect, a
-# background or an object ("רקע ... (אפקט תלת ממד)", "כדורים תלת ממדיים") away from the game noun.
-_3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|3[\s-]?dimensional|[בה]?תלת[\s\u05be\-]*(?:ממד|מימד)(?:י|ית|יים|יות)?|'
-            r'[בה]?תלת[\s\u05be\-]*(?:ממדי|מימדי)(?:ת|ים|ות)?)')
-_2D_STATED = re.compile(r'(?<![\w])2[\s-]?d(?![\w])|two[\s-]?dimensional|דו[\s\u05be\-]*(?:ממד|מימד)\w*', re.I)
-_3D_NEGATED = re.compile(r'(?<![\w\u0590-\u05ff])(?:לא|בלי|ללא|אין|not|no|without|non)[\s\-]+(?:a\s+|ב[\s\-]?)?' + _3D_WORD + r'(?![\w])', re.I)
-_GAME_NOUN = r'(?:[הבלמו]?משחק(?:י|ים|ון)?|games?)'
-_TOKEN = r'[^\s.,;:!?()]+'
-_3D_GAME = re.compile(
-    r'(?<![\w\u0590-\u05ff])' + _GAME_NOUN + r'(?![\w\u0590-\u05ff])(?:\s+' + _TOKEN + r'){0,3}?\s+(?:ב[\s\-]?)?' + _3D_WORD + r'(?![\w])'
-    r'|(?<![\w])' + _3D_WORD + r'(?:\s+' + _TOKEN + r'){0,3}?\s+' + _GAME_NOUN + r'(?![\w\u0590-\u05ff])'
-    r'|גוף\s+ראשון|first[\s-]?person', re.I)
+# The owner's 2D game "שליח הכוכבים" (2026-12-20) and the coordinator's rule after two reviews of #840: main's reading is the default -- a
+# game request with a 3D token anywhere is 3D -- with exactly these limits, each one a rule and not a word list:
+#   - a 3D token that is NEGATED within a few words before it ("לא/בלי/ללא/שלא/אין ... תלת מימד", "not/no/without/don't want ... 3D") is not one;
+#   - a 3D token said as an APPEARANCE within a few words before it ("נראה/שנראות ... תלת ממדיות", "במראה של ... 3D", "אפקט תלת ממד", "looks 3D")
+#     is not one (kept from the first review: "אסטרואידים נראים כמו כדורים תלת ממדיים" is a 2D game);
+#   - a 2D statement wins only when no 3D token remains ("3D game, not a 2D one" and "fully 3D world with 2D menus" are 3D); negation strips 2D too;
+#   - first-person is 3D only as a term of play (FPS, first-person shooter / game / view / camera, "יריות / משחק / מבט / מצלמה בגוף ראשון"), never
+#     a story told in the first person.
+# No game noun is needed: a genre word ("3D shooter", "יריות בתלת מימד") is a game request by itself (is_game_request / is_3d_request decide that).
+_3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|three\s+dimensions|3\s+dimensions|'
+            r'[בהול]?תלת[\s\u05be\-]*(?:ממד|מימד)(?:י|ית|יים|יות|ייים)?|[בהול]?שלושה\s+(?:ממדים|מימדים))')
+_3D_TOKEN = re.compile(r'(?<![\w])' + _3D_WORD + r'(?![\w])', re.I)
+_NEGATOR = re.compile(r'(?:^|\s)(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|not|no|without|non|never|don\'?t|doesn\'?t|do\s+not)(?=\s|$)', re.I)
+_APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect)(?=\s|$)', re.I)
+_FIRST_PERSON = re.compile(r'(?<![\w])fps(?![\w])|first[\s-]?person\s+(?:shooter|game|view|camera|perspective)|'
+                           r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\s+מבט)\s+(?:\S+\s+)?בגוף\s+ראשון', re.I)
+_CLAUSE_START = re.compile(r'[.!?;,:()\n]')
+_WINDOW_WORDS = 4
+
+
+def _counted(text: str, match) -> bool:
+    """A token that no negation and no appearance word governs, in the few words before it in its own clause."""
+    before = _CLAUSE_START.split(text[:match.start()])[-1].split()[-_WINDOW_WORDS:]
+    window = ' ' + ' '.join(before) + ' '
+    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))
 
 
 def asks_for_3d_game(text: str) -> bool:
-    """True when the customer's words ask for a 3D GAME (see above). Bounded: three regular expressions over the text."""
-    from .contract import strip_negated
-    said = _3D_NEGATED.sub(' ', strip_negated(text or '') or '')
-    if _2D_STATED.search(said):
-        return False                                   # an explicit 2D statement wins over any 3D mention
-    return bool(_3D_GAME.search(said))
+    """True when the customer's words ask for 3D, by the rule above. Bounded: one pass per token over the text."""
+    said = text or ''
+    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):
+        return True                                    # a counted 3D token: 3D, whatever 2D words are there
+    return False                                       # no counted 3D token: 2D (a 2D word, a negated or an apparent 3D one, or none)
 
 
 def plans_3d(text: str) -> bool:
