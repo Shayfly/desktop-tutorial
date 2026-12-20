@@ -96,6 +96,78 @@
    "expect_failed": [
     "test_a_webp_cut_short_has_no_size_and_does_not_raise"
    ]
+  },
+  {
+   "id": "W6",
+   "what": "the VP8 scale bits are read as part of the size (M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "        return width & 0x3FFF, height & 0x3FFF",
+     "new": "        return width, height"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_the_vp8_scale_bits_are_not_part_of_the_size"
+   ],
+   "expect_failed": [
+    "test_the_vp8_scale_bits_are_not_part_of_the_size"
+   ]
+  },
+  {
+   "id": "W7",
+   "what": "the VP8 start code is not checked (M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if chunk == b\"VP8 \" and len(body) >= 10 and body[3:6] == b\"\\x9d\\x01\\x2a\":",
+     "new": "    if chunk == b\"VP8 \" and len(body) >= 10:"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_a_corrupted_vp8_start_code_gives_no_size"
+   ],
+   "expect_failed": [
+    "test_a_corrupted_vp8_start_code_gives_no_size"
+   ]
+  },
+  {
+   "id": "W8",
+   "what": "the VP8L signature is not checked (M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if chunk == b\"VP8L\" and len(body) >= 5 and body[0] == 0x2F:",
+     "new": "    if chunk == b\"VP8L\" and len(body) >= 5:"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_a_corrupted_vp8l_signature_gives_no_size"
+   ],
+   "expect_failed": [
+    "test_a_corrupted_vp8l_signature_gives_no_size"
+   ]
+  },
+  {
+   "id": "W9",
+   "what": "the VP8X length guard is too short (M6)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    if chunk == b\"VP8X\" and len(body) >= 10:",
+     "new": "    if chunk == b\"VP8X\" and len(body) >= 7:"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[27]",
+    "tests/test_webp_size.py::test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[28]",
+    "tests/test_webp_size.py::test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[29]"
+   ],
+   "expect_failed": [
+    "test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[27]",
+    "test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[28]",
+    "test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[29]"
+   ]
   }
  ]
 }

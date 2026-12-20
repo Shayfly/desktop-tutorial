@@ -339,7 +339,8 @@ def sniff_image(data: bytes) -> tuple[str, int | None, int | None]:
 
 
 def _webp_size(data: bytes) -> tuple[int | None, int | None]:
-    """(width, height) of a WebP from its first chunk, or (None, None) when the header is cut short. Before 2026-12-20 a WebP
+    """(width, height) of a WebP from its first chunk, or (None, None) when the header is cut short, the first chunk is none of the
+    three below, or its signature is wrong (a VP8 start code other than 9d 01 2a, a VP8L byte other than 0x2f). Before 2026-12-20 a WebP
     had no size here, so game_kit.art.check_image never applied its size bounds to one (an 8x8 WebP passed).
       VP8   lossy: frame tag (3 bytes), start code 9d 01 2a, then 14-bit width and height (little-endian, 2 scale bits each)
       VP8L  lossless: signature 0x2f, then 14 bits of width - 1 and 14 bits of height - 1 (little-endian)
