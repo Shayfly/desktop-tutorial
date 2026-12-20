@@ -2623,6 +2623,8 @@ class ConversationSupervisor:
         turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         limit = self._turn_limit(project_id, interp, {})
         if limit is not None and limit.get('kind') == 'budget':
+            # the limit is stored with the reply, as a text turn stores it: `_closed` reads it, and the next message finds the conversation closed
+            turn.interpretation = {**turn.interpretation, 'limit': {'kind': 'budget', 'source': limit.get('source', 'led_cap')}}
             return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap: said, with the summary when the request names one
         if limit is not None:
             return self._closing_turn(project_id, turn, row, limit, [], lang, T)      # closed or paused for the day: said, and the limit is stored

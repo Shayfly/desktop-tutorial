@@ -12,8 +12,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if limit is not None and limit.get('kind') == 'budget':\n            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap",
-     "new": "        if False:\n            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap"
+     "old": "        if limit is not None and limit.get('kind') == 'budget':\n            # the limit is stored",
+     "new": "        if False:\n            # the limit is stored"
     }
    ],
    "targets": [
@@ -56,6 +56,23 @@
    ],
    "expect_failed": [
     "test_p3_more_than_one_picture_is_said_in_the_plural"
+   ]
+  },
+  {
+   "id": "LA14",
+   "what": "a picture alone at the cost cap does not store the limit (the conversation is not closed)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            turn.interpretation = {**turn.interpretation, 'limit': {'kind': 'budget', 'source': limit.get('source', 'led_cap')}}\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_p0_at_the_conversations_cost_cap_a_picture_alone_says_the_cap_and_calls_nothing"
    ]
   }
  ]

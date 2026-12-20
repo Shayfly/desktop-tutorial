@@ -152,6 +152,7 @@ class A2_APictureAlone(unittest.TestCase):
         self.assertNotIn('המודל לא ענה', t.reply)
         self.assertTrue(ML.say(ML.CAP_SAID, 'he') in t.reply or ML.say(ML.CAP_NO_SUMMARY, 'he') in t.reply, t.reply)    # as a text turn: the summary when the request names one
         self.assertTrue(((stored.get('interpretation') or {}).get('led') or {}).get('capped'))
+        self.assertEqual((stored.get('interpretation') or {}).get('limit'), {'kind': 'budget', 'source': 'led_cap'})       # stored: the conversation is closed
 
     def test_p1_a_closed_conversation_says_so_and_stores_the_limit(self):
         t, model, before, stored = self.alone_with(lambda sup: mock.patch.object(type(sup), '_closed', lambda self_, project_id: 'turns'))
