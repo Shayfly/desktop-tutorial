@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/crew_design_skills.json",
+ "deleted_sha256": "568f72bd1b2bb8b1a73ccf04fb0158a21fb5ef9be70cf5798f85cf3f8647cf98",
+ "reason": "Crew design skills part 1 (Micro Interactions, Color Theory, Visual Consistency): 1 line: the expect_failed list of control NC1 gains two test names that the same mutation now also fails (more tests are sensitive to it; the control expects more, not less).",
+ "pr": "crew-design-skills-2a",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+}
