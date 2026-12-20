@@ -504,8 +504,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "            if alone >= 2 * thr:         # the movement alone is clear",
-     "new": "            if True:         # the movement alone is clear"
+     "old": "            if alone < 2 * thr:  # the movement alone must be clear",
+     "new": "            if False:  # the movement alone must be clear"
     }
    ],
    "targets": [
