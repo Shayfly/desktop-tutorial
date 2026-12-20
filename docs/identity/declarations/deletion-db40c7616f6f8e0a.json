@@ -5,7 +5,7 @@
  "reason": "PR #832: NCB25's mutation follows the rewritten g.safe.bottom line: it removes both the stick's fixed floor and the stick from the measured cover, so the same test still fails; one line of its description is extended. No control removed.",
  "pr": "832",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "pending: awaiting the coordinator's signature after review (#832 review of 2026-12-20); not signed by the author"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head dd99057f (2026-12-20); the declared lines are unchanged at da5703df."
 }

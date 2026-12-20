@@ -5,7 +5,7 @@
  "reason": "PR #832: two lines rewritten. The d-pad line gives the four direction buttons classes for a cross layout (root cause of no_touch_controls on a 390 px phone; the same buttons, labels and names). The g.safe.bottom line keeps both fixed floors and adds the measured top of the on-screen controls (controlsCover): the safe line can only rise, never drop below the old value.",
  "pr": "832",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "pending: awaiting the coordinator's signature after review (#832 review of 2026-12-20); not signed by the author"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head dd99057f (2026-12-20); the declared lines are unchanged at da5703df."
 }

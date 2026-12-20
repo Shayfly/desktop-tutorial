@@ -5,7 +5,7 @@
  "reason": "PR #832: two comment lines of the step 'Negative controls (browser, real controls)' are rewritten: the control count (28) and the measured control time replace 'about 6 minutes'. Comments only: no step, condition, command or limit changes.",
  "pr": "832",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "pending: awaiting the coordinator's signature after review (#832 review of 2026-12-20); not signed by the author"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head dd99057f (2026-12-20); the declared lines are unchanged at da5703df."
 }
