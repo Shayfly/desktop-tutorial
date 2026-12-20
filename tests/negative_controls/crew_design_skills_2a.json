@@ -94,7 +94,8 @@
    "expect_failed": [
     "test_micro_interactions_ask_the_page_not_the_design_layer_for_the_reduced_motion_rule",
     "test_animation_name_and_keyframes_are_motion",
-    "test_every_way_to_animate_every_property_is_flagged"
+    "test_every_way_to_animate_every_property_is_flagged",
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
    ]
   },
   {
@@ -154,7 +155,7 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "if duration is not None and not _no_motion(duration) and decls.get('transition-property', 'all').strip().lower() in ('all',):",
+     "old": "if duration is not None and not _no_motion(duration) and any(_base_selector(sel) not in named for sel in r['selector'].split(',')):",
      "new": "if False:"
     }
    ],
@@ -162,7 +163,8 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_every_way_to_animate_every_property_is_flagged"
+    "test_every_way_to_animate_every_property_is_flagged",
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
    ]
   },
   {
@@ -213,7 +215,8 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_every_way_to_animate_every_property_is_flagged"
+    "test_every_way_to_animate_every_property_is_flagged",
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
    ]
   },
   {
@@ -405,7 +408,8 @@
    "expect_failed": [
     "test_color_theory",
     "test_every_property_that_names_the_accent_counts",
-    "test_the_share_is_compared_before_it_is_rounded"
+    "test_the_share_is_compared_before_it_is_rounded",
+    "test_a_rule_that_names_the_accent_counts_once_whatever_else_it_names"
    ]
   },
   {
@@ -422,7 +426,8 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_raw_sizes_count_and_are_never_a_pass_by_silence"
+    "test_raw_sizes_count_and_are_never_a_pass_by_silence",
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
    ]
   },
   {
@@ -457,7 +462,8 @@
    ],
    "expect_failed": [
     "test_the_libraries_own_stylesheets_are_not_flagged",
-    "test_visual_consistency"
+    "test_visual_consistency",
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
    ]
   },
   {
@@ -475,7 +481,162 @@
    ],
    "expect_failed": [
     "test_visual_consistency",
-    "test_raw_sizes_count_and_are_never_a_pass_by_silence"
+    "test_raw_sizes_count_and_are_never_a_pass_by_silence",
+    "test_spacing_is_read_from_padding_margin_and_every_gap",
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "rules inside a reduced-motion query are judged as if they were the design",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    rules = [r for r in _design_rules(css) if not _REDUCED.search(r['context'])]",
+     "new": "    rules = _design_rules(css)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a transition shorthand that names its property does not name it",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        if names_by_shorthand or names_by_property:",
+     "new": "        if names_by_property:"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a state selector (`.btn:hover`) is not reduced to `.btn` for what a transition names",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return re.sub(r'(?::{1,2}[\\w-]+(?:\\([^)]*\\))?)+$', '', selector.strip())",
+     "new": "    return selector.strip()"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "keywords of a transition are read in the case they were written",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        where = r['selector'].split(',')[0].strip()\n        decls = {p: v.strip().lower() for p, v in r['declarations']}",
+     "new": "        where = r['selector'].split(',')[0].strip()\n        decls = {p: v.strip() for p, v in r['declarations']}"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_keywords_are_read_in_any_case"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a gap is not spacing",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):",
+     "new": "elif prop.startswith(('padding', 'margin', 'row-gap', 'column-gap')):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a margin is not spacing",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):",
+     "new": "elif prop.startswith(('padding', 'gap', 'row-gap', 'column-gap')):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a row-gap and a column-gap are not spacing",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):",
+     "new": "elif prop.startswith(('padding', 'margin', 'gap')):"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_spacing_is_read_from_padding_margin_and_every_gap"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the skill text still says six",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(at most eight across the page)",
+     "new": "(at most six across the page)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the checklist names another limit than the measure",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "checklist=('At most 8 type sizes and 8 spacing sizes in the design layer.'",
+     "new": "checklist=('At most 6 type sizes and 6 spacing sizes in the design layer.'"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
    ]
   }
  ]

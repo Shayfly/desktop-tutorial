@@ -212,6 +212,25 @@ class TheOtherThreeMeasures(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertEqual(self.micro(css, base=self.RM)['status'], S.MET)
 
+    def test_the_standard_reset_and_a_named_property_are_not_violations(self):
+        for css in ('@media (prefers-reduced-motion:reduce){*{transition-duration:0.01ms!important}}',
+                    '@media (prefers-reduced-motion: reduce){*,*::before{animation-duration:.01ms;transition-duration:.01ms}}',
+                    '.btn{transition:color .2s;transition-duration:.3s}',
+                    '.btn{transition-property:color}.btn:hover{transition-duration:.1s}',
+                    '.a,.b{transition-property:opacity}.b:focus-visible{transition-duration:.1s}.a::after{transition-duration:.2s}'):
+            with self.subTest(css=css):
+                self.assertNotEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)
+        self.assertEqual(self.micro('.btn{transition-property:color}.btn:hover{transition-duration:.1s}', base=self.RM)['status'], S.MET)
+        for css in ('.btn{transition-duration:.3s}.btn:hover{transition-duration:.1s}', '.a{transition-property:opacity}.b{transition-duration:.2s}',
+                    '.btn{transition-property:all}.btn:hover{transition-duration:.1s}'):
+            with self.subTest(css=css):
+                self.assertEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)          # a different selector, or no property named
+
+    def test_keywords_are_read_in_any_case(self):
+        self.assertEqual(self.micro('.x{transition:ALL .2s}', base=self.RM)['status'], S.NOT_MET)
+        self.assertEqual(self.micro('.x{TRANSITION-PROPERTY:All;transition-duration:.2s}', base=self.RM)['status'], S.NOT_MET)
+        self.assertEqual(self.micro('.x{transition:None}', base=self.RM)['status'], S.NOT_MEASURABLE)
+
     def test_animation_name_and_keyframes_are_motion(self):
         self.assertEqual(self.micro('.x{animation-name:rise}')['status'], S.NOT_MET)               # no guard anywhere
         self.assertEqual(self.micro('.x{animation-name:rise}', base=self.RM)['status'], S.MET)
@@ -251,6 +270,18 @@ class TheOtherThreeMeasures(unittest.TestCase):
             with self.subTest(css=accent):
                 self.assertEqual(measure(accent * 5 + rest, COLOR)['status'], S.NOT_MET)            # 5 accent rules of 11
 
+    def test_the_text_of_the_skill_names_the_limit_the_measure_uses(self):
+        self.assertEqual(S._SIZE_STEPS_MAX, 8)
+        self.assertIn('at most eight', S.VISUAL_CONSISTENCY.guidance)
+        self.assertTrue(any(f'{S._SIZE_STEPS_MAX} type sizes' in c for c in S.VISUAL_CONSISTENCY.checklist))
+        self.assertNotIn('six', S.VISUAL_CONSISTENCY.guidance)
+
+    def test_a_rule_that_names_the_accent_counts_once_whatever_else_it_names(self):
+        mixed = ''.join(f'.m{i}{{color:var(--color-text);background:var(--color-primary);border-color:var(--color-border)}}' for i in range(5))
+        rest = ''.join(f'.b{i}{{color:var(--color-text)}}' for i in range(5))
+        self.assertEqual(measure(mixed + rest, COLOR)['status'], S.NOT_MET)                     # 5 accent rules of 10
+        self.assertIn('5 of 10', measure(mixed + rest, COLOR)['detail'])
+
     def test_the_libraries_own_stylesheets_are_not_flagged(self):
         from omni_prod.section_library import BASE_CSS, DESIGN_CSS
         for name, css in (('DESIGN_CSS', DESIGN_CSS), ('BASE_CSS + DESIGN_CSS', BASE_CSS + DESIGN_CSS)):
@@ -267,6 +298,13 @@ class TheOtherThreeMeasures(unittest.TestCase):
         self.assertEqual(measure('h1{margin:0}', CONS)['status'], S.NOT_MEASURABLE)
         self.assertEqual(measure('.a{padding:var(--space-8) var(--space-16)}.b{margin:var(--space-8) var(--space-16)}', CONS)['detail'],
                          '0 type sizes and 2 spacing sizes')                                    # one step used twice counts once
+
+    def test_spacing_is_read_from_padding_margin_and_every_gap(self):
+        nine = lambda prop: ''.join(f'.p{i}{{{prop}:{i + 1}px}}' for i in range(9))
+        for prop in ('padding', 'padding-inline', 'margin', 'margin-block-start', 'gap', 'row-gap', 'column-gap'):
+            with self.subTest(prop=prop):
+                self.assertEqual(measure(nine(prop), CONS)['status'], S.NOT_MET)
+        self.assertEqual(measure(nine('top'), CONS)['status'], S.NOT_MEASURABLE)               # a position is not a spacing
 
     def test_raw_sizes_count_and_are_never_a_pass_by_silence(self):
         raw_text = ''.join(f'.s{i}{{font-size:{0.8 + i / 10}rem}}' for i in range(9))

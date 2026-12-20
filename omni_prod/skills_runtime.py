@@ -1252,27 +1252,42 @@ def _transition_parts_without_property(value: str) -> bool:
     return False
 
 
+def _base_selector(selector: str) -> str:
+    """A selector without its state (`.btn:hover` and `.btn` are one thing for what a transition names)."""
+    return re.sub(r'(?::{1,2}[\w-]+(?:\([^)]*\))?)+$', '', selector.strip())
+
+
 def _measure_micro_interactions(css: str, hebrew: bool) -> dict:
     """Motion the design layer adds is respectful: it needs a prefers-reduced-motion: reduce rule on the page (the library's base
     layer carries the global reset, so the page counts, not the design layer alone), and it never animates every property
-    (`transition: all`, a shorthand with no property name, a duration with no transition-property). A transition: none, an
-    animation: none or a zero duration is no motion. A sheet with no motion has nothing to measure."""
-    rules = _design_rules(css)
+    (`transition: all`, a shorthand with no property name, a duration whose selector names no property anywhere). A property is
+    named by a transition shorthand or a transition-property of the same selector, in any rule (`.btn` and `.btn:hover` are one).
+    A transition: none, an animation: none or a zero duration is no motion; rules inside a reduce query are the reset itself and
+    are not judged. A sheet with no motion has nothing to measure."""
+    rules = [r for r in _design_rules(css) if not _REDUCED.search(r['context'])]
+    named: set[str] = set()
+    for r in rules:
+        decls = {p: v.strip().lower() for p, v in r['declarations']}
+        shorthand = decls.get('transition')
+        names_by_shorthand = shorthand is not None and not _no_motion(shorthand) and not _transition_parts_without_property(shorthand) \
+            and not re.search(r'(?:^|[\s,])all(?:[\s,]|$)', shorthand)
+        prop = decls.get('transition-property')
+        names_by_property = prop is not None and not _no_motion(prop) and not re.search(r'(?:^|[\s,])all(?:[\s,]|$)', prop)
+        if names_by_shorthand or names_by_property:
+            named |= {_base_selector(sel) for sel in r['selector'].split(',')}
     moving, bad = False, []
     for r in rules:
         where = r['selector'].split(',')[0].strip()
-        decls = dict(r['declarations'])
-        names = [p for p, v in r['declarations'] if p in _MOTION_PROPS and not _no_motion(v)]
-        if names:
+        decls = {p: v.strip().lower() for p, v in r['declarations']}
+        if any(p in _MOTION_PROPS and not _no_motion(v) for p, v in decls.items()):
             moving = True
-        for prop, value in r['declarations']:
-            v = value.strip().lower()
+        for prop, v in decls.items():
             if prop in ('transition', 'transition-property') and not _no_motion(v):
                 if re.search(r'(?:^|[\s,])all(?:[\s,]|$)', v) or (prop == 'transition' and _transition_parts_without_property(v)):
                     bad.append(f'{where}: the transition animates every property')
         duration = decls.get('transition-duration')
-        if duration is not None and not _no_motion(duration) and decls.get('transition-property', 'all').strip().lower() in ('all',):
-            bad.append(f'{where}: transition-duration with no transition-property animates every property')
+        if duration is not None and not _no_motion(duration) and any(_base_selector(sel) not in named for sel in r['selector'].split(',')):
+            bad.append(f'{where}: transition-duration with no property named for this selector animates every property')
     if re.search(r'@keyframes', css):
         moving = True
     if not moving:
@@ -1290,10 +1305,11 @@ _FOCUS_SELECTOR = re.compile(r':focus(?:-visible|-within)?\b')
 
 
 def _measure_color_theory(css: str, hebrew: bool) -> dict:
-    """The accent is an accent: of the rules that use a colour token, at most 40 percent have --color-primary as their main
-    colour (about the 60-30-10 habit, loosely). A tint (color-mix), a focus ring (an outline, or a :focus rule) and the
-    --color-primary-* tokens do not count as the accent; any other property that names the token does, border shorthands, fill
-    and stroke included. Needs at least 8 colour rules to say anything."""
+    """The accent is an accent: of the rules that use a colour token, at most 40 percent name --color-primary in a colour
+    declaration (about the 60-30-10 habit, loosely). A rule counts as accent when any of its declarations, on any property, names
+    the token outside color-mix; a tint (color-mix), a focus ring (an outline, or a :focus rule) and the --color-primary-* tokens
+    do not count as the accent. Which colour is the rule's main one is not decided: a rule that mixes the accent with others
+    counts once. Needs at least 8 colour rules to say anything."""
     coloured = []
     accent = 0
     for r in _design_rules(css):
@@ -1390,10 +1406,10 @@ VISUAL_CONSISTENCY = Skill(
     boundaries='Sizes and spacing of the design layer only.',
     roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),
     guidance=(
-        'Visual consistency. Use few steps of the type scale (at most six across the page) and few of the spacing scale '
-        '(at most six): the same step for the same job in every section, the same padding on every card and button of one '
+        'Visual consistency. Use few steps of the type scale (at most eight across the page) and few of the spacing scale '
+        '(at most eight): the same step for the same job in every section, the same padding on every card and button of one '
         'kind, one radius. A new size needs a reason; when two sections do the same job they look the same.'),
-    checklist=('At most 6 type sizes and 6 spacing steps in the design layer.', 'The same job gets the same step everywhere.'),
+    checklist=('At most 8 type sizes and 8 spacing sizes in the design layer.', 'The same job gets the same step everywhere.'),
     measure=_measure_visual_consistency,
 )
 
