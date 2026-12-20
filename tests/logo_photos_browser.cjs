@@ -192,6 +192,9 @@ async function run(browser, base, width, lang, options = {}) {
       expect(/Generated logo kit: sha256=[a-f0-9]{64}; sketch=sk_4/.test(done.prompt) && done.prompt.includes('taken from the logo'), 'the approved brief has no kit line or no colours from the logo');
       await shot('05-logo-chosen');
       await page.getByRole('button', { name: T.another }).click();
+      // the options come from GET /logo, which the card asks again after the choice; it may still be on its way (the cause of
+      // the 1-in-3 failure on 2026-12-20: this line counted before that answer arrived). Wait for it, within a bound.
+      await page.waitForFunction(() => document.querySelectorAll('.logoGrid input[type=radio]').length === 3, null, { timeout: 7000 }).catch(() => {});
       expect(await page.locator('.logoGrid input[type=radio]').count() === 3, 'the options do not come back after "choose another"');
     }
 
@@ -208,6 +211,51 @@ async function run(browser, base, width, lang, options = {}) {
   return finish();
 }
 
+// The logo card when GET /logo fails (2026-12-20): the route's named 503 for a library missing on the server. The card asks
+// ONCE, not again on every render (it was a request every few milliseconds), shows the route's sentence in the screen's
+// language, and its "try again" asks once more and shows the options when the server is back.
+const AGAIN = { he: 'נסו שוב', en: 'Try again', ar: 'حاولوا مرة أخرى' };
+async function failing(browser, base, lang, options = {}) {
+  await fetch(base + '/_fixture/reset', { method: 'POST' });
+  const out = { lang, problems: [] };
+  const bad = msg => out.problems.push(msg);
+  const expect = (cond, msg) => { if (!cond) bad(msg); };
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: lang === 'he' ? 'he-IL' : lang === 'ar' ? 'ar' : 'en-US' });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(options.mutated ? SHORT_MS : LONG_MS);
+  await page.addInitScript(l => { try { localStorage.setItem('148ai_lang', l); } catch (e) { /* */ } }, lang);
+  await page.route('**/*', route => {
+    const u = new URL(route.request().url());
+    if (u.host === 'fonts.googleapis.com') return route.fulfill({ contentType: 'text/css', body: FONT_CSS });
+    if (u.host === 'fonts.gstatic.com') return route.fulfill({ contentType: 'font/woff2', body: Buffer.alloc(8) });
+    if (u.pathname === '/assets/app.js' && options.app) return route.fulfill({ contentType: 'application/javascript', body: options.app });
+    return route.continue();
+  });
+  try {
+    const rev = (await getJson(base, '/_fixture/state')).revisions;
+    const offered = await fetch(`${base}/api/v28/projects/p1/logo/offer`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: rev }) });
+    expect(offered.ok, `the fixture offer answered ${offered.status}`);
+    await fetch(base + '/_fixture/logo_get_fails?on=1', { method: 'POST' });
+    const said = (await (await fetch(`${base}/api/v28/projects/p1/logo`)).json()).detail.messages[lang];
+    const before = (await getJson(base, '/_fixture/state')).logo_gets;
+    await page.goto(`${base}/#project=p1`);
+    await page.waitForFunction(() => typeof S === 'object' && S.signedIn && S.chat && S.disc);
+    await page.getByText(said).waitFor().catch(() => bad(`the card does not say the route's 503 in ${lang}: ${said}`));
+    await page.waitForTimeout(1500);                    // a loop would ask hundreds of times in this time
+    const asked = (await getJson(base, '/_fixture/state')).logo_gets - before;
+    expect(asked === 1, `the card asked GET /logo ${asked} times after one failure, not once`);
+    await fetch(base + '/_fixture/logo_get_fails?on=0', { method: 'POST' });
+    await page.getByRole('button', { name: AGAIN[lang] }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.logoGrid input[type=radio]').length === 3, null,
+      { timeout: options.mutated ? SHORT_MS : LONG_MS }).catch(() => bad('"try again" did not bring the options back'));
+  } catch (e) {
+    bad(`the scenario stopped: ${String(e.message || e).split('\n')[0]}`);
+  }
+  await ctx.close();
+  return out;
+}
+
 // each of these breaks the page in one way the test above must see
 const MUTATIONS = [
   ['a tap no longer changes the screen (the new brief is dropped)', { app: APP.replace('  S.disc = view; S.plan = null;\n  renderChat();', '  S.plan = null;\n  renderChat();') }],
@@ -221,6 +269,9 @@ const MUTATIONS = [
   ['the photo grid is one column', { css: CSS.replace('.photoGrid{grid-template-columns:repeat(3,minmax(0,1fr))}', '.photoGrid{grid-template-columns:minmax(0,1fr)}') }],
   ['the card buttons are 30 px', { css: CSS.replace('.pickCard button{min-height:44px}', '.pickCard button{min-height:30px;padding-block:.1rem}') }],
   ['the security policy refuses the thumbnails', { csp: csp => csp.replace(' https://images.unsplash.com', '') }],
+  ['a failed GET /logo is asked again on every render', { failing: true, app: APP.replace('if (!st.grid && !st.loading && !failed) logoLoad();', 'if (!st.grid && !st.loading) logoLoad();') }],
+  ['the screen shows the English of a 503', { failing: true, app: APP.replace("  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];\n", '') }],
+  ['"try again" does not ask again', { failing: true, app: APP.replace("st.failedFor = null; st.fk = 'logo-retry'; logoLoad();", "st.fk = 'logo-retry';") }],
 ];
 
 (async () => {
@@ -238,9 +289,15 @@ const MUTATIONS = [
     const arWords = ar.problems.filter(p => !/the scenario stopped/.test(p));
     console.log(`ar 390px: cards=${ar.cards} ${arWords.length ? 'FAIL' : 'ok'}`);
     for (const p of arWords) failures.push(`ar 390px: ${p}`);
+    for (const lang of ['he', 'en', 'ar']) {
+      const r = await failing(browser, base, lang);
+      console.log(`${lang} failing GET /logo: ${r.problems.length ? 'FAIL' : 'ok'}`);
+      for (const p of r.problems) failures.push(`${lang} failing GET /logo: ${p}`);
+    }
     for (const [what, options] of process.env.ONLY_MAIN ? [] : MUTATIONS) {
       if ((options.app && options.app === APP) || (options.css && options.css === CSS)) { failures.push(`the mutation "${what}" did not change the file`); continue; }
-      const r = await run(browser, base, 390, 'he', { ...options, mutated: true });
+      const r = options.failing ? await failing(browser, base, 'he', { ...options, mutated: true })
+        : await run(browser, base, 390, 'he', { ...options, mutated: true });
       console.log(`mutation "${what}": ${r.problems.length ? 'caught: ' + r.problems[0] : 'NOT CAUGHT'}`);
       if (!r.problems.length) failures.push(`the mutation "${what}" was not caught`);
     }
