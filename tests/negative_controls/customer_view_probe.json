@@ -1,0 +1,472 @@
+{
+ "pr": "customer-view-probe",
+ "sha256": [
+  "omni_prod/browser_probe.py",
+  "tests/test_customer_view_probe.py",
+  "tests/test_customer_view_probe_real.py",
+  "omni_prod/browser_fixtures.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "warn mode no longer records the finding: the evidence says nothing about what the visitor sees",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "'findings': found[:20]}",
+     "new": "'findings': []}"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_warn_records_the_finding_and_does_not_fail_the_build"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "block mode ignores the view findings",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if view_blocking == 'block' else []",
+     "new": "if False else []"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_block_fails_with_the_element_the_viewport_and_the_fix",
+    "test_a_view_blocking_finding_does_not_hide_a_form_failure",
+    "test_a_finding_wins_over_a_partial_run_in_block_mode"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a view pass that did not run reads as a pass in block mode",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            if mode == 'block' and not found:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_a_pass_that_did_not_run_is_never_a_pass_in_block_mode",
+    "test_a_part_that_ran_partly_is_never_a_pass_in_block_mode"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "review of #819, finding 4: a PARTIAL pass counts as a pass again where the gate blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            if mode == 'block' and not found:",
+     "new": "            if mode == 'block' and not found and status == 'NOT_RUN':"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_a_part_that_ran_partly_is_never_a_pass_in_block_mode"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "mode off still judges the view",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if mode == 'off' or view is None:",
+     "new": "if view is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_off_ignores_the_view_findings"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the console repair text loses its instruction",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "'console_error': 'Open the page at a phone width (390 px), read",
+     "new": "'console_error': 'Fix it. Open the page, read"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_block_fails_with_the_element_the_viewport_and_the_fix",
+    "test_a_view_blocking_finding_does_not_hide_a_form_failure"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "VIEW leaves CALIBRATING: it blocks by default before three builds calibrated it",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "    'VIEW',      # what a visitor sees, on a desktop and a phone: console, requests, images, links, buttons, a blank page (omni_prod/browser_probe)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py",
+    "tests/test_gates_calibrating.py"
+   ],
+   "expect_failed": [
+    "test_view_is_a_calibrating_gate_that_warns_by_default",
+    "test_every_calibrating_gate_warns_by_default_and_the_proven_ones_block"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a view kind joins the always-blocking list: the gate stops warning for it",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error')",
+     "new": "BLOCKING = ('page_error', 'dead_form', 'feedback_disappears', 'server_error', 'console_error')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_every_kind_has_a_repair_text_and_the_probe_can_emit_it",
+    "test_warn_records_the_finding_and_does_not_fail_the_build",
+    "test_off_ignores_the_view_findings"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "review of #819, finding 1: VIEW judges buttons again (what FLOW already clicks)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "    'page_not_loaded': 'The home page did not load as a page.",
+     "new": "    'dead_button': 'The button gives the visitor no sign that anything happened and must be fixed or removed at once.',\n    'page_not_loaded': 'The home page did not load as a page."
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_every_kind_has_a_repair_text_and_the_probe_can_emit_it",
+    "test_the_view_does_not_repeat_what_flow_and_visual_qa_judge"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "review of #819, finding 3: the hard wall clock is never started: a page that locks the browser holds the sandbox for 150 s",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "threading.Timer(VIEW_HARD_S, view_watchdog)",
+     "new": "threading.Timer(10 ** 6, view_watchdog)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_the_run_is_bounded_by_a_hard_wall_clock_and_a_budget_inside_the_sandbox_cap"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "browser only: the page is not scrolled, so a lazy image far below the fold is never seen",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "for _ in range(25):                          # scroll",
+     "new": "for _ in range(0):                          # scroll"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_broken_image_far_below_the_fold_is_caught_after_scrolling"
+   ],
+   "expect_failed": [
+    "test_a_broken_image_far_below_the_fold_is_caught_after_scrolling"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "browser only: the phone screen is dropped: an image only a phone loads, and the phone's console, are never seen",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "VIEW_PORTS = ((\"desktop\", 1280, 900, False), (\"mobile\", 390, 844, True))",
+     "new": "VIEW_PORTS = ((\"desktop\", 1280, 900, False),)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_broken_image_only_a_phone_loads_is_caught",
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_console_error_is_caught_on_the_phone"
+   ],
+   "expect_failed": [
+    "test_a_broken_image_only_a_phone_loads_is_caught",
+    "test_a_console_error_is_caught_on_the_phone"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "browser only: the main image that loads and is never shown is not reported",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if len(hero_seen) == len(VIEW_PORTS) and",
+     "new": "if False and len(hero_seen) == len(VIEW_PORTS) and"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_the_main_image_that_loads_but_never_shows_is_caught"
+   ],
+   "expect_failed": [
+    "test_the_main_image_that_loads_but_never_shows_is_caught"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "browser only: console errors are not collected",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if m.type == \"error\" and not m.text.startswith(\"Failed to load resource\"):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_console_error_is_caught_on_the_phone"
+   ],
+   "expect_failed": [
+    "test_a_console_error_is_caught_on_the_phone"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "browser only: a file the page asks for and the product lacks is not reported",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "and r.request.resource_type in (\"image\", \"stylesheet\", \"script\", \"font\", \"media\")):",
+     "new": "and False):"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_file_the_page_asks_for_and_the_product_lacks_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_file_the_page_asks_for_and_the_product_lacks_is_caught"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "browser only: a blank home page passes",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "if page[\"text\"] < 15 and page[\"media\"] < 1 and not any(i[\"shown\"] for i in page[\"imgs\"]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_blank_page_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_blank_page_is_caught"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "browser only: images that did not load are not counted",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "broken = [i for i in own_imgs if i[\"src\"] and i[\"complete\"] and i[\"w\"] == 0 and not i[\"svg\"]]",
+     "new": "broken = []"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_a_broken_image_is_caught"
+   ],
+   "expect_failed": [
+    "test_a_broken_image_is_caught"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "browser only, working-site guard: an API call (fetch, XHR) that answers 401 or 404 on purpose is judged as a missing file again",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "and r.request.resource_type in (\"image\", \"stylesheet\", \"script\", \"font\", \"media\")):",
+     "new": "and True):"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_logged_out_api",
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_optional_api_404"
+   ],
+   "expect_failed": [
+    "test_working_site_logged_out_api",
+    "test_working_site_optional_api_404"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "browser only, working-site guard: an image from another origin (no network in the sandbox) is judged",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "try { return new URL(u, location.href).origin === location.origin; }",
+     "new": "try { return true; }"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_external_assets"
+   ],
+   "expect_failed": [
+    "test_working_site_external_assets"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "browser only, working-site guard: a canvas is not content, a canvas-only page is blank",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "const media = [...document.querySelectorAll('canvas, video,",
+     "new": "const media = [...document.querySelectorAll('video,"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_canvas_only"
+   ],
+   "expect_failed": [
+    "test_working_site_canvas_only"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "browser only, working-site guard: content that arrives after a second is called blank at once",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "for _ in range(8):                           # content that arrives",
+     "new": "for _ in range(0):                           # content that arrives"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_late_content"
+   ],
+   "expect_failed": [
+    "test_working_site_late_content"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "browser only, working-site guard: an image in a hidden tab, carousel slide or modal is called the main image that never shows",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "hero = None if page[\"canvas\"] else next((i for i in page[\"imgs\"] if i[\"own\"] and i[\"w\"] >= 300 and i[\"h\"] >= 200 and not i[\"skip\"] and not i[\"chrome\"]), None)",
+     "new": "hero = None if page[\"canvas\"] else next((i for i in page[\"imgs\"] if i[\"own\"] and i[\"w\"] >= 300 and i[\"h\"] >= 200 and not i[\"chrome\"] and not i[\"shown\"]), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_carousel",
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_picture_and_desktop_only"
+   ],
+   "expect_failed": [
+    "test_working_site_carousel"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "re-review of 7ddf3093, item 3: a view pass that did not run leaves the evidence status at passed in block mode (release_policy browser_flow would read PASS)",
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "            self.last_probe['status'] = 'unavailable'\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe.py"
+   ],
+   "expect_failed": [
+    "test_a_part_that_ran_partly_is_never_a_pass_in_block_mode"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "browser only, working-site guard: a game with a canvas on screen and its sprite sheet off screen is called an image that never shows",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/browser_probe.py",
+     "old": "hero = None if page[\"canvas\"] else next(",
+     "new": "hero = None if False else next("
+    }
+   ],
+   "targets": [
+    "tests/test_customer_view_probe_real.py::RealBrowser::test_working_site_canvas_game"
+   ],
+   "expect_failed": [
+    "test_working_site_canvas_game"
+   ]
+  }
+ ]
+}
