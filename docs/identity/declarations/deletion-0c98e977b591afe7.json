@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_real_controls.json",
+ "deleted_sha256": "00f2efe648f3d86c0bf0e85c54dd3b200c96f6a0c85578d0e363393be7d261b6",
+ "reason": "PR #832: NCR20's mutation follows the renamed finger (steer[1]); NCR23 drops the removed test's target and gains the d-pad and pointer-only tests; closing brackets move as entries are appended. No control is removed; two are added (NCR24, NCR25).",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the deleted lines are replaced by stronger ones; the d-pad game's action button now fits a phone (a customer-visible bug fixed) and the probe now checks direction buttons with an action button, a gap #823 left open; no test, threshold or check is loosened."
+}

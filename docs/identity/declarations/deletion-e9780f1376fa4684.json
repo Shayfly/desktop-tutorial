@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "d49062de8acfe9c06fb15ffebdb92f51222923c5365f52dd0492b5e6de4b66b9",
+ "reason": "PR #832: one comment line of the step 'Negative controls (browser, real controls)' is rewritten to count 25 controls (two added for the d-pad). A comment only: no step, condition, command or limit changes.",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the deleted lines are replaced by stronger ones; the d-pad game's action button now fits a phone (a customer-visible bug fixed) and the probe now checks direction buttons with an action button, a gap #823 left open; no test, threshold or check is loosened."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_browser.py",
+ "deleted_sha256": "00c8416df8e76fff3f384495d2784a1e9fae2b7a05f24baf0ef955bfa9708a13",
+ "reason": "PR #832: test_direction_buttons_are_not_tried_yet_and_say_nothing recorded a limit (direction buttons not tried) that this PR removes; it is replaced by five tests that try direction buttons with an action button and check the d-pad layout.",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the deleted lines are replaced by stronger ones; the d-pad game's action button now fits a phone (a customer-visible bug fixed) and the probe now checks direction buttons with an action button, a gap #823 left open; no test, threshold or check is loosened."
+}

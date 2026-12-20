@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "029b7fb098d23f80bd22e3e183cfa10103b34bad28b86f363cf8b134318f81b3",
+ "reason": "PR #832: the d-pad line is rewritten to give the four direction buttons classes for a cross layout (root cause of no_touch_controls on a 390 px phone); the same four buttons, labels and names.",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the deleted lines are replaced by stronger ones; the d-pad game's action button now fits a phone (a customer-visible bug fixed) and the probe now checks direction buttons with an action button, a gap #823 left open; no test, threshold or check is loosened."
+}
