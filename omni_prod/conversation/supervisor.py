@@ -236,7 +236,12 @@ _GAME_MULTI_NOTE = {
 # device), yet its "נשמר" was read as a storing cue and the summary said saving a season or progress "is not built". A sentence that saves only the
 # best score is no such request; one that also names progress, a season or a level still is.
 _BEST_SCORE = re.compile(r'(?<![א-ת])[הבול]?שיא(?:\s+(?:ה)?אישי)?(?![א-ת])|\bhigh[\s-]?score|\bbest\s+score|أعلى\s+نتيجة', re.I)
-_MORE_THAN_BEST = re.compile(r'התקדמות|עונה|עונת|שלב|\bprogress|\bseason|\blevel|التقدم|الموسم|المرحلة', re.I)
+# review of #840: a best-score sentence that also names a cloud, an account, another device or another item ('השיא והמטבעות') still asks for more
+_MORE_THAN_BEST = re.compile(r'התקדמות|עונה|עונת|שלב|ענן|חשבון|מחשב\s+אחר|מכשיר\s+אחר|מכשירים|טלפון\s+אחר|אונליין|באינטרנט|ברשת|'
+                             r'מטבע|יהלומ|פריט|דמות|דמויות|הגדרות|כסף|ציוד|נשק|אוצר|'
+                             r'\bprogress|\bseason|\blevel|\bcloud|\baccount|another\s+(?:device|computer|phone)|across\s+devices|\bonline|'
+                             r'\bcoins?\b|\bgems?\b|\bitems?\b|\bcharacters?\b|\bsettings\b|'
+                             r'التقدم|الموسم|المرحلة|السحابة|حساب|جهاز\s+آخر|عملات', re.I)
 _STORAGE_SENTENCE = re.compile(r'[^.!?\n•]+')
 
 
