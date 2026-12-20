@@ -249,18 +249,29 @@ class MetersAndGoalsBelongToTheHud(unittest.TestCase):
         with opened(ship_game(), PHONE, touch=True) as page:
             self.assertEqual(rows, page.evaluate('() => window.__studio.stats().hud.box.rows'), 'on a phone the meter is on the button, not one more row of the HUD')
 
-    def test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud(self):
-        with opened(ship_game(update="g.meter('action2', 0.4); g.goal(0.3, 'תחנה');"), DESKTOP, touch=False) as page:
+    def rows(self, update, size, touch):
+        with opened(ship_game(update=update), size, touch=touch) as page:
             st = page.evaluate('() => window.__studio.stats()')
-            self.assertEqual(st['hud']['box']['rows'], 2, st['hud'])
-            self.assertEqual((st['goal']['label'], st['meters']['action2']['label']), ('תחנה', 'טורבו'))
-            self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, st['hud']['box']['y'] + st['hud']['box']['h'])
+            self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, st['hud']['box']['y'] + st['hud']['box']['h'], 'g.safe.top covers every row')
+            return st['hud']['box']['rows'], st
+
+    def test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud(self):
+        """Each one alone adds its row to the HUD of the same game (a computer: the HUD line fits on one row)."""
+        base, _ = self.rows('', DESKTOP, False)
+        goal, st = self.rows("g.goal(0.3, 'תחנה');", DESKTOP, False)
+        self.assertEqual((base, goal), (1, 2), 'the goal is a row of its own')
+        self.assertEqual(st['goal'], {'v': 0.3, 'label': 'תחנה'})
+        meter, st = self.rows("g.meter('action2', 0.4);", DESKTOP, False)
+        self.assertEqual(meter, 2, 'the meter is a row of the HUD without touch')
+        self.assertEqual(st['meters']['action2']['label'], 'טורבו', 'labelled with the button it belongs to')
+        both, _ = self.rows("g.meter('action2', 0.4); g.goal(0.3, 'תחנה');", DESKTOP, False)
+        self.assertEqual(both, 2, 'side by side when they fit')
 
     def test_the_goal_is_in_the_hud_on_a_phone_too(self):
-        with opened(ship_game(update="g.goal(0.6, 'תחנה');"), PHONE, touch=True) as page:
-            st = page.evaluate('() => window.__studio.stats()')
-            self.assertGreaterEqual(st['hud']['box']['rows'], 2, st['hud'])
-            self.assertEqual(st['goal'], {'v': 0.6, 'label': 'תחנה'})
+        base, _ = self.rows('', PHONE, True)
+        goal, st = self.rows("g.goal(0.6, 'תחנה');", PHONE, True)
+        self.assertEqual(goal, base + 1, (base, goal))
+        self.assertEqual(st['goal'], {'v': 0.6, 'label': 'תחנה'})
 
 
 CONTROL_SETS = {

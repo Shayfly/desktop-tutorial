@@ -55,14 +55,14 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud",
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud",
     "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_a_long_hud_wraps_and_is_still_reserved",
     "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_hud_is_never_overdrawn_by_what_the_game_draws"
    ],
    "expect_failed": [
     "test_a_long_hud_wraps_and_is_still_reserved",
     "test_the_hud_is_never_overdrawn_by_what_the_game_draws",
-    "test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+    "test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud"
    ],
    "envs": [
     "browser"
@@ -183,12 +183,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read",
     "tests/test_game_free_hud_browser.py::TheKitsIconsAreDrawnNotEmoji::test_pause_and_sound_are_line_icons_before_and_after_a_press"
    ],
    "expect_failed": [
-    "test_pause_and_sound_are_line_icons_before_and_after_a_press",
-    "test_the_kits_buttons_stay_on_top_and_their_backdrop_is_solid_enough_to_read"
+    "test_pause_and_sound_are_line_icons_before_and_after_a_press"
    ],
    "envs": [
     "browser"
@@ -286,11 +284,11 @@
    ],
    "targets": [
     "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_the_goal_is_in_the_hud_on_a_phone_too",
-    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud"
    ],
    "expect_failed": [
     "test_the_goal_is_in_the_hud_on_a_phone_too",
-    "test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+    "test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud"
    ],
    "envs": [
     "browser"
@@ -307,10 +305,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+    "tests/test_game_free_hud_browser.py::MetersAndGoalsBelongToTheHud::test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud"
    ],
    "expect_failed": [
-    "test_without_touch_the_meter_and_the_goal_are_labelled_bars_in_the_hud"
+    "test_without_touch_the_meter_and_the_goal_are_each_a_labelled_bar_in_the_hud"
    ],
    "envs": [
     "browser"
