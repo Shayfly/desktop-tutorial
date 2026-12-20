@@ -52,7 +52,7 @@ class SkillsLoadByTheKindOfTask(unittest.TestCase):
         self.assertEqual({s['key'] for s in S.crew_guidance(REV, 'review')[1]}, {HIER, HEB, MOB})
 
     def test_a_call_with_no_kind_loads_none_of_them(self):
-        self.assertEqual(S.guidance_for(DEV, None, S.CREW_SKILLS), '')
+        self.assertEqual(S.guidance_for_kind(DEV, None, S.CREW_SKILLS), '')
         for role in (S.ROLE_ARCHITECT, S.ROLE_GENERATOR, S.ROLE_REPAIR, S.ROLE_EVOLUTION, S.ROLE_REVIEWER):
             self.assertFalse(any(s.key in S.guidance_for(role) for s in S.CREW_SKILLS), role)
 

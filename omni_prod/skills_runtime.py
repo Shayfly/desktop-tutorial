@@ -1090,7 +1090,11 @@ def skills_for(role: str, skills: tuple[Skill, ...] = WEB_SKILLS, kind: str | No
     return tuple(s for s in skills if role in s.roles and (not s.kinds or kind in s.kinds))
 
 
-def guidance_for(role: str, kind: str | None = None, skills: tuple[Skill, ...] = WEB_SKILLS) -> str:
+def guidance_for(role: str) -> str:
+    return guidance_for_kind(role, None)
+
+
+def guidance_for_kind(role: str, kind: str | None, skills: tuple[Skill, ...] = WEB_SKILLS) -> str:
     chosen = skills_for(role, skills, kind)
     if not chosen:
         return ''
@@ -1267,7 +1271,7 @@ CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY, MOBILE_UX
 def crew_guidance(role: str, kind: str) -> tuple[str, list[dict]]:
     """(the guidance text for one crew call, the skills it loads): what the build's evidence records as loaded."""
     chosen = skills_for(role, CREW_SKILLS, kind)
-    return guidance_for(role, kind, CREW_SKILLS), [s.ref() for s in chosen]
+    return guidance_for_kind(role, kind, CREW_SKILLS), [s.ref() for s in chosen]
 
 
 def measure_crew(css: str, pages: dict[str, str]) -> list[dict]:
