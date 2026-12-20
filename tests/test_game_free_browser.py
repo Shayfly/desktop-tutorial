@@ -297,6 +297,41 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         r = self.probe(pitch_game(controls="{ pointer: 'drag' }", update=own, draw_ui=stick), passes=('phone',))
         self.assertEqual(self.real(r), [])
 
+    # ---- two fingers at once: the thumb that steers and the one that presses (controls_not_simultaneous, a warning only) -------------------------------------------------------------------
+    def simultaneous(self, r, where='phone'):
+        return [w for w in r['measures'][where].get('control_warnings', []) if w.startswith('controls_not_simultaneous')]
+
+    def test_a_press_that_does_not_stop_the_steering_is_not_warned_about(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertEqual(self.real(r), [])
+        held = r['measures']['phone'].get('simultaneous')
+        self.assertTrue(held and held[0]['moved'] >= held[0]['needs'], held)
+
+    def test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal(self):
+        r = self.probe(pitch_game(controls=STICK, update='if (!input.action) { ' + MOVES + ' } else { p.y -= 0.0001; }'), passes=('phone',))
+        warned = self.simultaneous(r)
+        self.assertEqual(len(warned), 1, warned)
+        self.assertIn('button jump', warned[0])
+        self.assertIn('stopped the movement', warned[0])
+        self.assertEqual(self.real(r), [], 'a warning only: no finding of the real-controls kinds, so no refusal and no repair round')
+
+    def test_direction_buttons_are_not_tried_yet_and_say_nothing(self):
+        # a limit, not a pass: only the stick is held with an action button. Direction buttons with an action button are not tried (the kit's dpad plus a button gave no_touch_controls in this fixture).
+        r = self.probe(pitch_game(controls="{ move: 'dpad' }", update=MOVES), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertNotIn('simultaneous', r['measures']['phone'])
+
+    def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
+        r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertNotIn('simultaneous', r['measures']['phone'])
+
+    def test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button(self):
+        r = self.probe(pitch_game(controls=STICK, update='p.x += 0.5;'), passes=('phone',))
+        self.assertIn('controls_dead', kinds(r))
+        self.assertEqual(self.simultaneous(r), [])
+
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ThePlantedFaultsAreAllCaught(unittest.TestCase):

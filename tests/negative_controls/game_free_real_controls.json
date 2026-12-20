@@ -457,6 +457,66 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCR19",
+   "what": "a press that stops the steering is no longer seen (the comparison with the threshold is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "                    if both < thr:",
+     "new": "                    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR20",
+   "what": "the second finger is not put on the button (the stick is held alone twice)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "[mover, [(b['x'], b['y'])]]), idle(False))",
+     "new": "[mover]), idle(False))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR21",
+   "what": "a stick that moves nothing is tried with the button anyway and the button is blamed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if alone >= 2 * thr:         # the movement alone is clear",
+     "new": "            if True:         # the movement alone is clear"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::TheRealControlsAndTheRealPlayAreaAreChecked::test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button"
+   ],
+   "expect_failed": [
+    "test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

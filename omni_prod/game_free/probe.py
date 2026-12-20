@@ -13,6 +13,9 @@ touch screen:
   (play_area_small also fires when the DECLARED playing area is under 45% of the screen on this screen, or sticks out of the canvas)
   player_not_tracked the game never called g.track(obj): nothing it declared as the player, the ball or the aim can be seen to move
   (an action button that shows no reaction at the start of a play is only a WARNING, in measures.control_warnings: a kick that needs the ball near is a working button)
+  (controls_not_simultaneous is a WARNING too, in measures.control_warnings: with the stick held (not yet a direction button), pressing an action button at the same time, with a second real finger, takes
+                     the movement away: the game moved the declared fields at least twice the threshold alone and less than the threshold with the button held. A game whose verb is to stand still while the button is
+                     held (aiming, charging) is warned and is fine; it never refuses a build and never starts a repair round)
   controls_dead      a REAL touch (pointer events from the browser, not the kit's own input) on the joystick, on a direction or action button, or a finger drag on the game, left every
                      tracked field exactly as a play with no touch leaves it (a stick or a direction button must move it by more than a few units)
   controls_overlap   an on-screen button sits on top of the joystick at rest: the thumb that should steer presses the button
@@ -241,6 +244,18 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
             if judge(f"button {b['name']}", [[[(b['x'], b['y'])]]], False, combo=mover, picture=True) == 0:
                 # a kick that works only near the ball, a power-up that needs a pickup: no visible reaction at the start is a warning in the evidence, never a refusal (the coordinator's rule, 2026-12-20)
                 warnings.append(f"button {b['name']}: nothing tracked moved and the picture did not change at the start of a play; if it acts on something nobody tracks, add that field to g.track(obj, ['x', 'y', 'field'])")
+    held = []                    # the evidence of the two-finger try, apart from the rows of the single controls (m['real_touch'])
+    if st and mover is not None:        # the thumb that steers (the stick) and the one that presses are two fingers at once: a press that stops the steering is a warning, never a refusal; direction buttons are not tried yet
+        actions = [b for b in buttons if not b['dir']][:2]
+        if actions:
+            alone = _delta_runs(_touch_run(page, cdp, [mover]), idle(False))
+            if alone >= 2 * thr:         # the movement alone is clear, so a loss of it with a button held is the button's doing
+                for b in actions:
+                    both = _delta_runs(_touch_run(page, cdp, [mover, [(b['x'], b['y'])]]), idle(False))
+                    held.append({'control': f"stick with button {b['name']} held", 'moved': round(both, 3), 'alone': round(alone, 3), 'needs': thr})
+                    if both < thr:
+                        warnings.append(f"controls_not_simultaneous: holding button {b['name']} together with the stick stopped the movement (it moved {alone:.0f} units alone and {both:.0f} with the button held); "
+                                        "if the game's verb is to stand still while the button is held (aiming, charging) this is fine, otherwise let the movement go on while the button is pressed")
     if ctl['pointer']:
         paths = [[(cw * .5, ch * .75), (cw * .35, ch * .55), (cw * .25, ch * .35)], [(cw * .3, ch * .6), (cw * .7, ch * .5), (cw * .8, ch * .3)],
                  [(cw * .5, ch * .45), (cw * .5, ch * .6), (cw * .5, ch * .78)], [(cw * .5, ch * .5)], [(cw * .3, ch * .4)]]
@@ -257,6 +272,8 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         if judge(label, [[wiggle(d['x'], d['y']) if d['kind'] == 'stick' else [(d['x'], d['y'])]]], False, picture=True) == 0:
             dead.append((label, 'fake_controls'))
     m['real_touch'] = rows
+    if held:
+        m['simultaneous'] = held
     if warnings:
         m['control_warnings'] = warnings
     for kind in ('controls_dead', 'fake_controls'):
