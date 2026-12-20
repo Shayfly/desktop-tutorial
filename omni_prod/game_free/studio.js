@@ -35,24 +35,19 @@
   var ICONS = { sound: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.4a8 8 0 0 1 0 11.2"/></svg>',
                 muted: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
                 pause: SVG + '<rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>' };
-  // A keyboard hint ("(or the arrows)", "(או רווח)", "press space to jump", "השתמשו בחצים כדי לכוון", "on the keyboard: arrows to aim") tells a child with a phone to press what is not
-  // there. On a device with touch the kit drops it, and only it: a key word alone is game text ("the golden key", "dodge the arrows", "(5 magic keys)", "a space bar of chocolate").
-  //  - a sentence goes when it pairs a control word (press, use, לחצו, הקישו, השתמשו, اضغط, استخدم) or "on the keyboard" with a key word, and names nothing to touch;
-  //  - a bracket goes when it is an alternative ("(or the arrows)", "(או רווח)", "(أو الأسهم)") or itself pairs a control word with a key word;
-  //  - if nothing is left, the text is shown as written (a start screen is never empty). The game's own keyboard line goes in texts.keys, shown only where there is no touch.
-  var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]', HE = '[ובלהמשכ]{0,3}', AR = '(?:[وفبل]?(?:ال)?)';
-  function word(alts, pre) { return new RegExp('(?:^|' + NL + ')' + (pre || '') + '(?:' + alts + ')(?=$|' + NL + ')', 'i'); }
-  var KEY = word('space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|' + HE + '(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|' + AR + '(?:أسهم|مسافة|مفتاح|مفاتيح)');
-  var CONTROL = word('press|use|' + HE + '(?:לחצו|לחצי|לחץ|לוחצים|לחיצה|הקישו|הקישי|הקש|השתמשו|השתמשי|השתמש|משתמשים)|' + '(?:[وف]?(?:اضغط|اضغطوا|اضغطي|استخدم|استخدموا|استخدمي|استعمل))');
-  var ON_KEYBOARD = /\b(?:on|with|using)\s+(?:the\s+|a\s+)?keyboard\b|[ו]?(?:ב|עם\s+ה|בעזרת\s+ה)מקלדת|(?:على|ب)\s*لوحة\s+المفاتيح|بلوحة\s+المفاتيح/i;
-  var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|also|או|גם|أو|أيضا)' + NL);
-  var TOUCH_WORDS = word('taps?|tapping|touch(?:ing)?|drag(?:ging)?|swip(?:e|ing)|buttons?|joystick|stick|screen|fingers?|' + HE + "(?:געו|גע|נגיעה|גררו|גרור|גרר|החליקו|החלק|כפתורים|כפתורי|כפתור|ג'ויסטיק|מסך|אצבע)|" + AR + '(?:انقر|انقروا|اسحب|اسحبوا|المس|شاشة|عصا|زر|أزرار)');
-  function keyHint(t) { return KEY.test(t) && (CONTROL.test(t) || ON_KEYBOARD.test(t)); }
+  // A keyboard line belongs in texts.keys (shown only where there is no touch); the prompt says so and the model does it. On a device with touch the kit removes, as a narrow
+  // backup, only what is plainly keyboard and never game text: (a) a bracketed alternative that names a key, "(או החצים)", "(or the arrows)", "(أو الأسهم)"; (b) a sentence that
+  // begins with a keyboard marker, "במקלדת: ...", "On a keyboard, ...", "With the keyboard ...", "بلوحة المفاتيح ...". Nothing else: "the golden key", "dodge the arrows" and
+  // "(5 magic keys)" stay, and so may a hint written another way ("הקש רווח כדי לקפוץ"), the accepted cost. If nothing is left, the text is shown as written.
+  var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
+  var KEY = new RegExp('(?:^|' + NL + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|[ובלהמשכ]{0,3}(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|(?:[وفبل]?(?:ال)?)(?:أسهم|مسافة|مفتاح|مفاتيح))(?=$|' + NL + ')', 'i');
+  var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|או|أو)' + NL);
+  var KEYBOARD_START = /^\s*(?:[ו]?במקלדת|(?:on|with|using)\s+(?:a|the)\s+keyboard|(?:[وف]?(?:ب|على\s*))لوحة\s+المفاتيح)/i;
   function withoutKeyHints(text) {
     var src = String(text || '');
-    var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return KEY.test(m) && (ALTERNATIVE.test(m) || keyHint(m)) ? '' : m; });
+    var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return ALTERNATIVE.test(m) && KEY.test(m) ? '' : m; });
     var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
-    out = parts.filter(function (sn) { return !(keyHint(sn) && !TOUCH_WORDS.test(sn)); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
+    out = parts.filter(function (sn) { return !KEYBOARD_START.test(sn); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
     return out || src.trim(); }
 
   function fail(msg) { throw new Error('Studio: ' + msg); }
@@ -484,8 +479,13 @@
     readTopInset();
     function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
       return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
-    var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 };
-    Object.defineProperty(g, 'safe', { enumerable: true, get: function () { safeRaw.top = hudTop(); return safeRaw; }, set: function (v) { safeRaw = v || { top: 0, bottom: 0, left: 0, right: 0 }; } });
+    // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
+    // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
+    var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
+    Object.defineProperty(g, 'safe', { enumerable: true, get: function () { safeRaw.top = hudTop(); return safeRaw; },
+      set: function (v) { safeRaw = v || { top: 0, bottom: 0, left: 0, right: 0 }; if (kitFitting) kitBottom = +safeRaw.bottom || 0; } });
+    fit = (function (layout) { return function () { kitFitting = true; try { layout(); } finally { kitFitting = false; } }; })(fit);
+    function kitBands() { return { top: hudTop(), bottom: kitBottom }; }
     function drawHUD(c) {
       var hl = hudLayout(), size = hl.size, pad8 = hl.pad, x0 = rtl ? g.W - pad8 : pad8, dir = rtl ? -1 : 1, bar = hl.bar;
       var bw = hl.width + pad8 * 1.4, bx = rtl ? x0 + pad8 * 0.7 - bw : x0 - pad8 * 0.7, by = size * 0.3, bh = hl.bottom - by;
@@ -538,7 +538,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    hud: { box: hudBox, top: g.safe.top }, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    hud: { box: hudBox, top: g.safe.top }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;

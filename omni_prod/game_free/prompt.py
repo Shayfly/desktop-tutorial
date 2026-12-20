@@ -32,7 +32,7 @@ Two more things belong to the HUD, not to the play field: g.goal(0..1, 'label') 
 g.meter('action2', 0..1) is a charge, a cooldown or a turbo tank: a ring on that button on a phone, a labelled bar in the HUD on a computer. Never draw a bar, a meter or a button's name of your own on the play field.
 g.scale = screen pixels per unit. Text smaller than 14 screen pixels is unreadable: g.gfx.text sizes are in units.
 THE PLAYING AREA. Declare where the game is played: g.play = {x, y, w, h} in world units (the pitch, the arena, the board, the track), set in init and again in update, always computed from g.W and g.H.
-The browser measures it: it must cover at least 45% of the screen's area between g.safe.top and g.H - g.safe.bottom, inside the canvas, on a computer, on a phone upright and on a phone sideways; a square board that spans the whole width (or the whole height) of the screen
+The browser measures it: it must cover at least 45% of the screen's area between g.safe.top and g.H - g.safe.bottom, and at least 30% of the whole screen, inside the canvas, on a computer, on a phone upright and on a phone sideways; a square board that spans the whole width (or the whole height) of the screen
 may cover less. Lay a pitch out TALL on a phone held upright (a wide strip across a tall screen leaves it empty): a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
 Size it from g.W and g.H (for example the whole width, from just under the HUD to g.H - g.safe.bottom).
 THE THINGS THE PLAYER MOVES. Declare them: g.track(obj) in init, for the player, the ball or the aim point (an object with numeric x and y; g.track(obj, ['x', 'y', 'power']) names other numeric fields).
