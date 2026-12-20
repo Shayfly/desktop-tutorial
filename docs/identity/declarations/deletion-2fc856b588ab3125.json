@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "055d9ef2b0d4dcae74cdf9a6c89b7e920b8d903ac160e40fd41928097821a443",
+ "reason": "Crew design skills: the lines replaced are an evidence.update call and the skills_for/guidance_for signatures, each re-written with the same behaviour plus an optional kind (additive parameter) and the skills_loaded evidence key; nothing removed from behaviour.",
+ "pr": "crew-design-skills",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+}

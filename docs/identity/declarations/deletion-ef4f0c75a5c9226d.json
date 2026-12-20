@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "425ab61c6ad5595a8b00432028dabe9e23be4761d9b432e5bdca29463f593775",
+ "reason": "Crew design skills: the lines replaced are an evidence.update call and the skills_for/guidance_for signatures, each re-written with the same behaviour plus an optional kind (additive parameter) and the skills_loaded evidence key; nothing removed from behaviour.",
+ "pr": "crew-design-skills",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+}
