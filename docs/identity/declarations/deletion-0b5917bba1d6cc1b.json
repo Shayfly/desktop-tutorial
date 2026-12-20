@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "11911fd6d12f4d945cb17d7edfd71aefe175aa87d3ab9a1dae6a473a59c20436",
+ "reason": "PR #822 (skill selection stage B): the line of _live_components that made the build's SkillContext is rewritten in the same change to make it with focus_on=skill_focus_on() (OMNI_SKILL_FOCUS, off by default, read once there so a mistyped value raises before any paid call). With the flag off the context and every prompt are the same as main's (tests/test_skill_focus.py::TestFlag, ::test_the_flag_is_read_once_where_a_build_makes_its_context...). No check or assertion is removed.",
+ "pr": "822",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code on the orchestrator's instruction (no signature). Awaiting a signature per CLAUDE.md section 8; reviewer 'pending' is a placeholder, not a reviewer."
+}
