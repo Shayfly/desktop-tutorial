@@ -21,6 +21,7 @@
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
     "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
@@ -44,6 +45,7 @@
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
     "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
@@ -68,6 +70,7 @@
    "expect_failed": [
     "test_a_the_game_plans_no_3d_and_no_generated_sound",
     "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
     "test_o_no_unpriced_capability_is_planned",
     "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
@@ -251,6 +254,8 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
@@ -269,6 +274,7 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
     "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
@@ -305,6 +311,7 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
     "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
    ]
   },
@@ -451,6 +458,8 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
@@ -505,6 +514,7 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
     "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
     "test_real_game_request_is_still_a_game"
@@ -525,6 +535,7 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
    ]
   },
@@ -561,7 +572,62 @@
     "tests/test_site_brief_is_not_a_game.py"
    ],
    "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
     "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC32",
+   "what": "Arabic 3D words are not read (a game asked \"ثلاثية الأبعاد\" gets no 2D line)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "            r'ثلاثي(?:ة)?\\s+ال[أا]بعاد|ثلاثية|بال[أا]بعاد\\s+الثلاثية)')",
+     "new": "            r'(?!))')"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read"
+   ]
+  },
+  {
+   "id": "SC33",
+   "what": "an Arabic negation (\"ليست / بدون / لا / غير ثلاثية الأبعاد\") no longer negates",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|do\\s+not|لا|بدون|ليس|ليست|غير|بلا|دون)(?=\\s|$)",
+     "new": "|do\\s+not)(?=\\s|$)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read"
+   ]
+  },
+  {
+   "id": "SC34",
+   "what": "a game genre that names no play word (\"3D chess\", \"פאזל תלת מימדי\") is refused as a 3D experience again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "                    r'\\bchess\\b|\\btetris\\b|\\bpuzzles?\\b|\\bsnake\\b|\\bquiz(?:zes)?\\b|\\bsudoku\\b|\\btrivia\\b|'\n                    r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note"
    ]
   }
  ]

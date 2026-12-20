@@ -341,6 +341,46 @@ class R_ReviewOf840(unittest.TestCase):
         self.assertEqual(d.request_units('שליטה:'), [])                                                     # a bare label: no unit
 
 
+class F_FinalReviewOf840(unittest.TestCase):
+    """The coordinator's last asks on #840 at 4fc797ea (2026-12-20): Arabic 3D words, game genres that name no play word, scenes unchanged."""
+
+    GENRES = ('3D chess', '3D Tetris', '3D puzzle', '3D snake', '3D quiz', 'פאזל תלת מימדי')
+    SCENES = ('a 3D model viewer for my furniture shop', 'a 3D solar system', 'a 3D product configurator for sofas')
+
+    def test_f1_arabic_3d_words_and_negations_are_read(self):
+        from unittest import mock
+        from omni_prod.conversation.supervisor import _GAME_3D_NOTE, _game_3d_note
+        from omni_prod.intake.families import asks_for_3d_game
+        for text, said in (('ابنِ لي لعبة سباق ثلاثية الأبعاد', True), ('ابنِ لي لعبة سباق ثلاثي الأبعاد', True),
+                           ('ابنِ لي لعبة سباق بالأبعاد الثلاثية', True), ('ابنِ لي لعبة سباق ليست ثلاثية الأبعاد', False),
+                           ('ابنِ لي لعبة بدون ثلاثية الأبعاد', False), ('ابنِ لي لعبة لا ثلاثية الأبعاد', False),
+                           ('ابنِ لي لعبة غير ثلاثية الأبعاد', False)):
+            with self.subTest(text=text):
+                self.assertEqual(asks_for_3d_game(text), said)
+                with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value=text):
+                    self.assertEqual(_game_3d_note(object(), 'ar'), [_GAME_3D_NOTE['ar']] if said else [])
+
+    def test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note(self):
+        from omni_prod.intake.families import classify_family, plans_3d
+        for text in self.GENRES:
+            keys = {r.key for r in requirements(text).requirements}
+            reply = R_ReviewOf840.summary(R_ReviewOf840(), text)
+            with self.subTest(text=text):
+                self.assertEqual(classify_family(text), 'game')                         # not refused as a 3D experience
+                self.assertFalse(plans_3d(text))
+                self.assertFalse(R_ReviewOf840.THREE_D_KEYS & keys, keys)
+                self.assertIn(R_ReviewOf840.NOTE_HE, reply)
+
+    def test_f3_a_3d_scene_that_is_no_game_keeps_its_3d_plan(self):
+        from omni_prod.intake.families import classify_family, plans_3d
+        for text in self.SCENES:
+            keys = {r.key for r in requirements(text).requirements}
+            with self.subTest(text=text):
+                self.assertEqual(classify_family(text), '3d_experience')
+                self.assertTrue(plans_3d(text))
+                self.assertIn('target.game.3d', keys)
+
+
 APP_JS = Path(__file__).resolve().parents[1] / 'omni_prod/assets/app.js'
 
 
