@@ -1,0 +1,224 @@
+{
+ "pr": "star-courier-intake",
+ "sha256": [
+  "tests/test_star_courier_intake.py"
+ ],
+ "controls": [
+  {
+   "id": "SC1",
+   "what": "any game is a 3D game target again (the customer said nothing of 3D)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "elif target == \"game3d\" and not explicit_2d and is_3d_request(prompt.split(\"--- Approved project brief\")[0]):",
+     "new": "elif target == \"game3d\" and not explicit_2d:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_a_the_game_plans_no_3d_and_no_generated_sound",
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there"
+   ]
+  },
+  {
+   "id": "SC2",
+   "what": "any game gets a 3D model and a texture set again",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if game and three_d:\n            add(AssetKind.MODEL3D,",
+     "new": "        if game:\n            add(AssetKind.MODEL3D,"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_the_game_plans_no_3d_and_no_generated_sound",
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC3",
+   "what": "any game gets generated sound effects again, though the kit synthesizes them with its mute button",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if any(t in low for t in ('video','reel','movie','סרט','וידאו')):",
+     "new": "        if game:\n            add(AssetKind.AUDIO,'gameplay SFX','Create original gameplay sound effects with clear licensing metadata.')\n        if any(t in low for t in ('video','reel','movie','סרט','וידאו')):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_the_game_plans_no_3d_and_no_generated_sound",
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC4",
+   "what": "a game whose customer asked for no icon gets a REQUIRED icon nothing describes again",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.',wants_icon or three_d)",
+     "new": "add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_p_no_required_picture_and_no_picture_question",
+    "test_p_the_summary_says_nothing_about_a_missing_picture_description"
+   ]
+  },
+  {
+   "id": "SC5",
+   "what": "saving only the best score is read as a request to save a season or progress again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):",
+     "new": "if strong_cues(text) or _GAME_ONLINE.search(kept):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_s_progress_or_a_season_kept_is_still_said_not_built",
+    "test_s_the_summary_has_no_season_line"
+   ]
+  },
+  {
+   "id": "SC6",
+   "what": "a heading is its own quote again and a bullet marker stays in the quoted words",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        segments = _BULLET_MARK.split(line)",
+     "new": "        segments = [line]"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_b_no_heading_alone_and_no_bullet_in_a_quote",
+    "test_b_the_screens_row_has_no_bullet_and_no_word_cut",
+    "test_b_the_units_keep_order_and_drop_a_heading_with_nothing_under_it"
+   ]
+  },
+  {
+   "id": "SC7",
+   "what": "the free conversation quotes the sound from sentences split on full stops again (a bullet marker in the quote)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        found = d.quote_units(units, rx)",
+     "new": "        found = ' '.join(s for s in _sentences_of(prompt) if rx.search(s))"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_b_no_heading_alone_and_no_bullet_in_a_quote"
+   ]
+  },
+  {
+   "id": "SC8",
+   "what": "a game's screens row is the raw request cut at 300 characters again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        return _game_screens(brief.prompt) if q.field == 'screens' and is_game(brief) else brief.prompt[:300]",
+     "new": "        return brief.prompt[:300]"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_b_the_screens_row_has_no_bullet_and_no_word_cut"
+   ]
+  },
+  {
+   "id": "SC9",
+   "what": "the \"unavailable\" question reads every unpriced item, the declined ones too, again (a second confirm round)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    v['_unpriced'] = pending_unavailable(brief)",
+     "new": "    v['_unpriced'] = unpriced_keys(brief)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_c_a_declined_item_leaves_no_pending_question",
+    "test_c_the_approve_on_the_summary_makes_the_plan"
+   ]
+  },
+  {
+   "id": "SC10",
+   "what": "an unknown build phase is shown raw",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (!key) { console.error('unknown build phase, not shown:', phase); return ''; }",
+     "new": "  if (!key) return String(phase);"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_d_an_unknown_phase_is_not_shown"
+   ]
+  },
+  {
+   "id": "SC11",
+   "what": "the generating phase has no label of its own: the server name is shown",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  GENERATING: 'stepGenerate',",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_d_every_server_phase_has_a_label_in_every_language"
+   ]
+  },
+  {
+   "id": "SC12",
+   "what": "the status line prints the server phase name again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "`${t('buildRunning')}${phaseLabel(S.build.phase) ? ` · ${phaseLabel(S.build.phase)}` : ''}`",
+     "new": "`${t('buildRunning')}${S.build.phase ? ` · ${S.build.phase}` : ''}`"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_d_the_status_line_uses_the_label"
+   ]
+  }
+ ]
+}

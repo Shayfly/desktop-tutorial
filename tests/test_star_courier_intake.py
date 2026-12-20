@@ -1,0 +1,264 @@
+"""The owner's real chat, 2026-12-20 (screenshots): an original 2D phone game, "שליח הכוכבים" -- a joystick and a turbo button, 5 levels, 3 lives,
+the best score kept on the device, a mute button, Hebrew text. The brief asked for no 3D, no voice and no picture.
+
+ROOT CAUSES (each reproduced on main 97a96ed with the exact brief below; the tests fail there and pass here):
+  A  every game was planned as a 3D game with 3D models, a texture set and generated sound effects (unified_engine sends any game to `game3d`;
+     media_pipeline.CreativeDirector added MODEL3D, TEXTURE and AUDIO for any game), none of them priced, so the summary said that 3D elements,
+     sound effects and a 3D game cannot be built. A game is built on one page by the game kit, which draws in 2D and synthesizes its sound
+     effects and music in the page, with its own mute button (game_free/studio.js g.sound): sounds ARE built, and nothing about them is said
+     as missing.
+  P  every game got a REQUIRED icon that nothing describes, so the contract opened the picture question and its default said
+     "לא קיבלנו תיאור לתמונה, ולכן היא לא תיווצר" about a picture nobody asked for.
+  S  "השיא נשמר בטלפון גם אחרי שסוגרים" asks for the one thing the kit saves; its "נשמר" was read as a storing cue, so the summary said saving a
+     season or progress is not built.
+  B  the request was headings with bullets; split on full stops and newlines only, «שליטה:» was quoted with nothing after it and a bullet was
+     quoted with its marker («• כפתור להשתקת צלילים.»).
+  C  the "unavailable" question's condition read every unpriced item, the declined ones too, while the led path records a decline per item
+     without the button's field: after the summary already listed the exclusions, "כן, זה נכון" got "עדיין אי אפשר לאשר: חלק ממה שביקשת
+     עדיין לא קיים אצלנו. איך ממשיכים?" -- a second, confusing confirm round.
+  D  the status line printed the server's phase name: "הבנייה רצה · GENERATING".
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(__file__))
+import test_free_conversation as T  # noqa: E402
+import test_led_conversation as LC  # noqa: E402
+
+from omni_prod import conversation_rehearsal as R  # noqa: E402
+from omni_prod import discovery as d  # noqa: E402
+from omni_prod.capability_worker import DEFAULT_NATIVE_BUILD_CAPABILITIES  # noqa: E402
+from omni_prod.intake import free_conversation as FC  # noqa: E402
+from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
+from omni_prod.product_architect import ProductArchitect  # noqa: E402
+
+# the brief as the owner sent it (the task's text, verbatim)
+BRIEF = ('בנה לי משחק מקורי לטלפון בעברית: "שליח הכוכבים". הסיפור: אתה טייס של חללית קטנה שמובילה משלוח אנרגיה בין כוכבים. צריך לעבור בשדה '
+         'אסטרואידים, לאסוף כוכבי אנרגיה ולהגיע לתחנה בסוף כל שלב. שליטה: • בצד שמאל של המסך – ג׳ויסטיק שמזיז את החללית לכל הכיוונים. • בצד '
+         'ימין – כפתור "טורבו" שנותן האצה קצרה. • צריך להיות אפשר לנווט וללחוץ טורבו באותו רגע (שתי אצבעות). • עובד גם כשהטלפון לאורך וגם '
+         'לרוחב. מהלך המשחק: • 5 שלבים, כל שלב קשה יותר מהקודם: יותר אסטרואידים, והם זזים מהר יותר. • 3 חיים. פגיעה באסטרואיד מורידה חיים '
+         'אחד ומהבהבת את החללית לשנייה. • כוכב אנרגיה = 10 נקודות. מסיימים שלב כשמגיעים לתחנה. • בשלב 5 יש אסטרואיד ענק שצריך לעקוף. מסכים: '
+         '• מסך פתיחה עם שם המשחק, כפתור "התחל" והשיא האישי. • כפתור השהיה במהלך המשחק. • מסך ניצחון ומסך "נגמר המשחק", שבהם רואים את '
+         'הניקוד ויש כפתור "שחק שוב". • השיא נשמר בטלפון גם אחרי שסוגרים. • כפתור להשתקת צלילים. עיצוב: • חלל כהה עם כוכבים ברקע שזזים לאט '
+         '(עומק). • החללית בצבע זוהר, כוכבי האנרגיה בצהוב-זהב. • כל הטקסטים בעברית, ברורים וגדולים מספיק לטלפון. • תנועות חלקות, ופיצוץ '
+         'קטן ויפה בכל פגיעה.')
+
+
+def _as_lines(text: str) -> str:
+    """The same brief laid out as the screenshots show it: each heading on its own line, each bullet on its own line."""
+    text = re.sub(r'\s*(שליטה:|מהלך המשחק:|מסכים:|עיצוב:)\s*', r'\n\1\n', text)
+    return re.sub(r'\n+', '\n', re.sub(r'\s*•\s*', '\n• ', text)).strip()
+
+
+BRIEF_LINES = _as_lines(BRIEF)
+LAYOUTS = (('one line', BRIEF), ('lines', BRIEF_LINES))
+UNBUILDABLE_SAID = ('אלמנטים תלת־ממדיים', 'משחק תלת־ממדי', 'אפקטים קוליים', 'הקראה קולית', 'יצירת מוזיקה')
+NO_PICTURE_SAID = 'לא קיבלנו תיאור לתמונה'
+SEASON_SAID = 'שמירה של עונה או של התקדמות'
+NOT_READY = 'עדיין אי אפשר לאשר'
+
+
+def requirements(text: str):
+    return ProductArchitect().compile(text, project_id='x', contract_version=1).capability_plan
+
+
+def real_admission(project_id, row, lang):
+    """The production admission's verdict on unpriced items, from the REAL build contract of the approved brief: only the native build and
+    the image generator are priced (creator_plan / build_cost_plan.collect_build_cost_inputs with require_capability_quotes)."""
+    plan = ProductArchitect().compile(d.build_prompt(row.brief)[0], project_id='x', contract_version=1).capability_plan
+    keys = [r.key for r in plan.requirements
+            if r.required and r.key not in DEFAULT_NATIVE_BUILD_CAPABILITIES and r.key != 'media.image.generate']
+    return {'can_build': True} if not keys else {
+        'can_build': False, 'blockers': [{'code': 'cost_quote_unknown', 'capability_keys': keys}]}
+
+
+def led_script(n, message, led, brief):
+    return LC.reply('הבנתי, משחק חלל לטלפון. איזה סגנון תרצו?') if n == 0 else LC.reply('מצוין, אסכם.', ready=True)
+
+
+def led_drive(brief, admission, lines=('תחליטו אתם',)):
+    """The owner's flag of 2026-12-20 (`owner_led`), the real supervisor, the brief and then `lines`."""
+    with T._env('owner_led', **LC.ENV, **T.GAME_ENV):
+        sup = R._Supervisor(LC.LedModel(led_script))
+        sup.admission = admission
+        turns = [sup.turn(project_id=LC.PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (brief, *lines)]
+    return turns, sup
+
+
+def approve(sup, turn):
+    action = next(a for a in turn.actions if a['type'] == 'approve_spec')
+    with T._env('owner_led', **LC.ENV, **T.GAME_ENV):
+        return sup.approve_spec(project_id=LC.PROJECT, account_id=OWNER_ACCOUNT_ID, brief_fingerprint=action['brief_fingerprint'],
+                                canon_ack=True)
+
+
+class A_OnlyWhatWasAskedIsSaidUnbuildable(unittest.TestCase):
+    def test_a_the_game_plans_no_3d_and_no_generated_sound(self):
+        for name, text in LAYOUTS:
+            keys = {r.key for r in requirements(text).requirements}
+            with self.subTest(layout=name):
+                self.assertFalse({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture', 'media.audio.sfx'} & keys, keys)
+                self.assertNotIn('media.audio.tts', keys)                              # "צלילים" is no voice
+
+    def test_a_a_game_that_asks_for_3d_still_plans_it(self):
+        keys = {r.key for r in requirements('בנה לי משחק כדורגל תלת ממדי לדפדפן עם שחקנים ומגרש').requirements}
+        self.assertTrue({'target.game.3d', 'media.3d.mesh.generate', 'media.3d.texture'} <= keys, keys)
+
+    def test_a_sound_effects_are_built_by_the_game_kit_with_its_mute_button(self):
+        """The fact the summary now relies on: the kit synthesizes sound and music in the page and owns the mute button."""
+        studio = (Path(__file__).resolve().parents[1] / 'omni_prod/game_free/studio.js').read_text(encoding='utf-8')
+        self.assertIn("mute: 'השתקה'", studio)
+        self.assertIn('setMuted: function', studio)
+        self.assertRegex(studio, r'createOscillator|AudioContext')
+
+    def test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there(self):
+        for name, text in LAYOUTS:
+            turns, _sup = led_drive(text, real_admission)
+            final = turns[-1]
+            with self.subTest(layout=name):
+                self.assertTrue(any(a['type'] == 'approve_spec' for a in final.actions), final.reply)
+                for said in UNBUILDABLE_SAID + ('ייבנה בלעדיו',):
+                    self.assertNotIn(said, final.reply)
+                self.assertEqual(final.questions, [])
+
+
+class P_NoPictureNoteWhenNoPictureWasAsked(unittest.TestCase):
+    def test_p_no_required_picture_and_no_picture_question(self):
+        for name, text in LAYOUTS:
+            plan = requirements(text)
+            with self.subTest(layout=name):
+                self.assertFalse([r for r in plan.requirements if r.key == 'media.image.generate' and r.required])
+                self.assertNotIn('image-subject-unresolved', plan.notes)
+
+    def test_p_a_game_whose_customer_asks_for_a_logo_still_gets_its_required_icon(self):
+        plan = requirements('בנה לי משחק חלל לטלפון עם לוגו של חללית כתומה')
+        self.assertTrue([r for r in plan.requirements if r.key == 'media.image.generate' and r.required], plan.requirements)
+
+    def test_p_the_summary_says_nothing_about_a_missing_picture_description(self):
+        turns, _sup = led_drive(BRIEF, real_admission)
+        self.assertNotIn(NO_PICTURE_SAID, turns[-1].reply)
+
+
+class S_TheBestScoreIsNoSeasonSave(unittest.TestCase):
+    def test_s_the_summary_has_no_season_line(self):
+        turns, _sup = led_drive(BRIEF, real_admission)
+        self.assertNotIn(SEASON_SAID, turns[-1].reply)
+
+    def test_s_progress_or_a_season_kept_is_still_said_not_built(self):
+        from unittest import mock
+        from omni_prod.conversation.supervisor import _game_storage_note
+        for text, said in (('משחק חלל. השיא נשמר בטלפון גם אחרי שסוגרים.', False),
+                           ('משחק כדורגל. התקדמות העונה נשמרת במכשיר.', True),
+                           ('משחק חלל. השיא וההתקדמות בשלבים נשמרים.', True)):
+            with mock.patch.object(d, 'is_game', return_value=True), mock.patch.object(d, 'customer_text', return_value=text):
+                self.assertEqual(bool(_game_storage_note(object(), 'he')), said, text)
+
+
+class B_TheEchoQuotesCleanWords(unittest.TestCase):
+    def lines(self, text):
+        with T._env('owner_led', **LC.ENV, **T.GAME_ENV):
+            brief = d.start(text, d.GUIDED)
+            self.assertTrue(d.is_game(brief))
+            return FC.game_lines(brief, 'he'), brief
+
+    def test_b_no_heading_alone_and_no_bullet_in_a_quote(self):
+        for name, text in LAYOUTS:
+            said, _brief = self.lines(text)
+            quotes = [q for line in said for q in re.findall(r'«([^»]*)»', line)]
+            with self.subTest(layout=name):
+                self.assertTrue(quotes, said)
+                for q in quotes:
+                    self.assertNotIn('•', q)
+                    self.assertFalse(q.strip().endswith(':'), q)                     # «שליטה:» with nothing after it
+                controls = next(line for line in said if 'השליטה' in line)
+                self.assertIn('ג׳ויסטיק', controls)                                    # the heading keeps its items
+                self.assertIn('טורבו', controls)
+                self.assertIn('«כפתור להשתקת צלילים.»', ' '.join(said))
+
+    def test_b_the_screens_row_has_no_bullet_and_no_word_cut(self):
+        for name, text in LAYOUTS:
+            _said, brief = self.lines(text)
+            screens = d._recommended(d.BY_ID['screens'], brief, {})
+            with self.subTest(layout=name):
+                self.assertNotIn('•', screens)
+                self.assertTrue(screens.startswith('מסך פתיחה'), screens)
+                self.assertLessEqual(len(screens), 301)
+
+    def test_b_the_units_keep_order_and_drop_a_heading_with_nothing_under_it(self):
+        units = d.request_units('שליטה:\nמהלך המשחק:\n• 5 שלבים.\n- 3 חיים\nסוף.')
+        self.assertEqual(units, [('מהלך המשחק:', '5 שלבים.'), ('מהלך המשחק:', '3 חיים'), (None, 'סוף.')])
+        self.assertEqual(d.quote_units(units, re.compile('מהלך')), 'מהלך המשחק: 5 שלבים. 3 חיים.')
+
+
+class C_OneYesMovesOnToThePlan(unittest.TestCase):
+    """The production path: the led summary already says an unpriced item is built without; one approve reaches the plan."""
+
+    @staticmethod
+    def admission(project_id, row, lang):
+        if 'media.video.generate' in d.customer_exclusions(row.brief):
+            return {'can_build': True}
+        return {'can_build': False, 'blockers': [{'code': 'cost_quote_unknown', 'capability_keys': ['media.video.generate']}]}
+
+    def test_c_a_declined_item_leaves_no_pending_question(self):
+        brief = d.start('אתר למספרה בחיפה', d.GUIDED)
+        brief.hints['unpriced'] = 'media.video.generate'
+        self.assertIn('unavailable', [q.id for q in d.pending(brief)])               # not declined yet: asked
+        brief.hints['declined'] = 'media.video.generate'
+        self.assertNotIn('unavailable', [q.id for q in d.pending(brief)])            # declined: nothing left to ask
+
+    def test_c_the_approve_on_the_summary_makes_the_plan(self):
+        turns, sup = led_drive(BRIEF, self.admission)
+        summary = turns[-1]
+        self.assertIn('ייבנה בלעדיו', summary.reply)                                   # the exclusion is already said
+        done = approve(sup, summary)
+        self.assertNotIn(NOT_READY, done.reply)
+        self.assertNotIn('איך ממשיכים', done.reply)
+        self.assertTrue((done.plan or {}).get('executable'), done.reply)
+
+
+APP_JS = Path(__file__).resolve().parents[1] / 'omni_prod/assets/app.js'
+
+
+@unittest.skipUnless(shutil.which('node'), 'node is required to execute app.js phaseLabel()')
+class D_TheStageIsSaidInTheCustomersLanguage(unittest.TestCase):
+    def run_js(self, calls: str):
+        source = APP_JS.read_text(encoding='utf-8')
+        translations = source[source.index('const T ='):source.index('const S =')]
+        start = source.index('const PHASE_STEP =')
+        body = source[start:source.index('\n}\n', start) + 3]
+        js = (translations + '\nconst S={lang:"he"};\nfunction t(k){const v=T[S.lang][k]; if(v===undefined) throw new Error("no "+k); return v;}\n'
+              + 'console.error=function(){};\n' + body + '\n' + calls)
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_d_every_server_phase_has_a_label_in_every_language(self):
+        from omni_prod.build_state import PHASES
+        phases = list(PHASES) + ['CANCELLED']
+        out = self.run_js(f'const P={json.dumps(phases)}; const r={{}}; for (const l of ["he","en","ar"]) {{ S.lang=l; '
+                          'r[l]=P.map(phaseLabel); } console.log(JSON.stringify(r));')
+        for lang, labels in out.items():
+            for phase, label in zip(phases, labels):
+                self.assertTrue(label, (lang, phase))
+                self.assertNotIn(phase, label)
+        self.assertEqual(out['he'][phases.index('GENERATING')], 'יצירת קוד, בנייה, בדיקות ותיקונים')
+        for label in out['he']:
+            self.assertIsNone(re.search(r'[A-Za-z]', label), label)
+
+    def test_d_an_unknown_phase_is_not_shown(self):
+        self.assertEqual(self.run_js('console.log(JSON.stringify([phaseLabel("SOMETHING_NEW"), phaseLabel("")]));'), ['', ''])
+
+    def test_d_the_status_line_uses_the_label(self):
+        source = APP_JS.read_text(encoding='utf-8')
+        self.assertIn("phaseLabel(S.build.phase)", source)
+        self.assertNotIn('` · ${S.build.phase}`', source)
+
+
+if __name__ == '__main__':
+    unittest.main()
