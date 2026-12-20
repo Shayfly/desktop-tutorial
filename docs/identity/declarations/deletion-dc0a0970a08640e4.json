@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_picture_questions_answered.py",
+ "deleted_sha256": "8827c681c469e6ffc428a8f414e9ab07336ce7fb7aacd5c8f28e32af4600b63b",
+ "reason": "the game that asks the picture question is a racing game with branding instead of a 3D racing game (games are 2D since 2026-12-20; the branding is what asks for the picture); the same assertions",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_v26_universal_pro.py",
+ "deleted_sha256": "dd6aadb30320be7f91252d30d4c60a072c6657d397446cee1f4e61e11bf30b02",
+ "reason": "the 3D creative plan and the HTTP flow use a 3D football stadium scene/experience instead of a 3D football game (games are 2D since 2026-12-20); the same assertions and counts",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}

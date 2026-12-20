@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_asset_requirements.py",
+ "deleted_sha256": "e03cd45e6fadcf87b74086baac55386e1fbc2353d74f616ae174e513a6720359",
+ "reason": "the 3D assets are asserted on a 3D city scene; the 3D racing game now asserts it is 2D (optional icon, no 3D model), the owner's decision of 2026-12-20",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature (CLAUDE.md section 8); the author does not sign its own change"
+}
