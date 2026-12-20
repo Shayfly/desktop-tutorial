@@ -157,8 +157,8 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    if any(x >= 1.4 for x in ratios.values()):",
-     "new": "    if any(x >= 0 for x in ratios.values()):"
+     "old": "if not any(x >= HIERARCHY_FLOOR for x in ratios.values())]",
+     "new": "if not any(x >= 0 for x in ratios.values())]"
     }
    ],
    "targets": [
@@ -167,7 +167,8 @@
    "expect_failed": [
     "test_visual_hierarchy",
     "test_a_mobile_first_sheet_is_not_a_failure",
-    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_each_art_direction_is_judged_on_its_own_sizes"
    ]
   },
   {
@@ -176,8 +177,8 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    if any(x >= 1.4 for x in ratios.values()):",
-     "new": "    if all(x >= 1.4 for x in ratios.values()):"
+     "old": "if not any(x >= HIERARCHY_FLOOR for x in ratios.values())]",
+     "new": "if not all(x >= HIERARCHY_FLOOR for x in ratios.values())]"
     }
    ],
    "targets": [

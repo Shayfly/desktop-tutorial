@@ -122,9 +122,14 @@ class AMeasuredFailureInformsAndForcesNothing(unittest.TestCase):
 class EachMeasureReadsTheStylesheetNotThePrompt(unittest.TestCase):
     def test_visual_hierarchy(self):
         self.assertEqual(measure('.hero h1{font-size:var(--text-56)}.s h2{font-size:var(--text-32)}', HIER)['status'], S.MET)   # 1.75
-        self.assertEqual(measure('h1{font-size:var(--text-32)}h2{font-size:var(--text-24)}', HIER)['status'], S.NOT_MET)         # 1.33
+        self.assertEqual(measure('h1{font-size:var(--text-24)}h2{font-size:var(--text-20)}', HIER)['status'], S.NOT_MET)         # 1.20: flat
+        self.assertEqual(measure('h1{font-size:var(--text-20)}h2{font-size:var(--text-16)}', HIER)['status'], S.MET)             # 1.25: the floor
+        self.assertEqual(measure('h1{font-size:var(--text-16)}h2{font-size:var(--text-14)}', HIER)['status'], S.NOT_MET)         # 1.14
         self.assertEqual(measure('h1{font-size:var(--text-40)}h2{font-size:var(--text-24)}', HIER)['status'], S.MET)             # 1.67
-        self.assertEqual(measure('h1{font-size:var(--text-72)}h2{font-size:var(--text-56)}', HIER)['status'], S.NOT_MET)         # 1.29: the library's own pair
+        met = measure('h1{font-size:var(--text-72)}h2{font-size:var(--text-56)}', HIER)                                           # 1.29: the library's own pair
+        self.assertEqual(met['status'], S.MET)
+        self.assertIn('above the floor 1.25, under the 1.4', met['detail'])                                                      # said, not hidden
+        self.assertNotIn('under the 1.4', measure('h1{font-size:var(--text-56)}h2{font-size:var(--text-32)}', HIER)['detail'])
         self.assertEqual(measure('h1{font-size:var(--text-56)}', HIER)['status'], S.NOT_MEASURABLE)
         self.assertEqual(measure('h1{font-size:clamp(2rem,5vw,4rem)}h2{font-size:var(--text-24)}', HIER)['status'], S.NOT_MEASURABLE)
 
@@ -133,7 +138,25 @@ class EachMeasureReadsTheStylesheetNotThePrompt(unittest.TestCase):
                         '@media (min-width:900px){h1{font-size:var(--text-56)}h2{font-size:var(--text-32)}}')
         self.assertEqual(measure(mobile_first, HIER)['status'], S.MET)
         self.assertEqual(measure('h1{font-size:var(--text-24)}h2{font-size:var(--text-20)}'
-                                 '@media (min-width:900px){h1{font-size:var(--text-32)}h2{font-size:var(--text-24)}}', HIER)['status'], S.NOT_MET)
+                                 '@media (min-width:900px){h1{font-size:var(--text-16)}h2{font-size:var(--text-14)}}', HIER)['status'], S.NOT_MET)
+
+    def test_each_art_direction_is_judged_on_its_own_sizes(self):
+        base = '.hero h1{font-size:var(--text-56)}.band h2{font-size:var(--text-40)}'
+        flat_bold = '[data-direction="bold"] .hero h1{font-size:var(--text-20)}[data-direction="bold"] .band h2{font-size:var(--text-20)}'
+        elegant = '[data-direction="elegant"] .hero h1{font-size:var(--text-72)}[data-direction="elegant"] .band h2{font-size:var(--text-56)}'
+        self.assertEqual(measure(base + elegant, HIER)['status'], S.MET)                  # 72 over 56: one direction does not borrow another's h2
+        bad = measure(base + flat_bold + elegant, HIER)
+        self.assertEqual(bad['status'], S.NOT_MET)                                        # one flat direction fails the sheet, and is named
+        self.assertIn('direction bold', bad['detail'])
+        self.assertNotIn('direction elegant', bad['detail'])
+        only_h1 = '.band h2{font-size:var(--text-40)}[data-direction="x"] .hero h1{font-size:var(--text-56)}'
+        self.assertEqual(measure(only_h1, HIER)['status'], S.MET)                         # a direction takes the base's h2 in the same block: 56 over 40
+        merged_by_mistake = '[data-direction="a"] h1{font-size:var(--text-72)}[data-direction="b"] h2{font-size:var(--text-72)}'
+        self.assertEqual(measure(merged_by_mistake, HIER)['status'], S.NOT_MEASURABLE)    # two directions never make one pair
+        from omni_prod.section_library import BASE_CSS, DESIGN_CSS
+        for name, css in (('DESIGN_CSS', DESIGN_CSS), ('BASE_CSS + DESIGN_CSS', BASE_CSS + DESIGN_CSS)):
+            with self.subTest(sheet=name):
+                self.assertEqual(measure(css, HIER)['status'], S.MET)                     # the library's own elegant direction is not flagged
 
     def test_hebrew_typography(self):
         self.assertEqual(measure('p{line-height:1.6}h1{letter-spacing:.02em}', HEB)['status'], S.MET)
@@ -217,14 +240,26 @@ class TheOtherThreeMeasures(unittest.TestCase):
                     '@media (prefers-reduced-motion: reduce){*,*::before{animation-duration:.01ms;transition-duration:.01ms}}',
                     '.btn{transition:color .2s;transition-duration:.3s}',
                     '.btn{transition-property:color}.btn:hover{transition-duration:.1s}',
-                    '.a,.b{transition-property:opacity}.b:focus-visible{transition-duration:.1s}.a::after{transition-duration:.2s}'):
+                    '.a,.b{transition-property:opacity}.b:focus-visible{transition-duration:.1s}',
+                    '.btn{transition-property:color}.btn.big{transition-duration:.1s}', '.btn{transition-property:color}.card .btn:hover{transition-duration:.1s}',
+                    '.a{transition-property:opacity}.a:not(.x){transition-duration:.2s}', '.a::after{transition-property:opacity}.a::after{transition-duration:.2s}'):
             with self.subTest(css=css):
                 self.assertNotEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)
         self.assertEqual(self.micro('.btn{transition-property:color}.btn:hover{transition-duration:.1s}', base=self.RM)['status'], S.MET)
         for css in ('.btn{transition-duration:.3s}.btn:hover{transition-duration:.1s}', '.a{transition-property:opacity}.b{transition-duration:.2s}',
-                    '.btn{transition-property:all}.btn:hover{transition-duration:.1s}'):
+                    '.btn{transition-property:all}.btn:hover{transition-duration:.1s}',
+                    '.a{transition-property:opacity}.a::after{transition-duration:.2s}',            # a pseudo-element does not inherit the property
+                    '.btn:not(.x){transition-property:color}.btn{transition-duration:.2s}',          # `.btn:not(.x)` names less than `.btn`
+                    '.btn:hover{transition-property:color}.btn{transition-duration:.2s}',
+                    '.a::before{transition-property:opacity}.a{transition-duration:.2s}'):
             with self.subTest(css=css):
                 self.assertEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)          # a different selector, or no property named
+
+    def test_the_reduce_query_is_read_in_any_case(self):
+        moving = '.btn{transition:color var(--motion-fast)}'
+        for guard in ('@media (PREFERS-REDUCED-MOTION: REDUCE){.btn{transition:none}}', '@media (Prefers-Reduced-Motion:Reduce){.btn{transition:none}}'):
+            with self.subTest(guard=guard):
+                self.assertEqual(self.micro(moving + guard)['status'], S.MET)
 
     def test_keywords_are_read_in_any_case(self):
         self.assertEqual(self.micro('.x{transition:ALL .2s}', base=self.RM)['status'], S.NOT_MET)
@@ -280,7 +315,7 @@ class TheOtherThreeMeasures(unittest.TestCase):
         mixed = ''.join(f'.m{i}{{color:var(--color-text);background:var(--color-primary);border-color:var(--color-border)}}' for i in range(5))
         rest = ''.join(f'.b{i}{{color:var(--color-text)}}' for i in range(5))
         self.assertEqual(measure(mixed + rest, COLOR)['status'], S.NOT_MET)                     # 5 accent rules of 10
-        self.assertIn('5 of 10', measure(mixed + rest, COLOR)['detail'])
+        self.assertIn('named by 5 of 10', measure(mixed + rest, COLOR)['detail'])
 
     def test_the_libraries_own_stylesheets_are_not_flagged(self):
         from omni_prod.section_library import BASE_CSS, DESIGN_CSS

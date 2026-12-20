@@ -104,8 +104,8 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce')",
-     "new": "_REDUCED = re.compile(r'prefers-reduced-motion|@media')"
+     "old": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce', re.I)",
+     "new": "_REDUCED = re.compile(r'prefers-reduced-motion|@media', re.I)"
     }
    ],
    "targets": [
@@ -155,7 +155,7 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "if duration is not None and not _no_motion(duration) and any(_base_selector(sel) not in named for sel in r['selector'].split(',')):",
+     "old": "if duration is not None and not _no_motion(duration) and any(not any(_names_for(n, sel) for n in named) for sel in r['selector'].split(',')):",
      "new": "if False:"
     }
    ],
@@ -522,12 +522,12 @@
   },
   {
    "id": "NC30",
-   "what": "a state selector (`.btn:hover`) is not reduced to `.btn` for what a transition names",
+   "what": "a pseudo-element is the same thing as its element for what a transition names",
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    return re.sub(r'(?::{1,2}[\\w-]+(?:\\([^)]*\\))?)+$', '', selector.strip())",
-     "new": "    return selector.strip()"
+     "old": "    return n_elements == s_elements and n_rest <= s_rest",
+     "new": "    return n_rest <= s_rest"
     }
    ],
    "targets": [
@@ -637,6 +637,109 @@
    ],
    "expect_failed": [
     "test_the_text_of_the_skill_names_the_limit_the_measure_uses"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a property named for `.btn:not(.x)` names `.btn` too (the subset runs the wrong way)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return n_elements == s_elements and n_rest <= s_rest",
+     "new": "    return n_elements == s_elements and s_rest <= n_rest"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_standard_reset_and_a_named_property_are_not_violations"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the reduce query is read in the case it was written",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce', re.I)",
+     "new": "_REDUCED = re.compile(r'prefers-reduced-motion\\s*:\\s*reduce')"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reduce_query_is_read_in_any_case"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the art directions are merged into one set of sizes",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "sizes.setdefault((r['context'], found.group(1) if found else None), {})",
+     "new": "sizes.setdefault((r['context'], None), {})"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_art_direction_is_judged_on_its_own_sizes"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "a direction does not take the base rules of its own block",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "effective = dict(own) if direction is None else {**sizes.get((context, None), {}), **own}",
+     "new": "effective = dict(own)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_art_direction_is_judged_on_its_own_sizes"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the hierarchy floor is the 1.4 the skill asks: the library's own elegant pair is flagged",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "HIERARCHY_FLOOR = 1.25 ",
+     "new": "HIERARCHY_FLOOR = 1.4 "
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_each_art_direction_is_judged_on_its_own_sizes",
+    "test_visual_hierarchy"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the accent detail says \"main colour\" again (the code names the rule, not the colour)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "the accent is named by {accent} of {len(coloured)} colour rules ({share:.2f}), over 0.40'",
+     "new": "the accent is the main colour of {accent} of {len(coloured)} colour rules ({share:.2f}), over 0.40'"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_that_names_the_accent_counts_once_whatever_else_it_names"
    ]
   }
  ]
