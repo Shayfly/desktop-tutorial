@@ -618,8 +618,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "(r'\\bchess\\b|\\btetris\\b|\\bpuzzles?\\b|\\bsnake\\b|\\bquiz(?:zes)?\\b|\\bsudoku\\b|\\btrivia\\b|'\n                r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'\n                r'",
-     "new": "(r'"
+     "old": "                    r'\\bchess\\b|\\btetris\\b|\\bpuzzles?\\b|\\bsnake\\b|\\bquiz(?:zes)?\\b|\\bsudoku\\b|\\btrivia\\b|'\n                    r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'\n",
+     "new": ""
     }
    ],
    "targets": [

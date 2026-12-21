@@ -205,7 +205,7 @@ def classify_family(text: str) -> str:
     """The family of a request. The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a 3D request that names PLAY ("3D shooter",
     "יריות בתלת מימד", a 3D platformer) is a game, built in 2D with one line saying so, never the 3D refusal. A 3D scene or model stays 3D."""
     family = _classify_family(text)
-    if family == '3d_experience' and _PLAYS_PRODUCT.search(text or ''):
+    if family == '3d_experience' and _plays_product(text):
         return 'game'
     return family
 
@@ -350,117 +350,36 @@ def asks_for_3d_game(text: str) -> bool:
 # The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): for now every GAME is built in 2D. A game is never planned as 3D; when its words ask for
 # 3D (asks_for_3d_game, above), the summary says so in one line (conversation.supervisor._game_3d_note) and the game is built in 2D. A 3D
 # experience that is no game (a model, a scene, a viewer) keeps is_3d_request.
-# Words of PLAY: they name a game wherever they stand, and an object head never cancels them ("a viewer for a racing game" is a game).
-_PLAY_WORDS = (r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
-               r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|'
-               r'لعبة|ألعاب')
-# game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D. A race is one of them
-# ("מירוץ", "מרוץ", "מירוצים", "מרוצי"; never "מרוצים", which is "satisfied"; the coordinator, 2026-12-21). A genre word is the PRODUCT unless it is
-# the object of a model, viewer or configurator right next to it (_is_object_of_a_head).
-_GENRE_WORDS = (r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\bsudoku\b|\btrivia\b|'
-                r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'
-                r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])|'
-                r'شطرنج|تتريس|لغز|ألغاز|ثعبان|سودوكو|مسابقة')
-_PLAYS = re.compile(_PLAY_WORDS + '|' + _GENRE_WORDS, re.I)
-_PLAY_ONLY = re.compile(_PLAY_WORDS, re.I)
-_GENRE_ONLY = re.compile(_GENRE_WORDS, re.I)
-# a word that names a model, a viewer or a configurator of something (a head); "role model", "fashion models", "model students", "model railway"
-# are not one. Hebrew heads with the prefix ב or ו ("בסצנה", "ומודל") are not heads either: in a scene / and a model.
-_HEAD_EN = r'models?|viewers?|configurators?|scenes?|renders?|catalogs?|visuali[sz]\w*'
-_HEAD_HE = r'[הל]?(?:מודל|מציג|קונפיגורטור|סצנה|קטלוג)(?:ים|ות)?'
-_HEAD_AR = r'(?:ال)?(?:نموذج|عارض)'
-_HEAD_TOKEN = re.compile('(?:' + _HEAD_EN + '|' + _HEAD_HE + '|' + _HEAD_AR + ')', re.I)
-_GENRE_TOKEN = re.compile('(?:' + _GENRE_WORDS + ')', re.I)
-_NOT_A_HEAD_AFTER = frozenset(('role', 'fashion', 'super'))
-_NOT_A_HEAD_BEFORE = frozenset(('students', 'student', 'railway', 'railways', 'train', 'trains'))
-# The coordinator, 2026-12-21: the default is game, as in main; a genre word is the OBJECT of a head only on strong evidence, and in doubt it stays
-# a game. Evidence (a): a head BEFORE the genre word, right next to it or with a preposition (of, for, של, a ל- word) and up to three words between;
-# (b): a head AFTER it, as a compound: the genre word, at most one word, the head ("chess set viewer"). A connector or a preposition after the
-# genre word ("with", "in", "against", "מול", a word that opens with ש) starts another clause: no evidence. A comma, a semicolon, a full stop, a
-# slash, an ampersand or a dash between them ends the phrase. Work is bounded: at most _MAX_GENRE_MATCHES genre words are examined, each in a window of
-# _LOCAL characters around it (never a pass over the whole text), so the cost is linear in the length of the text.
-_LOCAL = 300
-_MAX_GENRE_MATCHES = 6
-_BREAK = re.compile(r'[.!?;,:()\n&/\u2014\u2013"]|\s-+\s')
-_CONNECTORS = frozenset(('with', 'where', 'that', 'which', 'who', 'about', 'from', 'including', 'plus', 'and', 'or', 'in', 'inside', 'against', 'vs',
-                         'on', 'showing', 'at', 'by', 'עם', 'מול', 'בתוך', 'על', 'וגם', 'مع', 'حيث', 'عن', 'التي', 'الذي'))
-_PREPOSITIONS = frozenset(('of', 'for', 'to', 'של'))
-_ARTICLES = frozenset(('a', 'an', 'the'))
-
-
-def _words(piece: str) -> list:
-    piece = re.sub(r'[-_\u05be]+', ' ', _3D_TOKEN.sub(' ', piece))
-    return [w for w in piece.split() if w.lower() not in _ARTICLES]
-
-
-def _opens_a_clause(word: str) -> bool:
-    low = word.lower()
-    return low in _CONNECTORS or (word[:1] == 'ש' and len(word) > 1 and low not in _PREPOSITIONS
-                                  and not _GENRE_TOKEN.fullmatch(word) and not _HEAD_TOKEN.fullmatch(word))
-
-
-def _is_head(words: list, i: int) -> bool:
-    if not _HEAD_TOKEN.fullmatch(words[i]):
-        return False
-    if i and words[i - 1].lower() in _NOT_A_HEAD_AFTER:
-        return False
-    return not (i + 1 < len(words) and words[i + 1].lower() in _NOT_A_HEAD_BEFORE)
-
-
-def _is_object_of_a_head(text: str, genre) -> bool:
-    """True when a head stands next to this genre match on strong evidence (see above); in doubt False (the genre word names the product)."""
-    g0, g1 = genre.span()
-    if genre.group(0)[:1] == 'ו' and len(genre.group(0)) > 1:
-        return False                                      # "ושחמט": "and chess"
-    before = _words(_BREAK.split(text[max(0, g0 - _LOCAL):g0])[-1])
-    after = _BREAK.split(text[g1:g1 + _LOCAL])[0]
-    after = _words(after if (not after or after[:1].isspace()) else after.split(None, 1)[1] if ' ' in after else '')
-    if after and _opens_a_clause(after[0]):
-        return False
-    window = before[-6:]
-    for i in range(len(window) - 1, -1, -1):              # (a) a head before the genre word
-        if not _is_head(window, i):
-            continue
-        between = window[i + 1:]
-        if not between:
-            return True
-        if any(_opens_a_clause(w) for w in between):
-            return False
-        if len(between) <= 4 and (between[0].lower() in _PREPOSITIONS or between[0][:1] in ('ל', 'ل')):
-            return True
-    if after and _is_head(after, 0):                      # (b) a head right after it
-        return True
-    return bool(len(after) > 1 and after[0].lower() not in _PREPOSITIONS and _is_head(after, 1))
+# A race in Hebrew (the coordinator, 2026-12-21): "מירוץ", "מרוץ", "מרוצי..." and "מירוצים" -- never "מרוצים" or "מרוצה", which is "satisfied" (the old
+# prefix "מרוצ" caught it and missed the final letter ץ of מרוץ/מירוץ).
+_RACE = r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'
+_PLAYS = re.compile(r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
+                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|' + _RACE + '|'
+                    # game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D
+                    r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\bsudoku\b|\btrivia\b|'
+                    r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'
+                    r'لعبة|ألعاب|شطرنج|تتريس|لغز|ألغاز|ثعبان|سودوكو|مسابقة', re.I)
 
 
 # a word of play that names the product ("a game studio", "a game company" are not a game)
-_NOT_A_GAME_NOUN = r'(?!\s+(?:studios?|company|companies|developers?|engines?|stores?|shops?))'
-_PLAYS_PRODUCT_PLAY = re.compile(_PLAY_ONLY.pattern.replace(r'\bgames?\b', r'\bgames?\b' + _NOT_A_GAME_NOUN), re.I)
+_PLAYS_PRODUCT = re.compile(_PLAYS.pattern.replace(r'\bgames?\b', r'\bgames?\b(?!\s+(?:studios?|company|companies|developers?|engines?|stores?|shops?))'), re.I)
 
 
-class _PlaysProduct:
-    """search() -> a match when a play word, or a genre word that is not the object of a model/viewer/configurator next to it, names the product."""
-
-    @staticmethod
-    def search(text):
-        text = text or ''
-        play = _PLAYS_PRODUCT_PLAY.search(text)
-        if play:
-            return play                                   # a play word always wins over a head
-        seen = 0
-        for genre in _GENRE_ONLY.finditer(text):
-            seen += 1
-            if seen > _MAX_GENRE_MATCHES or not _is_object_of_a_head(text, genre):
-                return genre                              # no evidence (or too many words to weigh): the default, a game
-        return None
+# A race word names no game when the request also names a 3D object -- a model, viewer, configurator, scene, render or catalog -- anywhere in it
+# (one search, no window): "מודל תלת מימד של מכונית מירוץ" is a 3D model of a racing car, as in main. Any other word of play is unchanged.
+_3D_OBJECT = re.compile(r'\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?)\b|'
+                        r'(?<![א-ת])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?(?![א-ת])|عارض|نموذج', re.I)
+_PLAYS_PRODUCT_NO_RACE = re.compile(_PLAYS_PRODUCT.pattern.replace(_RACE + '|', ''), re.I)
 
 
-_PLAYS_PRODUCT = _PlaysProduct()
+def _plays_product(text: str) -> bool:
+    text = text or ''
+    return bool((_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT).search(text))
 
 
 def is_a_game(text: str) -> bool:
     """A game, by its family or by a word of play (a genre is enough: "3D shooter"); a 3D viewer or scene is not one."""
-    return classify_family(text) == 'game' or (is_game_request(text) and bool(_PLAYS_PRODUCT.search(text or '')))
+    return classify_family(text) == 'game' or (is_game_request(text) and _plays_product(text))
 
 
 def plans_3d(text: str) -> bool:

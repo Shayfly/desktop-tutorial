@@ -1,51 +1,65 @@
 {
  "pr": "game-word-object",
  "sha256": [
-  "tests/test_game_word_object.py",
-  "tests/test_game_word_object_bounds.py"
+  "tests/test_game_word_object.py"
  ],
  "controls": [
   {
    "id": "GW1",
-   "what": "a genre word is a game even when a head stands next to it (the object check is gone)",
+   "what": "\"מרוצ\" is a prefix again: \"מרוצים\" (satisfied) is a race and מרוץ/מירוץ are not",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "if seen > _MAX_GENRE_MATCHES or not _is_object_of_a_head(text, genre):",
-     "new": "if True:"
+     "old": "_RACE = r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'",
+     "new": "_RACE = r'[הבלמו]?מרוצ'"
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1_a_genre_word_that_is_the_object_of_a_head_is_no_game",
-    "test_g1d_the_window_is_a_few_words_and_a_connector_ends_it",
-    "test_g1e_arabic_and_english_heads_are_read_by_the_matcher",
-    "test_g1f_only_the_first_genre_words_are_weighed_and_in_doubt_it_is_a_game",
-    "test_g1h_a_word_between_the_genre_word_and_a_head_means_a_game_with_a_model_in_it"
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_c_a_race_is_a_game_and_satisfied_customers_are_not"
    ]
   },
   {
    "id": "GW2",
-   "what": "\"מרוצ\" is a prefix again: \"מרוצים\" (satisfied) is a race and the spellings מרוץ/מרוצי are not",
+   "what": "\"תמרוץ\" (incentive) holds a race: the word boundary before the race words is gone",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])|",
-     "new": "[הבלמו]?מרוצ|"
+     "old": "_RACE = r'(?<![א-ת])[הבלמו]?מי?רו",
+     "new": "_RACE = r'[הבלמו]?מי?רו"
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d",
-    "test_g2_a_race_is_a_game_and_satisfied_customers_are_not"
+    "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_c_a_race_is_a_game_and_satisfied_customers_are_not"
    ]
   },
   {
    "id": "GW3",
+   "what": "the plural מירוצים is no race",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'",
+     "new": "'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_c_a_race_is_a_game_and_satisfied_customers_are_not"
+   ]
+  },
+  {
+   "id": "GW4",
    "what": "\"تبدو\" is no longer an appearance word",
    "mutations": [
     {
@@ -58,11 +72,12 @@
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g3_an_arabic_appearance_word_stops_the_3d_token"
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_e_an_arabic_appearance_word_stops_the_3d_token"
    ]
   },
   {
-   "id": "GW4",
+   "id": "GW5",
    "what": "\"يبدو\" is no longer an appearance word",
    "mutations": [
     {
@@ -75,291 +90,97 @@
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g3_an_arabic_appearance_word_stops_the_3d_token"
-   ]
-  },
-  {
-   "id": "GW5",
-   "what": "a head beats a play word again (\"a viewer for a racing game\" is no game)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "        if play:\n            return play ",
-     "new": "        if play and not _HEAD_TOKEN.search(text):\n            return play "
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1c_a_play_word_beats_a_head"
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_e_an_arabic_appearance_word_stops_the_3d_token"
    ]
   },
   {
    "id": "GW6",
-   "what": "the plural מירוצים is no race",
+   "what": "a race word beside a 3D object is a game again (the guard is gone)",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])|",
-     "new": "|"
+     "old": "_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT",
+     "new": "_PLAYS_PRODUCT"
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d",
-    "test_g2_a_race_is_a_game_and_satisfied_customers_are_not"
+    "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
    ]
   },
   {
    "id": "GW7",
-   "what": "the Hebrew heads (מודל, מציג, קונפיגורטור, סצנה, קטלוג) are not heads",
+   "what": "a 3D object word cancels every word of play, not only the race words (a 3D chess viewer is no game)",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "_HEAD_HE = r'[הל]?(?:מודל|מציג|קונפיגורטור|סצנה|קטלוג)(?:ים|ות)?'",
-     "new": "_HEAD_HE = r'(?!x)x'"
+     "old": "_PLAYS_PRODUCT.pattern.replace(_RACE + '|', '')",
+     "new": "_PLAYS_PRODUCT.pattern.replace(_RACE + '|', '').replace(r'\\bchess\\b|', '')"
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1_a_genre_word_that_is_the_object_of_a_head_is_no_game"
+    "test_a_every_other_input_is_classified_exactly_as_in_main"
    ]
   },
   {
    "id": "GW8",
-   "what": "the Arabic heads (نموذج, عارض) are not heads",
+   "what": "the Hebrew 3D object words are not read",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "_HEAD_AR = r'(?:ال)?(?:نموذج|عارض)'",
-     "new": "_HEAD_AR = r'(?!x)x'"
+     "old": "(?<![א-ת])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?(?![א-ת])|",
+     "new": ""
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1e_arabic_and_english_heads_are_read_by_the_matcher"
+    "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_d2_every_3d_object_word_is_read",
+    "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
    ]
   },
   {
    "id": "GW9",
-   "what": "the English heads are not heads",
+   "what": "the Arabic 3D object words are not read",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "_HEAD_EN = r'models?|viewers?|configurators?|scenes?|renders?|catalogs?|visuali[sz]\\w*'",
-     "new": "_HEAD_EN = r'(?!x)x'"
+     "old": "|عارض|نموذج'",
+     "new": "'"
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1_a_genre_word_that_is_the_object_of_a_head_is_no_game",
-    "test_g1d_the_window_is_a_few_words_and_a_connector_ends_it",
-    "test_g1f_only_the_first_genre_words_are_weighed_and_in_doubt_it_is_a_game",
-    "test_g1h_a_word_between_the_genre_word_and_a_head_means_a_game_with_a_model_in_it"
+    "test_d2_every_3d_object_word_is_read"
    ]
   },
   {
    "id": "GW10",
-   "what": "a head with any number of words before the genre word takes it (no window)",
+   "what": "the English 3D object words are not read",
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "if len(between) <= 4 and",
-     "new": "if len(between) <= 400 and"
+     "old": "r'\\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?)\\b|'",
+     "new": "r'(?!x)x|'"
     }
    ],
    "targets": [
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
-    "test_g1d_the_window_is_a_few_words_and_a_connector_ends_it"
-   ]
-  },
-  {
-   "id": "GW11",
-   "what": "a connector between a head and a genre word does not end the phrase",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "        if any(_opens_a_clause(w) for w in between):\n            return False\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d"
-   ]
-  },
-  {
-   "id": "GW12",
-   "what": "a comma, slash, ampersand or dash does not end the phrase",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "_BREAK = re.compile(r'[.!?;,:()\\n&/\\u2014\\u2013\"]|\\s-+\\s')",
-     "new": "_BREAK = re.compile(r'[\\n]')"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d"
-   ]
-  },
-  {
-   "id": "GW13",
-   "what": "\"role model\" and \"fashion models\" are heads",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "_NOT_A_HEAD_AFTER = frozenset(('role', 'fashion', 'super'))",
-     "new": "_NOT_A_HEAD_AFTER = frozenset()"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d"
-   ]
-  },
-  {
-   "id": "GW14",
-   "what": "the words of a 3D phrase count as words between a head and a genre word",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "_3D_TOKEN.sub(' ', piece)",
-     "new": "piece"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1_a_genre_word_that_is_the_object_of_a_head_is_no_game",
-    "test_g1e_arabic_and_english_heads_are_read_by_the_matcher"
-   ]
-  },
-  {
-   "id": "GW15",
-   "what": "every genre word is weighed, however many (no bound on the count)",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "_MAX_GENRE_MATCHES = 6",
-     "new": "_MAX_GENRE_MATCHES = 10 ** 9"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1f_only_the_first_genre_words_are_weighed_and_in_doubt_it_is_a_game"
-   ]
-  },
-  {
-   "id": "GW16",
-   "what": "a connector or preposition after the genre word (in, inside, against, vs, on, showing) does not start another clause",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "'in', 'inside', 'against', 'vs',\n                         'on', 'showing', 'at', 'by', ",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d",
-    "test_g1h_a_word_between_the_genre_word_and_a_head_means_a_game_with_a_model_in_it"
-   ]
-  },
-  {
-   "id": "GW17",
-   "what": "a Hebrew word that opens with ש (שבו, שרץ, שמציג) does not start another clause",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "(word[:1] == 'ש' and len(word) > 1 and low not in _PREPOSITIONS",
-     "new": "(False and len(word) > 1 and low not in _PREPOSITIONS"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d",
-    "test_g1h_a_word_between_the_genre_word_and_a_head_means_a_game_with_a_model_in_it"
-   ]
-  },
-  {
-   "id": "GW18",
-   "what": "a genre word with the prefix ו (\"ושחמט\", and chess) is the object of the head before it",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "if genre.group(0)[:1] == 'ו' and len(genre.group(0)) > 1:",
-     "new": "if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g1b_a_genre_that_is_the_product_stays_a_game_and_is_never_planned_3d"
-   ]
-  },
-  {
-   "id": "GW19",
-   "what": "\"תמרוץ\" (incentive) contains a race: the word-boundary before the race words is gone",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים",
-     "new": "[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object.py"
-   ],
-   "expect_failed": [
-    "test_g2_a_race_is_a_game_and_satisfied_customers_are_not"
-   ]
-  },
-  {
-   "id": "GW20",
-   "what": "no bound on the window or the count: the work is quadratic in the length of the text",
-   "mutations": [
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "_LOCAL = 300",
-     "new": "_LOCAL = 10 ** 9"
-    },
-    {
-     "file": "omni_prod/intake/families.py",
-     "old": "_MAX_GENRE_MATCHES = 6",
-     "new": "_MAX_GENRE_MATCHES = 10 ** 9"
-    }
-   ],
-   "targets": [
-    "tests/test_game_word_object_bounds.py"
-   ],
-   "expect_failed": [
-    "test_hostile_text_of_the_input_limits_is_fast"
+    "test_d2_every_3d_object_word_is_read",
+    "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
    ]
   }
  ]
