@@ -150,6 +150,18 @@ class ChatRemoval(unittest.TestCase):
         self.say('תחזיר את שידוך שחקנים')                                 # ... the chat brings it back
         self.assertEqual(self.dismissed(), [])
 
+    def test_chat_and_button_write_exactly_the_same_record(self):
+        self.start(WEB_HE)
+        self.say('תבנה בלי')
+        by_chat = self.h.repo.latest('prj_1').brief
+        self.h.complete()
+        self.h.dismiss('game.matchmaking', 'restore')
+        self.h.dismiss('game.matchmaking')                                 # the same removal, by the screen's button
+        by_button = self.h.repo.latest('prj_1').brief
+        self.assertEqual(by_chat.hints.get('dismissed'), by_button.hints.get('dismissed'))
+        self.assertEqual(CD.prompt_line(by_chat), CD.prompt_line(by_button))
+        self.assertTrue(by_button.hints.get('dismissed'))
+
 
 if __name__ == '__main__':
     unittest.main()
