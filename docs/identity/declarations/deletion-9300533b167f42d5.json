@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": ".github/workflows/browser-python.yml",
  "deleted_sha256": "f080ff5f0da9c15f76aa438e1ca968bf9cb7780ce9cd85d5aad3ff5781133292",
- "reason": "#855 (follow-up of #839): the comment above the HUD-layer controls step is rewritten with the current browser control count and the step's measured time (38 controls, NCH1-NCH40 without NCH24 and NCH29; 315 s serially on 4 cores by the author, 190 s with two workers by the coordinator's reviewer), in place of the estimate of 6 minutes",
+ "reason": "#855 (follow-up of #839): the comment above the HUD-layer controls step is rewritten with the current browser control count and the step's measured time (39 controls, NCH1-NCH41 without NCH24 and NCH29; CI runs them with NC_JOBS=2: about 200 s with two workers on 4 cores by the coordinator's reviewer, about 340 s serially by the author), in place of the estimate of 6 minutes",
  "pr": "855",
  "author": "claude",
  "reviewer": "pending",

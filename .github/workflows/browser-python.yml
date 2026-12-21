@@ -441,8 +441,8 @@ jobs:
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_real_controls
       # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): tests/test_game_free_hud_browser.py, 22 tests in 118 s locally (20 at the time of the measurement) (4 cores, Chromium 1243), is in 'Free game tests'
-      # (the whole step measured on main with #832 merged in, 4 cores: 124 tests in 12:47 (768 s); at the worst ratio of a run to its plan on record, 1.645, 21:03, so 22); its 38 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH40 without NCH24 and without NCH29, which runs in v24-ci) run here,
-      # measured on #855 (38 controls, 4 cores): 315 s serially (the author), 190 s with two workers (the coordinator's reviewer); at that ratio the serial run is about 8.6 minutes, so 12 keeps its margin. Job limit: 9 + 22 + 20 + 10 + 10 + 12 + 1 = 84, under 85.
+      # (the whole step measured on main with #832 merged in, 4 cores: 124 tests in 12:47 (768 s); at the worst ratio of a run to its plan on record, 1.645, 21:03, so 22); its 39 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH41 without NCH24 and without NCH29, which runs in v24-ci) run here,
+      # with NC_JOBS=2 as below; measured on #855 (39 controls, 4 cores): about 200 s with two workers (the coordinator's reviewer), about 340 s serially (the author); at the 2-vCPU factor 1.97 about 390 s with two workers, so 12 keeps its margin. Job limit: 9 + 22 + 20 + 10 + 10 + 12 + 1 = 84, under 85.
       - name: Negative controls (browser, HUD layer)
         if: always()
         timeout-minutes: 12
