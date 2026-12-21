@@ -1521,6 +1521,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     engine = None
     version_id = None
     artifact_key = None
+    memory_evidence: dict = {}
     capability_evidence = None
     infrastructure_evidence = None
     model_budget_binding = None
@@ -1549,6 +1550,14 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # ...and its settlement or release too (re-review of 73ed4b7): a stale epoch raises StaleWorker
             subscriptions = build_checkpoint.FencedBilling(subscriptions, claim['epoch'])
         _report_phase(jobs, build_id, 'PLANNING', 'validating the build contract and product plan')
+        # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the build ends FAILED, loudly. `record`
+        # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
+        # The pair is the one on THIS request row: no public id (an unbound request) means no digest.
+        from .conversation.memory import project_memory_mode
+        memory_evidence = _project_memory_evidence(
+            project_memory_mode(), attempt_pool or getattr(workspace, 'pool', None), subject=build_id,
+            internal_key=internal_project_id, public_id=request.get('public_project_id'),
+            contract_id=request.get('build_contract_id'))
         # M5 Task 6: a contract-bound product cannot become READY without its
         # required generated-app infrastructure. Checked before any paid model
         # generation so a missing binding never burns provider budget.
@@ -1934,7 +1943,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'provider_usage': provider_usage_evidence(gateway),
             'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
             'provider_spend_basis': SPEND_BASIS,
-            'model_budget_binding': model_budget_binding,
+            'model_budget_binding': model_budget_binding, **memory_evidence,
             'design_review': {'enabled': bool(design_review_on), 'reviews': _design_reviews(engine)},
             'agentic_repair': {'enabled': bool(agentic_repair),
                                'trace': list(getattr(getattr(engine, 'repairer', None), 'trace', []) or [])[-60:]},
@@ -1991,7 +2000,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            **_aborted_review_evidence(engine),
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
-                           'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding},
+                           'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': model_budget_binding,
+                           **memory_evidence},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2019,7 +2029,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            **_aborted_review_evidence(engine),
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
-                           'provider_spend_basis': SPEND_BASIS},
+                           'provider_spend_basis': SPEND_BASIS, **memory_evidence},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2049,7 +2059,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            **_aborted_review_evidence(engine),
                            'model_route_events': [e.__dict__ for e in getattr(gateway, 'events', [])], **rejected_json_evidence(gateway),
                            'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
-                           'provider_spend_basis': SPEND_BASIS},
+                           'provider_spend_basis': SPEND_BASIS, **memory_evidence},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2079,7 +2089,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'site_route': _site_route_evidence(engine),
                            'request_cut': _request_cut_evidence(prompt),
-                           'model_budget_binding': model_budget_binding},
+                           'model_budget_binding': model_budget_binding, **memory_evidence},
             actual_provider_cost_usd=actual_cost,
             ai_cost_usd=recorded_ai_cost(settlement_evidence),   # the owner 2026-11-26: recorded at the source
         )
@@ -2604,10 +2614,18 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     gateway = None
     change_binding = None
     shot_billing = shot_credits = None
+    memory_evidence: dict = {}
+    from .conversation.memory import project_memory_mode
+    memory_mode = 'off'
 
     try:
         if preflight is not None:
             preflight()
+        # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the change ends FAILED, loudly. `record`
+        # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
+        memory_mode = project_memory_mode()
+        memory_evidence = _project_memory_evidence(memory_mode, getattr(workspace, 'pool', None), subject=modification_id,
+                                                   internal_key=project_id, version_id=source_version_id)
         from . import shot_fix as SF
         if SF.carries_mark(request['followup']):
             # decided BEFORE the engine runs, inside this handler: a billing flag the host does not know (it raises) or a
@@ -2684,6 +2702,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
+                           **memory_evidence,
                            'measurement': change_measurement(gateway, action_type='modification',
                                                              account_id=request['user_id'], project_id=project_id)},
         )
@@ -2698,6 +2717,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
+                           **memory_evidence,
                            'measurement': change_measurement(gateway, action_type='modification',
                                                              account_id=request['user_id'], project_id=project_id)},
         )
@@ -2714,6 +2734,11 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['measurement'] = change_measurement(
         gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
     evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
+    evidence.update(memory_evidence)
+    if memory_mode != 'off' and status == 'READY_FOR_REVIEW':      # a change that produced a candidate: what it ADDED, for a later check (M4)
+        evidence.update(_modification_fix_marks_evidence(
+            memory_mode, modification_id=modification_id, source_repository=outcome.source_repository,
+            candidate_repository=outcome.candidate_repository, spec=spec, acceptance_ids=outcome.assessment.acceptance_ids))
 
     error_code = error_message = None
     if status == 'FAILED' and outcome.gates is not None and outcome.gates.passed:
@@ -2775,7 +2800,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             jobs.complete(
                 modification_id, project_id=project_id, status='FAILED', error_code='result_not_saved',
                 error_message=f'{type(exc).__name__}'[:500],
-                evidence_json={'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
+                evidence_json={**memory_evidence, 'billing': 'released', 'provider_spend_usd': str(spent), 'external_model_calls': calls,
                                'provider_spend_basis': SPEND_BASIS, 'model_budget_binding': change_binding,
                                'cost_data_missing': cost_data_missing(gateway), 'result_not_saved': type(exc).__name__,
                                'measurement': change_measurement(gateway, action_type=_measurement_action(outcome),
@@ -3079,7 +3104,7 @@ def _run_preview_launch(preview_id: str, project_id: str, version_id: str, *, re
 #     result_version_id (_run_live_build_job: commit, then jobs.transition). A job killed in between (queue timeout,
 #     restart, the reaper) leaves a version with no build row, and parent_id lent it the PREVIOUS build's contract --
 #     weaker than before #530, when it had none.
-_CONTRACT_SCOPE_FOR_VERSION_SQL = """
+_CONTRACT_LINEAGE_SQL = """
 WITH RECURSIVE lineage(version_id, depth) AS (
     SELECT %s::text, 0
     UNION ALL
@@ -3098,20 +3123,28 @@ WITH RECURSIVE lineage(version_id, depth) AS (
         OFFSET 0
     ) o
     WHERE l.depth < 64 AND o.origin IS NOT NULL
-), contracted(version_id, job_id, contract_id) AS MATERIALIZED (
-    SELECT j.result_version_id, j.id, c.id
+), contracted(version_id, job_id, contract_id, public_project_id) AS MATERIALIZED (
+    SELECT j.result_version_id, j.id, c.id, r.public_project_id
     FROM build_requests r
     JOIN build_jobs j ON j.id = r.build_id
     JOIN m5_build_contracts c ON c.id = r.build_contract_id
     WHERE r.public_project_id = %s OR r.internal_project_id = %s
 )
-SELECT c.contract_json->'infrastructure', c.contract_json->'required_integrations',
+"""
+_CONTRACT_SCOPE_FOR_VERSION_SQL = _CONTRACT_LINEAGE_SQL + """SELECT c.contract_json->'infrastructure', c.contract_json->'required_integrations',
        c.contract_json->'user_roles', c.contract_json->'defaults_applied', c.contract_json->>'prompt'
 FROM lineage l
 JOIN contracted b ON b.version_id = l.version_id
 JOIN m5_build_contracts c ON c.id = b.contract_id
 ORDER BY l.depth, b.job_id
 LIMIT 1
+"""
+# Project memory (M2): the SAME lineage and the same winning row as the scope above, read for its keys -- the contract
+# id and the PUBLIC project id of the contracted build_requests row (law 9: one walker, not a second).
+_CONTRACT_KEYS_FOR_VERSION_SQL = _CONTRACT_LINEAGE_SQL + """SELECT b.contract_id, b.public_project_id
+FROM lineage l
+JOIN contracted b ON b.version_id = l.version_id
+ORDER BY l.depth, b.job_id LIMIT 1
 """
 
 
@@ -3137,6 +3170,60 @@ def contract_scope_for_version(pool, *, project_id: str, version_id: str) -> dic
     except Exception:
         logging.getLogger(__name__).exception('contract scope lookup failed; strict acceptance floor applies')
         return None
+
+
+def contract_keys_for_version(pool, *, project_id: str, version_id: str) -> tuple[str | None, str | None]:
+    """(public project id, build contract id) of the contracted build_requests row that `version_id` descends from, by the
+    lineage of _CONTRACT_SCOPE_FOR_VERSION_SQL; (None, None) when no contracted build is reached. Raises on a database error
+    (the caller records it): a lookup that failed is not "no contract"."""
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(_CONTRACT_KEYS_FOR_VERSION_SQL, (version_id, project_id, project_id))
+            row = cur.fetchone()
+    return (row[1], row[0]) if row else (None, None)
+
+
+def _project_memory_evidence(mode: str, pool, *, subject: str, internal_key: str, public_id: str | None = None,
+                             contract_id: str | None = None, version_id: str | None = None) -> dict:
+    """OMNI_PROJECT_MEMORY=record|inject (M2; inject is record until M3/M4): {'project_memory': {sha256, chars, sections,
+    missing}} to merge into the evidence of a build or a change -- never the text. `off`: {} and no read at all. With
+    `version_id` (a change) the public id and the contract come from the contracted request row the version's lineage
+    reaches. Never raises: a failure is {'error': <class name>, 'missing': [...]} and one ERROR line with the class name."""
+    if mode == 'off':
+        return {}
+    from .conversation.memory import MEMORY_SECTIONS, record_evidence
+    try:
+        if version_id is not None:
+            if pool is None:
+                raise LookupError('no database pool')
+            public_id, contract_id = contract_keys_for_version(pool, project_id=internal_key, version_id=version_id)
+        record = record_evidence(pool, internal_key=internal_key, public_id=public_id, contract_id=contract_id)
+    except Exception as exc:
+        record = {'error': type(exc).__name__, 'missing': list(MEMORY_SECTIONS)}
+    if 'error' in record:
+        logging.getLogger(__name__).error('PROJECT_MEMORY_RECORD_FAILED subject=%s error=%s', subject, record['error'])
+    return {'project_memory': record}
+
+
+def _modification_fix_marks_evidence(mode: str, *, modification_id: str, source_repository: dict, candidate_repository: dict,
+                                     spec, acceptance_ids) -> dict:
+    """M2: {'fix_marks': {'marks': [...], 'criteria': [...]}} for a change that produced a candidate, written into that
+    change's own evidence_json; {} with the flag off. The fragments are the customer's code: the log line says how many,
+    never what. Never raises (a failure is one ERROR line with the class name and no fix_marks)."""
+    if mode == 'off':
+        return {}
+    try:
+        from .conversation.memory import fix_marks
+        marks = fix_marks(source_repository, candidate_repository)
+        wanted = set(acceptance_ids or ())
+        from .conversation.memory import FIX_CRITERIA_MAX, FIX_MARK_MAX_CHARS
+        criteria = [a.text[:FIX_MARK_MAX_CHARS] for a in spec.acceptance if a.id in wanted][:FIX_CRITERIA_MAX]
+    except Exception as exc:
+        logging.getLogger(__name__).error('PROJECT_MEMORY_FIX_MARKS_FAILED id=%s error=%s', modification_id, type(exc).__name__)
+        return {}
+    logging.getLogger(__name__).info('PROJECT_MEMORY_FIX_MARKS id=%s marks=%d criteria=%d', modification_id, len(marks),
+                                     len(criteria))
+    return {'fix_marks': {'marks': marks, 'criteria': criteria}}
 
 
 def execute_preview_launch(preview_id: str, project_id: str, version_id: str) -> None:
