@@ -467,7 +467,7 @@
    ],
    "expect_failed": [
     "test_the_canvas_shows_the_generated_picture_of_a_role_and_never_its_fallback",
-    "test_the_code_drawn_fallback_appears_only_for_the_role_that_fell_back"
+    "test_nothing_is_drawn_for_the_role_that_fell_back_while_generated_art_is_on"
    ],
    "envs": [
     "browser"

@@ -57,6 +57,9 @@ from pathlib import Path
 # omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
 IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 
+# The kinds of picture a player cannot do without: the hero, the enemies, the boss, the things to collect (collectible, powerup) and the obstacles (a gate, a goal). A prop, an npc, a projectile or a pose that has no picture is only a warning.
+CRITICAL_ART_KINDS = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle')
+
 DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
@@ -582,6 +585,16 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if wc['big_rects']:
                 m['art_warnings'] = [f"world_drawn_in_code: the game's own draw() filled {wc['big_rects']} large rectangle(s) with code (the largest {wc['largest_share']:.0%} of the screen) while generated art is on: "
                                      'a floor, a wall or a backdrop is a picture from the art studio (g.stage(i), g.drawSprite), not a fillRect']
+            # a role the build decided and did not draw (cut by the planner, or named late) that the game still asks for: the kit draws NOTHING for it (no fallback with generated art on).
+            # An object the player needs (CRITICAL_ART_KINDS) that is not seen is a gameplay bug: a finding, so a repair round names it, and if it stays the build stops.
+            gone = {r: x for r, x in (spr.get('roles') or {}).items() if not x.get('declared') and x.get('fallback')}
+            critical = sorted(r for r, x in gone.items() if x.get('kind') in CRITICAL_ART_KINDS)
+            if critical:
+                bad('art_role_missing', f'the game asks for {", ".join(critical[:8])} and has no picture for it (the planner cut it or it was named late); with generated art on nothing is drawn for a role without a picture, '
+                                        'so the player cannot see it: use the roles that have a picture, or drop it from the game')
+            minor = sorted(set(gone) - set(critical))
+            if minor:
+                m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)

@@ -133,13 +133,22 @@ def hero_prompt(english: str) -> str:
     return (style_anchor(english) + '\n'
             'Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
             'thick clean outlines, soft cel shading, a big head, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
-            'Standing, facing right, the whole body in view. The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
+            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
 
 
 # The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
 # stand. It is what the REQUEST to Google says, declared in .omni/art.json per stage (walk_top, walk_bottom) with WALK_BASIS; nobody measured the picture.
 WALK_TOP, WALK_BOTTOM = 0.67, 0.95
 WALK_BASIS = 'declared by the request to Google, not measured'
+# The aspect ratio every stage background is ASKED at (one picture per stage, whatever the screen). The kit draws it as a cover fit anchored to the BOTTOM (art.js backdrop), so the
+# walkway band stays visible on any screen; declared in .omni/art.json per stage (stage_ratio) and what the connector receives is checked against it.
+STAGE_RATIO = '16:9'
+# The note every picture of a character carries (hero, pose, friendly character): a ball or gear that is not part of the character makes a second ball on the screen.
+NO_GEAR = 'No ball, bat, weapon or other equipment that is not part of the character itself, unless this subject IS that object.'
+# The note every obstacle or prop carries: a big object (a goal, a gate) drawn from the side, flat, standing on the floor line and no bigger than OBJECT_MAX_RATIO heroes tall.
+OBJECT_MAX_RATIO = 2
+OBJECT_NOTE = (f'Seen straight from the side, flat (no three-quarter view, no perspective), standing on a flat ground line at the bottom of the picture, '
+               f'and at the scale it has next to the hero: at most {OBJECT_MAX_RATIO} times the height of the hero.')
 
 
 def stage_prompt(english: str, n: int, total: int) -> str:
@@ -169,6 +178,10 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
     lines = [style_anchor(english),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
              f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
+    if kind in ('hero', 'pose', 'npc'):
+        lines.append(NO_GEAR)
+    if kind in ('obstacle', 'prop'):
+        lines.append(OBJECT_NOTE)
     if kind == 'pose':
         if not reference:
             raise ValueError('a pose is always asked with the hero as its reference')
@@ -547,7 +560,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     if ready_hero is not None:
         jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it
     for n in range(1, stages + 1):
-        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), '16:9', None))
+        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), STAGE_RATIO, None))
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
         kind = 'hero' if role == 'hero' else 'background'
