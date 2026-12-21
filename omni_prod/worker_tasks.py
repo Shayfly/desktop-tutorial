@@ -2196,11 +2196,6 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
             if request.get('prompt') and GA.strip_bindings(request['prompt']) != request['prompt']:      # the approved request binds the customer's own picture(s)
                 photos = GA.photos_from_request(request, pool=pool, store=store)
             # The photo goes to the provider with the owner's own consent recorded (game_studio_art.consent_text); with no provider configured the build stops here.
-            from .image_prompt import gateway_translator
-            from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
-            provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(pool), artifact_store=store)
-            if provider is None:
-                raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             # The binding carries the role the customer gave each picture: exactly one marked `person` is the one made into the hero; with none or several, which one
             # shows the person is not known, so none is sent (every picture is carried as g.photo(i), re-encoded) and the report says why.
             photo, note, defaulted = GA.pick_person(photos)
@@ -2213,6 +2208,14 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
                 else:
                     ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
+            from .image_prompt import gateway_translator
+            from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider
+            # the owner's 20 pictures of one game are counted per BUILD in the durable journal (the review of #842, S1): the 21st key of this build's art is refused
+            # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of the 20.
+            journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))
+            provider = build_image_provider(os.environ, journal=journal, artifact_store=store)
+            if provider is None:
+                raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             art_plan = GA.ArtPlan(provider=provider, translate=gateway_translator(gateway), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
                                   photo_note=note or defaulted, ready_hero=ready)

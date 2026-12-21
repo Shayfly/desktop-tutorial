@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "8c01f80fbaec98ecc4e94e6f5890245f6e822d798799eba0323a95aaf92f7628",
+ "reason": "the pinned shard list range(1, 32) becomes range(1, 33); the whole shard-history comment of the line is kept and a new first entry records the 32nd shard",
+ "pr": "859",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4995f6ba (2026-12-20)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "fb7d07ad32ada864a8b4a9b6ae5ef41d173236f5f1fb0459035ad98ac4a7ce48",
+ "reason": "the one decide() call in _compile is rewritten in place to pass the customer's request with its lines kept (lines=lined, each line negation-stripped alone) to the brain; the other arguments are unchanged and their text stays as the other negative-control specs mutate it",
+ "pr": "849",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 81a5ffa7 (2026-12-20)."
+}

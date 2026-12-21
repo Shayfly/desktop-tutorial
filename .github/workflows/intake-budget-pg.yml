@@ -113,6 +113,7 @@ jobs:
             tests/test_build_cancel_and_log.py \
             tests/test_build_state_machine.py \
             tests/test_conversation_turn_cap_pg.py \
+            tests/test_game_free_sprites_cap_pg.py \
             tests/test_rate_limits_pg.py \
             tests/test_direction_sketch_money_pg.py \
             tests/test_a2_live_search_pg.py \
