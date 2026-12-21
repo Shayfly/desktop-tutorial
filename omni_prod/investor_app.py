@@ -4601,9 +4601,9 @@ def _hero_parts(project_id: str, request: Request):
     return account, store
 
 
-_HERO_TRANSLATION_SAID = {'he': 'שירות התרגום של התיאור לא ענה. לא חויבתם. נסו שוב בעוד רגע.',
-                          'en': 'The service that translates the description did not answer. You were not charged. Try again in a moment.',
-                          'ar': 'لم تستجب خدمة ترجمة الوصف. لم يتم خصم أي مبلغ. حاولوا مرة أخرى بعد قليل.'}
+_HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
+                          'en': 'The step that translates the description did not succeed. You were not charged. You can try again, and if it keeps happening we will look into it.',
+                          'ar': 'لم تنجح خطوة ترجمة الوصف. لم يتم خصم أي مبلغ. يمكنكم المحاولة مرة أخرى، وإذا تكرر ذلك سنفحص الأمر.'}
 
 
 @app.post('/api/v28/projects/{project_id}/game-hero-preview')
@@ -4633,9 +4633,7 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
                          build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
     except (GA.ArtError, ImagePromptError) as exc:
         detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
-        if getattr(exc, 'translation_failed', False):      # the model call failed: the real cause goes to the log, the owner gets a sentence
-            for line in getattr(exc, 'details', ()):
-                logging.getLogger(__name__).error('game hero preview: translation failed: %s', line)
+        if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence
             detail['messages'] = _HERO_TRANSLATION_SAID
         raise HTTPException(422, detail=detail) from exc
     except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500

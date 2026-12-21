@@ -45,17 +45,49 @@ class ImagePromptError(RuntimeError):
     details: tuple = ()
 
 
-def failure_details(exc: BaseException) -> tuple[str, ...]:
+MIN_INPUT_RUN = 12          # a run this long that is also in the customer's text is the customer's text, not a diagnosis
+
+
+def _mask_input(line: str, source: str) -> str:
+    """Replace every run of MIN_INPUT_RUN or more characters of `line` that also occurs in `source` (what the customer wrote,
+    which a provider's 400 may echo back) with [INPUT]. A source (or a run) shorter than that is kept: it is diagnostic, not private.
+    The source is also tried in the JSON-escaped form (\\uXXXX) in which a provider's error body usually carries Hebrew."""
+    import json
+    n = MIN_INPUT_RUN
+    forms = {source, json.dumps(source)[1:-1], source.encode('unicode_escape').decode('ascii')}
+    grams = {f[i:i + n] for f in forms if len(f) >= n for i in range(len(f) - n + 1)}
+    if not grams:
+        return line
+    covered = [False] * len(line)
+    for i in range(len(line) - n + 1):
+        if line[i:i + n] in grams:
+            for j in range(i, i + n):
+                covered[j] = True
+    out, i = [], 0
+    while i < len(line):
+        if covered[i]:
+            while i < len(line) and covered[i]:
+                i += 1
+            out.append('[INPUT]')
+        else:
+            out.append(line[i])
+            i += 1
+    return ''.join(out)
+
+
+def failure_details(exc: BaseException, source: str = '') -> tuple[str, ...]:
     """`Type: short message` as lines of at most 200 characters, one line, through the platform's one redaction layer. The router's
     "all model routes failed: <model>: <why>; <model>: <why>" becomes one line PER ROUTE, so no route's reason is cut away by
-    the others (the model that answers is usually the last one)."""
+    the others (the model that answers is usually the last one). ORDER, locked by a test: split, redact, mask the customer's own
+    text (`source`), and only then cut to 200 characters (a cut first would leave half a key or half the customer's text that
+    neither the redaction nor the mask recognises)."""
     from .secret_redaction import redact
     name = type(exc).__name__
     text = ' '.join(str(exc).split())
     head = 'all model routes failed: '
     # split BEFORE redacting: a redacted token may swallow the separator
     parts = [p for p in text[len(head):].split('; ') if p] if text.startswith(head) else [text]
-    lines = tuple(f'{name}: {redact(p)}'[:MAX_DETAIL] for p in parts)
+    lines = tuple(_mask_input(redact(f'{name}: {p}'), source)[:MAX_DETAIL] for p in parts)
     return lines or (f'{name}:',)
 
 
@@ -211,9 +243,15 @@ def gateway_translator(gateway):
             return gateway.complete(system=SYSTEM, user=text, temperature=0.0, max_tokens=200, task='general')
         except Exception as exc:
             import logging
-            details = failure_details(exc)
-            for line in details:
-                logging.getLogger(__name__).error('IMAGE_PROMPT_TRANSLATION_FAILED %s', line)
+            log = logging.getLogger(__name__)
+            try:
+                details = failure_details(exc, text)
+            except Exception as why:        # the cause could not be formatted: the type alone, said loudly; the error still follows
+                log.error('IMAGE_PROMPT_TRANSLATION_FAILED %s (the cause could not be formatted: %s)', type(exc).__name__, type(why).__name__)
+                details = (type(exc).__name__,)
+            else:
+                for line in details:
+                    log.error('IMAGE_PROMPT_TRANSLATION_FAILED %s', line)
             err = ImagePromptError(f'the image prompt could not be translated: {type(exc).__name__}')
             err.translation_failed, err.details = True, details
             raise err from exc

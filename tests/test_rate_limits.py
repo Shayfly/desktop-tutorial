@@ -378,6 +378,25 @@ class TheScreenShowsTheSentenceInItsLanguage(unittest.TestCase):
                 self.assertEqual(fallback, run_js('t("err429")', lang=lang))
                 self.assertEqual(machine_terms(fallback), [])
 
+    def test_explain_shows_the_hero_cards_translation_sentence_in_the_screens_language(self):
+        """2026-12-21: the hero card said "ModelGatewayError"; the server now sends he/en/ar sentences and the screen shows its own."""
+        from tests.test_plain_words_failure_and_approval import run_js
+        said = {'he': 'משפט בעברית', 'en': 'An English sentence', 'ar': 'جملة بالعربية'}
+        message = 'the image prompt could not be translated: ModelGatewayError'
+        body = {'error': 'hero_preview_failed', 'message': message, 'messages': said}
+        for lang in ('he', 'en', 'ar'):
+            with self.subTest(lang=lang):
+                self.assertEqual(run_js(f'explain(new ApiError(422, {json.dumps(body)}))', lang=lang), said[lang])
+        # no sentence for the screen's language, or no usable `messages` at all: the plain `message`, as before this change
+        only_he = {**body, 'messages': {'he': said['he']}}
+        self.assertEqual(run_js(f'explain(new ApiError(422, {json.dumps(only_he)}))', lang='en'), message)
+        for broken in (None, 'text', ['a', 'b'], {}):
+            with self.subTest(messages=broken):
+                self.assertEqual(run_js(f'explain(new ApiError(422, {json.dumps({**body, "messages": broken})}))', lang='he'), message)
+        # only a 422 of the hero card is read this way
+        other = {**body, 'error': 'something_else'}
+        self.assertEqual(run_js(f'explain(new ApiError(422, {json.dumps(other)}))', lang='he'), message)
+
 
 if __name__ == '__main__':
     unittest.main()

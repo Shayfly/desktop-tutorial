@@ -40,6 +40,11 @@ def _transport(mode, seen):
         seen.append((body.get('model'), body.get('max_tokens')))
         if mode == 'http400':
             raise error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(('{"error":"nope Authorization: ' + LEAK + '"}').encode()))
+        if mode == 'echo400':       # a provider whose 400 body repeats what the customer wrote, raw and JSON-escaped
+            said = HEBREW['description']
+            raise error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(json.dumps({'error': {'message': f'Input rejected: "{said}"'}}).encode()))
+        if mode == 'echo400raw':
+            raise error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(json.dumps({'error': {'message': f'Input rejected: "{HEBREW["description"]}"'}}, ensure_ascii=False).encode()))
         if mode == 'down':
             raise error.URLError('connection refused')
         if mode == 'refusal':
@@ -73,6 +78,11 @@ from omni_prod import investor_app as _IA  # noqa: E402
 _REAL = _IA._routed_gateway                 # captured at import, before `_client` replaces it with a one-line fake
 
 
+SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
+        'en': 'The step that translates the description did not succeed. You were not charged. You can try again, and if it keeps happening we will look into it.',
+        'ar': 'لم تنجح خطوة ترجمة الوصف. لم يتم خصم أي مبلغ. يمكنكم المحاولة مرة أخرى، وإذا تكرر ذلك سنفحص الأمر.'}
+
+
 @pytest.mark.parametrize('mode', ['http400', 'down', 'refusal', 'empty'])
 def test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew(monkeypatch, caplog, mode):
     client, store, t, seen = _real_gateway_client(monkeypatch, mode)
@@ -81,16 +91,41 @@ def test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew(m
     assert r.status_code == 422, r.text[:300]
     detail = r.json()['detail']
     assert detail['error'] == 'hero_preview_failed' and 'ModelGatewayError' in detail['message']
-    assert 'שירות התרגום' in detail['messages']['he'] and set(detail['messages']) == {'he', 'en', 'ar'}
+    assert detail['messages'] == SAID                                    # the whole sentence, in each language, exactly
     assert 'ModelGatewayError' not in detail['messages']['he']
+    assert 'לא חויבתם' in detail['messages']['he'] and 'You were not charged' in detail['messages']['en']
+    ar = detail['messages']['ar']
+    assert any('\u0621' <= ch <= '\u064a' for ch in ar) and not any(ch.isascii() and ch.isalpha() for ch in ar)   # Arabic letters, no English
+    for said in SAID.values():                                           # nothing here promises that trying again will help or says the service "did not answer"
+        assert 'did not answer' not in said and 'לא ענה' not in said and 'בעוד רגע' not in said
     lines = [rec.getMessage() for rec in caplog.records if 'IMAGE_PROMPT_TRANSLATION_FAILED' in rec.getMessage()]
-    endpoint = [rec.getMessage() for rec in caplog.records if 'game hero preview: translation failed' in rec.getMessage()]
-    assert len(lines) == len(endpoint) >= 2 and all(len(x.split('FAILED ', 1)[1]) <= 200 for x in lines)
+    assert len(lines) >= 2 and all(len(x.split('FAILED ', 1)[1]) <= 200 for x in lines)
+    assert not [rec for rec in caplog.records if 'game hero preview: translation failed' in rec.getMessage()]    # logged ONCE, at the translation point
     sonnet = [x for x in lines if 'claude-sonnet-5-5' in x]
     assert len(sonnet) == 1 and WHY[mode] in sonnet[0], lines                 # the real reason of the model that answers the owner's chat
     assert LEAK not in ' '.join(rec.getMessage() for rec in caplog.records) and LEAK not in r.text
     assert t.bodies == [] and store.objects == {}                       # no image request and nothing stored after a failed translation
     assert seen and all(m for m, _ in seen)                              # the real router did contact (fake) routes
+
+
+@pytest.mark.parametrize('mode', ['echo400', 'echo400raw'])
+def test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does(monkeypatch, caplog, mode):
+    client, store, t, seen = _real_gateway_client(monkeypatch, mode)
+    with caplog.at_level(logging.ERROR):
+        r = client.post(URL, json=HEBREW)
+    assert r.status_code == 422
+    logged = ' '.join(rec.getMessage() for rec in caplog.records)
+    said = HEBREW['description']
+    assert said not in logged and said[:12] not in logged and said[-12:] not in logged
+    assert json.dumps(said)[1:-1] not in logged and '\\u05d9\\u05dc\\u05d3' not in logged            # nor its JSON-escaped form
+    assert '[INPUT]' in logged and 'HTTP 400' in logged and 'Input rejected' in logged and 'claude-sonnet-5-5' in logged
+
+
+def test_a_translation_failure_message_is_added_only_when_the_model_call_failed(monkeypatch):
+    client, store, t, seen = _real_gateway_client(monkeypatch, 'ok')
+    t.fail_on = {1}                                                      # the translation is fine; the IMAGE provider fails
+    r = client.post(URL, json=HEBREW)
+    assert r.status_code == 422 and r.json()['detail']['error'] == 'hero_preview_failed' and 'messages' not in r.json()['detail']
 
 
 def test_a_good_translation_still_reaches_the_image_provider_in_english(monkeypatch):
@@ -106,3 +141,36 @@ def test_the_failure_details_are_redacted_lines_of_at_most_200_characters():
     assert '\n' not in d and len(d) <= 200 and LEAK not in d and d.startswith('RuntimeError: line one line two')
     two = failure_details(RuntimeError('all model routes failed: a: x; b: y'))
     assert two == ('RuntimeError: a: x', 'RuntimeError: b: y')
+
+
+@pytest.mark.parametrize('key', ['sk-ant-api03-' + 'A' * 40, 'AIza' + 'B' * 35])
+def test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment(key):
+    from omni_prod.image_prompt import failure_details
+    (d,) = failure_details(RuntimeError('x' * 180 + ' ' + key))        # 'RuntimeError: ' + 181 characters, so the key starts 5 characters before the cut
+    assert len(d) <= 200 and key[:5] not in d and 'sk-an' not in d and 'AIza' not in d
+
+
+def test_a_customer_text_shorter_than_twelve_characters_is_kept_a_longer_run_is_masked_after_redaction():
+    from omni_prod.image_prompt import MIN_INPUT_RUN, failure_details
+    assert MIN_INPUT_RUN == 12
+    (kept,) = failure_details(RuntimeError('temperature not supported'), 'temperature')      # 11 characters: diagnostic, kept
+    assert kept == 'RuntimeError: temperature not supported'
+    (masked,) = failure_details(RuntimeError('bad input: temperature n here'), 'temperature n')     # 13 characters
+    assert masked == 'RuntimeError: bad input: [INPUT] here'
+
+
+def test_a_cause_that_cannot_be_formatted_still_ends_in_the_loud_translation_error(caplog):
+    from omni_prod.image_prompt import ImagePromptError, gateway_translator
+
+    class Unprintable(Exception):
+        def __str__(self):
+            raise ValueError('no text')
+
+    class Gateway:
+        def complete(self, **kw):
+            raise Unprintable()
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(ImagePromptError) as got:
+            gateway_translator(Gateway())('ילד מחייך')
+    assert got.value.translation_failed and got.value.details == ('Unprintable',)
+    assert any('could not be formatted' in rec.getMessage() and 'Unprintable' in rec.getMessage() for rec in caplog.records)
