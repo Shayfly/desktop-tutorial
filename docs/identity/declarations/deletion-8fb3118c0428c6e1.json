@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/google_image_smoke.py",
+ "deleted_sha256": "07e9d13fe84f25b12fa579c6192ed89b1712d23909f38aab97b1e3e77befc6bc",
+ "reason": "webp-one-reader (W10 after #846): the smoke script's own WebP reader in _webp_dimensions is replaced by a call to image_provider._webp_size, so the smoke checks a Google picture exactly as the build does; the function keeps its name and its (width, height) or (None, None) result.",
+ "pr": "webp-w10",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+}

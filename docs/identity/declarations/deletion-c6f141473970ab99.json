@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/attachments.py",
+ "deleted_sha256": "d3cfa37fd1ab5a51462c7b1ad19775db94cb1a8ac694360b8a99b69662a75b5d",
+ "reason": "webp-one-reader (W10 after #846): the upload check's own WebP reader (VP8X, VP8L and VP8 branches, 14 lines) is replaced by a call to image_provider._webp_size, the platform's one reader; a WebP it cannot size is refused as unreadable_image instead of an invented size. PNG and JPEG reading are unchanged.",
+ "pr": "webp-w10",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+}
