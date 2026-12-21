@@ -61,6 +61,44 @@ class ThePlaytestOnRealGames(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ThePicturesAreTaken(unittest.TestCase):
+    """PR3: three small JPEGs of the screen as the player has it (open, sideways, after the fast taps), kept as evidence of the build."""
+
+    def test_the_pass_takes_three_small_jpegs_that_fit_a_line_of_the_sandbox(self):
+        import base64
+        r = played(assemble.build_page(SAMPLES['ski'], title='ski', lang='en'))
+        shots = r['measures']['playtest']['shots']
+        self.assertEqual(sorted(shots), sorted(P.PLAYTEST_SHOTS))
+        for name, text in shots.items():
+            self.assertLessEqual(len(text), P.PLAYTEST_SHOT_CHARS, name)
+            self.assertEqual(base64.b64decode(text)[:3], b'\xff\xd8\xff', name)
+        self.assertNotIn('shots_skipped', r['measures']['playtest']['measures'])
+
+    def test_the_staged_script_prints_each_picture_on_its_own_line_before_one_whole_result_line(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'index.html').write_text(assemble.build_page(SAMPLES['ski'], title='ski', lang='en'), encoding='utf-8')
+            (Path(d) / 'probe_main.py').write_text(P.sandbox_script(), encoding='utf-8')
+            done = subprocess.run([sys.executable, 'probe_main.py', 'playtest'], cwd=d, capture_output=True, text=True, timeout=600, env=dict(os.environ))
+        lines = done.stdout.splitlines()
+        self.assertEqual(done.returncode, 0, done.stderr[-500:])
+        shot_lines = [i for i, line in enumerate(lines) if line.startswith(P.SHOT_PREFIX)]
+        result_line = [i for i, line in enumerate(lines) if line.startswith(P.RESULT_PREFIX)]
+        self.assertEqual(len(shot_lines), 3)
+        self.assertEqual(len(result_line), 1)
+        self.assertLess(max(shot_lines), result_line[0])
+        self.assertEqual(sorted(P.parse_shots(done.stdout)), sorted(P.PLAYTEST_SHOTS))
+        parsed = P.parse_result(done.stdout)
+        self.assertNotIn('shots', parsed['measures']['playtest'])
+        self.assertLess(len(done.stdout.splitlines()[result_line[0]]), 20_000)
+        tail = done.stdout[-100_000:]                              # what the sandbox keeps
+        self.assertIsNotNone(P.parse_result(tail))
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ThePlantedFaultsAreInformation(unittest.TestCase):
     def test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing(self):
         loose = assemble.build_page(SAMPLES['ski'], title='ski', lang='en').replace(',maximum-scale=1', '').replace('touch-action:none', 'touch-action:auto')

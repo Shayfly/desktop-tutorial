@@ -141,5 +141,81 @@ class ThePlaytestPass(unittest.TestCase):
         self.assertTrue(on['ok'])
 
 
+JPEG = b'\xff\xd8\xff\xe0' + b'x' * 40
+
+
+class TheShots(unittest.TestCase):
+    """PR3: the playtest's pictures are evidence of the build (0 USD, no model): they travel on lines of their own before the result line and are kept through visual QA's sink."""
+
+    def line(self, name, data=JPEG, **kw):
+        import base64
+        return P.SHOT_PREFIX + json.dumps({'name': name, 'b64': base64.b64encode(data).decode(), **kw})
+
+    def test_a_picture_line_is_read_back_and_nothing_else_is(self):
+        text = '\n'.join([self.line('open'), self.line('sideways'), 'noise',
+                          self.line('other'),                                  # a name the pass never takes
+                          self.line('after_taps', b'not a jpeg'),              # not a JPEG
+                          P.SHOT_PREFIX + '{"name": "open", "b64": "AAAA',     # a line the sandbox cut
+                          P.SHOT_PREFIX + 'not json',
+                          self.line('open', JPEG + b'later')])                 # a second one of a name: the first stays
+        got = P.parse_shots(text)
+        self.assertEqual(sorted(got), ['open', 'sideways'])
+        self.assertEqual(got['open'], JPEG)
+
+    def test_a_picture_over_the_size_limit_is_left_out(self):
+        big = JPEG + b'y' * P.PLAYTEST_SHOT_CHARS
+        self.assertEqual(P.parse_shots(self.line('open', big)), {})
+
+    def test_the_result_line_does_not_carry_the_pictures_and_still_parses(self):
+        result = {'ok': True, 'findings': [], 'measures': {'playtest': {'status': 'done', 'info': [], 'measures': {}}}}
+        out = '\n'.join([self.line('open'), P.RESULT_PREFIX + json.dumps(result)])
+        self.assertEqual(P.parse_result(out), result)
+        self.assertEqual(list(P.parse_shots(out)), ['open'])
+
+    def stage(self, sink):
+        from omni_prod.visual_qa import VisualQAExecutor
+
+        class Core:
+            pass
+        stage = B.FreeProbeExecutor(None)
+        visual = VisualQAExecutor(stage)
+        visual.screenshot_sink = sink
+        core = Core()
+        core.executor = visual
+        stage.core = core
+        return stage
+
+    def result(self):
+        import base64
+        return {'ok': True, 'findings': [], 'measures': {'playtest': {'status': 'done', 'info': [], 'measures': {}, 'shots': {'open': base64.b64encode(JPEG).decode()}}}}
+
+    def test_the_pictures_are_kept_through_visual_qas_sink_and_only_keys_stay_in_the_evidence(self):
+        kept = []
+        stage = self.stage(lambda name, data: kept.append((name, data)) or f'key/{name}')
+        stage._kept_shots = {'sideways': JPEG}
+        report = stage._report(self.result())
+        self.assertTrue(report.passed)
+        self.assertEqual(sorted(n for n, _ in kept), ['playtest-open', 'playtest-sideways'])
+        rows = stage.last_probe['measures']['playtest']['shots']
+        self.assertEqual(rows['open']['key'], 'key/playtest-open')
+        self.assertEqual(rows['open']['bytes'], len(JPEG))
+        self.assertNotIn('b64', json.dumps(stage.last_probe))
+        self.assertNotIn('\\xff', json.dumps(stage.last_probe))
+        self.assertIsNone(stage._kept_shots)
+
+    def test_a_storage_error_or_no_sink_is_written_down_and_changes_no_verdict(self):
+        def broken(name, data):
+            raise OSError('storage down')
+        stage = self.stage(broken)
+        self.assertTrue(stage._report(self.result()).passed)
+        self.assertEqual(stage.last_probe['measures']['playtest']['shots']['open']['error'], 'OSError')
+        stage = self.stage(None)
+        self.assertTrue(stage._report(self.result()).passed)
+        self.assertIn('no screenshot sink', stage.last_probe['measures']['playtest']['shots_error'])
+        bare = B.FreeProbeExecutor(None)                               # no engine at all
+        self.assertTrue(bare._report(self.result()).passed)
+        self.assertIn('no screenshot sink', bare.last_probe['measures']['playtest']['shots_error'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -631,6 +631,9 @@ PLAYTEST_RAPID_TAPS = 12                 # taps on the same spot, one every PLAY
 PLAYTEST_TAP_GAP_MS = 45
 PLAYTEST_ZOOM_TOLERANCE = 1.01           # visualViewport.scale above this is a page the player has zoomed
 PLAYTEST_MIN_UNIT_RATIO = 0.5            # a screen unit that shrinks to under half after the turn
+PLAYTEST_SHOTS = ('open', 'sideways', 'after_taps')   # the pictures kept as evidence of a build (PR3): where the playtest stands when each is taken
+PLAYTEST_SHOT_CHARS = 24_000              # one picture's base64 at most: the sandbox keeps the LAST 100,000 characters of stdout, and the result line must come through whole
+SHOT_PREFIX = 'OMNI_FREE_GAME_SHOT '
 _PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
   return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
            cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
@@ -656,6 +659,19 @@ def playtest(browser, url: str) -> dict:
     errors: list[str] = []
     page.on('pageerror', lambda e: errors.append(str(e)[:300]))
     page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+
+    def snap(name: str) -> None:
+        """One JPEG of the screen as the player has it, small enough to travel (PLAYTEST_SHOT_CHARS); one that cannot be made small enough is said, not dropped silently."""
+        import base64
+        try:
+            for quality in (50, 30, 15):
+                data = base64.b64encode(page.screenshot(type='jpeg', quality=quality, full_page=False)).decode()
+                if len(data) <= PLAYTEST_SHOT_CHARS:
+                    out.setdefault('shots', {})[name] = data
+                    return
+            out['measures'].setdefault('shots_skipped', []).append(f'{name}: more than {PLAYTEST_SHOT_CHARS} characters at JPEG quality 15')
+        except Exception as exc:        # noqa: BLE001 -- a picture that was not taken is said, and never decides the pass
+            out['measures'].setdefault('shots_skipped', []).append(f'{name}: {type(exc).__name__}: {str(exc)[:120]}')
     try:
         page.goto(url, wait_until='load')
         page.wait_for_timeout(350)
@@ -663,6 +679,7 @@ def playtest(browser, url: str) -> dict:
             return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}
         page.evaluate('() => window.__studio.start()')
         page.wait_for_timeout(1500)
+        snap('open')
         before = page.evaluate(_PT_STATE)
         out['measures']['before'] = {k: before[k] for k in ('W', 'H', 's', 'scale', 'status')}
         # 1. turned sideways while it plays, and back
@@ -673,6 +690,8 @@ def playtest(browser, url: str) -> dict:
             page.wait_for_timeout(400)
             now = page.evaluate(_PT_STATE)
             out['measures'][label] = {k: now[k] for k in ('W', 'H', 's', 'scale', 'status', 'cw', 'ch')}
+            if label == 'sideways':
+                snap('sideways')
             if before['status'] == 'playing' and now['status'] == 'playing' and now['frames'] <= f0:
                 note('frozen_after_turn', f'the game stopped drawing after the phone turned ({label})')
             if now['scale'] > PLAYTEST_ZOOM_TOLERANCE:
@@ -699,6 +718,7 @@ def playtest(browser, url: str) -> dict:
         page.wait_for_timeout(300)
         taps = page.evaluate(_PT_STATE)
         out['measures']['after_taps'] = {k: taps[k] for k in ('scale', 'iw', 'ih', 'sx', 'sy')}
+        snap('after_taps')
         if taps['scale'] > PLAYTEST_ZOOM_TOLERANCE:
             note('zoomed_after_rapid_taps', f"{PLAYTEST_RAPID_TAPS} quick taps on one spot left the page zoomed to {taps['scale']:.2f}")
         if taps['sx'] != base['sx'] or taps['sy'] != base['sy']:
@@ -1056,7 +1076,10 @@ _MAIN = '''
 if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
     import json as _json
     import sys as _sys
-    print(%r + _json.dumps(probe_dir('.', play=True) if 'playtest' in _sys.argv[1:] else probe_dir('.'), ensure_ascii=False))
+    _r = probe_dir('.', play=True) if 'playtest' in _sys.argv[1:] else probe_dir('.')
+    for _name, _b64 in ((_r.get('measures', {}).get('playtest') or {}).pop('shots', None) or {}).items():      # one picture a line, BEFORE the result line (the sandbox keeps the tail of stdout)
+        print(SHOT_PREFIX + _json.dumps({'name': _name, 'b64': _b64}))
+    print(%r + _json.dumps(_r, ensure_ascii=False))
 ''' % RESULT_PREFIX
 
 
@@ -1066,6 +1089,27 @@ def sandbox_script() -> str:
     if _FUTURE not in src:
         raise RuntimeError('free_probe: the source no longer starts with its __future__ import; sandbox_script must follow')
     return src.replace(_FUTURE, '', 1) + _MAIN
+
+
+def parse_shots(stdout: str) -> dict[str, bytes]:
+    """{name: JPEG bytes} of the playtest's pictures in a sandbox's stdout. Only the names PLAYTEST_SHOTS, only a real JPEG, at most PLAYTEST_SHOT_CHARS each:
+    a line that is cut, not JSON, not base64 or not a JPEG is left out (the sandbox keeps the tail of stdout, so a cut line is expected, never an error)."""
+    import base64
+    import binascii
+    import json
+    out: dict[str, bytes] = {}
+    for line in (stdout or '').splitlines():
+        if not line.startswith(SHOT_PREFIX):
+            continue
+        try:
+            row = json.loads(line[len(SHOT_PREFIX):])
+            name, text = row['name'], row['b64']
+            data = base64.b64decode(text, validate=True) if isinstance(text, str) and len(text) <= PLAYTEST_SHOT_CHARS else b''
+        except (ValueError, KeyError, TypeError, binascii.Error):
+            continue
+        if name in PLAYTEST_SHOTS and data[:3] == b'\xff\xd8\xff' and name not in out:
+            out[name] = data
+    return out
 
 
 def parse_result(stdout: str) -> dict | None:

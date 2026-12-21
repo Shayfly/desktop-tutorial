@@ -535,7 +535,49 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_warning=warning, summary=str(self.last_behavior.get('summary', '')) + ' ' + warning)
         return out
 
+    _kept_shots: dict | None = None        # {name: JPEG bytes} of the playtest's pictures (sandbox: parsed from stdout)
+
+    def _keep_shots(self, result: dict) -> None:
+        """The playtest's pictures go to the build's evidence through visual QA's own sink (worker_tasks.install_visual_sink: object storage, never a third party), and
+        only their keys stay in the measures. Evidence only: whatever goes wrong here is written in measures['playtest'] and never decides the build."""
+        import base64
+        import hashlib
+        pt = (result.get('measures') or {}).get('playtest')
+        local = pt.pop('shots', None) if isinstance(pt, dict) else None
+        shots, self._kept_shots = dict(self._kept_shots or {}), None
+        for name, text in (local or {}).items():                  # the browser ran on this machine: the pictures came in the result itself
+            try:
+                shots.setdefault(name, base64.b64decode(text, validate=True))
+            except ValueError:
+                pass
+        if not isinstance(pt, dict) or not shots:
+            return
+        try:
+            from ..behavior_acceptance import find_in_chain
+            from ..visual_qa import VisualQAExecutor
+            chain = getattr(getattr(self, 'core', None), 'executor', None)
+            visual = find_in_chain(chain, VisualQAExecutor) if chain is not None else None
+            sink = getattr(visual, 'screenshot_sink', None)
+        except Exception as exc:        # noqa: BLE001
+            sink, pt['shots_error'] = None, f'{type(exc).__name__}: {str(exc)[:120]}'
+        rows = {}
+        for name in P.PLAYTEST_SHOTS:
+            data = shots.get(name)
+            if data is None:
+                continue
+            rows[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()[:16]}
+            if sink is None:
+                continue
+            try:
+                rows[name]['key'] = sink(f'playtest-{name}', data)
+            except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome
+                rows[name]['error'] = type(exc).__name__
+        pt['shots'] = rows
+        if sink is None:
+            pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
+
     def _report(self, result: dict) -> ExecutionReport:
+        self._keep_shots(result)
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
         if extra:
@@ -579,6 +621,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         if int(result.get('returncode', 0) or 0) != 0:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
+        self._kept_shots = P.parse_shots(str(result.get('stdout', '')))
         return self._report(out)
 
 
