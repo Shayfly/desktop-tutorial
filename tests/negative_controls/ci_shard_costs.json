@@ -76,6 +76,23 @@
     "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
     "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files"
    ]
+  },
+  {
+   "id": "NC5",
+   "what": "the tests-shard job stops logging the seconds per file: the next refresh of the cost table would need the blocked report artifact again",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - name: Seconds per test file of this shard (log lines, for the next refresh of scripts/ci_shard_costs.json)\n        if: success()\n        run: python scripts/ci_shard_costs_refresh.py --log pytest-report.xml\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table"
+   ]
   }
  ]
 }

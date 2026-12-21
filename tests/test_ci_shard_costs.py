@@ -119,6 +119,18 @@ class LogMode(unittest.TestCase):
         self.assertEqual(p.stdout.splitlines(), ['CI-SHARD-COST tests/test_ci_scope.py 1.5'])
 
 
+class WorkflowStep(unittest.TestCase):
+    def test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table(self):
+        import yaml
+        wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
+        steps = wf['jobs']['tests-shard']['steps']
+        mine = [s for s in steps if 'ci_shard_costs_refresh.py --log pytest-report.xml' in s.get('run', '')]
+        self.assertEqual(len(mine), 1)
+        self.assertEqual(mine[0].get('if'), 'success()')          # a failed shard has no complete report to log
+        pytest_at = next(i for i, s in enumerate(steps) if 'scripts.ci_shard_plugin' in s.get('run', ''))
+        self.assertGreater(steps.index(mine[0]), pytest_at)       # after the report exists
+
+
 class RealPlugin(unittest.TestCase):
     def _shard_of_each_file(self):
         out = {}
