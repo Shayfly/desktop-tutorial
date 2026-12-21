@@ -405,12 +405,12 @@
   },
   {
    "id": "P24",
-   "what": "the consent text says the cartoon is never sent again",
+   "what": "the consent text says the cartoon is never sent as a reference",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "after that the cartoon (not the photo) may be sent to the image provider again,",
-     "new": "after that the cartoon (not the photo) is never sent to the image provider again,"
+     "old": "The cartoon (not the photo) may be sent to the image provider as the reference '",
+     "new": "The cartoon (not the photo) is never sent to the image provider as the reference '"
     }
    ],
    "targets": [
@@ -507,12 +507,12 @@
   },
   {
    "id": "P30",
-   "what": "the consent text omits that the preview sends the photo whether or not the cartoon is approved",
+   "what": "the consent text omits that a refused preview sends the photo again",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "once in the preview (whether or not you approve the cartoon afterwards; retrying the same preview does not send it again), and once more in every build that starts without an approved '",
-     "new": "once in the approved preview, and once more in every build that starts without an approved '"
+     "old": " unless the provider refused or rate-limited that attempt",
+     "new": ""
     }
    ],
    "targets": [
@@ -554,6 +554,23 @@
    ],
    "expect_failed": [
     "test_the_cartoon_of_the_photo_is_a_hero_so_a_hero_sprite_beside_it_means_no_poses"
+   ]
+  },
+  {
+   "id": "P33",
+   "what": "the sentence about the reference is pushed past the 300 characters the connector keeps",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "to be made into the hero. The cartoon (not the photo)",
+     "new": "to be made into the hero. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx The cartoon (not the photo)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_connector_keeps_only_the_first_300_characters_so_the_reference_and_the_pose_series_are_in_them"
+   ],
+   "expect_failed": [
+    "test_the_connector_keeps_only_the_first_300_characters_so_the_reference_and_the_pose_series_are_in_them"
    ]
   },
   {

@@ -13,6 +13,7 @@ import pytest
 
 from omni_prod import game_studio_art as GA
 from omni_prod.game_free import builder as B
+from omni_prod.memory_adapters import MemoryArtifactStore
 from tests.test_game_free_sprites import CONSENT, OWNER, PHOTO, Transport, art_for, provider
 
 def pose_png(size=(128, 128), ground=(0, 255, 0), figure=(200, 40, 40)) -> bytes:
@@ -305,12 +306,55 @@ def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
 
 def test_the_consent_text_states_the_facts_not_a_number_of_sends():
     text_ = GA.consent_text(OWNER)
-    assert 'the photo itself is sent to the image provider to make the cartoon hero' in text_             # the photo: to make the hero
-    assert 'once in the preview (whether or not you approve the cartoon afterwards; retrying the same preview does not send it again)' in text_      # game_hero_preview: the preview sends it, once per project and photo
-    assert 'once more in every build that starts without an approved preview' in text_                    # worker_tasks.py: no approved preview, the build sends it again
-    assert 'the cartoon (not the photo) may be sent to the image provider again' in text_                 # then the cartoon, and not the photo, as a reference
-    assert f'up to the cap of {GA.MAX_IMAGES} pictures per game' in text_ and 'pose series' in text_ and 'enemies and objects' in text_
-    assert not re.search(r'up to \d+ more times', text_) and 'sent once to the image provider' not in text_ and 'the preview the owner approves' not in text_
+    assert 'The cartoon (not the photo) may be sent to the image provider as the reference of the game' in text_ and 'including the pose series' in text_
+    assert f'up to {GA.MAX_IMAGES} pictures per game' in text_
+    assert 'The photo itself is sent to make the cartoon hero' in text_                                    # the photo: to make the hero
+    assert 'once in the preview (whether or not you approve the cartoon afterwards;' in text_              # game_hero_preview: the preview sends it whether or not the cartoon is approved
+    assert 'retrying the same preview does not send it again unless the provider refused or rate-limited that attempt' in text_      # a definite refusal or a 429 clears the journal entry
+    assert 'once more in every build that starts without an approved preview' in text_                     # worker_tasks.py: no approved preview, the build sends it again
+    assert 'enemies and objects' in text_ and not re.search(r'up to \d+ more times', text_) and 'sent once to the image provider' not in text_
+
+
+def test_the_connector_keeps_only_the_first_300_characters_so_the_reference_and_the_pose_series_are_in_them():
+    """providers/google_image.py stores manifest['reference_consent'] = consent[:300] beside every request whose reference shows a person. Read the REAL record of a pose request."""
+    import hashlib
+    store = MemoryArtifactStore()
+    t = PoseTransport()
+    p = provider(t, store=store)
+    art = art_for(p, photo=PHOTO, consent=CONSENT)
+    GA.draw_sprites(p, art, build_id='b1', sprites=poses('jump', base='hero'), reference='off', consent=CONSENT)
+    task = hashlib.sha256((p.name + '\0' + GA.art_prefix('b1') + 'sprite-hero-jump').encode()).hexdigest()
+    kept = json.loads(store.get_bytes('provider-results/google-image/' + task + '/manifest.json'))['reference_consent']
+    assert len(kept) == 300 and kept == CONSENT[:300]
+    assert 'as the reference of the game' in kept and 'pose series' in kept and 'up to 20 pictures' in kept
+
+
+def test_a_retry_of_the_same_preview_sends_the_photo_again_only_after_a_refusal():
+    """The basis of the sentence in the consent text, read in the real provider: a preview (one build id per project and photo) that landed is reused; one the provider refused is sent again."""
+    import urllib.error
+
+    class RefuseFirst(Transport):
+        def __init__(self, refuse):
+            super().__init__()
+            self.refuse, self.with_photo = refuse, 0
+
+        def __call__(self, req, **kw):
+            body = json.loads(req.data)
+            if any('inlineData' in x for x in body['contents'][0]['parts']):
+                self.with_photo += 1
+                if self.refuse and self.with_photo == 1:
+                    self.calls.append({'url': req.full_url, 'body': body})
+                    raise urllib.error.HTTPError(req.full_url, 400, 'refused', {}, io.BytesIO(b'{"error": {"message": "refused"}}'))
+            return super().__call__(req, **kw)
+    for refuse, want in ((False, 1), (True, 2)):
+        t = RefuseFirst(refuse)
+        p = provider(t)
+        for _ in range(2):
+            try:
+                GA.generate(p, build_id='preview-p-x', description='a game', translate=lambda x: x, photo=PHOTO, consent=CONSENT, stages=0)
+            except GA.ArtError:
+                pass
+        assert t.with_photo == want, (refuse, t.with_photo)
 
 
 def key_input(size, figure=None, ground=(0, 255, 0)):

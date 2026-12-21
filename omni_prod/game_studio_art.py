@@ -110,10 +110,12 @@ def art_enabled(account_id, env=None) -> bool:
 
 def consent_text(account_id) -> str:
     """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
-    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo itself is sent to the image provider to make the cartoon hero: '
-            f'once in the preview (whether or not you approve the cartoon afterwards; retrying the same preview does not send it again), and once more in every build that starts without an approved '
-            f'preview; after that the cartoon (not the photo) may be sent to the image provider again, as the reference of the other pictures of the game (the hero\'s pose series and, by the settings, '
-            f'its characters, enemies and objects), up to the cap of {MAX_IMAGES} pictures per game')
+    # The provider connector keeps only the first 300 characters of this text beside each request that shows a person (providers/google_image.py: reference_consent[:300]), so the sentence
+    # about the reference and the pose series comes FIRST; the rest follows. tests/test_game_free_poses.py reads the real record.
+    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero. The cartoon (not the photo) may be sent to the image provider as the reference '
+            f'of the game\'s other pictures, including the pose series, up to {MAX_IMAGES} pictures per game. The photo itself is sent to make the cartoon hero: once in the preview (whether or not '
+            f'you approve the cartoon afterwards; retrying the same preview does not send it again unless the provider refused or rate-limited that attempt), and once more in every build that '
+            f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects')
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
