@@ -29,6 +29,7 @@ from .assemble import build_page
 from .prompt import FIX, SYSTEM
 
 KIND = 'game_edit'
+HISTORY_ENTRIES, HISTORY_CHARS = 10, 2000
 
 EDIT = ('This game was already built, played and accepted by the customer. The customer now asks for ONE change, in "change_request". Return the whole game in the same '
         'JSON shape with ONLY that change made to "current_code". Keep everything else exactly as it is: the rules, every stage, the look, the texts, the controls, the sound '
@@ -59,7 +60,8 @@ def _files(state: B.FreeState, base: dict) -> dict[str, str]:
     notes = json.loads(base[B.NOTES_FILE])
     history = [h for h in notes.get('design_notes_history', []) if isinstance(h, str)]
     if state.notes != notes.get('design_notes') and notes.get('design_notes'):
-        history.append(str(notes['design_notes']))          # the notes this change replaces are kept, not lost
+        history.append(str(notes['design_notes'])[:HISTORY_CHARS])      # the notes this change replaces are kept, not lost
+    history = history[-HISTORY_ENTRIES:]                      # bounded: the newest HISTORY_ENTRIES notes, each cut at HISTORY_CHARS
     notes.update({'title': state.title, 'lang': state.lang, 'design_notes': state.notes})
     if history:
         notes['design_notes_history'] = history
@@ -73,7 +75,10 @@ def _files(state: B.FreeState, base: dict) -> dict[str, str]:
             new = sorted(GA.sprite_roles_in(state.code) - {r['role'] for r in rows})
             for role in new:
                 rows.append({'role': role, 'kind': None, 'source': 'fallback', 'reason': 'not asked: a change after the build, no new pictures are asked', 'quoted_usd': None, 'path': None})
-            if new:                    # a change that names no new role leaves the file byte for byte as it was
+            # S4: the file is in EVERY patch, computed from the base version and the CURRENT code. A repair round that removes a role an earlier round
+            # drew must not leave that round's row behind. With no new role the content is the base's own, byte for byte.
+            files[B.ART_FILE] = base[B.ART_FILE]
+            if new:
                 art.update(roles=rows, fallbacks=[r['role'] for r in rows if r['source'] == 'fallback'])
                 files[B.ART_FILE] = json.dumps(art, ensure_ascii=False, indent=1) + '\n'
         except (ValueError, AttributeError, KeyError, TypeError):

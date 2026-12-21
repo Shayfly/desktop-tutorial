@@ -40,15 +40,16 @@ SPEC = ProductSpec.from_dict({
 OK_PROBE = {'ok': True, 'findings': [], 'measures': {}}
 
 
-def version(code=MINIMAL) -> dict:
+def version(code=MINIMAL, owner=False) -> dict:
     """A version the free builder made, with generated art (a hero, one sprite), as the build writes it."""
-    s = B.FreeState(build_id='bld_1')
+    s = B.FreeState(build_id='bld_1', owner=owner)
     s.request = 'x'
     repo = {f.path: f.content for f in B._patch(s, ('t', 'en', 'old notes', code))}
     repo.update({'assets/148ai-hero-1.png': HERO, 'assets/148ai-sprite-bat.png': BAT,
                  B.ART_FILE: json.dumps({'schema': '148ai.free-game-art/1', 'roles': [{'role': 'bat', 'kind': 'enemy', 'source': 'google', 'path': 'assets/148ai-sprite-bat.png'}],
                                          'fallbacks': []})})
-    page = build_page(code, title='t', lang='en', photos=(), art={'hero': 'assets/148ai-hero-1.png', 'stages': [], 'sprites': {'bat': 'assets/148ai-sprite-bat.png'}})
+    page = build_page(code, title='t', lang='en', photos=(), art={'hero': 'assets/148ai-hero-1.png', 'stages': [], 'sprites': {'bat': 'assets/148ai-sprite-bat.png'}},
+                     max_chars=B.limits_for(owner)[0])
     repo[B.PAGE_FILE] = page
     return repo
 
@@ -131,6 +132,36 @@ class TheWorkersChoice(unittest.TestCase):
         self.assertIsNone(self.factory(version(), owner=False))
         self.assertIsNone(self.factory({'app.py': 'x'}))
         self.assertIsNone(self.factory({'app.py': 'x'}, env={'OMNI_GAME_FREE_EDIT': 'bogus'}), 'a site is never touched by the game flag, whatever its value')
+
+    def wired(self, *, control=None, recorder=None):
+        gw = types.SimpleNamespace(recorder=recorder) if recorder is not None else types.SimpleNamespace()
+        with mock.patch.dict('os.environ', {'OMNI_GAME_FREE_EDIT': 'owner'}, clear=False), mock.patch('omni_prod.pricing.owner_account', return_value=True), \
+                mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', return_value=None):
+            return worker_tasks.game_edit_engine_for(
+                repository=version(), request={'user_id': 'u', 'followup': 'x'}, gateway=gw, modification_id='mod_1', control=control,
+                quality_fn=None, security_fn=None, rights_engine=None, min_quality=80)
+
+    def test_the_real_chain_of_the_worker_has_the_games_own_stage_in_it(self):
+        from omni_prod.behavior_acceptance import find_in_chain
+        e = self.wired()
+        probe = B.FreeProbeExecutor(None, None)
+        chain = e.executor_wrapper(e.verification(probe.attach))
+        self.assertIs(find_in_chain(chain, B.FreeProbeExecutor), probe, 'the page is played inside the verification chain: game_stage reaches _verification_executor')
+
+    def test_the_stop_order_wraps_the_chain_outside_and_the_recorder_inside(self):
+        from omni_prod.attempt_ledger import RecordingExecutor
+        from omni_prod.build_control import ControlledExecutor
+        e = self.wired(control=MagicMock(), recorder=MagicMock())
+        chain = e.executor_wrapper(e.verification(B.FreeProbeExecutor(None, None).attach))
+        self.assertIsInstance(chain, ControlledExecutor)
+        self.assertIsInstance(chain._inner, RecordingExecutor)
+        bare = self.wired().executor_wrapper(types.SimpleNamespace())
+        self.assertNotIsInstance(bare, ControlledExecutor, 'no control, no wrapper')
+
+    def test_the_owner_flag_and_three_repair_rounds_reach_the_engine(self):
+        e = self.wired()
+        self.assertTrue(e.owner, 'the owner\'s game is not cut at the 60,000 characters of every other account')
+        self.assertEqual(e.max_repair_rounds, 3)
 
     def test_a_flag_value_nobody_knows_raises_for_a_game(self):
         with self.assertRaises(ValueError):
@@ -237,6 +268,46 @@ class TheChange(unittest.TestCase):
         out = e.propose(spec=SPEC, repository=version(), followup='make it say jump over the bat')
         self.assertEqual((out.status, out.gates.blocking_gate), ('failed', 'quality'))
 
+    def test_a_game_over_16000_characters_reaches_the_model_whole_in_every_round(self):
+        big = MINIMAL + '\n' + '// padding of a real game\n' * 1500           # ~38,000 characters: the general road shows the model only files under 16,000
+        self.assertGreater(len(big), 30000)
+        failing = {'ok': False, 'measures': {}, 'findings': [{'kind': 'page_error', 'where': 'computer', 'message': 'boom'}]}
+        results = iter([failing, OK_PROBE])
+        g = Gateway(answer(big.replace('Tap to play it now', 'Tap to jump')), answer(big.replace('Tap to play it now', 'Tap to hop')))
+        _e, out = propose(g, repo=version(big), probe=lambda page, files=None: next(results))
+        self.assertEqual(out.status, 'ready_for_review')
+        sent = [json.loads(c['user']) for c in g.calls]
+        self.assertEqual(sent[0]['current_code'], big)
+        self.assertEqual(sent[1]['current_code'], big.replace('Tap to play it now', 'Tap to jump'), 'the repair round gets the whole code of the round before, not a cut')
+
+    def test_a_stale_art_row_of_an_earlier_round_does_not_survive_the_repair(self):
+        ghost = CHANGED + "\ng.drawSprite(c, 'ghost', 1, 2, 3, {}, function () {});"
+        results = iter([{'ok': False, 'measures': {}, 'findings': [{'kind': 'page_error', 'where': 'computer', 'message': 'boom'}]}, OK_PROBE])
+        old = version()
+        _e, out = propose(Gateway(answer(ghost), answer(CHANGED)), repo=old, probe=lambda page, files=None: next(results))
+        self.assertEqual((out.status, out.repair_rounds), ('ready_for_review', 1))
+        self.assertEqual(out.candidate_repository[B.ART_FILE], old[B.ART_FILE], 'round 2 draws no ghost: the file is the version\'s own again')
+
+    def test_the_design_notes_history_is_bounded(self):
+        repo = version()
+        notes = json.loads(repo[B.NOTES_FILE])
+        notes['design_notes_history'] = [f'n{i}' for i in range(GE.HISTORY_ENTRIES + 5)]
+        notes['design_notes'] = 'x' * (GE.HISTORY_CHARS + 500)
+        repo[B.NOTES_FILE] = json.dumps(notes)
+        _e, out = propose(Gateway(answer(CHANGED)), repo=repo)
+        kept = json.loads(out.candidate_repository[B.NOTES_FILE])['design_notes_history']
+        self.assertEqual(len(kept), GE.HISTORY_ENTRIES)
+        self.assertEqual(len(kept[-1]), GE.HISTORY_CHARS)
+        self.assertEqual(kept[-2], f'n{GE.HISTORY_ENTRIES + 4}')
+
+    def test_an_owner_game_over_60000_characters_passes_and_another_account_is_refused(self):
+        big = MINIMAL + '\n' + '// padding of a real game\n' * 3000          # ~78,000: over the 60,000 of every other account
+        self.assertGreater(len(big), 70000)
+        _e, out = propose(Gateway(answer(big + '// x')), repo=version(big, owner=True), owner=True)
+        self.assertEqual(out.status, 'ready_for_review')
+        _e, out = propose(Gateway(answer(big + '// x')), repo=version(big, owner=True), owner=False)
+        self.assertEqual(out.status, 'failed')
+
     def test_a_version_that_is_not_a_free_game_is_refused(self):
         with self.assertRaises(ValueError):
             propose(Gateway(answer(CHANGED)), repo={'app.py': 'x'})
@@ -315,6 +386,13 @@ class TheWorkerRoad(unittest.TestCase):
         self.assertEqual(final['evidence_json']['kind'], 'game_edit')
         self.assertEqual(final['classification'], 'change_request')
         self.assertTrue(final['billable'])
+
+    def test_the_motion_pass_gets_the_game_roads_own_chain(self):
+        e = engine(Gateway(answer(CHANGED)), lambda page, files=None: OK_PROBE)
+        with mock.patch('omni_prod.visual_qa.motion_after_saved_version', return_value={'ran': False}) as motion:
+            self.run_job(lambda **kw: e, version())
+        self.assertIs(motion.call_args[0][0], e.executor, 'the pass runs on the chain the game engine built, not on the general road\'s')
+        self.assertIsNotNone(e.executor)
 
     def test_a_game_change_that_changed_nothing_ends_failed_with_the_no_change_code(self):
         e = engine(Gateway(answer(MINIMAL)), lambda page, files=None: OK_PROBE)
