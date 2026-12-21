@@ -29,7 +29,11 @@ def seconds(sizes, costs):
 
 
 def real_files():
-    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'tests').glob('test_*.py'))
+    """The test files the committed table lists: a file added after the last refresh is new and is not part of the
+    balance measure (the toy tests cover how a new file is weighed), so that the measure does not move with every PR."""
+    known = ci_shard.load_costs(TABLE)
+    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'tests').glob('test_*.py')
+                  if p.relative_to(ROOT).as_posix() in known)
 
 
 class Balance(unittest.TestCase):
@@ -171,7 +175,165 @@ class Refresh(unittest.TestCase):
             self.assertNotEqual(self._run('--write', '--log', r).returncode, 0)
 
 
+class FromLog(unittest.TestCase):
+    def _logs(self, d, *texts):
+        paths = []
+        for i, t in enumerate(texts):
+            p = pathlib.Path(d) / f'{i}.txt'
+            p.write_text(t, encoding='utf-8')
+            paths.append(p)
+        return paths
+
+    @staticmethod
+    def _shard(i, n=2):
+        return f'2026-12-21T10:00:00.0Z python -m pytest -q -p scripts.ci_shard_plugin --ci-shard={i}/{n} --junitxml=r.xml\n'
+
+    @classmethod
+    def _ok(cls, i, n, *costs):
+        """The log of a green shard: its pytest line, one CI-SHARD-COST line per file, and the notice the step prints."""
+        return (cls._shard(i, n) + ''.join(f'2026-12-21T10:00:00.1Z CI-SHARD-COST {f} {sec}\n' for f, sec in costs)
+                + f'::notice title=ci shard cost::0 of {len(costs)} test files of this shard are not in the cost table\n')
+
+    def test_the_table_is_rebuilt_from_the_job_logs_of_the_four_shards(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self._logs(d,
+                              self._ok(1, 2, ('tests/test_ci_scope.py', 1.5)) + 'noise\n',
+                              self._ok(2, 2, ('tests/test_pytest_shards.py', 3), ('tests/test_deleted_long_ago.py', 9)))
+            gone = []
+            self.assertEqual(ci_shard_costs_refresh.from_logs([a, b], gone),
+                             {'tests/test_ci_scope.py': 1.5, 'tests/test_pytest_shards.py': 3.0})
+            self.assertEqual(gone, ['tests/test_deleted_long_ago.py'])          # named, not dropped silently
+
+    def test_a_real_job_log_is_accepted_in_the_stored_form_and_in_the_raw_form(self):
+        # tests/fixtures/ci_logs/tests_shard_1_of_4_real.txt is the real log of shard 1 of run 50782165782 (job 156746455151),
+        # cut to the pytest command line, its 207 CI-SHARD-COST lines and the notice. GitHub stores the workflow command
+        # `::notice title=..::text` as `##[notice]text`: a parser tested only on the raw form rejects every real log.
+        real = (ROOT / 'tests/fixtures/ci_logs/tests_shard_1_of_4_real.txt').read_text(encoding='utf-8')
+        self.assertIn('##[notice]0 of 207 test files', real)
+        self.assertNotIn('::notice title=', real)
+        self.assertEqual(real.count('CI-SHARD-COST '), 207)
+        with tempfile.TemporaryDirectory() as d:
+            rest = [self._ok(i, 4, (f, 1.0)) for i, f in ((2, 'tests/test_pytest_shards.py'), (3, 'tests/test_ci_scope.py'),
+                                                          (4, 'tests/test_ci_junit_report.py'))]
+            for name, text in (('stored', real), ('raw', real.replace('##[notice]', '::notice title=ci shard cost::'))):
+                with self.subTest(form=name):
+                    logs = self._logs(d, text, *rest)
+                    gone = []
+                    out = ci_shard_costs_refresh.from_logs(logs, gone)
+                    self.assertGreaterEqual(len(out) + len(gone), 207)
+                    self.assertIn('tests/test_ci_scope.py', out)
+
+    def test_a_file_on_two_shards_or_logs_without_a_line_raise(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self._logs(d, self._ok(1, 2, ('tests/test_ci_scope.py', 1.5)),
+                              self._ok(2, 2, ('tests/test_ci_scope.py', 2)))
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.from_logs([a, b])
+            (c,) = self._logs(d, self._shard(1, 1) + 'no cost line here\n')      # every shard covered, still no line
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.from_logs([c])
+            (all_gone,) = self._logs(d, self._ok(1, 1, ('tests/test_deleted_long_ago.py', 9)))   # lines, but no file is left
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.from_logs([all_gone])
+
+    def test_the_log_of_a_failed_shard_raises_and_names_the_log(self):
+        # a failed shard prints its --ci-shard line but, the cost step running only on success, no cost line and no notice
+        with tempfile.TemporaryDirectory() as d:
+            failed, good = self._logs(d, self._shard(1, 2) + 'FAILED tests/test_x.py::t\n',
+                                      self._ok(2, 2, ('tests/test_pytest_shards.py', 3)))
+            with self.assertRaises(ValueError) as cm:
+                ci_shard_costs_refresh.from_logs([failed, good])
+            self.assertIn(str(failed), str(cm.exception))
+            self.assertIn('no CI-SHARD-COST line', str(cm.exception))
+
+    def test_a_log_whose_cost_lines_differ_from_its_notice_raises_with_both_numbers(self):
+        with tempfile.TemporaryDirectory() as d:
+            two_files = (('tests/test_ci_scope.py', 1.5), ('tests/test_pytest_shards.py', 3))
+            cut = self._ok(1, 1, *two_files).replace('CI-SHARD-COST tests/test_pytest_shards.py 3\n', '')   # a line lost
+            (short,) = self._logs(d, cut)
+            with self.assertRaises(ValueError) as cm:
+                ci_shard_costs_refresh.from_logs([short])
+            self.assertIn(str(short), str(cm.exception))
+            self.assertIn('1 CI-SHARD-COST', str(cm.exception))
+            self.assertIn('[2]', str(cm.exception))
+            (bare,) = self._logs(d, self._shard(1, 1) + 'CI-SHARD-COST tests/test_ci_scope.py 1.5\n')   # no notice at all
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.from_logs([bare])
+            (twice,) = self._logs(d, self._ok(1, 1, *two_files) + '::notice title=ci shard cost::0 of 2 test files\n')
+            with self.assertRaises(ValueError):                        # two notices: two steps, not one report
+                ci_shard_costs_refresh.from_logs([twice])
+            (fine,) = self._logs(d, self._ok(1, 1, *two_files))
+            self.assertEqual(len(ci_shard_costs_refresh.from_logs([fine])), 2)
+
+    def test_logs_that_do_not_cover_every_shard_exactly_once_raise(self):
+        line = ('tests/test_ci_scope.py', 1.5)
+        with tempfile.TemporaryDirectory() as d:
+            one, two, three = self._logs(d, self._ok(1, 3, line), self._ok(2, 3, ('tests/test_pytest_shards.py', 2)),
+                                         self._ok(3, 3, ('tests/test_ci_junit_report.py', 2)))
+            self.assertEqual(len(ci_shard_costs_refresh.from_logs([one, two, three])), 3)       # all of 1..3
+            for name, logs in (('two of three', [one, two]), ('shard 1 twice', [one, one, three]),
+                               ('no shard line', None)):
+                with self.subTest(case=name):
+                    if logs is None:
+                        (bare,) = self._logs(d, self._ok(1, 1, line).replace(self._shard(1, 1), ''))
+                        logs = [bare]
+                    with self.assertRaises(ValueError):
+                        ci_shard_costs_refresh.from_logs(logs)
+            mixed = self._logs(d, self._ok(1, 2, line), self._ok(2, 3, ('tests/test_pytest_shards.py', 2)))
+            with self.assertRaises(ValueError):                  # a 1/2 and a 2/3: not one run
+                ci_shard_costs_refresh.from_logs(mixed)
+
+    def test_a_cost_of_zero_is_lifted_to_one_hundredth_of_a_second_never_zero(self):
+        with tempfile.TemporaryDirectory() as d:
+            (a,) = self._logs(d, self._ok(1, 1, ('tests/test_ci_scope.py', 0)))
+            self.assertEqual(ci_shard_costs_refresh.from_logs([a]), {'tests/test_ci_scope.py': 0.01})
+            r = pathlib.Path(d) / 'r.xml'
+            r.write_text('<testsuites><testsuite><testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="0"/>'
+                         '</testsuite></testsuites>', encoding='utf-8')
+            self.assertEqual(ci_shard_costs_refresh.costs([r]), {'tests/test_ci_scope.py': 0.01})
+
+
 class WorkflowStep(unittest.TestCase):
+    def test_the_shard_jobs_always_read_the_committed_table(self):
+        """A guard against CARELESS edits only, not against deliberate obfuscation. Text matching survives at least these
+        five bypasses: `printf` with split words, `tee -a "$F"` to the environment file, a python step writing
+        os.environ['GITHUB_' + 'ENV'], a script file called from a step, and a composite action. Proposal for the owner, not
+        built here: the plugin prints the path and sha256 of the table it loaded and the `test` job compares it with the
+        committed file (a runtime proof)."""
+        import yaml
+        wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
+        runs = [s.get('run', '') for s in wf['jobs']['tests-shard']['steps']]
+        pytest_runs = [r for r in runs if 'scripts.ci_shard_plugin' in r]
+        self.assertEqual(len(pytest_runs), 1)
+        self.assertNotIn('--ci-shard-costs', pytest_runs[0])      # a workflow may not point the shards at another table
+        # nor through the environment (pytest reads PYTEST_ADDOPTS) or a configuration file (addopts)
+        for where, env in [('workflow', wf.get('env')), ('job', wf['jobs']['tests-shard'].get('env'))] + [
+                (f"step {s.get('name', s.get('run', '')[:30])}", s.get('env')) for s in wf['jobs']['tests-shard']['steps']]:
+            with self.subTest(env=where):
+                text = str(env or {})
+                self.assertNotIn('PYTEST_ADDOPTS', text)
+                self.assertNotIn('ci-shard-costs', text)
+        for name in ('pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'tests/conftest.py', 'conftest.py'):
+            f = ROOT / name
+            if f.is_file():
+                with self.subTest(file=name):
+                    self.assertNotIn('ci-shard-costs', f.read_text(encoding='utf-8'))
+        # the run text of every step but the pinned pytest one may not reach pytest's options or the next steps' environment
+        for s in wf['jobs']['tests-shard']['steps']:
+            if s.get('run', '') is pytest_runs[0]:
+                continue
+            for bad in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS', 'GITHUB_ENV', 'ci-shard-costs'):
+                with self.subTest(step=s.get('name', s.get('run', '')[:30]), forbidden=bad):
+                    self.assertNotIn(bad, s.get('run', ''))
+        for where, env in [('workflow', wf.get('env')), ('job', wf['jobs']['tests-shard'].get('env'))] + [
+                (f"step {s.get('name', s.get('run', '')[:30])}", s.get('env')) for s in wf['jobs']['tests-shard']['steps']]:
+            with self.subTest(plugins_env=where):
+                self.assertNotIn('PYTEST_PLUGINS', str(env or {}))
+        for job_id, job in wf['jobs'].items():                      # no other job runs the plugin with a table of its own
+            for st in job.get('steps', []):
+                if 'ci_shard_plugin' in st.get('run', '') and job_id != 'tests-shard':
+                    self.assertNotIn('--ci-shard-costs', st['run'])
+
     def test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table(self):
         import yaml
         wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
