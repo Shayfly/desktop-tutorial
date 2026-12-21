@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/families.py",
+ "deleted_sha256": "f0001489c71c2d6f24ea9f16eba5955a5c8785e7f219357e98a9dc490d95ddbc",
+ "reason": "four deleted lines, each rewritten in place: (1) classify_family's test '_PLAYS_PRODUCT.search(text or \"\")' becomes '_plays_product(text)'; (2) _APPEARANCE gains 'تبدو' and 'يبدو'; (3) the '[הבלמו]?מרוצ' prefix (it caught 'מרוצים' = satisfied and missed מרוץ/מירוץ) becomes the _RACE pattern; (4) is_a_game's '_PLAYS_PRODUCT.search(text or \"\")' becomes '_plays_product(text)'. _plays_product drops the race words from the search when the request names a 3D object (model, viewer, configurator, scene, render, catalog) anywhere in it; every other word of play is unchanged. Covered by tests/test_game_word_object.py (a differential table of 142 inputs fixed against main eb6abf3f) and 10 controls in tests/negative_controls/game_word_object.json",
+ "pr": "863",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: the owner signs (2026-12-21 task)"
+}
