@@ -1745,69 +1745,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                    **({'icon_from_logo': icon_row} if icon_row else {}),
                                    **({'platform_icons': platform_rows} if platform_rows else {})}
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
-        from .uploaded_assets import install_main_image
-        from .window_catalog import install as install_window_gate   # A2 step 9: approved windows gate the build
-        install_window_gate(engine, prompt=build_prompt)
-        from .skill_units.gate import install as install_skill_gate   # owner 2026-11-16: skill units block (G3, G4, G6)
-        install_skill_gate(engine, 'G3')                              # accessibility
-        install_skill_gate(engine, 'G4')                              # performance budget
-        install_skill_gate(engine, 'G6')                              # secrets
-        install_skill_gate(engine, 'HE')                              # Hebrew: grammar, gender, translationese
-        install_skill_gate(engine, 'G10')                             # copy: filler and placeholders
-        install_skill_gate(engine, 'G11')                             # links: tel, anchors, address
-        for g in ('G1', 'BRAND', 'SHARE'):                            # empty blocks, brand name, share preview
-            install_skill_gate(engine, g)
-        install_skill_gate(engine, 'G5')                              # rights: every font, image, audio has a known source
-        install_skill_gate(engine, 'PRO')                             # professional minimum of a business site
-        # #430 carried the gates' checks to the generator only in install_all, which the rehearsal calls and the worker
-        # never did: 0 of 5 production specs carried them, and SHARE failed all five (2026-11-19). The same list.
-        from .skill_units.gate import WORKER_GATES, carry_rules
-        carry_rules(engine, WORKER_GATES)
-        if not carries_own_pictures(engine):       # a free-form game carries the customer's picture itself (game_free.builder)
-            build_prompt = install_main_image(engine, prompt=build_prompt, pool=attempt_pool,
-                                              store=getattr(workspace, 'storage', None),
-                                              project_id=request.get('public_project_id'), account_id=str(request['user_id']))
-        # G8 (stage F): the product keeps answering under load; warns until it is calibrated
-        from .runtime_load import install as install_runtime_load
-        install_runtime_load(engine)
-        # warehouse 150: a Hebrew or Arabic page is measured in Chromium (direction, forms, numbers, arrows); warns until calibrated
-        from .rtl_verify import install as install_rtl_verify
-        install_rtl_verify(engine)
-        # Warehouse 130 (first slice): an APP's data screens show loading, empty and error, and a server error reaches
-        # the customer as a sentence with an action. Decided from the approved request with the route's own test (never
-        # on a content-only site); the decision and its reason are in the evidence of every build. Warns until calibrated.
-        from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
-        install_app_states(engine, prompt=prompt)
-        carry_app_states_rule(engine)
-        # The owner 2026-12-12: the design-and-code contract of a web app, checked by a tool (flag OMNI_WEBAPP_QUALITY, off by
-        # default: then nothing is installed and the spec is unchanged). Warns until calibrated.
-        from .app_design import install as install_app_design, carry_rule as carry_app_design_rule
-        from .game_kit.builder import is_game_build as _is_game_build
-        install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
-        carry_app_design_rule(engine)
-        # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
-        from .a4 import install as install_asset_plan
-        build_prompt = install_asset_plan(engine, prompt=build_prompt)
-        from .photo_picker import install as install_chosen_photos      # 2026-11-30: the customer's Unsplash photos
-        install_chosen_photos(engine, build_prompt)
-        # production 2026-11-16 ("148 דלתות"): no raw 148ai-asset:// address reaches the browser (a broken image)
-        from .asset_markers import install as install_asset_marker_gate
-        install_asset_marker_gate(engine)
-        # Warehouse 148: the actions of the built page (links, anchors, buttons, the menu, the forms, the phone, WhatsApp and
-        # e-mail addresses) are clicked in Chromium and must do something; warns until calibrated. Installed after every
-        # gate that can fail a build (G-APPLE warns and its own rule keeps it last) on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
-        # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
-        from .game_kit.builder import is_game_build as _is_game
-        getattr(engine, 'core', engine).flow_applicable = not _is_game(request)    # a game is played by game_probe, not clicked
-        from .click_flow import install as install_click_flow
-        install_click_flow(engine, prompt=prompt)
-        # G-APPLE (the owner 2026-11-17): the design contract is locked and the gate installed LAST, right before the
-        # build; it warns until it is calibrated. Its two reviewers use the build's own routed, budgeted gateway.
-        from .g_apple import install as install_apple_gate
-        from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
-        from .game_kit.builder import is_game_build
-        build_prompt = install_apple_gate(engine, prompt=build_prompt, applicable=not is_game_build(request),   # a game has no web design contract
-                                          gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
+        build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,
+                                          attempt_pool=attempt_pool, workspace=workspace, gateway=gateway)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
@@ -2418,6 +2357,84 @@ def _persist_build_attempts(pool, jobs, build_id: str, gateway, *, required: boo
         if required:
             from .attempt_ledger import AttemptLedgerUnavailable
             raise AttemptLedgerUnavailable('mandatory attempt ledger write failed') from exc
+
+
+class BuildGates:
+    """The gates the worker installs on a build engine, in the order it installs them (tool engine PR 1,
+    docs/design/tool-engine.md section 4). The body was moved unchanged out of _run_live_build_job, so a test can call
+    the same install step the worker runs. It is a static method only to keep the body's indentation, and with it every
+    negative control that mutates these lines, byte for byte."""
+
+    @staticmethod
+    def install(engine, *, build_prompt: str, prompt: str, request: dict, attempt_pool, workspace, gateway) -> str:
+        """Install every gate on `engine`; return the build prompt, which some installs extend."""
+        from .uploaded_assets import install_main_image
+        from .window_catalog import install as install_window_gate   # A2 step 9: approved windows gate the build
+        install_window_gate(engine, prompt=build_prompt)
+        from .skill_units.gate import install as install_skill_gate   # owner 2026-11-16: skill units block (G3, G4, G6)
+        install_skill_gate(engine, 'G3')                              # accessibility
+        install_skill_gate(engine, 'G4')                              # performance budget
+        install_skill_gate(engine, 'G6')                              # secrets
+        install_skill_gate(engine, 'HE')                              # Hebrew: grammar, gender, translationese
+        install_skill_gate(engine, 'G10')                             # copy: filler and placeholders
+        install_skill_gate(engine, 'G11')                             # links: tel, anchors, address
+        for g in ('G1', 'BRAND', 'SHARE'):                            # empty blocks, brand name, share preview
+            install_skill_gate(engine, g)
+        install_skill_gate(engine, 'G5')                              # rights: every font, image, audio has a known source
+        install_skill_gate(engine, 'PRO')                             # professional minimum of a business site
+        # #430 carried the gates' checks to the generator only in install_all, which the rehearsal calls and the worker
+        # never did: 0 of 5 production specs carried them, and SHARE failed all five (2026-11-19). The same list.
+        from .skill_units.gate import WORKER_GATES, carry_rules
+        carry_rules(engine, WORKER_GATES)
+        if not carries_own_pictures(engine):       # a free-form game carries the customer's picture itself (game_free.builder)
+            build_prompt = install_main_image(engine, prompt=build_prompt, pool=attempt_pool,
+                                              store=getattr(workspace, 'storage', None),
+                                              project_id=request.get('public_project_id'), account_id=str(request['user_id']))
+        # G8 (stage F): the product keeps answering under load; warns until it is calibrated
+        from .runtime_load import install as install_runtime_load
+        install_runtime_load(engine)
+        # warehouse 150: a Hebrew or Arabic page is measured in Chromium (direction, forms, numbers, arrows); warns until calibrated
+        from .rtl_verify import install as install_rtl_verify
+        install_rtl_verify(engine)
+        # Warehouse 130 (first slice): an APP's data screens show loading, empty and error, and a server error reaches
+        # the customer as a sentence with an action. Decided from the approved request with the route's own test (never
+        # on a content-only site); the decision and its reason are in the evidence of every build. Warns until calibrated.
+        from .app_states import carry_rule as carry_app_states_rule, install as install_app_states
+        install_app_states(engine, prompt=prompt)
+        carry_app_states_rule(engine)
+        # The owner 2026-12-12: the design-and-code contract of a web app, checked by a tool (flag OMNI_WEBAPP_QUALITY, off by
+        # default: then nothing is installed and the spec is unchanged). Warns until calibrated.
+        from .app_design import install as install_app_design, carry_rule as carry_app_design_rule
+        from .game_kit.builder import is_game_build as _is_game_build
+        install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
+        carry_app_design_rule(engine)
+        # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
+        from .a4 import install as install_asset_plan
+        build_prompt = install_asset_plan(engine, prompt=build_prompt)
+        from .photo_picker import install as install_chosen_photos      # 2026-11-30: the customer's Unsplash photos
+        install_chosen_photos(engine, build_prompt)
+        # production 2026-11-16 ("148 דלתות"): no raw 148ai-asset:// address reaches the browser (a broken image)
+        from .asset_markers import install as install_asset_marker_gate
+        install_asset_marker_gate(engine)
+        # Warehouse 148: the actions of the built page (links, anchors, buttons, the menu, the forms, the phone, WhatsApp and
+        # e-mail addresses) are clicked in Chromium and must do something; warns until calibrated. Installed after every
+        # gate that can fail a build (G-APPLE warns and its own rule keeps it last) on purpose: it costs two sandbox browser runs, so it runs only on a round that all of them passed
+        # (in warn mode: once per build). The cost is said in omni_prod/click_flow.py.
+        from .game_kit.builder import is_game_build as _is_game
+        getattr(engine, 'core', engine).flow_applicable = not _is_game(request)    # a game is played by game_probe, not clicked
+        from .click_flow import install as install_click_flow
+        install_click_flow(engine, prompt=prompt)
+        # G-APPLE (the owner 2026-11-17): the design contract is locked and the gate installed LAST, right before the
+        # build; it warns until it is calibrated. Its two reviewers use the build's own routed, budgeted gateway.
+        from .g_apple import install as install_apple_gate
+        from .attempt_ledger import TaskTaggedGateway as _ReviewGateway
+        from .game_kit.builder import is_game_build
+        build_prompt = install_apple_gate(engine, prompt=build_prompt, applicable=not is_game_build(request),   # a game has no web design contract
+                                          gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
+        return build_prompt
+
+
+install_build_gates = BuildGates.install
 
 
 def _run_live_build_job_with_components(build_id: str, *, jobs, workspace, components_factory,

@@ -12,6 +12,7 @@ from omni_prod import skill_units as U
 from omni_prod.autonomous_core import AutonomousProductEngine
 from omni_prod.skill_units import gate as G
 from tests.test_skill_gates import BUTCHER, _Arch, _Files, _Sandbox, as_app_py
+from tests.worker_build_source import worker_build_source
 
 GATES = {'G1': 'blocks_empty', 'BRAND': 'brand_name', 'SHARE': 'share_meta'}
 
@@ -63,7 +64,7 @@ class TheThreeGates(unittest.TestCase):
 
     def test_the_worker_installs_the_three(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = worker_build_source()
         self.assertIn("for g in ('G1', 'BRAND', 'SHARE'):", src)
         self.assertIn('install_skill_gate(engine, g)', src)
 
