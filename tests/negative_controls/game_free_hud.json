@@ -341,8 +341,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "    out = parts.filter(function (sn) { return !KEYBOARD_START.test(sn); }).join('')",
-     "new": "    out = parts.filter(function (sn) { return !KEY.test(sn); }).join('')"
+     "old": "      if (KEYBOARD_START.test(sn)) {",
+     "new": "      if (KEY.test(sn)) {"
     }
    ],
    "targets": [
@@ -381,15 +381,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "    out = parts.filter(function (sn) { return !KEYBOARD_START.test(sn); }).join('')",
-     "new": "    out = parts.filter(function (sn) { return true; }).join('')"
+     "old": "      if (KEYBOARD_START.test(sn)) {",
+     "new": "      if (false) {"
     }
    ],
    "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer",
     "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language",
     "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_the_reference_games_show_no_keyboard_hint_on_a_phone"
    ],
    "expect_failed": [
+    "test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer",
     "test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language",
     "test_the_reference_games_show_no_keyboard_hint_on_a_phone"
    ],
@@ -574,6 +576,66 @@
    ],
    "expect_failed": [
     "test_pair_game_free"
+   ]
+  },
+  {
+   "id": "NCH30",
+   "what": "a keyboard marker needs no punctuation after it: \"With the keyboard warrior gone\" and \"On the keyboard of the old piano\" disappear from a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    + ')\\\\s*[:,?\\\\-\\u2013\\u060c\\u061f]', 'i');",
+     "new": "    + ')', 'i');"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language"
+   ],
+   "expect_failed": [
+    "test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH31",
+   "what": "a marker that asks (\"Using a keyboard?\") leaves its answer (\"Arrows steer.\") on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (KEYBOARD_START.test(sn)) { answer = /[?\\u061f]\\s*$/.test(sn); return; }",
+     "new": "if (KEYBOARD_START.test(sn)) { return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer"
+   ],
+   "expect_failed": [
+    "test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH32",
+   "what": "only the old markers count: \"Keyboard:\", \"מקלדת:\" and \"لوحة المفاتيح:\" stay on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    + '(?:(?:on|with|using|via|from)\\\\s+(?:(?:a|the|your)\\\\s+)?)?keyboard'",
+     "new": "    + '(?:on|with|using)\\\\s+(?:a|the)\\\\s+keyboard'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer"
+   ],
+   "expect_failed": [
+    "test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

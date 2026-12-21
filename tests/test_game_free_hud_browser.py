@@ -173,7 +173,7 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
     STAYS = (
         ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער. במקלדתו של המלך יש כתר. במקלדת הקסומה יש שבעה צלילים.', 'במקלדת: חצים לכוון, רווח לקפוץ.'),
         ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'بلوحة المفاتيح: الأسهم للتوجيه.'),
-        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate!', 'On a keyboard, press space to jump.'),
+        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate! With the keyboard warrior gone, the city is quiet. On the keyboard of the old piano a cat sleeps.', 'On a keyboard, press space to jump.'),
     )
 
     def test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language(self):
@@ -182,6 +182,19 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
                 text = self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), PHONE, True)
                 self.assertEqual(text, stays, (lang, 'the game text stays whole and the keyboard sentence goes'))
                 self.assertEqual(self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), DESKTOP, False), stays + ' ' + hint, 'a computer shows it all')
+
+    # the common shapes of a keyboard line, each after a game sentence that must stay (follow-up of #839): the marker, then ':', ',', '?' or a dash
+    MARKERS = (
+        ('en', 'Fly fast.', ('Keyboard: arrows to steer.', 'On your keyboard, press space.', 'On keyboard, arrows steer.', 'Using a keyboard? Arrows steer.')),
+        ('he', 'טוסו מהר.', ('מקלדת: חצים לנווט.', 'עם המקלדת: חצים לנווט.', 'במקלדת: רווח לטורבו.')),
+        ('ar', 'طِر بسرعة.', ('لوحة المفاتيح: الأسهم.', 'باستخدام لوحة المفاتيح: الأسهم للتوجيه.')),
+    )
+
+    def test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer(self):
+        for lang, game, hints in self.MARKERS:
+            for hint in hints:
+                with self.subTest(lang=lang, hint=hint):
+                    self.assertEqual(self.screen_text(ship_game(lang=lang, start=game + ' ' + hint, keys=None), PHONE, True), game)
 
     def test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty(self):
         self.assertEqual(self.screen_text(ship_game(lang='en', start='On a keyboard, press space to jump.', keys=None), PHONE, True), 'On a keyboard, press space to jump.')
