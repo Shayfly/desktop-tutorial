@@ -5,7 +5,7 @@
  "reason": "#855 (follow-up of #839): the mutations of NCH17 and NCH19 targeted the old one-line sentence filter, which #855 rewrites; both are retargeted at the new marker test line",
  "pr": "855",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: not signed. Claude Code does not sign its own declarations; the coordinator signs after review (as for #839)."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4ea84c4d (2026-12-21)."
 }

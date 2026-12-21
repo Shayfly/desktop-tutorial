@@ -5,7 +5,7 @@
  "reason": "#855 (follow-up of #839): the comment above the HUD-layer controls step is rewritten with the current browser control count and the step's measured time (39 controls, NCH1-NCH41 without NCH24 and NCH29; CI runs them with NC_JOBS=2: about 200 s with two workers on 4 cores by the coordinator's reviewer, about 340 s serially by the author), in place of the estimate of 6 minutes",
  "pr": "855",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: not signed. Claude Code does not sign its own declarations; the coordinator signs after review (as for #839)."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4ea84c4d (2026-12-21)."
 }

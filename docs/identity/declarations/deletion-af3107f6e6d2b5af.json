@@ -5,7 +5,7 @@
  "reason": "#855 (follow-up of #839): the keyboard-marker rule (its comment and the one-line KEYBOARD_START) and the one-line sentence filter are replaced by KEYBOARD_WORD, KEYBOARD_START, KEYBOARD_ASKS and a filter that takes a bare marker question's answer when it names a key or is itself a keyboard line, keeps the question when the answer after it names no key, and removes a bare question at the end of the text, and trims its input so that a space or newline after the last bare question is not taken as its answer (the one-line var src)",
  "pr": "855",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: not signed. Claude Code does not sign its own declarations; the coordinator signs after review (as for #839)."
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 4ea84c4d (2026-12-21)."
 }
