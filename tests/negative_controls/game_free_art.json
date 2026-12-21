@@ -149,8 +149,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "            rep['failed'].append({'role': role, 'reason'",
-     "new": "            _ = ({'role': role, 'reason'"
+     "old": "            rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})\n            _role(out,",
+     "new": "            _ = ({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})\n            _role(out,"
     }
    ],
    "targets": [
@@ -327,7 +327,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/art.js",
-     "old": "    if (!img) return;      // g.hero() is null while the picture loads (or when it could not): draw nothing, the game goes on\n",
+     "old": "    if (!img) return false;      // g.hero() is null while the picture loads (or when it could not): draw nothing, the game goes on\n",
      "new": ""
     }
    ],
@@ -623,8 +623,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "GA.public_report(state.art.report)",
-     "new": "state.art.report"
+     "old": "**({'generated_art': GA.public_report(state.art.report)}",
+     "new": "**({'generated_art': state.art.report}"
     }
    ],
    "targets": [

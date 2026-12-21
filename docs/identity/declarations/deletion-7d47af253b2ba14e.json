@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_modification_failure_screen_in_ci.py",
+ "deleted_sha256": "b170cce436ee71569645753e5efa08a060ef7cfe7e1d54b1bb62cf53feb75a35",
+ "reason": "one assertion line rewritten in place: the list of browser controls in wh70_modification_failure_words.json gains NCB-PS1 (the plan screen's one-red-line control); the equality stays exact, so a control added or dropped without this test changing still fails it. Not a weakening",
+ "pr": "849",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 81a5ffa7 (2026-12-20)."
+}

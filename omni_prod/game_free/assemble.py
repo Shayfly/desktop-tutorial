@@ -60,17 +60,25 @@ PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
 
 
 ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
+SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png')      # fullmatch: no trailing newline
 
 
 def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages'}:
-        raise ValueError(f'art has only hero and stages, not {sorted(set(art) - {"hero", "stages"})}')
+    if set(art) - {'hero', 'stages', 'sprites'}:
+        raise ValueError(f'art has only hero, stages and sprites, not {sorted(set(art) - {"hero", "stages", "sprites"})}')
     for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
         if not ART_PATH.match(p):
             raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
+    sprites = art.get('sprites') or {}
+    if not isinstance(sprites, dict):
+        raise ValueError('art sprites are {role: path}')
+    for role, p in sprites.items():
+        m = SPRITE_PATH.fullmatch(p if isinstance(p, str) else '')
+        if not m or m.group(1) != role:
+            raise ValueError(f'a generated sprite is the file assets/148ai-sprite-<role>.png of its own role, not {role!r}: {p!r}')
     for p in photos:
         if not PHOTO_PATH.match(p):
             raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
