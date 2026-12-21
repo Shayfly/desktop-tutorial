@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "2515fbe55cb37c18e4b30413c973e54fe819f3aee71a24eb06a85e992cc9227d",
+ "reason": "lines of the sprite kit rewritten in place for the hero pose series (kind 'pose'): a list gains an entry, conditions gain the pose case, the sprite request is transparent only for non-poses and a pose is keyed in code; each is covered by tests/test_game_free_poses.py and negative controls P1-P15",
+ "pr": "pending (not yet opened)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: prepared by Claude Code, awaiting the owner's signature after a separate reviewer (CLAUDE.md section 8)"
+}
