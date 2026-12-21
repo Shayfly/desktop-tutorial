@@ -20,11 +20,14 @@ _PATTERNS = [
     ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
     ("openai_style_key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
-    # This file is loaded ALONE from a clean copy by scripts/auto_repair.py (no package import), so it cannot import the
-    # two shapes: they are copied from omni_prod/secret_redaction.py (STRIPE_KEY, SLACK_TOKEN) and
-    # tests/test_redaction_single_layer.py fails if the copies drift.
-    ("stripe_key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")),
-    ("slack_token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
+    # This file is loaded ALONE from a clean copy by scripts/auto_repair.py (no package import), so it cannot import
+    # omni_prod/secret_redaction.py. These two are the STRICT form of its STRIPE_KEY and SLACK_TOKEN: a published customer
+    # site is blocked on a finding here (site_publish/service.py), so a placeholder must not match: a Stripe body of at
+    # least 24 characters (the real format), a Slack body that starts with a digit (xoxb-<digits>-..., xoxa-2-...), and no
+    # filler of one character (see _is_filler). The redactor stays generous; tests/test_redaction_single_layer.py checks
+    # that every strict match is also redacted.
+    ("stripe_key", re.compile(r"(?<![A-Za-z0-9])(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{24,}(?![A-Za-z0-9])")),
+    ("slack_token", re.compile(r"(?<![A-Za-z0-9])(?:xox[abceprs]|xapp)-[0-9][A-Za-z0-9-]{9,}(?![A-Za-z0-9])")),
     ("bearer_token", re.compile(r"Authorization\s*:\s*Bearer\s+([A-Za-z0-9._~+/=-]{16,})", re.I)),
     ("url_password", re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?)://[^:\s/]+:([^@\s/]{8,})@", re.I)),
 ]
@@ -40,6 +43,13 @@ def _looks_placeholder(value: str) -> bool:
     if normalized.startswith("change_me") or normalized.startswith("your_"):
         return True
     return False
+
+_FILLER_KINDS = {"stripe_key", "slack_token"}
+
+def _is_filler(value: str) -> bool:
+    """One character repeated eight times or more (XXXXXXXXXXXX, 000000000000): a template, not a key. Only the two
+    kinds above use it; the older kinds keep exactly the rule they had."""
+    return re.search(r"(.)\1{7,}", value) is not None
 
 def _looks_runtime_generated_expression(line: str, match: re.Match[str]) -> bool:
     """Return True when an assignment match is a runtime-generated callable.
@@ -81,6 +91,8 @@ def scan_text(text: str, *, path: str = "<memory>") -> list[SecretFinding]:
             m = pattern.search(line)
             if m:
                 value = m.group(1) if m.groups() else m.group(0)
+                if kind in _FILLER_KINDS and _is_filler(value):
+                    continue                      # a template (XXXXXXXXXXXX), not a key
                 if not _looks_placeholder(value) and not _is_ci_service_credential(kind, path, line):
                     findings.append(SecretFinding(kind, path, idx, line[:160]))
         m = _ASSIGNMENT.search(line)

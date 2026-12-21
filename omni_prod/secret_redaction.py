@@ -20,9 +20,16 @@ _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')               
 _GOOGLE_KEY = re.compile(r'AIza[0-9A-Za-z_-]{20,}')                                       # Gemini / Google API keys
 _PROVIDER_TOKEN = re.compile(r'\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b'
                              r'|\br8_[A-Za-z0-9]{20,}\b')                                 # GitHub, Replicate
-# One source for the Stripe and Slack shapes: omni_prod.secret_scan imports these two, it keeps no copy (law 9).
-STRIPE_KEY = re.compile(r'\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b')                  # Stripe secret / restricted keys
-SLACK_TOKEN = re.compile(r'\bxox[abprs]-[A-Za-z0-9-]{10,}\b')                           # Slack bot, user, app, refresh, legacy
+# The Stripe and Slack shapes (law 8). `\b` is no boundary between two word characters, so a key stayed visible after a
+# JSON-escaped newline (`\n`), an ANSI colour code, `%20`, or `_`; the start therefore accepts those explicitly, and
+# `desk_test_...`, `risk_live_...`, `mark_live_...` (a letter or digit before `sk`) stay untouched.
+# Copies (they cannot import this file): omni_prod/evidence_export.py (single-file run) and omni_prod/secret_scan.py
+# (loaded alone by scripts/auto_repair.py; stricter shapes, see there). tests/test_redaction_single_layer.py compares the
+# evidence_export copy with these two, flags included.
+_KEY_START = (r'(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2})'
+              + ''.join(rf'|(?<=\x1b\[[0-9;]{{{n}}}m)|(?<=\\u001b\[[0-9;]{{{n}}}m)' for n in range(9)) + ')')
+STRIPE_KEY = re.compile(_KEY_START + r'(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{16,}(?![A-Za-z0-9])')  # secret, restricted, webhook
+SLACK_TOKEN = re.compile(_KEY_START + r'(?:xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}(?![A-Za-z0-9])')           # bot, user, app, config, refresh, legacy
 _PEM = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*\Z)', re.DOTALL)  # cut text: to the end
 _JWT = re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*')
 _AWS_KEY = re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')

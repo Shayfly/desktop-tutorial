@@ -21,8 +21,10 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
+    "test_a_key_is_removed_wherever_a_word_boundary_does_not_see_it",
     "test_each_shape_becomes_the_marker",
     "test_every_provider_secret_shape_is_removed",
+    "test_every_strict_scan_match_is_also_redacted",
     "test_evidence_export_parity_with_the_layer"
    ]
   },
@@ -42,17 +44,18 @@
    "expect_failed": [
     "test_each_shape_becomes_the_marker",
     "test_every_provider_secret_shape_is_removed",
+    "test_every_strict_scan_match_is_also_redacted",
     "test_evidence_export_parity_with_the_layer"
    ]
   },
   {
    "id": "NC3",
-   "what": "the Stripe pattern loses its word boundary, so ordinary words like desk_test_... or risk_live_... are redacted",
+   "what": "the Stripe pattern loses its boundary, so ordinary words like desk_test_... or risk_live_... are redacted",
    "mutations": [
     {
      "file": "omni_prod/secret_redaction.py",
-     "old": "STRIPE_KEY = re.compile(r'\\b(?:sk|rk)_",
-     "new": "STRIPE_KEY = re.compile(r'(?:sk|rk)_"
+     "old": "STRIPE_KEY = re.compile(_KEY_START + r'",
+     "new": "STRIPE_KEY = re.compile(r'"
     }
    ],
    "targets": [
@@ -60,7 +63,7 @@
    ],
    "expect_failed": [
     "test_text_that_only_looks_similar_is_untouched",
-    "test_the_tree_scan_has_the_same_two_patterns"
+    "test_the_copies_equal_the_source_pattern_and_flags"
    ]
   },
   {
@@ -69,8 +72,8 @@
    "mutations": [
     {
      "file": "omni_prod/secret_redaction.py",
-     "old": "xox[abprs]-",
-     "new": "xox[a-z]-"
+     "old": "xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}(?![A-Za-z0-9])')           #",
+     "new": "xox[a-z]|xapp)-[A-Za-z0-9-]{10,}(?![A-Za-z0-9])')           #"
     }
    ],
    "targets": [
@@ -78,7 +81,7 @@
    ],
    "expect_failed": [
     "test_text_that_only_looks_similar_is_untouched",
-    "test_the_tree_scan_has_the_same_two_patterns"
+    "test_the_copies_equal_the_source_pattern_and_flags"
    ]
   },
   {
@@ -87,7 +90,7 @@
    "mutations": [
     {
      "file": "omni_prod/secret_scan.py",
-     "old": "    (\"stripe_key\", re.compile(r\"\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\\b\")),\n",
+     "old": "    (\"stripe_key\", re.compile(r\"(?<![A-Za-z0-9])(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{24,}(?![A-Za-z0-9])\")),\n",
      "new": ""
     }
    ],
@@ -95,7 +98,8 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
-    "test_the_tree_scan_has_the_same_two_patterns"
+    "test_the_copies_equal_the_source_pattern_and_flags",
+    "test_the_tree_scan_finds_a_key_and_lets_a_template_through"
    ]
   },
   {
@@ -104,7 +108,7 @@
    "mutations": [
     {
      "file": "omni_prod/evidence_export.py",
-     "old": "    text = re.sub(r'\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\\b|\\bxox[abprs]-[A-Za-z0-9-]{10,}\\b', '[redacted-token]', text)   # Stripe, Slack\n",
+     "old": "    text = _STRIPE_KEY.sub('[redacted-token]', _SLACK_TOKEN.sub('[redacted-token]', text))   # Stripe, Slack\n",
      "new": "    pass  # NEGATIVE CONTROL\n"
     }
    ],
@@ -112,7 +116,51 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
+    "test_a_key_is_removed_wherever_a_word_boundary_does_not_see_it",
     "test_evidence_export_parity_with_the_layer"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "five drifts, each killed alone by hand and together here: the redactor skips test keys, the export copy has the plain word boundary, the scan accepts xox[a-z], the scan copy is case-insensitive, the scan lets a template filler through",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(?:sk|rk)_(?:live|test)|whsec)",
+     "new": "(?:sk|rk)_(?:live)|whsec)"
+    },
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "_STRIPE_KEY = re.compile(_KEY_START + r'",
+     "new": "_STRIPE_KEY = re.compile(r'\\b"
+    },
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "(?:xox[abceprs]|xapp)-[0-9]",
+     "new": "(?:xox[a-z]|xapp)-[0-9]"
+    },
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "{24,}(?![A-Za-z0-9])\")),\n    (\"slack",
+     "new": "{24,}(?![A-Za-z0-9])\", re.I)),\n    (\"slack"
+    },
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "if kind in _FILLER_KINDS and _is_filler(value):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_a_word_boundary_does_not_see_it",
+    "test_each_shape_becomes_the_marker",
+    "test_every_provider_secret_shape_is_removed",
+    "test_every_strict_scan_match_is_also_redacted",
+    "test_evidence_export_parity_with_the_layer",
+    "test_the_copies_equal_the_source_pattern_and_flags",
+    "test_the_tree_scan_finds_a_key_and_lets_a_template_through"
    ]
   }
  ]
