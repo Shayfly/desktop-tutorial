@@ -3218,7 +3218,9 @@ def _modification_fix_marks_evidence(mode: str, *, modification_id: str, source_
         wanted = set(acceptance_ids or ())
         from .conversation.memory import FIX_CRITERIA_MAX, FIX_MARK_MAX_CHARS
         criteria = [a.text[:FIX_MARK_MAX_CHARS] for a in spec.acceptance if a.id in wanted][:FIX_CRITERIA_MAX]
-        from .secret_redaction import redact             # the customer's own code and words: no key is ever stored (law 8, #836)
+        # The customer's own code and words: no key is ever stored (law 8, #836). memory.fix_marks already redacts each line in
+        # its original case before lower-casing it; this is the second layer, and the only one for the criteria texts.
+        from .secret_redaction import redact
         marks, criteria = [redact(m) for m in marks], [redact(c) for c in criteria]
     except Exception as exc:
         logging.getLogger(__name__).error('PROJECT_MEMORY_FIX_MARKS_FAILED id=%s error=%s', modification_id, type(exc).__name__)

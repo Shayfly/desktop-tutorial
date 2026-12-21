@@ -331,7 +331,9 @@ def fix_marks(source: dict, candidate: dict) -> list[str]:
             text = raw.lower()
             if text in had or not _fix_mark_candidate(text, raw):
                 continue
-            per_file[tier].setdefault(str(path), []).append((-len(text), text))
+            # #836 re-review B2: redact the ORIGINAL case first (AIza..., AKIA..., eyJ... are case-sensitive), then lower-case
+            stored = redact(raw).lower()
+            per_file[tier].setdefault(str(path), []).append((-len(stored), stored))
     marks: list[str] = []
     for tier in (0, 1):
         files = [sorted(set(lines)) for _path, lines in sorted(per_file[tier].items())]     # path order; longest, then text

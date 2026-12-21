@@ -93,7 +93,7 @@
     "tests/test_project_memory_scope.py"
    ],
    "expect_failed": [
-    "test_the_owners_change_records_and_a_key_is_redacted"
+    "test_the_jobs_second_layer_redacts_a_mark_on_its_own"
    ]
   },
   {
@@ -127,7 +127,9 @@
     "tests/test_project_memory_scope.py"
    ],
    "expect_failed": [
+    "test_a_non_owner_build_asks_nothing",
     "test_a_non_owner_build_records_nothing",
+    "test_a_non_owner_change_asks_nothing",
     "test_a_non_owner_change_records_nothing",
     "test_any_other_account_is_off"
    ]
@@ -146,6 +148,7 @@
     "tests/test_project_memory_scope.py"
    ],
    "expect_failed": [
+    "test_a_non_owner_build_asks_nothing",
     "test_a_non_owner_build_records_nothing"
    ]
   },
@@ -163,6 +166,7 @@
     "tests/test_project_memory_scope.py"
    ],
    "expect_failed": [
+    "test_a_non_owner_change_asks_nothing",
     "test_a_non_owner_change_records_nothing"
    ]
   },
@@ -181,6 +185,24 @@
    ],
    "expect_failed": [
     "test_a_commented_line_is_not_a_value"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "fix_marks lower-cases a line before redacting it (AIza..., AKIA..., eyJ... are kept lower-cased)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "            stored = redact(raw).lower()\n",
+     "new": "            stored = raw.lower()  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_scope.py"
+   ],
+   "expect_failed": [
+    "test_fix_marks_redacts_before_lower_casing",
+    "test_the_jobs_evidence_holds_no_case_sensitive_key"
    ]
   }
  ]

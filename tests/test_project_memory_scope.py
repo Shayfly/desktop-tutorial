@@ -91,9 +91,22 @@ class ChangeJobScopeAndRedactionTests(unittest.TestCase):
         self.assertIn('project_memory', evidence)
         marks = evidence['fix_marks']['marks']
         self.assertTrue(marks, evidence['fix_marks'])
-        self.assertTrue(any('[REDACTED]' in m for m in marks), marks)
+        self.assertTrue(any('[redacted]' in m.lower() for m in marks), marks)
         self.assertNotIn(KEY.lower(), repr(evidence))
         self.assertNotIn(KEY, repr(evidence))
+
+    def test_the_jobs_second_layer_redacts_a_mark_on_its_own(self):
+        """The job redacts the marks itself too, whatever fix_marks returns (defence in depth, #836)."""
+        from omni_prod.worker_tasks import _modification_fix_marks_evidence
+
+        class _Spec:
+            acceptance = ()
+        with mock.patch.object(M, 'fix_marks', return_value=[f'const stripekey = "{KEY}";']):
+            out = _modification_fix_marks_evidence('record', modification_id='mod_1', source_repository={},
+                                                    candidate_repository={}, spec=_Spec(), acceptance_ids=())
+        self.assertEqual(len(out['fix_marks']['marks']), 1)
+        self.assertIn('[REDACTED]', out['fix_marks']['marks'][0])
+        self.assertNotIn(KEY, repr(out))
 
     def test_a_key_in_an_acceptance_criterion_is_redacted(self):
         from omni_prod.worker_tasks import _modification_fix_marks_evidence
@@ -128,6 +141,99 @@ class BuildJobScopeTests(unittest.TestCase):
 
     def test_the_owners_build_records(self):
         self.assertIn('project_memory', self._run(TEST_OWNER))
+
+
+class CaseSensitiveKeysAreRedactedTests(unittest.TestCase):
+    """Re-review of 0aaefd5 (B2): fix_marks lower-cased each line BEFORE the redaction ran, so the case-sensitive patterns
+    (Google AIza..., AWS AKIA..., JWT eyJ...) were stored lower-cased and unredacted. The line is now redacted in its
+    original case, then lower-cased; the job's own redaction stays as a second layer."""
+
+    GOOGLE = 'AIzaSyA1234567890abcdefghijklmnopqrstu'
+    AWS = 'AKIAIOSFODNN7EXAMPLE'
+    JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk'
+
+    def _candidate(self):
+        return {'index.html': '<h1>x</h1>\n'
+                              f'<script>const mapsKey = "{self.GOOGLE}";</script>\n'
+                              f'<p>aws access {self.AWS} key here</p>\n'
+                              f'<p>session token {self.JWT}</p>\n'}
+
+    def _assert_clean(self, stored):
+        text = repr(stored)
+        for secret in (self.GOOGLE, self.AWS, self.JWT):
+            self.assertNotIn(secret, text)
+            self.assertNotIn(secret.lower(), text)
+
+    def test_fix_marks_redacts_before_lower_casing(self):
+        marks = M.fix_marks({'index.html': '<h1>x</h1>\n'}, self._candidate())
+        self.assertEqual(len(marks), 3, marks)
+        self.assertTrue(all('[redacted]' in m for m in marks), marks)
+        self._assert_clean(marks)
+
+    def test_the_jobs_evidence_holds_no_case_sensitive_key(self):
+        from omni_prod.worker_tasks import _modification_fix_marks_evidence
+
+        class _Spec:
+            acceptance = ()
+        out = _modification_fix_marks_evidence('record', modification_id='mod_1',
+                                                source_repository={'index.html': '<h1>x</h1>\n'},
+                                                candidate_repository=self._candidate(), spec=_Spec(), acceptance_ids=())
+        self.assertEqual(len(out['fix_marks']['marks']), 3, out)
+        self._assert_clean(out)
+
+
+class _AskCountingPool:
+    """Counts every connection asked for; a non-owner job must ask for none."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def connection(self):
+        self.asked += 1
+        raise RuntimeError('the database was asked')
+
+
+class BoundRequestNonOwnerReadsNothingTests(unittest.TestCase):
+    """Re-review S4: a BOUND request (public_project_id and build_contract_id set) and a pool that counts. A non-owner
+    build or change in record and in inject mode asks the database for nothing; the owner's does ask (the same setup is
+    live), so a zero is not an empty test."""
+
+    def _build(self, user_id, mode):
+        pool = _AskCountingPool()
+        h = BuildHarness()
+        h.jobs.request = dict(h.jobs.request, user_id=user_id, public_project_id='prj_bound', build_contract_id='bc_bound')
+        h.workspace.pool = pool
+        with mock.patch.object(M, '_is_owner', side_effect=lambda account: account == TEST_OWNER), \
+                mock.patch.dict(os.environ, {'OMNI_PROJECT_MEMORY': mode}):
+            self.assertEqual(h.run(), 'ready')
+        return pool.asked, h.final['evidence_json']
+
+    def _change(self, user_id, mode):
+        pool = _AskCountingPool()
+        h = ModHarness(repo=REPO, repairer=_Repairer(), executor=_Executor())
+        h.jobs.request['user_id'] = user_id
+        h.workspace.pool = pool
+        with mock.patch.object(M, '_is_owner', side_effect=lambda account: account == TEST_OWNER), \
+                mock.patch.dict(os.environ, {'OMNI_PROJECT_MEMORY': mode}):
+            self.assertEqual(h.run(), 'READY_FOR_REVIEW')
+        return pool.asked, h.jobs.final['evidence_json']
+
+    def test_a_non_owner_build_asks_nothing(self):
+        for mode in ('record', 'inject'):
+            asked, evidence = self._build('usr_someone_else', mode)
+            self.assertEqual(asked, 0, mode)
+            self.assertNotIn('project_memory', evidence)
+
+    def test_a_non_owner_change_asks_nothing(self):
+        for mode in ('record', 'inject'):
+            asked, evidence = self._change('usr_someone_else', mode)
+            self.assertEqual(asked, 0, mode)
+            self.assertNotIn('project_memory', evidence)
+            self.assertNotIn('fix_marks', evidence)
+
+    def test_the_owners_bound_build_and_change_do_ask(self):
+        self.assertGreater(self._build(TEST_OWNER, 'record')[0], 0)
+        self.assertGreater(self._change(TEST_OWNER, 'record')[0], 0)
 
 
 if __name__ == '__main__':
