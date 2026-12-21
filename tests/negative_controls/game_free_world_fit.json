@@ -430,6 +430,40 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "WF24",
+   "what": "the browser tests of the world fit are not listed in any CI job",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": " tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py\n",
+     "new": " tests/test_game_free_rotate_zoom_browser.py\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ],
+   "expect_failed": [
+    "test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ]
+  },
+  {
+   "id": "WF25",
+   "what": "the controls of the world fit are not run by the game-free job",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "game_free_rights game_free_sprites game_free_world_fit\n",
+     "new": "game_free_rights game_free_sprites\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_browser_controls_run_there_and_only_the_declared_ones"
+   ],
+   "expect_failed": [
+    "test_the_browser_controls_run_there_and_only_the_declared_ones"
+   ]
   }
  ]
 }
