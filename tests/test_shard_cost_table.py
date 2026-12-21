@@ -155,10 +155,10 @@ class Refresh(unittest.TestCase):
 
     def test_the_log_mode_counts_the_files_the_table_does_not_know(self):
         with tempfile.TemporaryDirectory() as d:
-            r = self._report(d, '<testcase classname="tests.test_ci_shard_costs.LogMode" name="a" time="1"/>')
+            r = self._report(d, '<testcase classname="tests.test_shard_cost_table.LogMode" name="a" time="1"/>')
             known = ci_shard.load_costs(TABLE)
             out = self._run('--log', r).stdout
-        self.assertIn(('0' if 'tests/test_ci_shard_costs.py' in known else '1') + ' of 1 test files', out)
+        self.assertIn(('0' if 'tests/test_shard_cost_table.py' in known else '1') + ' of 1 test files', out)
 
     def test_an_unknown_flag_is_an_error_not_ignored(self):
         with tempfile.TemporaryDirectory() as d:
