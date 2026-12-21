@@ -1,0 +1,385 @@
+{
+ "pr": "project-memory-m1",
+ "sha256": [
+  "tests/test_project_memory.py",
+  "tests/test_project_memory_pg.py",
+  "tests/test_deployment_verification.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the modifications section reads the PUBLIC id instead of the internal key (cross-key: its rows vanish)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    out['modifications'] = modifications(pool, internal_key)\n",
+     "new": "    out['modifications'] = modifications(pool, project_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the REJECTED changes are dropped from the digest (\"do not repeat\" lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "for m in mods if m['status'] == 'REJECTED']",
+     "new": "for m in mods if False]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_priority_order_accepted_rejected_failed_brand_failure"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "brand reads the latest brief revision instead of the one the approval binds",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "JOIN project_briefs b ON b.id = a.brief_id AND",
+     "new": "JOIN project_briefs b ON b.revision = (SELECT max(revision) FROM project_briefs x WHERE x.project_id = a.project_id) AND"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_brand_by_contract_reads_that_contracts_approval",
+    "test_brand_is_the_approved_revision_not_the_latest_draft",
+    "test_logo_and_attachments_come_from_the_brief_assets_not_the_request_text",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the max_chars bound is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "            if used + len(line) + 1 > max_chars:\n",
+     "new": "            if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_bound_is_kept_and_the_cut_is_counted"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "brand is placed before accepted changes",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    lines, sections, used = [], {}, 0\n",
+     "new": "    groups = groups[3:4] + groups[:3] + groups[4:]  # NEGATIVE CONTROL\n    lines, sections, used = [], {}, 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_bound_is_kept_and_the_cut_is_counted",
+    "test_priority_order_accepted_rejected_failed_brand_failure"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "error_message / reason is not redacted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    return redact(str(text or ''))[:n]\n",
+     "new": "    return str(text or '')[:n]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_failures_are_the_failed_builds_only_redacted",
+    "test_followup_is_redacted",
+    "test_modifications_are_this_projects_own_by_internal_key",
+    "test_rejection_reason_is_kept_and_redacted",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an 'unavailable' section is reported as present instead of in missing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "if snap.get(k) == 'unavailable' or k not in snap]",
+     "new": "if k not in snap]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py",
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_unavailable_section_is_missing_not_empty"
+   ],
+   "expect_failed_pg": [
+    "test_a_database_error_is_unavailable_and_missing",
+    "test_an_unavailable_section_is_missing_not_empty"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the page keeps the old schema id",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "SCHEMA = 'project-memory/2'",
+     "new": "SCHEMA = 'project-memory/1'"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_schema_is_version_2"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "brand without the USED filter (a newer ACTIVE approval wins)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "AND a.status = 'USED' ORDER BY",
+     "new": "ORDER BY"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_brand_is_the_approved_revision_not_the_latest_draft",
+    "test_logo_and_attachments_come_from_the_brief_assets_not_the_request_text",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "brand takes the OLDEST used approval (ORDER BY flipped)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "AND a.status = 'USED' ORDER BY a.created_at DESC, a.id DESC LIMIT 1",
+     "new": "AND a.status = 'USED' ORDER BY a.created_at ASC, a.id ASC LIMIT 1"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_brand_is_the_approved_revision_not_the_latest_draft",
+    "test_logo_and_attachments_come_from_the_brief_assets_not_the_request_text",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "contract_id is ignored (brand by contract falls back to the latest USED approval)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    if contract_id is None:\n",
+     "new": "    if True:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_brand_by_contract_reads_that_contracts_approval"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "an approved brief with no fields gives an empty brand instead of unavailable",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    if not brief.fields:\n        return 'unavailable'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_approved_brief_with_no_fields_is_unavailable"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "attachments are also regexed out of the request text",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    return {'brief_revision': int(revision), 'fields': fields,\n",
+     "new": "    attachments = attachments + __import__('re').findall(r'att_[a-f0-9]{32}', brief.prompt)  # NEGATIVE CONTROL\n    return {'brief_revision': int(revision), 'fields': fields,\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_logo_and_attachments_come_from_the_brief_assets_not_the_request_text"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a newline in a customer value starts a forged digest line",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    return ' '.join(str(value if value is not None else '').split())\n",
+     "new": "    return str(value if value is not None else '')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_a_value_cannot_forge_a_line_of_its_own"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the followup is not cut to its cap",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "'followup': _clip(r[1], _FOLLOWUP_CHARS)",
+     "new": "'followup': _clip(r[1], 10 ** 6)"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_caps_and_cuts"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the modifications query is not limited to its cap",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "ORDER BY created_at DESC, id DESC LIMIT %s',\n              (internal_key, MAX_MODIFICATIONS))",
+     "new": "ORDER BY created_at DESC, id DESC LIMIT %s',\n              (internal_key, MAX_MODIFICATIONS + 5))"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_caps_and_cuts"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the followup is not redacted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "'followup': _clip(r[1], _FOLLOWUP_CHARS)",
+     "new": "'followup': str(r[1])[:_FOLLOWUP_CHARS]"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_pg.py"
+   ],
+   "expect_failed": [
+    "test_followup_is_redacted",
+    "test_modifications_are_this_projects_own_by_internal_key",
+    "test_snapshot_end_to_end_and_digest"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the deployment check accepts any project-memory id",
+   "mutations": [
+    {
+     "file": "tools/deployment_verify.py",
+     "old": "o.data.get('schema') in MEMORY_SCHEMAS,",
+     "new": "str(o.data.get('schema')).startswith('project-memory'),"
+    }
+   ],
+   "targets": [
+    "tests/test_deployment_verification.py"
+   ],
+   "expect_failed": [
+    "test_memory_schema_any_other_id_fails"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the deployment check drops project-memory/1 during the transition",
+   "mutations": [
+    {
+     "file": "tools/deployment_verify.py",
+     "old": "MEMORY_SCHEMAS = ('project-memory/1', 'project-memory/2')",
+     "new": "MEMORY_SCHEMAS = ('project-memory/2',)"
+    }
+   ],
+   "targets": [
+    "tests/test_deployment_verification.py"
+   ],
+   "expect_failed": [
+    "test_memory_schema_1_and_2_both_pass_during_the_transition"
+   ]
+  }
+ ]
+}

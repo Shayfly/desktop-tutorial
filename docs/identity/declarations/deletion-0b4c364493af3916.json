@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "5d2230e41a7dda8e7917b6fa72b84bf1bdd757529e31956a0dd4c6a244f9db3f",
+ "reason": "PR #832: the two-finger block and two docstring lines are rewritten so the finger that steers is the stick or, with no stick, a direction button; the thresholds, the warning text's contract and the skip recording are unchanged.",
+ "pr": "832",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the deleted lines are replaced by stronger ones; the d-pad game's action button now fits a phone (a customer-visible bug fixed) and the probe now checks direction buttons with an action button, a gap #823 left open; no test, threshold or check is loosened."
+}

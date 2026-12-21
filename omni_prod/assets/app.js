@@ -1144,6 +1144,10 @@ function explain(err) {
   const limited = err.detail && ['rate_limited', 'rate_limit_unavailable'].includes(err.detail.error) && err.detail.messages;
   if (limited && typeof limited[S.lang] === 'string') return limited[S.lang];
   if (err.status === 429) return t('err429');
+  // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
+  // the screen shows its sentence in the screen's language, never the English one.
+  const unavailable = err.status === 503 && err.detail && err.detail.messages;
+  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
   if (err.status === 402 && err.detail && err.detail.error === 'build_allowance_exhausted') return t('errAllowanceExhausted');
   // A 401 on the sign-in screen means wrong credentials, not an expired session.

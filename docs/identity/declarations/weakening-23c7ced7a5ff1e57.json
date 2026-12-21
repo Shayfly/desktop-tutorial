@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_project_memory_pg.py",
+ "line_sha256": "b2c93f79f605c3d9975290385d13f276210aef361dae45a62dd839a57446da51",
+ "count": 1,
+ "reason": "a new PostgreSQL test is skipped on a machine without M4D2_DATABASE_URL, as every *_pg.py test is; it runs in intake-budget-pg (listed in its pytest step, checked by scripts/ci_test_coverage.py), where a skip of an expected negative-control test fails",
+ "pr": "833",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: M1 of the project-memory design (#828) adds three read-only memory sections (modifications, failures, approved brand) and a bounded digest, tested on real PostgreSQL; negative controls tests/negative_controls/project_memory_m1.json: 19 controls, 8/8 PASS in v24 (the other 11 run on pg only) and 19/19 PASS on pg; builds are unchanged."
+}

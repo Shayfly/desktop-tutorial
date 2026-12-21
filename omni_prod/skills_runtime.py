@@ -1107,14 +1107,14 @@ def guidance_for_kind(role: str, kind: str | None, skills: tuple[Skill, ...] = W
 # Same Skill class, same guidance/evidence path as WEB_SKILLS; a second tuple only because WEB_SKILLS is bounded at 20 by
 # tests/test_build_reliability_20261108.py and these load for the crew's stations by task kind, not on every call.
 # A skill here is CONNECTED only through the build's own evidence (skill_effect), never through this tuple.
-MET, NOT_MET, NOT_MEASURABLE = 'MET', 'NOT_MET', 'NOT_MEASURABLE'
+MET, NOT_MET, NOT_MEASURABLE, NOT_RUN = 'MET', 'NOT_MET', 'NOT_MEASURABLE', 'NOT_RUN'
 _HEBREW_LETTER = re.compile(r'[\u0590-\u05FF]')
 _TEXT_SELECTOR = re.compile(r'^(?:h[1-6]|p|li|body|blockquote)$|(?:title|heading|lead)[\w-]*$')
 _TEXT_TOKEN = re.compile(r'var\(--text-(\d+)\)')
 
 
 def _last_compound(selector: str) -> str:
-    parts = re.split(r'[\s>+~]+', selector.strip())
+    parts = _split_top(selector, ' \t\n>+~')
     return re.sub(r'::?[\w-]+(?:\([^)]*\))?$', '', parts[-1]) if parts and parts[-1] else ''
 
 
@@ -1123,30 +1123,67 @@ def _design_rules(css: str) -> list[dict]:
     return [r for r in css_guard.rules(css) if 'declarations' in r]
 
 
+_DIRECTION = re.compile(r'\[\s*data-direction\s*=\s*["\']?([\w-]+)["\']?(?:\s+[is])?\s*\]', re.I)
+_NOT = re.compile(r':not\((?:[^()]|\([^()]*\))*\)', re.I)
+
+
+def _directions_of(selector: str) -> list[str | None]:
+    """The art directions a selector belongs to (`[data-direction="x"]`, any case, an `i` flag allowed), every one it names:
+    `:is([data-direction="a"], [data-direction="b"])` is for both. A `:not(...)` names the directions the rule is NOT for, so what
+    is inside it is not read. [None] when the selector names none."""
+    found = [m.group(1).lower() for m in _DIRECTION.finditer(_NOT.sub('', selector))]
+    return list(dict.fromkeys(found)) or [None]
+
+
+HIERARCHY_TARGET = 1.4      # what the skill asks of the model (VISUAL_DESIGN's own rule for a business site)
+HIERARCHY_FLOOR = 1.25      # below it the headings are flat: the library's own lowest accepted pair (its elegant direction 72/56 = 1.29, a phone 40/32 = 1.25)
+
+
+# DECLARED LIMITS of the hierarchy measure (the review of #848, SF2 and SF3; it only informs and forces nothing, so they are stated, not fixed):
+#   SF2  the cascade is not replayed. A rule for an art direction beats the base rule in specificity, whatever the order of the sheet; the
+#        measure lets a direction's own size win over the base size of the same block, which is the usual case, and does not model the
+#        exceptions (a later, more specific base rule that wins again, or a direction rule that sets only one of the two headings).
+#   SF3  the base group is judged as if it were a page of its own. In the library every page carries a `data-direction`, so the base
+#        sizes are only what a direction does not override; a base pair that is flat while every direction is clear reads NOT_MET for
+#        the base (tests/test_crew_design_skills.py holds this, so that changing it is a decision).
 def _measure_hierarchy(css: str, hebrew: bool) -> dict:
     """Visual hierarchy of the design layer: where one block of rules (the top level, or one @media) sets the font-size of both
-    h1 and h2 as type tokens, the h1 is at least 1.4 times the h2 (the ratio VISUAL_DESIGN states for a business site). MET when
-    any block that sets both meets it (a mobile-first sheet keeps small sizes at the top and the large ones under min-width),
-    NOT_MET only when every block that sets both misses it. Sizes that are not a type token (clamp, em) are not read."""
-    blocks: dict[str, dict[str, int]] = {}
+    h1 and h2 as type tokens, the h1 is clearly larger than the h2: the skill asks 1.4 times (VISUAL_DESIGN's ratio for a business
+    site), and the measure says NOT_MET only below the floor of 1.25, the lowest pair the library itself ships (its elegant direction is
+    72 over 56, 1.29). MET when any block that sets both reaches the floor (a mobile-first sheet keeps small sizes at the top and the
+    large ones under min-width); NOT_MET only when every block that sets both misses it. A `[data-direction="x"]` rule belongs to that art direction alone: each
+    direction is judged on its own sizes, over the sizes the base rules give in the same block (directions are alternatives of one
+    page, never merged), and one direction that misses in every block is NOT_MET. Sizes that are not a type token (clamp, em) are
+    not read."""
+    sizes: dict[tuple[str, str | None], dict[str, int]] = {}
     for r in _design_rules(css):
-        for sel in r['selector'].split(','):
+        for sel in _split_top(r['selector'], ','):
             m = re.match(r'^h([12])(?![\w-])', _last_compound(sel))
             if not m:
                 continue
             for prop, value in r['declarations']:
                 t = _TEXT_TOKEN.fullmatch(value.strip()) if prop == 'font-size' else None
                 if t:
-                    sizes = blocks.setdefault(r['context'], {})
-                    sizes['h' + m.group(1)] = int(t.group(1))
-    both = {c: v for c, v in blocks.items() if 'h1' in v and 'h2' in v}
-    if not both:
+                    for direction in _directions_of(sel):
+                        sizes.setdefault((r['context'], direction), {})['h' + m.group(1)] = int(t.group(1))
+    per_direction: dict[str | None, dict[str, float]] = {}
+    for (context, direction), own in sizes.items():
+        effective = dict(own) if direction is None else {**sizes.get((context, None), {}), **own}
+        if 'h1' in effective and 'h2' in effective:
+            per_direction.setdefault(direction, {})[context] = effective['h1'] / effective['h2']
+    if not per_direction:
         return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no type-token font-size on both h1 and h2 in one block (the base layer decides)'}
-    ratios = {c: round(v['h1'] / v['h2'], 2) for c, v in both.items()}
-    if any(x >= 1.4 for x in ratios.values()):
-        return {'status': MET, 'detail': 'h1 over h2: ' + ', '.join(f"{c or 'top level'} {x}" for c, x in ratios.items())}
-    return {'status': NOT_MET,
-            'detail': 'h1 over h2 under 1.4 in every block that sets both: ' + ', '.join(f"{c or 'top level'} {x}" for c, x in ratios.items())}
+
+    def shown(direction):
+        ratios = per_direction[direction]
+        label = f'direction {direction}: ' if direction else ''
+        return label + ', '.join(f"{c or 'top level'} {x:.2f}" for c, x in ratios.items())
+    failing = [d for d, ratios in per_direction.items() if not any(x >= HIERARCHY_FLOOR for x in ratios.values())]
+    if not failing:
+        reaches = all(any(x >= HIERARCHY_TARGET for x in ratios.values()) for ratios in per_direction.values())
+        note = '' if reaches else f' (above the floor {HIERARCHY_FLOOR}, under the {HIERARCHY_TARGET} the skill asks)'
+        return {'status': MET, 'detail': 'h1 over h2: ' + '; '.join(shown(d) for d in per_direction) + note}
+    return {'status': NOT_MET, 'detail': f'h1 over h2 under {HIERARCHY_FLOOR} in every block that sets both: ' + '; '.join(shown(d) for d in failing)}
 
 
 def _tracking_em(value: str) -> float:
@@ -1171,7 +1208,7 @@ def _measure_hebrew_typography(css: str, hebrew: bool) -> dict:
     for r in _design_rules(css):
         if any(w in r['selector'] for w in ('::before', '::after')):
             continue
-        texty = [sel.strip() for sel in r['selector'].split(',') if _TEXT_SELECTOR.search(_last_compound(sel))]
+        texty = [sel.strip() for sel in _split_top(r['selector'], ',') if _TEXT_SELECTOR.search(_last_compound(sel))]
         if not texty:
             continue
         for prop, value in r['declarations']:
@@ -1218,7 +1255,287 @@ HEBREW_TYPOGRAPHY = Skill(
     measure=_measure_hebrew_typography,
 )
 
-CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY)
+_MOTION_PROPS = ('transition', 'transition-property', 'transition-duration', 'animation', 'animation-name', 'animation-duration')
+_TIME = re.compile(r'(?<![\w.-])(-?\d*\.?\d+)(ms|s)\b')
+_TIMING_WORDS = {'ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end', 'infinite', 'normal', 'reverse',
+                 'alternate', 'alternate-reverse', 'forwards', 'backwards', 'both', 'running', 'paused'}
+_REDUCED = re.compile(r'prefers-reduced-motion\s*:\s*reduce', re.I)
+
+
+def _base_css() -> str:
+    """The library's base layer, which every crew page carries (section_library.BASE_CSS); '' when it cannot be read."""
+    try:
+        from .section_library import BASE_CSS
+        return BASE_CSS
+    except Exception:           # a measure never takes the build down; the missing base only means less is known
+        return ''
+
+
+def _no_motion(value: str) -> bool:
+    """A motion declaration that moves nothing: none, a zero duration, or only zero durations."""
+    v = value.strip().lower()
+    if v in ('none', 'initial', 'inherit', 'unset', 'revert'):
+        return True
+    times = _TIME.findall(v)
+    return bool(times) and all(float(n) == 0 for n, _u in times)
+
+
+def _transition_parts_without_property(value: str) -> bool:
+    """A transition shorthand part with no property name (only times, timing functions or var(--motion-*)) animates all."""
+    for part in re.split(r',(?![^(]*\))', value):
+        words = re.sub(r'var\([^)]*\)|(?:cubic-bezier|steps)\([^)]*\)|(?<![\w.-])-?\d*\.?\d+(?:ms|s)\b', ' ', part.strip().lower()).split()
+        if not any(w not in _TIMING_WORDS for w in words):
+            return True
+    return False
+
+
+_LEGACY_PSEUDO_ELEMENTS = {':before', ':after', ':first-line', ':first-letter'}
+_OPENERS = {'(': ')', '[': ']'}
+
+
+def _split_top(text: str, separators: str) -> list[str]:
+    """`text` cut at the separator characters that are outside parentheses, square brackets and quotes (so the commas of
+    `:not(.a, .b)`, the `+` of `:nth-child(2n+1)`, the `>` of `:has(> img)` and the space of `[aria-label="a b"]` stay inside)."""
+    pieces, depth, quote, start = [], 0, '', 0
+    for i, ch in enumerate(text):
+        if quote:
+            quote = '' if ch == quote else quote
+        elif ch in '"\'':
+            quote = ch
+        elif ch in '([':
+            depth += 1
+        elif ch in ')]':
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch in separators:
+            pieces.append(text[start:i])
+            start = i + 1
+    pieces.append(text[start:])
+    return [p.strip() for p in pieces if p.strip()]
+
+
+def _tokens(compound: str) -> list[str]:
+    """The simple selectors of one compound selector: a tag or `*`, `.class`, `#id`, `[attr]`, `:pseudo-class(args)`, `::pseudo-element`."""
+    out, i, n = [], 0, len(compound)
+    while i < n:
+        j = i + 1
+        if compound[i] in '.#:':
+            while j < n and compound[j] == ':':
+                j += 1
+            while j < n and (compound[j].isalnum() or compound[j] in '-_\\'):
+                j += 1
+        elif compound[i] == '[':
+            j = i
+        elif compound[i] == '*':
+            j = i + 1
+        else:
+            while j < n and (compound[j].isalnum() or compound[j] in '-_'):
+                j += 1
+        if compound[i] == '[' or (compound[i] == ':' and j < n and compound[j] == '('):
+            # a balanced argument list or attribute block, quotes respected
+            k, depth, quote = j, 0, ''
+            while k < n:
+                ch = compound[k]
+                if quote:
+                    quote = '' if ch == quote else quote
+                elif ch in '"\'':
+                    quote = ch
+                elif ch in '([':
+                    depth += 1
+                elif ch in ')]':
+                    depth -= 1
+                    if depth == 0:
+                        k += 1
+                        break
+                k += 1
+            j = k
+        out.append(compound[i:j])
+        i = max(j, i + 1)
+    return out
+
+
+def _simple_selectors(selector: str) -> tuple[set[str], set[str]]:
+    """(the simple selectors, the pseudo-elements) of the last compound of a selector: `.card .btn.big:hover` is
+    ({.btn, .big, :hover}, {}). Pseudo-classes and pseudo-elements are case-insensitive (`:AFTER` is `:after`); class names are not."""
+    pieces = _split_top(selector, ' \t\n>+~')
+    last = pieces[-1] if pieces else ''
+    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}
+    elements = {':' + i if i in _LEGACY_PSEUDO_ELEMENTS else i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}
+    return {i for i in items if not (i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS)}, elements
+
+
+# KNOWN LIMITS of the selector reader (round-2 review of #848; stated, not fixed, since the measure only informs): a backslash escape is
+# not consumed (`.a\\.b` reads as `.a` and `.b`, `.md\\:x` as a pseudo-class); an escaped quote inside an attribute value ends the quote;
+# tag names are compared in the case written (`BUTTON.btn` does not cover `button.btn:hover`); the arguments of a pseudo-class are
+# compared in the case written (`:NOT(.X)` is not `:not(.x)`); `[data-direction="flat"i]` with no space before the flag is not read as a
+# direction; `_NOT` removes one level of nesting; `.nav :is(a, button):hover` is not covered by `.nav a, .nav button`.
+def _names_for(named: str, selector: str) -> bool:
+    """Does a property named for `named` reach the elements `selector` styles: the same pseudo-element, and every simple selector of
+    `named` also in `selector` (an element matching `.btn.big` matches `.btn`). A pseudo-element does not inherit from its
+    element, and `.btn:not(.x)` names less than `.btn`. Known limit: only the last compound is read, so ancestors, specificity and
+    source order are not modelled (a cascade this simple cannot be replayed from the stylesheet alone)."""
+    n_rest, n_elements = _simple_selectors(named)
+    s_rest, s_elements = _simple_selectors(selector)
+    return n_elements == s_elements and n_rest <= s_rest
+
+
+def _measure_micro_interactions(css: str, hebrew: bool) -> dict:
+    """Motion the design layer adds is respectful: it needs a prefers-reduced-motion: reduce rule on the page (the library's base
+    layer carries the global reset, so the page counts, not the design layer alone), and it never animates every property
+    (`transition: all`, a shorthand with no property name, a duration whose selector names no property anywhere). A property is
+    named by a transition shorthand or a transition-property of a selector that reaches the same elements (`_names_for`: `.btn`
+    names for `.btn:hover` and `.btn.big`, not for `.btn::after` or `.btn:not(.x)`).
+    A transition: none, an animation: none or a zero duration is no motion; rules inside a reduce query are the reset itself and
+    are not judged. A sheet with no motion has nothing to measure."""
+    rules = [r for r in _design_rules(css) if not _REDUCED.search(r['context'])]
+    named: list[str] = []
+    for r in rules:
+        decls = {p: v.strip().lower() for p, v in r['declarations']}
+        shorthand = decls.get('transition')
+        names_by_shorthand = shorthand is not None and not _no_motion(shorthand) and not _transition_parts_without_property(shorthand) \
+            and not re.search(r'(?:^|[\s,])all(?:[\s,]|$)', shorthand)
+        prop = decls.get('transition-property')
+        names_by_property = prop is not None and not _no_motion(prop) and not re.search(r'(?:^|[\s,])all(?:[\s,]|$)', prop)
+        if names_by_shorthand or names_by_property:
+            named += _split_top(r['selector'], ',')
+    moving, bad = False, []
+    for r in rules:
+        where = (_split_top(r['selector'], ',') or [''])[0]
+        decls = {p: v.strip().lower() for p, v in r['declarations']}
+        if any(p in _MOTION_PROPS and not _no_motion(v) for p, v in decls.items()):
+            moving = True
+        for prop, v in decls.items():
+            if prop in ('transition', 'transition-property') and not _no_motion(v):
+                if re.search(r'(?:^|[\s,])all(?:[\s,]|$)', v) or (prop == 'transition' and _transition_parts_without_property(v)):
+                    bad.append(f'{where}: the transition animates every property')
+        duration = decls.get('transition-duration')
+        if duration is not None and not _no_motion(duration) and any(not any(_names_for(n, sel) for n in named) for sel in _split_top(r['selector'], ',')):
+            bad.append(f'{where}: transition-duration with no property named for this selector animates every property')
+    if re.search(r'@keyframes', css):
+        moving = True
+    if not moving:
+        return {'status': NOT_MEASURABLE, 'detail': 'the design layer adds no transition or animation'}
+    if not _REDUCED.search(_base_css() + css):
+        bad.append('motion with no prefers-reduced-motion: reduce rule on the page')
+    if not bad:
+        return {'status': MET, 'detail': 'motion names what it animates and the page switches it off under prefers-reduced-motion'}
+    return {'status': NOT_MET, 'detail': '; '.join(sorted(set(bad))[:4])}
+
+
+_PRIMARY = re.compile(r'var\(--color-primary(?![\w-])')
+_ANY_COLOUR = re.compile(r'var\(--color-[\w-]+')
+_FOCUS_SELECTOR = re.compile(r':focus(?:-visible|-within)?\b')
+
+
+def _measure_color_theory(css: str, hebrew: bool) -> dict:
+    """The accent is an accent: of the rules that use a colour token, at most 40 percent name --color-primary in a colour
+    declaration (about the 60-30-10 habit, loosely). A rule counts as accent when any of its declarations, on any property, names
+    the token outside color-mix; a tint (color-mix), a focus ring (an outline, or a :focus rule) and the --color-primary-* tokens
+    do not count as the accent. Which colour is the rule's main one is not decided: a rule that mixes the accent with others
+    counts once. Needs at least 8 colour rules to say anything."""
+    coloured = []
+    accent = 0
+    for r in _design_rules(css):
+        if r['context'] == 'keyframes':
+            continue
+        focus = bool(_FOCUS_SELECTOR.search(r['selector']))
+        uses = [(p, v) for p, v in r['declarations'] if _ANY_COLOUR.search(v) and not p.startswith('outline')]
+        if not uses:
+            continue
+        coloured.append(r)
+        if focus:
+            continue
+        if any(_PRIMARY.search(v) and 'color-mix' not in v for _p, v in uses):
+            accent += 1
+    if len(coloured) < 8:
+        return {'status': NOT_MEASURABLE, 'detail': f'{len(coloured)} colour rules in the design layer; fewer than 8 say nothing'}
+    share = accent / len(coloured)
+    if share <= 0.4:
+        return {'status': MET, 'detail': f'the accent is named by {accent} of {len(coloured)} colour rules ({share:.2f})'}
+    return {'status': NOT_MET, 'detail': f'the accent is named by {accent} of {len(coloured)} colour rules ({share:.2f}), over 0.40'}
+
+
+_LENGTH = re.compile(r'^-?\d*\.?\d+(?:px|rem|em|%|vw|vh|ch|pt)$')
+_FONT_SHORTHAND_SIZE = re.compile(r'(?:^|\s)(-?\d*\.?\d+(?:px|rem|em|%|pt))(?:\s*/\s*[\w.-]+)?(?=\s)')
+_SIZE_STEPS_MAX = 8
+
+
+def _sizes(value: str, token: str) -> set[str]:
+    """The sizes one declaration value names: type or spacing tokens, and raw lengths (a raw size is a size too)."""
+    found = {m for m in re.findall(token, value)}
+    for word in re.sub(r'var\([^)]*\)|calc\([^)]*\)|clamp\([^)]*\)', ' ', value).split():
+        if _LENGTH.match(word) and float(re.match(r'-?\d*\.?\d+', word).group()) != 0:
+            found.add(word)
+    return found
+
+
+def _measure_visual_consistency(css: str, hebrew: bool) -> dict:
+    """One system, not many: the design layer uses at most 8 sizes of type and 8 of spacing (padding, margin, gap), raw lengths
+    counted like tokens. The limit 8 is an estimate: the library's own stylesheet uses 8 and 8; nothing calibrates it better."""
+    text_steps, space_steps = set(), set()
+    for r in _design_rules(css):
+        for prop, value in r['declarations']:
+            v = value.strip()
+            if prop == 'font-size':
+                text_steps |= _sizes(v, r'var\(--text-(\d+)\)')
+            elif prop == 'font':
+                text_steps |= {m.group(1) for m in _FONT_SHORTHAND_SIZE.finditer(' ' + v + ' ')}
+                text_steps |= set(re.findall(r'var\(--text-(\d+)\)', v))
+            elif prop.startswith(('padding', 'margin', 'gap', 'row-gap', 'column-gap')):
+                space_steps |= _sizes(v, r'var\(--space-(\d+)\)')
+    if not text_steps and not space_steps:
+        return {'status': NOT_MEASURABLE, 'detail': 'the design layer sets no type or spacing size'}
+    bad = []
+    if len(text_steps) > _SIZE_STEPS_MAX:
+        bad.append(f'{len(text_steps)} type sizes')
+    if len(space_steps) > _SIZE_STEPS_MAX:
+        bad.append(f'{len(space_steps)} spacing sizes')
+    if not bad:
+        return {'status': MET, 'detail': f'{len(text_steps)} type sizes and {len(space_steps)} spacing sizes'}
+    return {'status': NOT_MET, 'detail': f'the design layer uses ' + ' and '.join(bad) + f' (at most {_SIZE_STEPS_MAX} of each)'}
+
+
+MICRO_INTERACTIONS = Skill(
+    key='skill.micro_interactions', version='1',
+    purpose='Controls answer a touch or a hover in a way a person feels, and never against their settings.',
+    boundaries='Motion of controls and sections only; never hides or moves a fact.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'contact', 'review'),
+    guidance=(
+        'Micro interactions. Give every button, link and field a visible state change on hover, focus-visible and press, '
+        'using only the motion tokens (var(--motion-fast) for state changes). Name the property you animate (colour, '
+        'transform, opacity), never `transition: all`. Put every transition and animation behind a prefers-reduced-motion '
+        'rule that switches it off.'),
+    checklist=('Every control changes on hover and focus-visible.', 'No transition: all.', 'prefers-reduced-motion switches motion off.'),
+    measure=_measure_micro_interactions,
+)
+
+COLOR_THEORY = Skill(
+    key='skill.color_theory', version='1',
+    purpose='The palette is used the way a colourist would: a calm base, one accent that means something.',
+    boundaries='Use of the palette only; never a colour outside the brief\'s tokens.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('opening', 'offer', 'proof', 'review'),
+    guidance=(
+        'Color theory. Let the background and ink tokens carry most of the page, the surface and border tokens give '
+        'structure, and keep the primary (the accent) for what the visitor should act on or remember: the one filled button, '
+        'a rule, a number. If most rules use the accent it stops being one. Never pair two tones of similar lightness for text '
+        'and its background.'),
+    checklist=('The accent is on a small share of the colour rules.', 'Base tokens carry most of the page.'),
+    measure=_measure_color_theory,
+)
+
+VISUAL_CONSISTENCY = Skill(
+    key='skill.visual_consistency', version='1',
+    purpose='The page reads as one system: the same few sizes and spaces everywhere.',
+    boundaries='Sizes and spacing of the design layer only.',
+    roles=(ROLE_PAGE_DEVELOPER, ROLE_PAGE_REVIEWER), kinds=('frame', 'opening', 'offer', 'proof', 'contact', 'review'),
+    guidance=(
+        'Visual consistency. Use few steps of the type scale (at most eight across the page) and few of the spacing scale '
+        '(at most eight): the same step for the same job in every section, the same padding on every card and button of one '
+        'kind, one radius. A new size needs a reason; when two sections do the same job they look the same.'),
+    checklist=('At most 8 type sizes and 8 spacing sizes in the design layer.', 'The same job gets the same step everywhere.'),
+    measure=_measure_visual_consistency,
+)
+
+CREW_SKILLS: tuple[Skill, ...] = (VISUAL_HIERARCHY, HEBREW_TYPOGRAPHY, MICRO_INTERACTIONS, COLOR_THEORY, VISUAL_CONSISTENCY)
 
 
 def crew_guidance(role: str, kind: str) -> tuple[str, list[dict]]:
@@ -1233,7 +1550,10 @@ def measure_crew(css: str, pages: dict[str, str]) -> list[dict]:
     out = []
     for s in CREW_SKILLS:
         if s.measure is not None:
-            out.append({**s.ref(), **s.measure(css, hebrew)})
+            try:
+                out.append({**s.ref(), **s.measure(css, hebrew)})
+            except Exception as exc:          # a measure that crashed is said, never a pass and never a crash of the build
+                out.append({**s.ref(), 'status': NOT_RUN, 'detail': f'{type(exc).__name__}: {exc}'[:300]})
     return out
 
 

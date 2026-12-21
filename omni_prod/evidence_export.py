@@ -36,6 +36,7 @@ NON_SECRET_FLAGS = (
     'OMNI_CREATOR_PERSISTENCE', 'OMNI_EXTERNAL_CALLS_PER_BUILD', 'OMNI_EXTERNAL_BUDGET_USD', 'OMNI_WORKER_TTL_SECONDS',
 )
 NON_SECRET_FLAGS += ('OMNI_VISUAL_MOTION',)        # visual_qa.motion (PR-1, 2026-12-04): off | warn
+NON_SECRET_FLAGS += ('OMNI_PROJECT_MEMORY',)       # project memory M2 (#834): off | record | inject
 
 
 def redact(text: str) -> str:
