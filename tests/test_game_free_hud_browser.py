@@ -201,7 +201,8 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
         for lang, text, shown in (('en', 'Fly fast. Keyboard: ready to play? The dragon awaits!', 'Fly fast. The dragon awaits!'),
                                   ('he', 'טוסו מהר. מקלדת: מוכנים? יאללה, לדרך!', 'טוסו מהר. יאללה, לדרך!'),
                                   ('en', 'Fly fast. Keyboard? Arrows steer.', 'Fly fast.'),
-                                  ('en', 'Keyboard? Never heard of it. Tap to fly!', 'Never heard of it. Tap to fly!')):      # an answer that names no key is game text
+                                  ('en', 'Keyboard? Never heard of it. Tap to fly!', 'Never heard of it. Tap to fly!'),      # an answer that names no key is game text
+                                  ('en', 'Fly fast. Keyboard: ready to play? Dodge the arrows!', 'Fly fast. Dodge the arrows!')):      # not a bare question: the next sentence is not its answer
             with self.subTest(text=text):
                 self.assertEqual(self.screen_text(ship_game(lang=lang, start=text, keys=None), PHONE, True), shown)
 
