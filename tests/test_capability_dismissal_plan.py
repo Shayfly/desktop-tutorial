@@ -9,12 +9,8 @@ rewritten in new words, and after a reload (a new read of the stored brief)."""
 import json
 import unittest
 
-try:
-    from omni_prod import investor_app
-    from tests.capability_dismissal_harness import Harness, HE_BRIEF, EN_BRIEF, blocker_codes, capability_keys
-except ModuleNotFoundError as exc:      # fastapi missing outside CI
-    investor_app = None
-    _WHY = str(exc)
+from omni_prod import investor_app
+from tests.capability_dismissal_harness import Harness, HE_BRIEF, EN_BRIEF, blocker_codes, capability_keys
 
 from omni_prod import capability_dismissal as CD
 from omni_prod import discovery as d
@@ -22,7 +18,6 @@ from omni_prod import discovery as d
 GAME_KEYS = {'game.matchmaking', 'game.multiplayer'}
 
 
-@unittest.skipIf(investor_app is None, 'needs fastapi')
 class DismissalOnTheRealPlan(unittest.TestCase):
     def setUp(self):
         self.h = Harness().__enter__()

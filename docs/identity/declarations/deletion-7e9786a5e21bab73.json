@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "ab4287b90e99e5466e40c51ef16cdf2ba75d386c3bba1a365ad3bb58c113b4d6",
+ "reason": "one line of this file is rewritten to carry the customer's removal of a capability (the line is kept in its new form in the same place): the plan-screen button 'לא ביקשתי את זה' (owner approval 2026-12-21)",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the author does not sign; the orchestrator signs after independent review"
+}

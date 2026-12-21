@@ -9,11 +9,8 @@ import json
 import unittest
 from unittest.mock import patch
 
-try:
-    from omni_prod import investor_app
-    from tests.capability_dismissal_harness import Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
-except ModuleNotFoundError:      # fastapi missing outside CI
-    investor_app = None
+from omni_prod import investor_app
+from tests.capability_dismissal_harness import Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
 
 from omni_prod import capability_dismissal as CD
 from omni_prod import discovery as d
@@ -24,7 +21,6 @@ WITH_MAP = WEB_HE + ' ומפה אינטראקטיבית של הסביבה.'
 WITH_PAYMENT = WEB_HE + ' התשלום על ההזמנה באשראי.'
 
 
-@unittest.skipIf(investor_app is None, 'needs fastapi')
 class ChatRemoval(unittest.TestCase):
     def setUp(self):
         self.h = Harness().__enter__()
