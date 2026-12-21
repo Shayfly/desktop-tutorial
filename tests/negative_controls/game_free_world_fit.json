@@ -282,6 +282,42 @@
    "expect_failed": [
     "test_the_probe_rebuilds_the_same_page_with_the_kinds_of_the_cut_roles"
    ]
+  },
+  {
+   "id": "WF16",
+   "what": "the exception comes back: the ball may be drawn in a character picture when the subject is that object",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "'not even held in the hand or at the foot.')",
+     "new": "'not even held in the hand or at the foot, unless this subject IS that object.')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_the_hero_prompt_of_a_basketball_and_a_football_brief_says_the_ball_is_never_in_the_picture",
+    "tests/test_game_free_world_fit.py::test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
+   ],
+   "expect_failed": [
+    "test_the_hero_prompt_of_a_basketball_and_a_football_brief_says_the_ball_is_never_in_the_picture",
+    "test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear"
+   ]
+  },
+  {
+   "id": "WF17",
+   "what": "the model is not told that the ball is its own sprite",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_the_model_is_told_the_ball_is_its_own_sprite"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_the_ball_is_its_own_sprite"
+   ]
   }
  ]
 }

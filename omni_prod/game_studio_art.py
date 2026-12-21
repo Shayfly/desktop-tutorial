@@ -143,8 +143,10 @@ WALK_BASIS = 'declared by the request to Google, not measured'
 # The aspect ratio every stage background is ASKED at (one picture per stage, whatever the screen). The kit draws it as a cover fit anchored to the BOTTOM (art.js backdrop), so the
 # walkway band stays visible on any screen; declared in .omni/art.json per stage (stage_ratio) and what the connector receives is checked against it.
 STAGE_RATIO = '16:9'
-# The note every picture of a character carries (hero, pose, friendly character): a ball or gear that is not part of the character makes a second ball on the screen.
-NO_GEAR = 'No ball, bat, weapon or other equipment that is not part of the character itself, unless this subject IS that object.'
+# The note every picture of a character carries (hero, pose, friendly character), with NO exception (the owner's basketball build, 2026-12-21: a hero holding a ball in his picture and a moving ball
+# beside him are two balls): what the game moves separately is its own picture (a ball is an item of its own), never part of a character.
+NO_GEAR = ('The ball, the hoop or the goal, and any vehicle or weapon that the game moves separately are separate objects and are NEVER drawn in a character picture, '
+           'not even held in the hand or at the foot.')
 # The note every obstacle or prop carries: a big object (a goal, a gate) drawn from the side, flat, standing on the floor line and no bigger than OBJECT_MAX_RATIO heroes tall.
 OBJECT_MAX_RATIO = 2
 OBJECT_NOTE = (f'Seen straight from the side, flat (no three-quarter view, no perspective), standing on a flat ground line at the bottom of the picture, '

@@ -28,7 +28,7 @@ def test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear():
         assert GA.NO_GEAR in GA.sprite_prompt('a football game', kind, 'a striker')
     assert GA.NO_GEAR in GA.sprite_prompt('a football game', 'pose', 'a striker kicking', reference=True)
     assert GA.NO_GEAR in GA.hero_prompt('a football game')
-    assert 'unless this subject IS that object' in GA.NO_GEAR
+    assert 'unless' not in GA.NO_GEAR and 'NEVER drawn in a character picture' in GA.NO_GEAR and 'not even held in the hand or at the foot' in GA.NO_GEAR
 
 
 def test_an_enemy_and_a_ball_are_not_told_that_there_is_no_ball():
@@ -82,3 +82,15 @@ def test_the_probe_rebuilds_the_same_page_with_the_kinds_of_the_cut_roles():
         return json.loads(page.split('window.__art = ', 1)[1].split(';</script>', 1)[0])
     rebuilt = assemble.build_page(files['game.js'], title=notes['title'], lang=notes['lang'], art=paths)
     assert carried(rebuilt) == carried(files['index.html'])           # the same art, the kinds included (the key order of the sprites is not part of it)
+
+
+def test_the_hero_prompt_of_a_basketball_and_a_football_brief_says_the_ball_is_never_in_the_picture():
+    for brief in ('a basketball game', 'a football game'):
+        for p in (GA.hero_prompt(brief), GA.sprite_prompt(brief, 'hero', 'a player'), GA.sprite_prompt(brief, 'pose', 'a player shooting', reference=True)):
+            assert 'The ball, the hoop or the goal' in p and 'NEVER drawn in a character picture' in p and 'unless this subject' not in p
+
+
+def test_the_model_is_told_the_ball_is_its_own_sprite():
+    _, gw, _ = built(Transport())
+    note = json.loads(gw.calls[0]['user'])['sprite_art']['world_rule']
+    assert 'is its own sprite' in note and 'never part of a character' in note
