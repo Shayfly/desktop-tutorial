@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/star_courier_intake.json",
  "deleted_sha256": "581a90c34144e52f53b1331abbc9764b9f83513953dda18da8bfe1920044f0db",
- "reason": "SC34's mutation text is re-anchored to the moved _GENRE_WORDS lines (same effect: the genre words are removed); the full star-courier-intake spec passes 33/33",
+ "reason": "three deleted lines of SC34's mutation: the 'old' text and the 'new' line are rewritten in place, and the closing brace gains a trailing newline. SC34's mutation is re-anchored to the moved _GENRE_WORDS lines; the effect is the same (the genre words are removed) and the full star-courier-intake spec passes 33/33",
  "pr": "863",
  "author": "claude",
  "reviewer": "pending",

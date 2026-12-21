@@ -325,7 +325,7 @@ _3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|three\s+dimensions|3\s+dimensio
             r'ثلاثي(?:ة)?\s+ال[أا]بعاد|ثلاثية|بال[أا]بعاد\s+الثلاثية)')
 _3D_TOKEN = re.compile(r'(?<![\w])' + _3D_WORD + r'(?![\w])', re.I)
 _NEGATOR = re.compile(r'(?:^|\s)(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|not|no|without|non|never|don\'?t|doesn\'?t|do\s+not|لا|بدون|ليس|ليست|غير|بلا|دون)(?=\s|$)', re.I)
-_APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect|تبدو)(?=\s|$)', re.I)
+_APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect|تبدو|يبدو)(?=\s|$)', re.I)
 _FIRST_PERSON = re.compile(r'(?<![\w])fps(?![\w])|first[\s-]?person\s+(?:shooter|game|view|camera|perspective)|'
                            r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\s+מבט)\s+(?:\S+\s+)?בגוף\s+ראשון', re.I)
 _CLAUSE_START = re.compile(r'[.!?;,:()\n]')
@@ -350,22 +350,49 @@ def asks_for_3d_game(text: str) -> bool:
 # The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): for now every GAME is built in 2D. A game is never planned as 3D; when its words ask for
 # 3D (asks_for_3d_game, above), the summary says so in one line (conversation.supervisor._game_3d_note) and the game is built in 2D. A 3D
 # experience that is no game (a model, a scene, a viewer) keeps is_3d_request.
-# Words of PLAY: they name a game wherever they stand. "מרוצ" was a prefix and caught "מרוצים" (satisfied customers): a race is "מירוץ"
-# (the coordinator's review of #840).
+# Words of PLAY: they name a game wherever they stand, and an object head never cancels them ("a viewer for a racing game" is a game).
 _PLAY_WORDS = (r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
-               r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|(?<![\u0590-\u05ff])[הבלמו]?מירוץ(?![א-ת])|(?<![\u0590-\u05ff])[הבלמו]?מירוצים(?![א-ת])|'
+               r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|'
                r'لعبة|ألعاب')
-# game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D. A genre word
-# is the PRODUCT only when it is not the object of a model, viewer or configurator ("3D model of a snake skeleton", "configurator for
-# chess sets", "trivia trophy viewer" are no game).
+# game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D. A race is one of them
+# ("מירוץ", "מרוץ", "מירוצים", "מרוצי"; never "מרוצים", which is "satisfied"; the coordinator, 2026-12-21). A genre word is the PRODUCT unless it is
+# the object of a model, viewer or configurator right next to it (_is_object_of_a_head).
 _GENRE_WORDS = (r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\bsudoku\b|\btrivia\b|'
                 r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'
+                r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])|'
                 r'شطرنج|تتريس|لغز|ألغاز|ثعبان|سودوكو|مسابقة')
 _PLAYS = re.compile(_PLAY_WORDS + '|' + _GENRE_WORDS, re.I)
 _PLAY_ONLY = re.compile(_PLAY_WORDS, re.I)
 _GENRE_ONLY = re.compile(_GENRE_WORDS, re.I)
-_OBJECT_HEAD = re.compile(r'\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?|visuali[sz]\w*)\b|'
-                          r'(?<![\u0590-\u05ff])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|קטלוג)(?![א-ת])|نموذج|عارض', re.I)
+# a word that names a model, a viewer or a configurator of something (a head); "role model" and "fashion models" are people, not a 3D model
+_HEAD_EN = r'(?<!role\s)(?<!fashion\s)(?<!super\s)\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?|visuali[sz]\w*)\b'
+_HEAD_HE = r'(?<![\u0590-\u05ff])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|קטלוג)(?![א-ת])'
+_HEAD_AR = r'نموذج|عارض'
+_OBJECT_HEAD = re.compile(_HEAD_EN + '|' + _HEAD_HE + '|' + _HEAD_AR, re.I)
+# a head and a genre word are one phrase only when at most this many words stand between them, none of them a connector that opens a
+# new clause ("3D chess WITH a replay viewer" is a game with a viewer), and no comma, semicolon or full stop
+_HEAD_WINDOW = 3
+_CLAUSE_BREAK = re.compile(r'[.!?;,:()\n]')
+_CONNECTOR = re.compile(r'(?:^|\s)(?:with|where|that|which|who|about|from|including|plus|and|עם|ש|שבו|שבה|שיש|על|וגם|ו?עם|مع|حيث|عن|التي|الذي)(?=\s|$)', re.I)
+
+
+def _is_object_of_a_head(text: str, genre) -> bool:
+    """True when a head word stands right next to this genre match (before or after it, in the same clause)."""
+    start = text.rfind('\n', 0, genre.start()) + 1
+    for mark in _CLAUSE_BREAK.finditer(text, 0, genre.start()):
+        start = max(start, mark.end())
+    tail = _CLAUSE_BREAK.search(text, genre.end())
+    clause = text[start:tail.start() if tail else len(text)]
+    g0, g1 = genre.start() - start, genre.end() - start
+    for head in _OBJECT_HEAD.finditer(clause):
+        h0, h1 = head.span()
+        between = clause[h1:g0] if h1 <= g0 else clause[g1:h0] if h0 >= g1 else None
+        if between is None:
+            continue
+        between = re.sub(_3D_WORD, ' ', between, flags=re.I)
+        if len(between.split()) <= _HEAD_WINDOW and not _CONNECTOR.search(' ' + ' '.join(between.split()) + ' '):
+            return True
+    return False
 
 
 # a word of play that names the product ("a game studio", "a game company" are not a game)
@@ -374,12 +401,13 @@ _PLAYS_PRODUCT_PLAY = re.compile(_PLAY_ONLY.pattern.replace(r'\bgames?\b', r'\bg
 
 
 class _PlaysProduct:
-    """search() -> a match when a play word, or a genre word that is not the object of a model/viewer/configurator, names the product."""
+    """search() -> a match when a play word, or a genre word that is not the object of a model/viewer/configurator next to it, names the product."""
 
     @staticmethod
     def search(text):
         text = text or ''
-        return _PLAYS_PRODUCT_PLAY.search(text) or (None if _OBJECT_HEAD.search(text) else _GENRE_ONLY.search(text))
+        return _PLAYS_PRODUCT_PLAY.search(text) or next(
+            (g for g in _GENRE_ONLY.finditer(text) if not _is_object_of_a_head(text, g)), None)
 
 
 _PLAYS_PRODUCT = _PlaysProduct()
