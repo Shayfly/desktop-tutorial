@@ -437,6 +437,7 @@ def install(engine, *, prompt: str, store, project_id: str, account_id: str) -> 
     core = getattr(engine, 'core', engine)
     core.repository_transform = KitTransform(getattr(core, 'repository_transform', None), files, bound['sha256'])
     core.logo_kit = bound
+    core.logo_kit_files = files          # the kit's own files (site_art composites the real lockup on the share scene)
     return bound
 
 
