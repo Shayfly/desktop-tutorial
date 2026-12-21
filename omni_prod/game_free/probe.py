@@ -53,6 +53,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from ..game_serve import EXTENSIONS_MAP
+
 DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
@@ -547,6 +549,8 @@ def serve_dir(directory: str):
     import threading
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
+        extensions_map = EXTENSIONS_MAP     # the picture types by name: as the game's own app.py serves them (omni_prod/game_serve.py)
+
         def log_message(self, *args):
             pass
 

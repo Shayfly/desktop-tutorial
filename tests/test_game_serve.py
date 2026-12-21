@@ -1,0 +1,177 @@
+"""The file server of a platform-written game must name the picture types itself (the owner's football game, 2026-12-21).
+
+`PREVIEW-SMOKE GET /assets/148ai-stage-1.webp answered Content-Type 'application/octet-stream', not image/webp`, five repair rounds in a row: the
+platform writes app.py (the model cannot change it) and Python 3.11 on `python:3.11-slim` has no /etc/mime.types and no .webp of its own.
+
+The seam rule: these tests run the REAL `omni_prod.preview_smoke` against the REAL app.py the real builders write, in a process that is made to
+know nothing about the system's types (`_NO_SYSTEM_TYPES`), with a real webp header. The smoke's gate is not touched: a server that answers
+octet-stream is still refused (`test_the_smoke_still_refuses_a_wrong_content_type`).
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+
+from omni_prod import game_serve
+from omni_prod.autonomous_core import ExecutionReport
+from omni_prod.game_free import builder as FREE
+from omni_prod.game_free import probe as FREE_PROBE
+from omni_prod.game_kit import art as ART
+from omni_prod.game_kit import builder as KIT
+from omni_prod.game_kit import probe as KIT_PROBE
+from omni_prod.preview_smoke import PREVIEW_FAILURE_ID, PreviewReadyExecutor
+
+# python:3.11-slim as far as file types go: no /etc/mime.types, and Python 3.11's built-in table has no .webp (3.13 has it).
+_NO_SYSTEM_TYPES = ('import mimetypes, runpy\n'
+                    'mimetypes.init(files=[])\n'
+                    "for t in (mimetypes.types_map, mimetypes.common_types):\n    t.pop('.webp', None)\n"
+                    "runpy.run_path('app.py', run_name='__main__')\n")
+CODE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Tap to play it now', win: 'w', lose: 'l' }, "
+        "init: function (g) {}, update: function (g, dt, i) {}, draw: function (g, c) {} });")
+WEBP = 'RIFF\x1e\x00\x00\x00WEBPVP8 ' + 'x' * 22        # a webp header the smoke accepts (RIFF....WEBP); ASCII so a text repository carries it
+STAGE = 'assets/148ai-stage-1.webp'
+JPG, PNG = 'assets/148ai-hero.jpg', 'assets/148ai-hero.png'
+
+
+def _free_port():
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class _Sandbox:
+    """execute() passes; _run() really runs argv in a temp copy of the repository (the smoke's script is the real one)."""
+    def execute(self, *, repository, spec):
+        return ExecutionReport(True, (), 'ok')
+
+    def _run(self, repository, argv, build_id):
+        with tempfile.TemporaryDirectory() as d:
+            for path, content in repository.items():
+                full = os.path.join(d, path)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, 'wb') as f:
+                    f.write(content if isinstance(content, bytes) else content.encode('latin-1' if path.endswith(('.webp', '.png', '.jpg')) else 'utf-8'))
+            p = subprocess.run(list(argv), cwd=d, capture_output=True, text=True, timeout=90)
+            return {'returncode': p.returncode, 'stdout': p.stdout, 'stderr': p.stderr}
+
+
+def _free_repo(extra=None, *, no_system_types=True):
+    s = FREE.FreeState(build_id='b')
+    s.title, s.lang, s.code = 't', 'en', CODE
+    files = dict(FREE._files(s))
+    return _prepare(files, extra, no_system_types)
+
+
+def _prepare(files, extra, no_system_types):
+    manifest = json.loads(files['.omni/project.json'])
+    manifest['port'] = _free_port()
+    if no_system_types:
+        manifest['start'] = [sys.executable, '-I', '-c', _NO_SYSTEM_TYPES]
+    else:
+        manifest['start'] = [sys.executable, '-I', 'app.py']
+    files['.omni/project.json'] = json.dumps(manifest)
+    files.update(extra or {})
+    return files
+
+
+def _page_with(files, *names):
+    """The game's own page, with the pictures it would show written in (the smoke resolves each reference the way a browser does)."""
+    files = dict(files)
+    files['index.html'] = files['index.html'].replace('</body>', ''.join(f'<img src="{n}" alt="">' for n in names) + '</body>', 1)
+    return files
+
+
+class TheServedGameKeepsItsPictureTypes(unittest.TestCase):
+    def smoke(self, files):
+        ex = PreviewReadyExecutor(_Sandbox())
+        report = ex.execute(repository=files, spec=None)
+        return report, ex
+
+    def test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types(self):
+        files = _page_with(_free_repo({STAGE: WEBP}), STAGE)
+        report, ex = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(ex.last_smoke, {'status': 'PASS'})
+
+    def test_every_picture_type_the_platform_carries_is_served_with_its_type(self):
+        files = _page_with(_free_repo({STAGE: WEBP, JPG: '\xff\xd8\xff\xe0' + 'x' * 16, PNG: '\x89PNG\r\n\x1a\n' + 'x' * 16}), STAGE, JPG, PNG)
+        report, _ = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+
+    def test_the_smoke_still_refuses_a_wrong_content_type(self):
+        # The gate is right and stays as it is: an app that serves the picture as octet-stream is a real defect, not a fixture to wave through.
+        files = _page_with(_free_repo({STAGE: WEBP}), STAGE)
+        files['app.py'] = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n\n\n'
+                           "os.chdir(os.path.dirname(os.path.abspath(__file__)))\n"
+                           "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+        report, _ = self.smoke(files)
+        self.assertFalse(report.passed)
+        self.assertEqual(report.failures[0].acceptance_id, PREVIEW_FAILURE_ID)
+        self.assertIn("answered Content-Type 'application/octet-stream', not image/webp", report.failures[0].message)
+
+    def test_the_game_kit_writes_the_same_server(self):
+        files = KIT._files(KIT_SAMPLE, {}, ART.ArtReport())
+        self.assertEqual(files['app.py'], game_serve.SERVER_APP)
+        self.assertEqual(_free_repo()['app.py'], game_serve.SERVER_APP)
+
+    def test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types(self):
+        files = _page_with(_prepare(dict(KIT._files(KIT_SAMPLE, {}, ART.ArtReport())), {STAGE: WEBP}, True), STAGE)
+        report, _ = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+
+
+class TheProbesServeThePicturesTheSameWay(unittest.TestCase):
+    """The probes play the game on a server of their own; a picture it served as octet-stream would be a different game from the one deployed."""
+    def served_type(self, serve, name):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'assets'))
+            open(os.path.join(d, 'index.html'), 'w').write('<html></html>')
+            open(os.path.join(d, name), 'wb').write(WEBP.encode('latin-1'))
+            server, url = serve(d)
+            try:
+                with urllib.request.urlopen(url.rsplit('/', 1)[0] + '/' + name, timeout=5) as r:
+                    return r.headers.get('Content-Type')
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_both_probes_answer_webp_as_image_webp_without_system_types(self):
+        import mimetypes
+        saved = (list(mimetypes.knownfiles), dict(mimetypes.types_map), dict(mimetypes.common_types), mimetypes.inited)
+        try:
+            mimetypes.init(files=[])
+            for t in (mimetypes.types_map, mimetypes.common_types):
+                t.pop('.webp', None)
+            for serve in (FREE_PROBE.serve_dir, KIT_PROBE.serve_game):
+                with self.subTest(serve=serve.__module__):
+                    self.assertEqual(self.served_type(serve, STAGE), 'image/webp')
+        finally:
+            mimetypes.knownfiles[:] = saved[0]
+            mimetypes.types_map.clear(); mimetypes.types_map.update(saved[1])
+            mimetypes.common_types.clear(); mimetypes.common_types.update(saved[2])
+            mimetypes.inited = saved[3]
+
+    def test_the_picture_types_are_exactly_the_ones_the_smoke_demands(self):
+        self.assertEqual(game_serve.IMAGE_TYPES, {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'})
+        for ext, mime in game_serve.IMAGE_TYPES.items():
+            self.assertIn(f"'{ext}': '{mime}'", game_serve.SERVER_APP)
+
+
+def _kit_sample():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / 'omni_prod/game_kit/samples'
+    return json.loads((root / 'catch.json').read_text(encoding='utf-8')) if (root / 'catch.json').exists() else \
+        json.loads(next(root.glob('*.json')).read_text(encoding='utf-8'))
+
+
+KIT_SAMPLE = _kit_sample()
+
+if __name__ == '__main__':
+    unittest.main()
