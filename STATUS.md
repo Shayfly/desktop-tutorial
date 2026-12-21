@@ -1,12 +1,3 @@
-# 2026-12-21 - One WebP reader, and W10 (Claude Code; branch `claude/webp-w10-1797840561`, base main c469849e, #846's merge commit; the coordinator's follow-up of #846)
-
-- ORDER: the coordinator's follow-ups of #846 (2026-12-20/21): W10, the VP8L length guard; and the upload check and the smoke script folded onto `image_provider._webp_size`.
-- ROOT: three WebP readers existed, so the platform used three different rules. The upload check (`attachments.dimensions`) read a size from a wrong VP8L signature, a wrong VP8 start code and a VP8X header cut short. The smoke script kept its own copy. The VP8L guard `len(body) >= 5` had no test that fails when it is loosened.
-- WHAT CHANGED: `attachments.dimensions` and `google_image_smoke._webp_dimensions` call `_webp_size`. A WebP upload it cannot size is refused as `unreadable_image` (law 9: one reader, not three). On main each of the three broken uploads above got a made-up size (shown by running the new tests against main's `attachments.py`).
-- TESTS (`tests/test_webp_size.py`): a VP8L cut at 21 to 24 bytes is (None, None); an upload of each WebP kind is sized as the provider sizes it; the three broken uploads are refused; the smoke script reads like the provider.
-- CONTROLS (`tests/negative_controls/webp_size.json`): W10 the VP8L guard loosened to 4 (caught at a 24-byte cut, struct.error); W11 the upload check passes an unsized WebP; W12 the smoke script reads no size. 12/12 PASS locally.
-- CUSTOMER EFFECT: a WebP upload with a broken header is refused as unreadable instead of being accepted with an invented size. Pillow-made WebPs of all three kinds keep their sizes. Prices, plans and quotes are unchanged.
-
 # 2026-12-20 - A WebP carries its size, so check_image bounds it (Claude Code; branch from main c601167e; found in the review of #843, the coordinator's order)
 
 - ROOT: `providers/image_provider.sniff_image` returned `(image/webp, None, None)` for every WebP, and `game_kit.art.check_image` applies its 16 to 2048 px bounds only when a size is known, so an 8x8 WebP passed (shown by #843's tests; it affects game art too).
