@@ -144,5 +144,47 @@ class TheFailedChangeScreen(unittest.TestCase):
                 self.assertIn(REASON, owner)
 
 
+
+PLAN_ONE_UNPRICED = {
+    'capabilities': [], 'infrastructure': [], 'clarification_questions': [], 'credits_required': None, 'can_build': False,
+    'build_authorization': 'BLOCKED', 'unavailable_requirements': [{'key': 'game.multiplayer', 'purpose': 'multiplayer gameplay'}],
+    'blockers': [{'code': 'cost_quote_unknown', 'detail': ''}], 'product': {'required_integrations': []},
+}
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to execute the plan screen')
+class ThePlanScreenBlockers(unittest.TestCase):
+    """2026-12-20 (the owner's phone): one missing price showed two near-identical red lines. Executed, counted."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = _launch(cls.pw)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def lines(self, lang, codes):
+        page = _open(self.browser, lang, False)
+        try:
+            plan = dict(PLAN_ONE_UNPRICED, blockers=[{'code': c, 'detail': ''} for c in codes])
+            page.evaluate('(p) => { S.plan = p; renderPlan(); }', plan)
+            return page.locator('ul.blockers li').all_inner_texts()
+        finally:
+            page.close()
+
+    def test_one_missing_price_is_one_red_line_in_every_language(self):
+        for lang in ('he', 'en', 'ar'):
+            with self.subTest(lang=lang):
+                self.assertEqual(len(self.lines(lang, ['cost_quote_unknown'])), 1, lang)
+
+    def test_an_unavailable_quote_still_says_the_no_price_sentence_once(self):
+        got = self.lines('en', ['cost_quote_unavailable'])
+        self.assertEqual(len(got), 2, got)          # "No verified build quote" + the "no price yet" sentence: two different things
+        self.assertEqual(len(set(got)), 2, got)
+
+
 if __name__ == '__main__':
     unittest.main()
