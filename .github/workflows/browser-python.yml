@@ -49,6 +49,7 @@ jobs:
         run: |
           # the same bounded install as a2-offline: apt waits for the dpkg lock inside one attempt (#449)
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -172,6 +173,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -219,6 +221,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -269,6 +272,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -324,6 +328,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -379,6 +384,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -474,6 +480,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -518,6 +525,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -565,6 +573,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -663,6 +672,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -720,6 +730,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -775,6 +786,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -830,6 +842,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -886,6 +899,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -952,6 +966,7 @@ jobs:
         timeout-minutes: 6
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 100 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -1012,6 +1027,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -1067,6 +1083,7 @@ jobs:
         timeout-minutes: 9
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 160 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
@@ -1126,6 +1143,7 @@ jobs:
         timeout-minutes: 6
         run: |
           echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
           for attempt in 1 2 3; do
             if timeout 100 python -m playwright install --with-deps chromium; then
               echo "playwright install: ok on attempt $attempt"; exit 0
