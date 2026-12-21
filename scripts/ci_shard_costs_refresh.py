@@ -61,24 +61,35 @@ def costs(reports, unmapped: list | None = None) -> dict[str, float]:
 
 _LOG_LINE = re.compile(r'CI-SHARD-COST (\S+) ([0-9]+(?:\.[0-9]+)?)\s*$')
 _SHARD_LINE = re.compile(r'scripts\.ci_shard_plugin.*--ci-shard=(\d+)/(\d+)')
+_NOTICE_LINE = re.compile(r'::notice title=ci shard cost::\d+ of (\d+) test files')
 
 
 def from_logs(paths, gone: list | None = None) -> dict[str, float]:
     """Seconds per file from the `CI-SHARD-COST` lines of job logs. Raises when a file is on two lines (two shards ran
     it), when no log has a line, and when the logs do not cover every shard of one run (the `--ci-shard=I/N` line of each
-    log: all of 1..N, once each, one N). A line for a file that is no longer in the repository is left out and appended
+    log: all of 1..N, once each, one N). Every log must hold at least one cost line and exactly one `::notice ... N of M
+    test files` line whose M equals the number of cost lines in that log: the cost step runs only on success, so the log of
+    a failed shard has no lines and raises, and a log cut short raises (the error names the log and both numbers). "One
+    run" means one N: the logs carry no checked-out SHA, so that they are the logs of ONE run is the operator's job
+    (take all four from the same run and attempt). A line for a file that is no longer in the repository is left out and appended
     to `gone` when a list is given."""
     out: dict[str, float] = {}
     shards: list[tuple[int, int]] = []
     for path in paths:
         mine: set[tuple[int, int]] = set()
+        lines = 0
+        notices: list[int] = []
         for line in open(path, encoding='utf-8', errors='replace'):
             m = _SHARD_LINE.search(line)
             if m:
                 mine.add((int(m.group(1)), int(m.group(2))))
+            m = _NOTICE_LINE.search(line)
+            if m:
+                notices.append(int(m.group(1)))
             m = _LOG_LINE.search(line)
             if not m:
                 continue
+            lines += 1
             name, sec = m.group(1), float(m.group(2))
             if name in out:
                 raise ValueError(f'{name} is on two CI-SHARD-COST lines: two shards ran the same file')
@@ -86,6 +97,11 @@ def from_logs(paths, gone: list | None = None) -> dict[str, float]:
                 out[name] = max(round(sec, 2), 0.01)
             elif gone is not None:
                 gone.append(name)
+        if lines == 0:
+            raise ValueError(f'{path}: no CI-SHARD-COST line (a failed shard never prints them: use the logs of a green run)')
+        if notices != [lines]:
+            raise ValueError(f'{path}: the log holds {lines} CI-SHARD-COST line(s) but its notice lines say {notices} '
+                             'test files (expected exactly one notice, equal to the number of lines)')
         if len(mine) != 1:
             raise ValueError(f'{path}: expected one --ci-shard=I/N line, found {sorted(mine)}')
         shards.extend(mine)

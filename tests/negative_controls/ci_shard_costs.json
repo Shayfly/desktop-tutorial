@@ -334,6 +334,74 @@
     "test_the_shard_jobs_always_read_the_committed_table",
     "test_the_plugin_places_each_file_where_the_table_says"
    ]
+  },
+  {
+   "id": "NC20",
+   "what": "the refresh accepts the log of a failed shard (a log with no CI-SHARD-COST line)",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "        if lines == 0:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_log_of_a_failed_shard_raises_and_names_the_log"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the refresh does not compare the cost lines of a log with its notice",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "        if notices != [lines]:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_log_whose_cost_lines_differ_from_its_notice_raises_with_both_numbers"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "an earlier step points the shards at another table through $GITHUB_ENV",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n",
+     "new": "      - run: echo \"PYTEST_ADDOPTS=--ci-shard-costs=/dev/null\" >> \"$GITHUB_ENV\"\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a step sets PYTEST_PLUGINS in its env",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n",
+     "new": "      - run: echo plugins\n        env:\n          PYTEST_PLUGINS: scripts.other\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
   }
  ]
 }
