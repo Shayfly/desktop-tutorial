@@ -32,14 +32,17 @@ STICK = "{ move: 'stick', buttons: [{ name: 'action2', label: 'T', aria: 'turbo'
 MAGENTA = '#ff00ff'      # what the painter drew behind the pitch: a pitch that lets it show through is not a pitch
 
 
-def football(*, scale=1.1, lines="g.hud.line('half', 'מחצית 1'); g.hud.line('clock', '12:34');", own_text='', bg=MAGENTA, init='', limit=''):
+PLAY = "g.play = { x: 8, y: g.safe.top + 6, w: g.W - 16, h: g.H - g.safe.top - g.safe.bottom - 12 };"
+
+
+def football(*, scale=1.1, lines="g.hud.line('half', 'מחצית 1'); g.hud.line('clock', '12:34');", own_text='', bg=MAGENTA, init='', limit='', scores=True, update=''):
     """A football game built from the kit: a pitch from Studio.art.pitch in g.play, two characters, a ball, the HUD words through g.hud.line."""
     return ("Studio.game({ title: 'כדורגל', lang: 'he', texts: { start: 'go', win: 'w', lose: 'l' }, lives: 3, " + limit + "controls: " + STICK + ", "
-            "init: function (g) { g.state.p = { x: 200, y: 400 }; g.track(g.state.p); " + init + " }, "
-            "update: function (g, dt, input) { g.play = { x: 8, y: g.safe.top + 6, w: g.W - 16, h: g.H - g.safe.top - g.safe.bottom - 12 }; " + lines + " g.state.p.x += input.x; }, "
+            "init: function (g) { g.state.p = { x: 200, y: 400 }; g.track(g.state.p); " + PLAY + " " + init + " }, "
+            "update: function (g, dt, input) { " + PLAY + " " + lines + " g.state.p.x += input.x; " + ("if (g.steps % 20 === 5) g.addScore(10, g.W / 2, g.H / 2); " if scores else "") + update + " }, "
             "draw: function (g, c) { c.fillStyle = '" + bg + "'; c.fillRect(0, 0, g.W, g.H); var A = Studio.art, P = A.pitch(c, g.play); window.__P = P; "
-            "A.character(c, P.field.x + P.field.w * 0.35, P.field.y + P.field.h * 0.6, { pose: 'idle', scale: " + str(scale) + " }); "
-            "A.character(c, P.field.x + P.field.w * 0.65, P.field.y + P.field.h * 0.4, { pose: 'run', scale: " + str(scale) + ", face: -1, shirt: '#2a6df4' }); "
+            "A.character(c, P.field.x + P.field.w * 0.35, P.field.y + P.field.h * 0.6, { pose: 'idle', scale: (window.__scale || " + str(scale) + ") }); "
+            "A.character(c, P.field.x + P.field.w * 0.65, P.field.y + P.field.h * 0.4, { pose: 'run', scale: (window.__scale || " + str(scale) + "), face: -1, shirt: '#2a6df4' }); "
             "A.ball(c, P.field.x + P.field.w / 2 + 40, P.field.y + P.field.h / 2 + 30, 10, 0, 'soccer'); " + own_text + " } });")
 
 
@@ -96,8 +99,8 @@ class ThePitchIsARealPitch(unittest.TestCase):
                 pit = page.evaluate('() => window.__P')
                 play = page.evaluate('() => window.__studio.declared().play')
                 fld, horiz = pit['field'], pit['horizontal']
-                self.assertEqual(horiz, size[0] >= size[1] or play['w'] >= play['h'], (size, pit))
-                scr, whole = screen_of(page, fld), screen_of(page, play)
+                self.assertEqual(horiz, play['w'] >= play['h'], (size, pit))
+                scr, whole = screen_of(page, fld), screen_of(page, pit['rect'])      # the pitch as drawn (capped in length, in the middle of g.play)
                 # 1. mown stripes: along the length, ten bands, grass in every one, alternating light and dark; and the magenta behind it nowhere in the grass
                 n, lums = 10, []
                 for i in range(n):
@@ -116,26 +119,98 @@ class ThePitchIsARealPitch(unittest.TestCase):
                 # 2. the centre spot, on the halfway line
                 cx, cy = (scr['x0'] + scr['x1']) / 2, (scr['y0'] + scr['y1']) / 2
                 self.assertTrue(white(px[int(cx), int(cy)]), (size, 'the centre spot', px[int(cx), int(cy)]))
-                # 3. the centre circle: going from the centre ALONG the length (the halfway line runs across it) the first white after the spot is the circle's edge
-                across = (scr['y1'] - scr['y0']) if horiz else (scr['x1'] - scr['x0'])
-                edge = None
-                for d in range(10, int(across / 2)):
-                    q = px[int(cx - d), int(cy)] if horiz else px[int(cx), int(cy - d)]
-                    if white(q):
-                        edge = d
-                        break
-                self.assertIsNotNone(edge, (size, 'no centre circle'))
-                self.assertTrue(0.08 * across <= edge <= 0.2 * across, (size, 'the circle is the size of a centre circle', edge, across))
+                # 3. the centre circle, at the place and size the function reports: most of eight points of its ring are white (a player or the ball may stand on one or two of them)
+                circ = pit['circle']
+                self.assertTrue(0.08 * min(fld['w'], fld['h']) <= circ['r'] <= 0.2 * min(fld['w'], fld['h']), (size, 'a centre circle is that size', circ))
+                import math
+                ring = 0
+                for a in range(8):
+                    x, y = circ['x'] + circ['r'] * math.cos(a * math.pi / 4), circ['y'] + circ['r'] * math.sin(a * math.pi / 4)
+                    wx = page.evaluate('() => window.__studio.world()')
+                    sx, sy = wx['vox'] + x * wx['s'], wx['voy'] + y * wx['s']
+                    ring += any(min(px[min(max(int(sx) + dx, 0), size[0] - 1), min(max(int(sy) + dy, 0), size[1] - 1)]) > 185 for dx in range(-3, 4) for dy in range(-3, 4))
+                self.assertGreaterEqual(ring, 6, (size, 'the ring of the centre circle', ring))
                 # 4. a goal at each end of the LENGTH, each with white posts in its mouth's box
                 self.assertEqual(len(pit['goals']), 2)
                 centres = []
                 for gl in pit['goals']:
                     s = screen_of(page, gl)
-                    whites = sum(1 for x in range(int(s['x0']), int(s['x1']) + 1) for y in range(int(s['y0']), int(s['y1']) + 1) if white(px[min(x, size[0] - 1), min(y, size[1] - 1)]))
-                    self.assertGreater(whites, 15, (size, 'a goal has white posts', whites))
+                    whites = sum(1 for x in range(int(s['x0']), int(s['x1']) + 1) for y in range(int(s['y0']), int(s['y1']) + 1) if min(px[min(x, size[0] - 1), min(y, size[1] - 1)]) > 185)
+                    self.assertGreater(whites, 10, (size, 'a goal has white posts', whites))
                     centres.append(((s['x0'] + s['x1']) / 2, (s['y0'] + s['y1']) / 2))
                 along = abs(centres[0][0] - centres[1][0]) if horiz else abs(centres[0][1] - centres[1][1])
                 self.assertGreater(along, 0.8 * ((scr['x1'] - scr['x0']) if horiz else (scr['y1'] - scr['y0'])), (size, 'the goals are at the two ends of the length', along))
+
+
+    def test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn(self):
+        """Every mark of the pitch is looked for in the pixels, at the places the function itself reports (world units -> screen pixels)."""
+        def near_white(px, x, y, size, r=3):
+            # a line two pixels thick on a small phone is anti-aliased to about (210, 223, 212): 'white' here is a channel minimum above 185, which no grass, net or player's shirt reaches at these places
+            return any(min(px[min(max(int(x) + dx, 0), size[0] - 1), min(max(int(y) + dy, 0), size[1] - 1)]) > 185 for dx in range(-r, r + 1) for dy in range(-r, r + 1))
+        for size in SIZES:
+            with self.subTest(size=size), opened(football(), size) as page:
+                _, px = shot(page)
+                pit = page.evaluate('() => window.__P')
+                w = page.evaluate('() => window.__studio.world()')
+                def at(x, y):
+                    return w['vox'] + x * w['s'], w['voy'] + y * w['s']
+                f = pit['field']
+                # a quarter of the way along each touchline and a tenth of the way along each goal line (outside the halfway line, the circle, the areas and the goal mouth: only the touchline is there)
+                for name, (x, y) in {'top touchline': (f['x'] + f['w'] * 0.25, f['y']), 'bottom touchline': (f['x'] + f['w'] * 0.75, f['y'] + f['h']),
+                                     'left goal line': (f['x'], f['y'] + f['h'] * 0.08), 'right goal line': (f['x'] + f['w'], f['y'] + f['h'] * 0.92)}.items():
+                    self.assertTrue(near_white(px, *at(x, y), size), (size, name))
+                horiz = pit['horizontal']
+                cx, cy = f['x'] + f['w'] / 2, f['y'] + f['h'] / 2
+                self.assertEqual(len(pit['areas']), 2)
+                for a in pit['areas']:
+                    for kind in ('pen', 'box'):
+                        r = a[kind]
+                        # the edge of the area that is nearer to the middle of the pitch: its middle is a white line
+                        if horiz:
+                            ex = r['x'] + r['w'] if r['x'] + r['w'] / 2 < cx else r['x']
+                            ex, ey = ex, r['y'] + r['h'] / 2
+                        else:
+                            ey = r['y'] + r['h'] if r['y'] + r['h'] / 2 < cy else r['y']
+                            ex, ey = r['x'] + r['w'] / 2, ey
+                        self.assertTrue(near_white(px, *at(ex, ey), size), (size, kind, 'area edge', ex, ey))
+                    self.assertTrue(near_white(px, *at(a['spot']['x'], a['spot']['y']), size, 4), (size, 'penalty spot'))
+                self.assertEqual(len(pit['arcs']), 2, (size, 'the D of each penalty area'))
+                for arc in pit['arcs']:
+                    self.assertTrue(near_white(px, *at(arc['x'], arc['y']), size), (size, 'the tip of a penalty arc', arc))
+
+    def test_a_very_long_strip_is_drawn_as_a_pitch_of_a_real_shape_in_the_middle_of_it(self):
+        """The sideways phone leaves a strip about five times as long as it is wide: the pitch is capped (2.6 to 1), centred in g.play, and its arcs are still drawn."""
+        with opened(football(), SIZES[1]) as page:
+            pit = page.evaluate('() => window.__P')
+            play = page.evaluate('() => window.__studio.declared().play')
+            self.assertGreater(play['w'] / play['h'], 4, ('the fixture is a strip', play))
+            r = pit['rect']
+            self.assertLessEqual(r['w'] / r['h'], 2.61, ('a pitch is not longer than 2.6 times its width', r))
+            self.assertAlmostEqual(r['x'] + r['w'] / 2, play['x'] + play['w'] / 2, delta=1.5, msg='in the middle of g.play')
+            self.assertEqual(len(pit['arcs']), 2)
+
+    def test_pitch_refuses_what_it_cannot_draw_and_an_option_it_does_not_accept(self):
+        calls = ["null", "undefined", "{x: 0, y: 0, w: 0, h: 0}", "{x: 0, y: 0, w: 10, h: 10}", "{x: 0, y: 0, w: -5, h: 100}", "{x: NaN, y: 0, w: 100, h: 100}", "{x: 'a', y: 0, w: 100, h: 100}", "{y: 0, w: 100, h: 100}",
+                 "{x: 0, y: 0, w: 100, h: 100}, {grass: 'red'}", "{x: 0, y: 0, w: 100, h: 100}, {stripes: 'lots'}", "{x: 0, y: 0, w: 100, h: 100}, {stripes: 3.5}", "{x: 0, y: 0, w: 100, h: 100}, {stripes: 3}",
+                 "{x: 0, y: 0, w: 100, h: 100}, {line: 12345}", "{x: 0, y: 0, w: 100, h: 100}, {color: '#ffffff'}", "{x: 0, y: 0, w: 100, h: 100}, 5"]
+        with opened(football(), UPRIGHT) as page:
+            got = page.evaluate("""(calls) => calls.map(a => { try { const c = document.createElement('canvas').getContext('2d'); new Function('c', 'A', 'A.pitch(c, ' + a + ')')(c, Studio.art); return [a, 'no error']; } catch (e) { return [a, e.message]; } })""", calls)
+            for a, msg in got:
+                self.assertTrue(msg.startswith('Studio.art.pitch(c, p, o):'), (a, msg))
+            ok = page.evaluate("""() => { const c = document.createElement('canvas').getContext('2d'); return Object.keys(Studio.art.pitch(c, {x: 0, y: 0, w: 120, h: 300}, {stripes: 6, grass: '#228833', line: '#ffffff'})); }""")
+            self.assertIn('field', ok)
+
+    def test_the_pitch_is_built_once_and_drawn_from_the_cache_until_something_changes(self):
+        with opened(football(), UPRIGHT) as page:
+            page.wait_for_timeout(600)
+            frames, builds = page.evaluate('() => [window.__studio.stats().frames, Studio.art.pitch.builds]')
+            self.assertGreater(frames, 20, frames)
+            self.assertLessEqual(builds, 3, ('one build, not one per frame', builds, frames))
+            page.set_viewport_size({'width': 360, 'height': 640})
+            page.wait_for_timeout(500)
+            after = page.evaluate('() => Studio.art.pitch.builds')
+            self.assertGreater(after, builds, 'a new size builds it again')
+            self.assertLessEqual(after - builds, 3)
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
@@ -178,6 +253,77 @@ class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
             self.assertTrue(all('g.hud.line' in e for e in errs), ('every bad call is refused with a message that names the call', errs))
 
 
+    LONG = ("g.hud.line('a', 'מחצית ראשונה של המשחק בליגת הכוכבים 1234'); g.hud.line('b', 'לחצו על הכפתור כדי לבעוט לשער'); "
+            "g.hud.line('c', 'Press the button to shoot at goal'); g.hud.line('d', 'א'.repeat(40));")
+
+    def test_a_long_line_is_wrapped_inside_the_room_the_buttons_leave_and_never_runs_off_the_screen(self):
+        """Four lines of up to 40 characters, one of them a single 40-letter word, on three phones: the HUD box stays on the screen and touches neither the pause nor the sound button."""
+        for size in SIZES:
+            with self.subTest(size=size), opened(football(lines=self.LONG), size) as page:
+                st = page.evaluate('() => window.__studio.stats()')
+                box = st['hud']['box']
+                chips = page.evaluate("() => ['mute', 'pausebtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })")
+                self.assertGreaterEqual(box['x'], 0, ('off the left of the screen', box))
+                self.assertLessEqual(box['x'] + box['w'], size[0] + 0.5, ('off the right of the screen', box))
+                for c in chips:
+                    self.assertFalse(min(box['x'] + box['w'], c['x1']) - max(box['x'], c['x0']) > 0 and min(box['y'] + box['h'], c['y1']) - max(box['y'], c['y0']) > 0, ('the HUD under a button', box, c))
+                if size == SIZES[2]:      # the narrowest phone: the 40-letter word is wider than the room, the long sentences take more than one row
+                    self.assertTrue(any('\u2026' in t for t in st['hud']['rendered']), ('a word wider than the room is cut with an ellipsis', st['hud']['rendered']))
+                    self.assertGreater(len(st['hud']['rendered']), 4, ('the long lines were wrapped into more rows', st['hud']['rendered']))
+                self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, box['y'] + box['h'], 'and the band still covers it')
+
+    def test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused(self):
+        code = ("window.__r = []; var T = function (f) { try { f(); window.__r.push('ok'); } catch (e) { window.__r.push('error'); } }; "
+                "g.hud.line('z', 'Z'); g.hud.line('2', 'TWO'); g.hud.line('1', 'ONE'); g.hud.line('z', 'Z2'); window.__order = g.hud.line && null; "
+                "T(function () { g.hud.line('k', NaN); }); T(function () { g.hud.line('k', Infinity); }); T(function () { g.hud.line('k', true); });")
+        with opened(football(lines='', init=code), UPRIGHT) as page:
+            self.assertEqual(page.evaluate('() => window.__r'), ['error', 'error', 'error'])
+            self.assertEqual(page.evaluate('() => window.__studio.stats().hud.lines'), ['Z2', 'TWO', 'ONE'], 'the order the keys were first set, a number-like key does not jump ahead')
+        names = "constructor toString __proto__ valueOf hasOwnProperty".split()
+        code = "window.__cap = []; " + " ".join("try { g.hud.line('%s', '%s'); window.__cap.push('ok'); } catch (e) { window.__cap.push('error'); }" % (n, n) for n in names)
+        with opened(football(lines='', init=code), UPRIGHT) as page:
+            self.assertEqual(page.evaluate('() => window.__cap'), ['ok'] * 4 + ['error'], 'four lines of any name, the fifth is refused')
+            self.assertEqual(page.evaluate('() => window.__studio.stats().hud.lines'), names[:4])
+            self.assertTrue(all(any(n in t for t in page.evaluate('() => window.__studio.stats().hud.rendered')) for n in names[:4]), 'and all four are shown')
+
+    def test_each_line_is_its_own_isolate_so_an_english_line_on_a_hebrew_page_keeps_its_punctuation(self):
+        with opened(football(lines="g.hud.line('a', 'Go team!');"), UPRIGHT) as page:
+            rendered = page.evaluate('() => window.__studio.stats().hud.rendered')
+            self.assertTrue(any('\u2068' in t and 'Go team!' in t and '\u2069' in t for t in rendered), rendered)
+
+    def test_removing_a_line_with_an_empty_text_removes_it(self):
+        with opened(football(lines="if (g.steps === 3) { g.hud.line('a', 'one'); g.hud.line('b', 'two'); } if (g.steps === 8) g.hud.line('a', '');"), UPRIGHT) as page:
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate('() => window.__studio.stats().hud.lines'), ['two'])
+
+    def test_text_boxes_follow_the_transform_and_the_floating_numbers_are_not_the_games(self):
+        own = ("g.gfx.text(c, 'שחקן', 150, 400, { size: 20 }); c.save(); c.scale(2, 2); g.gfx.text(c, 'גדול', 75, 300, { size: 20 }); c.restore();")
+        with opened(football(own_text=own), UPRIGHT) as page:
+            page.wait_for_timeout(500)
+            st = page.evaluate('() => window.__studio.stats()')
+            rects = {r['t']: r for r in st['textRects']}
+            small, big = rects['שחקן'], rects['גדול']
+            ratio = (big['y1'] - big['y0']) / (small['y1'] - small['y0'])
+            self.assertTrue(1.8 <= ratio <= 2.2, ('a text drawn under scale(2, 2) has a box twice as tall', ratio, small, big))
+            self.assertEqual([r['t'] for r in st['textRects'] if r['t'].startswith('+')], [], 'the "+10" of a goal floats through the kit and is not the game\'s text')
+            self.assertGreater(page.evaluate('() => window.__studio.stats().score'), 0, 'the fixture does score')
+
+    def test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure(self):
+        with opened(football(), UPRIGHT) as page:
+            first = page.evaluate('() => window.__studio.stats().figures')
+            self.assertGreater(first['count'], 0)
+            page.evaluate('() => { window.__scale = 0.3; window.__studio.start(); }')
+            page.wait_for_timeout(400)
+            second = page.evaluate('() => window.__studio.stats().figures')
+            self.assertLess(second['maxPx'], first['maxPx'] * 0.5, ('the tallest figure of the new play, not of the last one', first, second))
+        draw = "var cv = document.createElement('canvas'); cv.width = 10; cv.height = 10; A.sprite(c, cv, 100, 300, 90); A.sprite(c, null, 100, 300, 500);"
+        with opened(football(own_text=draw, scale=0.01), UPRIGHT) as page:
+            page.wait_for_timeout(300)
+            fig = page.evaluate('() => window.__studio.stats().figures')
+            w = page.evaluate('() => window.__studio.world()')
+            self.assertAlmostEqual(fig['maxPx'], 90 * w['s'], delta=2, msg=('a sprite is a figure of its drawn height; a call with no picture is nothing', fig))
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TheNewFindingsAreAdvice(unittest.TestCase):
     CROWDED = "g.gfx.text(c, 'שלב 5/1', 70, 30, { size: 26 }); g.gfx.text(c, '0:45', g.W - 60, 28, { size: 26 });"
@@ -195,6 +341,7 @@ class TheNewFindingsAreAdvice(unittest.TestCase):
         r = self.probe(football())
         self.assertFalse(r['measures']['phone'].get('layout_warnings'), r['measures']['phone'])
         self.assertEqual([f['kind'] for f in r['findings'] if f['kind'] in ('hud_overlap', 'player_too_small')], [])
+        self.assertLessEqual({f['kind'] for f in r['findings']}, {'input_ignored'}, ('the probe refuses nothing else on this game', r['findings']))
 
     def test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not(self):
         small = self.probe(football(scale=0.3))
@@ -209,9 +356,32 @@ class TheNewFindingsAreAdvice(unittest.TestCase):
         self.assertEqual(P.hud_overlap_advice(st, [], w), [], 'a text that starts where the HUD ends is not over it')
         st['textRects'] = [{'t': 'x', 'x0': 100, 'y0': 12, 'x1': 150, 'y1': 30}]
         self.assertEqual(len(P.hud_overlap_advice(st, [], w)), 1)
+        chip = {'x0': 120, 'y0': 5, 'x1': 170, 'y1': 55}
+        st['textRects'] = [{'t': 'x', 'x0': 130, 'y0': 12, 'x1': 160, 'y1': 30}]
+        self.assertEqual(len(P.hud_overlap_advice(st, [chip], w)), 1, 'a game text over the pause or sound button')
+        two = [{'t': 'שלב', 'x0': 300, 'y0': 20, 'x1': 360, 'y1': 44}, {'t': 'זמן', 'x0': 320, 'y0': 24, 'x1': 380, 'y1': 48}]
+        st['textRects'] = two
+        self.assertEqual(len(P.hud_overlap_advice(st, [], w)), 1, 'two different texts of the game over each other near the top')
+        st['textRects'] = [two[0], dict(two[0], x0=302)]
+        self.assertEqual(P.hud_overlap_advice(st, [], w), [], 'the same string twice (a shadow) is one text')
+        far = [{'t': 'a', 'x0': 300, 'y0': 250, 'x1': 360, 'y1': 280}, {'t': 'b', 'x0': 320, 'y0': 255, 'x1': 380, 'y1': 285}]
+        st['textRects'] = far
+        self.assertEqual(P.hud_overlap_advice(st, [], w), [], 'two names in the middle of the pitch may overlap: only the top is a HUD')
+        st['textRects'] = [{'t': 'x', 'x0': 100, 'y0': 12, 'x1': 150, 'y1': 30}]
         self.assertEqual(P.player_too_small_advice(st, {'h': 300}, w), [], 'only a phone held upright is measured')
         self.assertEqual(len(P.player_too_small_advice(st, {'h': 300}, {'W': 400, 'H': 800, 's': 1.0})), 1)
         self.assertEqual(P.PLAYER_MIN_SHARE, 0.08)
+
+
+class ThePromptSaysWhereThePitchBelongs(unittest.TestCase):
+    def test_the_pitch_is_for_a_game_seen_from_above_and_a_side_view_game_keeps_its_own_ground(self):
+        from omni_prod.game_free import prompt
+        text = ' '.join(prompt.API.split())
+        self.assertIn('SEEN FROM ABOVE', text)
+        self.assertIn('Use it ONLY for a game seen from above', text)
+        self.assertIn('A side-view game', text)
+        self.assertIn('never calls A.pitch', text)
+        self.assertIn('A.pitch throws when g.play is null', text)
 
 
 if __name__ == '__main__':

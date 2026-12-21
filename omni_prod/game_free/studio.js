@@ -256,7 +256,7 @@
     function noteFigure(c, h) { try { var m = c.getTransform(), px = h * Math.hypot(m.a, m.b) / view.dpr; if (g.status === 'playing' && isFinite(px)) { figures.count += 1; if (px > figures.maxPx) figures.maxPx = px; } } catch (e) { /* no transform: not counted */ } }
     (function () { var AR = window.StudioArt, rawChar = AR.character, rawSprite = AR.sprite;
       AR.character = function (c, x, y, o) { noteFigure(c, 100 * ((o && +o.scale) || 1)); return rawChar.apply(this, arguments); };
-      AR.sprite = function (c, img, x, y, h) { noteFigure(c, +h); return rawSprite.apply(this, arguments); }; })();
+      AR.sprite = function (c, img, x, y, h) { if (img) noteFigure(c, +h); return rawSprite.apply(this, arguments); }; })();      // a sprite call with no picture draws nothing and is not a figure
     c2.fillText = function () { return rawFillText.apply(c2, textArgs(arguments)); };
     c2.strokeText = function () { return rawStrokeText.apply(c2, textArgs(arguments)); };
     var isolatedFill = c2.fillText, isolatedStroke = c2.strokeText;          // the two wrappers above, which isolate counters; these two only note where a text is drawn
@@ -472,7 +472,7 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
-      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = {}; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
+      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -507,22 +507,23 @@
     // ---- the HUD: its own top layer. It is drawn after everything the game draws (draw, the effects, drawUI), on a dark rounded backdrop, so a sprite that flies through the top of
     // the screen passes UNDER it and the words stay readable on any background (the owner's game: a star behind "best 50", an asteroid under the pause button). The band it takes,
     // with the pause and sound buttons, is g.safe.top: a game keeps what matters below it, as it keeps it above g.safe.bottom.
-    // g.hud.line(key, text): a line of the game's own (the stage, the half, the timer of a match, a hint) that the kit writes INSIDE its HUD, wrapped with the score, so the game's words and the kit's
-    // are one layer and cannot be drawn over each other. text '' or null removes the line. At most 4 lines of 40 characters; a play starts with none.
-    var hudLines = {};
+    // g.hud.line(key, text): a line of the game's own (the stage, the half, the timer of a match, a hint) that the kit writes INSIDE its HUD, wrapped with the score: a line wider than the room the pause and
+    // sound buttons leave is wrapped at its spaces (or cut with an ellipsis), so it never runs under them or off the screen. text '' or null removes the line. At most 4 lines of 40 characters, kept in the order they
+    // were first set; a play starts with none. Each line is its own bidirectional isolate, so an English line on a Hebrew page keeps its own punctuation.
+    var hudLines = Object.create(null), hudOrder = [];
     g.hud = { line: function (key, text) {
       if (typeof key !== 'string' || !/^[A-Za-z0-9_.-]{1,24}$/.test(key)) fail('g.hud.line(key, text): key is 1-24 letters, digits, _ . -');
-      if (text === null || text === undefined || text === '') { delete hudLines[key]; return; }
-      if (typeof text !== 'string' && typeof text !== 'number') fail('g.hud.line(key, text): text is a string (or a number)');
+      if (text === null || text === undefined || text === '') { if (key in hudLines) { delete hudLines[key]; hudOrder.splice(hudOrder.indexOf(key), 1); } return; }
+      if (!(typeof text === 'string' || (typeof text === 'number' && isFinite(text)))) fail('g.hud.line(key, text): text is a string or a finite number');
       text = String(text); if (text.length > 40) fail('g.hud.line(key, text): text is at most 40 characters');
-      if (!hudLines[key] && Object.keys(hudLines).length >= 4) fail('g.hud.line: at most 4 lines at once; remove one first (g.hud.line(key, ""))');
+      if (!(key in hudLines)) { if (hudOrder.length >= 4) fail('g.hud.line: at most 4 lines at once; remove one first (g.hud.line(key, ""))'); hudOrder.push(key); }
       hudLines[key] = text; } };
     var hudBox = null, hudCache = { key: null, lay: null }, CHIPS_PX = 136;      // the sound and pause buttons, from the screen's edge: max(10 px, inset) + 48 + 10 + 48, and a 20 px gap
     function hudParts() { var out = [L.score + ' ' + g.score];
       if (def.lives !== undefined) out.push('♥'.repeat(Math.max(0, g.lives)));
       if (def.timeLimit) out.push(L.time + ' ' + Math.max(0, Math.ceil(def.timeLimit - g.time)));
       if (g.best) out.push(L.best + ' ' + g.best);
-      Object.keys(hudLines).forEach(function (k) { out.push(hudLines[k]); });
+      hudOrder.forEach(function (k) { out.push('\u2068' + hudLines[k] + '\u2069'); });
       return out; }
     function hudExtras() { var r = [];
       if (goal) r.push(goal);
@@ -535,7 +536,20 @@
       if (hudCache.key === key) return hudCache.lay;
       var avail = Math.max(size * 6, g.W - CHIPS_PX / view.s - pad * 2), lines = [], cur = '', xrows = [], row = [], rw = 0;
       c2.save(); c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; c2.direction = rtl ? 'rtl' : 'ltr';
-      parts.forEach(function (p) { var t = cur ? cur + sep + p : p; if (cur && c2.measureText(isolate(t)).width > avail) { lines.push(cur); cur = p; } else cur = t; });
+      function fitLines(p) {      // a part wider than the room: wrapped at its spaces, a word wider than the room is cut with an ellipsis; each piece keeps the part's own isolate
+        var iso = p.charAt(0) === '\u2068', raw = iso ? p.slice(1, -1) : p, words = raw.split(' '), out = [], line = '', w;
+        function wrap(t) { return iso ? '\u2068' + t + '\u2069' : t; }
+        function fits(t) { return c2.measureText(isolate(wrap(t))).width <= avail; }
+        words.forEach(function (word) {
+          var t = line ? line + ' ' + word : word;
+          if (fits(t)) { line = t; return; }
+          if (line) { out.push(wrap(line)); line = ''; }
+          if (fits(word)) { line = word; return; }
+          w = word; while (w.length > 1 && !fits(w + '\u2026')) w = w.slice(0, -1); line = w + '\u2026'; });
+        if (line) out.push(wrap(line)); return out; }
+      parts.forEach(function (p) {
+        if (c2.measureText(isolate(p)).width > avail) { var pieces = fitLines(p); if (cur) lines.push(cur); for (var q = 0; q < pieces.length - 1; q++) lines.push(pieces[q]); cur = pieces[pieces.length - 1]; return; }
+        var t = cur ? cur + sep + p : p; if (cur && c2.measureText(isolate(t)).width > avail) { lines.push(cur); cur = p; } else cur = t; });
       lines.push(cur); lines = lines.map(function (l) { return { t: isolate(l), w: c2.measureText(isolate(l)).width }; });
       c2.font = '700 ' + size * 0.8 + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
       extras.forEach(function (r) { var w = c2.measureText(r.label).width + size * 0.4 + bar;
@@ -613,7 +627,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    hud: { box: hudBox, top: g.safe.top, lines: Object.keys(hudLines).map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;

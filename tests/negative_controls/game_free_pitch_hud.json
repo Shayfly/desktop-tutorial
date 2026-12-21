@@ -110,7 +110,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "Object.keys(hudLines).forEach(function (k) { out.push(hudLines[k]); });",
+     "old": "hudOrder.forEach(function (k) { out.push('\\u2068' + hudLines[k] + '\\u2069'); });",
      "new": ""
     }
    ],
@@ -170,7 +170,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "goal = null; clearMeters(); hudLines = {}; textRects = {};",
+     "old": "goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {};",
      "new": "goal = null; clearMeters(); textRects = {};"
     }
    ],
@@ -299,6 +299,436 @@
    ],
    "expect_failed": [
     "test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP6",
+   "what": "the penalty and goal areas are not drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.rect(k ? ex - pa : ex, fy + (fh - pw) / 2, pa, pw); c.rect(k ? ex - ga : ex, fy + (fh - gw) / 2, ga, gw);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn"
+   ],
+   "expect_failed": [
+    "test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP7",
+   "what": "the penalty arcs (the D) are not drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "var withArc = ang > 0.05;",
+     "new": "var withArc = false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn"
+   ],
+   "expect_failed": [
+    "test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP8",
+   "what": "the touchlines are not drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.beginPath(); c.rect(fx, fy, fw, fh); c.moveTo(fx + fw / 2, fy);",
+     "new": "c.beginPath(); c.moveTo(fx + fw / 2, fy);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn"
+   ],
+   "expect_failed": [
+    "test_touchlines_both_penalty_and_goal_areas_their_spots_and_arcs_are_drawn"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP9",
+   "what": "a pitch is stretched to any shape: no cap on its length",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "var PITCH_MAX_RATIO = 2.6,",
+     "new": "var PITCH_MAX_RATIO = 99,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_a_very_long_strip_is_drawn_as_a_pitch_of_a_real_shape_in_the_middle_of_it"
+   ],
+   "expect_failed": [
+    "test_a_very_long_strip_is_drawn_as_a_pitch_of_a_real_shape_in_the_middle_of_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP10",
+   "what": "the pitch is rebuilt on every frame: no cache",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "if (canCache && pitchCache && pitchCache.key === key && pitchCache.k === k)",
+     "new": "if (false)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_the_pitch_is_built_once_and_drawn_from_the_cache_until_something_changes"
+   ],
+   "expect_failed": [
+    "test_the_pitch_is_built_once_and_drawn_from_the_cache_until_something_changes"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP11",
+   "what": "pitch accepts null, a tiny rectangle and options it does not know",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "function pitchFail(msg) { throw new Error('Studio.art.pitch(c, p, o): ' + msg); }",
+     "new": "function pitchFail(msg) { }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_pitch_refuses_what_it_cannot_draw_and_an_option_it_does_not_accept"
+   ],
+   "expect_failed": [
+    "test_pitch_refuses_what_it_cannot_draw_and_an_option_it_does_not_accept"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH6",
+   "what": "a long HUD line is not wrapped: it runs under the buttons and off the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (c2.measureText(isolate(p)).width > avail) { var pieces = fitLines(p);",
+     "new": "if (false) { var pieces = fitLines(p);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_a_long_line_is_wrapped_inside_the_room_the_buttons_leave_and_never_runs_off_the_screen"
+   ],
+   "expect_failed": [
+    "test_a_long_line_is_wrapped_inside_the_room_the_buttons_leave_and_never_runs_off_the_screen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH7",
+   "what": "the HUD lines are sorted instead of kept in the order they were set",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "hudOrder.push(key); }",
+     "new": "hudOrder.push(key); hudOrder.sort(); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused"
+   ],
+   "expect_failed": [
+    "test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH8",
+   "what": "an empty text no longer removes a HUD line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (key in hudLines) { delete hudLines[key]; hudOrder.splice(hudOrder.indexOf(key), 1); } return; }",
+     "new": "return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_removing_a_line_with_an_empty_text_removes_it"
+   ],
+   "expect_failed": [
+    "test_removing_a_line_with_an_empty_text_removes_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH9",
+   "what": "NaN is accepted as the text of a HUD line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(typeof text === 'number' && isFinite(text))",
+     "new": "(typeof text === 'number')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused"
+   ],
+   "expect_failed": [
+    "test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH10",
+   "what": "the HUD lines are kept in a plain object (at creation and at each new play): constructor and toString are already 'there'",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var hudLines = Object.create(null), hudOrder = [];",
+     "new": "var hudLines = {}, hudOrder = [];"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {};",
+     "new": "clearMeters(); hudLines = {}; hudOrder = []; textRects = {};"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused"
+   ],
+   "expect_failed": [
+    "test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH11",
+   "what": "a HUD line is not an isolate of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "out.push('\\u2068' + hudLines[k] + '\\u2069');",
+     "new": "out.push(hudLines[k]);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_each_line_is_its_own_isolate_so_an_english_line_on_a_hebrew_page_keeps_its_punctuation"
+   ],
+   "expect_failed": [
+    "test_each_line_is_its_own_isolate_so_an_english_line_on_a_hebrew_page_keeps_its_punctuation"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH12",
+   "what": "a text box ignores the transform's scale",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "y0: p.y - m.actualBoundingBoxAscent * p.k, y1: p.y + m.actualBoundingBoxDescent * p.k",
+     "new": "y0: p.y - m.actualBoundingBoxAscent, y1: p.y + m.actualBoundingBoxDescent"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_text_boxes_follow_the_transform_and_the_floating_numbers_are_not_the_games"
+   ],
+   "expect_failed": [
+    "test_text_boxes_follow_the_transform_and_the_floating_numbers_are_not_the_games"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH13",
+   "what": "the floating numbers count as the game's own text",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "kitText += 1; floats.forEach(function",
+     "new": "floats.forEach(function"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "}); kitText -= 1; c.globalAlpha = 1;",
+     "new": "}); c.globalAlpha = 1;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_text_boxes_follow_the_transform_and_the_floating_numbers_are_not_the_games"
+   ],
+   "expect_failed": [
+    "test_text_boxes_follow_the_transform_and_the_floating_numbers_are_not_the_games"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH14",
+   "what": "the figure count is not reset when a new play begins",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };",
+     "new": "textRects = {}; textRectsN = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure"
+   ],
+   "expect_failed": [
+    "test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH15",
+   "what": "a sprite is not counted as a figure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (img) noteFigure(c, +h);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure"
+   ],
+   "expect_failed": [
+    "test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH16",
+   "what": "a sprite call with no picture is counted as a figure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (img) noteFigure(c, +h);",
+     "new": "noteFigure(c, +h);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure"
+   ],
+   "expect_failed": [
+    "test_figures_are_counted_per_play_and_a_sprite_without_a_picture_is_not_a_figure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA6",
+   "what": "hud_overlap ignores the pause and sound buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "+ [('the pause or sound button', c) for c in chips]",
+     "new": "+ []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_the_advice_functions_ignore_an_edge_that_only_touches_and_a_sideways_phone"
+   ],
+   "expect_failed": [
+    "test_the_advice_functions_ignore_an_edge_that_only_touches_and_a_sideways_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA7",
+   "what": "hud_overlap ignores two texts of the game over each other at the top",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "top = [r for r in rects if r['y1'] <= w['voy'] + 0.25 * w['H'] * w['s']]",
+     "new": "top = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_the_advice_functions_ignore_an_edge_that_only_touches_and_a_sideways_phone"
+   ],
+   "expect_failed": [
+    "test_the_advice_functions_ignore_an_edge_that_only_touches_and_a_sideways_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA8",
+   "what": "hud_overlap counts one string drawn twice (a shadow) as two texts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if a['t'] != b['t'] and _overlaps(a, b)",
+     "new": "if _overlaps(a, b)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_the_advice_functions_ignore_an_edge_that_only_touches_and_a_sideways_phone"
+   ],
+   "expect_failed": [
+    "test_the_advice_functions_ignore_an_edge_that_only_touches_and_a_sideways_phone"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCT1",
+   "what": "the prompt no longer says the pitch is only for a game seen from above",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "Use it ONLY for a game seen from above",
+     "new": "Use it for any game"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePromptSaysWhereThePitchBelongs::test_the_pitch_is_for_a_game_seen_from_above_and_a_side_view_game_keeps_its_own_ground"
+   ],
+   "expect_failed": [
+    "test_the_pitch_is_for_a_game_seen_from_above_and_a_side_view_game_keeps_its_own_ground"
    ],
    "envs": [
     "browser"
