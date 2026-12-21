@@ -171,6 +171,59 @@
     "test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp",
     "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
    ]
+  },
+  {
+   "id": "NC10",
+   "what": "the FREE game builder (the owner's football game, the path of the incident) writes the old server with no picture types",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    server = SERVER_APP",
+     "new": "    server = 'import http.server, os\\n\\n\\nclass H(http.server.SimpleHTTPRequestHandler):\\n    def log_message(self, *a):\\n        pass\\n\\n\\nos.chdir(os.path.dirname(os.path.abspath(__file__)))\\nhttp.server.ThreadingHTTPServer((\"0.0.0.0\", 8000), H).serve_forever()\\n'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_every_picture_type_the_platform_carries_is_served_with_its_type",
+    "test_the_game_kit_writes_the_same_server",
+    "test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the no-system-types bootstrap goes back to init(files=[]), which still reads the system's type files",
+   "mutations": [
+    {
+     "file": "tests/test_game_serve.py",
+     "old": "'mimetypes.knownfiles = []\\n'\n         'mimetypes.init()\\n'",
+     "new": "'mimetypes.init(files=[])\\n'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_the_bootstrap_really_knows_no_system_types"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the in-process probe test forgets to restore mimetypes._db (the leak found in review of #873)",
+   "mutations": [
+    {
+     "file": "tests/test_game_serve.py",
+     "old": "'common_types', 'inited', '_db')",
+     "new": "'common_types', 'inited')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_both_probes_answer_webp_as_image_webp_without_system_types"
+   ]
   }
  ]
 }

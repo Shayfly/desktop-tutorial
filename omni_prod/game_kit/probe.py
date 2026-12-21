@@ -27,7 +27,7 @@ import os
 import tempfile
 from pathlib import Path
 
-# The probe is shipped to the browser sandbox as ONE file (see probe_source below), so it imports nothing from the package: this table is a copy of
+# The probe is shipped to the browser sandbox as ONE file (see sandbox_script below), so it imports nothing from the package: this table is a copy of
 # omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
 IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 
