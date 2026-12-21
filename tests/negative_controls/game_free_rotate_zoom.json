@@ -1,0 +1,188 @@
+{
+ "pr": "game-free-rotate-zoom",
+ "sha256": [
+  "tests/test_game_free_rotate_zoom_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NRZ1",
+   "what": "a turn changes the world of a running play: positions the game stored are left behind",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "else { W = lock.W; H = lock.H; } }",
+     "new": "else { /* world follows the screen */ } }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_running_play_keeps_its_world_when_the_screen_turns"
+   ],
+   "expect_failed": [
+    "test_a_running_play_keeps_its_world_when_the_screen_turns"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ2",
+   "what": "a new play keeps the old world: it is not laid out for the screen as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "lock = null; fit(); lock = { W: g.W, H: g.H };",
+     "new": "lock = lock || { W: g.W, H: g.H };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_new_play_lays_out_for_the_screen_as_it_is"
+   ],
+   "expect_failed": [
+    "test_a_new_play_lays_out_for_the_screen_as_it_is"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ3",
+   "what": "relayout is never called",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "def.relayout(g, { W: pv.W, H: pv.H })",
+     "new": "void 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_relayout_is_called_once_with_the_old_size_and_the_world_takes_the_new_one"
+   ],
+   "expect_failed": [
+    "test_relayout_is_called_once_with_the_old_size_and_the_world_takes_the_new_one"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ4",
+   "what": "g.ofPlay ignores the playing area",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "frac * (P && typeof P.h === 'number' && P.h > 0 ? P.h : g.H - g.safe.top - g.safe.bottom)",
+     "new": "frac * g.H"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_of_play_is_a_share_of_the_playing_area"
+   ],
+   "expect_failed": [
+    "test_of_play_is_a_share_of_the_playing_area"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ5",
+   "what": "the iOS gesture events are not stopped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "['gesturestart', 'gesturechange', 'gestureend'].forEach(",
+     "new": "[].forEach("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::NoZoom::test_the_page_refuses_gestures_double_clicks_and_two_fingers"
+   ],
+   "expect_failed": [
+    "test_the_page_refuses_gestures_double_clicks_and_two_fingers"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ6",
+   "what": "a second finger moving is not stopped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "e.touches.length > 1) e.preventDefault()",
+     "new": "e.touches.length > 99) e.preventDefault()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::NoZoom::test_the_page_refuses_gestures_double_clicks_and_two_fingers"
+   ],
+   "expect_failed": [
+    "test_the_page_refuses_gestures_double_clicks_and_two_fingers"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ7",
+   "what": "a double click is not stopped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "document.addEventListener('dblclick', function (e) { e.preventDefault(); }",
+     "new": "document.addEventListener('dblclick', function (e) { }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::NoZoom::test_the_page_refuses_gestures_double_clicks_and_two_fingers"
+   ],
+   "expect_failed": [
+    "test_the_page_refuses_gestures_double_clicks_and_two_fingers"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ8",
+   "what": "the viewport allows scaling",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ",user-scalable=no,viewport-fit=cover\">",
+     "new": ",viewport-fit=cover\">"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::NoZoom::test_the_viewport_forbids_scaling"
+   ],
+   "expect_failed": [
+    "test_the_viewport_forbids_scaling"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ9",
+   "what": "the canvas has no touch-action",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "height:100vh;touch-action:none}",
+     "new": "height:100vh}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::NoZoom::test_the_viewport_forbids_scaling"
+   ],
+   "expect_failed": [
+    "test_the_viewport_forbids_scaling"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

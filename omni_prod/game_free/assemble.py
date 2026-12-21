@@ -17,7 +17,8 @@ if '</script' in STUDIO.lower() or '<!--' in STUDIO:
 CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05070d;touch-action:none;-webkit-user-select:none;user-select:none;
 -webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#fff}
-#game{display:block;width:100vw;height:100vh}
+#game{display:block;width:100vw;height:100vh;touch-action:none}
+button,.chip,.tb{touch-action:none;-webkit-touch-callout:none}
 #screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;
 background:radial-gradient(ellipse at 50% 40%,rgba(10,14,30,.55),rgba(3,5,12,.88));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #screen[hidden]{display:none}
@@ -99,7 +100,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
-        '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n'
         f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
         f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'
         '<div id="screen" role="dialog" aria-live="polite"><h1 id="screen-title"></h1><p id="screen-text"></p><p id="screen-progress" hidden></p><div id="screen-stats"></div>'
