@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "f9b8588fd5edfa86209139670a3a5da34e38f2f6686741497b083188a96c20ea",
+ "reason": "nc-31-shards: the shard count 30 in this file (matrix lists [1..30], NC_SHARD /30, 'thirty' in the control texts, range(1, 31)) becomes 31, so the shard controls and the count check follow the 31-shard matrix. No control or assertion is removed or loosened; the 284 s cap is unchanged.",
+ "pr": "843",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+}

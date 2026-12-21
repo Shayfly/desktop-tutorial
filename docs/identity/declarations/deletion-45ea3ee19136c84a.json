@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "25691d54f21b8f2591466b70541c9d70ce69adb69b39a7b8ba6b9a4f037dbfa1",
+ "reason": "nc-31-shards: the matrix line [1..30] and NC_SHARD /30 are replaced by [1..31] and /31 (a 31st negative-controls shard: PR #843's merged tree plans 283.64 s at 30, 0.36 s under the 284 s cap, leaving nc_shards NC10's mutant over it; 31 plan 274.59 s). The cap, the timeout and the cost table are unchanged; every spec still runs in exactly one shard.",
+ "pr": "843",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+}

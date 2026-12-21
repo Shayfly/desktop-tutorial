@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "ada425c6b944a7c3951738f0d1aee8cb57d15004ca9f3e1b05cc4a1e6265477b",
+ "reason": "nc-31-shards: the shard count 30 in this file (matrix lists [1..30], NC_SHARD /30, 'thirty' in the control texts, range(1, 31)) becomes 31, so the shard controls and the count check follow the 31-shard matrix. No control or assertion is removed or loosened; the 284 s cap is unchanged.",
+ "pr": "843",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: left unsigned for the coordinator, per its order of 2026-12-20"
+}
