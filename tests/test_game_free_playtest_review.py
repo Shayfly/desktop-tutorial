@@ -1,0 +1,270 @@
+"""The owner's picture reviewer (2026-12-21, "מאשר אפשרות א"): ONE vision look at the playtest's three pictures, owner's account only, a cap of 0.30 USD a build,
+information only. EVERY model here is a fake: no call leaves the process, no money is spent (what a live call says, and the rate of false findings, are not measured here)."""
+import json
+import os
+import unittest
+from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest import mock
+
+from omni_prod.game_free import builder as B, flag as F, playtest_review as R
+from omni_prod.intelligence import task_policy
+from omni_prod.model_catalog import parse_model_catalog
+from omni_prod.model_policy import ModelUsePolicy
+from omni_prod.model_router import RoutingPolicy
+from omni_prod.routed_gateway import RoutedModelGateway
+
+JPEG = b'\xff\xd8\xff\xe0' + b'x' * 40
+SHOTS = {'open': JPEG, 'sideways': JPEG + b'1', 'after_taps': JPEG + b'2'}
+GOOD = {'findings': [{'kind': 'cut_off_character', 'picture': 'sideways', 'problem': 'the fighter is cut by the right edge', 'certainty': 'sure'}],
+        'not_sure': [{'kind': 'not_on_floor', 'picture': 'open', 'note': 'the floor is dark'}]}
+
+
+class FakeModel:
+    """A gateway double: answers in order, records what it was sent, reports tokens and a model like a provider gateway."""
+    accepts_task_tag = True
+
+    def __init__(self, *answers, model='gemini-3.8-flash', tokens=(6000, 800)):
+        self.answers, self.calls, self.model, self.tokens = list(answers), [], model, tokens
+        self.last_usage = None
+
+    def complete_json(self, **kw):
+        self.calls.append(kw)
+        self.last_usage = SimpleNamespace(model=self.model, input_tokens=self.tokens[0], output_tokens=self.tokens[1])
+        out = self.answers.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+
+class TheReview(unittest.TestCase):
+    def reviewer(self, *answers, **kw):
+        gw = FakeModel(*answers, **{k: kw.pop(k) for k in ('model', 'tokens') if k in kw})
+        return R.PlaytestReviewer(gw, request_text='a fighting game', today=date(2026, 12, 21), **kw), gw
+
+    def test_one_call_carries_the_three_pictures_and_what_to_check_and_the_answer_is_information(self):
+        rv, gw = self.reviewer(GOOD)
+        out = rv.review(SHOTS)
+        self.assertEqual(out['status'], 'REVIEWED')
+        self.assertEqual(len(gw.calls), 1)
+        call = gw.calls[0]
+        self.assertEqual(call['task'], 'game_playtest')
+        self.assertEqual(call['images'], (JPEG, JPEG + b'1', JPEG + b'2'))
+        for word in R.KINDS + ('not_sure', 'open', 'sideways', 'after_taps'):         # the prompt says what to check, by name, and where doubt goes
+            self.assertIn(word, call['system'] + call['user'])
+        self.assertIn('do NOT put it in "findings"', call['system'])               # the doubt goes in not_sure, never in the findings
+        self.assertEqual(out['findings'][0]['kind'], 'cut_off_character')
+        self.assertEqual(out['not_sure'][0]['kind'], 'not_on_floor')
+        self.assertTrue(out['information_only'])
+        self.assertFalse(out['corrected'])
+
+    def test_the_cost_is_metered_from_tokens_and_the_price_schedule_of_that_day(self):
+        rv, _ = self.reviewer(GOOD)
+        out = rv.review(SHOTS)
+        # 6000 x 0.75/M + 800 x 3.75/M = 0.0045 + 0.003 = 0.0075
+        self.assertEqual(Decimal(out['calls'][0]['usd']), Decimal('0.0075'))
+        self.assertEqual(out['calls'][0]['model'], 'gemini-3.8-flash')
+        self.assertEqual(out['spent_usd'], '0.0075')
+        later = R.PlaytestReviewer(FakeModel(GOOD), today=date(2027, 1, 1))              # the announced price rise of 2027-01-01 is the schedule's, not this module's
+        self.assertEqual(Decimal(later.review(SHOTS)['calls'][0]['usd']), Decimal('0.015'))
+
+    def test_a_call_that_cannot_be_metered_costs_the_estimate_never_zero(self):
+        rv, _ = self.reviewer(GOOD, model='a-model-with-no-price-row')
+        out = rv.review(SHOTS)
+        self.assertEqual(Decimal(out['calls'][0]['usd']), R.CALL_ESTIMATE_USD)
+        self.assertIn('estimate', out['calls'][0]['basis'])
+
+    def test_the_cap_is_checked_before_every_call_against_the_running_total_and_stops_only_the_review(self):
+        rv, gw = self.reviewer(*[GOOD] * 10, tokens=(2_000_000, 0))                    # each call is metered at 1.50 USD: far over the cap
+        first = rv.review(SHOTS)
+        self.assertEqual(first['status'], 'REVIEWED')
+        self.assertGreater(rv.spent, rv.cap)
+        second = rv.review(SHOTS)
+        self.assertEqual(second['status'], 'STOPPED')
+        self.assertIn('cap', second['reason'])
+        self.assertEqual(len(gw.calls), 1, 'a stopped review makes no call')
+        self.assertEqual(R.REVIEW_CAP_USD, Decimal('0.30'))
+
+    def test_the_cap_holds_in_small_steps_too(self):
+        rv, gw = self.reviewer(*[GOOD] * 80, tokens=(10_000, 1_000))                    # 0.0112 a call
+        n = 0
+        while rv.review(SHOTS)['status'] == 'REVIEWED':
+            n += 1
+            self.assertLess(n, 30)
+        self.assertLessEqual(rv.spent, rv.cap)
+        self.assertGreater(n, 5)
+
+    def test_an_answer_of_the_wrong_shape_is_corrected_once_and_only_once(self):
+        rv, gw = self.reviewer({'findings': 'none'}, GOOD)
+        out = rv.review(SHOTS)
+        self.assertEqual(out['status'], 'REVIEWED')
+        self.assertTrue(out['corrected'])
+        self.assertEqual(len(gw.calls), 2)
+        self.assertIn('not what was asked for', gw.calls[1]['user'])
+        rv, gw = self.reviewer({'findings': 'none'}, {'findings': []}, GOOD)           # wrong twice: no third call
+        out = rv.review(SHOTS)
+        self.assertEqual(out['status'], 'INVALID_ANSWER')
+        self.assertEqual(len(gw.calls), 2)
+        self.assertEqual(out['findings'] if 'findings' in out else [], [])
+
+    def test_an_unknown_kind_or_picture_is_a_wrong_shape_not_a_finding(self):
+        bad_kind = {'findings': [{'kind': 'ugly', 'picture': 'open', 'problem': 'p', 'certainty': 'sure'}], 'not_sure': []}
+        bad_pic = {'findings': [{'kind': 'blank_screen', 'picture': 'other', 'problem': 'p', 'certainty': 'sure'}], 'not_sure': []}
+        for bad in (bad_kind, bad_pic, [], 'text'):
+            rv, gw = self.reviewer(bad, bad)
+            out = rv.review(SHOTS)
+            self.assertEqual(out['status'], 'INVALID_ANSWER', bad)
+            self.assertNotIn('findings', out)
+
+    def test_a_model_that_fails_or_is_not_there_is_a_reason_not_an_exception(self):
+        rv, gw = self.reviewer(RuntimeError('no vision-capable model route'))
+        out = rv.review(SHOTS)
+        self.assertEqual(out['status'], 'NOT_RUN')
+        self.assertIn('no vision-capable', out['reason'])
+        self.assertEqual(len(gw.calls), 1)                                              # no retry loop of its own
+        self.assertEqual(R.PlaytestReviewer(FakeModel(), today=date(2026, 12, 21)).review({})['status'], 'NOT_RUN')
+
+    def test_the_prompt_and_the_answer_stay_in_the_evidence_shortened_and_without_secrets(self):
+        secret = 'AIza' + 'A' * 35
+        answer = dict(GOOD, findings=[dict(GOOD['findings'][0], problem=('the key ' + secret + ' ') + 'x' * 5000)])
+        rv = R.PlaytestReviewer(FakeModel(answer), request_text='make a fighting game ' + secret, today=date(2026, 12, 21))
+        out = rv.review(SHOTS)
+        text = json.dumps(out, ensure_ascii=False)
+        self.assertNotIn(secret, text)
+        self.assertLessEqual(len(out['answers'][0]), R.EVIDENCE_CHARS + 60)
+        self.assertLessEqual(len(out['prompt']['user']), R.EVIDENCE_CHARS + 60)
+        self.assertEqual(len(out['prompt']['sha256']), 16)
+
+    def test_what_the_model_says_is_never_a_failure_of_the_probe(self):
+        src = open(R.__file__, encoding='utf-8').read()
+        self.assertNotIn('autonomous_core', src)           # it does not even import the type of a failure
+        self.assertNotIn('findings.append', src)
+
+
+class TheRouting(unittest.TestCase):
+    """The REAL routed gateway, with doubles only at the provider: the task goes to Google's flash and to nothing else."""
+
+    def gateway(self, calls):
+        cat = json.dumps([dict(name=n, provider='x', base_url='https://x.example/v1', model=m, api_key_env='KEY', quality=q, input_per_million=i, output_per_million=o)
+                          for n, m, q, i, o in (('openai-gpt-6-1-sol', 'gpt-6.1-sol', 90, '2.00', '8.00'), ('gemini-3-8-flash', 'gemini-3.8-flash', 85, '0.75', '3.75'),
+                                                ('anthropic-claude-sonnet-5-5', 'claude-sonnet-5-5', 95, '2.00', '10.00'))])
+
+        def factory(endpoint):
+            class G:
+                last_usage = None
+
+                def complete_json(self, **kw):
+                    calls.append(endpoint.model)
+                    return dict(GOOD)
+            return G()
+        return RoutedModelGateway(ranked=parse_model_catalog(cat, {'KEY': 'k'}), routing_policy=RoutingPolicy(minimum_quality=0),
+                                  policy=ModelUsePolicy(zero_cost_mode=False, allow_external_fallback=True, external_budget_usd=Decimal('0.50'), max_external_calls_per_build=40),
+                                  gateway_factory=factory, transient_retries=0, sleep=lambda s: None)
+
+    def test_the_picture_task_goes_to_flash_and_the_ordinary_review_does_not(self):
+        calls = []
+        gw = self.gateway(calls)
+        gw.complete_json(system='s', user='u', task='game_playtest', images=(JPEG,))
+        self.assertEqual(calls, ['gemini-3.8-flash'])
+        calls.clear()
+        gw.complete_json(system='s', user='u', task='review', images=(JPEG,))
+        self.assertEqual(calls, ['gpt-6.1-sol'], 'the ordinary review keeps its own station: this change does not move it')
+
+    def test_no_other_model_is_eligible_for_the_picture_task(self):
+        for model in ('gpt-6.1-sol', 'openai-gpt-6-1-sol', 'claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5', 'gemini-3.1-flash-lite', 'gpt-6-luna'):
+            self.assertFalse(task_policy.eligible('game_playtest', model_id=model, quality=100), model)
+        for model in ('gemini-3.8-flash', 'gemini-3-8-flash'):
+            self.assertTrue(task_policy.eligible('game_playtest', model_id=model, quality=85), model)
+        self.assertEqual(task_policy.task_class('game_playtest').allow_models, task_policy.GAME_PLAYTEST_MODELS)
+
+    def test_the_model_the_owner_approved_is_one_the_gateway_may_send_pictures_to_and_has_a_price(self):
+        from omni_prod.intelligence.prices import price_at
+        from omni_prod.vision_models import accepts_images
+        self.assertTrue(accepts_images('gemini-3.8-flash'))
+        self.assertEqual(price_at('gemini-3.8-flash', date(2026, 12, 21)).input_per_million, Decimal('0.75'))
+
+
+class TheWiring(unittest.TestCase):
+    """Who gets a reviewer: the owner's build, with the flag on. Nobody else, and nothing changes with the flag off."""
+
+    def engine(self, owner, gateway=None):
+        return B.free_game_engine(gateway if gateway is not None else FakeModel(GOOD), build_id='bld_t', owner=owner)
+
+    def test_only_the_owners_build_gets_the_gateway(self):
+        self.assertIsNone(self.engine(False).executor.review_gateway)
+        self.assertIsNotNone(self.engine(True).executor.review_gateway)
+
+    def test_a_build_without_a_gateway_has_none(self):
+        ex = B.free_game_engine(None, build_id='bld_t', owner=True).executor
+        self.assertIsNone(ex.review_gateway)
+
+    def stage_with(self, owner, gateway):
+        from omni_prod.visual_qa import VisualQAExecutor
+        engine = self.engine(owner, gateway)
+        stage = engine.executor
+        visual = VisualQAExecutor(stage)
+        visual.screenshot_sink = lambda name, data: f'key/{name}'
+        engine.executor = visual
+        return stage
+
+    def result(self):
+        import base64
+        shots = {n: base64.b64encode(d).decode() for n, d in SHOTS.items()}
+        return {'ok': True, 'findings': [], 'measures': {'playtest': {'status': 'done', 'info': [], 'measures': {}, 'shots': shots}}}
+
+    def test_flag_off_no_call_and_no_review_in_the_evidence(self):
+        gw = FakeModel(GOOD)
+        stage = self.stage_with(True, gw)
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'off'}):
+            self.assertTrue(stage._report(self.result()).passed)
+        self.assertEqual(gw.calls, [])
+        self.assertNotIn('review', stage.last_probe['measures']['playtest'])
+
+    def test_flag_owner_and_the_owners_build_one_call_and_the_result_is_information_only(self):
+        gw = FakeModel(GOOD)
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(owner=True, request='a fighting game')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}):
+            report = stage._report(self.result())
+        self.assertTrue(report.passed, 'a finding of the picture review never fails the game')
+        self.assertEqual(len(gw.calls), 1)
+        review = stage.last_probe['measures']['playtest']['review']
+        self.assertEqual(review['status'], 'REVIEWED')
+        self.assertEqual(stage.last_probe['findings'], [])
+        self.assertEqual(report.failures, ())
+
+    def test_a_gateway_that_is_set_but_a_build_that_is_not_the_owners_makes_no_call(self):
+        gw = FakeModel(GOOD)
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(owner=False, request='x')            # the account is not the owner's: the flag alone is not enough
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}):
+            stage._report(self.result())
+        self.assertEqual(gw.calls, [])
+
+    def test_the_running_total_is_the_builds_not_the_rounds(self):
+        gw = FakeModel(*[GOOD] * 20, tokens=(1_000_000, 0))                 # 0.75 USD a call: over the cap after the first
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(owner=True, request='x')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}):
+            for _ in range(3):                                                # three repair rounds of one build
+                stage._report(self.result())
+        self.assertEqual(len(gw.calls), 1)
+        self.assertEqual(stage.last_probe['measures']['playtest']['review']['status'], 'STOPPED')
+
+    def test_a_review_that_raises_changes_no_verdict(self):
+        gw = FakeModel(GOOD)
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(owner=True, request='x')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}), mock.patch.object(R.PlaytestReviewer, 'review', side_effect=ValueError('boom')):
+            self.assertTrue(stage._report(self.result()).passed)
+        self.assertEqual(stage.last_probe['measures']['playtest']['review']['status'], 'NOT_RUN')
+
+    def test_the_worker_still_builds_a_game_with_no_gateway_in_the_verification_chain(self):
+        src = open(os.path.join(os.path.dirname(R.__file__), '..', 'worker_tasks.py'), encoding='utf-8').read()
+        self.assertIn('return _verification_executor(None, game_stage=stage)', src)
+        self.assertNotIn('game_playtest', src)                                # the worker is not touched by this change
+
+
+if __name__ == '__main__':
+    unittest.main()

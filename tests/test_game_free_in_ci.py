@@ -59,11 +59,12 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         steps = {s.get('name'): s for s in job['steps']}
         self.assertIn('tests/test_game_free_playtest_browser.py', steps['Playtest tests']['run'].split())
         self.assertIn('tests/test_game_free_playtest.py', steps['Playtest tests']['run'].split())
+        self.assertIn('tests/test_game_free_playtest_review.py', steps['Playtest tests']['run'].split())
         self.assertIn("ET.parse('playtest.xml')", steps['No test may be skipped']['run'])
         self.assertIn('sys.exit(1 if skipped or failed or not cases else 0)', steps['No test may be skipped']['run'])
         control = steps['Negative controls (browser, playtest)']
         self.assertEqual((control['env']['NC_ENV'], control['env']['NC_SCOPE']), ('browser', 'declared'))
-        self.assertEqual(control['run'].strip(), 'python scripts/run_negative_controls.py game_free_playtest game_free_playtest_shots')
+        self.assertEqual(control['run'].strip(), 'python scripts/run_negative_controls.py game_free_playtest game_free_playtest_shots game_free_playtest_review')
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'])
         self.assertEqual(JOB['timeout-minutes'], 85)           # the playtest did not raise game-free's cap
 

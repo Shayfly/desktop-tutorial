@@ -1,0 +1,292 @@
+{
+ "pr": "game-playtest-review",
+ "sha256": [
+  "tests/test_game_free_playtest_review.py"
+ ],
+ "controls": [
+  {
+   "id": "NCR1",
+   "what": "the cap is not checked before a call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "return self.spent + CALL_ESTIMATE_USD <= self.cap",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_the_cap_holds_in_small_steps_too",
+    "test_the_cap_is_checked_before_every_call_against_the_running_total_and_stops_only_the_review"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR2",
+   "what": "a finding of the picture review fails the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        self._keep_shots(result)\n        extra = P.missing_move_control",
+     "new": "        self._keep_shots(result)\n        if (((result.get('measures') or {}).get('playtest') or {}).get('review') or {}).get('findings'):\n            result = dict(result, ok=False)\n        extra = P.missing_move_control"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_flag_owner_and_the_owners_build_one_call_and_the_result_is_information_only"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR3",
+   "what": "the review runs with the flag off or for another account",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if self.review_gateway is None or not self._playtest_on():",
+     "new": "if self.review_gateway is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_a_gateway_that_is_set_but_a_build_that_is_not_the_owners_makes_no_call",
+    "test_flag_off_no_call_and_no_review_in_the_evidence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR4",
+   "what": "a build that is not the owner's gets the gateway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if owner and gateway is not None:",
+     "new": "if gateway is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_only_the_owners_build_gets_the_gateway"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR5",
+   "what": "a wrong answer is corrected more than once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "MAX_CALLS = 2 ",
+     "new": "MAX_CALLS = 5 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_an_answer_of_the_wrong_shape_is_corrected_once_and_only_once",
+    "test_an_unknown_kind_or_picture_is_a_wrong_shape_not_a_finding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR6",
+   "what": "a wrong answer is never corrected",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "for attempt in range(1, MAX_CALLS + 1):",
+     "new": "for attempt in range(1, 2):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_an_answer_of_the_wrong_shape_is_corrected_once_and_only_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR7",
+   "what": "a call that cannot be metered costs nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "return CALL_ESTIMATE_USD, 'estimate: the call could not be metered'",
+     "new": "return Decimal('0'), 'estimate: the call could not be metered'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_a_call_that_cannot_be_metered_costs_the_estimate_never_zero"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR8",
+   "what": "the prompt no longer sends doubt to not_sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "When you are not sure, do NOT put it in \"findings\": put it in \"not_sure\". ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_one_call_carries_the_three_pictures_and_what_to_check_and_the_answer_is_information"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR9",
+   "what": "the call carries the ordinary review task, not its own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "complete_json(task=TASK, **kwargs)",
+     "new": "complete_json(task='review', **kwargs)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_one_call_carries_the_three_pictures_and_what_to_check_and_the_answer_is_information"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR10",
+   "what": "the picture task may go to any model",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "allow_models=GAME_PLAYTEST_MODELS, prefer_models=GAME_PLAYTEST_MODELS[:1]),",
+     "new": "prefer_models=GAME_PLAYTEST_MODELS[:1]),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheRouting"
+   ],
+   "expect_failed": [
+    "test_no_other_model_is_eligible_for_the_picture_task"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR11",
+   "what": "the prompt, the answer and the findings are kept with their secrets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "return redact(str(text))",
+     "new": "return str(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_the_prompt_and_the_answer_stay_in_the_evidence_shortened_and_without_secrets"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR12",
+   "what": "the running total starts again every round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if self._reviewer is None:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_running_total_is_the_builds_not_the_rounds"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR13",
+   "what": "an exception of the review decides the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "except Exception as exc:        # noqa: BLE001 -- the review never decides the build",
+     "new": "except KeyError as exc:        # noqa: BLE001 -- the review never decides the build"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_a_review_that_raises_changes_no_verdict"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR14",
+   "what": "the cap is ten times the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "REVIEW_CAP_USD = Decimal('0.30')",
+     "new": "REVIEW_CAP_USD = Decimal('3.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_the_cap_holds_in_small_steps_too",
+    "test_the_cap_is_checked_before_every_call_against_the_running_total_and_stops_only_the_review"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

@@ -489,7 +489,7 @@ jobs:
           exit 1
       - name: Playtest tests
         timeout-minutes: 8
-        run: python -m pytest -q -rs -s --junitxml=playtest.xml tests/test_game_free_playtest_browser.py tests/test_game_free_playtest.py
+        run: python -m pytest -q -rs -s --junitxml=playtest.xml tests/test_game_free_playtest_browser.py tests/test_game_free_playtest.py tests/test_game_free_playtest_review.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -513,7 +513,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_playtest game_free_playtest_shots
+        run: python scripts/run_negative_controls.py game_free_playtest game_free_playtest_shots game_free_playtest_review
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages

@@ -1,0 +1,180 @@
+"""A look at the playtest's three pictures (the owner, 2026-12-21: "מאשר אפשרות א").
+
+The playtest (probe.playtest, OMNI_GAME_PLAYTEST=owner) takes three small pictures of a free-form game: `open` (the game just started, upright), `sideways` (the
+phone turned) and `after_taps` (after twelve fast taps). Until now nobody looked at them: a free-form game is built with gateway=None, so there is no model
+reviewer in its verification chain at all (investor_app._verification_executor adds ProductReviewExecutor only when it has a gateway), and its repairer reads text.
+This module sends the three pictures to ONE vision call and writes what the model saw in the build's evidence.
+
+What it is, exactly (the owner's terms):
+  * the owner's account only and only with the flag on (the caller, builder.FreeProbeExecutor, asks `_playtest_on()` before it builds one; a build that is not the
+    owner's has no gateway to review with at all);
+  * the model of the task `game_playtest` (task_policy.GAME_PLAYTEST_MODELS: Google's flash, the one model the owner approved, priced in intelligence/prices.py);
+    the gateway's own vision filter (vision_models) still applies;
+  * the cap: REVIEW_CAP_USD a build, checked BEFORE every call against the running total, as site_art checks its own. A stop is written in the evidence and stops the
+    reviewer's calls ONLY: the build goes on;
+  * INFORMATION ONLY: what the model says goes to measures['playtest']['review']. It is never an AcceptanceFailure, never a finding of the probe, never a repair
+    round (stage B, a failure on clear items, is not built). An answer that is not sure goes in `not_sure`, not in `findings`;
+  * the prompt and the answer, shortened and redacted, stay in the evidence so that the rate of false findings can be measured later.
+Nothing here decides whether a game is accepted."""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import date
+from decimal import Decimal
+
+from . import probe as P
+from ..intelligence.task_policy import GAME_PLAYTEST_TASK as TASK
+
+# The owner, 2026-12-21 ("מאשר אפשרות א": a cap of 30 cents a build). The only cost knob of this module. pricing.FOUNDER_SAFETY_BUILD_USD / _CALLS_PER_BUILD are
+# a different layer and are not touched.
+REVIEW_CAP_USD = Decimal('0.30')
+# What one call is assumed to cost BEFORE it is made (an estimate, not measured: three small JPEGs and about 1,500 characters of text in, at most MAX_TOKENS out, on a
+# model at 0.75 / 3.75 USD per million tokens, doubling on 2027-01-01 -- about 0.01 USD). The check before a call is `spent + this <= cap`; after a call the metered
+# cost replaces it. A call whose cost cannot be metered counts at this amount, never at zero.
+CALL_ESTIMATE_USD = Decimal('0.05')
+MAX_TOKENS = 1500
+MAX_CALLS = 2                     # the call and the ONE correction of an answer that is not what was asked for
+MAX_FINDINGS = 6
+EVIDENCE_CHARS = 1500             # the prompt and the answer, shortened, in the evidence (the false-finding rate is measured from them later)
+
+KINDS = ('cut_off_character', 'ui_covers_game', 'looks_like_code', 'blank_screen', 'not_on_floor')
+CERTAINTY = ('sure', 'likely')
+
+SYSTEM = (
+    'You look at three small pictures of a game that a program built, taken on a phone, and you report what a player would see wrong. The pictures are named in the user '
+    'message: "open" (the game just started, phone upright), "sideways" (the same game after the phone was turned on its side) and "after_taps" (after twelve fast taps on '
+    'the buttons). Check ONLY these five things:\n'
+    '1. cut_off_character: a character, a ball or an object is cut off by the edge of the screen or of the play area, or is mostly outside it.\n'
+    '2. ui_covers_game: buttons, a score bar, text or a menu cover part of the play area so that the player cannot see what is happening.\n'
+    '3. looks_like_code: part of the picture looks like code, a raw box, a plain rectangle or placeholder shapes standing where a picture of a floor, a wall, a pole or a '
+    'character should be (a scene drawn with flat grey or single-colour boxes counts).\n'
+    '4. blank_screen: the picture is empty, one flat colour or only a start button, with no game to play.\n'
+    '5. not_on_floor: a character that should stand on the ground seems to float in the air above the drawn floor. This one is cautious information: say it only when '
+    'the floor and the character are both clearly visible.\n'
+    'Judge only what you can see. Do not judge taste, colours or style. When you are not sure, do NOT put it in "findings": put it in "not_sure". A picture with nothing '
+    'wrong gets no entry.\n'
+    'Answer ONE JSON object and nothing else: {"findings": [{"kind": "<one of the five names above>", "picture": "open|sideways|after_taps", "problem": "<what the '
+    'player sees, one sentence>", "certainty": "sure|likely"}], "not_sure": [{"kind": "<one of the five names>", "picture": "open|sideways|after_taps", "note": '
+    '"<what you could not tell>"}]}. At most 6 entries in findings. Empty lists when you see nothing wrong.')
+
+CORRECTION = ('Your last answer was not what was asked for: {why}. Answer again with ONE JSON object of exactly this shape, and nothing else: {{"findings": [{{"kind": '
+              '"cut_off_character|ui_covers_game|looks_like_code|blank_screen|not_on_floor", "picture": "open|sideways|after_taps", "problem": "...", "certainty": '
+              '"sure|likely"}}], "not_sure": [{{"kind": "...", "picture": "...", "note": "..."}}]}}.')
+
+
+def _redacted(text) -> str:
+    from ..secret_redaction import redact
+    return redact(str(text))
+
+
+def _cut(text, n=EVIDENCE_CHARS) -> str:
+    text = _redacted(text)
+    return text if len(text) <= n else text[:n] + f'...[{len(text) - n} more characters]'
+
+
+def _check(data, names: tuple) -> tuple[dict | None, str]:
+    """The answer, cleaned, or (None, why) when it is not the shape asked for. An unknown kind, an unknown picture or a missing field is a wrong shape: nothing is
+    guessed into a finding."""
+    if not isinstance(data, dict):
+        return None, 'it is not a JSON object'
+    out = {}
+    for key, fields in (('findings', ('kind', 'picture', 'problem', 'certainty')), ('not_sure', ('kind', 'picture', 'note'))):
+        rows = data.get(key)
+        if not isinstance(rows, list):
+            return None, f'"{key}" is not a list'
+        clean = []
+        for row in rows[:MAX_FINDINGS]:
+            if not isinstance(row, dict) or any(not isinstance(row.get(f), str) or not row.get(f).strip() for f in fields):
+                return None, f'an entry of "{key}" is missing one of {list(fields)}'
+            if row['kind'] not in KINDS:
+                return None, f'"{row["kind"][:40]}" is not one of {list(KINDS)}'
+            if row['picture'] not in names:
+                return None, f'"{row["picture"][:40]}" is not one of the pictures {list(names)}'
+            if key == 'findings' and row['certainty'] not in CERTAINTY:
+                return None, f'"certainty" must be one of {list(CERTAINTY)}'
+            clean.append({f: _redacted(row[f])[:300] for f in fields})         # what the model wrote goes to the evidence: redacted like the prompt and the answer
+        out[key] = clean
+    return out, ''
+
+
+def _spent(usage, today) -> tuple[Decimal, str]:
+    """What a metered call cost: tokens x the price schedule's row of that model on that day. Not metered (no usage, no tokens, no price row) is never zero: the
+    estimate stands, and the basis says so."""
+    try:
+        from ..intelligence.prices import price_at
+        row = price_at(getattr(usage, 'model', None) or '', today)
+        tin, tout = getattr(usage, 'input_tokens', None), getattr(usage, 'output_tokens', None)
+        if row is not None and row.input_per_million is not None and row.output_per_million is not None and tin is not None and tout is not None:
+            million = Decimal(1_000_000)
+            return (Decimal(tin) * row.input_per_million + Decimal(tout) * row.output_per_million) / million, 'metered: tokens x the price schedule'
+    except Exception:       # noqa: BLE001 -- a price that cannot be read is not a reason to lose the review: the estimate stands
+        pass
+    return CALL_ESTIMATE_USD, 'estimate: the call could not be metered'
+
+
+class PlaytestReviewer:
+    """One per build (it lives on the free executor), so `spent` is the running total of the whole build, repair rounds included."""
+
+    def __init__(self, gateway, *, request_text: str = '', cap: Decimal = REVIEW_CAP_USD, today=None):
+        from ..output_continuation import customer_text
+        self.gateway, self.cap, self._today = gateway, Decimal(cap), today
+        self.request_text, self.request_text_cut = customer_text(request_text, where='playtest_review.request_text')
+        self.spent, self.calls, self.reviews = Decimal('0'), 0, []
+
+    def _day(self):
+        return self._today or date.today()
+
+    def _affordable(self) -> bool:
+        return self.spent + CALL_ESTIMATE_USD <= self.cap
+
+    def review(self, shots: dict) -> dict:
+        """The three pictures ({name: JPEG bytes}) in, one record out. Never raises: whatever goes wrong is the record's status."""
+        names = tuple(n for n in P.PLAYTEST_SHOTS if shots.get(n))
+        if not names:
+            return self._record({'status': 'NOT_RUN', 'reason': 'no pictures'})
+        if not self._affordable():
+            return self._record({'status': 'STOPPED', 'reason': f'the cap of this build ({self.cap} USD) would be passed: {self.spent} USD spent so far and a call is '
+                                                              f'assumed to cost {CALL_ESTIMATE_USD} USD'})
+        payload = {'customer_request': self.request_text, 'pictures': list(names)}
+        user = json.dumps(payload, ensure_ascii=False)
+        images = tuple(shots[n] for n in names)
+        record = {'prompt': {'sha256': hashlib.sha256(SYSTEM.encode()).hexdigest()[:16], 'system_chars': len(SYSTEM), 'user': _cut(user)}, 'answers': [], 'calls': []}
+        why = ''
+        for attempt in range(1, MAX_CALLS + 1):
+            if not self._affordable():
+                record.update(status='STOPPED', reason=f'the cap of this build ({self.cap} USD) would be passed before call {attempt}: {self.spent} USD spent so far')
+                return self._record(record)
+            ask = user if attempt == 1 else user + '\n' + CORRECTION.format(why=why)
+            try:
+                kwargs = dict(system=SYSTEM, user=ask, max_tokens=MAX_TOKENS, images=images)
+                if getattr(self.gateway, 'accepts_task_tag', False):
+                    data = self.gateway.complete_json(task=TASK, **kwargs)
+                else:
+                    data = self.gateway.complete_json(**kwargs)
+            except Exception as exc:        # noqa: BLE001 -- the build goes on: a review that could not run is a reason in the evidence
+                self.calls += 1
+                self._pay(record, attempt, None)
+                record.update(status='NOT_RUN', reason=f'{type(exc).__name__}: {exc}'[:300])
+                return self._record(record)
+            self.calls += 1
+            usage = getattr(self.gateway, 'last_usage', None)
+            self._pay(record, attempt, usage)
+            record['answers'].append(_cut(json.dumps(data, ensure_ascii=False, default=str)))
+            clean, why = _check(data, names)
+            if clean is not None:
+                record.update(status='REVIEWED', model=getattr(usage, 'model', None), findings=clean['findings'], not_sure=clean['not_sure'], corrected=attempt > 1)
+                return self._record(record)
+        record.update(status='INVALID_ANSWER', reason=f'after one correction the answer is still not the shape asked for: {why}'[:300])
+        return self._record(record)
+
+    def _pay(self, record: dict, attempt: int, usage) -> None:
+        cost, basis = _spent(usage, self._day())
+        self.spent += cost
+        record['calls'].append({'n': attempt, 'usd': str(cost), 'basis': basis, 'model': getattr(usage, 'model', None)})
+
+    def _record(self, record: dict) -> dict:
+        record['round'] = len(self.reviews) + 1
+        record['spent_usd'], record['cap_usd'], record['information_only'] = str(self.spent), str(self.cap), True
+        self.reviews.append(record)
+        return record

@@ -649,6 +649,23 @@ class FreeProbeExecutor(GameProbeExecutor):
         pt['shots'] = rows
         if sink is None:
             pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
+        self._review_shots(pt, shots)
+
+    review_gateway = None          # a gateway tagged game_playtest: set by free_game_engine for the owner's build ONLY (None: no picture is ever sent to a model)
+    _reviewer = None
+
+    def _review_shots(self, pt: dict, shots: dict) -> None:
+        """The owner, 2026-12-21: one vision look at the three pictures, information only (playtest_review). It runs only with the flag on AND a gateway that
+        free_game_engine gave the owner's build; whatever happens is written in pt['review'] and never reaches a finding, a failure or a repair round."""
+        if self.review_gateway is None or not self._playtest_on():
+            return
+        try:
+            from .playtest_review import PlaytestReviewer
+            if self._reviewer is None:
+                self._reviewer = PlaytestReviewer(self.review_gateway, request_text=getattr(getattr(self, 'state', None), 'request', '') or '')
+            pt['review'] = self._reviewer.review(shots)
+        except Exception as exc:        # noqa: BLE001 -- the review never decides the build
+            pt['review'] = {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}', 'information_only': True}
 
     def _report(self, result: dict) -> ExecutionReport:
         self._keep_shots(result)
@@ -718,9 +735,12 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     """The engine of a free-form game build; the same shape as game_kit.builder.game_engine. A game with a sandbox and no verification chain
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
+    from ..intelligence.task_policy import GAME_PLAYTEST_TASK
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))))
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    if owner and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
+        executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
     chain = verification(executor.attach) if verification is not None else executor

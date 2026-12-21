@@ -137,6 +137,7 @@
     "direction_sketch",
     "screenshot_fix",
     "image_reading",
+    "game_playtest",
     "intake_extraction",
     "architecture",
     "codegen",
@@ -2342,6 +2343,22 @@
    "deterministic_first": false,
    "prefer_models": [
     "openai-gpt-6-1-sol",
+    "gemini-3-8-flash"
+   ]
+  },
+  {
+   "task": "game_playtest",
+   "description": "a look at the three pictures of a free-form game's playtest (information only, the owner's account)",
+   "preferred_floor": 85,
+   "mandatory_floor": 70,
+   "allow_models": [
+    "gemini-3-8-flash",
+    "gemini-3.8-flash"
+   ],
+   "deny_models": [],
+   "independent_of": [],
+   "deterministic_first": false,
+   "prefer_models": [
     "gemini-3-8-flash"
    ]
   },
