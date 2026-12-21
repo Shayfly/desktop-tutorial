@@ -235,6 +235,19 @@ def project_memory_mode(env=None) -> str:
     return value
 
 
+def _is_owner(account_id) -> bool:
+    from ..pricing import owner_account
+    return owner_account(account_id)
+
+
+def effective_project_memory_mode(account_id, env=None) -> str:
+    """The mode for THIS account: the owner's account only (coordinator's decision on #836, as OMNI_OUTPUT_<TYPE>=owner:
+    pricing.owner_account, hard-coded, no exemption list). Any other account is `off` (no read, no write). A wrong value
+    still raises for every account (project_memory_mode)."""
+    mode = project_memory_mode(env)
+    return mode if mode != 'off' and _is_owner(account_id) else 'off'
+
+
 def record_evidence(pool, *, internal_key: str, public_id: str | None, contract_id: str | None) -> dict:
     """What a build or a change stores under evidence_json['project_memory']: the sha256, the length, the per-section
     counts and the missing sections of the digest -- NEVER its text. The key pair must be the one on the request row:
@@ -318,7 +331,9 @@ def fix_marks(source: dict, candidate: dict) -> list[str]:
             text = raw.lower()
             if text in had or not _fix_mark_candidate(text, raw):
                 continue
-            per_file[tier].setdefault(str(path), []).append((-len(text), text))
+            # #836 re-review B2: redact the ORIGINAL case first (AIza..., AKIA..., eyJ... are case-sensitive), then lower-case
+            stored = redact(raw).lower()
+            per_file[tier].setdefault(str(path), []).append((-len(stored), stored))
     marks: list[str] = []
     for tier in (0, 1):
         files = [sorted(set(lines)) for _path, lines in sorted(per_file[tier].items())]     # path order; longest, then text

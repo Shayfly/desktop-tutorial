@@ -1553,9 +1553,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the build ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
         # The pair is the one on THIS request row: no public id (an unbound request) means no digest.
-        from .conversation.memory import project_memory_mode
+        from .conversation.memory import effective_project_memory_mode
         memory_evidence = _project_memory_evidence(
-            project_memory_mode(), attempt_pool or getattr(workspace, 'pool', None), subject=build_id,
+            effective_project_memory_mode(request.get('user_id')), attempt_pool or getattr(workspace, 'pool', None), subject=build_id,
             internal_key=internal_project_id, public_id=request.get('public_project_id'),
             contract_id=request.get('build_contract_id'))
         # M5 Task 6: a contract-bound product cannot become READY without its
@@ -1745,6 +1745,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                    **({'icon_from_logo': icon_row} if icon_row else {}),
                                    **({'platform_icons': platform_rows} if platform_rows else {})}
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
+        getattr(engine, 'core', engine).site_art_build_id = build_id   # site_art (inside BuildGates.install) keys its pictures by the build
         build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,
                                           attempt_pool=attempt_pool, workspace=workspace, gateway=gateway)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
@@ -1828,6 +1829,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                     capability_evidence = {**capability_evidence, 'badge_table': {
                         'rows': kept_table['rows'], 'complete': kept_table['complete'],
                         'compared_to_the_page': last is not None, 'not_checked': (last or {}).get('not_checked', [])}}
+            site_art_report = getattr(getattr(engine, 'core', engine), 'site_art', None)
+            if site_art_report is not None:                # the owner's site pictures: what was made, each fallback and its reason
+                capability_evidence = {**capability_evidence, 'site_art': site_art_report}
             icon_row = getattr(getattr(engine, 'core', engine), 'icon_from_logo', None)
             if icon_row:                                   # and so does where the app-style icon comes from
                 capability_evidence = {**capability_evidence, 'icon_from_logo': icon_row}
@@ -2408,6 +2412,21 @@ class BuildGates:
         from .game_kit.builder import is_game_build as _is_game_build
         install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
         carry_app_design_rule(engine)
+        # The owner 2026-12-20 ("גוגל יצייר את הכול"), his account only (OMNI_SITE_ART=owner): Google draws the hero a site lacks, the brand
+        # symbol of a site with no logo kit and the share scene. Before the asset plan, so a generated hero is placed like any other. Any other
+        # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
+        from . import site_art
+        _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)   # set by _run_live_build_job; no id, no pictures
+        if _site_build and site_art.site_art_enabled(request.get('user_id')):
+            from .image_prompt import gateway_translator as _site_translator
+            from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider
+            from . import investor_app as _site_app
+            build_prompt = site_art.install(
+                engine, request=request, prompt=build_prompt, build_id=_site_build, translate=_site_translator(gateway),
+                provider_factory=lambda: _site_provider(os.environ, journal=_SiteJournal(getattr(_site_app, '_v28_pool', None)),
+                                                        artifact_store=getattr(workspace, 'storage', None)),
+                store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
+                classify=site_art.gateway_classifier(gateway))    # the business type when the catalogue names none (validated, bounded)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)
@@ -2615,7 +2634,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     change_binding = None
     shot_billing = shot_credits = None
     memory_evidence: dict = {}
-    from .conversation.memory import project_memory_mode
+    from .conversation.memory import effective_project_memory_mode
     memory_mode = 'off'
 
     try:
@@ -2623,7 +2642,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             preflight()
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the change ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
-        memory_mode = project_memory_mode()
+        memory_mode = effective_project_memory_mode(request['user_id'])     # the owner's account only (#836)
         memory_evidence = _project_memory_evidence(memory_mode, getattr(workspace, 'pool', None), subject=modification_id,
                                                    internal_key=project_id, version_id=source_version_id)
         from . import shot_fix as SF
@@ -3218,6 +3237,10 @@ def _modification_fix_marks_evidence(mode: str, *, modification_id: str, source_
         wanted = set(acceptance_ids or ())
         from .conversation.memory import FIX_CRITERIA_MAX, FIX_MARK_MAX_CHARS
         criteria = [a.text[:FIX_MARK_MAX_CHARS] for a in spec.acceptance if a.id in wanted][:FIX_CRITERIA_MAX]
+        # The customer's own code and words: no key is ever stored (law 8, #836). memory.fix_marks already redacts each line in
+        # its original case before lower-casing it; this is the second layer, and the only one for the criteria texts.
+        from .secret_redaction import redact
+        marks, criteria = [redact(m) for m in marks], [redact(c) for c in criteria]
     except Exception as exc:
         logging.getLogger(__name__).error('PROJECT_MEMORY_FIX_MARKS_FAILED id=%s error=%s', modification_id, type(exc).__name__)
         return {}
