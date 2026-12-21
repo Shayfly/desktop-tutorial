@@ -14,7 +14,9 @@ class GameWordIsTheProduct(unittest.TestCase):
     OBJECTS = ('3D model of a snake skeleton', 'a 3D configurator for chess sets', 'a 3D trivia trophy viewer',
                'a 3D viewer for puzzle pieces', 'מציג תלת מימד של שחמט עתיק', '3D chess viewer', 'a 3D model of a chess board',
                'מודל תלת מימד של מכונית מירוץ', 'מציג תלת מימד למכוניות מירוץ', 'קונפיגורטור תלת מימד לאופני מירוץ',
-               'סצנה תלת מימדית של מסלול מירוץ', 'קטלוג תלת מימד של פאזלים', 'a 3D scene of a sudoku grid', 'a 3D render of a tetris block', 'a 3D catalog of chess sets', 'a 3D visualization of a sudoku solution')
+               'סצנה תלת מימדית של מסלול מירוץ', 'קטלוג תלת מימד של פאזלים', 'a 3D scene of a sudoku grid', 'a 3D render of a tetris block', 'a 3D catalog of chess sets', 'a 3D visualization of a sudoku solution',
+               '3D chess set viewer', '3D chess board model', 'מודל תלת מימד של לוח שחמט', '3D viewer of an old chess',
+               '3D scene of a chess board', 'render a 3D chess set', 'בנה לי 3D chess viewer')
     # a genre game that only MENTIONS a head further away, behind a connector or a break, or a head that is no head
     GAMES = ('3D chess', '3D snake', 'a 3D quiz', 'פאזל תלת מימדי', 'a 3D chess game with a viewer for replays',
              '3D chess with a replay viewer', '3D chess where you can rotate the scene', 'a 3D puzzle with a catalog of levels',
@@ -23,7 +25,15 @@ class GameWordIsTheProduct(unittest.TestCase):
              'a 3D role model quiz', 'a 3D quiz about fashion models', 'a 3D puzzle for kids; scenes from the zoo',
              'שחמט תלת מימדי עם סצנה של טירה', 'פאזל תלת מימדי עם מודל של המגדל',
              'בנה לי מירוץ מכוניות בתלת מימד', 'בנה לי מרוץ מכוניות בתלת מימד', 'בנה לי מרוצי מכוניות בתלת מימד',
-             'מרוצי מכוניות תלת מימד', 'מירוצים תלת מימד')
+             'מרוצי מכוניות תלת מימד', 'מירוצים תלת מימד',
+             # the third round: a genre word followed by a preposition, a connector or a ש- word is a game with a model in it
+             '3D sudoku in a neon scene', '3D tetris inside a scene', '3D chess against a model', '3D chess vs an AI model',
+             'a 3D quiz on heart models', 'a 3D quiz showing a heart model', 'שחמט תלת מימד בסצנה של טירה',
+             'שחמט תלת מימדי שרץ בסצנה של חלל', 'פאזל תלת מימדי שמסתובב בתוך סצנה', 'חידון תלת מימדי שמציג מודל של הלב',
+             'שחמט תלת מימדי מול מודל בינה מלאכותית', 'שחמט תלת מימדי שמוצג במודל',
+             'a 3D quiz for model students', '3D model railway puzzle', 'a 3D chess game for role-model kids',
+             'a 3D chess for  role-model  kids', '3D chess & viewer', '3D chess/viewer', '3D chess\u2014viewer', '3D model - chess',
+             'מודל תלת מימד ושחמט', 'מודל תלת מימד של שחמט שבו מזיזים כלים', 'תכנית תמרוץ עובדים עם מירוץ תלת מימד', '3D model of a toy with chess pieces')
 
     def test_g1_a_genre_word_that_is_the_object_of_a_head_is_no_game(self):
         for text in self.OBJECTS:
@@ -47,8 +57,8 @@ class GameWordIsTheProduct(unittest.TestCase):
                 self.assertFalse(plans_3d(text))
 
     def test_g1d_the_window_is_a_few_words_and_a_connector_ends_it(self):
-        self.assertFalse(is_a_game('3D viewer of an old chess'))                                # 3 words between: still one phrase
-        self.assertTrue(is_a_game('3D viewer of an old wooden chess'))                         # 4 words between: two things
+        self.assertFalse(is_a_game('3D viewer of an old wooden chess'))                         # a preposition and three words: one phrase
+        self.assertTrue(is_a_game('3D viewer of one very old wooden chess'))                  # a preposition and four words between: two things
         self.assertTrue(is_a_game('3D chess about the viewer'))
         self.assertTrue(is_a_game('3D chess and a viewer'))
 
@@ -65,9 +75,27 @@ class GameWordIsTheProduct(unittest.TestCase):
         for text in ('בנה לי מירוץ מכוניות בתלת מימד', 'מירוץ תלת מימד', 'מרוץ תלת מימד', 'מרוצי מכוניות תלת מימד', 'מירוצים תלת מימד'):
             with self.subTest(text=text):
                 self.assertTrue(is_a_game(text))
-        for text in ('אתר עם ביקורות של לקוחות מרוצים בתלת מימד', 'a 3D viewer: לקוחות מרוצים', 'מרוצים תלת מימד'):
+        for text in ('אתר עם ביקורות של לקוחות מרוצים בתלת מימד', 'a 3D viewer: לקוחות מרוצים', 'מרוצים תלת מימד', 'תמרוץ עובדים תלת מימד'):
             with self.subTest(text=text):
                 self.assertFalse(is_a_game(text))
+
+    def test_g1h_a_word_between_the_genre_word_and_a_head_means_a_game_with_a_model_in_it(self):
+        # the genre word, one word, a head: an object only when that one word is no connector and no preposition ("chess set viewer")
+        for word in ('with', 'where', 'that', 'which', 'who', 'about', 'from', 'including', 'plus', 'and', 'or', 'in', 'inside', 'against',
+                     'vs', 'on', 'showing', 'at', 'by', 'of', 'for', 'to'):
+            with self.subTest(word=word):
+                self.assertTrue(is_a_game(f'a 3D chess {word} model'))
+        for word in ('עם', 'מול', 'בתוך', 'על', 'וגם', 'של', 'שבו', 'שרץ', 'שמציג'):
+            with self.subTest(word=word):
+                self.assertTrue(is_a_game(f'שחמט תלת מימדי {word} מודל'))
+        for word in ('مع', 'حيث', 'عن', 'التي', 'الذي'):
+            with self.subTest(word=word):
+                self.assertIsNotNone(_PlaysProduct.search(f'شطرنج {word} عارض'))
+        self.assertFalse(is_a_game('a 3D chess set model'))      # one plain word is a compound: a model of a chess set
+
+    def test_g1f_only_the_first_genre_words_are_weighed_and_in_doubt_it_is_a_game(self):
+        self.assertFalse(is_a_game('3D chess viewer ' * 6))      # six genre words, each the object of a viewer: a viewer
+        self.assertTrue(is_a_game('3D chess viewer ' * 7))       # a seventh is more than is weighed: the default, a game
 
     def test_g3_an_arabic_appearance_word_stops_the_3d_token(self):
         for word in ('تبدو', 'يبدو'):

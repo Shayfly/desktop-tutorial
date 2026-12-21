@@ -364,35 +364,73 @@ _GENRE_WORDS = (r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\
 _PLAYS = re.compile(_PLAY_WORDS + '|' + _GENRE_WORDS, re.I)
 _PLAY_ONLY = re.compile(_PLAY_WORDS, re.I)
 _GENRE_ONLY = re.compile(_GENRE_WORDS, re.I)
-# a word that names a model, a viewer or a configurator of something (a head); "role model" and "fashion models" are people, not a 3D model
-_HEAD_EN = r'(?<!role\s)(?<!fashion\s)(?<!super\s)\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?|visuali[sz]\w*)\b'
-_HEAD_HE = r'(?<![\u0590-\u05ff])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|קטלוג)(?![א-ת])'
-_HEAD_AR = r'نموذج|عارض'
-_OBJECT_HEAD = re.compile(_HEAD_EN + '|' + _HEAD_HE + '|' + _HEAD_AR, re.I)
-# a head and a genre word are one phrase only when at most this many words stand between them, none of them a connector that opens a
-# new clause ("3D chess WITH a replay viewer" is a game with a viewer), and no comma, semicolon or full stop
-_HEAD_WINDOW = 3
-_CLAUSE_BREAK = re.compile(r'[.!?;,:()\n]')
-_CONNECTOR = re.compile(r'(?:^|\s)(?:with|where|that|which|who|about|from|including|plus|and|עם|ש|שבו|שבה|שיש|על|וגם|ו?עם|مع|حيث|عن|التي|الذي)(?=\s|$)', re.I)
+# a word that names a model, a viewer or a configurator of something (a head); "role model", "fashion models", "model students", "model railway"
+# are not one. Hebrew heads with the prefix ב or ו ("בסצנה", "ומודל") are not heads either: in a scene / and a model.
+_HEAD_EN = r'models?|viewers?|configurators?|scenes?|renders?|catalogs?|visuali[sz]\w*'
+_HEAD_HE = r'[הל]?(?:מודל|מציג|קונפיגורטור|סצנה|קטלוג)(?:ים|ות)?'
+_HEAD_AR = r'(?:ال)?(?:نموذج|عارض)'
+_HEAD_TOKEN = re.compile('(?:' + _HEAD_EN + '|' + _HEAD_HE + '|' + _HEAD_AR + ')', re.I)
+_GENRE_TOKEN = re.compile('(?:' + _GENRE_WORDS + ')', re.I)
+_NOT_A_HEAD_AFTER = frozenset(('role', 'fashion', 'super'))
+_NOT_A_HEAD_BEFORE = frozenset(('students', 'student', 'railway', 'railways', 'train', 'trains'))
+# The coordinator, 2026-12-21: the default is game, as in main; a genre word is the OBJECT of a head only on strong evidence, and in doubt it stays
+# a game. Evidence (a): a head BEFORE the genre word, right next to it or with a preposition (of, for, של, a ל- word) and up to three words between;
+# (b): a head AFTER it, as a compound: the genre word, at most one word, the head ("chess set viewer"). A connector or a preposition after the
+# genre word ("with", "in", "against", "מול", a word that opens with ש) starts another clause: no evidence. A comma, a semicolon, a full stop, a
+# slash, an ampersand or a dash between them ends the phrase. Work is bounded: at most _MAX_GENRE_MATCHES genre words are examined, each in a window of
+# _LOCAL characters around it (never a pass over the whole text), so the cost is linear in the length of the text.
+_LOCAL = 300
+_MAX_GENRE_MATCHES = 6
+_BREAK = re.compile(r'[.!?;,:()\n&/\u2014\u2013"]|\s-+\s')
+_CONNECTORS = frozenset(('with', 'where', 'that', 'which', 'who', 'about', 'from', 'including', 'plus', 'and', 'or', 'in', 'inside', 'against', 'vs',
+                         'on', 'showing', 'at', 'by', 'עם', 'מול', 'בתוך', 'על', 'וגם', 'مع', 'حيث', 'عن', 'التي', 'الذي'))
+_PREPOSITIONS = frozenset(('of', 'for', 'to', 'של'))
+_ARTICLES = frozenset(('a', 'an', 'the'))
+
+
+def _words(piece: str) -> list:
+    piece = re.sub(r'[-_\u05be]+', ' ', _3D_TOKEN.sub(' ', piece))
+    return [w for w in piece.split() if w.lower() not in _ARTICLES]
+
+
+def _opens_a_clause(word: str) -> bool:
+    low = word.lower()
+    return low in _CONNECTORS or (word[:1] == 'ש' and len(word) > 1 and low not in _PREPOSITIONS
+                                  and not _GENRE_TOKEN.fullmatch(word) and not _HEAD_TOKEN.fullmatch(word))
+
+
+def _is_head(words: list, i: int) -> bool:
+    if not _HEAD_TOKEN.fullmatch(words[i]):
+        return False
+    if i and words[i - 1].lower() in _NOT_A_HEAD_AFTER:
+        return False
+    return not (i + 1 < len(words) and words[i + 1].lower() in _NOT_A_HEAD_BEFORE)
 
 
 def _is_object_of_a_head(text: str, genre) -> bool:
-    """True when a head word stands right next to this genre match (before or after it, in the same clause)."""
-    start = text.rfind('\n', 0, genre.start()) + 1
-    for mark in _CLAUSE_BREAK.finditer(text, 0, genre.start()):
-        start = max(start, mark.end())
-    tail = _CLAUSE_BREAK.search(text, genre.end())
-    clause = text[start:tail.start() if tail else len(text)]
-    g0, g1 = genre.start() - start, genre.end() - start
-    for head in _OBJECT_HEAD.finditer(clause):
-        h0, h1 = head.span()
-        between = clause[h1:g0] if h1 <= g0 else clause[g1:h0] if h0 >= g1 else None
-        if between is None:
+    """True when a head stands next to this genre match on strong evidence (see above); in doubt False (the genre word names the product)."""
+    g0, g1 = genre.span()
+    if genre.group(0)[:1] == 'ו' and len(genre.group(0)) > 1:
+        return False                                      # "ושחמט": "and chess"
+    before = _words(_BREAK.split(text[max(0, g0 - _LOCAL):g0])[-1])
+    after = _BREAK.split(text[g1:g1 + _LOCAL])[0]
+    after = _words(after if (not after or after[:1].isspace()) else after.split(None, 1)[1] if ' ' in after else '')
+    if after and _opens_a_clause(after[0]):
+        return False
+    window = before[-6:]
+    for i in range(len(window) - 1, -1, -1):              # (a) a head before the genre word
+        if not _is_head(window, i):
             continue
-        between = re.sub(_3D_WORD, ' ', between, flags=re.I)
-        if len(between.split()) <= _HEAD_WINDOW and not _CONNECTOR.search(' ' + ' '.join(between.split()) + ' '):
+        between = window[i + 1:]
+        if not between:
             return True
-    return False
+        if any(_opens_a_clause(w) for w in between):
+            return False
+        if len(between) <= 4 and (between[0].lower() in _PREPOSITIONS or between[0][:1] in ('ל', 'ل')):
+            return True
+    if after and _is_head(after, 0):                      # (b) a head right after it
+        return True
+    return bool(len(after) > 1 and after[0].lower() not in _PREPOSITIONS and _is_head(after, 1))
 
 
 # a word of play that names the product ("a game studio", "a game company" are not a game)
@@ -406,8 +444,15 @@ class _PlaysProduct:
     @staticmethod
     def search(text):
         text = text or ''
-        return _PLAYS_PRODUCT_PLAY.search(text) or next(
-            (g for g in _GENRE_ONLY.finditer(text) if not _is_object_of_a_head(text, g)), None)
+        play = _PLAYS_PRODUCT_PLAY.search(text)
+        if play:
+            return play                                   # a play word always wins over a head
+        seen = 0
+        for genre in _GENRE_ONLY.finditer(text):
+            seen += 1
+            if seen > _MAX_GENRE_MATCHES or not _is_object_of_a_head(text, genre):
+                return genre                              # no evidence (or too many words to weigh): the default, a game
+        return None
 
 
 _PLAYS_PRODUCT = _PlaysProduct()
