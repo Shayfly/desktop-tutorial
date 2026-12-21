@@ -3,9 +3,15 @@ pictures over time, a jump shows the jump picture, and a pose that has no pictur
 as the probe reads them. Browser-only: runs in browser-python's `game-free` job. Mutations: tests/negative_controls/game_free_poses.json (browser)."""
 from __future__ import annotations
 
+import functools
+import http.server
+import tempfile
+import threading
 import unittest
+from pathlib import Path
 
 from tests.test_game_free_browser import BROWSER_ONLY
+from omni_prod.game_free import probe as P
 from tests.test_game_free_sprites_browser import game, page, pixels, sprite_png
 
 ROLES = ('hero', 'hero-walk-a', 'hero-walk-b', 'hero-jump')           # hero-action has no picture: it fell back
@@ -39,3 +45,38 @@ class ThePoseSeriesIsDrawn(unittest.TestCase):
 
     def test_every_picture_that_was_declared_was_drawn(self):
         self.assertEqual((self.stats['declared'], self.stats['loaded'], self.stats['drawn']), (4, 4, 4), self.stats)
+
+
+def stats_after(html, files, wait_ms=1500):
+    """The kit's per-role counters after the page ran for a moment; does NOT wait for every picture to load (one of them is broken on purpose)."""
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'index.html').write_text(html, encoding='utf-8')
+        for name, data in files.items():
+            (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / name).write_bytes(data)
+        handler = functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=d)
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = P._launch(p)
+        try:
+            pg = browser.new_page(viewport={'width': 1200, 'height': 700})
+            pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+            pg.wait_for_function("() => window.__studio")
+            pg.click('#screen-btn')
+            pg.wait_for_timeout(wait_ms)
+            return pg.evaluate('() => window.__studio.stats().art.sprites')
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+@BROWSER_ONLY
+class APoseThatDidNotLoadShowsTheStandingHero(unittest.TestCase):
+    def test_a_pose_picture_that_is_broken_gives_the_standing_hero_not_the_code_fallback(self):
+        files = {**FILES, 'assets/148ai-sprite-hero-action.png': b'not an image'}
+        art = {'sprites': {**ART['sprites'], 'hero-action': 'assets/148ai-sprite-hero-action.png'}}
+        stats = stats_after(page(game(DRAW), art=art), files)
+        r = stats['roles']
+        self.assertGreater(r['hero']['draws'], 0, r)                                 # the action state drew the standing hero
+        self.assertEqual(r.get('hero-action', {}).get('fallback', 0) + r.get('hero-action', {}).get('loading', 0), 0, r)

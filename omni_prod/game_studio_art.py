@@ -109,7 +109,7 @@ def art_enabled(account_id, env=None) -> bool:
 
 def consent_text(account_id) -> str:
     """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
-    return f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; sent once to the image provider'
+    return f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo is sent once to the image provider to make the cartoon hero, and that cartoon (not the photo) is sent to it up to {MAX_POSES} more times as the reference of the hero\'s pose series'
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
@@ -165,7 +165,18 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
 
 POSE_MIN_BORDER_KEYED = 0.90        # of the pixels on the picture's outer ring, the share the key must remove: less means the background is not the flat green
 POSE_MIN_CLEAR, POSE_MIN_FIGURE = 0.05, 0.02       # of all the pixels: at least this much is background (cleared) and at least this much is the character (kept)
-POSE_ASPECT_TOLERANCE = 0.15       # |pose width/height / hero width/height - 1|: a pose of another shape than its reference is not the same character at the same scale
+POSE_ASPECT_TOLERANCE = 0.15
+POSE_RATIOS = {'1:1': 1.0, '2:3': 2 / 3, '3:4': 3 / 4, '4:5': 4 / 5, '9:16': 9 / 16, '3:2': 3 / 2, '4:3': 4 / 3, '5:4': 5 / 4, '16:9': 16 / 9}   # the ratios the Google connector accepts that fit a character
+POSE_MAX_SIDE = 720                # the keyed picture is at most this tall (the same bound as the hero's keyOut)
+
+
+def pose_ratio(reference: bytes) -> str:
+    """The aspect ratio to ask a pose at: the supported one closest to the shape of its reference, so the pose comes back the hero's shape (key_pose refuses a pose of another shape)."""
+    import io
+    import math
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(reference)).size
+    return min(POSE_RATIOS, key=lambda r: abs(math.log((w / h) / POSE_RATIOS[r])))       # |pose width/height / hero width/height - 1|: a pose of another shape than its reference is not the same character at the same scale
 
 
 def key_pose(data: bytes, reference: bytes) -> bytes:
@@ -185,8 +196,8 @@ def key_pose(data: bytes, reference: bytes) -> bytes:
     shape = (w / h) / (ref_w / ref_h)
     if abs(shape - 1) > POSE_ASPECT_TOLERANCE:
         raise ArtError(f'the pose is {w}x{h} and its reference {ref_w}x{ref_h}: not the same shape (off by {abs(shape - 1):.0%}, at most {POSE_ASPECT_TOLERANCE:.0%})')
-    if h > 720:
-        im = im.resize((max(1, round(w * 720 / h)), 720), Image.LANCZOS)
+    if h > POSE_MAX_SIDE:
+        im = im.resize((max(1, round(w * POSE_MAX_SIDE / h)), POSE_MAX_SIDE), Image.LANCZOS)
         w, h = im.size
     raw = im.convert('RGB').tobytes()
     px = list(zip(raw[0::3], raw[1::3], raw[2::3]))
@@ -213,7 +224,7 @@ def key_pose(data: bytes, reference: bytes) -> bytes:
     return buf.getvalue()
 
 
-def parse_sprites(raw) -> tuple[list[dict], list[str]]:
+def parse_sprites(raw, heroes=()) -> tuple[list[dict], list[str]]:
     """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems (nothing is repaired). Absent or null: no sprites.
     More than MAX_IMAGES is a problem: the game must fit the owner's cap of pictures."""
     if raw is None:
@@ -221,6 +232,9 @@ def parse_sprites(raw) -> tuple[list[dict], list[str]]:
     if not isinstance(raw, list):
         return [], ['sprites must be a list of {"role", "kind", "look"}']
     out, problems, seen = [], [], set()
+    # a pose belongs to a hero: its role is <a hero role>-<suffix>. The hero roles are the kind 'hero' sprites of this answer and `heroes` (decided in an earlier round);
+    # with none at all the hero is the cartoon of the customer's photo (g.hero()), whose role name is 'hero'
+    hero_roles = {x.get('role') for x in raw if isinstance(x, dict) and x.get('kind') == 'hero'} | set(heroes) or {'hero'}
     if len(raw) > MAX_IMAGES:
         problems.append(f'sprites names {len(raw)} pictures; at most {MAX_IMAGES} per game, the hero and the stage backgrounds included')
     if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > MAX_POSES:
@@ -239,8 +253,8 @@ def parse_sprites(raw) -> tuple[list[dict], list[str]]:
         if kind not in SPRITE_KINDS:
             problems.append(f'sprites[{i}].kind must be one of {list(SPRITE_KINDS)}, not {str(kind)[:40]!r}')
             continue
-        if kind == 'pose' and not any(role.endswith('-' + x) and len(role) > len(x) + 1 for x in POSE_SUFFIXES):
-            problems.append(f'sprites[{i}] is a pose: its role must be <hero role>-<one of {list(POSE_SUFFIXES)}>, not {role!r}')
+        if kind == 'pose' and not any(role == f'{h}-{x}' for h in hero_roles for x in POSE_SUFFIXES):
+            problems.append(f'sprites[{i}] is a pose: its role must be <hero role>-<one of {list(POSE_SUFFIXES)}> with the hero role one of {sorted(hero_roles)}, not {role!r}')
             continue
         if not isinstance(look, str) or not 3 <= len(look.strip()) <= MAX_LOOK_CHARS:
             problems.append(f'sprites[{i}].look must be text of 3 to {MAX_LOOK_CHARS} characters (what the picture shows)')
@@ -589,11 +603,13 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         role, kind = s['role'], s['kind']
         if role in art.decided or any(t['role'] == role for t in todo):
             continue
-        if kind == 'pose' and sum(1 for r in rep['roles'] if r.get('kind') == 'pose') + sum(1 for t in todo if t['kind'] == 'pose') >= MAX_POSES:
-            art.decided.add(role)
-            rep['failed'].append({'role': role, 'reason': f'over the {MAX_POSES} poses of one game: not asked'})
-            _role(art, role, kind, reason=f'over the {MAX_POSES} poses of one game: not asked')
-            continue
+        if kind == 'pose':
+            why = _pose_refusal(art, sprites, todo, s)
+            if why:
+                art.decided.add(role)
+                rep['failed'].append({'role': role, 'reason': why})
+                _role(art, role, kind, reason=why)
+                continue
         if kind == 'hero' and art.hero:
             art.decided.add(role)
             _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
@@ -624,7 +640,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
-                data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio='1:1',
+                data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
                                   prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
@@ -683,11 +699,54 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     return art
 
 
+def pose_budget(art: ArtResult, sprites: list[dict]) -> int:
+    """How many poses this game has room for: MAX_POSES, less one for every hero picture beyond the single hero the floor was built for, so that the hero (s), the STAGES
+    backgrounds and the poses never take more than MAX_IMAGES - OTHER_FLOOR (the pictures for enemies, obstacles and items). 0 when there is no room; never negative."""
+    rows = art.report.get('roles', [])
+    heroes = {s['role'] for s in sprites if s['kind'] == 'hero'} | {r['role'] for r in rows if r.get('kind') == 'hero'}
+    drawn = len(heroes) + (1 if art.hero else 0)
+    if art.hero:                                   # the cartoon of the photo is the hero: a hero-kind sprite is not asked beside it
+        drawn = 1
+    return max(0, min(MAX_POSES, MAX_IMAGES - OTHER_FLOOR - STAGES - drawn))
+
+
+def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict) -> str | None:
+    """Why this pose is not asked (the reason goes to the report), or None. Counts only the poses already decided (a pose that was late or in flight is not decided: a
+    later round still asks it) and the ones accepted so far in this call. A walk is two pictures: it is taken whole or not at all."""
+    role = s['role']
+    budget = pose_budget(art, sprites)
+    decided = {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'pose' and r['role'] in art.decided and r['role'] != role}
+    taken = {t['role'] for t in todo if t['kind'] == 'pose'}
+    waiting = {x['role'] for x in sprites if x['kind'] == 'pose' and x['role'] not in art.decided and x['role'] != role}
+
+    def partner_of(r):
+        for a, b in (('walk-a', 'walk-b'), ('walk-b', 'walk-a')):
+            if r.endswith('-' + a):
+                return r[:-len(a)] + b
+        return None
+    reserved = sum(1 for t in taken if partner_of(t) and partner_of(t) not in taken and partner_of(t) not in art.sprites and partner_of(t) in waiting)
+    used = len(decided & set(art.sprites)) + len(taken) + reserved       # decided poses that have a picture hold their slot; a fallen one does not
+    need, partner = 1, partner_of(role)
+    if partner:
+        if partner in art.sprites or partner in taken:
+            need = 1                                                  # its partner is drawn or asked: this one completes the walk (its slot was reserved)
+        elif partner in waiting:
+            need = 2                                                  # the partner comes in this call: keep room for both
+        else:
+            return f'its walk partner {partner!r} is not drawn, so the walk is drawn in code (a walk is two pictures that alternate)'
+    if used + need > budget:
+        return f'over the {budget} poses this game has room for (the hero, {STAGES} backgrounds and the poses leave {OTHER_FLOOR} pictures for the rest of the game): not asked'
+    return None
+
+
 def _whole_walks(art: ArtResult) -> None:
     """A walk is two pictures that alternate. When only one of <hero>-walk-a / <hero>-walk-b has a picture (the other fell back, was refused by key_pose, or was never named), the one that
     exists is NOT drawn alone: the whole walk is drawn by the game's code, and the report says why (owner's coordinator, 2026-12-21). The paid request stays counted against the cap."""
     rep = art.report
+    poses_ = {r['role'] for r in rep.get('roles', []) if r.get('kind') == 'pose'}
     for role in sorted(art.sprites):
+        if role not in poses_:
+            continue
         for mine, other in (('-walk-a', '-walk-b'), ('-walk-b', '-walk-a')):
             if role.endswith(mine) and role[:-len(mine)] + other not in art.sprites:
                 reason = f'its walk partner {role[:-len(mine)] + other!r} has no picture, so the whole walk is drawn in code (a walk is two pictures that alternate)'

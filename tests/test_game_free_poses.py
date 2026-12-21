@@ -27,19 +27,29 @@ def pose_png(size=(128, 128), ground=(0, 255, 0), figure=(200, 40, 40)) -> bytes
 class PoseTransport(Transport):
     """Transport that answers a pose request (opaque, with the hero as reference, on green) with `answer`; `fail_pose` is a substring of the pose prompt whose request raises."""
 
-    def __init__(self, answer=None, fail_pose=None, **kw):
+    SIZES = {'1:1': (128, 128), '3:4': (576, 768), '4:3': (768, 576), '2:3': (512, 768), '9:16': (432, 768), '16:9': (768, 432)}
+
+    def __init__(self, answer=None, fail_pose=None, hero_size=None, **kw):
         super().__init__(**kw)
-        self.answer, self.fail_pose = answer or pose_png(), fail_pose
+        self.hero_size = hero_size
+        self.ratios = []
+        self.answer, self.fail_pose = answer, fail_pose
 
     def __call__(self, req, **kwargs):
         body = json.loads(req.data)
         prompt = body['contents'][0]['parts'][0]['text']
+        if 'Turn the person in the attached photo' in prompt and self.hero_size:                 # the cartoon of the owner's photo is asked at 3:4 (game_studio_art)
+            self.calls.append({'url': req.full_url, 'body': body})
+            return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {
+                'mimeType': 'image/png', 'data': base64.b64encode(pose_png(self.hero_size)).decode()}}]}}]}).encode())
         if 'only the pose changes' not in prompt:
             return super().__call__(req, **kwargs)
         self.calls.append({'url': req.full_url, 'body': body})
         if self.fail_pose and self.fail_pose in prompt:
             raise OSError('boom')
-        answer = self.answer(prompt) if callable(self.answer) else self.answer
+        ratio = body['generationConfig']['imageConfig']['aspectRatio']
+        self.ratios.append(ratio)
+        answer = self.answer(prompt) if callable(self.answer) else (self.answer or pose_png(self.SIZES[ratio]))
         return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {
             'mimeType': 'image/png', 'data': base64.b64encode(answer).decode()}}]}}]}).encode())
 
@@ -133,7 +143,7 @@ def test_a_fifth_pose_is_not_asked_and_the_report_says_why():
     extra = poses('jump', base='other')
     t, art, asked = drawn(sprites=[HERO] + poses(*GA.POSE_SUFFIXES) + extra)
     assert len(asked) == 5 and 'other-jump' not in art.sprites
-    assert any(r['role'] == 'other-jump' and f'over the {GA.MAX_POSES} poses' in r['reason'] for r in art.report['failed'])
+    assert any(r['role'] == 'other-jump' and 'poses this game has room for' in r['reason'] for r in art.report['failed'])
 
 
 def test_poses_never_push_out_the_enemies_and_items_the_floor_is_kept():
@@ -207,3 +217,112 @@ def test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_
     rows = {r['role']: r for r in art.report['roles']}
     assert rows['pilot-walk-a']['source'] == 'fallback'
     assert len([c for c in t.calls if 'pose walk' in text(c)]) == 2                                   # both were paid for; they still count against the cap
+
+
+# ---- the reviewer's fixes (2026-12-21) ----------------------------------------------------------------------------------------------------------------
+def test_the_cartoon_hero_of_a_photo_is_3_to_4_and_its_poses_are_asked_at_its_shape_and_land():
+    t = PoseTransport(hero_size=(576, 768))
+    p = provider(t)
+    art = art_for(p, photo=PHOTO, consent=CONSENT)
+    GA.draw_sprites(p, art, build_id='b1', sprites=poses(*GA.POSE_SUFFIXES, base='hero'), reference='off', consent=CONSENT)
+    assert t.ratios == ['3:4'] * 4 and not art.report['failed'], (t.ratios, art.report['failed'])
+    assert set(art.sprites) == {f'hero-{x}' for x in GA.POSE_SUFFIXES}
+
+
+def test_pose_ratio_is_the_supported_ratio_nearest_to_the_reference():
+    for size, want in (((576, 768), '3:4'), ((128, 128), '1:1'), ((1024, 576), '16:9'), ((500, 740), '2:3')):
+        assert GA.pose_ratio(pose_png(size)) == want
+
+
+def test_poses_that_came_late_in_one_round_are_still_asked_in_the_next_round():
+    t = PoseTransport()
+    p = provider(t)
+    art = art_for(p)
+    for r in poses(*GA.POSE_SUFFIXES):
+        GA._role(art, r['role'], 'pose', reason='not done within the art budget of this round')              # late: a row of the report, not decided
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses(*GA.POSE_SUFFIXES), reference='off')
+    assert {f'pilot-{x}' for x in GA.POSE_SUFFIXES} <= set(art.sprites) and not art.report['failed']
+
+
+def test_an_enemy_whose_role_ends_in_walk_a_is_not_taken_for_a_pose_of_the_walk():
+    t, art, asked = drawn(sprites=[HERO, {'role': 'zombie-walk-a', 'kind': 'enemy', 'look': 'a green zombie'}])
+    assert 'zombie-walk-a' in art.sprites and not art.report['failed']
+    assert [r['kind'] for r in art.report['roles'] if r['role'] == 'zombie-walk-a'] == ['enemy']
+
+
+def test_two_heroes_take_a_pose_away_and_the_enemies_still_have_their_ten():
+    second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
+    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(GA.OTHER_FLOOR)]
+    t, art, asked = drawn(sprites=[HERO, second] + poses('walk-a', 'walk-b', 'jump', 'action') + others)
+    assert all(f'thing-{i}' in art.sprites for i in range(GA.OTHER_FLOOR)) and len(t.calls) == GA.MAX_IMAGES, art.report['failed']
+    drawn_poses = sorted(r for r in art.sprites if r.startswith('pilot-'))
+    assert len(drawn_poses) == 3 and {'pilot-walk-a', 'pilot-walk-b'} <= set(drawn_poses)                  # the walk is taken whole; the last pose has no room
+    assert any('pilot-action' == r['role'] and 'room for' in r['reason'] for r in art.report['failed'])
+
+
+def test_a_walk_that_does_not_fit_is_not_asked_at_all():
+    second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
+    third = {'role': 'robot', 'kind': 'hero', 'look': 'a robot'}
+    t, art, asked = drawn(sprites=[HERO, second, third] + poses('jump', 'walk-a', 'walk-b'))             # three heroes leave room for two poses
+    assert 'pilot-jump' in art.sprites and 'pilot-walk-a' not in art.sprites and 'pilot-walk-b' not in art.sprites
+    assert not [c for c in t.calls if 'pose walk' in text(c)]
+
+
+def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
+    bat = {'role': 'bat', 'kind': 'enemy', 'look': 'a purple bat'}
+    assert any('is a pose' in p for p in GA.parse_sprites([HERO, bat] + poses('jump', base='bat'))[1])
+    assert GA.parse_sprites([HERO] + poses('jump'))[1] == []
+    assert GA.parse_sprites(poses('jump', base='hero'))[1] == []                    # no hero sprite: g.hero() is the hero, its role is 'hero'
+    assert any('is a pose' in p for p in GA.parse_sprites(poses('jump', base='kid'))[1])
+    assert GA.parse_sprites(poses('jump', base='kid'), heroes=('kid',))[1] == []     # a hero decided in an earlier round
+
+
+def test_the_consent_text_tells_the_truth_about_how_often_the_cartoon_is_sent():
+    text_ = GA.consent_text(OWNER)
+    assert f'up to {GA.MAX_POSES} more times' in text_ and 'sent once to the image provider to make the cartoon' in text_ and not text_.endswith('sent once to the image provider')
+
+
+def key_input(size, figure=None, ground=(0, 255, 0)):
+    im = Image.new('RGB', size, ground)
+    if figure:
+        ImageDraw.Draw(im).rectangle(figure, fill=(200, 40, 40))
+    out = io.BytesIO()
+    im.save(out, format='PNG')
+    return out.getvalue()
+
+
+def test_key_pose_refuses_a_picture_that_is_all_green_or_has_no_ground_left():
+    ref = pose_png((256, 256))
+    with pytest.raises(GA.ArtError, match='not a character on a green ground'):
+        GA.key_pose(key_input((256, 256)), ref)                                      # all green: nothing kept
+    with pytest.raises(GA.ArtError, match='not a character on a green ground'):
+        GA.key_pose(key_input((256, 256), figure=(2, 2, 253, 253)), ref)             # the figure fills the picture: next to nothing cleared
+
+
+def test_key_pose_keeps_a_picture_to_720_px_tall():
+    ref = pose_png((256, 256))
+    out = Image.open(io.BytesIO(GA.key_pose(key_input((1600, 1600), figure=(400, 300, 1200, 1300)), ref)))
+    assert out.size == (GA.POSE_MAX_SIDE, GA.POSE_MAX_SIDE)
+
+
+def test_a_floor_that_does_not_fit_the_cap_stops_the_module_from_loading():
+    import pathlib
+    import types
+    src = pathlib.Path(GA.__file__).read_text(encoding='utf-8')
+    assert 'OTHER_FLOOR = 10\n' in src
+    assert "POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')" in src
+    for old, new in (('OTHER_FLOOR = 10\n', 'OTHER_FLOOR = 11\n'), ("POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')", "POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action', 'run')")):
+        mod = types.ModuleType('omni_prod._floor_probe')
+        mod.__package__ = 'omni_prod'
+        with pytest.raises(ValueError, match='leave fewer than'):
+            exec(compile(src.replace(old, new, 1), 'game_studio_art_probe', 'exec'), mod.__dict__)
+
+
+def test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a_later_round():
+    s = B.FreeState(build_id='b0')
+    s.art_plan = type('P', (), {'provider': provider(Transport())})()
+    s.art = art_for(s.art_plan.provider)
+    GA._role(s.art, 'pilot', 'hero', source='google', path='assets/x.png')
+    assert B._known_heroes(s) == ('pilot',)
+    B._take_sprites(s, {'sprites': poses('jump')})
+    assert [x['role'] for x in s.sprites] == ['pilot-jump']
