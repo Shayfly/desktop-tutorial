@@ -5,7 +5,7 @@
  "reason": "two deleted lines, each rewritten in place: (1) _APPEARANCE gains 'تبدو' and 'يبدو'; (2) the '[הבלמו]?מרוצ' prefix of _PLAYS (it caught 'מרוצים' = satisfied and missed מרוץ/מירוץ, whose last letter is ץ) becomes the _RACE pattern, kept inside _PLAYS. _PLAYS_PRODUCT is rebound after its definition to an object with the same search(): the race words are left out when the request names a 3D object (model, viewer, configurator, scene, render, catalog) anywhere in it; every other word of play is unchanged and main's two call lines are untouched. Covered by tests/test_game_word_object.py (a differential table of 142 inputs fixed against main eb6abf3f) and 10 controls in tests/negative_controls/game_word_object.json. Stated openly (the review of a581add9): the 3D-object guard searches the whole request, so the plural race word 'מרוצי...', which main classified as a game, becomes a 3D experience when a 3D object word is also in the request; three inputs change from game to 3d_experience: 'מרוצי מכוניות תלת מימד עם סצנה של לילה', 'מרוצי מכוניות תלת מימד. בסוף יש קטלוג של מכוניות', 'מרוצי סוסים תלת מימד, models of horses'. This aligns the plural with 'מירוץ' and 'מרוץ', which main already sent to 3d_experience there. They are locked as intended changes in the differential table",
  "pr": "863",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "unsigned: the owner signs (2026-12-21 task)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ab60df1d (2026-12-21)."
 }
