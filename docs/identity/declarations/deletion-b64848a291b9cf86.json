@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_pip_cache.py",
+ "deleted_sha256": "19a855fe0d3663a6f8371f19e375df43be8a5bf826b2f916a9d40bf32ba97b03",
+ "reason": "main red after #845 and #853: the count of requirement installs goes from 7 to 8 (stricter, one more install covered), and NC1's mutation names the validate-checks block because the cache line now occurs twice; NC3 covers the shard block",
+ "pr": "claude/fix-pip-cache-validate-shard-1797828220",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 9649d855 (2026-12-20)."
+}
