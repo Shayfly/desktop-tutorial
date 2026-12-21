@@ -100,8 +100,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/families.py",
-     "old": "_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT",
-     "new": "_PLAYS_PRODUCT"
+     "old": "_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT_ALL",
+     "new": "_PLAYS_PRODUCT_ALL"
     }
    ],
    "targets": [

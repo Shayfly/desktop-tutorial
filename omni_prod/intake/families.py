@@ -205,7 +205,7 @@ def classify_family(text: str) -> str:
     """The family of a request. The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a 3D request that names PLAY ("3D shooter",
     "יריות בתלת מימד", a 3D platformer) is a game, built in 2D with one line saying so, never the 3D refusal. A 3D scene or model stays 3D."""
     family = _classify_family(text)
-    if family == '3d_experience' and _plays_product(text):
+    if family == '3d_experience' and _PLAYS_PRODUCT.search(text or ''):
         return 'game'
     return family
 
@@ -372,14 +372,22 @@ _3D_OBJECT = re.compile(r'\b(?:models?|viewers?|configurators?|scenes?|renders?|
 _PLAYS_PRODUCT_NO_RACE = re.compile(_PLAYS_PRODUCT.pattern.replace(_RACE + '|', ''), re.I)
 
 
-def _plays_product(text: str) -> bool:
-    text = text or ''
-    return bool((_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT).search(text))
+class _PlaysProduct:
+    """Same search() as the regex above; the race words are left out when the request names a 3D object."""
+
+    @staticmethod
+    def search(text):
+        text = text or ''
+        return (_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT_ALL).search(text)
+
+
+_PLAYS_PRODUCT_ALL = _PLAYS_PRODUCT
+_PLAYS_PRODUCT = _PlaysProduct()
 
 
 def is_a_game(text: str) -> bool:
     """A game, by its family or by a word of play (a genre is enough: "3D shooter"); a 3D viewer or scene is not one."""
-    return classify_family(text) == 'game' or (is_game_request(text) and _plays_product(text))
+    return classify_family(text) == 'game' or (is_game_request(text) and bool(_PLAYS_PRODUCT.search(text or '')))
 
 
 def plans_3d(text: str) -> bool:
