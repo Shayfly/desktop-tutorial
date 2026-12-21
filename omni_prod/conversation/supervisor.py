@@ -232,6 +232,30 @@ _GAME_MULTI_NOTE = {
 }
 
 
+# The owner's game "שליח הכוכבים" (2026-12-20): "השיא נשמר בטלפון גם אחרי שסוגרים" asked for the ONE thing the kit saves (the best score, on the
+# device), yet its "נשמר" was read as a storing cue and the summary said saving a season or progress "is not built". A sentence that saves only the
+# best score is no such request; one that also names progress, a season or a level still is.
+_BEST_SCORE = re.compile(r'(?<![א-ת])[הבול]?שיא(?:\s+(?:ה)?אישי)?(?![א-ת])|\bhigh[\s-]?score|\bbest\s+score|أعلى\s+نتيجة', re.I)
+# Second review of #840: no list of devices or items (an iPad, a tablet, friends, skins are all "more"). A sentence saves ONLY the best score when,
+# after its best score, its saving verb, "on the phone / on the device" and "even after closing" are taken out, no word of its own is left.
+_BEST_ONLY_PARTS = re.compile(
+    r'(?<![א-ת\w])(?:'
+    r'[הבול]?שיא(?:\s+(?:ה)?אישי)?|high[\s-]?score|best\s+score|personal\s+best|record|أعلى\s+نتيجة|'      # the best score
+    r'נשמר|נשמרת|נשמרים|יישמר|ישמר|תישמר|נשמור|שומר|שומרת|שומרים|לשמור|נשאר|נשארת|is|are|gets?|stays?|saved|kept|stored|remembered|'
+    r'(?:ב|על\s+ה)?(?:טלפון|מכשיר|נייד)(?:\s+(?:שלי|שלו|שלך|של\s+השחקן))?|on\s+(?:the|this|my|your)\s+(?:phone|device)|locally|'
+    r'גם|אחרי|ש?סוגרים|סגירה|את|של|ו|even|after|closing|you|close|it|the|game|app|המשחק|האפליקציה|and|بعد|على|الجهاز|يحفظ|تُحفظ'
+    r')(?![א-ת\w])', re.I)
+_STORAGE_SENTENCE = re.compile(r'[^.!?\n•]+')
+
+
+def _beyond_best_score(text: str) -> str:
+    """`text` without its sentences that save only the best score on the device (which the kit does save: nothing to say about it). Any other
+    word left in such a sentence -- a cloud, an account, an iPad, friends, coins, skins -- keeps it, and the storage note is said."""
+    def best_only(sentence: str) -> bool:
+        return bool(_BEST_SCORE.search(sentence)) and not re.search(r'[א-ت\w]{2,}', _BEST_ONLY_PARTS.sub(' ', sentence).replace('-', ' '))
+    return ' '.join(x for x in _STORAGE_SENTENCE.findall(text or '') if not best_only(x))
+
+
 def _game_storage_note(brief, lang: str) -> list[str]:
     """Review of #783 (B-1, S-3, round 2 S-1): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
     game_free/studio.js; one player per page). A request for a saved season or progress, a shared table, a profile or play online, said with or
@@ -244,11 +268,28 @@ def _game_storage_note(brief, lang: str) -> list[str]:
     text = d.customer_text(brief)
     kept = strip_negated(text) or ''
     out = []
-    if strong_cues(text) or _GAME_ONLINE.search(kept):
+    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):
         out.append(_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en'])
     if _GAME_MULTI.search(kept):
         out.append(_GAME_MULTI_NOTE[lang if lang in _GAME_MULTI_NOTE else 'en'])
     return out
+
+
+# The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a game is built in 2D for now. When the customer's words ask for 3D (a 3D token not
+# negated and not said as a look, or first-person play: intake.families.asks_for_3d_game), the summary they approve says it in one line, and the
+# build goes on in 2D: never a refusal and never a "cannot be built" line.
+_GAME_3D_NOTE = {
+    'he': 'כרגע אנחנו בונים משחקים דו־ממדיים; המשחק ייבנה בדו־ממד.',
+    'en': 'For now we build 2D games; this game is built in 2D.',
+    'ar': 'نبني حاليًا ألعابًا ثنائية الأبعاد؛ ستُبنى هذه اللعبة بالأبعاد الثنائية.',
+}
+
+
+def _game_3d_note(brief, lang: str) -> list[str]:
+    if not d.is_game(brief):
+        return []
+    from ..intake.families import asks_for_3d_game
+    return [_GAME_3D_NOTE[lang if lang in _GAME_3D_NOTE else 'en']] if asks_for_3d_game(d.customer_text(brief)) else []
 
 
 def _picture_notes(brief, lang: str) -> list[str]:
@@ -1195,6 +1236,7 @@ class ConversationSupervisor:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
+        excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one

@@ -39,6 +39,12 @@ NON_SECRET_FLAGS += ('OMNI_VISUAL_MOTION',)        # visual_qa.motion (PR-1, 202
 NON_SECRET_FLAGS += ('OMNI_PROJECT_MEMORY',)       # project memory M2 (#834): off | record | inject
 
 
+# Copies of STRIPE_KEY and SLACK_TOKEN of omni_prod/secret_redaction.py (this file runs alone): the test compares
+# pattern AND flags, tests/test_redaction_single_layer.py.
+_STRIPE_KEY = re.compile(r'(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{16,}')
+_SLACK_TOKEN = re.compile(r'(?:xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}')
+
+
 def redact(text: str) -> str:
     # C27: this file must run on its own (python - < evidence_export.py, no package import), so it cannot call
     # omni_prod.secret_redaction; it covers at least the same secret shapes, and
@@ -46,6 +52,7 @@ def redact(text: str) -> str:
     text = re.sub(r'AIza[0-9A-Za-z_-]{20,}', '[redacted-google-key]', text)
     text = re.sub(r'\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\br8_[A-Za-z0-9]{20,}\b'
                   r'|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b', '[redacted-token]', text)
+    text = _STRIPE_KEY.sub('[redacted-token]', _SLACK_TOKEN.sub('[redacted-token]', text))   # Stripe, Slack
     text = re.sub(r'(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]*:[^@\s/]+@', r'\1[redacted]@', text)
     text = re.sub(r'(rediss?|postgres(?:ql)?)://\S+', r'\1://[redacted]', text)
     text = re.sub(r'(?i)(key|token|secret|password|authorization)(["\' :=]+)[^\s"\',]+', r'\1\2[redacted]', text)

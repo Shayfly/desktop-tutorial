@@ -38,7 +38,7 @@ class CapabilityPlannerTests(unittest.TestCase):
         self.assertIn("target.web", keys)
 
     def test_3d_game_requires_mesh_texture_audio_and_game_target(self):
-        keys = self.keys("Build a 3D football game in Unreal with crowd sound and music")
+        keys = self.keys("Build a 3D football stadium scene in Unreal with crowd sound and music") # the owner, 2026-12-20: games are 2D for now; a 3D scene (no game) keeps the 3D pipeline
         self.assertTrue(BASE_LIFECYCLE.issubset(keys))
         self.assertIn("target.game.3d", keys)
         self.assertIn("media.3d.mesh.generate", keys)

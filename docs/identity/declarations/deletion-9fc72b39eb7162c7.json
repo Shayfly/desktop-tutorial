@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/media_pipeline.py",
+ "deleted_sha256": "eaf6f4fbd1e8d60731c0a1cd89b7afe622a1c28a4bc483924637a95c62f5eee6",
+ "reason": "3D model, texture, sound and music are planned only for a non-game 3D scene (plans_3d), never for a game (games are 2D only, the owner's decision of 2026-12-20; the 2D kit synthesizes sound); the icon is required only when asked or for a 3D scene; lines rewritten in place; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

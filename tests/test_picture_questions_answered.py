@@ -277,7 +277,7 @@ class TheLabelReader(unittest.TestCase):
 
 
 class TheSubjectQuestion(unittest.TestCase):
-    GAME = 'תבנה לי משחק תלת מימד של מרוץ מכוניות בדפדפן'
+    GAME = 'תבנה לי משחק מרוץ מכוניות בדפדפן עם מיתוג'      # games are 2D since 2026-12-20: the branding is what asks for a picture
 
     def _compile(self, request, answer=None, default=False):
         brief = d.start(request)
@@ -290,7 +290,7 @@ class TheSubjectQuestion(unittest.TestCase):
         (q,) = [q for q in contract.unresolved_questions if q.id == 'image_subject']
         self.assertEqual(q.question, 'מה התמונה של המשחק צריכה להראות? כתבו במשפט אחד מה רואים בה.')
         self.assertNotIn('אתר', q.question)
-        (en,) = [q for q in self._compile('Build me a 3D racing game in the browser').unresolved_questions
+        (en,) = [q for q in self._compile('Build me a racing game in the browser with branding').unresolved_questions
                  if q.id == 'image_subject']
         self.assertEqual(en.question, "What should the game's picture show? Describe it in one sentence.")
 

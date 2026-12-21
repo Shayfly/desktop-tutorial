@@ -421,8 +421,28 @@ def sniff_image(data: bytes) -> tuple[str, int | None, int | None]:
             i += 2 + length
         return "image/jpeg", None, None
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp", None, None
+        width, height = _webp_size(data)
+        return "image/webp", width, height
     raise ValueError("provider output is not a PNG, JPEG or WebP image")
+
+
+def _webp_size(data: bytes) -> tuple[int | None, int | None]:
+    """(width, height) of a WebP from its first chunk, or (None, None) when the header is cut short, the first chunk is none of the
+    three below, or its signature is wrong (a VP8 start code other than 9d 01 2a, a VP8L byte other than 0x2f). Before 2026-12-20 a WebP
+    had no size here, so game_kit.art.check_image never applied its size bounds to one (an 8x8 WebP passed).
+      VP8   lossy: frame tag (3 bytes), start code 9d 01 2a, then 14-bit width and height (little-endian, 2 scale bits each)
+      VP8L  lossless: signature 0x2f, then 14 bits of width - 1 and 14 bits of height - 1 (little-endian)
+      VP8X  extended: 4 bytes of flags, then 24 bits of canvas width - 1 and 24 bits of canvas height - 1 (little-endian)"""
+    chunk, body = data[12:16], data[20:]
+    if chunk == b"VP8 " and len(body) >= 10 and body[3:6] == b"\x9d\x01\x2a":
+        width, height = struct.unpack("<HH", body[6:10])
+        return width & 0x3FFF, height & 0x3FFF
+    if chunk == b"VP8L" and len(body) >= 5 and body[0] == 0x2F:
+        bits = struct.unpack("<I", body[1:5])[0]
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if chunk == b"VP8X" and len(body) >= 10:
+        return int.from_bytes(body[4:7], "little") + 1, int.from_bytes(body[7:10], "little") + 1
+    return None, None
 
 
 # --------------------------------------------------------------------------
