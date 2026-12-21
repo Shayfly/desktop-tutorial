@@ -197,7 +197,7 @@ class TheChange(unittest.TestCase):
         cand = out.candidate_repository
         self.assertEqual(cand[B.CODE_FILE], CHANGED)
         self.assertEqual(cand[B.PAGE_FILE], build_page(CHANGED, title='t', lang='en', photos=(),
-                                                       art={'hero': 'assets/148ai-hero-1.png', 'stages': [], 'sprites': {'bat': 'assets/148ai-sprite-bat.png'}}))
+                                                       art={'hero': 'assets/148ai-hero-1.png', 'stages': [], 'sprites': {'bat': 'assets/148ai-sprite-bat.png'}, 'kinds': {'bat': 'enemy'}}))      # kinds: read from the base's art.json, as the probe's rebuild does (#883)
         self.assertIn('Tap to jump over the bat', cand[B.PAGE_FILE])
         self.assertIs(out.candidate_spec, SPEC)
 

@@ -49,6 +49,7 @@ def test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes():
     built(t)
     text = '\n'.join(t.prompts())
     assert text.count(GA.NO_GEAR) >= 1
+    assert GA.OBJECT_NOTE in text                                   # the 'rock' of the fixture is an obstacle: its prompt carries the flat side-view scale note (the review of #883)
 
 
 def test_the_page_carries_the_kind_of_every_role_the_build_decided_a_cut_one_included():
@@ -94,3 +95,47 @@ def test_the_model_is_told_the_ball_is_its_own_sprite():
     _, gw, _ = built(Transport())
     note = json.loads(gw.calls[0]['user'])['sprite_art']['world_rule']
     assert 'is its own sprite' in note and 'never part of a character' in note
+
+
+# ---- the road of a change after the build (edit.py), the review of #883 ----------------------------------------------------------------------------------------
+def test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code():
+    from omni_prod.game_free import edit
+    assert 'drawn with code' not in edit.EDIT and 'fallback function' not in edit.EDIT
+    assert 'a change cannot add a new character' in edit.EDIT and 'existing_art.sprite_roles' in edit.EDIT
+
+
+def test_a_role_with_no_picture_and_no_kind_blocks_a_change_and_only_a_change():
+    from omni_prod.game_free import builder as B, probe as P
+    result = {'ok': True, 'findings': [], 'measures': {'computer': {'art_unknown_roles': ['dragon']}, 'phone': {'art_unknown_roles': ['dragon']}}}
+    assert [f['kind'] for f in P.unknown_art_roles(result)] == ['art_role_missing', 'art_role_missing']
+    assert P.unknown_art_roles({'ok': True, 'findings': [], 'measures': {'computer': {'art_unknown_roles': []}}}) == []
+
+    def run(edit):
+        ex = object.__new__(B.FreeProbeExecutor)
+        ex.state = type('S', (), {'edit': edit, 'request': ''})()
+        return B.FreeProbeExecutor._report(ex, dict(result))
+    changed, built_ = run(True), run(False)
+    assert changed.passed is False and any('art_role_missing' in f.message and 'dragon' in f.message for f in changed.failures)
+    assert built_.passed is True                                          # a normal build: an undecided role is the warning it was
+
+
+def test_the_change_state_is_marked_as_a_change_and_a_build_state_is_not():
+    from omni_prod.game_free import builder as B
+    assert B.FreeState(build_id='x').edit is False
+
+
+def test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds():
+    import pytest
+    from omni_prod.game_free import builder as B
+    for bad in ('not json', '{"roles": 5}', '{}'):
+        with pytest.raises(ValueError, match='art.json is not readable'):
+            B.art_paths({'.omni/art.json': bad})
+    assert B.art_paths({})['kinds'] == {}                                   # no file at all: a game without generated art, as before
+
+
+def test_the_free_probe_step_names_an_unreadable_art_file():
+    from omni_prod.game_free import builder as B
+    ex = object.__new__(B.FreeProbeExecutor)
+    ex._probe, ex._sandbox = None, None
+    r = ex.execute(repository={B.CODE_FILE: 'x', B.PAGE_FILE: 'y', B.NOTES_FILE: '{"title": "t", "lang": "en"}', '.omni/art.json': '{broken'}, spec=None)
+    assert r.passed is False and 'art.json is not readable' in r.failures[0].message

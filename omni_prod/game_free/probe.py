@@ -592,6 +592,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if critical:
                 bad('art_role_missing', f'the game asks for {", ".join(critical[:8])} and has no picture for it (the planner cut it or it was named late); with generated art on nothing is drawn for a role without a picture, '
                                         'so the player cannot see it: use the roles that have a picture, or drop it from the game')
+            m['art_unknown_roles'] = sorted(r for r, x in gone.items() if not x.get('kind'))      # no kind: nobody decided it (a role a change after the build added): builder.FreeProbeExecutor._report blocks it on that road
             minor = sorted(set(gone) - set(critical))
             if minor:
                 m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
@@ -948,6 +949,19 @@ def wants_saved_progress(request: str) -> bool:
                     continue
                 return True
     return False
+
+
+def unknown_art_roles(result: dict) -> list[dict]:
+    """A change AFTER the build (edit.py) that makes the game draw a role through g.drawSprite that has no picture and that nobody decided (no kind): with generated art on nothing is drawn for it,
+    so "add a dragon" would ship an invisible dragon. A finding that FAILS the step, naming the roles (a repair round gets the names; one still there in the last round is not ready). A normal build
+    does not use this: there an undecided role is only a warning, as before."""
+    out = []
+    for where, m in (result.get('measures') or {}).items():
+        roles = (m or {}).get('art_unknown_roles') or []
+        if roles:
+            out.append({'kind': 'art_role_missing', 'where': where, 'message': f'the change makes the game draw {", ".join(roles[:8])} with g.drawSprite and there is no picture for it: with generated art on nothing '
+                        'is drawn, so the player cannot see it. A change cannot add a new picture: use a role that already has one (see existing_art.sprite_roles), or leave that part out'})
+    return out
 
 
 def missing_save(request: str, result: dict) -> list[dict]:

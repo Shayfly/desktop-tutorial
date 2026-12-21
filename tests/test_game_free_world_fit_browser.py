@@ -1,6 +1,6 @@
 """The stage background's fit in a real Chromium: art.js `backdrop` covers the screen and is anchored to the BOTTOM, so the walkway band the request asks for (GA.WALK_TOP..WALK_BOTTOM
 of the picture's height) stays in view on a screen wider than the picture. The draw calls are recorded on a fake 2D context: nothing is guessed from the source.
-Browser-only: runs in browser-python's `game-free` job, where a skip fails. Mutations: tests/negative_controls/game_free_world_fit.json (browser)."""
+Browser-only: listed in the 'Free game tests' step of browser-python's `game-free` job (.github/workflows/browser-python.yml), where a skip fails the job; its controls WF3, WF9-WF14, WF22 and WF23 run in that job's controls step (NC_ENV=browser). v24-ci has no browser and skips it. Mutations: tests/negative_controls/game_free_world_fit.json (browser)."""
 from __future__ import annotations
 
 import unittest
@@ -92,3 +92,8 @@ class TheRoleWithoutAPicture(unittest.TestCase):
     def test_a_role_nobody_decided_is_a_warning_not_a_finding(self):
         r = probe(asks_for('goalie'), {})
         self.assertNotIn('art_role_missing', kinds(r))
+        self.assertEqual(r['measures']['computer']['art_unknown_roles'], ['goalie'])         # what the road of a change after the build blocks on (builder._report, probe.unknown_art_roles)
+
+    def test_a_role_with_a_kind_is_not_listed_as_unknown(self):
+        r = probe(asks_for('goalie'), {'goalie': 'prop'})
+        self.assertEqual(r['measures']['computer']['art_unknown_roles'], [])

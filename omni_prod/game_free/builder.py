@@ -94,6 +94,7 @@ class FreeState(GameState):
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.code = ''
         self.title = ''
         self.lang = 'he'
@@ -239,14 +240,17 @@ if __name__ == '__main__':
 
 
 def art_paths(repository: dict) -> dict:
-    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json}."""
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
     sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
     try:
         rows = json.loads(repository['.omni/art.json'])['roles'] if '.omni/art.json' in repository else []
-    except (ValueError, KeyError, TypeError):
-        rows = []                      # a file nobody can read gives no kinds: the page then differs from the repository's and the probe says the page was edited by hand
+        if not isinstance(rows, list):
+            raise TypeError('roles is not a list')
+    except (ValueError, KeyError, TypeError) as exc:
+        # no silent default (CLAUDE.md section 3): empty kinds would turn every critical role into a warning. The page is not rebuilt; the probe step fails and says why.
+        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc
     kinds = {r['role']: r['kind'] for r in rows if isinstance(r, dict) and r.get('role') and r.get('kind')}
     return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites, 'kinds': kinds}
 
@@ -537,6 +541,8 @@ class FreeProbeExecutor(GameProbeExecutor):
     def _report(self, result: dict) -> ExecutionReport:
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
+        if getattr(getattr(self, 'state', None), 'edit', False):                                                   # a change after the build (edit.py): a role with no picture and no kind is invisible
+            extra = extra + P.unknown_art_roles(result)
         if extra:
             result = dict(result, ok=False, findings=[*result['findings'], *extra])
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}

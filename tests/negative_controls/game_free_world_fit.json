@@ -106,10 +106,12 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_world_fit.py::test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero"
+    "tests/test_game_free_world_fit.py::test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero",
+    "tests/test_game_free_world_fit.py::test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes"
    ],
    "expect_failed": [
-    "test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero"
+    "test_a_big_object_is_drawn_from_the_side_flat_on_the_floor_line_at_the_scale_of_the_hero",
+    "test_the_prompts_that_really_go_to_google_carry_the_gear_and_object_notes"
    ]
   },
   {
@@ -317,6 +319,116 @@
    ],
    "expect_failed": [
     "test_the_model_is_told_the_ball_is_its_own_sprite"
+   ]
+  },
+  {
+   "id": "WF18",
+   "what": "the change instruction tells the model again to draw a new character with code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "'do not add a new picture role: a change cannot add a new character,",
+     "new": "'do not add a new picture role (a new character is drawn with code, with the fallback function of g.drawSprite): a change cannot add a new character,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code"
+   ],
+   "expect_failed": [
+    "test_the_change_instruction_no_longer_tells_the_model_to_draw_a_new_character_with_code"
+   ]
+  },
+  {
+   "id": "WF19",
+   "what": "a change after the build is never blocked by a role with no picture and no kind",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if getattr(getattr(self, 'state', None), 'edit', False):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_a_role_with_no_picture_and_no_kind_blocks_a_change_and_only_a_change"
+   ],
+   "expect_failed": [
+    "test_a_role_with_no_picture_and_no_kind_blocks_a_change_and_only_a_change"
+   ]
+  },
+  {
+   "id": "WF20",
+   "what": "a normal build is blocked by a role with no kind too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if getattr(getattr(self, 'state', None), 'edit', False):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_a_role_with_no_picture_and_no_kind_blocks_a_change_and_only_a_change"
+   ],
+   "expect_failed": [
+    "test_a_role_with_no_picture_and_no_kind_blocks_a_change_and_only_a_change"
+   ]
+  },
+  {
+   "id": "WF21",
+   "what": "an art file nobody can read gives empty kinds in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc",
+     "new": "        rows = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit.py::test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds",
+    "tests/test_game_free_world_fit.py::test_the_free_probe_step_names_an_unreadable_art_file"
+   ],
+   "expect_failed": [
+    "test_an_art_file_that_cannot_be_read_is_a_loud_failure_and_not_empty_kinds",
+    "test_the_free_probe_step_names_an_unreadable_art_file"
+   ]
+  },
+  {
+   "id": "WF22",
+   "what": "the probe does not list the roles nobody decided",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "m['art_unknown_roles'] = sorted(r for r, x in gone.items() if not x.get('kind'))",
+     "new": "m['art_unknown_roles'] = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit_browser.py::TheRoleWithoutAPicture::test_a_role_nobody_decided_is_a_warning_not_a_finding"
+   ],
+   "expect_failed": [
+    "test_a_role_nobody_decided_is_a_warning_not_a_finding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "WF23",
+   "what": "a role with a kind is listed as unknown",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if not x.get('kind'))      # no kind",
+     "new": "if True)      # no kind"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_fit_browser.py::TheRoleWithoutAPicture::test_a_role_with_a_kind_is_not_listed_as_unknown"
+   ],
+   "expect_failed": [
+    "test_a_role_with_a_kind_is_not_listed_as_unknown"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
