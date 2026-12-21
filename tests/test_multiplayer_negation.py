@@ -43,6 +43,15 @@ NOT_ASKED = (
     "2D football game, not \"multiplayer\"",
     "Features: not multiplayer",
     "2D football game; not multiplayer",
+    # review round 7: a space before a comma made a token of only commas (IndexError); these gave an exception
+    "Football game , not multiplayer",
+    "משחק כדורגל , לא מרובה משתתפים",
+    "Football game , I don't want multiplayer",
+    "Football game ,, not multiplayer",
+    "Football game\n, not multiplayer",
+    "Football game , not multiplayer , no ads",
+    # a new line closes the sentence for the earlier-negator check: the first line's negator is not this mention's
+    "2D football game, we don't want ads\nNot multiplayer",
     "2D football game! Not multiplayer",
     "משחק כדורגל. אין מרובה משתתפים",
     "משחק כדורגל. בלעדי מרובה משתתפים",
@@ -101,6 +110,9 @@ ASKED = (
     "not lag multiplayer",
     "משחק כדורגל. לא לבד מרובה משתתפים",
     "2D football game. Why not multiplayer",
+    "Football game , no ads , multiplayer yes",
+    # the clause is not the tail of its sentence (no space after the comma): a doubt, a request
+    "2D football game,not multiplayer",
     "2D football game, don't forget multiplayer!",
     "2D football game. Don't skip multiplayer",
     # a list with one line per answer: the line breaks reach the rule (review round 3)
@@ -179,6 +191,19 @@ class MultiplayerNegationTests(unittest.TestCase):
             self.assertFalse(CapabilityPlanner._asks_multiplayer(p.lower()), p)
         for p in ASKED + ASKED_DIRECT:
             self.assertTrue(CapabilityPlanner._asks_multiplayer(p.lower()), p)
+
+    def test_the_rule_never_raises_on_odd_spacing_and_punctuation(self):
+        """Review round 7: 493 of 200,000 random strings raised IndexError (a token of only commas). A seeded fuzz of
+        20,000 here; the full 200,000 run is reported in the PR."""
+        import random
+        from omni_prod.capability_planner import CapabilityPlanner
+        toks = ["not", "no", "multiplayer", "multi-player", "non", "don't", "never", "and", "or", "nor", "a", "game", "why",
+                "לא", "ולא", "בלי", "אל", "מרובה משתתפים", "משחק", "ו", "-", " - ", "(", ")", ",", ",,", ".", "!", "?", ";", "\n",
+                "\u2019", '"', "  ", "\t", "\r"]
+        r = random.Random(7)
+        for _ in range(20000):
+            text = "".join(r.choice(toks) + r.choice(["", " ", " "]) for _ in range(r.randint(1, 14)))
+            CapabilityPlanner._asks_multiplayer(text.lower())      # must not raise
 
     def test_arabic_is_not_read_at_all_as_on_main(self):
         from omni_prod.capability_planner import CapabilityPlanner

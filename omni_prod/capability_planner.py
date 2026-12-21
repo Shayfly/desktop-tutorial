@@ -1032,8 +1032,9 @@ class CapabilityPlanner:
                 return True                                                  # the clause is not the sentence's tail: a doubt
             joined = gi > 0 and sent[gi - 1].strip(",") in ("and", "or", "nor") or (
                 sent[gi][0] == "\u05d5" and sent[gi] not in cls._MULTI_NEGATORS)
+            # a token that is only commas ("game , not") is no word: skipped, not read (round 7: bare("") raised IndexError)
             if not joined and any(w.strip(",") in cls._MULTI_NEGATORS or bare(w.strip(",")) in cls._MULTI_NEGATORS
-                                  for w in sent[:gi]):
+                                  for w in sent[:gi] if w.strip(",")):
                 return True
             if any(not (w in cls._MULTI_SUBJECT or w in cls._MULTI_FILLER or w in cls._MULTI_NEGATORS
                         or bare(w) in cls._MULTI_NEGATORS or bare(w) in cls._MULTI_FILLER) for w in before):

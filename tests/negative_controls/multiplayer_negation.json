@@ -244,59 +244,23 @@
   },
   {
    "id": "MN16",
-   "what": "the spaced dash is limited to a hyphen: \"game \\u2014 not multiplayer\" is a request",
+   "what": "boundary characters (a spaced em dash, a question mark later in the text, a colon, a quotation mark) are no longer read: \"game \\u2014 not multiplayer\", \"not multiplayer. Can it have a pause button?\", \"Features: not multiplayer\", 'not \"multiplayer\"' become requests",
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
      "old": "|\\s[-\\u2013\\u2014]+\\s\")",
      "new": "|\\s-+\\s\")"
-    }
-   ],
-   "targets": [
-    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
-   ],
-   "expect_failed": [
-    "test_an_excluded_multiplayer_is_not_a_requirement"
-   ]
-  },
-  {
-   "id": "MN17",
-   "what": "a question mark anywhere later in the text makes the mention a doubt: \"..., not multiplayer. Can it have a pause button?\" is a request",
-   "mutations": [
+    },
     {
      "file": "omni_prod/capability_planner.py",
      "old": "after = cls._MULTI_CLAUSE_END.search(low, m.end())",
      "new": "after = re.search(r\"\\?\", low[m.end():])"
-    }
-   ],
-   "targets": [
-    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
-   ],
-   "expect_failed": [
-    "test_an_excluded_multiplayer_is_not_a_requirement"
-   ]
-  },
-  {
-   "id": "MN18",
-   "what": "a colon is no clause boundary: \"Features: not multiplayer\" is a request",
-   "mutations": [
+    },
     {
      "file": "omni_prod/capability_planner.py",
      "old": "[.,;:!?()\\n\\u060c\\u061b]",
      "new": "[.,;!?()\\n\\u060c\\u061b]"
-    }
-   ],
-   "targets": [
-    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
-   ],
-   "expect_failed": [
-    "test_an_excluded_multiplayer_is_not_a_requirement"
-   ]
-  },
-  {
-   "id": "MN19",
-   "what": "a quotation mark is no word separator: 'not \"multiplayer\"' is a request",
-   "mutations": [
+    },
     {
      "file": "omni_prod/capability_planner.py",
      "old": "re.split(r\"[\\s\\-\\\"\\u201c\\u201d]+\"",
@@ -325,6 +289,52 @@
    ],
    "expect_failed": [
     "test_decide_called_directly_gives_what_main_gave"
+   ]
+  },
+  {
+   "id": "MN21",
+   "what": "a token of only commas is read as a word again (\"Football game , not multiplayer\" raises IndexError in the compile path)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "for w in sent[:gi] if w.strip(\",\")):",
+     "new": "for w in sent[:gi]):"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_the_rule_never_raises_on_odd_spacing_and_punctuation"
+   ],
+   "expect_failed": [
+    "test_the_rule_never_raises_on_odd_spacing_and_punctuation"
+   ]
+  },
+  {
+   "id": "MN22",
+   "what": "three branches of the double-negation rule: the Hebrew vav / and / or / nor joiner is dropped, a new line no longer closes a sentence, a clause that is not its sentence's tail is read as an exclusion",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "            if not joined and any(w.strip(\",\") in cls._MULTI_NEGATORS",
+     "new": "            if any(w.strip(\",\") in cls._MULTI_NEGATORS"
+    },
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "_MULTI_SENTENCE_END = re.compile(r\"[.!?;\\n]\")",
+     "new": "_MULTI_SENTENCE_END = re.compile(r\"[.!?;]\")"
+    },
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "return True                                                  # the clause is not the sentence's tail: a doubt",
+     "new": "return False"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement",
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_a_requested_multiplayer_still_is"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement",
+    "test_a_requested_multiplayer_still_is"
    ]
   }
  ]
