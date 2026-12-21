@@ -581,6 +581,15 @@ class ThePromptTellsTheModelTheTwoRules(unittest.TestCase):
     def test_the_hills_rule_says_where_to_draw_them(self):
         self.assertIn('draw them first (after the sky, before every sprite and before the ground)', PR.SYSTEM)
 
+    def test_the_ground_is_drawn_with_the_floor_helper_and_a_bare_post_is_forbidden(self):
+        # an owner's build (2026-12-21): the floor was a flat band with diagonal lines and a brown bar stood in it
+        self.assertIn('A.floor(c, g, top, bottom', PR.SYSTEM)
+        self.assertIn('never with fillRect or a flat gradient band', PR.SYSTEM)
+        self.assertIn('Never draw a bare vertical bar, post or pillar', PR.SYSTEM)
+        art = (ROOT / 'omni_prod/game_free/art.js').read_text(encoding='utf-8')
+        self.assertRegex(art, r'floor: floor, lamp: lamp')
+        self.assertNotIn('Math.random', art)
+
     def test_hills_are_backdrop_and_the_play_area_stays_clear(self):
         self.assertIn('hills are BACKDROP', PR.SYSTEM)
         self.assertIn('keep the play area', PR.SYSTEM)

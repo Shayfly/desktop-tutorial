@@ -2790,6 +2790,63 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCF1",
+   "what": "the floor helper paints one flat colour (the owner build of 2026-12-21: a band with no depth)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.fillStyle = gr; c.fillRect(0, top, W, H);\n    // rows that grow",
+     "new": "c.fillStyle = base; c.fillRect(0, top, W, H); c.restore(); return;\n    // rows that grow"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_floor_is_painted_with_depth_and_stays_inside_its_band"
+   ],
+   "expect_failed": [
+    "test_the_floor_is_painted_with_depth_and_stays_inside_its_band"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCF2",
+   "what": "the street lamp is drawn without its light",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "if (on) { var gl",
+     "new": "if (false) { var gl"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught::test_the_lamp_is_drawn_with_an_outline_and_a_glow_not_as_a_bare_bar"
+   ],
+   "expect_failed": [
+    "test_the_lamp_is_drawn_with_an_outline_and_a_glow_not_as_a_bare_bar"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCF3",
+   "what": "the model is not told to draw the ground with the floor helper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "never with fillRect or a flat gradient band",
+     "new": "sometimes with fillRect or a flat gradient band"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free.py::ThePromptTellsTheModelTheTwoRules"
+   ],
+   "expect_failed": [
+    "test_the_ground_is_drawn_with_the_floor_helper_and_a_bare_post_is_forbidden"
+   ]
   }
  ]
 }

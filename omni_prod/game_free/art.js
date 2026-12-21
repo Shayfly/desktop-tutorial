@@ -146,6 +146,56 @@
     c.fillStyle = gr; c.fillRect(0, 0, g.W, g.H); }
   function lightRay(c, x, y, w, h, a) { var gr = c.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,255,' + (a || 0.12) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.5, y); c.lineTo(x + w, y + h); c.lineTo(x + w * 0.3, y + h); c.closePath(); c.fill(); }
 
+  // ---- the ground a side-view game is played on, and the street furniture standing on it
+  // A seeded hash of two whole numbers (no random call: the same cell draws the same speckle in every replay).
+  function hash2(i, j) { var h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  var FLOORS = { asphalt: ['#4b5160', '#262a35', '#6b7385'], tiles: ['#b9a98e', '#7d6f5a', '#d9ccb2'], wood: ['#a8733f', '#5f3b1d', '#cf9a5b'], grass: ['#5fae45', '#2f6e2c', '#8fd96a'], stone: ['#7a8190', '#444a57', '#a3abbb'] };
+  // A painted ground band from y = top to y = bottom (screen space, like sky and hills: call it before the camera transform; it reads g.cam.x to scroll with the world).
+  // o: kind 'asphalt' | 'tiles' | 'wood' | 'grass' | 'stone', color (a hex that overrides the base), marks (lane dashes and kerb paint, default true), scroll (1 = with the world).
+  // The look: a lit kerb on top with an ink line, rows that grow with depth (a gentle perspective), speckles, stains, cracks and a soft shadow under the kerb. It paints only inside the band.
+  function floor(c, g, top, bottom, o) {
+    o = o || {}; var P = FLOORS[o.kind || 'asphalt'] || FLOORS.asphalt, kind = FLOORS[o.kind || 'asphalt'] ? (o.kind || 'asphalt') : 'asphalt', base = o.color || P[0], dark = o.color ? shade(o.color, -0.5) : P[1], lite = o.color ? shade(o.color, 0.3) : P[2];
+    var H = bottom - top; if (!(H > 4)) return; var cam = ((g.cam && g.cam.x) || 0) * (o.scroll === undefined ? 1 : o.scroll), W = g.W, cell = 240;
+    c.save(); c.beginPath(); c.rect(0, top, W, H); c.clip();
+    var gr = c.createLinearGradient(0, top, 0, bottom); gr.addColorStop(0, shade(base, 0.12)); gr.addColorStop(0.45, base); gr.addColorStop(1, dark); c.fillStyle = gr; c.fillRect(0, top, W, H);
+    // rows that grow with depth: the far rows are tight, the near ones wide
+    var rows = Math.max(3, Math.round(H / 34)), ys = [], r; for (r = 0; r <= rows; r++) ys.push(top + H * Math.pow(r / rows, 1.55));
+    if (kind === 'tiles' || kind === 'stone' || kind === 'wood') {
+      for (r = 0; r < rows; r++) { var y0 = ys[r], y1 = ys[r + 1], rh = y1 - y0, tw = (kind === 'wood' ? 150 : 96) * (1 + r / rows * 0.7), off = (r % 2) * tw / 2 - (cam * (1 + r / rows * 0.25) % tw);
+        for (var x = off - tw; x < W + tw; x += tw) { var idx = Math.round((x + cam) / tw) + r * 977, v = hash2(idx, r) - 0.5; c.fillStyle = v > 0 ? 'rgba(255,255,255,' + (v * 0.16) + ')' : 'rgba(0,0,0,' + (-v * 0.2) + ')'; c.fillRect(x, y0, tw, rh);
+          c.fillStyle = 'rgba(0,0,0,0.34)'; c.fillRect(x, y0, 2, rh); } }
+      c.fillStyle = 'rgba(0,0,0,0.3)'; for (r = 1; r < rows; r++) c.fillRect(0, ys[r] - 1, W, 2.2); }
+    else if (kind === 'grass') { for (r = 0; r < rows; r++) { c.fillStyle = r % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)'; c.fillRect(0, ys[r], W, ys[r + 1] - ys[r]); } }
+    else { c.fillStyle = 'rgba(0,0,0,0.22)'; for (r = 1; r < rows; r += 2) c.fillRect(0, ys[r], W, 1.6); }      // asphalt: faint road seams across the lanes
+    // cells of cam-locked detail: speckle, a stain, a crack
+    var c0 = Math.floor(cam / cell) - 1, c1 = Math.ceil((cam + W) / cell) + 1, i, k;
+    for (i = c0; i <= c1; i++) { var cx0 = i * cell - cam;
+      for (k = 0; k < 14; k++) { var sx = cx0 + hash2(i, k) * cell, sy = top + H * Math.pow(hash2(k, i + 31), 0.8), sz = 1 + hash2(i + 7, k) * 2.4; c.fillStyle = hash2(i, k + 50) > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.24)'; c.fillRect(sx, sy, sz * 1.5, sz); }
+      if (hash2(i, 91) > 0.45) { var px = cx0 + hash2(i, 92) * cell, py = top + H * (0.3 + hash2(i, 93) * 0.6), pr = 26 + hash2(i, 94) * 46; c.save(); c.translate(px, py); c.scale(1, 0.32); var sg = c.createRadialGradient(0, 0, 0, 0, 0, pr); sg.addColorStop(0, 'rgba(0,0,0,0.3)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sg; c.beginPath(); c.arc(0, 0, pr, 0, 7); c.fill(); c.restore(); }
+      if (kind !== 'grass' && hash2(i, 61) > 0.55) { var kx = cx0 + hash2(i, 62) * cell, ky = top + H * (0.35 + hash2(i, 63) * 0.5); c.strokeStyle = 'rgba(0,0,0,0.38)'; c.lineWidth = 1.6; c.lineJoin = 'round'; c.beginPath(); c.moveTo(kx, ky); c.lineTo(kx + 14, ky + 5); c.lineTo(kx + 24, ky + 2); c.lineTo(kx + 38, ky + 9); c.moveTo(kx + 14, ky + 5); c.lineTo(kx + 18, ky + 14); c.stroke(); } }
+    // paint: broken lane dashes in the middle of the band, one wide stripe near the kerb
+    if (o.marks !== false && kind === 'asphalt') { var my = top + H * 0.66, mh = Math.max(3, H * 0.035), dash = 70, gap = 56, st = dash + gap, s0 = Math.floor(cam / st) - 1;
+      for (i = s0; i * st - cam < W + st; i++) { var dx = i * st - cam; c.fillStyle = 'rgba(255,214,102,0.88)'; c.fillRect(dx, my, dash, mh); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(dx, my + mh, dash, 2); }
+      c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(0, top + H * 0.2, W, Math.max(2, H * 0.014)); }
+    // the kerb: a lit lip, an ink line, then a soft shadow falling on the ground under it
+    var kh = Math.min(16, H * 0.1); c.fillStyle = lin(c, top, top + kh, lite, shade(base, -0.05)); c.fillRect(0, top, W, kh);
+    c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(0, top, W, 2); c.fillStyle = INK; c.fillRect(0, top + kh, W, 3);
+    var sh = c.createLinearGradient(0, top + kh + 3, 0, top + kh + 3 + H * 0.2); sh.addColorStop(0, 'rgba(0,0,0,0.38)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sh; c.fillRect(0, top + kh + 3, W, H * 0.2);
+    var vg = c.createLinearGradient(0, bottom - H * 0.25, 0, bottom); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.34)'); c.fillStyle = vg; c.fillRect(0, bottom - H * 0.25, W, H * 0.25);
+    c.restore(); }
+  // A street lamp standing at (x, yBase) = its foot, h units tall: an ink-outlined pole on a base plate, an arm and a lit head with a warm glow (t animates a faint flicker).
+  // Draw it in the world (camera applied) like any scenery; it is decoration, never a thing the player touches.
+  function lamp(c, x, yBase, h, t, o) {
+    o = o || {}; var pw = Math.max(5, h * 0.05), on = o.on !== false, col = o.color || '#4a5163'; shadow(c, x, yBase, h * 0.16, h * 0.035, 0.3);
+    c.save(); c.translate(x, yBase); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillStyle = lin(c, -h * 0.07, 0, shade(col, 0.2), shade(col, -0.35)); c.beginPath(); c.moveTo(-pw * 1.9, 0); c.lineTo(-pw * 1.3, -h * 0.07); c.lineTo(pw * 1.3, -h * 0.07); c.lineTo(pw * 1.9, 0); c.closePath(); c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+    var pg = c.createLinearGradient(-pw / 2, 0, pw / 2, 0); pg.addColorStop(0, shade(col, 0.3)); pg.addColorStop(0.5, col); pg.addColorStop(1, shade(col, -0.4)); c.fillStyle = pg; c.fillRect(-pw / 2, -h, pw, h * 0.93); c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(-pw / 2, -h, pw, h * 0.93);
+    c.strokeStyle = INK; c.lineWidth = pw * 0.7 + 6; c.beginPath(); c.moveTo(0, -h * 0.98); c.quadraticCurveTo(0, -h * 1.1, pw * 3.2, -h * 1.1); c.stroke(); c.strokeStyle = col; c.lineWidth = pw * 0.7; c.stroke();
+    var hx = pw * 3.2, hy = -h * 1.1, fl = 0.92 + 0.08 * Math.sin((t || 0) * 11 + x);
+    if (on) { var gl = c.createRadialGradient(hx, hy + 6, 0, hx, hy + 6, h * 0.6); gl.addColorStop(0, 'rgba(255,226,150,' + (0.55 * fl) + ')'); gl.addColorStop(1, 'rgba(255,226,150,0)'); c.globalCompositeOperation = 'lighter'; c.fillStyle = gl; c.fillRect(hx - h * 0.6, hy - h * 0.55, h * 1.2, h * 1.2); c.globalCompositeOperation = 'source-over'; }
+    c.fillStyle = shade(col, -0.2); c.beginPath(); c.moveTo(hx - 15, hy); c.lineTo(hx + 15, hy); c.lineTo(hx + 10, hy - 8); c.lineTo(hx - 10, hy - 8); c.closePath(); c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+    c.fillStyle = on ? '#fff3b8' : '#8a90a0'; c.beginPath(); c.ellipse(hx, hy + 4, 11, 5, 0, 0, 7); c.fill(); c.lineWidth = 2.4; c.stroke(); c.restore(); }
+
   // a picture with a tight box (g.hero() has one) or a whole Image, standing at (x, y) = its feet (o.center: (x, y) is its centre), h units tall, keeping its proportions.
   // Returns true when it drew, false when there was no picture.
   function sprite(c, img, x, y, h, o) {
@@ -160,6 +210,7 @@
     var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), x0 = -(((pan % w) + w) % w), y0 = (g.H - h) / 2;
     c.drawImage(img, x0, y0, w, h); if (x0 + w < g.W) c.drawImage(img, x0 + w, y0, w, h); }
   window.StudioArt = {
+    floor: floor, lamp: lamp,
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,
                        sky: sky, hills: hills, vignette: vignette, lightRay: lightRay, limb: limb, body: body };
 })();

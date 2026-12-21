@@ -584,9 +584,63 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
             m = hills_seen()[name]
             self.assertLessEqual(m['last'], 0.62, (name, m))
 
+    def test_the_floor_is_painted_with_depth_and_stays_inside_its_band(self):
+        """Studio.art.floor on a pure green screen (an owner's build, 2026-12-21: the ground was one flat blue band with thin diagonals): the band holds many
+        distinct colours, gets darker toward the viewer, and nothing outside it is touched."""
+        m = floor_seen()
+        self.assertEqual(m['above'], 0, m)
+        self.assertEqual(m['below'], 0, m)
+        self.assertGreater(m['colours'], 60, m)
+        self.assertGreater(m['darkening'], 25, m)
+
+    def test_the_lamp_is_drawn_with_an_outline_and_a_glow_not_as_a_bare_bar(self):
+        m = lamp_seen()
+        self.assertGreater(m['ink'], 40, m)
+        self.assertGreater(m['glow'], 3000, m)
+
     def test_a_page_with_no_game_is_no_studio(self):
         r = self.probe(game().replace('Studio.game(', 'var unused = (').replace('});', '});'))
         self.assertIn('no_studio', kinds(r))
+
+
+FLOOR_JS = """() => { const cv = document.getElementById('game'), c = cv.getContext('2d'), w = cv.width, h = cv.height, d = c.getImageData(0, 0, w, h).data, top = Math.round(h * 0.5), bot = Math.round(h * 0.9);
+  const green = (i) => d[i] === 0 && d[i + 1] === 255 && d[i + 2] === 0; let above = 0, below = 0, seen = new Set(); const lum = (y) => { let s = 0, n = 0; for (let x = 0; x < w; x += 4) { const i = (y * w + x) * 4; s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / n / 3; };
+  for (let y = 0; y < h; y++) for (let x = Math.round(w * 0.15); x < w * 0.85; x += 2) { const i = (y * w + x) * 4; if (y < h * 0.2 || y > h * 0.97) continue; if (y < top - 1 || y > bot + 1) { if (!green(i)) { if (y < top) above++; else below++; } } else seen.add((d[i] >> 3) * 1024 + (d[i + 1] >> 3) * 32 + (d[i + 2] >> 3)); }
+  return { above, below, colours: seen.size, darkening: lum(top + Math.round((bot - top) * 0.2)) - lum(bot - 2) }; }"""
+
+LAMP_JS = """() => { const cv = document.getElementById('game'), c = cv.getContext('2d'), w = cv.width, h = cv.height, d = c.getImageData(0, 0, w, h).data; let ink = 0, glow = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i] === 0 && d[i + 1] === 255 && d[i + 2] === 0) continue; if (Math.abs(d[i] - 27) < 12 && Math.abs(d[i + 1] - 23) < 12 && Math.abs(d[i + 2] - 55) < 14) ink++; else if (d[i + 1] > 200 && d[i] > 25) glow++; }
+  return { ink, glow }; }"""
+
+
+def one_page_seen(draw, js):
+    from playwright.sync_api import sync_playwright
+    code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, "
+            "update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#00ff00'; c.fillRect(0, 0, g.W, g.H); " + draw + " } });")
+    with sync_playwright() as p:
+        browser = P._launch(p)
+        try:
+            page = browser.new_page(viewport={'width': 960, 'height': 540})
+            page.set_content(raw(code))
+            page.wait_for_function('() => window.__studio')
+            page.evaluate('() => window.__studio.start()')
+            page.wait_for_timeout(300)
+            return page.evaluate(js)
+        finally:
+            browser.close()
+
+
+_FLOOR_SEEN: dict = {}
+
+
+def floor_seen():
+    if not _FLOOR_SEEN:
+        _FLOOR_SEEN.update(one_page_seen("Studio.art.floor(c, g, g.H * 0.5, g.H * 0.9, { kind: 'asphalt' });", FLOOR_JS))
+    return _FLOOR_SEEN
+
+
+def lamp_seen():
+    return one_page_seen("Studio.art.lamp(c, g.W / 2, g.H * 0.8, g.H * 0.5, 0);", LAMP_JS)
 
 
 HILLS_JS = """() => { const cv = document.getElementById('game'), c = cv.getContext('2d'), w = cv.width, h = cv.height, d = c.getImageData(0, 0, w, h).data; let rows = [];
