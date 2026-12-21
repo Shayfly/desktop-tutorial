@@ -110,9 +110,10 @@ def art_enabled(account_id, env=None) -> bool:
 
 def consent_text(account_id) -> str:
     """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
-    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo itself is sent to the image provider only to make the cartoon hero '
-            f'(once, in the preview the owner approves; once more in the build if the build starts without an approved preview); after that the cartoon (not the photo) may be sent to the image '
-            f'provider again, as the reference of the other pictures of the game (the hero\'s pose series and, by the settings, its characters, enemies and objects), up to the cap of {MAX_IMAGES} pictures per game')
+    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo itself is sent to the image provider to make the cartoon hero: '
+            f'once in the preview (whether or not you approve the cartoon afterwards; retrying the same preview does not send it again), and once more in every build that starts without an approved '
+            f'preview; after that the cartoon (not the photo) may be sent to the image provider again, as the reference of the other pictures of the game (the hero\'s pose series and, by the settings, '
+            f'its characters, enemies and objects), up to the cap of {MAX_IMAGES} pictures per game')
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
@@ -707,8 +708,9 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
 
 
 def hero_roles(art: ArtResult, sprites: list[dict]) -> set:
-    """The hero roles of this game: the sprites of kind 'hero' this call names and the ones an earlier round decided."""
-    return {x['role'] for x in sprites if x['kind'] == 'hero'} | {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'hero'}
+    """The heroes of this game: the sprites of kind 'hero' this call names, the ones an earlier round decided, and the cartoon of the customer's photo (g.hero()) when there is one."""
+    found = {x['role'] for x in sprites if x['kind'] == 'hero'} | {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'hero'}
+    return (found - {'hero'}) | {'g.hero()'} if art.hero else found          # the row 'hero' of the report IS the cartoon of the photo (generate), not a second hero
 
 
 def pose_budget() -> int:

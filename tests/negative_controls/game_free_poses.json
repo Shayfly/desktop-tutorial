@@ -409,8 +409,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "after that the cartoon (not the photo) may be sent to the image '",
-     "new": "after that the cartoon (not the photo) is never sent to the image '"
+     "old": "after that the cartoon (not the photo) may be sent to the image provider again,",
+     "new": "after that the cartoon (not the photo) is never sent to the image provider again,"
     }
    ],
    "targets": [
@@ -507,12 +507,12 @@
   },
   {
    "id": "P30",
-   "what": "the consent text omits that the build sends the photo again without an approved preview",
+   "what": "the consent text omits that the preview sends the photo whether or not the cartoon is approved",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "once more in the build if the build starts without an approved preview",
-     "new": "once only"
+     "old": "once in the preview (whether or not you approve the cartoon afterwards; retrying the same preview does not send it again), and once more in every build that starts without an approved '",
+     "new": "once in the approved preview, and once more in every build that starts without an approved '"
     }
    ],
    "targets": [
@@ -520,6 +520,40 @@
    ],
    "expect_failed": [
     "test_the_consent_text_states_the_facts_not_a_number_of_sends"
+   ]
+  },
+  {
+   "id": "P31",
+   "what": "the heroes are counted from the current answer only (the heroes of an earlier round are forgotten)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": " | {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'hero'}\n    return (found",
+     "new": "\n    return (found"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_heroes_of_an_earlier_round_count_when_a_later_answer_names_only_the_new_one"
+   ],
+   "expect_failed": [
+    "test_the_heroes_of_an_earlier_round_count_when_a_later_answer_names_only_the_new_one"
+   ]
+  },
+  {
+   "id": "P32",
+   "what": "the cartoon of the photo is not counted as a hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "return (found - {'hero'}) | {'g.hero()'} if art.hero else found ",
+     "new": "return (found - {'hero'}) if art.hero else found "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_cartoon_of_the_photo_is_a_hero_so_a_hero_sprite_beside_it_means_no_poses"
+   ],
+   "expect_failed": [
+    "test_the_cartoon_of_the_photo_is_a_hero_so_a_hero_sprite_beside_it_means_no_poses"
    ]
   },
   {

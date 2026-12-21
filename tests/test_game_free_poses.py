@@ -305,11 +305,12 @@ def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
 
 def test_the_consent_text_states_the_facts_not_a_number_of_sends():
     text_ = GA.consent_text(OWNER)
-    assert 'the photo itself is sent to the image provider only to make the cartoon hero' in text_       # the photo: to make the hero
-    assert 'once more in the build if the build starts without an approved preview' in text_             # worker_tasks.py: no approved preview, the build sends it again
+    assert 'the photo itself is sent to the image provider to make the cartoon hero' in text_             # the photo: to make the hero
+    assert 'once in the preview (whether or not you approve the cartoon afterwards; retrying the same preview does not send it again)' in text_      # game_hero_preview: the preview sends it, once per project and photo
+    assert 'once more in every build that starts without an approved preview' in text_                    # worker_tasks.py: no approved preview, the build sends it again
     assert 'the cartoon (not the photo) may be sent to the image provider again' in text_                 # then the cartoon, and not the photo, as a reference
     assert f'up to the cap of {GA.MAX_IMAGES} pictures per game' in text_ and 'pose series' in text_ and 'enemies and objects' in text_
-    assert not re.search(r'up to \d+ more times', text_) and 'sent once to the image provider' not in text_
+    assert not re.search(r'up to \d+ more times', text_) and 'sent once to the image provider' not in text_ and 'the preview the owner approves' not in text_
 
 
 def key_input(size, figure=None, ground=(0, 255, 0)):
@@ -378,3 +379,24 @@ def test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing():
     before = len(t.calls)
     GA.draw_sprites(p, art, build_id='b1', sprites=poses('jump', base='hero'), reference='off', consent=CONSENT)
     assert len(t.calls) == before and 'hero-jump' not in art.sprites and 'no pose is asked' in reasons(art)['hero-jump']
+
+
+def test_the_heroes_of_an_earlier_round_count_when_a_later_answer_names_only_the_new_one():
+    t = PoseTransport()
+    p = provider(t)
+    art = art_for(p)
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('jump'), reference='off')
+    before = len([c for c in t.calls if 'only the pose changes' in text(c)])
+    second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
+    GA.draw_sprites(p, art, build_id='b1', sprites=[second] + poses('jump', base='copilot'), reference='off')          # the answer names only the new hero
+    assert 'copilot-jump' not in art.sprites and '2 heroes' in reasons(art)['copilot-jump']
+    assert len([c for c in t.calls if 'only the pose changes' in text(c)]) == before                                  # nothing was paid, and no pose was drawn from pilot's picture
+
+
+def test_the_cartoon_of_the_photo_is_a_hero_so_a_hero_sprite_beside_it_means_no_poses():
+    t = PoseTransport()
+    p = provider(t)
+    art = art_for(p, photo=PHOTO, consent=CONSENT)
+    before = len(t.calls)
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('jump'), reference='off', consent=CONSENT)         # round 2: a hero sprite beside g.hero()
+    assert len(t.calls) == before and '2 heroes' in reasons(art)['pilot-jump']
