@@ -38,6 +38,11 @@ Changes to `omni_prod/**` follow role ownership and independent review. CEO appr
 
 Before starting any task, every agent MUST read root `STATUS.md`, `TASKS.md`, and `OWNERS.md`. At task completion, update `STATUS.md` with date, author, verified green/red/blocked status and evidence, and update `TASKS.md` with owner, status, SHA/run links. Do not report success without proof of executed work. Root files are the only shared state; do not create duplicate `docs/state/` files.
 
+> **Note, 2026-12-21 (the owner, "כן כן"):** a pull request no longer edits `STATUS.md` or `TASKS.md`. Every merge made GitHub call every other
+> pull request that edited them `dirty` (GitHub ignores the union merge driver of `.gitattributes`). The text that would have gone
+> there goes in the pull request body under `Status entry:`, and one docs-only pull request of the coordinator copies the entries
+> into the two files at the end of each wave. The release pull request (`[release]`) is unchanged. CLAUDE.md section 2, rule 10.
+
 Routine reversible PRs may merge only after green CI on exact SHA and approval by a different independent verifier. No force-push to main; never modify `tests/test_evidence_export.py:18`. Separate commits per topic.
 
 > **Note, 2026-11-25:** "approval by a different independent verifier" is replaced by the owner's standing approval
