@@ -39,7 +39,8 @@
    ],
    "expect_failed": [
     "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files",
-    "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped"
+    "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
+    "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
    ]
   },
   {
@@ -74,7 +75,8 @@
    ],
    "expect_failed": [
     "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
-    "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files"
+    "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files",
+    "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
    ]
   },
   {
@@ -92,6 +94,109 @@
    ],
    "expect_failed": [
     "test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the plugin swallows a missing or malformed table and shards without it: the balance silently goes back to nothing",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_plugin.py",
+     "old": "    except ValueError as exc:\n        raise pytest.UsageError(str(exc)) from None\n    sizes = {}",
+     "new": "    except ValueError:\n        costs = {}\n    sizes = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_malformed_table_stops_pytest_with_a_usage_error_and_never_shards_by_size"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a NaN or infinite cost is accepted: one bad number breaks the whole balance",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "or not math.isfinite(v)]",
+     "new": "or False]"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default",
+    "test_a_missing_or_malformed_table_stops_pytest_with_a_usage_error_and_never_shards_by_size"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a key that appears twice is accepted and the last one wins silently",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "        if len(keys) != len(set(keys)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a new file is weighed by the lowest rate instead of the median",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "rates[len(rates) // 2] if rates else 1.0",
+     "new": "rates[0] if rates else 1.0"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a testcase with no file makes the log step fail: a green shard goes red",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "                if unmapped is None:\n                    raise",
+     "new": "                if True:\n                    raise"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_testcase_without_a_file_raises_when_the_table_is_written_and_is_left_out_with_a_warning_in_the_log_mode"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an unknown flag such as --wrtie is ignored and the table is not written",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "    if unknown:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_is_an_error_not_ignored"
    ]
   }
  ]

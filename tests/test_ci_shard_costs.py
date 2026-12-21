@@ -75,7 +75,8 @@ class Table(unittest.TestCase):
 
     def test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default(self):
         for text in ('', '{', '[]', '{"costs": {}}', '{"costs": []}', '{"costs": {"a.py": -1}}', '{"costs": {"a.py": "x"}}',
-                     '{"other": {"a.py": 1}}'):
+                     '{"other": {"a.py": 1}}', '{"costs": {"a.py": NaN}}', '{"costs": {"a.py": Infinity}}',
+                     '{"costs": {"a.py": "1.5"}}', '{"costs": {"a.py": true}}', '{"costs": {"a.py": 1, "a.py": 2}}'):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self._load(text)
         with self.assertRaises(ValueError):
@@ -116,7 +117,58 @@ class LogMode(unittest.TestCase):
             p = subprocess.run([sys.executable, str(ROOT / 'scripts/ci_shard_costs_refresh.py'), '--log', str(r)],
                                capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(p.stdout.splitlines(), ['CI-SHARD-COST tests/test_ci_scope.py 1.5'])
+        lines = p.stdout.splitlines()
+        self.assertEqual(lines[0], 'CI-SHARD-COST tests/test_ci_scope.py 1.5')
+        self.assertTrue(lines[1].startswith('::notice title=ci shard cost::0 of 1 test files'), lines)
+
+
+class Rate(unittest.TestCase):
+    def test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean(self):
+        costs = {'a.py': 1.0, 'b.py': 20.0, 'c.py': 300.0}          # 0.001, 0.02 and 0.3 s per byte: median 0.02
+        sizes = {'a.py': 1000, 'b.py': 1000, 'c.py': 1000, 'new.py': 1000}
+        self.assertAlmostEqual(ci_shard.weights(sizes, costs)['new.py'], 20.0)
+
+
+class Refresh(unittest.TestCase):
+    def _run(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/ci_shard_costs_refresh.py'), *args],
+                              capture_output=True, text=True, cwd=ROOT)
+
+    def _report(self, d, body):
+        p = pathlib.Path(d) / 'r.xml'
+        p.write_text('<testsuites><testsuite>' + body + '</testsuite></testsuites>', encoding='utf-8')
+        return str(p)
+
+    def test_a_testcase_without_a_file_raises_when_the_table_is_written_and_is_left_out_with_a_warning_in_the_log_mode(self):
+        body = ('<testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1.5"/>'
+                '<testcase classname="" name="module_level_skip" time="0.01"/>'
+                '<testcase classname="no.such.module.Klass" name="b" time="2"/>')
+        with tempfile.TemporaryDirectory() as d:
+            r = self._report(d, body)
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.costs([r])
+            log = self._run('--log', r)
+        self.assertEqual(log.returncode, 0, log.stderr)
+        self.assertIn('CI-SHARD-COST tests/test_ci_scope.py 1.5', log.stdout)
+        self.assertEqual(log.stdout.count('::warning title=ci shard cost::'), 2)
+        self.assertIn('0 of 1 test files of this shard are not in the cost table; 2 testcase(s) without a file', log.stdout)
+
+    def test_the_log_mode_counts_the_files_the_table_does_not_know(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self._report(d, '<testcase classname="tests.test_ci_shard_costs.LogMode" name="a" time="1"/>')
+            known = ci_shard.load_costs(TABLE)
+            out = self._run('--log', r).stdout
+        self.assertIn(('0' if 'tests/test_ci_shard_costs.py' in known else '1') + ' of 1 test files', out)
+
+    def test_an_unknown_flag_is_an_error_not_ignored(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self._report(d, '<testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1"/>')
+            for bad in ('--wrtie', '--logg', '--x'):
+                with self.subTest(flag=bad):
+                    p = self._run(bad, r)
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertIn('unknown flag', p.stderr)
+            self.assertNotEqual(self._run('--write', '--log', r).returncode, 0)
 
 
 class WorkflowStep(unittest.TestCase):
@@ -143,6 +195,18 @@ class RealPlugin(unittest.TestCase):
                 if '::' in line:
                     out[line.split('::')[0]] = i
         return out
+
+    def test_a_missing_or_malformed_table_stops_pytest_with_a_usage_error_and_never_shards_by_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = pathlib.Path(d) / 'bad.json'
+            bad.write_text('{"costs": {"tests/test_ci_scope.py": NaN}}', encoding='utf-8')
+            for name, path in (('missing', pathlib.Path(d) / 'none.json'), ('malformed', bad)):
+                with self.subTest(table=name):
+                    p = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q', '-p', 'no:cacheprovider',
+                                        '-p', 'scripts.ci_shard_plugin', '--ci-shard=1/4', f'--ci-shard-costs={path}',
+                                        'tests/test_ci_scope.py'], cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(p.returncode, 4, p.stdout[-400:] + p.stderr[-400:])      # pytest's usage error
+                    self.assertIn('cost table', p.stderr)
 
     def test_the_plugin_places_each_file_where_the_table_says(self):
         costs = ci_shard.load_costs(TABLE)

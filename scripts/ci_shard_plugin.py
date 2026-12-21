@@ -13,6 +13,8 @@ if str(ROOT) not in sys.path:
 def pytest_addoption(parser):
     parser.addoption('--ci-shard', action='store', default=None, metavar='I/N',
                      help='run only the test files of shard I of N (CI)')
+    parser.addoption('--ci-shard-costs', action='store', default=None, metavar='PATH',
+                     help='the table of measured seconds per test file (default: scripts/ci_shard_costs.json)')
 
 
 def pytest_collection_modifyitems(config, items):
@@ -23,7 +25,7 @@ def pytest_collection_modifyitems(config, items):
     from scripts.ci_shard import assign, load_costs, parse
     try:
         mine, total = parse(spec)
-        costs = load_costs(ROOT / 'scripts' / 'ci_shard_costs.json')
+        costs = load_costs(config.getoption('--ci-shard-costs') or ROOT / 'scripts' / 'ci_shard_costs.json')
     except ValueError as exc:
         raise pytest.UsageError(str(exc)) from None
     sizes = {}
