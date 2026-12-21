@@ -107,40 +107,6 @@
    ]
   },
   {
-   "id": "MN7",
-   "what": "the Arabic term is not read: an Arabic request for multiplayer is silently dropped",
-   "mutations": [
-    {
-     "file": "omni_prod/capability_planner.py",
-     "old": "\n        r\"|متعدد(?:ة|ي)?\\s+اللاعبين\",",
-     "new": "\n        r\"\","
-    }
-   ],
-   "targets": [
-    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_a_requested_multiplayer_still_is"
-   ],
-   "expect_failed": [
-    "test_a_requested_multiplayer_still_is"
-   ]
-  },
-  {
-   "id": "MN8",
-   "what": "\"team play\" (لعب جماعي) is a term again: a football game's own word adds an unpriced capability (round 2)",
-   "mutations": [
-    {
-     "file": "omni_prod/capability_planner.py",
-     "old": "|متعدد(?:ة|ي)?\\s+اللاعبين\",",
-     "new": "|متعدد(?:ة|ي)?\\s+اللاعبين|لعب(?:ة)?\\s+جماعي\","
-    }
-   ],
-   "targets": [
-    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
-   ],
-   "expect_failed": [
-    "test_an_excluded_multiplayer_is_not_a_requirement"
-   ]
-  },
-  {
    "id": "MN9",
    "what": "only the last of two mentions is judged",
    "mutations": [
@@ -226,13 +192,115 @@
    ]
   },
   {
-   "id": "MN14",
-   "what": "the Arabic negator \"ليست\" is not read",
+   "id": "MN7",
+   "what": "the Arabic term is read again: an Arabic exclusion without a comma is blocked, an Arabic football sentence adds an unpriced capability",
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "\"بدون\", \"لا\", \"ليس\", \"ليست\", \"غير\"",
-     "new": "\"بدون\", \"لا\", \"ليس\", \"غير\""
+     "old": "|מרובי\\s+(?:משתתפים|שחקנים)\",\n",
+     "new": "|מרובי\\s+(?:משתתפים|שחקנים)|متعدد(?:ة|ي)?\\s+اللاعبين\",\n"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_arabic_is_not_read_at_all_as_on_main"
+   ],
+   "expect_failed": [
+    "test_arabic_is_not_read_at_all_as_on_main"
+   ]
+  },
+  {
+   "id": "MN8",
+   "what": "the lines are not kept: \"Single player: no / Multiplayer: yes\" reads as one clause and a real request is dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "if lines else low",
+     "new": "if False else low"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_a_requested_multiplayer_still_is"
+   ],
+   "expect_failed": [
+    "test_a_requested_multiplayer_still_is"
+   ]
+  },
+  {
+   "id": "MN14",
+   "what": "a phone keyboard's apostrophe is not read: \"I don\\u2019t want multiplayer\" is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "        low = low.replace(\"\\u2019\", \"'\").replace(\"\\u2018\", \"'\")",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN16",
+   "what": "the spaced dash is limited to a hyphen: \"game \\u2014 not multiplayer\" is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "|\\s[-\\u2013\\u2014]+\\s\")",
+     "new": "|\\s-+\\s\")"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN17",
+   "what": "a question mark anywhere later in the text makes the mention a doubt: \"..., not multiplayer. Can it have a pause button?\" is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "after = cls._MULTI_CLAUSE_END.search(low, m.end())",
+     "new": "after = re.search(r\"\\?\", low[m.end():])"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN18",
+   "what": "a colon is no clause boundary: \"Features: not multiplayer\" is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "[.,;:!?()\\n\\u060c\\u061b]",
+     "new": "[.,;!?()\\n\\u060c\\u061b]"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::MultiplayerNegationTests::test_an_excluded_multiplayer_is_not_a_requirement"
+   ],
+   "expect_failed": [
+    "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN19",
+   "what": "a quotation mark is no word separator: 'not \"multiplayer\"' is a request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "re.split(r\"[\\s\\-\\\"\\u201c\\u201d]+\"",
+     "new": "re.split(r\"[\\s\\-]+\""
     }
    ],
    "targets": [

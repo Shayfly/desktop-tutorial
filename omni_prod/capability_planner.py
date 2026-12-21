@@ -704,10 +704,14 @@ class CapabilityPlanner:
         self.registry = registry or CapabilityRegistry()
 
     def plan(self, *, prompt: str, unified_plan, creative_plan, semantic_decisions=(),
-             full_prompt: str | None = None) -> CapabilityPlan:
+             full_prompt: str | None = None, lines: str | None = None) -> CapabilityPlan:
         # `full_prompt`: the prompt WITH its approved brief (the default hero's subject is the brief's business line);
         # `prompt` stays the customer's own words, which every detector here reads.
         low = " ".join(prompt.lower().split())
+        # `lines`: the customer's request with its LINES kept (each negation-stripped alone, product_architect._compile).
+        # `prompt` is collapsed to one line before it gets here, and a list "Single player: no / Multiplayer: yes" then reads
+        # as "no ... multiplayer" (review round 3 of #849). Only the multiplayer rule reads it.
+        multi_text = "\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n")) if lines else low
         requested: OrderedDict[str, tuple[str, bool]] = OrderedDict()
         # One ask per KIND of picture (icon, hero, gallery), each with its own purpose and requiredness. Before
         # (2026-11-30, bld_28fdcdc4) every image purpose was merged under the one capability key and kept the first
@@ -788,7 +792,7 @@ class CapabilityPlanner:
         if self._has_any(low, "realtime voice", "real-time voice", "live voice", "voice chat", "שיחה קולית", "קול בזמן אמת"):
             add("media.audio.realtime_voice", "real-time bidirectional voice")
 
-        if self._asks_multiplayer(low):
+        if self._asks_multiplayer(multi_text):
             add("game.multiplayer", "multiplayer gameplay")
         if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
             add("game.matchmaking", "player matchmaking")
@@ -975,30 +979,30 @@ class CapabilityPlanner:
     # ("we do", "there will be", "the game is") may stand. Anything else -- another word between, a word before the
     # negator ("why", "make", "that"), two negators in a row, a question mark, a negator in another clause -- is a
     # request. A doubt is a request (the plan is blocked and shown), never a silent drop. "Team play" ("لعب جماعي")
-    # is not a term: it is football's own word (round 2).
+    # is not a term: it is football's own word (round 2). ARABIC is not read at all (round 3): main never read it, and
+    # an Arabic exclusion without a comma ("... ثنائية الأبعاد بدون متعدد اللاعبين") would be blocked by this closed rule;
+    # until Arabic has its own negation reader, an Arabic request for multiplayer is not detected (as on main).
     _MULTI_TERMS = re.compile(
-        r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)"
-        r"|متعدد(?:ة|ي)?\s+اللاعبين",
+        r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)",
         re.I)
     _MULTI_CLAUSE_END = re.compile(r"[.,;:!?()\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
     _MULTI_NEGATORS = frozenset((
         "no", "not", "non", "never", "without", "isn't", "aren't", "don't", "doesn't", "won't", "can't", "cannot",
-        "בלי", "ללא", "אין", "לא", "אל", "בלעדי", "بدون", "لا", "ليس", "ليست", "غير"))
+        "בלי", "ללא", "אין", "לא", "אל", "בלעדי"))
     _MULTI_FILLER = frozenset((
         "any", "kind", "kinds", "of", "type", "types", "sort", "sorts", "online", "offline", "local", "network", "or", "and", "a", "an",
         "the", "game", "games", "mode", "modes", "play", "want", "wanted", "need", "include", "have", "support", "add", "make",
         "build", "be", "to", "gameplay", "do",
         "משחק", "מצב", "שום", "כל", "סוג", "של", "אונליין", "או", "צריך", "רוצה", "רוצים", "צריכים", "תוסיפו", "תכללו",
-        "תבנו", "תעשו", "לבנות", "להוסיף", "מסוג", "ברשת",
-        "لعبة", "أي", "نوع", "من", "أو", "عبر", "الإنترنت", "اللعب"))
+        "תבנו", "תעשו", "לבנות", "להוסיף", "מסוג", "ברשת"))
     _MULTI_SUBJECT = frozenset((
         "we", "i", "you", "do", "does", "will", "there", "be", "is", "are", "this", "it", "the", "game", "please", "and", "also",
-        "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם",
-        "هذه", "هي", "اللعبة"))
+        "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם"))
 
     @classmethod
     def _asks_multiplayer(cls, low: str) -> bool:
         """True unless EVERY mention of multiplayer is excluded in the one closed shape of _MULTI_TERMS' comment."""
+        low = low.replace("\u2019", "'").replace("\u2018", "'")            # a phone keyboard's apostrophe: "don\u2019t"
         for m in cls._MULTI_TERMS.finditer(low):
             starts = [e.end() for e in cls._MULTI_CLAUSE_END.finditer(low, 0, m.start())]
             clause = low[(starts[-1] if starts else 0):m.start()]

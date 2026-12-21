@@ -35,6 +35,14 @@ NOT_ASKED = (
     "2D football game. This can't be multiplayer",
     "2D football game. We cannot do multiplayer",
     "2D football game. We don't want multiplayer",
+    "2D football game, I don\u2019t want multiplayer",
+    "2D football game\nNot multiplayer",
+    "2D football game \u2014 not multiplayer",
+    "2D football game, not multiplayer. Can it have a pause button?",
+    "2D football game, not \"multiplayer\"",
+    "Features: not multiplayer",
+    "2D football game; not multiplayer",
+    "2D football game! Not multiplayer",
     "משחק כדורגל. אין מרובה משתתפים",
     "משחק כדורגל. בלעדי מרובה משתתפים",
     "لعبة كرة قدم. لا متعدد اللاعبين",
@@ -73,8 +81,6 @@ ASKED = (
     "a football game that is not boring, with multiplayer",
     "משחק לא מסובך, מרובה משתתפים",
     "no ads, online multiplayer",
-    "لعبة كرة قدم متعدد اللاعبين",
-    "لعبة كرة قدم بدون إعلانات، متعدد اللاعبين",
     # review round 2: a question, a double negation and a word before the negator are doubts, and a doubt is a request
     "2D football game. Why not multiplayer?",
     "2D football game. Why not make a multiplayer game?",
@@ -83,7 +89,6 @@ ASKED = (
     "משחק כדורגל דו מימדי, ולמה לא משחק מרובה משתתפים",
     "2D football game. Isn't multiplayer the best? Add it",
     "don't make a game that is not multiplayer",
-    "لماذا لا متعدد اللاعبين",
     "2D football game. It is not not multiplayer",
     # the words that turn a negation into something else, one by one
     "not just multiplayer",
@@ -95,7 +100,13 @@ ASKED = (
     "not lag multiplayer",
     "משחק כדורגל. לא לבד מרובה משתתפים",
     "2D football game. Why not multiplayer",
-    "لا لكن متعدد اللاعبين",
+    "2D football game, don't forget multiplayer!",
+    "2D football game. Don't skip multiplayer",
+    # a list with one line per answer: the line breaks reach the rule (review round 3)
+    "משחק כדורגל דו מימדי\nמשחק לבד: לא\nמשחק מרובה משתתפים: כן",
+    "משחק כדורגל\nפרסומות: לא\nמשחק מרובה משתתפים: כן",
+    "משחק כדורגל\nאונליין: לא\nמרובה משתתפים: כן",
+    "2D football game\nSingle player: not wanted\nMultiplayer: yes",
     # each term alone
     "2D football game, multi-player",
     "2D football game, multi player",
@@ -111,10 +122,19 @@ ASKED = (
     "משחק לבד? לא. מרובה משתתפים",
 )
 
-# read by the planner's rule directly only: the earlier strip_negated (a known limit, see the PR) already eats this text
+# read by the planner's rule directly only: the earlier strip_negated (a known limit, see the PR) eats "No but ..." to the end
 ASKED_DIRECT = (
     "Single player? No but multiplayer",
-    "משחק כדורגל דו מימדי\nמשחק לבד: לא\nמשחק מרובה משתתפים: כן",
+)
+
+# Arabic is not read (review round 3: main never read it; the closed rule would block common Arabic exclusions)
+ARABIC = (
+    "لعبة كرة قدم متعدد اللاعبين",
+    "لعبة كرة قدم، لا أريد متعدد اللاعبين",
+    "لعبة كرة قدم، لا نريد لعبة متعددة اللاعبين",
+    "لعبة كرة قدم فردية وليست متعددة اللاعبين",
+    "لعبة كرة قدم بدون الحاجة إلى متعدد اللاعبين",
+    "لعبة كرة قدم ثنائية الأبعاد بدون متعدد اللاعبين",
 )
 
 
@@ -139,6 +159,12 @@ class MultiplayerNegationTests(unittest.TestCase):
             self.assertFalse(CapabilityPlanner._asks_multiplayer(p.lower()), p)
         for p in ASKED + ASKED_DIRECT:
             self.assertTrue(CapabilityPlanner._asks_multiplayer(p.lower()), p)
+
+    def test_arabic_is_not_read_at_all_as_on_main(self):
+        from omni_prod.capability_planner import CapabilityPlanner
+        for p in ARABIC:
+            self.assertFalse(_has_multiplayer(p), p)
+            self.assertFalse(CapabilityPlanner._asks_multiplayer(p.lower()), p)
 
 
 if __name__ == "__main__":
