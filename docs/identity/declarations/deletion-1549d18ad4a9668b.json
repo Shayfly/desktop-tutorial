@@ -5,7 +5,7 @@
  "reason": "setup-python step rewritten from the inline form to the block form to add cache: pip and cache-dependency-path; same python-version 3.12, no step removed (CI performance, owner task 2026-12-20)",
  "pr": "claude/ci-pip-cache-1797820376",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20)"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e747a089 (2026-12-20)."
 }
