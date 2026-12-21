@@ -34,8 +34,29 @@ SYSTEM = ('You write prompts for an image generation model. Translate the descri
           'explanations.')
 
 
+MAX_DETAIL = 200
+
+
 class ImagePromptError(RuntimeError):
-    """The English prompt could not be made; no image request is sent."""
+    """The English prompt could not be made; no image request is sent.
+    `translation_failed` is True when the model call itself failed (not when its answer was unusable); `details` is then the
+    real cause, redacted, as lines of at most 200 characters each (2026-12-21: the owner's card said only "ModelGatewayError")."""
+    translation_failed = False
+    details: tuple = ()
+
+
+def failure_details(exc: BaseException) -> tuple[str, ...]:
+    """`Type: short message` as lines of at most 200 characters, one line, through the platform's one redaction layer. The router's
+    "all model routes failed: <model>: <why>; <model>: <why>" becomes one line PER ROUTE, so no route's reason is cut away by
+    the others (the model that answers is usually the last one)."""
+    from .secret_redaction import redact
+    name = type(exc).__name__
+    text = ' '.join(str(exc).split())
+    head = 'all model routes failed: '
+    # split BEFORE redacting: a redacted token may swallow the separator
+    parts = [p for p in text[len(head):].split('; ') if p] if text.startswith(head) else [text]
+    lines = tuple(f'{name}: {redact(p)}'[:MAX_DETAIL] for p in parts)
+    return lines or (f'{name}:',)
 
 
 def source_text(constraints) -> str:
@@ -189,5 +210,11 @@ def gateway_translator(gateway):
         try:
             return gateway.complete(system=SYSTEM, user=text, temperature=0.0, max_tokens=200, task='general')
         except Exception as exc:
-            raise ImagePromptError(f'the image prompt could not be translated: {type(exc).__name__}') from exc
+            import logging
+            details = failure_details(exc)
+            for line in details:
+                logging.getLogger(__name__).error('IMAGE_PROMPT_TRANSLATION_FAILED %s', line)
+            err = ImagePromptError(f'the image prompt could not be translated: {type(exc).__name__}')
+            err.translation_failed, err.details = True, details
+            raise err from exc
     return translate

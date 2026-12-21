@@ -1,0 +1,146 @@
+{
+ "pr": "hero-translation-failure",
+ "sha256": [
+  "tests/test_hero_translation_failure.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the translation point stops logging the real cause",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "            for line in details:\n                logging.getLogger(__name__).error('IMAGE_PROMPT_TRANSLATION_FAILED %s', line)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the error no longer says the model call failed (the card falls back to the class name)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "err.translation_failed, err.details = True, details",
+     "new": "err.translation_failed, err.details = False, details  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the endpoint does not give the owner a sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            detail['messages'] = _HERO_TRANSLATION_SAID\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the endpoint stops logging the real cause",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            for line in getattr(exc, 'details', ()):\n                logging.getLogger(__name__).error('game hero preview: translation failed: %s', line)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the detail is not redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "lines = tuple(f'{name}: {redact(p)}'[:MAX_DETAIL] for p in parts)",
+     "new": "lines = tuple(f'{name}: {p}'[:MAX_DETAIL] for p in parts)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_failure_details_are_redacted_lines_of_at_most_200_characters"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the routes' reasons are not split per route (one cut line hides the model that answers)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if text.startswith(head) else [text]",
+     "new": "if False else [text]  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]",
+    "test_the_failure_details_are_redacted_lines_of_at_most_200_characters"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a failed translation is silently skipped and the Hebrew goes on to the image provider",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "            raise err from exc\n    return translate",
+     "new": "            return text  # NEGATIVE CONTROL\n    return translate"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]"
+   ]
+  }
+ ]
+}
