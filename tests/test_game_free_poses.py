@@ -277,9 +277,12 @@ def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
     assert GA.parse_sprites(poses('jump', base='kid'), heroes=('kid',))[1] == []     # a hero decided in an earlier round
 
 
-def test_the_consent_text_tells_the_truth_about_how_often_the_cartoon_is_sent():
+def test_the_consent_text_states_the_facts_not_a_number_of_sends():
     text_ = GA.consent_text(OWNER)
-    assert f'up to {GA.MAX_POSES} more times' in text_ and 'sent once to the image provider to make the cartoon' in text_ and not text_.endswith('sent once to the image provider')
+    assert 'the photo itself is sent once to the image provider to make the cartoon hero' in text_       # the photo: once
+    assert 'the cartoon (not the photo) may be sent to the image provider again' in text_                 # then the cartoon, and not the photo, as a reference
+    assert f'up to the cap of {GA.MAX_IMAGES} pictures per game' in text_ and 'pose series' in text_
+    assert not re.search(r'up to \d+ more times', text_) and not text_.endswith('sent once to the image provider')
 
 
 def key_input(size, figure=None, ground=(0, 255, 0)):
@@ -326,3 +329,26 @@ def test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a
     assert B._known_heroes(s) == ('pilot',)
     B._take_sprites(s, {'sprites': poses('jump')})
     assert [x['role'] for x in s.sprites] == ['pilot-jump']
+
+
+def test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round():
+    """The reviewer's case: round 1 asks walk-a, walk-b (its request fails after it left, so walk-a is dropped with it) and action: three slots of the 20 are spent. Round 2 names
+    a second hero (the budget falls to 3): a pose asked now would be a fourth paid pose and take a picture from the enemies, so it is refused."""
+    t = PoseTransport(fail_pose='pose walk-b')
+    p = provider(t)
+    art = art_for(p)
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('walk-a', 'walk-b', 'action'), reference='off')
+    assert 'pilot-walk-a' not in art.sprites and 'pilot-action' in art.sprites               # walk-a landed, then went with its walk
+    second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO, second] + poses('jump'), reference='off')
+    assert 'pilot-jump' not in art.sprites and 'room for' in reasons(art)['pilot-jump']
+    assert len([c for c in t.calls if 'only the pose changes' in text(c)]) == 3
+
+
+def test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing():
+    t = PoseTransport(hero_size=(256, 768))
+    p = provider(t)
+    art = art_for(p, photo=PHOTO, consent=CONSENT)
+    before = len(t.calls)
+    GA.draw_sprites(p, art, build_id='b1', sprites=poses('jump', base='hero'), reference='off', consent=CONSENT)
+    assert len(t.calls) == before and 'hero-jump' not in art.sprites and 'no pose is asked' in reasons(art)['hero-jump']

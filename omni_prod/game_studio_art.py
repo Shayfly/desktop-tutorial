@@ -109,7 +109,9 @@ def art_enabled(account_id, env=None) -> bool:
 
 def consent_text(account_id) -> str:
     """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
-    return f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo is sent once to the image provider to make the cartoon hero, and that cartoon (not the photo) is sent to it up to {MAX_POSES} more times as the reference of the hero\'s pose series'
+    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo itself is sent once to the image provider to make the cartoon hero; '
+            f'after that the cartoon (not the photo) may be sent to the image provider again, as the reference of the other pictures of the game (the hero\'s pose series and, by the settings, '
+            f'its characters and enemies), up to the cap of {MAX_IMAGES} pictures per game')
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
@@ -176,7 +178,11 @@ def pose_ratio(reference: bytes) -> str:
     import math
     from PIL import Image
     w, h = Image.open(io.BytesIO(reference)).size
-    return min(POSE_RATIOS, key=lambda r: abs(math.log((w / h) / POSE_RATIOS[r])))       # |pose width/height / hero width/height - 1|: a pose of another shape than its reference is not the same character at the same scale
+    best = min(POSE_RATIOS, key=lambda r: abs(math.log((w / h) / POSE_RATIOS[r])))
+    off = abs((w / h) / POSE_RATIOS[best] - 1)
+    if off > POSE_ASPECT_TOLERANCE:          # asked BEFORE any request: a shape Google cannot draw would be paid for and then refused by key_pose
+        raise ArtError(f'the hero picture is {w}x{h}: no ratio Google draws is within {POSE_ASPECT_TOLERANCE:.0%} of its shape (nearest {best}, off by {off:.0%}), so no pose is asked')
+    return best       # |pose width/height / hero width/height - 1|: a pose of another shape than its reference is not the same character at the same scale
 
 
 def key_pose(data: bytes, reference: bytes) -> bytes:
@@ -604,7 +610,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         if role in art.decided or any(t['role'] == role for t in todo):
             continue
         if kind == 'pose':
-            why = _pose_refusal(art, sprites, todo, s)
+            why = _pose_refusal(art, sprites, todo, s, provider, build_id)
             if why:
                 art.decided.add(role)
                 rep['failed'].append({'role': role, 'reason': why})
@@ -710,7 +716,7 @@ def pose_budget(art: ArtResult, sprites: list[dict]) -> int:
     return max(0, min(MAX_POSES, MAX_IMAGES - OTHER_FLOOR - STAGES - drawn))
 
 
-def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict) -> str | None:
+def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict, provider=None, build_id: str = '') -> str | None:
     """Why this pose is not asked (the reason goes to the report), or None. Counts only the poses already decided (a pose that was late or in flight is not decided: a
     later round still asks it) and the ones accepted so far in this call. A walk is two pictures: it is taken whole or not at all."""
     role = s['role']
@@ -725,7 +731,10 @@ def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict
                 return r[:-len(a)] + b
         return None
     reserved = sum(1 for t in taken if partner_of(t) and partner_of(t) not in taken and partner_of(t) not in art.sprites and partner_of(t) in waiting)
-    used = len(decided & set(art.sprites)) + len(taken) + reserved       # decided poses that have a picture hold their slot; a fallen one does not
+    with art.lock:
+        asked = _used(art, provider, build_id)
+    paid = {r for r in decided if f'sprite-{r}' in asked}                  # a pose that was ASKED holds its slot of the 20 for good, whether it landed, fell back or was dropped with its walk
+    used = len(paid) + len(taken) + reserved
     need, partner = 1, partner_of(role)
     if partner:
         if partner in art.sprites or partner in taken:

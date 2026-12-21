@@ -290,8 +290,8 @@
     },
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "used = len(decided & set(art.sprites)) + len(taken) + reserved",
-     "new": "used = len(decided) + len(taken) + reserved"
+     "old": "paid = {r for r in decided if f'sprite-{r}' in asked}",
+     "new": "paid = decided"
     }
    ],
    "targets": [
@@ -405,19 +405,19 @@
   },
   {
    "id": "P24",
-   "what": "the consent text says the photo is sent once, with no word of the poses",
+   "what": "the consent text says the cartoon is never sent again",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "the photo is sent once to the image provider to make the cartoon hero, and that cartoon (not the photo) is sent to it up to {MAX_POSES} more times as the reference of the hero\\'s pose series'",
-     "new": "sent once to the image provider'"
+     "old": "may be sent to the image provider again",
+     "new": "is never sent to the image provider again"
     }
    ],
    "targets": [
-    "tests/test_game_free_poses.py::test_the_consent_text_tells_the_truth_about_how_often_the_cartoon_is_sent"
+    "tests/test_game_free_poses.py::test_the_consent_text_states_the_facts_not_a_number_of_sends"
    ],
    "expect_failed": [
-    "test_the_consent_text_tells_the_truth_about_how_often_the_cartoon_is_sent"
+    "test_the_consent_text_states_the_facts_not_a_number_of_sends"
    ]
   },
   {
@@ -435,6 +435,40 @@
    ],
    "expect_failed": [
     "test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a_later_round"
+   ]
+  },
+  {
+   "id": "P26",
+   "what": "a pose that was paid for and then dropped frees its slot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "paid = {r for r in decided if f'sprite-{r}' in asked}",
+     "new": "paid = {r for r in decided if r in art.sprites}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round"
+   ],
+   "expect_failed": [
+    "test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round"
+   ]
+  },
+  {
+   "id": "P27",
+   "what": "a pose is asked of a hero whose shape Google cannot draw",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if off > POSE_ASPECT_TOLERANCE:          # asked BEFORE",
+     "new": "    if False:          # asked BEFORE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing"
+   ],
+   "expect_failed": [
+    "test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing"
    ]
   },
   {
