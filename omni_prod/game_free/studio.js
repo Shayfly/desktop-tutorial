@@ -268,6 +268,15 @@
     var safeProbe = document.createElement('div'); safeProbe.id = 'studio-safe-probe'; safeProbe.setAttribute('aria-hidden', 'true');
     safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(safeProbe);
     function insetBottom() { return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0; }
+    // the screen pixels the on-screen controls really cover above the bottom of the world, MEASURED (their top edges), plus 8 spare: a layout of two rows (the d-pad's cross, two stacked buttons)
+    // is taller than the fixed floors above, and whatever the game keeps above g.safe.bottom must not sit under a button. 0 when nothing is shown or nothing can be measured (the floors stand)
+    function controlsCover(ch, worldPx) {
+      var els = [].slice.call(document.querySelectorAll('#touch .tb')), top = Infinity;
+      if (stickEl && stickEl.classList.contains('rest')) els.push(stickEl);
+      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, r.top); });
+      if (!isFinite(top)) return 0;
+      return Math.max(0, (ch + worldPx) / 2 - top + 8);        // (ch + worldPx) / 2: where the world ends on the screen (it is centred)
+    }
     function fit() {
       var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
       var W, H;
@@ -275,7 +284,7 @@
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
       view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
       g.W = W; g.H = H; g.scale = view.s;
-      g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
+      g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
     }
     var vox = 0, voy = 0;
@@ -329,7 +338,8 @@
       left.className = 'padside'; right.className = 'padside right';
       var mv = ctl.move;
       if (mv === 'lr') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
-      else if (mv === 'dpad') { left.appendChild(button('◀', 'left', 'left', 'dir')); left.appendChild(button('▲', 'up', 'up', 'dir')); left.appendChild(button('▼', 'down', 'down', 'dir')); left.appendChild(button('▶', 'right', 'right', 'dir')); }
+      else if (mv === 'dpad') { left.className += ' dpad';      // a cross of two rows (up above down, left and right beside it), not a row of four: a row of four 72 px buttons pushed an action button off a 390 px phone
+        left.appendChild(button('◀', 'left', 'left', 'dir d-left')); left.appendChild(button('▲', 'up', 'up', 'dir d-up')); left.appendChild(button('▼', 'down', 'down', 'dir d-down')); left.appendChild(button('▶', 'right', 'right', 'dir d-right')); }
       else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest';      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
          knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
       (ctl.buttons || []).forEach(function (b) { if (['action', 'action2'].indexOf(b.name) < 0) fail('a button is named action or action2'); right.appendChild(button(b.label || '●', b.aria || b.name, b.name, 'act')); });

@@ -130,6 +130,7 @@ DEEP = [
     "as_root apt-get clean",
     "as_root find /var/log -xdev -type f \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\) -mtime +7 -print -delete",
 ]
+ROOT_PROBE = ["sudo -n true 2>/dev/null"]  # the one root probe of have_root (tests/test_worker_disk_cleanup_root.py)
 MUTATING = re.compile(r"^(docker|as_root|sudo|find|rm|rmi|mv|dd|truncate|kill|pkill|systemctl|apt|apt-get|journalctl|xargs)\b|\$\(|`")
 
 
@@ -142,7 +143,7 @@ class TheScriptRunsExactlyTheApprovedCommands(unittest.TestCase):
         acting = [ln for ln in lines if MUTATING.search(ln) and not ln.startswith(("as_root() {", 'if [ "$(id -u)'))]
         # as_root's own body and the report's read-only commands are not acting lines.
         acting = [ln for ln in acting if not ln.startswith(("df ", "docker system df", "du ", 'if [ "$(id'))]
-        self.assertEqual(sorted(acting), sorted(SAFE + DEEP))
+        self.assertEqual(sorted(acting), sorted(SAFE + DEEP + ROOT_PROBE))
 
     def _run(self, *args):
         with tempfile.TemporaryDirectory() as tmp:

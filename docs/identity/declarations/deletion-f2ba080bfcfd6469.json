@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_deployment_verification.py",
+ "deleted_sha256": "475fa8d895bbb3c027767d7dc0019453eec09e66680a799ac70fb5fdf5c84635",
+ "reason": "the deployment stub's memory schema becomes a switchable fault (default project-memory/2) so both transition ids and any other id are tested; the two stub lines are replaced in place",
+ "pr": "833",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: M1 of the project-memory design (#828) adds three read-only memory sections (modifications, failures, approved brand) and a bounded digest, tested on real PostgreSQL; negative controls tests/negative_controls/project_memory_m1.json: 19 controls, 8/8 PASS in v24 (the other 11 run on pg only) and 19/19 PASS on pg; builds are unchanged."
+}
