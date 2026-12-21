@@ -46,6 +46,7 @@ def redact(text: str) -> str:
     text = re.sub(r'AIza[0-9A-Za-z_-]{20,}', '[redacted-google-key]', text)
     text = re.sub(r'\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\br8_[A-Za-z0-9]{20,}\b'
                   r'|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b', '[redacted-token]', text)
+    text = re.sub(r'\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}\b', '[redacted-token]', text)   # Stripe, Slack
     text = re.sub(r'(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]*:[^@\s/]+@', r'\1[redacted]@', text)
     text = re.sub(r'(rediss?|postgres(?:ql)?)://\S+', r'\1://[redacted]', text)
     text = re.sub(r'(?i)(key|token|secret|password|authorization)(["\' :=]+)[^\s"\',]+', r'\1\2[redacted]', text)

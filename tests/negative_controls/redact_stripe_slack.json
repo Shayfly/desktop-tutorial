@@ -1,0 +1,119 @@
+{
+ "pr": "redact-stripe-slack",
+ "sha256": [
+  "tests/test_redaction_single_layer.py",
+  "omni_prod/secret_redaction.py",
+  "omni_prod/secret_scan.py",
+  "omni_prod/evidence_export.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the shared redactor stops redacting Stripe keys (sk_live_, rk_live_)",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = STRIPE_KEY.sub('[REDACTED]', out)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_each_shape_becomes_the_marker",
+    "test_every_provider_secret_shape_is_removed",
+    "test_evidence_export_parity_with_the_layer"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the shared redactor stops redacting Slack tokens (xoxb-, xoxp-, xoxa-, xoxr-, xoxs-)",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "    out = SLACK_TOKEN.sub('[REDACTED]', out)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_each_shape_becomes_the_marker",
+    "test_every_provider_secret_shape_is_removed",
+    "test_evidence_export_parity_with_the_layer"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the Stripe pattern loses its word boundary, so ordinary words like desk_test_... or risk_live_... are redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "STRIPE_KEY = re.compile(r'\\b(?:sk|rk)_",
+     "new": "STRIPE_KEY = re.compile(r'(?:sk|rk)_"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_text_that_only_looks_similar_is_untouched",
+    "test_the_tree_scan_has_the_same_two_patterns"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the Slack pattern accepts any letter after xox, so xoxo-hugs-... is redacted",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "xox[abprs]-",
+     "new": "xox[a-z]-"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_text_that_only_looks_similar_is_untouched",
+    "test_the_tree_scan_has_the_same_two_patterns"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the tree scan (CI, loaded alone by auto_repair) loses its copy of the Stripe pattern",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_scan.py",
+     "old": "    (\"stripe_key\", re.compile(r\"\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\\b\")),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_the_tree_scan_has_the_same_two_patterns"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the evidence export redactor (single-file copy) no longer removes Stripe keys and Slack tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "    text = re.sub(r'\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\\b|\\bxox[abprs]-[A-Za-z0-9-]{10,}\\b', '[redacted-token]', text)   # Stripe, Slack\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_evidence_export_parity_with_the_layer"
+   ]
+  }
+ ]
+}

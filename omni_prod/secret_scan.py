@@ -20,6 +20,11 @@ _PATTERNS = [
     ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
     ("openai_style_key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
+    # This file is loaded ALONE from a clean copy by scripts/auto_repair.py (no package import), so it cannot import the
+    # two shapes: they are copied from omni_prod/secret_redaction.py (STRIPE_KEY, SLACK_TOKEN) and
+    # tests/test_redaction_single_layer.py fails if the copies drift.
+    ("stripe_key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")),
+    ("slack_token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
     ("bearer_token", re.compile(r"Authorization\s*:\s*Bearer\s+([A-Za-z0-9._~+/=-]{16,})", re.I)),
     ("url_password", re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?)://[^:\s/]+:([^@\s/]{8,})@", re.I)),
 ]

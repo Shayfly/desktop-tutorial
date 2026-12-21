@@ -20,6 +20,9 @@ _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')               
 _GOOGLE_KEY = re.compile(r'AIza[0-9A-Za-z_-]{20,}')                                       # Gemini / Google API keys
 _PROVIDER_TOKEN = re.compile(r'\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b'
                              r'|\br8_[A-Za-z0-9]{20,}\b')                                 # GitHub, Replicate
+# One source for the Stripe and Slack shapes: omni_prod.secret_scan imports these two, it keeps no copy (law 9).
+STRIPE_KEY = re.compile(r'\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b')                  # Stripe secret / restricted keys
+SLACK_TOKEN = re.compile(r'\bxox[abprs]-[A-Za-z0-9-]{10,}\b')                           # Slack bot, user, app, refresh, legacy
 _PEM = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*\Z)', re.DOTALL)  # cut text: to the end
 _JWT = re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*')
 _AWS_KEY = re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')
@@ -41,6 +44,8 @@ def redact(text: str) -> str:
     out = _GENERIC_KEY.sub('[REDACTED]', out)
     out = _GOOGLE_KEY.sub('[REDACTED]', out)
     out = _PROVIDER_TOKEN.sub('[REDACTED]', out)
+    out = STRIPE_KEY.sub('[REDACTED]', out)
+    out = SLACK_TOKEN.sub('[REDACTED]', out)
     return out
 
 
