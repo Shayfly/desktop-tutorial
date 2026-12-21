@@ -5,7 +5,7 @@
  "reason": "Tests of the old contract (a failed picture falls back to code) now expect the new one (the build stops loudly, nothing drawn in code); the build cap test pins the mechanism at 1.00; the cap report is 1.50; assertions restored in strength after the first review. Deliberate contract change, listed in the PR body.",
  "pr": "876",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
 }

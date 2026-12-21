@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/test_game_free_sprites.py",
  "deleted_sha256": "7a1ba81599784b3a2b64d46d91c4ff8e0f8c4d64dc20f38b92184060bcb17e43",
- "reason": "Literals of the cap of 20 become the cap of 40; tests of the old contract (fall back to code) are rewritten for the new one (stop loudly, role dropped) and renamed; every assertion is kept or grows. Listed in the PR body.",
+ "reason": "Literals of the cap of 20 become the cap of 40; tests of the old contract (fall back to code) are rewritten for the new one (stop loudly, role dropped) and renamed. Four assertions about a failed 'rock' falling back to code (the sprite png and window.__art checks, art_fallbacks == ['rock'], 'rock' in art_warning) belonged to the old contract and are removed; the stronger stop tests in tests/test_game_free_world_art.py (NCW22-24) replace them. Listed in the PR body.",
  "pr": "876",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
 }

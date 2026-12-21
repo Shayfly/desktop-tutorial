@@ -5,7 +5,7 @@
  "reason": "The stage prompt asks for one empty walkway band, a request is retried once on the provider's own empty answer, the cap is 40 (owner 2026-12-21) and the per-build money cap 1.50 USD (derived from that order), parse_sprites takes a planning limit. Lines changed, none weakened.",
  "pr": "876",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
 }

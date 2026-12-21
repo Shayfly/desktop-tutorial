@@ -5,7 +5,7 @@
  "reason": "Two controls (A9, A15) name the renamed test test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code instead of the old name; the mutations are unchanged and still fail the test.",
  "pr": "876",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
 }
