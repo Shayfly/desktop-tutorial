@@ -2212,8 +2212,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
             from .image_prompt import gateway_translator
             from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider
-            # the owner's 20 pictures of one game are counted per BUILD in the durable journal (the review of #842, S1): the 21st key of this build's art is refused
-            # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of the 20.
+            # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
+            # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of them.
             journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))
             provider = build_image_provider(os.environ, journal=journal, artifact_store=store)
             if provider is None:

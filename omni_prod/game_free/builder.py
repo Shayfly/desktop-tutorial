@@ -326,6 +326,9 @@ def art_rows(state: FreeState) -> list[dict]:
     """Every role of the game's art, one row each: the report's roles, and any role the CURRENT code draws that nobody decided (a fallback). The one
     source of .omni/art.json and of the build evidence's art_roles / art_fallbacks, so the two always list the same roles."""
     rows = [dict(r) for r in (state.art.report.get('roles', []) if state.art else [])]
+    for r in rows:      # a pose that failed or was refused does not stop the build (g.poseRole shows the standing hero): it is a role DROPPED, with its reason, never a code drawing
+        if r.get('kind') == 'pose' and r.get('source') == 'fallback':
+            r['source'], r['reason'] = 'dropped', 'role dropped: ' + str(r.get('reason') or 'no reason recorded')
     named = {r['role'] for r in rows}
     cut = {d['role']: d for d in state.dropped}
     in_code = GA.sprite_roles_in(state.code)

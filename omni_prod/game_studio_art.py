@@ -21,7 +21,7 @@ sprites its game needs in its answer (`sprites`: role, kind, look; `parse_sprite
 picture (the transparent model and check of omni_prod/game_kit/art.py, reused: `check_image`), in one style: every prompt of the game starts with the same
 `style_anchor`, and with OMNI_GAME_ART_REFERENCE=player (game_kit.art.reference_mode, default off) the hero is sent as a reference image. The game draws
 a sprite with g.drawSprite(c, role, x, y, h, opts, fallback): the generated picture when there is one, the code-drawn `fallback` only when that role fell
-back. At most MAX_IMAGES (20) pictures per game, the hero and the stage backgrounds included (`_take_slot`, in code): a role past the cap is drawn in code
+back. At most MAX_IMAGES (40) pictures per game, the hero and the stage backgrounds included (`_take_slot`, in code): a role past the cap is drawn in code
 and the report says so. The idempotency key is the build and the role, so a repair round (the same ArtResult) and a resumed build (the provider's
 journal) pay nothing again. The report lists every role: its source (google or fallback), the reason of a fallback and its quoted_usd.
 """
@@ -52,9 +52,11 @@ MAX_IMAGE_BYTES = 360_000          # one picture as carried: six of them stay un
 # is exempt from that cap and keeps only the runaway bound (25 USD, 400 calls), so these two are this module's own, not a restatement of pricing.
 # 6 pictures at up to 0.20 would be 1.20: the sixth is refused once 1.00 is spent, and says so in the report.
 MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
-# The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included. At the worker's approved 0.0336 USD a picture
-# 20 of them quote 0.672 USD, under MAX_BUILD_USD: the money cap does not cut the 20.
-MAX_IMAGES = 20
+# The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included; raised to 40 by the owner 2026-12-21 ("אם זה בעיה,
+# אז תגדיל את זה ל-40 ציורים"), owner's account only (this module runs only when OMNI_GAME_FREE_ART is on). At the worker's approved 0.0336 USD a picture
+# 40 of them quote 1.344 USD (an estimate), OVER MAX_BUILD_USD: the money cap, not MAX_IMAGES, cuts the picture after 1.00 USD is spent (the 30th: 29 x 0.0336
+# = 0.9744, 30 x 0.0336 = 1.008), and says so in the report. MAX_BUILD_USD is money: only the owner raises it, so it is NOT changed here.
+MAX_IMAGES = 40
 SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop', 'pose')
 # The pose series of the hero (owner's account only, like every picture here): the hero is the idle pose, and these four are the same character in other poses. Each is
 # a sprite of kind 'pose' whose role is `<hero role>-<suffix>`; it is ALWAYS sent the hero picture as its reference (whatever OMNI_GAME_ART_REFERENCE says), and they
@@ -800,7 +802,7 @@ def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict
     reserved = sum(1 for t in taken if partner_of(t) and partner_of(t) not in taken and partner_of(t) not in art.sprites and partner_of(t) in waiting)
     with art.lock:
         asked = _used(art, provider, build_id)
-    paid = {r for r in decided if f'sprite-{r}' in asked}                  # a pose that was ASKED holds its slot of the 20 for good, whether it landed, fell back or was dropped with its walk
+    paid = {r for r in decided if f'sprite-{r}' in asked}                  # a pose that was ASKED holds its slot of the 40 for good, whether it landed, fell back or was dropped with its walk
     used = len(paid) + len(taken) + reserved
     need, partner = 1, partner_of(role)
     if partner:

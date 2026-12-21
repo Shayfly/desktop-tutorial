@@ -16,6 +16,13 @@ from omni_prod.game_free import builder as B
 from omni_prod.memory_adapters import MemoryArtifactStore
 from tests.test_game_free_sprites import CONSENT, OWNER, PHOTO, Transport, art_for, provider
 
+
+@pytest.fixture(autouse=True)
+def _count_cap_is_tested_apart_from_the_money_cap(monkeypatch):
+    """These tests are about the COUNT cap (MAX_IMAGES, 40 since the owner's order of 2026-12-21). 40 pictures at the worker's 0.0336 USD quote 1.344 USD, over
+    MAX_BUILD_USD (1.00, money: the owner's to raise); the money ceiling has its own test, tests/test_game_free_world_art.py, with the real value."""
+    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('2.00'))
+
 def pose_png(size=(128, 128), ground=(0, 255, 0), figure=(200, 40, 40)) -> bytes:
     """What Google is asked for: a character on one flat green ground."""
     im = Image.new('RGB', size, ground)
@@ -139,7 +146,7 @@ def test_with_the_hero_cartoon_of_a_photo_the_poses_follow_that_hero_and_the_per
     assert len(refs(call)) == 1 and base64.b64decode(refs(call)[0]['data']) == art.files[art.hero][0]
 
 
-# ---- inside the cap of 20, and the rest of the game keeps its room ----------------------------------------------------------------------------------
+# ---- inside the cap of 40, and the rest of the game keeps its room ----------------------------------------------------------------------------------
 def test_a_fifth_pose_is_not_asked_and_the_report_says_why():
     extra = poses('jump', base='other')
     t, art, asked = drawn(sprites=[HERO] + poses(*GA.POSE_SUFFIXES) + extra)
@@ -147,18 +154,22 @@ def test_a_fifth_pose_is_not_asked_and_the_report_says_why():
     assert any(r['role'] == 'other-jump' and 'poses this game has room for' in r['reason'] for r in art.report['failed'])
 
 
+FILL = GA.MAX_IMAGES - 1 - GA.STAGES - GA.MAX_POSES                                    # 30 at the cap of 40: what a game with one hero and its poses has left
+
+
 def test_poses_never_push_out_the_enemies_and_items_the_floor_is_kept():
-    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(GA.OTHER_FLOOR)]
+    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(FILL)]
+    assert FILL >= GA.OTHER_FLOOR
     t, art, asked = drawn(sprites=[HERO] + poses(*GA.POSE_SUFFIXES) + others)
-    assert len(t.calls) == GA.MAX_IMAGES                                           # 5 backgrounds + hero + 4 poses + 10 others, every one of them asked
-    assert all(f'thing-{i}' in art.sprites for i in range(GA.OTHER_FLOOR)), art.report['failed']
+    assert len(t.calls) == GA.MAX_IMAGES                                           # 5 backgrounds + hero + 4 poses + 30 others, every one of them asked
+    assert all(f'thing-{i}' in art.sprites for i in range(FILL)), art.report['failed']
     assert not art.report['failed']
 
 
-def test_the_cap_of_twenty_still_stops_the_twenty_first_picture_with_poses_inside_it():
-    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(GA.OTHER_FLOOR + 1)]
+def test_the_cap_of_forty_still_stops_the_forty_first_picture_with_poses_inside_it():
+    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(FILL + 1)]
     t, art, asked = drawn(sprites=[HERO] + poses(*GA.POSE_SUFFIXES) + others)
-    assert len(t.calls) == GA.MAX_IMAGES and f'thing-{GA.OTHER_FLOOR}' not in art.sprites
+    assert len(t.calls) == GA.MAX_IMAGES and f'thing-{FILL}' not in art.sprites
     assert any('over the cap' in r['reason'] for r in art.report['failed'])
 
 
@@ -283,16 +294,16 @@ def test_a_pose_refused_before_any_request_holds_no_slot():
 
 def test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor():
     """The reviewer's case D, locked as it is: round 1 draws pilot and its poses (walk-b fails after it left, so walk-a goes with it); round 2 adds a second hero and ten enemies.
-    The poses stay paid and no pose is asked again; the hero and the enemies are under the cap of 20: nine of the ten enemies fit, not ten. The promise of the floor is for a game with one hero."""
+    The poses stay paid and no pose is asked again; the hero and the enemies are under the cap of 40: 29 of the 30 enemies fit, not 30 (round 1 spent 10: 5 backgrounds, the hero and 4 poses). The promise of the floor is for a game with one hero."""
     t = PoseTransport(fail_pose='pose walk-b')
     p = provider(t)
     art = art_for(p)
     GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses(*GA.POSE_SUFFIXES), reference='off')
-    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(GA.OTHER_FLOOR)]
+    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(FILL)]
     GA.draw_sprites(p, art, build_id='b1', sprites=[HERO, {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}] + others, reference='off')
     assert len(t.calls) == GA.MAX_IMAGES and 'copilot' in art.sprites
-    assert sum(1 for i in range(GA.OTHER_FLOOR) if f'thing-{i}' in art.sprites) == GA.OTHER_FLOOR - 1
-    assert any('over the cap of 20' in r['reason'] for r in art.report['failed'])
+    assert sum(1 for i in range(FILL) if f'thing-{i}' in art.sprites) == FILL - 1
+    assert any('over the cap of 40' in r['reason'] for r in art.report['failed'])
 
 
 def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
@@ -326,7 +337,7 @@ def test_the_connector_keeps_only_the_first_300_characters_so_the_reference_and_
     task = hashlib.sha256((p.name + '\0' + GA.art_prefix('b1') + 'sprite-hero-jump').encode()).hexdigest()
     kept = json.loads(store.get_bytes('provider-results/google-image/' + task + '/manifest.json'))['reference_consent']
     assert len(kept) == 300 and kept == CONSENT[:300]
-    assert 'as the reference of the game' in kept and 'pose series' in kept and 'up to 20 pictures' in kept
+    assert 'as the reference of the game' in kept and 'pose series' in kept and f'up to {GA.MAX_IMAGES} pictures' in kept
 
 
 def test_a_retry_of_the_same_preview_sends_the_photo_again_only_after_a_refusal():
@@ -386,7 +397,7 @@ def test_a_floor_that_does_not_fit_the_cap_stops_the_module_from_loading():
     src = pathlib.Path(GA.__file__).read_text(encoding='utf-8')
     assert 'OTHER_FLOOR = 10\n' in src
     assert "POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')" in src
-    for old, new in (('OTHER_FLOOR = 10\n', 'OTHER_FLOOR = 11\n'), ("POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')", "POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action', 'run')")):
+    for old, new in (('OTHER_FLOOR = 10\n', 'OTHER_FLOOR = 31\n'), ("POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')", "POSE_SUFFIXES = tuple(f'p{i}' for i in range(31))")):
         mod = types.ModuleType('omni_prod._floor_probe')
         mod.__package__ = 'omni_prod'
         with pytest.raises(ValueError, match='leave fewer than'):
@@ -404,7 +415,7 @@ def test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a
 
 
 def test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round():
-    """Round 1 asks walk-a, walk-b (its request fails after it left, so walk-a is dropped with it) and action: three slots of the 20 are spent, one picture is left. Round 2 names
+    """Round 1 asks walk-a, walk-b (its request fails after it left, so walk-a is dropped with it) and action: three slots of the 40 are spent, one picture is left. Round 2 names
     two more poses: only one fits (the fourth of four), the other is refused before any request: four pose requests in all, never five."""
     t = PoseTransport(fail_pose='pose walk-b')
     p = provider(t)

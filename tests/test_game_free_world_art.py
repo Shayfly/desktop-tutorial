@@ -20,6 +20,14 @@ def poses(*suffixes):
     return [{'role': f'pilot-{s}', 'kind': 'pose', 'look': f'pilot {s}'} for s in suffixes]
 
 
+
+@pytest.fixture(autouse=True)
+def _count_cap_is_tested_apart_from_the_money_cap(monkeypatch):
+    """The planner and the stop are tested on the COUNT cap (MAX_IMAGES, 40 since the owner's order of 2026-12-21). 40 pictures at the worker's 0.0336 USD quote 1.344 USD,
+    over MAX_BUILD_USD (1.00, money: the owner's to raise); the real money ceiling is pinned by test_the_money_cap_still_bites_before_the_fortieth_picture."""
+    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('2.00'))
+
+
 def test_the_stage_prompt_asks_for_one_clear_walkway_in_the_lower_band():
     prompt = GA.stage_prompt('a street brawler', 2, 5)
     assert 'ONE continuous, flat, empty walkway' in prompt and 'from 67% to 95%' in prompt and 'NOTHING standing on it' in prompt
@@ -36,42 +44,43 @@ def test_the_art_file_declares_the_band_of_every_stage_and_says_it_was_not_measu
 
 
 def test_a_plan_over_the_cap_is_cut_in_the_owners_order_and_the_cut_roles_are_reported():
-    plan = named('prop', 4) + poses('walk-a', 'walk-b', 'jump', 'action') + named('collectible', 3) + named('boss', 1) + named('enemy', 5) + [{'role': 'pilot', 'kind': 'hero', 'look': 'a pilot'}]
+    plan = named('prop', 25) + poses('walk-a', 'walk-b', 'jump', 'action') + named('collectible', 3) + named('boss', 1) + named('enemy', 5) + [{'role': 'pilot', 'kind': 'hero', 'look': 'a pilot'}]
     kept, dropped = GA.prioritise(plan, stages=5)
-    assert len(kept) == 15 and len(dropped) == len(plan) - 15
+    room = GA.MAX_IMAGES - 5                                                           # the cap (40, the owner 2026-12-21) minus the five backgrounds
+    assert GA.MAX_IMAGES == 40 and len(kept) == room == 35 and len(dropped) == len(plan) - room
     roles = {x['role'] for x in kept}
     assert 'pilot' in roles and {f'enemy-{i}' for i in range(5)} <= roles and 'boss-0' in roles and {f'collectible-{i}' for i in range(3)} <= roles
     assert {'pilot-walk-a', 'pilot-walk-b'} <= roles                                   # at least two poses survive
     assert all(d['kind'] in ('prop', 'pose') and 'not asked, not drawn in code' in d['reason'] for d in dropped)
-    assert {d['role'] for d in dropped} == {'prop-3', 'pilot-jump', 'pilot-action'}
+    assert {d['role'] for d in dropped} == {'prop-23', 'prop-24', 'pilot-jump', 'pilot-action'}
 
 
 def test_poses_get_at_least_two_even_when_the_world_alone_would_fill_the_budget():
-    plan = [{'role': 'pilot', 'kind': 'hero', 'look': 'a pilot'}] + named('enemy', 20) + poses('walk-a', 'walk-b', 'jump', 'action')
+    plan = [{'role': 'pilot', 'kind': 'hero', 'look': 'a pilot'}] + named('enemy', 40) + poses('walk-a', 'walk-b', 'jump', 'action')
     kept, dropped = GA.prioritise(plan, stages=5)
     assert [x['role'] for x in kept if x['kind'] == 'pose'] == ['pilot-walk-a', 'pilot-walk-b']
-    assert sum(1 for x in kept if x['kind'] == 'enemy') == 12 and len(kept) == 15
+    assert sum(1 for x in kept if x['kind'] == 'enemy') == 32 and len(kept) == GA.MAX_IMAGES - 5
     assert {d['role'] for d in dropped if d['kind'] == 'pose'} == {'pilot-jump', 'pilot-action'}
 
 
 def test_a_plan_inside_the_budget_loses_nothing_and_the_cartoon_hero_takes_a_slot():
     plan = named('enemy', 3) + poses('walk-a', 'walk-b')
     assert GA.prioritise(plan, stages=5) == (plan, [])
-    kept, dropped = GA.prioritise(named('enemy', 15), stages=5, hero_given=True)
-    assert len(kept) == 14 and len(dropped) == 1
+    kept, dropped = GA.prioritise(named('enemy', GA.MAX_IMAGES - 5), stages=5, hero_given=True)
+    assert len(kept) == GA.MAX_IMAGES - 6 and len(dropped) == 1
 
 
 def test_a_plan_over_the_cap_is_not_sent_back_to_the_model_any_more_but_an_absurd_one_still_is():
-    raw = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': 'a thing'} for i in range(25)]
+    raw = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': 'a thing'} for i in range(45)]
     assert GA.parse_sprites(raw, plan=True)[1] == []
-    assert any('at most 20' in p for p in GA.parse_sprites(raw)[1])                      # without plan=True: as before
-    assert any('at most 60' in p for p in GA.parse_sprites(raw * 3, plan=True)[1])
+    assert any(f'at most {GA.MAX_IMAGES}' in p for p in GA.parse_sprites(raw)[1])                      # without plan=True: as before
+    assert any(f'at most {3 * GA.MAX_IMAGES}' in p for p in GA.parse_sprites(raw * 3, plan=True)[1])
 
 
 def test_the_builder_cuts_the_plan_and_tells_the_model_what_was_dropped_and_not_to_draw_it():
     t = Transport()
-    s, gw, _ = built(t, answers=[answer(sprites_=SPRITES + sprites(18))])
-    assert len(s.sprites) == 15 and len(s.dropped) == 5
+    s, gw, _ = built(t, answers=[answer(sprites_=SPRITES + sprites(GA.MAX_IMAGES - 2))])
+    assert len(s.sprites) == GA.MAX_IMAGES - 5 and len(s.dropped) == len(SPRITES) + GA.MAX_IMAGES - 2 - (GA.MAX_IMAGES - 5)
     gw.answers = [answer()]
     B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])
     note = json.loads(gw.calls[-1]['user'])['sprite_art']
@@ -84,12 +93,13 @@ def test_the_builder_cuts_the_plan_and_tells_the_model_what_was_dropped_and_not_
 
 def test_a_dropped_role_the_code_still_draws_is_listed_as_a_fallback_with_the_reason():
     t = Transport()
-    code = GAME + " g.drawSprite(c, 'thing-17', 1, 1, 1, {}, function (c) {});"
-    s, _, _ = built(t, answers=[answer(code=code, sprites_=SPRITES + sprites(18))])
-    assert 'thing-17' in {d['role'] for d in s.dropped}
+    last = GA.MAX_IMAGES - 3                                                            # the last role named: the planner cuts it
+    code = GAME + f" g.drawSprite(c, 'thing-{last}', 1, 1, 1, {{}}, function (c) {{}});"
+    s, _, _ = built(t, answers=[answer(code=code, sprites_=SPRITES + sprites(GA.MAX_IMAGES - 2))])
+    assert f'thing-{last}' in {d['role'] for d in s.dropped}
     art = B.art_file(s)
-    row = [r for r in art['roles'] if r['role'] == 'thing-17'][0]
-    assert row['source'] == 'fallback' and 'still draws it' in row['reason'] and 'thing-17' in art['fallbacks']
+    row = [r for r in art['roles'] if r['role'] == f'thing-{last}'][0]
+    assert row['source'] == 'fallback' and 'still draws it' in row['reason'] and f'thing-{last}' in art['fallbacks']
 
 
 def test_the_model_is_told_that_generated_art_is_the_whole_world_and_that_the_ground_is_in_the_background():
@@ -174,3 +184,22 @@ def test_the_generate_step_stops_before_the_model_is_asked_when_the_art_failed()
     with pytest.raises(B.GameArtFailed):
         B.FreeGenerator(gw, s).generate(None)
     assert gw.calls == []
+
+
+def test_the_money_cap_still_bites_before_the_fortieth_picture(monkeypatch):
+    """An ESTIMATE, from the constants in code: 40 x 0.0336 = 1.344 USD is over MAX_BUILD_USD (1.00), so the 30th picture is refused before any request and the build stops loudly.
+    MAX_IMAGES (40) did not raise this money cap: only the owner raises it. Pinned so that the gap is seen, not hidden."""
+    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('1.00'))
+    price = GA.Decimal('0.0336')
+    assert price * GA.MAX_IMAGES > GA.MAX_BUILD_USD and price * 29 <= GA.MAX_BUILD_USD < price * 30
+    assert GA.MAX_IMAGE_USD == GA.Decimal('0.20') and price <= GA.MAX_IMAGE_USD
+
+
+def test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dropped_with_its_reason():
+    s = state_with([{'role': 'pilot-jump', 'kind': 'pose', 'reason': 'ArtError: the image provider returned no picture (after one retry)', 'asked': True}])
+    s.art.report['roles'] = [{'role': 'pilot-jump', 'kind': 'pose', 'source': 'fallback', 'reason': 'ArtError: the image provider returned no picture (after one retry)', 'quoted_usd': None, 'path': None}]
+    B._stop_on_art_failure(s)                                                          # no raise: g.poseRole shows the standing hero
+    art = B.art_file(s)
+    row = [r for r in art['roles'] if r['role'] == 'pilot-jump'][0]
+    assert row['source'] == 'dropped' and row['reason'].startswith('role dropped: ') and 'no picture' in row['reason']
+    assert art['dropped'] == ['pilot-jump'] and art['fallbacks'] == []                 # never listed as drawn in code

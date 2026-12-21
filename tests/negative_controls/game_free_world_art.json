@@ -302,6 +302,23 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCW18",
+   "what": "a failed pose is listed as a fallback drawn in code, not as a role dropped with its reason",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if r.get('kind') == 'pose' and r.get('source') == 'fallback':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dropped_with_its_reason"
+   ],
+   "expect_failed": [
+    "test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dropped_with_its_reason"
+   ]
   }
  ]
 }
