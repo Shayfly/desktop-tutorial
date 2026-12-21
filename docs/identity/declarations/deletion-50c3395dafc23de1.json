@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "9719db334d006e0ba491d728cddab0115bd48ded76e5e9e95e31c385a7f14cb2",
+ "reason": "The stage ratio is the constant STAGE_RATIO; the character prompts carry the no-gear note (no exception: the ball is never in a character picture) and big objects carry the flat side-view scale note. Controls WF1, WF4-WF7, WF16.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

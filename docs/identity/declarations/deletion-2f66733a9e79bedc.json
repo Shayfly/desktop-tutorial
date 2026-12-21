@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "61c5ee4f46e51c091737f0e553cab8a236ad8fe2ad5639799b0081853ec63437",
+ "reason": "The page's art blob accepts a fourth key, kinds ({role: kind}); the error text names it. Nothing else changes.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

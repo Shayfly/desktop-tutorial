@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_sprites.json",
+ "deleted_sha256": "4612252de4206541dc4feb0f3721e913b5fe0f59d656c0b3d3c94342c0f94340",
+ "reason": "Control SB2 follows the renamed browser test (nothing is drawn for the role that fell back while generated art is on); the mutation is unchanged and still fails the test.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
