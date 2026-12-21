@@ -492,6 +492,18 @@ def prompt_block(images: list[GeneratedImage]) -> str:
     return '\n'.join(lines)
 
 
+def add_generated(engine, images: list, prompt: str) -> str:
+    """Bind pictures made outside the capability plan (site_art, the owner's account) as install() binds the plan's: the marker, the file under
+    assets/, the prompt block and core.generated_images, so the asset plan (a4) places them like any other. No acceptance check is added: these
+    pictures are optional, and an optional picture never fails a build (without it the page is as on main)."""
+    if not images:
+        return prompt
+    core = getattr(engine, 'core', engine)
+    core.repository_transform = _Transform(getattr(core, 'repository_transform', None), list(images))
+    core.generated_images = list(getattr(core, 'generated_images', None) or ()) + list(images)
+    return f'{prompt}\n\n{prompt_block(images)}'
+
+
 # ------------------------------------------------------------------ marker <-> bytes
 
 class _Transform:

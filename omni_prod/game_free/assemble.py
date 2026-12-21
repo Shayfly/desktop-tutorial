@@ -30,8 +30,10 @@ background:linear-gradient(180deg,#fff,#ffd166);-webkit-background-clip:text;bac
 #screen-btn{font:inherit;font-size:22px;font-weight:800;min-width:200px;min-height:60px;border:0;border-radius:18px;padding:0 34px;cursor:pointer;color:#0b1020;
 background:linear-gradient(180deg,#fff,#ffd166);box-shadow:0 10px 30px rgba(255,209,102,.35),inset 0 -3px 0 rgba(0,0,0,.12);transition:transform .12s}
 #screen-btn:active{transform:scale(.96)}#screen-btn:focus-visible{outline:4px solid #fff;outline-offset:4px}
-.chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);
-color:#fff;font-size:20px;line-height:1;backdrop-filter:blur(4px);cursor:pointer}
+.chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(6,10,22,.72);
+color:#fff;line-height:0;display:grid;place-items:center;padding:0;backdrop-filter:blur(4px);cursor:pointer}.chip svg{display:block}
+#screen-progress{margin:0;font-size:clamp(15px,2.4vw,19px);font-weight:700;padding:6px 14px;border-radius:12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14)}
+#screen-progress[hidden]{display:none}
 html[dir=rtl] #mute{left:max(10px,env(safe-area-inset-left))}html[dir=rtl] #pausebtn{left:calc(max(10px,env(safe-area-inset-left)) + 58px)}
 html[dir=ltr] #mute{right:max(10px,env(safe-area-inset-right))}html[dir=ltr] #pausebtn{right:calc(max(10px,env(safe-area-inset-right)) + 58px)}
 #touch{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;direction:ltr;
@@ -42,7 +44,9 @@ padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-b
 .padside.dpad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:72px 72px;gap:6px}.d-up{grid-area:1/2}.d-left{grid-area:2/1}.d-down{grid-area:2/2}.d-right{grid-area:2/3}
 .tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,14,30,.4);color:#fff;font-size:28px;line-height:1;
 touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-.tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
+.tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb{position:relative}
+.tb .ring{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none;fill:none;stroke-width:6;stroke-linecap:round}
+.tb .ring .track{stroke:rgba(255,255,255,.18)}.tb .ring .fill{stroke:#ffd166}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
 .stick{position:fixed;width:112px;height:112px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);pointer-events:none}
 .stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.5}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55)}
 """
@@ -84,9 +88,9 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">\n'
         f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
         f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'
-        '<div id="screen" role="dialog" aria-live="polite"><h1 id="screen-title"></h1><p id="screen-text"></p><div id="screen-stats"></div>'
+        '<div id="screen" role="dialog" aria-live="polite"><h1 id="screen-title"></h1><p id="screen-text"></p><p id="screen-progress" hidden></p><div id="screen-stats"></div>'
         '<button id="screen-btn" type="button"></button></div>\n'
-        '<button id="mute" class="chip" type="button">🔊</button><button id="pausebtn" class="chip" type="button">⏸</button>\n'
+        '<button id="mute" class="chip" type="button"></button><button id="pausebtn" class="chip" type="button"></button>\n'      # the kit draws their icons (studio.js ICONS): no emoji
         '<div id="touch" hidden></div>\n'
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
         + (f'<script>window.__art = {json.dumps({k: v for k, v in art.items() if v})};</script>\n' if any(art.values()) else '') +
