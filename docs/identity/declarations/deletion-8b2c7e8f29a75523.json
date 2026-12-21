@@ -5,7 +5,7 @@
  "reason": "two lines rewritten in place: the plan() signature gains the optional lines parameter, and the one line that read any mention of multiplayer is now a condition with two branches. With `lines` (only the compile path) it calls _asks_multiplayer, a closed rule: a mention is no request only in one shape inside its clause (a negator, closed filler words, the term); anything else is a request. Without `lines` it is main's line, _has_any over the same terms, unchanged. tests/test_multiplayer_negation.py and negative controls MN1-MN20 cover both branches",
  "pr": "849",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: awaiting the owner's signature after a separate reviewer (orchestrator instruction 2026-12-21)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 81a5ffa7 (2026-12-20)."
 }

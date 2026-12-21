@@ -5,7 +5,7 @@
  "reason": "the signature of decide() gains the optional lines parameter (the line is rewritten in place) and the planner call passes it; a caller that does not pass it gets main's behaviour exactly (EveryCallerWithoutLinesIsMain compares decide() and both brain/plan endpoints with main's rule on 16 inputs)",
  "pr": "849",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "unsigned: awaiting the owner's signature after a separate reviewer (orchestrator instruction 2026-12-21)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 81a5ffa7 (2026-12-20)."
 }
