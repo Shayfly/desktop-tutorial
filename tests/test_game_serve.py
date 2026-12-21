@@ -148,20 +148,20 @@ class TheProbesServeThePicturesTheSameWay(unittest.TestCase):
 
     def test_both_probes_answer_webp_as_image_webp_without_system_types(self):
         import mimetypes
-        saved = (mimetypes.knownfiles, dict(mimetypes.types_map), dict(mimetypes.common_types), mimetypes.inited)
+        names = ('knownfiles', 'suffix_map', 'types_map', 'encodings_map', 'common_types', 'inited', '_db')   # everything init() rebinds (review of #873: `_db` leaked)
+        saved = {n: getattr(mimetypes, n) for n in names}
+        db_before = mimetypes._db                  # checked on its own below, so a name dropped from `names` cannot hide a leak
         try:
-            mimetypes.knownfiles = []
-            mimetypes.init()
-            for t in (mimetypes.types_map, mimetypes.common_types):
-                t.pop('.webp', None)
+            exec(_BOOT, {})            # the same bootstrap as the app.py process and the sandbox-script driver, so one mutation of it is caught everywhere
             for serve in (FREE_PROBE.serve_dir, KIT_PROBE.serve_game):
                 with self.subTest(serve=serve.__module__):
                     self.assertEqual(self.served_type(serve, STAGE), 'image/webp')
         finally:
-            mimetypes.knownfiles = saved[0]
-            mimetypes.types_map.clear(); mimetypes.types_map.update(saved[1])
-            mimetypes.common_types.clear(); mimetypes.common_types.update(saved[2])
-            mimetypes.inited = saved[3]
+            for n, v in saved.items():
+                setattr(mimetypes, n, v)
+        for n, v in saved.items():
+            self.assertIs(getattr(mimetypes, n), v, f'mimetypes.{n} was not restored')
+        self.assertIs(mimetypes._db, db_before, 'mimetypes._db was not restored')
 
     def test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import(self):
         # 2026-12-21 (PR #865, CI game-kit): probe.py is copied into the browser sandbox alone and run as a script, so `from ..game_serve import ...`

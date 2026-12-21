@@ -207,6 +207,23 @@
    "expect_failed": [
     "test_the_bootstrap_really_knows_no_system_types"
    ]
+  },
+  {
+   "id": "NC12",
+   "what": "the in-process probe test forgets to restore mimetypes._db (the leak found in review of #873)",
+   "mutations": [
+    {
+     "file": "tests/test_game_serve.py",
+     "old": "'common_types', 'inited', '_db')",
+     "new": "'common_types', 'inited')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_both_probes_answer_webp_as_image_webp_without_system_types"
+   ]
   }
  ]
 }
