@@ -1,0 +1,85 @@
+{
+ "pr": "rights-generic-descriptors",
+ "sha256": [
+  "tests/test_rights_generic_descriptors.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the new generic descriptors are reverted: the owner's sentence (מסחרי) is a REVIEW finding again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "_GENERIC_FILLER = _GENERIC_FILLER | _GENERIC_DESCRIPTORS",
+     "new": "_GENERIC_FILLER = _GENERIC_FILLER"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_generic_descriptors.py::TheOwnersSentence",
+    "tests/test_rights_generic_descriptors.py::EveryAddedDescriptor::test_a_descriptor_next_to_a_category_noun_is_generic"
+   ],
+   "expect_failed": [
+    "test_the_sentence_alone_and_inside_a_realistic_brief_is_clear_through_the_worker_gate",
+    "test_a_descriptor_next_to_a_category_noun_is_generic"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the exemption accepts a phrase that holds a proper name (an unknown word no longer keeps the finding)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        elif base not in _GENERIC_FILLER:\n            return False\n    return nouns > 0",
+     "new": "        elif base not in _GENERIC_FILLER:\n            pass\n    return nouns > 0"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_generic_descriptors.py::EveryAddedDescriptor",
+    "tests/test_rights_generic_descriptors.py::TheOwnersSentence"
+   ],
+   "expect_failed": [
+    "test_the_same_descriptor_next_to_a_real_title_keeps_the_finding",
+    "test_a_name_in_the_same_brief_still_stops_the_build"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the all-words-must-be-generic rule is removed: one generic word is enough to clear the phrase",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "        if base in _GENERIC_NOUNS:\n            nouns += 1\n        elif base not in _GENERIC_FILLER:\n            return False\n    return nouns > 0",
+     "new": "        if base in _GENERIC_NOUNS or base in _GENERIC_FILLER:\n            return True\n    return nouns > 0"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_generic_descriptors.py::EveryAddedDescriptor",
+    "tests/test_rights_generic_descriptors.py::TheOwnersSentence"
+   ],
+   "expect_failed": [
+    "test_a_descriptor_without_a_category_noun_is_not_enough",
+    "test_a_name_in_the_same_brief_still_stops_the_build",
+    "test_the_named_works_that_were_flagged_before_are_still_flagged",
+    "test_the_same_descriptor_next_to_a_real_title_keeps_the_finding"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a brand name is slipped into the descriptor list (the audit must notice)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    'מקצועיים', 'מקצועיות', 'מודרניים', 'מודרניות',\n",
+     "new": "    'מקצועיים', 'מקצועיות', 'מודרניים', 'מודרניות', 'דיסני',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_generic_descriptors.py::TheDescriptorListHoldsNoName"
+   ],
+   "expect_failed": [
+    "test_no_descriptor_is_or_contains_a_known_title_brand_or_person",
+    "test_the_known_names_are_never_generic"
+   ]
+  }
+ ]
+}
