@@ -396,7 +396,7 @@ jobs:
           exit 1
       - name: Free game tests
         timeout-minutes: 22
-        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -456,7 +456,8 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look      # 2026-12-21: + the 13 controls of the pad's look (tests/negative_controls/game_free_controls_look.json), each one test file of 8 tests, 3-12 s each
+        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line      # 2026-12-21: + the 13 controls of the pad's look (tests/negative_controls/game_free_controls_look.json), each one test file of 8 tests, 3-12 s each
+        # 2026-12-21 (the HUD line): + the 25 controls of tests/negative_controls/game_free_hud_line.json, measured with two workers on the three specs together: see the pull request
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages
