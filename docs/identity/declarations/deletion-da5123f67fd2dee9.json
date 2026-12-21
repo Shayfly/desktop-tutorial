@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "77412f4951eaee9419e8dff87898bd803da3d7e353d12bc68a8b6c47d1f4751a",
+ "reason": "Three lines of law 5 are replaced: 'thirty-two parallel shards' becomes 'thirty-six', 'negative-controls (1) to negative-controls (32)' becomes '(36)', and 'the thirty-two checks negative-controls (1) to (32) should be required' becomes thirty-six and (36); the history sentence gains the entry of 2026-12-21 (PR #885). Nothing else changes.",
+ "pr": "885",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: pending a separate reviewer of the exact head"
+}

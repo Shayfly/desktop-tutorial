@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "6b98c3c6703d6c90b0bfcc2e98f48319d6be610e0b36980b88135a6893ce9933",
+ "reason": "The mutants of the shard controls quote the matrix and the NC_SHARD divisor of v24-ci.yml: the quoted lists gain the entries 33 to 36 and the quoted divisor changes from /32 to /36, so each old text still matches the workflow; the mutations themselves are the same. The prose of the descriptions of NC6 and NC28 says thirty-six instead of thirty-two.",
+ "pr": "885",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: pending a separate reviewer of the exact head"
+}
