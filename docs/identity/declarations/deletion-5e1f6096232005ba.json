@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "0204c054ae9c83a8d60f58abf8d7bfec71044db68af11602616c374c48f25fa9",
+ "reason": "the matrix list and the NC_SHARD divisor of the negative-controls job go from 31 to 32 (the owner's approval of 2026-12-21, relayed by the orchestrator)",
+ "pr": "claude/nc-shard-32-1797842751",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20)"
+}
