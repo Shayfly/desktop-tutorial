@@ -624,7 +624,105 @@ def serve_dir(directory: str):
     return server, f'http://127.0.0.1:{server.server_port}/index.html'
 
 
-def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True) -> dict:
+# ---- the playtest pass (OMNI_GAME_PLAYTEST, owner's account): what a person sees in the first minute on a phone and the measured probe does not ----
+# A game is turned sideways while it plays, tapped fast and pinched. Every answer is INFORMATION: measures['playtest']['info'] holds the findings, they are not in
+# `findings`, so they refuse nothing and start no repair round. A pass that could not run says why (status NOT_RUN); it never raises and never claims a pass.
+PLAYTEST_RAPID_TAPS = 12                 # taps on the same spot, one every PLAYTEST_TAP_GAP_MS
+PLAYTEST_TAP_GAP_MS = 45
+PLAYTEST_ZOOM_TOLERANCE = 1.01           # visualViewport.scale above this is a page the player has zoomed
+PLAYTEST_MIN_UNIT_RATIO = 0.5            # a screen unit that shrinks to under half after the turn
+_PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
+  return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
+           cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
+
+
+def _pt_where(page) -> tuple[float, float]:
+    """A spot a finger would press: the middle of the first visible on-screen button, else the middle of the canvas."""
+    rects = page.evaluate(_CONTROL_RECTS)
+    for r in rects:
+        if r['visible']:
+            return r['x'], r['y']
+    box = page.evaluate(_CANVAS_BOX)
+    return box['cw'] / 2, box['ch'] / 2
+
+
+def playtest(browser, url: str) -> dict:
+    out = {'status': 'done', 'info': [], 'measures': {}}
+
+    def note(kind: str, message: str) -> None:
+        out['info'].append({'kind': kind, 'message': message})
+    ctx = browser.new_context(viewport=PHONE, has_touch=True, is_mobile=True, device_scale_factor=1)
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on('pageerror', lambda e: errors.append(str(e)[:300]))
+    page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+    try:
+        page.goto(url, wait_until='load')
+        page.wait_for_timeout(350)
+        if not page.evaluate('() => !!(window.Studio && window.__studio)'):
+            return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}
+        page.evaluate('() => window.__studio.start()')
+        page.wait_for_timeout(1500)
+        before = page.evaluate(_PT_STATE)
+        out['measures']['before'] = {k: before[k] for k in ('W', 'H', 's', 'scale', 'status')}
+        # 1. turned sideways while it plays, and back
+        for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):
+            page.set_viewport_size(vp)
+            page.wait_for_timeout(700)
+            f0 = page.evaluate('() => window.__studio.stats().frames')
+            page.wait_for_timeout(400)
+            now = page.evaluate(_PT_STATE)
+            out['measures'][label] = {k: now[k] for k in ('W', 'H', 's', 'scale', 'status', 'cw', 'ch')}
+            if before['status'] == 'playing' and now['status'] == 'playing' and now['frames'] <= f0:
+                note('frozen_after_turn', f'the game stopped drawing after the phone turned ({label})')
+            if now['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+                note('zoomed_after_turn', f"the page is zoomed to {now['scale']:.2f} after the phone turned ({label})")
+            turned_cover = (now['cw'] * now['ch']) / max(1.0, now['iw'] * now['ih'])
+            if turned_cover < MIN_AREA:
+                note('canvas_not_refit_after_turn', f"the canvas covers {turned_cover:.0%} of the window after the phone turned ({label}); at least {MIN_AREA:.0%}")
+            world = (now['W'] * now['s']) * (now['H'] * now['s']) / max(1.0, now['iw'] * now['ih'])
+            if world < MIN_AREA:
+                note('world_not_refit_after_turn', f"the game's world fills {world:.0%} of the window after the phone turned ({label}); at least {MIN_AREA:.0%}")
+            for t in now['tracked']:
+                x, y = t.get('x'), t.get('y')
+                if isinstance(x, (int, float)) and isinstance(y, (int, float)) and (x < 0 or x > now['W'] or y < 0 or y > now['H']):
+                    note('tracked_outside_after_turn', f"something the game declared (g.track) is at {x:.0f},{y:.0f}, outside the {now['W']:.0f} x {now['H']:.0f} world after the phone turned ({label})")
+                    break
+            if before['s'] > 0 and now['s'] / before['s'] < PLAYTEST_MIN_UNIT_RATIO:
+                note('units_shrink_after_turn', f"one world unit is {now['s'] / before['s']:.0%} of its size before the turn ({label}): what the game draws in units gets that much smaller")
+        # 2. tapped fast on the same spot, then pinched
+        base = page.evaluate(_PT_STATE)
+        x, y = _pt_where(page)
+        for _ in range(PLAYTEST_RAPID_TAPS):
+            page.touchscreen.tap(x, y)
+            page.wait_for_timeout(PLAYTEST_TAP_GAP_MS)
+        page.wait_for_timeout(300)
+        taps = page.evaluate(_PT_STATE)
+        out['measures']['after_taps'] = {k: taps[k] for k in ('scale', 'iw', 'ih', 'sx', 'sy')}
+        if taps['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+            note('zoomed_after_rapid_taps', f"{PLAYTEST_RAPID_TAPS} quick taps on one spot left the page zoomed to {taps['scale']:.2f}")
+        if taps['sx'] != base['sx'] or taps['sy'] != base['sy']:
+            note('scrolled_after_rapid_taps', f"the page scrolled to {taps['sx']:.0f},{taps['sy']:.0f} after quick taps")
+        try:
+            cdp = ctx.new_cdp_session(page)
+            cdp.send('Input.synthesizePinchGesture', {'x': taps['iw'] / 2, 'y': taps['ih'] / 2, 'scaleFactor': 2.0, 'relativeSpeed': 600})
+            page.wait_for_timeout(400)
+            pinch = page.evaluate(_PT_STATE)
+            out['measures']['after_pinch'] = {'scale': pinch['scale']}
+            if pinch['scale'] > PLAYTEST_ZOOM_TOLERANCE:
+                note('zoomed_after_pinch', f"a two-finger pinch zoomed the page to {pinch['scale']:.2f}")
+        except Exception as exc:        # noqa: BLE001 -- no pinch in this browser: say so, never read it as a pass
+            out['measures']['after_pinch'] = {'not_run': f'{type(exc).__name__}: {str(exc)[:160]}'}
+        for e in errors[:3]:
+            note('page_error_during_playtest', e)
+    except Exception as exc:            # noqa: BLE001 -- a pass that broke is NOT_RUN, never a finding about the game and never a pass
+        return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {str(exc)[:300]}', 'info': out['info'], 'measures': out['measures']}
+    finally:
+        ctx.close()
+    return out
+
+
+def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
     """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
     server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
     if (Path(directory) / 'assets').is_dir():
@@ -640,6 +738,8 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
                     f, m = _run(browser, url, phone=phone, sideways=sideways, where=where, bot=bot)
                     findings += f
                     measures[where] = m
+                if play:
+                    measures['playtest'] = playtest(browser, url)         # information only: never in `findings`
             finally:
                 browser.close()
     finally:
@@ -749,7 +849,7 @@ def missing_move_control(request: str, result: dict) -> list[dict]:
     return out
 
 
-def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True) -> dict:
+def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
     """`files` are the other files of the game ({'assets/148ai-photo-1.jpg': bytes}), written next to the page so its pictures load as they will."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -759,7 +859,7 @@ def probe_html(html: str, *, launch=None, files: dict | None = None, passes: tup
                 raise ValueError(f'free_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        return probe_dir(d, launch=launch, passes=passes, bot=bot)
+        return probe_dir(d, launch=launch, passes=passes, bot=bot, play=play)
 
 
 _GAME_CODE = "() => { const s = document.scripts; return s.length ? s[s.length - 1].textContent : ''; }"
@@ -955,7 +1055,8 @@ _MAIN = '''
 
 if __name__ == '__main__':      # staged into the sandbox: the game is the working directory
     import json as _json
-    print(%r + _json.dumps(probe_dir('.'), ensure_ascii=False))
+    import sys as _sys
+    print(%r + _json.dumps(probe_dir('.', play=True) if 'playtest' in _sys.argv[1:] else probe_dir('.'), ensure_ascii=False))
 ''' % RESULT_PREFIX
 
 

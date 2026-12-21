@@ -504,11 +504,17 @@ class FreeProbeExecutor(GameProbeExecutor):
                 files = {p: decode(p, repository[p]) for p in assets}
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
-            result = probe(page, files=files) if files else probe(page)
+            extra = {'play': True} if self._playtest_on() else {}          # OMNI_GAME_PLAYTEST: information only (probe.playtest)
+            result = probe(page, files=files, **extra) if files else probe(page, **extra)
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed(f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         return self._report(result)
+
+    def _playtest_on(self) -> bool:
+        """OMNI_GAME_PLAYTEST=owner and this build is the owner's (FreeState.owner). A bad value raises, here and now."""
+        from .flag import playtest_enabled
+        return playtest_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False)))
 
     def check(self, *, repository, spec, report):
         out = super().check(repository=repository, spec=spec, report=report)
@@ -548,7 +554,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
         try:
-            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script())
+            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script(), *(('playtest',) if self._playtest_on() else ()))
             result, out, notes = {}, None, []
             for attempt in range(1, PROBE_ATTEMPTS + 1):
                 why = self._no_time_for_a_probe()

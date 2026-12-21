@@ -1,0 +1,195 @@
+{
+ "pr": "game-playtest",
+ "sha256": [
+  "tests/test_game_free_playtest_browser.py",
+  "tests/test_game_free_playtest.py"
+ ],
+ "controls": [
+  {
+   "id": "NCP1",
+   "what": "a declared object outside the world after the turn is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "(x < 0 or x > now['W'] or y < 0 or y > now['H'])",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py"
+   ],
+   "expect_failed": [
+    "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP2",
+   "what": "a pinch that zooms the page is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if pinch['scale'] > PLAYTEST_ZOOM_TOLERANCE:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP3",
+   "what": "what the playtest finds fails the build (it joins the findings)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "measures['playtest'] = playtest(browser, url)         # information only: never in `findings`",
+     "new": "measures['playtest'] = playtest(browser, url); findings += [dict(i, where='playtest') for i in measures['playtest']['info']]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing",
+    "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP4",
+   "what": "the phone is never turned",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):",
+     "new": "for label, vp in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured",
+    "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP5",
+   "what": "a page with no game passes the playtest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "return {'status': 'NOT_RUN', 'reason': 'the page has no running Studio game', 'info': [], 'measures': {}}",
+     "new": "return {'status': 'done', 'reason': '', 'info': [], 'measures': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_page_with_no_game_is_not_run_with_its_reason"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP6",
+   "what": "an unknown OMNI_GAME_PLAYTEST value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    if raw not in PLAYTEST_MODES:\n        raise ValueError(f'OMNI_GAME_PLAYTEST",
+     "new": "    if False:\n        raise ValueError(f'OMNI_GAME_PLAYTEST"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_and_is_never_read_as_off",
+    "test_a_bad_flag_value_fails_the_probe_step_out_loud_and_says_which"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP7",
+   "what": "the playtest is on for any account, not the owner only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    return bool(is_owner)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_it_is_on_only_for_the_owners_build",
+    "test_the_probe_is_asked_for_the_playtest_only_for_the_owner_with_the_flag_on",
+    "test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP8",
+   "what": "the sandbox is always told to run the playtest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "*(('playtest',) if self._playtest_on() else ())",
+     "new": "'playtest',"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP9",
+   "what": "the probe is always asked for the playtest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "extra = {'play': True} if self._playtest_on() else {}",
+     "new": "extra = {'play': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_flag_value_fails_the_probe_step_out_loud_and_says_which",
+    "test_the_probe_is_asked_for_the_playtest_only_for_the_owner_with_the_flag_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

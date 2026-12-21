@@ -1,0 +1,89 @@
+"""The playtest pass in a real Chromium (omni_prod/game_free/probe.py `playtest`, OMNI_GAME_PLAYTEST): a new task to upgrade what the
+customer sees. The game is turned sideways while it plays, tapped fast and pinched on a phone. Browser-only: runs in browser-python's
+`game-free-playtest` job, where a skip fails. What is found is INFORMATION: measures['playtest']['info'], never `findings`.
+
+ - the reference games (the ski slalom and the hero game) come through the whole pass with nothing to report, and the pass says what it measured;
+ - a page a finger can pinch-zoom (the meta tag's maximum-scale and touch-action taken out) is reported as zoomed;
+ - a declared object that is outside the world after the phone turned is reported;
+ - a page with no Studio game is NOT_RUN with its reason, never a pass.
+Not covered, said plainly: the zoom that iOS Safari does on quick taps. Chromium does not do it, so rapid_taps passes here whatever Safari does.
+Mutations: tests/negative_controls/game_free_playtest.json (browser)."""
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from omni_prod.game_free import assemble
+from omni_prod.game_free import probe as P
+
+try:
+    from playwright.sync_api import sync_playwright  # noqa: F401
+    HAVE_BROWSER = True
+except ImportError:          # pragma: no cover
+    HAVE_BROWSER = False
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = {n: (ROOT / f'omni_prod/game_free/samples/{n}.js').read_text(encoding='utf-8') for n in ('ski', 'hero')}
+OUTSIDE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'tap to play', win: 'w', lose: 'l' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' },"
+           " init: function (g) { g.state.p = { x: 700, y: 500 }; g.track(g.state.p); g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
+           " update: function (g, dt, input) { g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
+           " draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#fc0'; c.fillRect(g.state.p.x - 10, g.state.p.y - 10, 20, 20); } });")
+
+
+def played(html: str) -> dict:
+    return P.probe_html(html, passes=('phone',), bot=False, play=True)
+
+
+def kinds(result: dict) -> list[str]:
+    return [i['kind'] for i in result['measures']['playtest']['info']]
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ThePlaytestOnRealGames(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pages = {n: assemble.build_page(c, title=n, lang='en') for n, c in SAMPLES.items()}
+        cls.results = {n: P.probe_html(h, passes=('phone',), bot=False, play=True) for n, h in cls.pages.items()}
+
+    def test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured(self):
+        for n, r in self.results.items():
+            pt = r['measures']['playtest']
+            self.assertEqual(pt['status'], 'done', n)
+            self.assertEqual(pt['info'], [], n)
+            self.assertEqual(sorted(pt['measures']), ['after_pinch', 'after_taps', 'before', 'sideways', 'upright_again'], n)
+            self.assertEqual(pt['measures']['sideways']['cw'], 844, n)
+            self.assertEqual(pt['measures']['upright_again']['cw'], 390, n)
+            self.assertEqual(pt['measures']['after_pinch']['scale'], 1, n)
+
+    def test_the_pass_is_not_run_unless_asked_for(self):
+        r = P.probe_html(self.pages['ski'], passes=('phone',), bot=False)
+        self.assertNotIn('playtest', r['measures'])
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ThePlantedFaultsAreInformation(unittest.TestCase):
+    def test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing(self):
+        loose = assemble.build_page(SAMPLES['ski'], title='ski', lang='en').replace(',maximum-scale=1', '').replace('touch-action:none', 'touch-action:auto')
+        r = played(loose)
+        self.assertIn('zoomed_after_pinch', kinds(r))
+        self.assertGreater(r['measures']['playtest']['measures']['after_pinch']['scale'], P.PLAYTEST_ZOOM_TOLERANCE)
+        self.assertTrue(r['ok'])
+        self.assertEqual(r['findings'], [])
+
+    def test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing(self):
+        r = played(assemble.build_page(OUTSIDE, title='t', lang='en'))
+        self.assertIn('tracked_outside_after_turn', kinds(r))
+        plain = P.probe_html(assemble.build_page(OUTSIDE, title='t', lang='en'), passes=('phone',), bot=False)
+        self.assertEqual(r['findings'], plain['findings'])          # the pass adds nothing to what fails a build
+        self.assertEqual(r['ok'], plain['ok'])
+
+    def test_a_page_with_no_game_is_not_run_with_its_reason(self):
+        r = played('<!doctype html><html><body><p>no game here</p></body></html>')
+        pt = r['measures']['playtest']
+        self.assertEqual(pt['status'], 'NOT_RUN')
+        self.assertIn('no running Studio game', pt['reason'])
+        self.assertEqual(pt['info'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()
