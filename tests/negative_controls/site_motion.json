@@ -1,0 +1,294 @@
+{
+ "pr": "site-motion-pack-1",
+ "sha256": [
+  "omni_prod/site_motion.py",
+  "omni_prod/section_library/__init__.py",
+  "omni_prod/site_content/agents.py",
+  "omni_prod/site_content/__init__.py",
+  "tests/test_site_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an unknown OMNI_SITE_MOTION value silently means off instead of raising",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "        raise ValueError(f'{SITE_MOTION_FLAG} must be one of {list(SITE_MOTION_MODES)}, not {raw!r}')\n    return raw",
+     "new": "        return 'off'\n    return raw"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers",
+    "test_an_unknown_value_raises_and_never_defaults",
+    "test_it_reads_the_process_environment_when_none_is_given"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the account is not checked: any customer's site gets the pack when the flag is on",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "    if not owner_account(account_id):\n        return False\n    return site_motion_mode(env) != 'off'",
+     "new": "    return site_motion_mode(env) != 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers",
+    "test_a_typo_fails_the_owners_build_only_never_a_customers",
+    "test_it_is_off_by_default_and_for_every_account",
+    "test_it_reads_the_process_environment_when_none_is_given",
+    "test_the_route_carries_the_decision_by_account"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the route decision ignores the account: every route carries the pack",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    route.motion_pack = motion_pack\n",
+     "new": "    route.motion_pack = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers",
+    "test_the_route_carries_the_decision_by_account"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the render call always asks for the pack, whatever the route decided",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}",
+     "new": "    return {'motion_pack': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_route_asks_for_the_pack_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the counter marker is written on a page without the pack: another account's page changes",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if not c.get('motion_pack'):\n        return ''\n    from .. import site_motion as SM\n    return SM.count_attr(value)",
+     "new": "    from .. import site_motion as SM\n    return SM.count_attr(value)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_library_page_with_the_pack_differs_from_main_only_by_the_pack",
+    "test_the_library_pages_equal_what_main_built"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a year counts up like a number of customers",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "or (not suffix and 1900 <= number <= 2100)",
+     "new": "or False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_counter_marks_only_the_numbers_of_the_sheet_the_strip_prints_and_keeps_their_text",
+    "test_everything_else_stays_still"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a number followed by words or a range is counted by its first digits",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "([%+]?)$')",
+     "new": "([%+]?)')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_everything_else_stays_still"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the Ken Burns rule is written for a page that has no hero picture",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "SM.css(hero_picture=bool(c[\"hero\"].get(\"image\")) and not inner)",
+     "new": "SM.css(hero_picture=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_no_hero_picture_no_ken_burns",
+    "test_the_library_page_with_the_pack_differs_from_main_only_by_the_pack"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the pack's rules apply under reduced motion too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "return ('@media (prefers-reduced-motion:no-preference){'",
+     "new": "return ('@media all{'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the pack's script ignores a visitor who asked for reduced motion",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'if(w.matchMedia&&w.matchMedia(\"(prefers-reduced-motion: reduce)\").matches)return;'",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a keyboard user gets no lift on a focused button",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'.btn:focus-visible{transform:translateY(-2px)}'",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_keyboard_user_gets_the_lift_a_mouse_gets"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the sections of cards fade in whole like any other section (no item by item)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "        staggered = any(k in part.split('</section>', 1)[0] for k in STAGGER_MARKERS)",
+     "new": "        staggered = False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_a_section_of_cards_arrives_item_by_item_and_the_others_fade_in_whole"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the stylesheet hides the items from the start: a visitor without the script sees an empty section",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'[data-mp-armed]:not([data-mp-in]) [data-mp-i]{opacity:0;",
+     "new": "'[data-mp-i]{opacity:0;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_hidden_by_the_stylesheet_alone"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the zoom is written as a transform: it overrides the GSAP parallax on the same picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "@keyframes mp-kb{from{scale:1}to{scale:1.08}}",
+     "new": "@keyframes mp-kb{from{transform:scale(1)}to{transform:scale(1.08)}}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_zoom_uses_the_scale_property_so_it_composes_with_the_parallax_transform"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the zoom keeps running while the page is hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "'html[data-mp-hidden] .hero-bg .hero-img,html[data-mp-hidden] .panel--photo>.panel-photo{animation-play-state:paused}'",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_zoom_uses_the_scale_property_so_it_composes_with_the_parallax_transform"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the counter leaves the ticker's last number in the page instead of writing the page's own text back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "el.classList.remove(\"mp-counting\");el.textContent=txt}",
+     "new": "el.classList.remove(\"mp-counting\")}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_motion.py"
+   ],
+   "expect_failed": [
+    "test_the_script_names_no_number_the_page_could_be_read_as_claiming"
+   ]
+  }
+ ]
+}

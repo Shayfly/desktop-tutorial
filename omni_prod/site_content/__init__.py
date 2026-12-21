@@ -259,6 +259,8 @@ class Route:
     site_why: str | None = None
     # the website crew's design brief (OMNI_SITE_CREW=owner): the hero's drawing; None unless the art director set it
     hero_art: str | None = None
+    # 2026-12-21 (OMNI_SITE_MOTION=owner, the owner's account): the page gets the motion pack (site_motion.py); False for every other build
+    motion_pack: bool = False
 
     def to_dict(self) -> dict:
         out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -484,7 +486,10 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
+    from ..site_motion import site_motion_enabled
+    motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
+    route.motion_pack = motion_pack
     if route.route != ROUTE:
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
