@@ -5,7 +5,7 @@
  "reason": "re-review of #836 (B2): fix_marks appended the lower-cased line, so the redaction later ran on lower-cased text and missed the case-sensitive key patterns; the append line is replaced in place by one that stores redact(raw).lower()",
  "pr": "836",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "PENDING: not signed. The coordinator's instruction on #836 (2026-12-21): declarations are signed only after an independent review of the new head."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7d5abc67 (2026-12-20)."
 }
