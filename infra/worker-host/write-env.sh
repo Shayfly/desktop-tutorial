@@ -145,6 +145,11 @@ grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
 # $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
 grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
+# The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
+# a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
+# never a list; the code default is off and an unknown value raises). Caps stay in the code: 3 pictures, $0.16 a picture, $0.50 a build, checked before every
+# submit; any failure keeps the code-drawn result. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_ART=.' .env || echo "OMNI_SITE_ART=owner" >> .env
 # The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only
 # (OMNI_IMAGE_READING=on: the code checks pricing.owner_account too; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. It also needs the reservation service and the cap of
