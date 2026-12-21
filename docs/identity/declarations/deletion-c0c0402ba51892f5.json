@@ -3,7 +3,7 @@
  "path": "tests/test_game_free_sprites.py",
  "deleted_sha256": "7a1ba81599784b3a2b64d46d91c4ff8e0f8c4d64dc20f38b92184060bcb17e43",
  "reason": "Literals of the cap of 20 become the cap of 40; tests of the old contract (fall back to code) are rewritten for the new one (stop loudly, role dropped) and renamed; every assertion is kept or grows. Listed in the PR body.",
- "pr": "875",
+ "pr": "876",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",

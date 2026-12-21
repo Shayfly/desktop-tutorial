@@ -3,7 +3,7 @@
  "path": "omni_prod/providers/image_provider.py",
  "deleted_sha256": "21b7be204a4b08db73b962fcd3781d988f40757e7ade986f2cc70dd93138843f",
  "reason": "One docstring line says the owner's pictures per build are game_studio_art.MAX_IMAGES (40 since 2026-12-21) instead of the number 20. Comment only.",
- "pr": "875",
+ "pr": "876",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",

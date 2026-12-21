@@ -3,7 +3,7 @@
  "path": "tests/negative_controls/game_free_art.json",
  "deleted_sha256": "737f12f1f6a83bffa4967219a7c5ce16326903c75d1052b764b415ba27be4ece",
  "reason": "Two controls (A9, A15) name the renamed test test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code instead of the old name; the mutations are unchanged and still fail the test.",
- "pr": "875",
+ "pr": "876",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
