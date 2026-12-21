@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/intake-budget-pg.yml",
+ "deleted_sha256": "0eb3a986b1551b9236c6a1d8f664a67adabd5c1e552a6160d60ee49741397e6c",
+ "reason": "setup-python step rewritten from the inline form to the block form to add cache: pip and cache-dependency-path; same python-version 3.12, no step removed (CI performance, owner task 2026-12-20)",
+ "pr": "claude/ci-pip-cache",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20)"
+}
