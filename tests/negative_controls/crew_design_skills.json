@@ -21,7 +21,9 @@
     "test_a_call_with_no_kind_loads_none_of_them",
     "test_a_kind_no_skill_names_loads_nothing",
     "test_each_group_loads_only_its_own_skills",
-    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them",
+    "test_a_refused_design_still_records_what_each_group_loaded",
+    "test_the_frame_group_gets_its_skills_because_the_job_of_frame_is_type_and_headings"
    ]
   },
   {
@@ -90,7 +92,8 @@
    ],
    "expect_failed": [
     "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
-    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
    ]
   },
   {
@@ -125,7 +128,8 @@
    ],
    "expect_failed": [
     "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
-    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands"
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
    ]
   },
   {
