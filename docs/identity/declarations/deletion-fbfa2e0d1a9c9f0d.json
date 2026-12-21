@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_replay_scope_matches_production.py",
+ "deleted_sha256": "a4631c3b18955d5255e1ddf29d9f0b7e805b568d9310b6e4d6f151a105b3a027",
+ "reason": "verify-replay (#844): the replay selects READY-at-build-time versions, gives a game its game_stage and state, and the stage verdict is scripts/verify_replay_verdict.py; the removed lines are the replaced selection, chain call, inline verdict, fixture rows and the two retargeted controls",
+ "pr": "844",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head de31c467 (2026-12-20)."
+}
