@@ -90,6 +90,71 @@ class TurningThePhone(unittest.TestCase):
             self.assertEqual(page.evaluate('() => window.__studio.status()'), 'playing')
             self.assertEqual(world(page)['H'], 974, 'resume goes on in the world the play began in')
 
+    def _status(self, page):
+        return page.evaluate('() => window.__studio.status()')
+
+    def test_continue_holds_the_same_size_and_a_small_change_never_stops_the_play(self):
+        """Review of #875, B1: after "continue", a resize event of the same size, or a toolbar's 20 px, must not stop the play again (that is the owner's fault: the game cannot be played on)."""
+        with opened(game()) as page:
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'paused')
+            page.click('#screen-btn')
+            self.assertEqual(self._status(page), 'playing')
+            page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+            page.wait_for_timeout(300)
+            self.assertEqual(self._status(page), 'playing', 'a resize event of the same size')
+            turn(page, (864, 410))
+            self.assertEqual(self._status(page), 'playing', 'a few pixels more, the same way round')
+            self.assertEqual(world(page)['H'], 974, 'the world is still the one the play began in')
+
+    def test_a_small_change_the_same_way_round_never_stops_a_play_on_a_phone_or_a_computer(self):
+        for size, bigger in ((PHONE, (410, 864)), ((1000, 600), (1020, 620))):
+            with self.subTest(size=size), opened(game(), size) as page:
+                before = world(page)
+                turn(page, bigger)
+                self.assertEqual(self._status(page), 'playing')
+                self.assertEqual((world(page)['W'], world(page)['H']), (before['W'], before['H']))
+                self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
+
+    def test_a_pause_the_player_chose_offers_the_way_out_once_the_screen_is_turned(self):
+        """S2: paused by hand, then turned (or turned, continued, then paused by hand): fit to screen is on the pause screen."""
+        with opened(game()) as page:
+            page.click('#pausebtn')
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'paused')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
+        with opened(game()) as page:
+            turn(page, SIDEWAYS)
+            page.click('#screen-btn')
+            page.click('#pausebtn')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen-fit').hidden"))
+        with opened(game()) as page:
+            page.click('#pausebtn')
+            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"), 'an ordinary pause has no fit button')
+
+    def test_turning_back_takes_the_notice_away_and_the_play_goes_on(self):
+        """S3."""
+        with opened(game()) as page:
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'paused')
+            turn(page, PHONE)
+            self.assertEqual(self._status(page), 'playing')
+            self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
+            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'paused', 'turned again: a new notice')
+
+    def test_the_end_screen_has_no_fit_button(self):
+        code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
+        with opened(code) as page:
+            turn(page, SIDEWAYS)
+            page.click('#screen-btn')
+            page.evaluate('() => window.__studio.advance(100)')
+            page.wait_for_timeout(700)
+            self.assertEqual(self._status(page), 'lost')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
+            self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
+
     def test_a_new_play_lays_out_for_the_screen_as_it_is(self):
         with opened(game()) as page:
             turn(page, SIDEWAYS)
@@ -128,6 +193,44 @@ class NoZoom(unittest.TestCase):
             for k in ('gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'twoFingers'):
                 self.assertTrue(r[k], k)
             self.assertFalse(r['oneFinger'], 'one finger dragging is the game')
+
+    def test_a_second_touchend_within_350_ms_is_stopped_on_the_canvas_and_the_controls(self):
+        with opened(game()) as page:
+            pair = """(sel) => { const el = document.querySelector(sel), a = new Event('touchend', { cancelable: true, bubbles: true }), b = new Event('touchend', { cancelable: true, bubbles: true });
+                el.dispatchEvent(a); el.dispatchEvent(b); return [a.defaultPrevented, b.defaultPrevented]; }"""
+            r = []
+            for sel in ('#game', '.tb'):
+                r.append(page.evaluate(pair, sel))
+                page.wait_for_timeout(450)
+            for first, second in r:
+                self.assertFalse(first)
+                self.assertTrue(second)
+            late = page.evaluate("""() => { const el = document.getElementById('game'), a = new Event('touchend', { cancelable: true, bubbles: true }); el.dispatchEvent(a); return a.defaultPrevented; }""")
+            self.assertFalse(late, 'a tap after the pause is a tap')
+
+    def test_a_zoomed_page_is_not_laid_out_from_its_zoomed_window_and_the_zoom_is_undone(self):
+        with opened(game()) as page:
+            page.evaluate("() => { window.__metas = []; new MutationObserver(() => window.__metas.push(document.querySelector('meta[name=viewport]').content)).observe(document.querySelector('meta[name=viewport]'), { attributes: true }); }")
+            page.evaluate("() => { Object.defineProperty(window.visualViewport, 'scale', { get: () => 2, configurable: true }); }")
+            before = page.evaluate("() => document.getElementById('game').style.width")
+            page.set_viewport_size({'width': 300, 'height': 600})
+            page.wait_for_timeout(300)
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), before, 'the layout is kept while zoomed')
+            metas = page.evaluate('() => window.__metas')
+            self.assertTrue(any('maximum-scale=1.01' in m for m in metas), ('the reset has begun', metas))
+            self.assertIn('user-scalable=no', metas[-1], 'and ends with the viewport that forbids scaling')
+
+    def test_the_visual_viewport_events_start_the_reset(self):
+        with opened(game()) as page:
+            page.evaluate("() => { window.__metas = []; new MutationObserver(() => window.__metas.push(document.querySelector('meta[name=viewport]').content)).observe(document.querySelector('meta[name=viewport]'), { attributes: true }); }")
+            page.evaluate("() => { Object.defineProperty(window.visualViewport, 'scale', { get: () => 2, configurable: true }); window.visualViewport.dispatchEvent(new Event('resize')); }")
+            page.wait_for_timeout(150)
+            self.assertTrue(any('maximum-scale=1.01' in m for m in page.evaluate('() => window.__metas')))
+        with opened(game()) as page:
+            page.evaluate("() => { window.__metas = []; new MutationObserver(() => window.__metas.push(document.querySelector('meta[name=viewport]').content)).observe(document.querySelector('meta[name=viewport]'), { attributes: true }); }")
+            page.evaluate("() => { Object.defineProperty(window.visualViewport, 'scale', { get: () => 2, configurable: true }); window.visualViewport.dispatchEvent(new Event('scroll')); }")
+            page.wait_for_timeout(150)
+            self.assertTrue(any('maximum-scale=1.01' in m for m in page.evaluate('() => window.__metas')))
 
     def test_the_viewport_forbids_scaling(self):
         with opened(game()) as page:
