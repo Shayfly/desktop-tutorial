@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "aca9962b00428732dd77f5f086004c37d1938eb4b071f3a30317188762cb39e6",
+ "reason": "Lines edited to thread the owner-only motion pack (OMNI_SITE_MOTION=owner): a new keyword argument on a signature or call, a counter marker on a numbers-strip cell, the section-marker branch. No behaviour of a build without the pack changes (sha256 of the pages main builds, tests/fixtures/site_motion_main_pages.json).",
+ "pr": "site-motion-pack-1 (number after the PR is opened)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}
