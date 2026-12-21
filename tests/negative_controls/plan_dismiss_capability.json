@@ -582,42 +582,18 @@
   },
   {
    "id": "NC31",
-   "what": "a dependency that goes with a removable item is reported as one that must stay",
+   "what": "review N1-N3 of #878: a dependency that goes with a removable item is reported as one that must stay; a restore is saved without being compiled; a busy plan after the save is passed on without the revision",
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
      "old": "return [k for k in rest if k not in removable and k not in held], could",
      "new": "return [k for k in rest if k not in removable], could  # NEGATIVE CONTROL"
-    }
-   ],
-   "targets": [
-    "tests/test_capability_dismissal_chat.py"
-   ],
-   "expect_failed": [
-    "test_what_goes_with_a_removable_item_is_not_reported_as_one_that_must_stay"
-   ]
-  },
-  {
-   "id": "NC32",
-   "what": "a restore is saved without being compiled first",
-   "mutations": [
+    },
     {
      "file": "omni_prod/investor_app.py",
      "old": "        keys_of(BriefRowLike(current, candidate))           # compiled BEFORE it is saved",
      "new": "        pass  # NEGATIVE CONTROL"
-    }
-   ],
-   "targets": [
-    "tests/test_capability_dismissal_plan.py"
-   ],
-   "expect_failed": [
-    "test_a_restore_is_compiled_and_checked_before_it_is_saved"
-   ]
-  },
-  {
-   "id": "NC33",
-   "what": "a busy plan after the save is passed on as it is, without the revision the screen needs",
-   "mutations": [
+    },
     {
      "file": "omni_prod/investor_app.py",
      "old": "        if not busy:\n            raise\n",
@@ -625,10 +601,13 @@
     }
    ],
    "targets": [
+    "tests/test_capability_dismissal_chat.py",
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
-    "test_a_busy_plan_after_the_save_is_the_same_clean_refresh_answer"
+    "test_a_busy_plan_after_the_save_is_the_same_clean_refresh_answer",
+    "test_a_restore_is_compiled_and_checked_before_it_is_saved",
+    "test_what_goes_with_a_removable_item_is_not_reported_as_one_that_must_stay"
    ]
   }
  ]
