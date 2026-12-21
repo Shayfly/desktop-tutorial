@@ -167,5 +167,38 @@ class MultiplayerNegationTests(unittest.TestCase):
             self.assertFalse(CapabilityPlanner._asks_multiplayer(p.lower()), p)
 
 
+LISTED = (
+    "משחק כדורגל\nפרסומות: לא\nמשחק מרובה משתתפים: כן",
+    "2D football game\nSingle player: not wanted\nMultiplayer: yes",
+)
+
+
+def _keys(plan: dict) -> set:
+    return {r["key"] for r in plan["capabilities"]["requirements"]}
+
+
+class EveryCallerOfTheBrainKeepsTheLines(unittest.TestCase):
+    """Review round 4 of #849: decide() without `lines` read the collapsed text, so a list "Single player: no /
+    Multiplayer: yes" dropped a real request on every path but _compile."""
+
+    def test_decide_called_directly(self):
+        from omni_prod.universal_brain import OmniUniversalBrain
+        for p in LISTED:
+            self.assertIn("game.multiplayer", {r.key for r in OmniUniversalBrain().decide(p).capabilities.requirements}, p)
+        self.assertNotIn("game.multiplayer", {r.key for r in OmniUniversalBrain().decide("2D football game\nNot multiplayer").capabilities.requirements})
+
+    def test_the_two_brain_plan_endpoints(self):
+        from unittest import mock
+        from fastapi.testclient import TestClient
+        from omni_prod import investor_app as ia
+        c = TestClient(ia.app)
+        for path, platform in (("/api/v26/brain/plan", ia._v26), ("/api/v27/brain/plan", ia._v27)):
+            with mock.patch.object(platform, "account", return_value=None):
+                for p in LISTED:
+                    r = c.post(path, json={"prompt": p}, headers={"Authorization": "Bearer x"})
+                    self.assertEqual(r.status_code, 200, (path, r.text[:200]))
+                    self.assertIn("game.multiplayer", _keys(r.json()), (path, p))
+
+
 if __name__ == "__main__":
     unittest.main()

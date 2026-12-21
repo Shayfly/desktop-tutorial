@@ -214,8 +214,8 @@
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "if lines else low",
-     "new": "if False else low"
+     "old": "(lines or prompt).lower()",
+     "new": "(prompt).lower()"
     }
    ],
    "targets": [
@@ -308,6 +308,23 @@
    ],
    "expect_failed": [
     "test_an_excluded_multiplayer_is_not_a_requirement"
+   ]
+  },
+  {
+   "id": "MN20",
+   "what": "without `lines` the rule reads the collapsed text again: decide() called directly (and the brain/plan endpoints, the live builds, the worker) drops a listed real request",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "(lines or prompt).lower()",
+     "new": "(lines or low).lower()"
+    }
+   ],
+   "targets": [
+    "tests/test_multiplayer_negation.py::EveryCallerOfTheBrainKeepsTheLines::test_decide_called_directly"
+   ],
+   "expect_failed": [
+    "test_decide_called_directly"
    ]
   }
  ]

@@ -709,9 +709,11 @@ class CapabilityPlanner:
         # `prompt` stays the customer's own words, which every detector here reads.
         low = " ".join(prompt.lower().split())
         # `lines`: the customer's request with its LINES kept (each negation-stripped alone, product_architect._compile).
-        # `prompt` is collapsed to one line before it gets here, and a list "Single player: no / Multiplayer: yes" then reads
+        # `prompt` is collapsed to one line by _compile before it gets here, and a list "Single player: no / Multiplayer: yes" then reads
         # as "no ... multiplayer" (review round 3 of #849). Only the multiplayer rule reads it.
-        multi_text = "\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n")) if lines else low
+        # Without `lines` (every caller of decide() except _compile: /api/v26 and /api/v27 brain/plan, the live builds, the
+        # worker's own brain) the raw `prompt` still has its lines; it is read the same way (round 4).
+        multi_text = "\n".join(" ".join(ln.split()) for ln in (lines or prompt).lower().split("\n"))
         requested: OrderedDict[str, tuple[str, bool]] = OrderedDict()
         # One ask per KIND of picture (icon, hero, gallery), each with its own purpose and requiredness. Before
         # (2026-11-30, bld_28fdcdc4) every image purpose was merged under the one capability key and kept the first

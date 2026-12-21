@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/universal_brain.py",
+ "deleted_sha256": "051ecd719414a471baa6eaf11ff2bdeaa18d8f45b3e4a4dfe361f587a625462e",
+ "reason": "the signature of decide() gains the optional lines parameter (the line is rewritten in place) and the planner call passes it; no behaviour changes for a caller that does not pass it",
+ "pr": "849",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature after a separate reviewer (orchestrator instruction 2026-12-21)"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "fb7d07ad32ada864a8b4a9b6ae5ef41d173236f5f1fb0459035ad98ac4a7ce48",
+ "reason": "the one decide() call in _compile is rewritten in place to pass the customer's request with its lines kept (lines=lined, each line negation-stripped alone) to the brain; the other arguments are unchanged and their text stays as the other negative-control specs mutate it",
+ "pr": "849",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "unsigned: awaiting the owner's signature after a separate reviewer (orchestrator instruction 2026-12-21)"
+}
