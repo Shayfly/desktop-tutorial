@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_prompt.py",
+ "deleted_sha256": "fcce4e00ee21587ef7bb5bb374effdd9a315a478981717e7557a255fc56b33dc",
+ "reason": "the docstring and the one-line raise of gateway_translator are replaced by a version that logs the real cause and marks the error (PR 864)",
+ "pr": "864",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "UNSIGNED: prepared by Claude Code; awaits a separate reviewer and the owner's own signature (CLAUDE.md section 8)"
+}
