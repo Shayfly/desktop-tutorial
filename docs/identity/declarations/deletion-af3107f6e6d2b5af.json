@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "d1ead96de5d46adead56669b22b1e65f20117afc2169a28f8c492c6eb9c24086",
+ "reason": "#855 (follow-up of #839): the keyboard-marker rule (its comment and the one-line KEYBOARD_START) and the one-line sentence filter are replaced by KEYBOARD_WORD, KEYBOARD_START, KEYBOARD_ASKS and a filter that takes a bare marker question's answer when it names a key or is itself a keyboard line, keeps the question when the answer after it names no key, and removes a bare question at the end of the text, and trims its input so that a space or newline after the last bare question is not taken as its answer (the one-line var src)",
+ "pr": "855",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: not signed. Claude Code does not sign its own declarations; the coordinator signs after review (as for #839)."
+}
