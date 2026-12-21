@@ -318,6 +318,7 @@
     "test_a_named_removal_removes_only_that_capability",
     "test_build_without_it_removes_what_blocks_and_the_price_appears",
     "test_chat_and_button_share_one_record_and_one_way_back",
+    "test_chat_and_button_write_exactly_the_same_record",
     "test_the_same_in_english_and_latin_script",
     "test_the_way_back_in_the_chat",
     "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
