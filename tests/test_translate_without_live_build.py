@@ -12,7 +12,10 @@ REAL: the routes v28_photos_search and v28_logo_offer, `_photo_translate`, `_pho
 DOUBLED: the model's HTTP transport and Unsplash's (each records every request), the brief repository, the account, the
 rate limiter, and for the logo the harness of tests/test_logo_offer_named_errors.py (Google's transport, the artifact store).
 """
+import contextlib
+import json
 import os
+import sys
 from types import SimpleNamespace
 from unittest import mock
 
@@ -22,15 +25,16 @@ from omni_prod import investor_app as app
 from omni_prod import photo_picker as pp
 from omni_prod.providers import unsplash as U
 from tests.test_discovery_endpoints import _MemRepo
-from tests.test_logo_offer_named_errors import PROD, Harness, ModelTransport
+from tests.test_conflict_409_in_words import run_js
+from tests.test_logo_offer_named_errors import CATALOG, PROD, REAL_CATALOG, Harness, ModelTransport
 from tests.test_unsplash_picker import BRIEF_TEXT, KEY, FakeUnsplash
 
 HEBREW_QUERY = 'לחם טרי בתנור'
 
 
 class Photos:
-    def __init__(self, env=None, model=None, live_build=None):
-        self.env = {**PROD, **(env or {})}
+    def __init__(self, env=None, model=None, live_build=None, real_catalog=False):
+        self.env, self.real_catalog = {**PROD, **(env or {})}, real_catalog
         self.model = model or ModelTransport(text='fresh bread in an oven')
         self.fake, self.repo, self.live_build = FakeUnsplash(), _MemRepo(), live_build
         self.req = mock.MagicMock()
@@ -44,7 +48,7 @@ class Photos:
                                         side_effect=lambda: U.UnsplashClient({U.KEY_ENV: KEY}, transport=self.fake)),
                       mock.patch.object(app, '_model_gateway_and_executor',
                                         side_effect=AssertionError('the photo search asked the live-build builder')),
-                      mock.patch('omni_prod.model_runtime_config.load_model_catalog', return_value=()),
+                      *([] if self.real_catalog else [mock.patch('omni_prod.model_runtime_config.load_model_catalog', return_value=())]),
                       mock.patch('omni_prod.model_gateway.request.urlopen', self.model),
                       mock.patch.dict(os.environ, self.env)]
         for p in self.stack:
@@ -190,3 +194,87 @@ def test_no_customer_route_on_the_api_asks_the_live_build_builder_except_the_ref
     for name in ('live_build', 'v26_live_build', 'v27_live_build', 'v28_live_build'):
         body = inspect.getsource(getattr(app, name))
         assert body.index('_reject_legacy_sync_build()') < body.index('_live_components()'), name
+
+
+# ---- follow-up of #837 (the coordinator's review, 2026-12-20): the gaps its mutations survived ----------------------------
+
+FLOORED = {**REAL_CATALOG, 'OMNI_MODEL_CATALOG_JSON': json.dumps([{**json.loads(CATALOG)[0], 'min_output_tokens': 64}])}
+
+
+@pytest.mark.parametrize('env,bound', [(REAL_CATALOG, 30), (FLOORED, 64)])
+def test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor(env, bound):
+    """On a priced catalog route the request asks for 30 output tokens, raised to the model's own catalog floor
+    (`min_output_tokens`) when it has one, never the model's maximum (16384 here). The catalog is parsed by the real loader."""
+    with Photos(env=env, real_catalog=True) as h:
+        h.search()
+    assert [b['max_tokens'] for b in h.model.bodies] == [bound]
+
+
+@pytest.mark.parametrize('env,bound', [(REAL_CATALOG, 30), (FLOORED, 64)])
+def test_the_logo_translation_bound_is_30_raised_to_the_models_catalog_floor(env, bound):
+    with Harness(env=env, real_catalog=True) as h:
+        h.offer()
+    assert [b['max_tokens'] for b in h.model.bodies] == [bound]
+
+
+@contextlib.contextmanager
+def without(package):
+    """`package` cannot be imported, as on a server whose bundle lacks it: it and omni_prod.brand_logo leave sys.modules (so
+    brand_logo is imported again and asks for it), `package` maps to None, and everything comes back afterwards."""
+    import omni_prod
+    hidden = {k: v for k, v in sys.modules.items()
+              if k == package or k.startswith(package + '.') or k == 'omni_prod.brand_logo' or k.startswith('omni_prod.brand_logo.')}
+    attribute = omni_prod.__dict__.get('brand_logo')
+    for k in hidden:
+        del sys.modules[k]
+    omni_prod.__dict__.pop('brand_logo', None)
+    sys.modules[package] = None
+    try:
+        yield
+    finally:
+        for k in [k for k in sys.modules if k == package or k.startswith(package + '.') or k.startswith('omni_prod.brand_logo')]:
+            del sys.modules[k]
+        sys.modules.update(hidden)
+        if attribute is not None:
+            omni_prod.brand_logo = attribute
+
+
+@pytest.mark.parametrize('package', ['PIL', 'fontTools'])
+def test_a_logo_offer_without_a_brand_logo_library_is_the_named_503(package):
+    with Harness() as h, without(package):
+        exc = h.refused()
+    assert exc.status_code == 503 and exc.detail['error'] == 'logo_dependency_missing'
+    assert package in exc.detail['message'] and exc.detail['messages'] == app._said('logo_dependency_missing')
+    assert h.google.urls == [] and h.ledger.events == []                             # nothing was asked or paid
+
+
+def test_the_logo_card_without_pil_is_the_named_503_not_a_bare_500():
+    with Harness() as h:
+        h.offer()                                                                     # three options are stored
+        with without('PIL'), pytest.raises(app.HTTPException) as caught:
+            app.v28_logo_get('prj_1', h.req)
+        shown = app.v28_logo_get('prj_1', h.req)                                      # the library is back: the grid shows
+    assert caught.value.status_code == 503 and caught.value.detail['error'] == 'logo_dependency_missing'
+    assert 'PIL' in caught.value.detail['message'] and shown['state'] == 'offered'
+
+
+@pytest.mark.parametrize('name', ['OMNI_EXTERNAL_BUDGET_USD', 'OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL'])
+def test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500(name):
+    """decimal.InvalidOperation is an ArithmeticError, not a ValueError: it escaped both translations as a bare 500."""
+    with Photos(env={name: 'abc'}) as h:
+        exc = h.refused()
+    assert exc.status_code == 503 and exc.detail['error'] == 'translation_not_configured' and h.fake.calls == []
+    with Harness(env={name: 'abc'}) as h:
+        exc = h.refused()
+    assert exc.status_code == 503 and exc.detail['error'] == 'translation_not_configured' and h.google.urls == []
+
+
+@pytest.mark.parametrize('lang', ['he', 'en', 'ar'])
+def test_the_screen_says_the_routes_503_in_its_own_language(lang):
+    """app.js as shipped (its tables and `explain`, run by node) on the detail the real route answered."""
+    with Photos(env={'OMNI_EXTERNAL_MODELS_JSON': 'not json'}) as h:
+        detail = h.refused().detail
+    shown = run_js(f'explain(new ApiError(503, {json.dumps(detail, ensure_ascii=False)}))', lang)
+    assert shown == detail['messages'][lang] and shown != detail['message']
+    bare = run_js('explain(new ApiError(503, {"error": "other", "message": "x"}))', lang)
+    assert bare == 'x'                                                                # a 503 without sentences is unchanged

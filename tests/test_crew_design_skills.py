@@ -122,9 +122,14 @@ class AMeasuredFailureInformsAndForcesNothing(unittest.TestCase):
 class EachMeasureReadsTheStylesheetNotThePrompt(unittest.TestCase):
     def test_visual_hierarchy(self):
         self.assertEqual(measure('.hero h1{font-size:var(--text-56)}.s h2{font-size:var(--text-32)}', HIER)['status'], S.MET)   # 1.75
-        self.assertEqual(measure('h1{font-size:var(--text-32)}h2{font-size:var(--text-24)}', HIER)['status'], S.NOT_MET)         # 1.33
+        self.assertEqual(measure('h1{font-size:var(--text-24)}h2{font-size:var(--text-20)}', HIER)['status'], S.NOT_MET)         # 1.20: flat
+        self.assertEqual(measure('h1{font-size:var(--text-20)}h2{font-size:var(--text-16)}', HIER)['status'], S.MET)             # 1.25: the floor
+        self.assertEqual(measure('h1{font-size:var(--text-16)}h2{font-size:var(--text-14)}', HIER)['status'], S.NOT_MET)         # 1.14
         self.assertEqual(measure('h1{font-size:var(--text-40)}h2{font-size:var(--text-24)}', HIER)['status'], S.MET)             # 1.67
-        self.assertEqual(measure('h1{font-size:var(--text-72)}h2{font-size:var(--text-56)}', HIER)['status'], S.NOT_MET)         # 1.29: the library's own pair
+        met = measure('h1{font-size:var(--text-72)}h2{font-size:var(--text-56)}', HIER)                                           # 1.29: the library's own pair
+        self.assertEqual(met['status'], S.MET)
+        self.assertIn('above the floor 1.25, under the 1.4', met['detail'])                                                      # said, not hidden
+        self.assertNotIn('under the 1.4', measure('h1{font-size:var(--text-56)}h2{font-size:var(--text-32)}', HIER)['detail'])
         self.assertEqual(measure('h1{font-size:var(--text-56)}', HIER)['status'], S.NOT_MEASURABLE)
         self.assertEqual(measure('h1{font-size:clamp(2rem,5vw,4rem)}h2{font-size:var(--text-24)}', HIER)['status'], S.NOT_MEASURABLE)
 
@@ -133,7 +138,25 @@ class EachMeasureReadsTheStylesheetNotThePrompt(unittest.TestCase):
                         '@media (min-width:900px){h1{font-size:var(--text-56)}h2{font-size:var(--text-32)}}')
         self.assertEqual(measure(mobile_first, HIER)['status'], S.MET)
         self.assertEqual(measure('h1{font-size:var(--text-24)}h2{font-size:var(--text-20)}'
-                                 '@media (min-width:900px){h1{font-size:var(--text-32)}h2{font-size:var(--text-24)}}', HIER)['status'], S.NOT_MET)
+                                 '@media (min-width:900px){h1{font-size:var(--text-16)}h2{font-size:var(--text-14)}}', HIER)['status'], S.NOT_MET)
+
+    def test_each_art_direction_is_judged_on_its_own_sizes(self):
+        base = '.hero h1{font-size:var(--text-56)}.band h2{font-size:var(--text-40)}'
+        flat_bold = '[data-direction="bold"] .hero h1{font-size:var(--text-20)}[data-direction="bold"] .band h2{font-size:var(--text-20)}'
+        elegant = '[data-direction="elegant"] .hero h1{font-size:var(--text-72)}[data-direction="elegant"] .band h2{font-size:var(--text-56)}'
+        self.assertEqual(measure(base + elegant, HIER)['status'], S.MET)                  # 72 over 56: one direction does not borrow another's h2
+        bad = measure(base + flat_bold + elegant, HIER)
+        self.assertEqual(bad['status'], S.NOT_MET)                                        # one flat direction fails the sheet, and is named
+        self.assertIn('direction bold', bad['detail'])
+        self.assertNotIn('direction elegant', bad['detail'])
+        only_h1 = '.band h2{font-size:var(--text-40)}[data-direction="x"] .hero h1{font-size:var(--text-56)}'
+        self.assertEqual(measure(only_h1, HIER)['status'], S.MET)                         # a direction takes the base's h2 in the same block: 56 over 40
+        merged_by_mistake = '[data-direction="a"] h1{font-size:var(--text-72)}[data-direction="b"] h2{font-size:var(--text-72)}'
+        self.assertEqual(measure(merged_by_mistake, HIER)['status'], S.NOT_MEASURABLE)    # two directions never make one pair
+        from omni_prod.section_library import BASE_CSS, DESIGN_CSS
+        for name, css in (('DESIGN_CSS', DESIGN_CSS), ('BASE_CSS + DESIGN_CSS', BASE_CSS + DESIGN_CSS)):
+            with self.subTest(sheet=name):
+                self.assertEqual(measure(css, HIER)['status'], S.MET)                     # the library's own elegant direction is not flagged
 
     def test_hebrew_typography(self):
         self.assertEqual(measure('p{line-height:1.6}h1{letter-spacing:.02em}', HEB)['status'], S.MET)
@@ -217,14 +240,26 @@ class TheOtherThreeMeasures(unittest.TestCase):
                     '@media (prefers-reduced-motion: reduce){*,*::before{animation-duration:.01ms;transition-duration:.01ms}}',
                     '.btn{transition:color .2s;transition-duration:.3s}',
                     '.btn{transition-property:color}.btn:hover{transition-duration:.1s}',
-                    '.a,.b{transition-property:opacity}.b:focus-visible{transition-duration:.1s}.a::after{transition-duration:.2s}'):
+                    '.a,.b{transition-property:opacity}.b:focus-visible{transition-duration:.1s}',
+                    '.btn{transition-property:color}.btn.big{transition-duration:.1s}', '.btn{transition-property:color}.card .btn:hover{transition-duration:.1s}',
+                    '.a{transition-property:opacity}.a:not(.x){transition-duration:.2s}', '.a::after{transition-property:opacity}.a::after{transition-duration:.2s}'):
             with self.subTest(css=css):
                 self.assertNotEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)
         self.assertEqual(self.micro('.btn{transition-property:color}.btn:hover{transition-duration:.1s}', base=self.RM)['status'], S.MET)
         for css in ('.btn{transition-duration:.3s}.btn:hover{transition-duration:.1s}', '.a{transition-property:opacity}.b{transition-duration:.2s}',
-                    '.btn{transition-property:all}.btn:hover{transition-duration:.1s}'):
+                    '.btn{transition-property:all}.btn:hover{transition-duration:.1s}',
+                    '.a{transition-property:opacity}.a::after{transition-duration:.2s}',            # a pseudo-element does not inherit the property
+                    '.btn:not(.x){transition-property:color}.btn{transition-duration:.2s}',          # `.btn:not(.x)` names less than `.btn`
+                    '.btn:hover{transition-property:color}.btn{transition-duration:.2s}',
+                    '.a::before{transition-property:opacity}.a{transition-duration:.2s}'):
             with self.subTest(css=css):
                 self.assertEqual(self.micro(css, base=self.RM)['status'], S.NOT_MET)          # a different selector, or no property named
+
+    def test_the_reduce_query_is_read_in_any_case(self):
+        moving = '.btn{transition:color var(--motion-fast)}'
+        for guard in ('@media (PREFERS-REDUCED-MOTION: REDUCE){.btn{transition:none}}', '@media (Prefers-Reduced-Motion:Reduce){.btn{transition:none}}'):
+            with self.subTest(guard=guard):
+                self.assertEqual(self.micro(moving + guard)['status'], S.MET)
 
     def test_keywords_are_read_in_any_case(self):
         self.assertEqual(self.micro('.x{transition:ALL .2s}', base=self.RM)['status'], S.NOT_MET)
@@ -280,7 +315,7 @@ class TheOtherThreeMeasures(unittest.TestCase):
         mixed = ''.join(f'.m{i}{{color:var(--color-text);background:var(--color-primary);border-color:var(--color-border)}}' for i in range(5))
         rest = ''.join(f'.b{i}{{color:var(--color-text)}}' for i in range(5))
         self.assertEqual(measure(mixed + rest, COLOR)['status'], S.NOT_MET)                     # 5 accent rules of 10
-        self.assertIn('5 of 10', measure(mixed + rest, COLOR)['detail'])
+        self.assertIn('named by 5 of 10', measure(mixed + rest, COLOR)['detail'])
 
     def test_the_libraries_own_stylesheets_are_not_flagged(self):
         from omni_prod.section_library import BASE_CSS, DESIGN_CSS
@@ -317,6 +352,113 @@ class TheOtherThreeMeasures(unittest.TestCase):
         mobile_first = ('h1{font-size:var(--text-24)}p{font-size:var(--text-16);padding:var(--space-16)}'
                         '@media (min-width:900px){h1{font-size:var(--text-56)}p{padding:var(--space-32)}}')
         self.assertEqual(measure(mobile_first, CONS)['status'], S.MET)
+
+
+class TheSelectorReaderAndItsDocumentedLimits(unittest.TestCase):
+    """Micro Interactions reads which elements a property is named for. Real selectors have brackets, parentheses, quotes and commas
+    in them; none of those is a separator. The limits are stated, and held, so that a change to them is a decision (the measure only
+    informs and forces nothing)."""
+    RM = '@media (prefers-reduced-motion:reduce){*{transition:none}}'
+
+    def micro(self, css):
+        with mock.patch.object(S, '_base_css', return_value=self.RM):
+            return measure(css, MICRO)['status']
+
+    def named_then_duration(self, named, selector):
+        return self.micro(named + '{transition-property:opacity}' + selector + '{transition-duration:.2s}')
+
+    def test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator(self):
+        for selector in ('.item:nth-child(2n+1)', '.item:nth-child(n + 3)', '.item:nth-child(2n + 1 of .x > .y)', '.item:has(> img)',
+                         '.item:has(+ .y, ~ .z)', '.item[aria-label="Close menu"]', '.item[data-x~="y z"]', '.item[data-x="a,b"]',
+                         '.item:not(.a, .b)', '.item:is(a, button)', '.item:where(.a > .b)'):
+            with self.subTest(selector=selector):
+                self.assertEqual(self.named_then_duration('.item', selector), S.MET)               # `.item` names for all of them
+                self.assertEqual(self.named_then_duration(selector, selector), S.MET)              # and a selector names for itself
+                self.assertEqual(self.named_then_duration('.other', selector), S.NOT_MET)          # another element does not
+        self.assertEqual(S._split_top('.x:not(.a, .b), .y:is(a, button), [data-x~="y,z"]', ','),
+                         ['.x:not(.a, .b)', '.y:is(a, button)', '[data-x~="y,z"]'])
+        self.assertEqual(self.micro('.a,.b{transition-property:opacity}.a:not(.x, .y),.b:is(a, button){transition-duration:.2s}'), S.MET)
+
+    def test_a_selector_list_names_each_of_its_members(self):
+        self.assertEqual(self.micro('.a:not(.x, .y),.b{transition-property:opacity}.b:hover{transition-duration:.2s}'), S.MET)
+        self.assertEqual(self.micro('.a:not(.x, .y){transition-property:opacity}.b{transition-duration:.2s}'), S.NOT_MET)
+
+    def test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two(self):
+        for element in (':after', '::after', ':AFTER', '::After', ':before', '::BEFORE', ':first-line', ':first-letter', '::marker'):
+            with self.subTest(element=element):
+                self.assertEqual(self.named_then_duration('.a', '.a' + element), S.NOT_MET)         # the element does not inherit from `.a`
+                self.assertEqual(self.named_then_duration('.a' + element, '.a'), S.NOT_MET)          # and `.a` does not inherit from it
+                self.assertEqual(self.named_then_duration('.a' + element, '.a' + element.upper()), S.MET)
+        self.assertEqual(self.named_then_duration('.a:before', '.a::before'), S.MET)                 # `:before` is `::before`
+        self.assertEqual(self.named_then_duration('.a::AFTER', '.a:after'), S.MET)
+        self.assertEqual(S._simple_selectors('.a:AFTER'), ({'.a'}, {'::after'}))
+
+    def test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not(self):
+        self.assertEqual(self.named_then_duration('.Btn', '.btn'), S.NOT_MET)
+        self.assertEqual(self.named_then_duration('.btn:HOVER', '.btn:hover'), S.MET)
+
+    def test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision(self):
+        # documented in `_names_for`: only the last compound is read; ancestors, specificity and source order are not modelled
+        self.assertEqual(self.named_then_duration('.card .btn', '.btn'), S.MET)                       # an ancestor is ignored
+        self.assertEqual(self.named_then_duration('.btn', '.card .btn:hover'), S.MET)
+        self.assertEqual(self.named_then_duration('.a > .btn', '.b + .btn.big'), S.MET)
+        self.assertEqual(self.named_then_duration('.card .a', '.card .btn'), S.NOT_MET)               # the last compounds differ
+        self.assertEqual(S._simple_selectors('.card .btn.big:hover'), ({'.btn', '.big', ':hover'}, set()))
+
+    def test_a_direction_is_read_in_any_form_and_never_from_inside_not(self):
+        base = '.band h2{font-size:var(--text-40)}.hero h1{font-size:var(--text-56)}'
+        for form in ('[data-direction="flat"]', "[data-direction='flat']", '[data-direction=flat]', '[DATA-DIRECTION=FLAT]',
+                     '[data-direction="flat" i]', '[ data-direction = "flat" ]'):
+            with self.subTest(form=form):
+                flat = f'{form} .hero h1{{font-size:var(--text-16)}}{form} .band h2{{font-size:var(--text-16)}}'
+                bad = measure(base + flat, HIER)
+                self.assertEqual(bad['status'], S.NOT_MET)
+                self.assertIn('direction flat', bad['detail'])                                        # lower-cased, named
+        inside_not = '.page:not([data-direction="flat"]) .hero h1{font-size:var(--text-16)}.page:not([data-direction="flat"]) .band h2{font-size:var(--text-16)}'
+        self.assertNotIn('direction flat', measure(base + inside_not, HIER)['detail'])               # `:not(...)` names where the rule is NOT for
+
+    def test_the_base_is_judged_as_a_page_of_its_own_a_declared_limit(self):
+        # SF3 of the review of #848, documented above `_measure_hierarchy`: the base pair is judged alone although every library page carries a
+        # direction. A flat base with clear directions reads NOT_MET for the base, and the detail names no direction.
+        flat_base = '.hero h1{font-size:var(--text-20)}.band h2{font-size:var(--text-20)}'
+        clear_direction = '[data-direction="a"] .hero h1{font-size:var(--text-72)}[data-direction="a"] .band h2{font-size:var(--text-24)}'
+        verdict = measure(flat_base + clear_direction, HIER)
+        self.assertEqual(verdict['status'], S.NOT_MET)
+        self.assertNotIn('direction a', verdict['detail'])
+        self.assertIn('top level 1.00', verdict['detail'])
+
+    def test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything(self):
+        self.assertEqual(S._split_top('.card .btn[title="x] y"]', ' >+~'), ['.card', '.btn[title="x] y"]'])
+        self.assertEqual(S._split_top(".card .btn[title='x) y']:hover", ' >+~'), ['.card', ".btn[title='x) y']:hover"])
+        self.assertEqual(S._split_top('.a[data-x="p,q"], .b:is(.c, .d)', ','), ['.a[data-x="p,q"]', '.b:is(.c, .d)'])
+        self.assertEqual(S._tokens('.btn[title="a) b"]:hover'), ['.btn', '[title="a) b"]', ':hover'])
+        self.assertEqual(S._tokens(".btn[title='a] b']"), ['.btn', "[title='a] b']"])
+        for quoted in ('[title="a) b"]', '[title="x] y"]', "[title='p ( q']"):
+            with self.subTest(quoted=quoted):
+                self.assertEqual(self.named_then_duration(f'.btn{quoted}', f'.card .btn{quoted}:hover'), S.MET)
+                self.assertEqual(self.named_then_duration(f'.btn{quoted}', '.card .other:hover'), S.NOT_MET)
+
+    def test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too(self):
+        self.assertEqual(measure('h1:not(.a, .b){font-size:var(--text-56)}h2{font-size:var(--text-24)}', HIER)['status'], S.MET)
+        both = 'h1,h2:is(.a, .b){font-size:var(--text-24)}'
+        self.assertEqual(measure(both, HIER)['status'], S.NOT_MET)                            # a flat pair set by one list, commas inside :is()
+        self.assertEqual(S._directions_of('[data-direction="a"], [data-direction="b"]'), ['a', 'b'])
+
+    def test_a_rule_for_two_directions_at_once_applies_to_both(self):
+        css = ('.hero h1{font-size:var(--text-56)}.band h2{font-size:var(--text-40)}'
+               ':is([data-direction="flat"], [data-direction="ok"]) .band h2{font-size:var(--text-56)}'
+               '[data-direction="ok"] .hero h1{font-size:var(--text-72)}')
+        self.assertEqual(S._directions_of(':is([data-direction="flat"], [data-direction="ok"]) .band h2'), ['flat', 'ok'])
+        verdict = measure(css, HIER)
+        self.assertEqual(verdict['status'], S.NOT_MET)                                        # flat: 56 over 56, not "ok"'s 72 over 56
+        self.assertIn('direction flat', verdict['detail'])
+        self.assertNotIn('direction ok: top level 1.00', verdict['detail'])
+
+    def test_the_note_about_the_target_appears_when_any_direction_stays_under_it(self):
+        strong = '[data-direction="a"] .hero h1{font-size:var(--text-56)}[data-direction="a"] .band h2{font-size:var(--text-24)}'
+        weaker = '[data-direction="b"] .hero h1{font-size:var(--text-72)}[data-direction="b"] .band h2{font-size:var(--text-56)}'
+        self.assertNotIn('under the 1.4', measure(strong, HIER)['detail'])
+        self.assertIn('above the floor 1.25, under the 1.4', measure(strong + weaker, HIER)['detail'])   # one direction under the target: said
 
 
 if __name__ == '__main__':
