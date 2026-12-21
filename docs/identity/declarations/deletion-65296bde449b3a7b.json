@@ -5,7 +5,7 @@
  "reason": "The old CSS of the on-screen pad (.tb, .stick, .knob) is replaced by a quieter drawn one: a chevron turned by its aria-label instead of a text glyph, thin ring, dark glass with at least 3:1 contrast on light backgrounds. The sizes other tests rely on (.tb.act 88 px, 72 px buttons) are unchanged.",
  "pr": "866",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "not signed: reviewer is pending the owner's signature (coordinator order 2026-12-21: declarations only through scripts/declare.py, author does not sign)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 21e15be2 (2026-12-21)."
 }
