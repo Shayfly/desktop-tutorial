@@ -46,6 +46,14 @@ class InvalidFreeGame(ValueError):
         super().__init__('invalid free game: ' + '; '.join(problems))
 
 
+class GameArtFailed(RuntimeError):
+    """Generated art was on and Google could not draw a picture of the game after one retry (owner 2026-12-21: no drawing in code instead). The build stops loudly;
+    failure_code maps it to capability_gate_failed ("we could not prepare a part of it, so we did not deliver it") and the customer can try again."""
+    def __init__(self, roles: list[str], reasons: list[str]):
+        self.roles = roles
+        super().__init__('generated art failed, nothing was drawn in code instead: ' + '; '.join(f'{r}: {why}' for r, why in zip(roles, reasons))[:900])
+
+
 class GameCodeRejected(ValueError):
     """The model's game code was refused by the checker in every round this build allowed. failure_code maps it to model_game_rejected, not worker_exception."""
 
@@ -84,6 +92,7 @@ class FreeState(GameState):
         self.photos = tuple((p[0], p[1], p[2]) for p in photos)          # the customer's own pictures: (bytes, mime, what it shows); the game sees them as g.photo(i)
         self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
+        self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
         self.code = ''
         self.title = ''
@@ -155,7 +164,12 @@ def _known_heroes(state: FreeState) -> tuple:
 
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
-    state.sprites = GA.parse_sprites(data.get('sprites'), _known_heroes(state))[0] if state.art_plan is not None else []
+    if state.art_plan is None:
+        state.sprites, state.dropped = [], []
+        return
+    named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
+    state.sprites, cut = GA.prioritise(named, stages=len(state.art.stages) if state.art and state.art.stages else GA.STAGES, hero_given=bool(state.art and state.art.hero))
+    state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
@@ -243,7 +257,7 @@ def _ensure_art(state: 'FreeState'):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
-        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
+        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
 
 
 def _ensure_sprites(state: 'FreeState'):
@@ -261,6 +275,18 @@ def _ensure_sprites(state: 'FreeState'):
             if x['role'] not in state.art.decided:
                 state.art.decided.add(x['role'])
                 GA._role(state.art, x['role'], x['kind'], reason=f'{type(exc).__name__}: {str(exc)[:200]}')
+                state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
+
+
+def _stop_on_art_failure(state: 'FreeState') -> None:
+    """With generated art on, a picture Google could not draw (after one retry) stops the build with GameArtFailed: nothing is drawn in code in its place. A pose is the one
+    exception: with no picture it shows the standing hero (g.poseRole), which is a picture, not a drawing in code. Not a failure: a role cut by the planner, a role over the cap,
+    a role still in flight or late (a later round reuses its picture)."""
+    if state.art_plan is None or state.art is None:
+        return
+    bad = [f for f in (state.art.report or {}).get('failed', []) if f.get('asked') and f.get('kind') != 'pose']
+    if bad:
+        raise GameArtFailed([str(f.get('role')) for f in bad], [str(f.get('reason'))[:200] for f in bad])
 
 
 def photo_paths(repository: dict) -> tuple[str, ...]:
@@ -301,8 +327,14 @@ def art_rows(state: FreeState) -> list[dict]:
     source of .omni/art.json and of the build evidence's art_roles / art_fallbacks, so the two always list the same roles."""
     rows = [dict(r) for r in (state.art.report.get('roles', []) if state.art else [])]
     named = {r['role'] for r in rows}
-    for role in sorted(GA.sprite_roles_in(state.code) - named):
-        rows.append({'role': role, 'kind': None, 'source': 'fallback', 'reason': 'not asked: no answer of this build named it in "sprites"', 'quoted_usd': None, 'path': None})
+    cut = {d['role']: d for d in state.dropped}
+    in_code = GA.sprite_roles_in(state.code)
+    for role in sorted(in_code - named):
+        why = ('dropped by the planner but the code still draws it: ' + cut[role]['reason']) if role in cut else 'not asked: no answer of this build named it in "sprites"'
+        rows.append({'role': role, 'kind': cut[role]['kind'] if role in cut else None, 'source': 'fallback', 'reason': why, 'quoted_usd': None, 'path': None})
+    for role, d in sorted(cut.items()):
+        if role not in in_code and role not in named:
+            rows.append({'role': role, 'kind': d['kind'], 'source': 'dropped', 'reason': d['reason'], 'quoted_usd': None, 'path': None})
     return rows
 
 
@@ -313,7 +345,8 @@ def art_file(state: FreeState) -> dict:
     rep = GA.public_report(state.art.report)
     rows = art_rows(state)
     return {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
-            'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback']}
+            'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
+            'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS} for p in state.art.stages]}
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -368,6 +401,15 @@ def _sprite_note(state: FreeState) -> dict:
                       f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
                       f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
                       f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
+    note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
+                          f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
+                          'and do not pass a drawing function as the fallback of g.drawSprite (leave it out; this replaces the sentence about the fallback in "use"): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
+                          'Text, the HUD and the buttons stay the kit\'s.')
+    note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
+                        f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')
+    if state.dropped:
+        note['dropped'] = [{'role': d['role'], 'kind': d['kind']} for d in state.dropped]
+        note['dropped_rule'] = 'These roles were cut by the planner: do not draw them in any way (no g.drawSprite, no code drawing of them).'
     if made:
         note['already_decided'] = made
         note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '
@@ -381,8 +423,10 @@ class FreeGenerator:
 
     def generate(self, spec: ProductSpec) -> tuple:
         _ensure_art(self.state)
+        _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
         _ensure_sprites(self.state)
+        _stop_on_art_failure(self.state)
         return _patch(self.state, got)
 
 
@@ -402,6 +446,7 @@ class FreeRepairer:
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
             'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
         _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
+        _stop_on_art_failure(self.state)
         return _patch(self.state, got)
 
 

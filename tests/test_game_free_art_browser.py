@@ -51,6 +51,27 @@ class TheGeneratedArt(unittest.TestCase):
         self.assertEqual(art['stages']['loaded'], 2)
         self.assertGreater(art['stages']['draws'], 0)
 
+    def test_a_world_filled_with_code_while_generated_art_is_on_is_warned_never_refused(self):
+        """Owner 2026-12-21: with generated art on, a big fillRect in the game's own draw() (a floor, a wall, a backdrop) is warned as world_drawn_in_code."""
+        r = run(game(USING))
+        warned = r['measures']['computer'].get('art_warnings') or []
+        self.assertTrue(any(w.startswith('world_drawn_in_code') for w in warned), r['measures']['computer'])
+        self.assertGreaterEqual(r['measures']['computer']['world_code']['big_rects'], 1)
+        self.assertNotIn('world_drawn_in_code', kinds(r))          # a warning in the measures, not a finding: the build goes on
+
+    def test_a_game_that_draws_only_pictures_has_no_world_warning(self):
+        only_pictures = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, "
+                         "theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' }, init: function (g) { g.state.x = 50; }, "
+                         "update: function (g, dt, input) { g.state.x += input.dx || 0; }, "
+                         "draw: function (g, c) { " + USING + " c.fillStyle = '#ffcc00'; c.fillRect(g.state.x, 100, 60, 60); } });")
+        r = run(only_pictures)
+        self.assertFalse(r['measures']['computer'].get('art_warnings'), r['measures']['computer'])
+        self.assertEqual(r['measures']['computer']['world_code']['big_rects'], 0)
+
+    def test_a_game_with_no_generated_art_gets_no_world_warning(self):
+        r = P.probe_html(assemble.build_page(declared(game('')).replace('input.dx || 0', 'input.pointer.dx'), title='t', lang='en'), passes=('computer',))
+        self.assertFalse(r['measures']['computer'].get('art_warnings'))
+
     def test_a_game_that_never_draws_the_generated_art_is_reported(self):
         self.assertIn('art_unused', kinds(run(game(''))))
 

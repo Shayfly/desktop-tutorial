@@ -549,7 +549,9 @@ def failure_code(exc: BaseException) -> str:
     from .capability_executor import CapabilityProviderFailure
     if isinstance(exc, CapabilityProviderFailure):  # a required image the provider refused (quota, safety block, HTTP n): named, not "internal error"
         return 'capability_gate_failed'
-    from .game_free.builder import GameCodeRejected
+    from .game_free.builder import GameArtFailed, GameCodeRejected
+    if isinstance(exc, GameArtFailed):              # generated art was on, Google could not draw a picture after one retry, nothing was drawn in code instead (owner 2026-12-21)
+        return 'capability_gate_failed'
     if isinstance(exc, GameCodeRejected):          # the free game studio's model returned code the checker refused in every round it was given (2026-12-17, the owner's football game)
         return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted

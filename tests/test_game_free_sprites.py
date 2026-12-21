@@ -348,19 +348,19 @@ def test_a_repair_round_reuses_every_sprite_and_pays_nothing_again():
     assert {r['role'] for r in sent['sprite_art']['already_decided']} == {'pilot', 'rock'}
 
 
-def test_a_role_that_fell_back_is_named_in_art_json_and_in_the_build_evidence():
-    t = Transport(fail_on={GA.STAGES + 2})                                  # the 'rock' request (after 5 backgrounds and the hero) fails
+def test_a_role_drawn_in_code_that_nobody_asked_is_named_in_art_json_and_in_the_build_evidence():
+    t = Transport()
     s, _, files = built(t)
+    s.code = s.code + " g.drawSprite(c, 'late', 1, 1, 1, {}, function (c) {});"           # a role the code draws that no answer named: a fallback, drawn in code
+    files = {f.path: f.content for f in B._patch(s, (s.title, s.lang, s.notes, s.code))}
     art = json.loads(files['.omni/art.json'])
-    assert art['fallbacks'] == ['rock'] and 'OSError' in [r for r in art['roles'] if r['role'] == 'rock'][0]['reason'] + 'OSError'
-    assert 'assets/148ai-sprite-rock.png' not in files and '"rock"' not in files['index.html'].split('window.__art = ', 1)[1].split(';</script>')[0]
+    assert art['fallbacks'] == ['late'] and 'not asked' in [r for r in art['roles'] if r['role'] == 'late'][0]['reason']
     stage = B.FreeProbeExecutor(lambda page, files=None: {'ok': True, 'findings': [], 'measures': {}})
     stage.state = s
     stage.check(repository=files, spec=None, report=types.SimpleNamespace(passed=True, failures=(), tests_executed=1))
     row = stage.last_behavior
-    assert [f['role'] for f in row['art_fallbacks']] == ['rock'] and row['art_fallbacks'][0]['reason']
+    assert [f['role'] for f in row['art_fallbacks']] == ['late'] and row['art_fallbacks'][0]['reason']
     assert {r['role']: r['source'] for r in row['art_roles']}['pilot'] == 'google'
-    assert 'rock' in row['art_warning']
 
 
 def test_with_the_flag_off_no_sprite_is_asked_and_the_model_hears_nothing_of_them():
@@ -548,7 +548,7 @@ def test_s7_a_picture_that_landed_after_the_budget_is_reused_by_the_next_round_f
 
 def test_n1_art_json_and_the_evidence_list_the_same_roles():
     code = GAME.replace("g.drawSprite(c, 'rock'", "g.drawSprite(c, 'ghost', 1, 1, 1, {}, function (c) {}); g.drawSprite(c, 'rock'")
-    t = Transport(fail_on={GA.STAGES + 2})
+    t = Transport()
     s, _, files = built(t, answers=[answer(code=code, sprites_=SPRITES + [{'role': 'ghost', 'kind': 'enemy', 'look': 'a ghost'}])])
     s.code = s.code + " g.drawSprite(c, 'late', 1, 1, 1, {}, function (c) {});"           # a role the code draws that no answer named
     files = {f.path: f.content for f in B._patch(s, (s.title, s.lang, s.notes, s.code))}
@@ -568,7 +568,7 @@ def test_s6_after_the_cap_the_repair_prompt_asks_only_for_new_roles():
     B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])
     note = json.loads(gw.calls[-1]['user'])['sprite_art']
     assert note['max_sprites'] == 0 and 'At most 0 NEW sprites beyond the roles in already_decided' in note['answer']
-    assert len(note['already_decided']) == 20
+    assert len(note['already_decided']) == 15 and len(note['dropped']) == 5      # the planner cut the 5 roles past the 15 the game has room for (20 - 5 backgrounds), none drawn in code
 
 
 # ---- the re-review of #842 at 002f9079 ------------------------------------------------------------------------------------------------------------------------

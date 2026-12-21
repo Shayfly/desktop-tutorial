@@ -1,0 +1,307 @@
+{
+ "pr": "game-free-world-art",
+ "sha256": [
+  "tests/test_game_free_world_art.py",
+  "tests/test_game_free_art_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCW1",
+   "what": "the stage prompt no longer asks for one continuous walkway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "ONE continuous, flat, empty walkway",
+     "new": "a walkway"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_the_stage_prompt_asks_for_one_clear_walkway_in_the_lower_band"
+   ],
+   "expect_failed": [
+    "test_the_stage_prompt_asks_for_one_clear_walkway_in_the_lower_band"
+   ]
+  },
+  {
+   "id": "NCW2",
+   "what": "the art file says the band was measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "WALK_BASIS = 'declared by the request to Google, not measured'",
+     "new": "WALK_BASIS = 'measured'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_the_art_file_declares_the_band_of_every_stage_and_says_it_was_not_measured"
+   ],
+   "expect_failed": [
+    "test_the_art_file_declares_the_band_of_every_stage_and_says_it_was_not_measured"
+   ]
+  },
+  {
+   "id": "NCW3",
+   "what": "the planner keeps no room for poses",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "reserve = min(len(poses), MIN_POSES, left)",
+     "new": "reserve = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_poses_get_at_least_two_even_when_the_world_alone_would_fill_the_budget"
+   ],
+   "expect_failed": [
+    "test_poses_get_at_least_two_even_when_the_world_alone_would_fill_the_budget"
+   ]
+  },
+  {
+   "id": "NCW4",
+   "what": "the planner ignores the owner's order of kinds",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "key=lambda x: PLAN_ORDER.index(x['kind']))",
+     "new": "key=lambda x: 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_plan_over_the_cap_is_cut_in_the_owners_order_and_the_cut_roles_are_reported"
+   ],
+   "expect_failed": [
+    "test_a_plan_over_the_cap_is_cut_in_the_owners_order_and_the_cut_roles_are_reported"
+   ]
+  },
+  {
+   "id": "NCW5",
+   "what": "a plan over the cap is sent back to the model again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "limit = MAX_PLANNED if plan else MAX_IMAGES",
+     "new": "limit = MAX_IMAGES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_plan_over_the_cap_is_not_sent_back_to_the_model_any_more_but_an_absurd_one_still_is"
+   ],
+   "expect_failed": [
+    "test_a_plan_over_the_cap_is_not_sent_back_to_the_model_any_more_but_an_absurd_one_still_is"
+   ]
+  },
+  {
+   "id": "NCW6",
+   "what": "an unknown outcome is sent a second time",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if not str(first).startswith(RETRYABLE):\n            raise\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_an_unknown_outcome_and_a_refusal_before_any_request_are_never_sent_twice"
+   ],
+   "expect_failed": [
+    "test_an_unknown_outcome_and_a_refusal_before_any_request_are_never_sent_twice"
+   ]
+  },
+  {
+   "id": "NCW7",
+   "what": "a provider that drew nothing is not retried",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    except ArtError as first:\n        if not str(first)",
+     "new": "    except ZeroDivisionError as first:\n        if not str(first)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_provider_that_drew_nothing_gets_one_more_try_and_then_fails_naming_both"
+   ],
+   "expect_failed": [
+    "test_a_provider_that_drew_nothing_gets_one_more_try_and_then_fails_naming_both"
+   ]
+  },
+  {
+   "id": "NCW8",
+   "what": "a picture Google could not draw does not stop the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if bad:\n        raise GameArtFailed",
+     "new": "    if False:\n        raise GameArtFailed"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_picture_google_could_not_draw_stops_the_build_loudly_and_draws_nothing_in_code"
+   ],
+   "expect_failed": [
+    "test_a_picture_google_could_not_draw_stops_the_build_loudly_and_draws_nothing_in_code"
+   ]
+  },
+  {
+   "id": "NCW9",
+   "what": "a missing pose picture stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " if f.get('asked') and f.get('kind') != 'pose']",
+     "new": " if f.get('asked')]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_pose_a_cut_role_and_a_role_over_the_cap_do_not_stop_the_build"
+   ],
+   "expect_failed": [
+    "test_a_pose_a_cut_role_and_a_role_over_the_cap_do_not_stop_the_build"
+   ]
+  },
+  {
+   "id": "NCW10",
+   "what": "a stopped art build is an internal error for the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if isinstance(exc, GameArtFailed):",
+     "new": "    if isinstance(exc, ZeroDivisionError):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_stopped_build_has_the_customer_message_of_a_part_that_could_not_be_prepared_and_a_retry"
+   ],
+   "expect_failed": [
+    "test_a_stopped_build_has_the_customer_message_of_a_part_that_could_not_be_prepared_and_a_retry"
+   ]
+  },
+  {
+   "id": "NCW11",
+   "what": "the model is asked for a game after the art already failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        _stop_on_art_failure(self.state)\n        got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))",
+     "new": "        got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_the_generate_step_stops_before_the_model_is_asked_when_the_art_failed"
+   ],
+   "expect_failed": [
+    "test_the_generate_step_stops_before_the_model_is_asked_when_the_art_failed"
+   ]
+  },
+  {
+   "id": "NCW12",
+   "what": "the model is not told to stop drawing the world in code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "Do NOT draw the ground, a wall, a post, a pillar",
+     "new": "You may draw the ground, a wall, a post, a pillar"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_the_model_is_told_that_generated_art_is_the_whole_world_and_that_the_ground_is_in_the_background"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_that_generated_art_is_the_whole_world_and_that_the_ground_is_in_the_background"
+   ]
+  },
+  {
+   "id": "NCW13",
+   "what": "the model is not told which roles were cut",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "do not draw them in any way",
+     "new": "you may draw them in any way"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_the_builder_cuts_the_plan_and_tells_the_model_what_was_dropped_and_not_to_draw_it"
+   ],
+   "expect_failed": [
+    "test_the_builder_cuts_the_plan_and_tells_the_model_what_was_dropped_and_not_to_draw_it"
+   ]
+  },
+  {
+   "id": "NCW14",
+   "what": "a cut role the code still draws is hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "('dropped by the planner but the code still draws it: ' + cut[role]['reason']) if role in cut else",
+     "new": "'not asked: no answer of this build named it in \"sprites\"' if role in cut else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_a_dropped_role_the_code_still_draws_is_listed_as_a_fallback_with_the_reason"
+   ],
+   "expect_failed": [
+    "test_a_dropped_role_the_code_still_draws_is_listed_as_a_fallback_with_the_reason"
+   ]
+  },
+  {
+   "id": "NCW15",
+   "what": "the kit does not count what the game fills with code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (codeDrawing) { var m = c2.getTransform()",
+     "new": "      if (false) { var m = c2.getTransform()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_a_world_filled_with_code_while_generated_art_is_on_is_warned_never_refused"
+   ],
+   "expect_failed": [
+    "test_a_world_filled_with_code_while_generated_art_is_on_is_warned_never_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCW16",
+   "what": "the probe never warns about a world drawn in code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if wc['big_rects']:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_a_world_filled_with_code_while_generated_art_is_on_is_warned_never_refused"
+   ],
+   "expect_failed": [
+    "test_a_world_filled_with_code_while_generated_art_is_on_is_warned_never_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCW17",
+   "what": "every small fillRect counts as a world drawn in code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (share >= WORLD_RECT_SHARE) {",
+     "new": "if (share >= 0) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_a_game_that_draws_only_pictures_has_no_world_warning"
+   ],
+   "expect_failed": [
+    "test_a_game_that_draws_only_pictures_has_no_world_warning"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

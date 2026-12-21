@@ -236,6 +236,17 @@ def build(art_plan, request='a football game with my son'):
     return s, gw, files
 
 
+def build_stopped(art_plan, request='a football game with my son'):
+    """A build whose art failed: (the state, the gateway, the GameArtFailed it stopped with). Nothing is drawn in code instead (owner 2026-12-21)."""
+    photos = ((PHOTO[0], PHOTO[1], 'a boy of six'),) if art_plan.photo else ()
+    s = B.FreeState(build_id='b9', art_plan=art_plan, photos=photos)
+    s.request = request
+    gw = Gateway()
+    with pytest.raises(B.GameArtFailed) as stopped:
+        B.FreeGenerator(gw, s).generate(None)
+    return s, gw, stopped.value
+
+
 def test_the_builder_puts_the_generated_art_in_the_repository_and_tells_the_model():
     t = Transport()
     s, gw, files = build(GA.ArtPlan(provider(t), lambda x: x, PHOTO, CONSENT))
@@ -279,16 +290,14 @@ def test_a_repair_round_reuses_the_art_and_makes_no_second_call():
     assert (counting.lookups, len(translations)) == (lookups, translated)          # the art was not made again at all: no lookup, no second translation
 
 
-def test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so():
+def test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_code():
     class Down:
         name = 'down'
 
         def quote(self, req):
             raise OSError('down')
-    s, gw, files = build(GA.ArtPlan(Down(), lambda x: x, PHOTO, CONSENT))
-    assert not any(p.startswith('assets/148ai-hero') or p.startswith('assets/148ai-stage') for p in files)
-    assert json.loads(files['.omni/design.json'])['generated_art']['failed']
-    assert 'generated_art' not in json.loads(gw.calls[0]['user'])
+    s, gw, stopped = build_stopped(GA.ArtPlan(Down(), lambda x: x, PHOTO, CONSENT))
+    assert 'hero' in stopped.roles and gw.calls == []             # the build stopped before the model was asked: no game, no drawing in code instead
 
 
 # ---- the worker's branch -----------------------------------------------------------------------------------------------------
@@ -556,9 +565,10 @@ def test_a_provider_failure_reaches_the_build_evidence_not_only_the_log():
     class Down(Transport):
         def __call__(self, req, **kwargs):
             raise OSError('down')
-    s, _, _ = build(GA.ArtPlan(provider(Down()), lambda x: x, PHOTO, CONSENT))
+    s, _, stopped = build_stopped(GA.ArtPlan(provider(Down()), lambda x: x, PHOTO, CONSENT))
     warning = B._art_warning(s)
     assert warning.startswith('GENERATED ART WARNING') and 'hero' in warning and 'stage-1' in warning
+    assert 'hero' in stopped.roles and 'stage-1' in stopped.roles
 
 
 def test_only_an_engine_that_says_so_carries_its_own_pictures():
@@ -597,7 +607,9 @@ def test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence():
     class Down(Transport):
         def __call__(self, req, **kwargs):
             raise OSError('down')
-    s, _, files = build(GA.ArtPlan(provider(Down()), lambda x: x, PHOTO, CONSENT))
+    s, _, _ = build_stopped(GA.ArtPlan(provider(Down()), lambda x: x, PHOTO, CONSENT))
+    s.code = MINIMAL                                              # the build stopped before any code: the evidence row of a state that has art and a game is still honest
+    files = {f.path: f.content for f in B._patch(s, (s.title or 't', s.lang, s.notes, s.code))}
     stage = B.FreeProbeExecutor(lambda page, files=None: {'ok': True, 'findings': [], 'measures': {}})
     stage.state = s
     stage.check(repository=files, spec=None, report=types.SimpleNamespace(passed=True, failures=(), tests_executed=1))

@@ -134,11 +134,20 @@ def hero_prompt(english: str) -> str:
             'Standing, facing right, the whole body in view. The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
 
 
+# The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
+# stand. It is what the REQUEST to Google says, declared in .omni/art.json per stage (walk_top, walk_bottom) with WALK_BASIS; nobody measured the picture.
+WALK_TOP, WALK_BOTTOM = 0.67, 0.95
+WALK_BASIS = 'declared by the request to Google, not measured'
+
+
 def stage_prompt(english: str, n: int, total: int) -> str:
     mood = STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]
     return (style_anchor(english) + '\n'
             f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
-            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground, a clear empty area at the bottom for characters to stand on), no characters, no UI. ' + NEGATIVE)
+            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground), no characters, no UI. '
+            f'The ground the characters walk on is ONE continuous, flat, empty walkway that runs the whole width of the picture and fills the band from {WALK_TOP:.0%} to {WALK_BOTTOM:.0%} of the picture height '
+            'measured from the top (the lower third): a painted street, floor or path seen from the side with texture, markings and soft shadow, and NOTHING standing on it or crossing it: '
+            'no objects, no posts, no stalls, no people, no steps and no gaps. ' + NEGATIVE)
 
 
 _KIND_WORDS = {'hero': 'the hero (the character the player controls)', 'enemy': 'an enemy', 'boss': 'a boss enemy, bigger and more menacing',
@@ -234,7 +243,33 @@ def key_pose(data: bytes, reference: bytes) -> bytes:
     return buf.getvalue()
 
 
-def parse_sprites(raw, heroes=()) -> tuple[list[dict], list[str]]:
+# What the planner keeps first when the game's own plan names more pictures than MAX_IMAGES allows (owner 2026-12-21): the hero, the STAGES backgrounds, then enemies, bosses, items,
+# then the objects of the world, and only what is left goes to the hero's poses, at least MIN_POSES of them. The rest is DROPPED and reported, never drawn in code.
+PLAN_ORDER = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle', 'prop', 'npc', 'projectile')
+MIN_POSES = 2
+MAX_PLANNED = 3 * MAX_IMAGES        # a plan longer than this is not a plan: refused, as before, with the problem named
+
+
+def prioritise(sprites: list[dict], *, stages: int = STAGES, hero_given: bool = False) -> tuple[list[dict], list[dict]]:
+    """(kept, dropped) for the game's named sprites. The budget is MAX_IMAGES minus the stage backgrounds minus the cartoon hero of the customer's photo (`hero_given`).
+    World sprites keep the order PLAN_ORDER (then the order the game named them), poses keep walk-a, walk-b, jump, action. At least MIN_POSES poses (when named) are kept
+    before the world takes the rest. `dropped` rows are {'role', 'kind', 'reason'}: the report and the manifest say them, the game's code must not draw them."""
+    budget = MAX_IMAGES - stages - (1 if hero_given else 0)
+    heroes = [x for x in sprites if x['kind'] == 'hero']
+    poses = sorted((x for x in sprites if x['kind'] == 'pose'), key=lambda x: next((i for i, suf in enumerate(POSE_SUFFIXES) if x['role'].endswith('-' + suf)), 99))
+    world = sorted((x for x in sprites if x['kind'] not in ('hero', 'pose')), key=lambda x: PLAN_ORDER.index(x['kind']))
+    left = max(0, budget - len(heroes))
+    reserve = min(len(poses), MIN_POSES, left)
+    kept_world = world[:max(0, left - reserve)]
+    kept_poses = poses[:min(len(poses), max(reserve, left - len(kept_world)))]
+    keep = {x['role'] for x in heroes + kept_world + kept_poses}
+    dropped = [{'role': x['role'], 'kind': x['kind'],
+                'reason': f'dropped by the planner: the game named more pictures than the {MAX_IMAGES} per game allow (the hero, {stages} backgrounds, then enemies, bosses, items, objects, then poses): not asked, not drawn in code'}
+               for x in sprites if x['role'] not in keep]
+    return [x for x in sprites if x['role'] in keep], dropped
+
+
+def parse_sprites(raw, heroes=(), *, plan: bool = False) -> tuple[list[dict], list[str]]:
     """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems (nothing is repaired). Absent or null: no sprites.
     More than MAX_IMAGES is a problem: the game must fit the owner's cap of pictures."""
     if raw is None:
@@ -245,11 +280,12 @@ def parse_sprites(raw, heroes=()) -> tuple[list[dict], list[str]]:
     # a pose belongs to a hero: its role is <a hero role>-<suffix>. The hero roles are the kind 'hero' sprites of this answer and `heroes` (decided in an earlier round);
     # with none at all the hero is the cartoon of the customer's photo (g.hero()), whose role name is 'hero'
     hero_roles = {x.get('role') for x in raw if isinstance(x, dict) and x.get('kind') == 'hero'} | set(heroes) or {'hero'}
-    if len(raw) > MAX_IMAGES:
-        problems.append(f'sprites names {len(raw)} pictures; at most {MAX_IMAGES} per game, the hero and the stage backgrounds included')
+    limit = MAX_PLANNED if plan else MAX_IMAGES            # plan=True: a plan over MAX_IMAGES is cut by prioritise(), not sent back to the model
+    if len(raw) > limit:
+        problems.append(f'sprites names {len(raw)} pictures; at most {limit} per game' + ('' if plan else ', the hero and the stage backgrounds included'))
     if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > MAX_POSES:
         problems.append(f'sprites names more than {MAX_POSES} poses of the hero; at most {MAX_POSES} (roles <hero>-{" / <hero>-".join(POSE_SUFFIXES)})')
-    for i, item in enumerate(raw[:MAX_IMAGES + 1]):
+    for i, item in enumerate(raw[:limit + 1]):
         if not isinstance(item, dict):
             problems.append(f'sprites[{i}] must be an object {{"role", "kind", "look"}}')
             continue
@@ -341,6 +377,25 @@ _NO_LOCK = _NoLock()
 def art_prefix(build_id: str) -> str:
     """The idempotency keys of one build's generated art all start with this; the journal's child keys add ':<index>'."""
     return f'{build_id}:game-free-art:'
+
+
+# The only failures worth one more try: the provider ANSWERED and said it drew nothing. An outcome that is unknown (the request may have left and been paid for: the journal refuses a
+# second send, AmbiguousSubmission) and a refusal before any request (no price, a cap) would only repeat, so they are not retried; they stop the build loudly like any other failure.
+RETRYABLE = ('the image provider ended ', 'the image provider returned no picture')
+
+
+def _ask_retry(provider, **kw) -> tuple[bytes, str]:
+    """_ask, and ONE more try with the same key (build + role) when the provider answered that it drew nothing (RETRYABLE). A second failure raises ArtError naming both.
+    The second try counts its quote in the build's spend again (conservative: the cap is checked against more than was probably paid)."""
+    try:
+        return _ask(provider, **kw)
+    except ArtError as first:
+        if not str(first).startswith(RETRYABLE):
+            raise
+        try:
+            return _ask(provider, **kw)
+        except Exception as second:                              # noqa: BLE001
+            raise ArtError(f'{type(second).__name__}: {str(second)[:160]} (after one retry; the first try: {str(first)[:100]})') from second
 
 
 def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
@@ -488,7 +543,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             continue
         try:
             try:
-                data, mime = _ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
+                data, mime = _ask_retry(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
                                   spend=spend, lock=out.lock)
             finally:
                 _settle_slot(out, role, note)
@@ -503,6 +558,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             why = f'{type(exc).__name__}: {str(exc)[:200]}'
             rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
             _role(out, role, kind, reason=why, quoted=note.get('quote'))
+            rep['failed'][-1]['asked'] = True                    # Google was asked and could not draw it: the build stops (builder._stop_on_art_failure)
             continue
         path = (HERO_PATH if role == 'hero' else STAGE_PATH).format(n=role.split('-')[-1], ext=EXT[mime])
         out.files[path] = (data, mime)
@@ -650,7 +706,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
-                data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
+                data, mime = _ask_retry(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
                                   prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
@@ -678,6 +734,8 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         art.decided.add(role)
         if outcome in ('cap', 'failed'):
             rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
+            if outcome == 'failed':
+                rep['failed'][-1].update(asked=True, kind=kind)
             _role(art, role, kind, reason=value, quoted=note.get('quote'))
             return
         data, mime = value
