@@ -204,6 +204,25 @@ class FromLog(unittest.TestCase):
                              {'tests/test_ci_scope.py': 1.5, 'tests/test_pytest_shards.py': 3.0})
             self.assertEqual(gone, ['tests/test_deleted_long_ago.py'])          # named, not dropped silently
 
+    def test_a_real_job_log_is_accepted_in_the_stored_form_and_in_the_raw_form(self):
+        # tests/fixtures/ci_logs/tests_shard_1_of_4_real.txt is the real log of shard 1 of run 50782165782 (job 156746455151),
+        # cut to the pytest command line, its 207 CI-SHARD-COST lines and the notice. GitHub stores the workflow command
+        # `::notice title=..::text` as `##[notice]text`: a parser tested only on the raw form rejects every real log.
+        real = (ROOT / 'tests/fixtures/ci_logs/tests_shard_1_of_4_real.txt').read_text(encoding='utf-8')
+        self.assertIn('##[notice]0 of 207 test files', real)
+        self.assertNotIn('::notice title=', real)
+        self.assertEqual(real.count('CI-SHARD-COST '), 207)
+        with tempfile.TemporaryDirectory() as d:
+            rest = [self._ok(i, 4, (f, 1.0)) for i, f in ((2, 'tests/test_pytest_shards.py'), (3, 'tests/test_ci_scope.py'),
+                                                          (4, 'tests/test_ci_junit_report.py'))]
+            for name, text in (('stored', real), ('raw', real.replace('##[notice]', '::notice title=ci shard cost::'))):
+                with self.subTest(form=name):
+                    logs = self._logs(d, text, *rest)
+                    gone = []
+                    out = ci_shard_costs_refresh.from_logs(logs, gone)
+                    self.assertGreaterEqual(len(out) + len(gone), 207)
+                    self.assertIn('tests/test_ci_scope.py', out)
+
     def test_a_file_on_two_shards_or_logs_without_a_line_raise(self):
         with tempfile.TemporaryDirectory() as d:
             a, b = self._logs(d, self._ok(1, 2, ('tests/test_ci_scope.py', 1.5)),
@@ -276,6 +295,11 @@ class FromLog(unittest.TestCase):
 
 class WorkflowStep(unittest.TestCase):
     def test_the_shard_jobs_always_read_the_committed_table(self):
+        """A guard against CARELESS edits only, not against deliberate obfuscation. Text matching survives at least these
+        five bypasses: `printf` with split words, `tee -a "$F"` to the environment file, a python step writing
+        os.environ['GITHUB_' + 'ENV'], a script file called from a step, and a composite action. Proposal for the owner, not
+        built here: the plugin prints the path and sha256 of the table it loaded and the `test` job compares it with the
+        committed file (a runtime proof)."""
         import yaml
         wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
         runs = [s.get('run', '') for s in wf['jobs']['tests-shard']['steps']]

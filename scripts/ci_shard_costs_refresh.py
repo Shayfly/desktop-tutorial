@@ -61,7 +61,8 @@ def costs(reports, unmapped: list | None = None) -> dict[str, float]:
 
 _LOG_LINE = re.compile(r'CI-SHARD-COST (\S+) ([0-9]+(?:\.[0-9]+)?)\s*$')
 _SHARD_LINE = re.compile(r'scripts\.ci_shard_plugin.*--ci-shard=(\d+)/(\d+)')
-_NOTICE_LINE = re.compile(r'::notice title=ci shard cost::\d+ of (\d+) test files')
+# GitHub stores the workflow command `::notice title=..::text` as `##[notice]text` in the job log; the raw form is kept too
+_NOTICE_LINE = re.compile(r'(?:::notice title=ci shard cost::|##\[notice\])\d+ of (\d+) test files')
 
 
 def from_logs(paths, gone: list | None = None) -> dict[str, float]:

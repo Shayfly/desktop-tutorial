@@ -234,7 +234,7 @@
   },
   {
    "id": "NC14",
-   "what": "logs without a single cost line give an empty table instead of an error",
+   "what": "every cost line of the logs names a file that no longer exists: an empty table is accepted instead of an error",
    "mutations": [
     {
      "file": "scripts/ci_shard_costs_refresh.py",
@@ -401,6 +401,23 @@
    ],
    "expect_failed": [
     "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the notice is read only in its raw `::notice title=` form: every real stored job log (`##[notice]`) is rejected",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "(?:::notice title=ci shard cost::|##\\[notice\\])",
+     "new": "(?:::notice title=ci shard cost::)"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_real_job_log_is_accepted_in_the_stored_form_and_in_the_raw_form"
    ]
   }
  ]
