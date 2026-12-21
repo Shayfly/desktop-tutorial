@@ -1754,6 +1754,7 @@ async function dismissCapability(key, action) {
     renderDiscovery(); renderPlan(); renderTrack();
     // what happened and what to do, in plain words (owner approval 2026-12-21): the price changed, and a spec that was approved needs its one tap again
     const d = plan.dismissal || {};
+    { const m = $('dismissMsg'); if (m) m.className = 'msg ok'; }       // what happened is good news, not an error
     const approveAgain = (plan.blockers || []).some(b => ['spec_not_approved', 'plan_not_verified', 'brief_stale'].includes(b.code));
     say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '') + (approveAgain ? t('dismissApproveAgain') : plan.can_build ? t('dismissReady') : ''));
   } catch (e) {

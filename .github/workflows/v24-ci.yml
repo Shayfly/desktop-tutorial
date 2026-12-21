@@ -467,6 +467,7 @@ jobs:
           node --check tests/workspace_guards_browser.cjs
           node --check tests/welcome_on_signin_browser.cjs
           node --check tests/feasibility_words_browser.cjs
+          node --check tests/capability_dismissal_browser.cjs
           node --check tests/shot_fix_browser.cjs
           node --check tests/workspace_sidebar_local.cjs
           node --check tests/profile_name_local.cjs
@@ -560,6 +561,11 @@ jobs:
       # warehouse 132: the findings of the feasibility gate on the plan screen, in Hebrew, Arabic and English, each as its
       # words with the next action and none of the platform's names; six mutations of app.js must each make it fail
       - run: node tests/feasibility_words_browser.cjs
+        timeout-minutes: 3
+      # the owner, 2026-12-21: the plan screen's "I did not ask for this" button, on the real plan bodies of a blocked hotel-lobby game:
+      # the tap removes the capability and its dependency, the price appears, the screen says what happened, a reload keeps it, "bring back"
+      # returns it; six mutations of app.js must each make it fail
+      - run: node tests/capability_dismissal_browser.cjs
         timeout-minutes: 3
       # Codex's sidebar test against the real development API (review item T1): a disposable server with in-memory
       # accounts, the test, then the test once per mutation -- each must fail, and a mutation whose anchor is gone

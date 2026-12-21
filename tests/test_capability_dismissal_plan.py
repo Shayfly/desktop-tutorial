@@ -53,6 +53,9 @@ class DismissalOnTheRealPlan(unittest.TestCase):
         self.assertEqual(after['dismissal']['action'], 'dismiss')
         self.assertEqual(after['dismissal']['key'], 'game.matchmaking')
         self.assertNotIn('.', after['dismissal']['name'])
+        self.assertFalse([c for c in before['capabilities'] if 'DAG' in c['purpose']], 'the planner\'s English sentence is on the plan')
+        self.assertFalse([g for g in before['unavailable_requirements'] if 'DAG' in g['purpose'] or '.' in g['purpose']],
+                         'what has no price yet is said in the planner\'s English')
         # the evidence the owner asked for, printed (the PR body quotes it)
         print(json.dumps({'before': {'can_build': before['can_build'], 'build_authorization': before['build_authorization'],
                                      'capabilities': capability_keys(before), 'blockers': blocker_codes(before)},

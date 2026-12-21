@@ -3627,6 +3627,11 @@ def _mark_dismissible(preview: dict, brief, lang: str) -> None:
     CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief))
     for r in rows:
         r['name'] = display_name(r['key'], lang)
+        if str(r.get('purpose', '')).startswith(CD.DEPENDENCY_PURPOSE):      # the planner's English sentence is never shown to a customer
+            r['purpose'] = r['name']
+    for g in preview.get('unavailable_requirements') or []:                  # "what has no price yet": words, not the planner's English
+        if g.get('key') and not g.get('words'):
+            g['purpose'] = display_name(g['key'], lang)
     preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
 
 
@@ -3795,7 +3800,7 @@ def _dismissal_plan_keys(row) -> list[str]:
     """The capability keys the planner finds for this brief, exactly as the plan screen compiles it."""
     from . import discovery as d
     try:
-        prompt, _cut = d.build_prompt(row.brief)
+        prompt = d.build_prompt(row.brief)[0]
     except ValueError as exc:
         raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
     contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
