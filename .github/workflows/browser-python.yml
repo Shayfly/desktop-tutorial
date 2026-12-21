@@ -450,7 +450,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look      # 2026-12-21: + the 6 controls of the pad's look (tests/negative_controls/game_free_controls_look.json), each one test file of 3 tests in about 12 s
+        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look      # 2026-12-21: + the 13 controls of the pad's look (tests/negative_controls/game_free_controls_look.json), each one test file of 8 tests, 3-12 s each
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages
