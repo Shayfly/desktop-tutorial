@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_brief_is_not_a_game.py",
+ "deleted_sha256": "a6518f5b85814e50f7b3b6ba70a20f5a0f632d4155ada1272f2bf9eb9d981b34",
+ "reason": "games are 2D only (the owner, 2026-12-20): a 2D platform game and a 3D platform game both plan none of the 3D model, texture and generated sound (the old expectation of all three for a kids' platform game was the bug); a 3D scene that is no game plans all three; assertion replaced by stricter ones",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

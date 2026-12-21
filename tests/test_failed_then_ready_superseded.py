@@ -24,6 +24,12 @@ def _fn(name: str) -> str:
     return m.group(0)
 
 
+def _const(name: str) -> str:
+    m = re.search(rf'^const {name} = \{{.*?\}};$', APP_JS, re.S | re.M)
+    assert m, f'{name} not found in app.js'
+    return m.group(0)
+
+
 def screen_messages(build_ids, lang='he'):
     """The messages of failed builds as the customer's screen receives them (stored, then the conversation view)."""
     from omni_prod import build_announcement as ba
@@ -57,6 +63,7 @@ const text = n => typeof n === 'string' ? n : (n.kids || []).map(text).join('|')
 console.log(JSON.stringify({ text: box.kids.map(text), given }));
 '''
     src = (prelude.replace('MSGS', json.dumps(messages)).replace('BUILD', json.dumps(build))
+           + _const('PHASE_STEP') + '\n' + _fn('phaseLabel') + '\n'      # the status line names the phase (2026-12-20)
            + _fn('failureSuperseded') + '\n' + _fn('renderChat') + '\n' + body)
     assert NODE, 'node is required to execute app.js (a missing node fails this test)'
     out = subprocess.run([NODE, '-e', src], capture_output=True, text=True, timeout=60)
