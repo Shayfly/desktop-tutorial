@@ -299,6 +299,9 @@ def test_when_the_provider_is_down_the_build_stops_loudly_and_draws_nothing_in_c
             raise OSError('down')
     s, gw, stopped = build_stopped(GA.ArtPlan(Down(), lambda x: x, PHOTO, CONSENT))
     assert 'hero' in stopped.roles and gw.calls == []             # the build stopped before the model was asked: no game, no drawing in code instead
+    s.code = MINIMAL                                              # the design record of the state the build stopped in still carries the failure (the mutation A15 that hides it)
+    files = {f.path: f.content for f in B._patch(s, (s.title or 't', s.lang, s.notes, s.code))}
+    assert json.loads(files['.omni/design.json'])['generated_art']['failed']
 
 
 # ---- the worker's branch -----------------------------------------------------------------------------------------------------
@@ -616,6 +619,7 @@ def test_a_provider_failure_is_in_the_behaviour_row_of_the_build_evidence():
     stage.check(repository=files, spec=None, report=types.SimpleNamespace(passed=True, failures=(), tests_executed=1))
     row = stage.last_behavior
     assert row['art_warning'].startswith('GENERATED ART WARNING') and 'GENERATED ART WARNING' in row['summary']
+    assert 'hero' in row['art_warning']                          # names the picture that failed (the mutation A9 that records no failure removes it)
 
 
 # ---- round 2 of the review (2026-12-16) --------------------------------------------------------------------------------------

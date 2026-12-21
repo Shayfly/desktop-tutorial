@@ -187,3 +187,13 @@ def test_the_money_cap_lets_forty_pictures_through_and_is_not_raised_past_the_ow
     assert GA.MAX_BUILD_USD == GA.Decimal('1.50') and price * GA.MAX_IMAGES <= GA.MAX_BUILD_USD
     assert GA.MAX_BUILD_USD < price * (GA.MAX_IMAGES + 20)                          # not raised beyond what 40 needs, with a margin of a few pictures
     assert GA.MAX_IMAGE_USD == GA.Decimal('0.20') and price <= GA.MAX_IMAGE_USD
+
+
+def test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dropped_with_its_reason():
+    s = state_with([{'role': 'pilot-jump', 'kind': 'pose', 'reason': 'ArtError: the image provider returned no picture (after one retry)', 'asked': True}])
+    s.art.report['roles'] = [{'role': 'pilot-jump', 'kind': 'pose', 'source': 'fallback', 'reason': 'ArtError: the image provider returned no picture (after one retry)', 'quoted_usd': None, 'path': None}]
+    B._stop_on_art_failure(s)                                                          # no raise: g.poseRole shows the standing hero
+    art = B.art_file(s)
+    row = [r for r in art['roles'] if r['role'] == 'pilot-jump'][0]
+    assert row['source'] == 'dropped' and row['reason'].startswith('role dropped: ') and 'no picture' in row['reason']
+    assert art['dropped'] == ['pilot-jump'] and art['fallbacks'] == []                 # never listed as drawn in code
