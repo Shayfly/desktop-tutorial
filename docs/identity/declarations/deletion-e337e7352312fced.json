@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/families.py",
+ "deleted_sha256": "69c34159df2471ba3f297dd814b1a96b904a08d0e7f4e9d4dcd532fd38d25d20",
+ "reason": "two deleted lines, each rewritten in place: (1) _APPEARANCE gains 'تبدو' and 'يبدو'; (2) the '[הבלמו]?מרוצ' prefix of _PLAYS (it caught 'מרוצים' = satisfied and missed מרוץ/מירוץ, whose last letter is ץ) becomes the _RACE pattern, kept inside _PLAYS. _PLAYS_PRODUCT is rebound after its definition to an object with the same search(): the race words are left out when the request names a 3D object (model, viewer, configurator, scene, render, catalog) anywhere in it; every other word of play is unchanged and main's two call lines are untouched. Covered by tests/test_game_word_object.py (a differential table of 142 inputs fixed against main eb6abf3f) and 10 controls in tests/negative_controls/game_word_object.json",
+ "pr": "863",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: the owner signs (2026-12-21 task)"
+}
