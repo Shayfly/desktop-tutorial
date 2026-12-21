@@ -178,7 +178,7 @@ class TheArrowsAreDrawnNotTyped(unittest.TestCase):
                 im, px = pixels(page, f'#touch .tb[aria-label="{name}"]')
                 w, h = im.size
                 bright = sum(1 for x in range(w // 4, 3 * w // 4) for y in range(h // 4, 3 * h // 4) if min(px[x, y]) > 215)
-                corner = sum(1 for x in range(0, w // 6) for y in range(0, h // 6) if min(px[x, y]) > 215 and False)
+                corner = sum(1 for x in range(0, w // 6) for y in range(0, h // 6) if min(px[x, y]) > 215)
                 self.assertGreater(bright, 60, (name, 'a white chevron in the middle', bright))
                 self.assertEqual(corner, 0)
 
