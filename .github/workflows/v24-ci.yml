@@ -48,7 +48,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Fast suite (tests/fast_suite.txt)
         run: scripts/test_fast.sh
@@ -117,7 +122,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml
         env:
@@ -166,7 +176,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - run: python -m compileall -q omni_prod tests
       - uses: actions/download-artifact@v7
@@ -263,7 +278,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)
         timeout-minutes: 18
@@ -410,7 +430,11 @@ jobs:
       # (tests/customer_flow_409_fixture.py imports omni_prod.investor_app), so this job needs the app's Python deps
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Parse-check browser scripts before downloading Chromium
         run: |
