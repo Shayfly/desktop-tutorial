@@ -3,9 +3,9 @@
  "path": "tests/negative_controls/nc_shards.json",
  "deleted_sha256": "24567152eb20f1804186711de4bf1cade49e5af008dd29fb980d4525d0b4ecf2",
  "reason": "the mutation texts that quote the shard matrix and the NC_SHARD divisor follow the 32-entry matrix (same mutations, same expected failing tests)",
- "pr": "claude/nc-shard-32-1797842751",
+ "pr": "859",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
- "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20)"
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
 }

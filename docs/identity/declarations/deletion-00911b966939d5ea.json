@@ -3,9 +3,9 @@
  "path": "AGENTS.md",
  "deleted_sha256": "74348ff9f24393bd48aa717ed14198821aecc10b789714a0c45f0c2c3fd59876",
  "reason": "law 5 text: the shard count thirty-one becomes thirty-two, the new entry is added, and the check range (31) becomes (32)",
- "pr": "claude/nc-shard-32-1797842751",
+ "pr": "859",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
- "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20)"
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
 }

@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/test_negative_controls_parallel.py",
  "deleted_sha256": "8c01f80fbaec98ecc4e94e6f5890245f6e822d798799eba0323a95aaf92f7628",
- "reason": "the pinned shard list range(1, 32) becomes range(1, 33) and its comment records the 32nd shard",
- "pr": "claude/nc-shard-32-1797842751",
+ "reason": "the pinned shard list range(1, 32) becomes range(1, 33); the whole shard-history comment of the line is kept and a new first entry records the 32nd shard",
+ "pr": "859",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
- "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20)"
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
 }
