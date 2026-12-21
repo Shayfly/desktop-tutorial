@@ -632,6 +632,18 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     return out
 
 
+NO_BUILD_ID = 'the build has no id to key its pictures by, so nothing was asked (the worker sets site_art_build_id before the gates)'
+
+
+def no_build_id(engine) -> None:
+    """The owner's flag is on but the worker gave no build id: no picture can be keyed (idempotency key = build + role), so nothing is
+    asked. Said in the build's evidence, one fallback per role with the reason, instead of a silent skip (review of #843, 2026-12-21)."""
+    core = getattr(engine, 'core', engine)
+    core.site_art = {'skipped': [], 'failed': [], 'images': [],
+                     'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in ROLES]}
+    _LOG.warning('SITE_ART_FALLBACK build=None %s', NO_BUILD_ID)
+
+
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, env=None, store=None,
             clock=time.monotonic, classify=None) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the

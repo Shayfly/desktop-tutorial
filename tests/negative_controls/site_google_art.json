@@ -934,6 +934,75 @@
    "expect_failed": [
     "test_the_pictures_of_earlier_attempts_count_in_the_build_total"
    ]
+  },
+  {
+   "id": "S53",
+   "what": "the worker hands site_art a fixed id instead of the build's (every build would share one idempotency key: review of #843, 2026-12-21)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "engine, request=request, prompt=build_prompt, build_id=_site_build,",
+     "new": "engine, request=request, prompt=build_prompt, build_id='build',"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_hands_site_art_the_build_id_it_set"
+   ],
+   "expect_failed": [
+    "test_the_worker_hands_site_art_the_build_id_it_set"
+   ]
+  },
+  {
+   "id": "S54",
+   "what": "the owner's build with no id skips silently: no fallback and no reason in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            site_art.no_build_id(engine)                      # the owner's build with no id",
+     "new": "            pass  # NEGATIVE CONTROL                          # the owner's build with no id"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_owners_build_without_an_id_asks_nothing_and_says_why"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_without_an_id_asks_nothing_and_says_why"
+   ]
+  },
+  {
+   "id": "S55",
+   "what": "the no-id reason is written for the hero only: the symbol and share fallbacks go unexplained",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'reason': NO_BUILD_ID} for r in ROLES]}",
+     "new": "'reason': NO_BUILD_ID} for r in ROLES[:1]]}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_owners_build_without_an_id_asks_nothing_and_says_why"
+   ],
+   "expect_failed": [
+    "test_the_owners_build_without_an_id_asks_nothing_and_says_why"
+   ]
+  },
+  {
+   "id": "S56",
+   "what": "the no-id report is written for every account: a customer's build gains a site_art report it never had on main",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not _site_build and site_art.site_art_enabled(request.get('user_id')):",
+     "new": "        if not _site_build:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_GCWlMxENgr9vpwph-env_extra1]",
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra0]"
+   ]
   }
  ]
 }

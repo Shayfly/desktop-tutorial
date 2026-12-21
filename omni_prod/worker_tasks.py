@@ -2417,6 +2417,8 @@ class BuildGates:
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
         from . import site_art
         _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)   # set by _run_live_build_job; no id, no pictures
+        if not _site_build and site_art.site_art_enabled(request.get('user_id')):
+            site_art.no_build_id(engine)                      # the owner's build with no id: nothing is asked, and the evidence says why
         if _site_build and site_art.site_art_enabled(request.get('user_id')):
             from .image_prompt import gateway_translator as _site_translator
             from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider

@@ -1,3 +1,13 @@
+# 2026-12-21 - Site art follow-up after #843: the build id across the worker seam, and the reason when it is missing (Claude Code; branch `claude/site-art-build-id-1797828032`, base main da62d1b, #843's merge commit; a new customer-results task, own session)
+
+- ORDER: the coordinator's follow-ups for after "מוזג #843" (2026-12-21): (1) a test, with a control, that the build id reaches `site_art.install`; (2) an explicit evidence reason when `site_art_build_id` is missing.
+- ROOT: before this, the worker read `site_art_build_id` and, when it was missing, skipped the pictures without a word (`if _site_build and ...`), so an owner's build with no id showed no `site_art` evidence at all. Only a source-text test held the id's path.
+- WHAT CHANGED: `site_art.no_build_id(engine)` writes `core.site_art` with one fallback per role, reason `NO_BUILD_ID`. `BuildGates.install` calls it when the owner's flag is on and the id is missing (two added lines; the existing condition is unchanged). Customers and the flag off: no call, no report, as on main.
+- TESTS (`tests/test_site_art.py`): the real `BuildGates.install` on the worker's chain, with only `site_art.install` replaced to see its arguments. It is handed exactly the id the job set; with no id it is not called and every role's fallback carries the reason; a customer or the flag off gets no report.
+- CONTROLS (`tests/negative_controls/site_google_art.json`): S53 a fixed id instead of the build's; S54 the missing id skipped silently; S55 the reason for the hero only; S56 the no-id report for every account. 56/56 PASS locally.
+- VERIFIED LOCALLY (rule 8 of 2026-12-12): test_site_art, test_build_gates_install, test_prompt_gate_pairs and test_negative_controls_parallel 151 passed; 31 shards plan 278.28 s in the slowest (cap 284 s, NC10's mutant about 1.6 s). Declaration guards: additive only, 0 weakenings. The full suite runs in CI.
+- NOT CHANGED: prices, plans, quotes, the image provider, the per-build cap. No real image call was made.
+
 # 2026-12-20 - Google draws the site's own visuals on the owner's account (Claude Code; branch `claude/google-draws-site-1797796938`, base main 97a96ed; a new customer-results task, own session)
 
 - ORDERS: the owner 2026-12-20 19:10 UTC "גוגל יצייר את הכול ! לוגואים תמונות , כל מה שצריך לבנות משחק , וכל מה שיש לנו !!!" and ~20:00 UTC "כרגע מפעילים הכל אצלי ... בינתיים רק אני מנהל" (relayed by the coordinator session). Everything here is behind `OMNI_SITE_ART=owner` (default `off`) and `pricing.owner_account`.
