@@ -2,6 +2,7 @@
 apt source of packages.microsoft.com (CI, 2026-12-21). Run ubuntu-26.04 (image 20261214.36) answered `403 Forbidden` for that source
 ("is no longer signed"); `apt-get update` fails on any broken source, so the install died with exit 100 three times in 25 seconds
 (run 50795780648 job 156757220853; run 50797232798). No network, no root: the script takes the directory as an argument."""
+import os
 import pathlib
 import re
 import subprocess
@@ -34,23 +35,70 @@ class Script(unittest.TestCase):
             (base / 'sources.list').write_text(MS, encoding='utf-8')     # beside DIR, like /etc/apt/sources.list
             for name, text in keep.items():
                 (d / name).write_text(text, encoding='utf-8')
-            r = run(str(d))
+            r = run(str(d), str(base))
             self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.count('::notice title=apt source dropped::'), 2)   # one notice per deleted file
+            self.assertIn(str(d / 'microsoft-prod.list'), r.stdout)
             self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(keep))
             for name, text in keep.items():
                 self.assertEqual((d / name).read_text(encoding='utf-8'), text)
             self.assertIn('apt sources dropped: 2', r.stdout)
             self.assertEqual((base / 'sources.list').read_text(encoding='utf-8'), MS)
+            # the source beside DIR is not deleted, and it is named in a warning: the exit status stays 0 on purpose (an
+            # intermittent failure must not become a permanent one)
+            self.assertIn('::warning title=apt source still present::', r.stdout)
+            self.assertIn(str(base / 'sources.list'), r.stdout)
+
+    def test_no_warning_when_the_source_is_gone_everywhere(self):
+        with tempfile.TemporaryDirectory() as base:
+            d = pathlib.Path(base) / 'sources.list.d'
+            d.mkdir()
+            (d / 'microsoft-prod.list').write_text(MS, encoding='utf-8')
+            r = run(str(d), base)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn('::warning', r.stdout)
+
+    def test_a_file_that_names_the_host_only_in_a_comment_is_deleted_whole_with_its_other_source(self):
+        with tempfile.TemporaryDirectory() as base:
+            d = pathlib.Path(base) / 'sources.list.d'
+            d.mkdir()
+            (d / 'mixed.list').write_text('# was packages.microsoft.com\ndeb http://archive.ubuntu.com/ubuntu resolute main\n',
+                                          encoding='utf-8')
+            self.assertEqual(run(str(d), base).returncode, 0)
+            self.assertFalse((d / 'mixed.list').exists())
+            self.assertIn('EVEN', SCRIPT.read_text(encoding='utf-8'))        # the header says so
+
+    def test_a_grep_that_cannot_read_a_file_is_an_error_not_no_match(self):
+        # a stub grep that exits 2 (as grep does for an unreadable file; root could read any real file)
+        with tempfile.TemporaryDirectory() as base:
+            base = pathlib.Path(base)
+            d = base / 'sources.list.d'
+            d.mkdir()
+            (d / 'locked.list').write_text(MS, encoding='utf-8')
+            bindir = base / 'bin'
+            bindir.mkdir()
+            (bindir / 'grep').write_text('#!/bin/sh\nexit 2\n', encoding='utf-8')
+            (bindir / 'grep').chmod(0o755)
+            r = subprocess.run(['bash', str(SCRIPT), str(d), str(base)], capture_output=True, text=True,
+                               env={**os.environ, 'PATH': f'{bindir}:{os.environ["PATH"]}'})
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn('grep could not read', r.stderr)
+            self.assertTrue((d / 'locked.list').exists())
+
+    def test_the_default_directory_is_the_real_apt_directory(self):
+        # no test may touch /etc/apt, so the default is pinned by text
+        self.assertRegex(SCRIPT.read_text(encoding='utf-8'), r'(?m)^dir="\$\{1:-/etc/apt/sources\.list\.d\}"$')
+        self.assertRegex(SCRIPT.read_text(encoding='utf-8'), r'(?m)^root="\$\{2:-/etc/apt\}"$')
 
     def test_a_second_run_and_an_empty_directory_change_nothing_and_succeed(self):
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / 'microsoft-prod.list').write_text(MS, encoding='utf-8')
-            self.assertEqual(run(d).returncode, 0)
-            again = run(d)
+            self.assertEqual(run(d, d).returncode, 0)
+            again = run(d, d)
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertIn('apt sources dropped: 0', again.stdout)
         with tempfile.TemporaryDirectory() as empty:
-            self.assertEqual(run(empty).returncode, 0)
+            self.assertEqual(run(empty, empty).returncode, 0)
 
     def test_a_directory_that_does_not_exist_is_an_error_not_nothing_to_drop(self):
         r = run('/no/such/dir/for/apt/sources')
@@ -66,13 +114,17 @@ class Workflows(unittest.TestCase):
             for job_id, job in (wf.get('jobs') or {}).items():
                 for step in job.get('steps', []):
                     run_text = str(step.get('run', ''))
-                    hit = re.search(r'playwright install|apt-get update', run_text)
-                    if not hit:
+                    lines = [ln.strip() for ln in run_text.splitlines()]
+                    hit_at = next((i for i, ln in enumerate(lines)
+                                   if not ln.startswith('#') and re.search(r'playwright install|apt-get update', ln)), None)
+                    if hit_at is None:
                         continue
                     seen += 1
                     with self.subTest(workflow=path.name, job=job_id, step=step.get('name', run_text[:40])):
-                        self.assertIn(CALL, run_text)
-                        self.assertLess(run_text.index(CALL), hit.start(), 'the call must come first')
+                        # a LINE that is exactly the call: no argument, not commented out, no `||` or `&&` before it
+                        calls = [i for i, ln in enumerate(lines) if ln == CALL]
+                        self.assertEqual(len(calls), 1, lines)
+                        self.assertLess(calls[0], hit_at, 'the call must come first')
         self.assertGreaterEqual(seen, 22, 'the 21 playwright install steps and the neon bootstrap apt-get update')
 
     def test_the_frozen_files_are_not_touched(self):
