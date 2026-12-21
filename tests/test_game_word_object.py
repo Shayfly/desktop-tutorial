@@ -148,6 +148,10 @@ SAME_AS_MAIN = (
 
 # the inputs whose answer differs from main, by (a), (b) or (c): (text, family, is_a_game, plans_3d, asks_for_3d_game)
 INTENDED = (
+    # (c) the guard takes the plural race word too: main classified these three as a game, and 'מירוץ'/'מרוץ' beside a 3D object were never one
+    ('מרוצי מכוניות תלת מימד עם סצנה של לילה', '3d_experience', False, True, True),
+    ('מרוצי מכוניות תלת מימד. בסוף יש קטלוג של מכוניות', '3d_experience', False, True, True),
+    ('מרוצי סוסים תלת מימד, models of horses', '3d_experience', False, True, True),
     ('ابنِ لي لعبة سباق تبدو ثلاثية الأبعاد', 'web_app', False, False, False),
     ('ابنِ لي لعبة سباق يبدو ثلاثية الأبعاد', 'web_app', False, False, False),
     ('לקוחות מרוצים תלת מימד', '3d_experience', False, True, True),
@@ -195,7 +199,10 @@ class NarrowedGameWordFix(unittest.TestCase):
                      'למודל', 'המציג', 'نموذج', 'عارض'):
             with self.subTest(word=word):
                 self.assertIsNotNone(_3D_OBJECT.search(f'3D {word} of a car'))
-        for text in ('modeling clay', 'a 3D mobile app', 'מודלה', 'a 3D game'):
+        for word in ('מודלים', 'מציגים', 'הקטלוגים', 'קונפיגורטורים'):     # the Hebrew plural
+            with self.subTest(plural=word):
+                self.assertIsNotNone(_3D_OBJECT.search(f'3D {word} של מכוניות'))
+        for text in ('modeling clay', 'a 3D mobile app', 'מודלה', 'a 3D game', 'שמודל', 'תמציג', 'אסצנה'):   # a head inside a longer word is no head
             with self.subTest(text=text):
                 self.assertIsNone(_3D_OBJECT.search(text))
 

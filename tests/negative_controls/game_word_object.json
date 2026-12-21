@@ -109,6 +109,7 @@
    ],
    "expect_failed": [
     "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
     "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
    ]
   },
@@ -144,6 +145,7 @@
    ],
    "expect_failed": [
     "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
     "test_d2_every_3d_object_word_is_read",
     "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
    ]
@@ -179,8 +181,43 @@
     "tests/test_game_word_object.py"
    ],
    "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
     "test_d2_every_3d_object_word_is_read",
     "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
+   ]
+  },
+  {
+   "id": "GW11",
+   "what": "the Hebrew plural of a 3D object word (מודלים, סצנות) is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?",
+     "new": "(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_d2_every_3d_object_word_is_read"
+   ]
+  },
+  {
+   "id": "GW12",
+   "what": "a Hebrew 3D object word inside a longer word (שמודל) is read: the letter boundary before it is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "r'(?<![א-ת])[הבלמו]?(?:מודל",
+     "new": "r'[הבלמו]?(?:מודל"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_d2_every_3d_object_word_is_read"
    ]
   }
  ]
