@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/neon-bootstrap-ci.yml",
+ "deleted_sha256": "bb1a6da9d3c69b6d379904bf26fb0643e88c77d41e764282ea806df2ea83a4ab",
+ "reason": "the one-line run of the Install PostgreSQL client step becomes a two-line block that first drops the broken packages.microsoft.com apt source (scripts/ci_drop_broken_apt_sources.sh) and then runs the same apt-get update and install",
+ "pr": "868",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
+}
