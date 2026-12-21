@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_hud.json",
+ "deleted_sha256": "acc4ffa53d3fb578df6e88ad8f49a8ab7ecf5d0b18473d4608e2df40f18ad223",
+ "reason": "#855 (follow-up of #839) replaces these lines: the keyboard-marker rule and its comment, the sentence filter (a marker that asks takes its answer), the English stays case, the retargeted NCH17/NCH19, the control-id list and the workflow comment",
+ "pr": "855",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: not signed. Claude Code does not sign its own declarations; the coordinator signs after review (as for #839)."
+}
