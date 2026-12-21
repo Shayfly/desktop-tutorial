@@ -73,6 +73,18 @@ def engine(*, story_open=False, **core):
 
 
 def install(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
+    """SA.install. A hero that could not be made now stops the build (PR2, SiteArtHeroFailed); the report the failed step left is on
+    eng.core.site_art as before, and the exception is kept on eng.core.hero_failed, so the tests below that read the report still do. The prompt
+    returned then is the one that came in (the build did not go on)."""
+    try:
+        return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
+                          provider_factory=factory, env=env, **kw)
+    except SA.SiteArtHeroFailed as exc:
+        eng.core.hero_failed = exc
+        return prompt
+
+
+def install_strict(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
                       provider_factory=factory, env=env, **kw)
 
@@ -543,7 +555,7 @@ def test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build():
         raise RuntimeError('model down')
     t, eng = Transport(), engine()
     out = install(eng, lambda: make_provider(t), prompt=BRIEFS['flower shop'], classify=broken)
-    assert out == BRIEFS['flower shop'] and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'symbol', 'share'] and t.bodies == []
+    assert out == BRIEFS['flower shop'] + '\n\n' + SA.OWNER_RULE and [f['role'] for f in eng.core.site_art['fallbacks']] == ['hero', 'symbol', 'share'] and t.bodies == []
 
 
 def test_only_requests_actually_sent_are_counted():
@@ -858,3 +870,96 @@ def test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provi
     eng = engine(story_open=True, uploaded_images=[hero])
     install(eng, lambda: make_provider(Transport()), prompt=prompt)
     assert [i['role'] for i in eng.core.site_art['images']] == ['story'] and not eng.core.site_art['failed']
+
+
+# ---- PR2 (owner 2026-12-21: no picture is drawn in code): the hero fails loudly, one retry that pays once, no line-art, an explicit prompt rule ----
+def test_pr2_a_hero_that_could_not_be_made_stops_the_build_with_a_named_code_and_the_other_pictures_stay_stored():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    from omni_prod.worker_tasks import failure_code
+    t, store, journal, eng = Transport(), MemoryArtifactStore(), Durable(), engine()
+    with pytest.raises(SA.SiteArtHeroFailed, match='the hero picture of the site could not be made') as caught:
+        install_strict(eng, lambda: None)                                   # no provider configured, the flag on
+    assert isinstance(caught.value, CapabilityProviderFailure) and failure_code(caught.value) == 'capability_gate_failed'
+    assert eng.core.site_art['hero_failed'] and [f['role'] for f in eng.core.site_art['fallbacks']][0] == 'hero'
+
+
+def test_pr2_a_site_with_a_hero_does_not_raise_and_the_prompt_carries_the_owner_rule():
+    out = install_strict(engine(), lambda: make_provider(Transport()))
+    assert out.endswith(SA.OWNER_RULE) and 'inline SVG' in SA.OWNER_RULE and 'UI icons, glyphs, badges and text stay in code' in SA.OWNER_RULE
+
+
+def _fail_first_hero_with(p, exc_factory):
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if len(seen) == 1:
+            raise exc_factory()
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    return seen
+
+
+def test_pr2_a_hero_the_provider_definitely_failed_is_asked_once_more_with_the_same_key_and_paid_once():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    seen = _fail_first_hero_with(p, lambda: CapabilityProviderFailure('HTTP 503'))
+    install_strict(eng, lambda: p)
+    rep = eng.core.site_art
+    assert seen[:2] == ['b1:site-art:hero', 'b1:site-art:hero'] and not rep['fallbacks']
+    assert [i['role'] for i in rep['images']][0] == 'hero' and rep['images'][0].get('retried') == 1
+    assert rep['cost']['calls'] == 3 and rep['cost']['quoted_usd'] == '0.36'      # the failed try was given back: three pictures counted, not four
+
+
+def test_pr2_a_hero_whose_outcome_is_unknown_is_never_asked_again_and_the_build_stops():
+    from omni_prod.capability_executor import CapabilityOutcomeUnknown
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    seen = _fail_first_hero_with(p, lambda: CapabilityOutcomeUnknown('lost response'))
+    with pytest.raises(SA.SiteArtHeroFailed):
+        install_strict(eng, lambda: p)
+    assert seen == ['b1:site-art:hero']                                    # one request: a second would pay twice for what may have been drawn
+
+
+def test_pr2_only_the_hero_is_retried():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':symbol'):
+            raise CapabilityProviderFailure('HTTP 503')
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    install_strict(eng, lambda: p)
+    assert seen.count('b1:site-art:symbol') == 1 and [f['role'] for f in eng.core.site_art['fallbacks']] == ['symbol']
+
+
+def test_pr2_the_hero_of_a_business_no_type_could_name_is_not_a_failure():
+    def none(text):
+        return ''
+    out = install_strict(engine(), lambda: make_provider(Transport()), prompt=BRIEFS['flower shop'], classify=none)
+    assert out.endswith(SA.OWNER_RULE)                                     # the hero was never asked (NO_TYPE), so nothing failed
+
+
+def test_pr2_the_owners_library_hero_has_no_line_art_and_every_other_site_keeps_its_drawing():
+    from omni_prod import section_library as L
+    from omni_prod.site_content import agents as AG
+    owner = SimpleNamespace(no_line_art=True, hero_art='columns')
+    other = SimpleNamespace(no_line_art=False, hero_art='columns')
+    legacy = SimpleNamespace(hero_art=None)                                 # a route object without the field at all
+    assert AG.hero_art_of(owner) == 'none' and AG.hero_art_of(other) == 'columns' and AG.hero_art_of(legacy) is None
+    content = {'hero': {'title': 't', 'lead': 'l', 'cta': 'c', 'panel_figure': '12', 'art': AG.hero_art_of(owner)}, 'phone': '050-1234567', 'name': 'n'}
+    assert 'panel-art' not in L.hero(content, 'warm', 'warm')
+    content['hero']['art'] = AG.hero_art_of(other)
+    assert 'panel-art' in L.hero(content, 'warm', 'warm')
+
+
+def test_pr2_the_renderer_asks_hero_art_of_the_route_in_all_three_places():
+    import pathlib
+    src = pathlib.Path(__file__).resolve().parent.parent.joinpath('omni_prod', 'site_content', 'agents.py').read_text(encoding='utf-8')
+    assert src.count('hero_art=hero_art_of(route)') == 3 and "getattr(route, 'hero_art', None)" in src.split('def hero_art_of')[1].split('\n\n')[0]
+    assert src.count("hero_art=getattr(route, 'hero_art', None)") == 0

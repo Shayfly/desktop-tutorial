@@ -75,6 +75,11 @@ CHARS_PER_TOKEN_ESTIMATE = 2.5
 _REPO_CATALOG = __import__('pathlib').Path(__file__).resolve().parents[2] / 'infra' / 'worker-host' / 'model-catalog.json'
 
 
+def hero_art_of(route) -> str | None:
+    """The hero drawing the renderer is given: 'none' on the owner's site-art account (no line-art panel), else the brief's choice (None: the direction's)."""
+    return 'none' if getattr(route, 'no_line_art', False) else getattr(route, 'hero_art', None)
+
+
 def output_maximum(gateway) -> int:
     """The model's own documented output maximum to ask for: the largest max_output_tokens of the catalogue the
     gateway routes over (RoutedModelGateway.ranked -- each route is then clamped to ITS model's maximum by
@@ -623,7 +628,7 @@ def _render_site(doc, sheet, route, design_css=None):
     return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
                          direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                          legal=route.domain is not None, placement=route.placement, order=route.order,
-                         windows=route.windows, hero_art=getattr(route, 'hero_art', None), design_css=design_css)
+                         windows=route.windows, hero_art=hero_art_of(route), design_css=design_css)
 
 
 def _developer(core):
@@ -969,7 +974,7 @@ class ContentSiteGenerator:
     def _render(self, doc, sheet, route, design_css=None):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        placement=route.placement, hero_art=getattr(route, 'hero_art', None),
+                        placement=route.placement, hero_art=hero_art_of(route),
                         order=route.order, windows=route.windows, design_css=design_css)
 
     def _render_site(self, doc, sheet, route, design_css=None):
@@ -1256,7 +1261,7 @@ class ContentSiteRepairer:
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
                 windows=route.windows, legal=route.domain is not None, placement=route.placement,
-                hero_art=getattr(route, 'hero_art', None), design_css=design_css)))
+                hero_art=hero_art_of(route), design_css=design_css)))
             html = site.html
             before = getattr(core, 'site_rendered', None)
             # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the
