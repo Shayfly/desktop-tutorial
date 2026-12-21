@@ -5,7 +5,7 @@
  "reason": "main red after #845 and #853: the count of requirement installs goes from 7 to 8 (stricter, one more install covered), and NC1's mutation names the validate-checks block because the cache line now occurs twice; NC3 covers the shard block",
  "pr": "claude/fix-pip-cache-validate-shard-1797828220",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-21",
- "signature_note": "pending: left unsigned (infrastructure fix of a red main, 2026-12-21); the owner or the coordinator signs"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 9649d855 (2026-12-20)."
 }
