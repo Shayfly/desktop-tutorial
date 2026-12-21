@@ -204,6 +204,25 @@ class DismissalOnTheRealPlan(unittest.TestCase):
         self.assertEqual(CD.dismissed_keys(self.h.repo.latest('prj_1').brief), ['game.matchmaking'])
         self.assertTrue(self.h.plan()['can_build'])                                 # the next plan read is already the new one
 
+    def test_a_busy_plan_after_the_save_is_the_same_clean_refresh_answer(self):
+        self._blocked(HE_BRIEF)
+        rev = self.h.revision()
+        busy = investor_app.HTTPException(409, detail={'error': 'plan_busy'})
+        with patch.object(investor_app, 'v28_build_contract_preview', side_effect=busy):
+            exc = self._refused()
+        self.assertEqual((exc.status_code, exc.detail['error']), (409, 'plan_refresh_failed'))
+        self.assertEqual(exc.detail['revision'], rev + 1)                           # the screen reloads and sends the new revision
+
+    def test_a_restore_is_compiled_and_checked_before_it_is_saved(self):
+        self._blocked(HE_BRIEF)
+        self.h.dismiss('game.matchmaking')
+        rev = self.h.revision()
+        with patch.object(investor_app, '_dismissal_plan_keys', side_effect=ValueError('compile')):
+            with self.assertRaises(investor_app.HTTPException) as nope:
+                self.h.dismiss('game.matchmaking', action='restore')
+        self.assertEqual((nope.exception.status_code, nope.exception.detail['error']), (409, 'plan_refresh_failed'))
+        self.assertEqual(self.h.revision(), rev)                                     # nothing was saved
+
     def test_an_unfinished_brief_has_no_plan_and_the_revision_does_not_rise(self):
         view = investor_app.v28_discovery_start('prj_9', investor_app.V28DiscoveryStart(prompt=HE_BRIEF, mode='recommend'), self.h.req)
         self.assertFalse(view['complete'])

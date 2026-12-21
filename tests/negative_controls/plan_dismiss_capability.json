@@ -24,6 +24,7 @@
     "test_a_failure_after_the_save_is_a_clean_409_the_screen_can_refresh_from",
     "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise",
     "test_a_mistaken_tap_is_never_a_trap_it_can_be_brought_back",
+    "test_a_restore_is_compiled_and_checked_before_it_is_saved",
     "test_a_stale_tab_gets_409_and_removing_twice_writes_one_revision",
     "test_hebrew_hotel_lobby_is_blocked_then_one_tap_fixes_it",
     "test_it_stays_removed_on_the_same_words_an_edited_brief_and_a_reload",
@@ -46,9 +47,11 @@
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
+    "test_a_busy_plan_after_the_save_is_the_same_clean_refresh_answer",
     "test_a_failure_after_the_save_is_a_clean_409_the_screen_can_refresh_from",
     "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise",
     "test_a_mistaken_tap_is_never_a_trap_it_can_be_brought_back",
+    "test_a_restore_is_compiled_and_checked_before_it_is_saved",
     "test_a_stale_tab_gets_409_and_removing_twice_writes_one_revision",
     "test_hebrew_hotel_lobby_is_blocked_then_one_tap_fixes_it",
     "test_it_stays_removed_on_the_same_words_an_edited_brief_and_a_reload",
@@ -324,6 +327,7 @@
    "expect_failed": [
     "test_a_later_edit_in_the_chat_keeps_what_was_removed_and_the_spec_says_it",
     "test_a_named_removal_removes_only_that_capability",
+    "test_a_question_about_the_way_back_does_not_bring_anything_back",
     "test_build_without_it_removes_what_blocks_and_the_price_appears",
     "test_chat_and_button_share_one_record_and_one_way_back",
     "test_chat_and_button_write_exactly_the_same_record",
@@ -434,6 +438,7 @@
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
+    "test_a_question_about_the_way_back_does_not_bring_anything_back",
     "test_a_question_is_never_a_removal"
    ]
   },
@@ -494,8 +499,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None",
-     "new": "raise  # NEGATIVE CONTROL"
+     "old": "exc_info=True)\n        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None",
+     "new": "exc_info=True)\n        raise  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -519,7 +524,8 @@
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
-    "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise"
+    "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise",
+    "test_a_restore_is_compiled_and_checked_before_it_is_saved"
    ]
   },
   {
@@ -572,6 +578,57 @@
    ],
    "expect_failed": [
     "test_the_names_given_to_the_generator_never_say_lobby"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a dependency that goes with a removable item is reported as one that must stay",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "return [k for k in rest if k not in removable and k not in held], could",
+     "new": "return [k for k in rest if k not in removable], could  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_what_goes_with_a_removable_item_is_not_reported_as_one_that_must_stay"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a restore is saved without being compiled first",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        keys_of(BriefRowLike(current, candidate))           # compiled BEFORE it is saved",
+     "new": "        pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_restore_is_compiled_and_checked_before_it_is_saved"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a busy plan after the save is passed on as it is, without the revision the screen needs",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if not busy:\n            raise\n",
+     "new": "        raise  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_busy_plan_after_the_save_is_the_same_clean_refresh_answer"
    ]
   }
  ]

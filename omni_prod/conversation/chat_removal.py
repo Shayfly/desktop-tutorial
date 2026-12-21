@@ -90,7 +90,9 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
     def unresolved(removed):            # what still blocks after these go: (cannot be removed, could be removed)
         gone = set(removed) | (set(registry.dependency_closure(tuple(removed))) if removed else set())
         rest = [k for k in blocked if k not in gone]
-        return [k for k in rest if k not in removable], [k for k in rest if k in removable]
+        could = [k for k in rest if k in removable]
+        held = set(registry.dependency_closure(tuple(could))) if could else set()      # goes with them: not "must stay" (N1 of the review of #878)
+        return [k for k in rest if k not in removable and k not in held], could
     if named:
         left, still = unresolved(named)
         return Reading('remove', named, left, still)

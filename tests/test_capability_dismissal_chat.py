@@ -147,6 +147,23 @@ class ChatRemoval(unittest.TestCase):
         self.say('תחזיר את המפה')
         self.assertEqual(self.dismissed(), ['game.matchmaking'])      # the lobby stays removed
 
+    def test_a_question_about_the_way_back_does_not_bring_anything_back(self):
+        self.start(WITH_MAP)
+        self.say('תבנו בלי')
+        for text in ('תחזיר את הלובי?', 'תחזיר את המפה?', 'bring back the map?'):
+            self.say(text)
+            self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'integration.maps'], text)
+
+    def test_what_goes_with_a_removable_item_is_not_reported_as_one_that_must_stay(self):
+        # the hotel with a map and a lobby: "without the map" leaves the lobby (removable); its multiplayer goes with it
+        for text in ('בלי מפה', 'לא צריך את המפה', 'without maps'):
+            self.setUp()
+            self.start(WITH_MAP)
+            turn = self.say(text)
+            self.assertNotIn('חייב להישאר', turn.reply, text)
+            self.assertNotIn('must stay', turn.reply, text)
+            self.assertNotIn('מרובה משתתפים', turn.reply, text)
+
     def test_an_ordinary_message_computes_no_plan_for_the_removal_check(self):
         self.start(WEB_HE)
         sup = self._sup()

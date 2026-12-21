@@ -3798,8 +3798,11 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
             raise refuse(409, 'brief_stale') from exc
     try:
         view = v28_build_contract_preview(project_id, V28PlanRequest(prompt=row.brief.prompt, brief_revision=row.revision), request)
-    except HTTPException:
-        raise
+    except HTTPException as exc:
+        busy = isinstance(exc.detail, dict) and exc.detail.get('error') == 'plan_busy'
+        if not busy:
+            raise
+        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None    # saved, the plan is busy: the screen refreshes itself
     except Exception:       # saved, but the plan could not be recomputed: never a bare 500, the screen refreshes itself
         logging.getLogger(__name__).warning('dismissal: the plan could not be recomputed for %s', project_id, exc_info=True)
         raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None
