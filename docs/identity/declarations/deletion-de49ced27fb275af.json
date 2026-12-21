@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "7355f0ff679ad6f4dd173c85502fae34c73dd2c93949abbb5900c1c1f5a2a6ae",
+ "reason": "setup-python steps of v24-ci rewritten to add cache: pip and cache-dependency-path: the inline form {python-version: \"3.12\"} becomes the block form in four jobs, and in browser-tests (already a block) only the quoting changes from '3.12' to \"3.12\"; same python-version 3.12, no step removed (CI performance, owner task 2026-12-20)",
+ "pr": "claude/ci-pip-cache-1797820376",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e747a089 (2026-12-20)."
+}
