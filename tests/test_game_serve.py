@@ -27,10 +27,14 @@ from omni_prod.game_kit import probe as KIT_PROBE
 from omni_prod.preview_smoke import PREVIEW_FAILURE_ID, PreviewReadyExecutor
 
 # python:3.11-slim as far as file types go: no /etc/mime.types, and Python 3.11's built-in table has no .webp (3.13 has it).
-_NO_SYSTEM_TYPES = ('import mimetypes, runpy\n'
-                    'mimetypes.init(files=[])\n'
-                    "for t in (mimetypes.types_map, mimetypes.common_types):\n    t.pop('.webp', None)\n"
-                    "runpy.run_path('app.py', run_name='__main__')\n")
+# `mimetypes.init(files=[])` is NOT enough: init() reads `knownfiles + files`, so the system's files are still read. knownfiles itself is emptied first
+# (the nit of the review of #865; `test_the_bootstrap_really_knows_no_system_types` shows it works).
+_BOOT = ('import mimetypes\n'
+         'mimetypes.knownfiles = []\n'
+         'mimetypes.init()\n'
+         "for t in (mimetypes.types_map, mimetypes.common_types):\n    t.pop('.webp', None)\n")
+_NO_SYSTEM_TYPES = _BOOT + ('import runpy\n'
+                            "runpy.run_path('app.py', run_name='__main__')\n")
 CODE = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Tap to play it now', win: 'w', lose: 'l' }, "
         "init: function (g) {}, update: function (g, dt, i) {}, draw: function (g, c) {} });")
 WEBP = 'RIFF\x1e\x00\x00\x00WEBPVP8 ' + 'x' * 22        # a webp header the smoke accepts (RIFF....WEBP); ASCII so a text repository carries it
@@ -144,16 +148,17 @@ class TheProbesServeThePicturesTheSameWay(unittest.TestCase):
 
     def test_both_probes_answer_webp_as_image_webp_without_system_types(self):
         import mimetypes
-        saved = (list(mimetypes.knownfiles), dict(mimetypes.types_map), dict(mimetypes.common_types), mimetypes.inited)
+        saved = (mimetypes.knownfiles, dict(mimetypes.types_map), dict(mimetypes.common_types), mimetypes.inited)
         try:
-            mimetypes.init(files=[])
+            mimetypes.knownfiles = []
+            mimetypes.init()
             for t in (mimetypes.types_map, mimetypes.common_types):
                 t.pop('.webp', None)
             for serve in (FREE_PROBE.serve_dir, KIT_PROBE.serve_game):
                 with self.subTest(serve=serve.__module__):
                     self.assertEqual(self.served_type(serve, STAGE), 'image/webp')
         finally:
-            mimetypes.knownfiles[:] = saved[0]
+            mimetypes.knownfiles = saved[0]
             mimetypes.types_map.clear(); mimetypes.types_map.update(saved[1])
             mimetypes.common_types.clear(); mimetypes.common_types.update(saved[2])
             mimetypes.inited = saved[3]
@@ -168,12 +173,20 @@ class TheProbesServeThePicturesTheSameWay(unittest.TestCase):
                 compile(src, 'probe', 'exec')
                 self.assertEqual(probe.IMAGE_TYPES, game_serve.IMAGE_TYPES)
 
+    def test_the_bootstrap_really_knows_no_system_types(self):
+        # the nit of the review of #865: the first bootstrap, `mimetypes.init(files=[])`, still read /etc/mime.types. A type that only the system files
+        # (or the default init) know must be unknown here, and so must .webp.
+        probe = 'import mimetypes\nprint(mimetypes.guess_type("a.webp")[0], mimetypes.guess_type("a.mkv")[0])\n'
+        plain = subprocess.run([sys.executable, '-I', '-c', 'import mimetypes\nprint(mimetypes.guess_type("a.mkv")[0])'], capture_output=True, text=True)
+        bare = subprocess.run([sys.executable, '-I', '-c', _BOOT + probe], capture_output=True, text=True)
+        self.assertEqual(bare.stdout.split(), ['None', 'None'], bare.stderr[-500:])
+        self.assertNotEqual(plain.stdout.strip(), 'None', 'the check is only meaningful where a plain interpreter knows .mkv')
+
     def test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp(self):
         """The sandbox runs sandbox_script() as ONE file with no package around it, and CI's browser jobs are the only place that ran it before
-        (they failed on 1d821465 with a relative import). Here the script's text is run exactly so, in a fresh interpreter that knows no system
-        types, without a browser: its server must start and answer a webp as image/webp."""
-        driver = ('import mimetypes, runpy, sys, urllib.request\n'
-                  "mimetypes.init(files=[])\nfor t in (mimetypes.types_map, mimetypes.common_types):\n    t.pop('.webp', None)\n"
+        (they failed on 1d821465 with a relative import). Here the script's text is run exactly so, in a fresh interpreter with no system
+        type files and no .webp, without a browser: its server must start and answer a webp as image/webp."""
+        driver = (_BOOT + 'import runpy, sys, urllib.request\n'
                   'ns = runpy.run_path(sys.argv[1], run_name="staged_probe")\n'
                   "serve = ns.get('serve_dir') or ns['serve_game']\n"
                   'server, url = serve(sys.argv[2])\n'
