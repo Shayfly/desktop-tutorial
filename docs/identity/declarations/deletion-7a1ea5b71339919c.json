@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/probe.py",
+ "deleted_sha256": "6c9e73b20fe250f7f6910b3d69373403d3f3ffd2467e4e9193a90d3b56359d68",
+ "reason": "review nits of #865: lines rewritten in place (the no-system-types bootstrap and its comments, 'probe_source' renamed to 'sandbox_script' in a comment); no behaviour of the product changes",
+ "pr": "873",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: prepared by Claude Code, awaiting the signature of the coordinator or the owner (CLAUDE.md section 8)"
+}

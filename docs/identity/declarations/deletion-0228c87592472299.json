@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_serve.py",
+ "deleted_sha256": "b504a66a509a44fd1ae5fb99cf3c7496e9c86ae8e26b3212f0598a8c07e749ce",
+ "reason": "review nits of #865: lines rewritten in place (the no-system-types bootstrap and its comments, 'probe_source' renamed to 'sandbox_script' in a comment); no behaviour of the product changes",
+ "pr": "873",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: prepared by Claude Code, awaiting the signature of the coordinator or the owner (CLAUDE.md section 8)"
+}
