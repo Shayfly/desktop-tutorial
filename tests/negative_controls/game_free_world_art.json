@@ -319,6 +319,25 @@
    "expect_failed": [
     "test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dropped_with_its_reason"
    ]
+  },
+  {
+   "id": "NCW19",
+   "what": "the per-build money cap of the art is 1.00 again, so the 30th of the owner's 40 pictures is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "Decimal('0.20'), Decimal('1.50')",
+     "new": "Decimal('0.20'), Decimal('1.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_world_art.py::test_the_money_cap_lets_forty_pictures_through_and_is_not_raised_past_the_owners_order",
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ],
+   "expect_failed": [
+    "test_the_money_cap_lets_forty_pictures_through_and_is_not_raised_past_the_owners_order",
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
+   ]
   }
  ]
 }

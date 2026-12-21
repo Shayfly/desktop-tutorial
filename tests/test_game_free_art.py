@@ -156,7 +156,7 @@ def test_the_quote_and_the_cost_are_in_the_report_as_numbers():
     result = run_with(priced('0.15'), Transport(), photo=PHOTO, consent=CONSENT)
     assert {i['quote'] for i in result.report['images']} == {'0.15'}
     assert result.report['cost']['quoted_usd'] == '0.90' or result.report['cost']['quoted_usd'] == '0.9'
-    assert result.report['cost']['build_cap_usd'] == '1.00' and result.report['cost']['image_cap_usd'] == '0.20'
+    assert result.report['cost']['build_cap_usd'] == '1.50' and result.report['cost']['image_cap_usd'] == '0.20'
 
 
 def test_a_quote_of_100_usd_makes_no_request_at_all():
@@ -174,7 +174,8 @@ def test_an_unpriced_quote_makes_no_request_either():
     assert t.bodies == [] and 'no price' in result.report['failed'][0]['reason']
 
 
-def test_the_art_of_one_build_stops_at_its_own_cap():
+def test_the_art_of_one_build_stops_at_its_own_cap(monkeypatch):
+    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('1.00'))              # the mechanism, at the old value: the real cap (1.50) is not reachable with 6 requests of at most 0.20
     t = Transport()
     result = run_with(priced('0.19'), t, photo=PHOTO, consent=CONSENT)         # 5 x 0.19 = 0.95 fits under 1.00, the 6th would be 1.14
     assert len(t.bodies) == 5

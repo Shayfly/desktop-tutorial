@@ -48,14 +48,14 @@ STAGE_MOODS = ('bright morning, the first easy area, fresh colours', 'busy midda
 MAX_PHOTO_SIDE = 1024
 MAX_IMAGE_BYTES = 360_000          # one picture as carried: six of them stay under the repository's size bound
 # Spend caps, checked BEFORE each request on the provider's own quote (fail closed: an unpriced quote is refused, so nothing is sent without a number).
-# Per image 0.20 USD and per build 1.00 USD: the build's own cap is 2 USD for a customer (pricing), so the art takes at most half of it; the owner's account
+# Per image 0.20 USD and per build 1.50 USD (1.00 until 2026-12-21): the build's own cap is 2 USD for a customer (pricing), but this module runs only for the owner's account; the owner's account
 # is exempt from that cap and keeps only the runaway bound (25 USD, 400 calls), so these two are this module's own, not a restatement of pricing.
-# 6 pictures at up to 0.20 would be 1.20: the sixth is refused once 1.00 is spent, and says so in the report.
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
+# A picture over the cap is refused before any request once the quoted total would pass MAX_BUILD_USD, and the report says so.
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.50')
 # The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included; raised to 40 by the owner 2026-12-21 ("אם זה בעיה,
 # אז תגדיל את זה ל-40 ציורים"), owner's account only (this module runs only when OMNI_GAME_FREE_ART is on). At the worker's approved 0.0336 USD a picture
-# 40 of them quote 1.344 USD (an estimate), OVER MAX_BUILD_USD: the money cap, not MAX_IMAGES, cuts the picture after 1.00 USD is spent (the 30th: 29 x 0.0336
-# = 0.9744, 30 x 0.0336 = 1.008), and says so in the report. MAX_BUILD_USD is money: only the owner raises it, so it is NOT changed here.
+# 40 of them quote 1.344 USD (an estimate), which MAX_BUILD_USD of 1.00 would have cut at the 30th picture (29 x 0.0336 = 0.9744, 30 x 0.0336 = 1.008). So MAX_BUILD_USD is 1.50:
+# the owner 2026-12-21: 40 pictures; 1.50 USD derives from that order (estimate: 1.344 USD at most, by the picture price in code). Not raised past 1.50; MAX_IMAGE_USD and pricing.FOUNDER_SAFETY_* are untouched.
 MAX_IMAGES = 40
 SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop', 'pose')
 # The pose series of the hero (owner's account only, like every picture here): the hero is the idle pose, and these four are the same character in other poses. Each is

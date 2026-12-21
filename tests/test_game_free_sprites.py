@@ -16,12 +16,6 @@ from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.providers.image_provider import MemorySubmissionJournal, build_image_provider
 
 
-@pytest.fixture(autouse=True)
-def _count_cap_is_tested_apart_from_the_money_cap(monkeypatch):
-    """These tests are about the COUNT cap (MAX_IMAGES, 40 since the owner's order of 2026-12-21). 40 pictures at the worker's 0.0336 USD quote 1.344 USD, over
-    MAX_BUILD_USD (1.00, money: the owner's to raise); the money ceiling has its own test, tests/test_game_free_world_art.py, with the real value."""
-    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('2.00'))
-
 ENV = {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336', 'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': 'https://ai.google.dev/gemini-api/docs/pricing', 'GEMINI_API_KEY': 'test-secret',
        'OMNI_GOOGLE_IMAGE_MODEL': 'gemini-nano-banana-2.1', 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE': 'true',
        'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL': 'gemini-nano-banana-3', 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD': '0.0336',

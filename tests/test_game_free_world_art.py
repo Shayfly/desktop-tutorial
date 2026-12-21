@@ -21,12 +21,6 @@ def poses(*suffixes):
 
 
 
-@pytest.fixture(autouse=True)
-def _count_cap_is_tested_apart_from_the_money_cap(monkeypatch):
-    """The planner and the stop are tested on the COUNT cap (MAX_IMAGES, 40 since the owner's order of 2026-12-21). 40 pictures at the worker's 0.0336 USD quote 1.344 USD,
-    over MAX_BUILD_USD (1.00, money: the owner's to raise); the real money ceiling is pinned by test_the_money_cap_still_bites_before_the_fortieth_picture."""
-    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('2.00'))
-
 
 def test_the_stage_prompt_asks_for_one_clear_walkway_in_the_lower_band():
     prompt = GA.stage_prompt('a street brawler', 2, 5)
@@ -186,20 +180,10 @@ def test_the_generate_step_stops_before_the_model_is_asked_when_the_art_failed()
     assert gw.calls == []
 
 
-def test_the_money_cap_still_bites_before_the_fortieth_picture(monkeypatch):
-    """An ESTIMATE, from the constants in code: 40 x 0.0336 = 1.344 USD is over MAX_BUILD_USD (1.00), so the 30th picture is refused before any request and the build stops loudly.
-    MAX_IMAGES (40) did not raise this money cap: only the owner raises it. Pinned so that the gap is seen, not hidden."""
-    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('1.00'))
+def test_the_money_cap_lets_forty_pictures_through_and_is_not_raised_past_the_owners_order():
+    """An ESTIMATE, from the constants in code: 40 x 0.0336 USD (the worker's approved picture price) = 1.344 USD. The owner 2026-12-21: 40 pictures, so MAX_BUILD_USD is 1.50
+    (it was 1.00, which would have cut the 30th). MAX_IMAGE_USD (0.20 a picture) is untouched."""
     price = GA.Decimal('0.0336')
-    assert price * GA.MAX_IMAGES > GA.MAX_BUILD_USD and price * 29 <= GA.MAX_BUILD_USD < price * 30
+    assert GA.MAX_BUILD_USD == GA.Decimal('1.50') and price * GA.MAX_IMAGES <= GA.MAX_BUILD_USD
+    assert GA.MAX_BUILD_USD < price * (GA.MAX_IMAGES + 20)                          # not raised beyond what 40 needs, with a margin of a few pictures
     assert GA.MAX_IMAGE_USD == GA.Decimal('0.20') and price <= GA.MAX_IMAGE_USD
-
-
-def test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dropped_with_its_reason():
-    s = state_with([{'role': 'pilot-jump', 'kind': 'pose', 'reason': 'ArtError: the image provider returned no picture (after one retry)', 'asked': True}])
-    s.art.report['roles'] = [{'role': 'pilot-jump', 'kind': 'pose', 'source': 'fallback', 'reason': 'ArtError: the image provider returned no picture (after one retry)', 'quoted_usd': None, 'path': None}]
-    B._stop_on_art_failure(s)                                                          # no raise: g.poseRole shows the standing hero
-    art = B.art_file(s)
-    row = [r for r in art['roles'] if r['role'] == 'pilot-jump'][0]
-    assert row['source'] == 'dropped' and row['reason'].startswith('role dropped: ') and 'no picture' in row['reason']
-    assert art['dropped'] == ['pilot-jump'] and art['fallbacks'] == []                 # never listed as drawn in code

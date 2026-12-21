@@ -17,12 +17,6 @@ from omni_prod.memory_adapters import MemoryArtifactStore
 from tests.test_game_free_sprites import CONSENT, OWNER, PHOTO, Transport, art_for, provider
 
 
-@pytest.fixture(autouse=True)
-def _count_cap_is_tested_apart_from_the_money_cap(monkeypatch):
-    """These tests are about the COUNT cap (MAX_IMAGES, 40 since the owner's order of 2026-12-21). 40 pictures at the worker's 0.0336 USD quote 1.344 USD, over
-    MAX_BUILD_USD (1.00, money: the owner's to raise); the money ceiling has its own test, tests/test_game_free_world_art.py, with the real value."""
-    monkeypatch.setattr(GA, 'MAX_BUILD_USD', GA.Decimal('2.00'))
-
 def pose_png(size=(128, 128), ground=(0, 255, 0), figure=(200, 40, 40)) -> bytes:
     """What Google is asked for: a character on one flat green ground."""
     im = Image.new('RGB', size, ground)
