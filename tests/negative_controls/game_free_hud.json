@@ -746,7 +746,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; kept.push(q); }",
+     "old": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; if (!KEYBOARD_START.test(sn)) kept.push(q); }",
      "new": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; }"
     }
    ],
@@ -762,12 +762,32 @@
   },
   {
    "id": "NCH39",
-   "what": "a bare keyboard question with nothing after it disappears from a phone",
+   "what": "a bare keyboard question at the end of the text stays on a phone",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "    if (answer) kept.push(answer);",
-     "new": "    if (answer) {}"
+     "old": "    out = kept.join('')",
+     "new": "    if (answer) kept.push(answer);\n    out = kept.join('')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "expect_failed": [
+    "test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH40",
+   "what": "a bare keyboard question stays when its answer is itself a keyboard line, and the answer goes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; if (!KEYBOARD_START.test(sn)) kept.push(q); }",
+     "new": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; kept.push(q); }"
     }
    ],
    "targets": [

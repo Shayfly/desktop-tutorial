@@ -198,8 +198,9 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
 
     def test_only_a_bare_keyboard_question_takes_the_next_sentence(self):
         """A bare keyboard question ('Using a keyboard?') goes together with its answer when the answer names a key ('Arrows steer.'); when the answer names
-        no key ('Press W to jump.', 'Never heard of it.') both stay, since an answer without its question would be a hint with no subject. A keyboard line that asks
-        something else ('Keyboard: ready to play?') goes alone, and a bare question with nothing after it stays."""
+        no key ('Press W to jump.', 'Never heard of it.') both stay, since an answer without its question would be a hint with no subject. When the answer is itself a
+        keyboard line ('On a keyboard, press W to jump.', 'Keyboard: press W.', another 'Keyboard?') the question goes with it. A keyboard line that asks something else
+        ('Keyboard: ready to play?') goes alone, and a bare question with nothing after it goes too: it is what is left of a hint."""
         for lang, text, shown in (('en', 'Fly fast. Keyboard: ready to play? The dragon awaits!', 'Fly fast. The dragon awaits!'),
                                   ('he', 'טוסו מהר. מקלדת: מוכנים? יאללה, לדרך!', 'טוסו מהר. יאללה, לדרך!'),
                                   ('en', 'Fly fast. Keyboard? Arrows steer.', 'Fly fast.'),
@@ -209,7 +210,11 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
                                   ('en', 'Using a keyboard? Press W to jump.', 'Using a keyboard? Press W to jump.'),
                                   ('he', 'טוסו מהר. במקלדת? לחצו W כדי לקפוץ.', 'טוסו מהר. במקלדת? לחצו W כדי לקפוץ.'),
                                   ('ar', 'طِر بسرعة. بلوحة المفاتيح؟ اضغط W للقفز.', 'طِر بسرعة. بلوحة المفاتيح؟ اضغط W للقفز.'),
-                                  ('en', 'Fly fast. Using a keyboard?', 'Fly fast. Using a keyboard?'),
+                                  ('en', 'Fly fast. Using a keyboard?', 'Fly fast.'),
+                                  ('en', 'Fly fast. Using a keyboard? On a keyboard, press W to jump.', 'Fly fast.'),
+                                  ('en', 'Fly fast. Using a keyboard? Keyboard: press W.', 'Fly fast.'),
+                                  ('en', 'Fly fast. Keyboard? Keyboard? Arrows steer.', 'Fly fast.'),
+                                  ('he', 'טוסו מהר. במקלדת? במקלדת: לחצו W.', 'טוסו מהר.'),
                                   ('en', 'Fly fast. Keyboard: ready to play? Dodge the arrows!', 'Fly fast. Dodge the arrows!')):      # not a bare question: the next sentence is not its answer
             with self.subTest(text=text):
                 self.assertEqual(self.screen_text(ship_game(lang=lang, start=text, keys=None), PHONE, True), shown)
