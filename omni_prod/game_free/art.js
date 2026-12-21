@@ -146,12 +146,13 @@
     c.fillStyle = gr; c.fillRect(0, 0, g.W, g.H); }
   function lightRay(c, x, y, w, h, a) { var gr = c.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,255,' + (a || 0.12) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.5, y); c.lineTo(x + w, y + h); c.lineTo(x + w * 0.3, y + h); c.closePath(); c.fill(); }
 
-  // a picture with a tight box (g.hero() has one) or a whole Image, standing at (x, y) = its feet, h units tall, keeping its proportions
+  // a picture with a tight box (g.hero() has one) or a whole Image, standing at (x, y) = its feet (o.center: (x, y) is its centre), h units tall, keeping its proportions.
+  // Returns true when it drew, false when there was no picture.
   function sprite(c, img, x, y, h, o) {
-    if (!img) return;      // g.hero() is null while the picture loads (or when it could not): draw nothing, the game goes on
+    if (!img) return false;      // g.hero() is null while the picture loads (or when it could not): draw nothing, the game goes on
     o = o || {}; var bb = img.bbox || { x: 0, y: 0, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height }, s = h / bb.h, w = bb.w * s, face = o.face === -1 ? -1 : 1;
-    c.save(); c.translate(x, y); c.scale(face * (o.sx || 1), o.sy || 1); if (o.rot) c.rotate(o.rot); if (o.shadow !== false) shadow(c, 0, 0, w * 0.5, h * 0.06, 0.28);
-    c.drawImage(img, bb.x, bb.y, bb.w, bb.h, -w / 2, -h, w, h); c.restore(); }
+    c.save(); c.translate(x, o.center ? y + h / 2 : y); c.scale(face * (o.sx || 1), o.sy || 1); if (o.rot) c.rotate(o.rot); if (o.shadow !== false && !o.center) shadow(c, 0, 0, w * 0.5, h * 0.06, 0.28);
+    c.drawImage(img, bb.x, bb.y, bb.w, bb.h, -w / 2, -h, w, h); c.restore(); return true; }
   // an illustrated background covering the whole screen (cover fit), panning sideways with the camera at `parallax` of its speed
   function backdrop(c, g, img, o) {
     if (!img) return;      // g.stage(i) is null until it loads

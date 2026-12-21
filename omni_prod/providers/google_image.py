@@ -430,6 +430,17 @@ class GoogleImageProvider:
         self.store.put_bytes(manifest_key, json.dumps(manifest).encode())
         return ProviderTaskHandle(self.name, task, requirement.id, idempotency_key)
 
+    def stored(self, idempotency_key: str):
+        """The handle of the picture this idempotency key already holds (its manifest is stored), WHATEVER request made it; None when
+        it holds none. Reading it sends nothing and costs nothing: a resumed build whose prompt changed (a new translation, a new
+        look) gets the picture an earlier attempt paid for, instead of submit's refusal of a key reused for another request."""
+        if self.store is None or not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            return None
+        task = hashlib.sha256((self.name + '\0' + idempotency_key).encode()).hexdigest()
+        if not self._get('provider-results/google-image/' + task + '/manifest.json'):
+            return None
+        return ProviderTaskHandle(self.name, task, 'stored', idempotency_key)
+
     def _check_handle(self, handle):
         expected = hashlib.sha256((self.name + '\0' + handle.idempotency_key).encode()).hexdigest()
         if handle.provider != self.name or handle.provider_task_id != expected:
