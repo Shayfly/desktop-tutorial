@@ -1,9 +1,9 @@
 """AcceptanceW starts its longest modules first, and records the seconds of every module when it passes (CI performance, 2026-12-21).
 
 W failed three times at its 570 s deadline (#852, #840, #862) naming the same module, tests.test_led_conversation (53 s in the
-cost table), the 826th of 826: modules were queued in directory order, so a slow module could start at second 520. The real
-log line of that failure: `DEADLINE_EXCEEDED while running tests.test_led_conversation (825 of 826 modules finished in 570 s
-of 570 s; 4 workers)`. The runner is real here (tiny modules, `--workers 1` so that the run order is the order the lines
+cost table). The real log line of that failure: `DEADLINE_EXCEEDED while running tests.test_led_conversation (825 of 826
+modules finished in 570 s of 570 s; 4 workers)` says only that 825 had finished, not where it was queued; the INFERENCE is that
+modules were queued in directory order (locally this one is 488th of 833) so a slow module can start late. The runner is real here (tiny modules, `--workers 1` so that the run order is the order the lines
 appear in); the deadline is not changed and no module is skipped. Not measured: the seconds this saves on a CI runner."""
 import json
 import os
@@ -21,6 +21,12 @@ from tests import test_acceptance_w_slow_module as slow_w
 from tests import test_m4_acceptance as acceptance
 
 ROOT = Path(__file__).resolve().parent.parent
+@pytest.fixture(autouse=True)
+def _no_notices_in_the_real_file(monkeypatch):
+    # the tests below drive the real AcceptanceW: they must not add notices to the file of the CI job (10 become annotations)
+    monkeypatch.setenv('OMNI_EVIDENCE_NOTICES', '')
+
+
 PASS = 'import unittest\nclass T(unittest.TestCase):\n    def test_a(self): pass\n'
 
 
@@ -96,7 +102,9 @@ def test_w_gives_the_runner_the_committed_table_and_records_the_seconds_when_it_
     cmd, notices = _w_with_a_stubbed_runner(tmp_path, stderr)
     assert cmd[cmd.index('--costs') + 1] == 'scripts/ci_shard_costs.json'
     assert (ROOT / 'scripts/ci_shard_costs.json').is_file()
-    assert notices.startswith('::notice title=acceptance W module seconds::3 of ')
+    assert notices.startswith('::notice title=acceptance W module seconds::acceptance-W 3 of ')
+    flat = ' '.join(notices.split())          # the notice writer turns ':' and ',' into spaces
+    assert 'order 3 modules; unknown first 0; first tests.test_a | tests.test_b | tests.test_c;' in flat
     assert 'sum 56 s' in notices and 'slowest tests.test_c 40s | tests.test_a 12s | tests.test_b 3s' in notices
 
 
@@ -106,5 +114,59 @@ def test_the_real_runner_through_w_leaves_its_seconds_in_the_notice_file_on_succ
     with mock.patch.dict(os.environ, {'OMNI_EVIDENCE_NOTICES': str(notices)}):
         slow_w._run_w(names, deadline=60, env_path=tmp_path)            # passes: no assertion error
     text = notices.read_text()
-    assert '::notice title=acceptance W module seconds::2 of 2 modules reported' in text
+    assert '::notice title=acceptance W module seconds::acceptance-W 2 of 2 modules reported' in text
     assert 'wrec_a' in text and 'wrec_b' in text
+
+
+def _notice_text(tmp_path, names, deadline, workers=None):
+    notices = tmp_path / 'notices.txt'
+    patches = [mock.patch.dict(os.environ, {'OMNI_EVIDENCE_NOTICES': str(notices)})]
+    if workers is not None:
+        patches.append(mock.patch.object(acceptance, '_W_WORKERS', workers))
+    err = None
+    for p in patches:
+        p.start()
+    try:
+        try:
+            slow_w._run_w(names, deadline=deadline, env_path=tmp_path)
+        except AssertionError as caught:
+            err = caught
+    finally:
+        for p in reversed(patches):
+            p.stop()
+    return err, (notices.read_text() if notices.exists() else '')
+
+
+def test_the_notice_is_written_with_one_worker_where_the_progress_dots_precede_the_line(tmp_path):
+    names = _mods(tmp_path, 'wone_a', 'wone_b')
+    err, text = _notice_text(tmp_path, names, deadline=60, workers=1)
+    assert err is None
+    assert 'acceptance-W 2 of 2 modules reported' in text and 'wone_a' in text and 'wone_b' in text
+
+
+def test_the_notice_is_written_when_the_run_passes_its_deadline(tmp_path):
+    fast = _mods(tmp_path, 'wdl_fast')[0]
+    (tmp_path / 'wdl_slow.py').write_text('import time, unittest\nclass T(unittest.TestCase):\n    def test_a(self): time.sleep(30)\n')
+    err, text = _notice_text(tmp_path, [fast, 'wdl_slow'], deadline=2)
+    assert err is not None and 'DEADLINE_EXCEEDED' in str(err)
+    assert 'acceptance-W 1 of 2 modules reported' in text and 'wdl_fast' in text
+
+
+def test_the_notice_is_written_when_a_module_fails(tmp_path):
+    good = _mods(tmp_path, 'wfail_good')[0]
+    (tmp_path / 'wfail_bad.py').write_text('import unittest\nclass T(unittest.TestCase):\n    def test_a(self): self.assertEqual(1, 2)\n')
+    err, text = _notice_text(tmp_path, [good, 'wfail_bad'], deadline=60)
+    assert err is not None
+    assert 'acceptance-W 2 of 2 modules reported' in text
+
+
+def test_a_run_that_reported_no_module_is_written_as_zero_not_skipped(tmp_path):
+    _, notices = _w_with_a_stubbed_runner(tmp_path, 'something else on stderr\n\nOK\n')
+    assert 'acceptance-W 0 of ' in notices and 'slowest none' in notices and 'order not reported' in notices
+
+
+def test_the_notice_in_the_stored_log_form_still_names_w_itself(tmp_path):
+    # GitHub stores `::notice title=T::text` as `##[notice]text`: the title is gone, so the text must say what it is
+    _, written = _w_with_a_stubbed_runner(tmp_path, 'MODULE_SECONDS tests.test_a 1.0\n\nOK\n')
+    stored = '2026-12-21T11:54:36.9112456Z ##[notice]' + written.split('::', 2)[2]
+    assert stored.split('##[notice]', 1)[1].startswith('acceptance-W 1 of ')

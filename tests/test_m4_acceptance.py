@@ -673,22 +673,31 @@ _W_COSTS = 'scripts/ci_shard_costs.json'   # measured seconds per test file: onl
 
 
 def _w_record_module_seconds(stderr: str, planned: int) -> None:
-    """Writes the MODULE_SECONDS lines of the nested run as one evidence notice (a passing test's output is captured by
-    pytest and never reaches the job log; the notice file is printed by a workflow step). Until now only a failure showed them."""
+    """Writes what the nested run reported as one evidence notice (a passing test's output is captured by pytest and never
+    reaches the job log; the notice file is printed by a workflow step). Until now only a failure showed them, and the
+    MODULE_ORDER line of the runner (its first line) was cut off by the failure message. The line starts with `acceptance-W`
+    because GitHub stores the notice as `##[notice]text` without its title. With one worker unittest's progress dots precede
+    a line on the same row, so the lines are found, not matched from their start. No line at all is written as 0 modules,
+    never silently skipped (CLAUDE.md section 3). At most 10 notices become check-run annotations: where this one lands in
+    the file is the order the tests ran in, which is not controlled here."""
     done = []
+    order = ''
     for line in stderr.splitlines():
-        parts = line.split()
-        if len(parts) == 3 and parts[0] == 'MODULE_SECONDS':
-            try:
-                done.append((parts[1], float(parts[2])))
-            except ValueError:
-                pass
-    if not done:
-        return
+        if 'MODULE_ORDER ' in line:
+            order = line.split('MODULE_ORDER ', 1)[1].strip().replace(', ', ' | ')
+        if 'MODULE_SECONDS ' in line:
+            parts = line.split('MODULE_SECONDS ', 1)[1].split()
+            if len(parts) == 2:
+                try:
+                    done.append((parts[0], float(parts[1])))
+                except ValueError:
+                    pass
     from tests.evidence_notice import notice
     slowest = sorted(done, key=lambda kv: (-kv[1], kv[0]))[:8]
-    notice('acceptance W module seconds', f'{len(done)} of {planned} modules reported; sum {sum(s for _, s in done):.0f} s; '
-           'slowest ' + ' | '.join(f'{n} {s:.0f}s' for n, s in slowest))   # the notice writer drops ':' and ','
+    notice('acceptance W module seconds',
+           f'acceptance-W {len(done)} of {planned} modules reported; sum {sum(s for _, s in done):.0f} s; '
+           f'order {order or "not reported"}; slowest ' + (' | '.join(f'{n} {s:.0f}s' for n, s in slowest) or 'none'))
+    # the notice writer drops ':' and ','
 
 
 class AcceptanceW(unittest.TestCase):

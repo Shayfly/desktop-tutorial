@@ -73,8 +73,13 @@
     "tests/test_timed_unittest_order.py"
    ],
    "expect_failed": [
-    "test_w_gives_the_runner_the_committed_table_and_records_the_seconds_when_it_passes",
-    "test_the_real_runner_through_w_leaves_its_seconds_in_the_notice_file_on_success"
+    "test_a_run_that_reported_no_module_is_written_as_zero_not_skipped",
+    "test_the_notice_in_the_stored_log_form_still_names_w_itself",
+    "test_the_notice_is_written_when_a_module_fails",
+    "test_the_notice_is_written_when_the_run_passes_its_deadline",
+    "test_the_notice_is_written_with_one_worker_where_the_progress_dots_precede_the_line",
+    "test_the_real_runner_through_w_leaves_its_seconds_in_the_notice_file_on_success",
+    "test_w_gives_the_runner_the_committed_table_and_records_the_seconds_when_it_passes"
    ]
   },
   {
@@ -93,6 +98,103 @@
    "expect_failed": [
     "test_a_table_that_cannot_be_read_fails_the_run_before_any_module_runs",
     "test_the_real_runner_runs_the_modules_in_that_order_and_runs_them_all"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the notice is written only when the run passed: a failing or timed-out W leaves no seconds",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "        _w_record_module_seconds(proc.stderr, len(_NON_FASTAPI_TEST_MODULES))     # on success too, not only when it fails\n",
+     "new": "        if proc.returncode == 0:\n            _w_record_module_seconds(proc.stderr, len(_NON_FASTAPI_TEST_MODULES))     # on success too, not only when it fails\n"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_the_notice_is_written_when_the_run_passes_its_deadline",
+    "test_the_notice_is_written_when_a_module_fails"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the notice is written after the deadline branch, which fails first: a W that passed its deadline leaves no seconds",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "        _w_record_module_seconds(proc.stderr, len(_NON_FASTAPI_TEST_MODULES))     # on success too, not only when it fails\n",
+     "new": ""
+    },
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "        self.assertEqual(proc.returncode, 0,\n                         f'regression suite failed:",
+     "new": "        _w_record_module_seconds(proc.stderr, len(_NON_FASTAPI_TEST_MODULES))     # on success too, not only when it fails\n        self.assertEqual(proc.returncode, 0,\n                         f'regression suite failed:"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_the_notice_is_written_when_the_run_passes_its_deadline"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the notice lines are matched from their start: with one worker the progress dots hide them and nothing is written",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "        if 'MODULE_SECONDS ' in line:\n            parts = line.split('MODULE_SECONDS ', 1)[1].split()",
+     "new": "        if line.startswith('MODULE_SECONDS '):\n            parts = line.split('MODULE_SECONDS ', 1)[1].split()"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_the_notice_is_written_with_one_worker_where_the_progress_dots_precede_the_line"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a run that reported no module is skipped without a word",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "    from tests.evidence_notice import notice\n    slowest",
+     "new": "    if not done:\n        return\n    from tests.evidence_notice import notice\n    slowest"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_reported_no_module_is_written_as_zero_not_skipped"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the notice no longer says that it is the W notice: the stored log line has no title",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "f'acceptance-W {len(done)} of",
+     "new": "f'{len(done)} of"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_a_run_that_reported_no_module_is_written_as_zero_not_skipped",
+    "test_the_notice_in_the_stored_log_form_still_names_w_itself",
+    "test_the_notice_is_written_when_a_module_fails",
+    "test_the_notice_is_written_when_the_run_passes_its_deadline",
+    "test_the_notice_is_written_with_one_worker_where_the_progress_dots_precede_the_line",
+    "test_the_real_runner_through_w_leaves_its_seconds_in_the_notice_file_on_success",
+    "test_w_gives_the_runner_the_committed_table_and_records_the_seconds_when_it_passes"
    ]
   }
  ]
