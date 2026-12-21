@@ -3,7 +3,7 @@
  "path": "omni_prod/game_free/studio.js",
  "deleted_sha256": "e4db74f821e00e0827d9152e321bbe47dfd7ab97e9eff9c55bc06591b4e7c186",
  "reason": "Three lines are rewritten to add to them: the reset of a new play (also clears the game's HUD lines, the text boxes and the figure count), the HUD's lines (also the game's own g.hud.line words) and the stats record (also the rendered HUD lines, the text boxes and the figures). What they did before they still do.",
- "pr": "TBD",
+ "pr": "871",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
