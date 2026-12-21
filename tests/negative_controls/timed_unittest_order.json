@@ -1,0 +1,99 @@
+{
+ "pr": "timed-unittest-order",
+ "sha256": [
+  "tests/test_timed_unittest_order.py",
+  "scripts/timed_unittest.py",
+  "tests/test_m4_acceptance.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the modules are started shortest first: the slowest one starts last again",
+   "mutations": [
+    {
+     "file": "scripts/timed_unittest.py",
+     "old": "key=lambda m: (-costs[key(m)], m))",
+     "new": "key=lambda m: (costs[key(m)], m))"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_the_order_is_unknown_first_then_longest_first_ties_by_name",
+    "test_the_real_runner_runs_the_modules_in_that_order_and_runs_them_all"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a module the table does not list is started last: a new slow module is left for the end",
+   "mutations": [
+    {
+     "file": "scripts/timed_unittest.py",
+     "old": "    return unknown + known, len(unknown)",
+     "new": "    return known + unknown, len(unknown)"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_the_order_is_unknown_first_then_longest_first_ties_by_name",
+    "test_the_real_runner_runs_the_modules_in_that_order_and_runs_them_all"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "W stops giving the runner the table: the modules go back to directory order",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "             '--costs', _W_COSTS, *_NON_FASTAPI_TEST_MODULES],",
+     "new": "             *_NON_FASTAPI_TEST_MODULES],"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_w_gives_the_runner_the_committed_table_and_records_the_seconds_when_it_passes"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "W no longer records the module seconds when the run passes",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "        _w_record_module_seconds(proc.stderr, len(_NON_FASTAPI_TEST_MODULES))     # on success too, not only when it fails\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_w_gives_the_runner_the_committed_table_and_records_the_seconds_when_it_passes",
+    "test_the_real_runner_through_w_leaves_its_seconds_in_the_notice_file_on_success"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the runner ignores an unreadable table and runs in the given order",
+   "mutations": [
+    {
+     "file": "scripts/timed_unittest.py",
+     "old": "load_costs(args.costs))",
+     "new": "(load_costs(args.costs) if False else {}))"
+    }
+   ],
+   "targets": [
+    "tests/test_timed_unittest_order.py"
+   ],
+   "expect_failed": [
+    "test_a_table_that_cannot_be_read_fails_the_run_before_any_module_runs",
+    "test_the_real_runner_runs_the_modules_in_that_order_and_runs_them_all"
+   ]
+  }
+ ]
+}
