@@ -3,7 +3,7 @@
  "path": ".github/workflows/browser-python.yml",
  "deleted_sha256": "239008aafe4776e5f23c26139f4af8651365db427535d6c4d91b5e92668bad44",
  "reason": "lines rewritten in place: .github/workflows/browser-python.yml (adds the rotate-and-zoom test file / spec to the steps that run the free-game tests; the prompt's onEnd line gains a comma before relayout)",
- "pr": "pending",
+ "pr": "875",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
