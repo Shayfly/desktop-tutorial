@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "1e2f54e6f21aaa444f49099a78311da3694c617f70c47de1a6a9848ca11f1b87",
+ "reason": "Controls adapted to four roles: S1 test renamed, S2/S24/S47/S51 texts and numbers updated to the new code; S53-S58 added.",
+ "pr": "882",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
