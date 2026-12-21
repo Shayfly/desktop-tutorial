@@ -46,7 +46,7 @@ class ImagePromptError(RuntimeError):
 
 
 MIN_INPUT_RUN = 12          # a run this long that is also in the customer's text is the customer's text, not a diagnosis
-_ESCAPES = re.compile(r'\\u([0-9a-fA-F]{4})|((?:%[0-9a-fA-F]{2})+)')      # \uXXXX (either hex case) and a %XX run, as a provider echoes Hebrew
+_ESCAPES = re.compile(r'\\u([0-9a-fA-F]{4})|((?:%[0-9a-fA-F]{2}|\+)+)')      # \uXXXX (either hex case) and a %XX run, as a provider echoes Hebrew
 
 
 def _units(line: str) -> list:
@@ -60,11 +60,12 @@ def _units(line: str) -> list:
         raw(pos, m.start())
         if m.group(1):
             out.append((chr(int(m.group(1), 16)), m.start(), m.end()))
+        elif '%' in m.group(2):                      # a %XX run, `+` as a space (form encoding)
+            data = b''.join(b' ' if tok == '+' else bytes.fromhex(tok[1:]) for tok in re.findall(r'%[0-9a-fA-F]{2}|\+', m.group(2)))
+            # an escape cut in the middle of a letter ends in half a character: that half is dropped, the rest is still read
+            out.extend((ch, m.start(), m.end()) for ch in data.decode('utf-8', errors='ignore'))
         else:
-            try:
-                out.extend((ch, m.start(), m.end()) for ch in bytes.fromhex(m.group(2).replace('%', '')).decode('utf-8'))
-            except ValueError:                       # not UTF-8: it stays as written
-                raw(m.start(), m.end())
+            raw(m.start(), m.end())                  # a lone `+` is a plus
         pos = m.end()
     raw(pos, len(line))
     return out

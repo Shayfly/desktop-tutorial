@@ -28,7 +28,9 @@
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_lower]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_cut]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_plus]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
@@ -127,8 +129,6 @@
     "tests/test_hero_translation_failure.py"
    ],
    "expect_failed": [
-    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
-    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
     "test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears",
     "test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment[AIzaBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB]",
     "test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment[sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]"
@@ -157,7 +157,9 @@
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_lower]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_cut]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_plus]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
@@ -201,6 +203,13 @@
    ],
    "expect_failed": [
     "test_a_customer_text_shorter_than_twelve_characters_is_kept_a_longer_run_is_masked_after_redaction",
+    "test_a_form_encoded_echo_with_plus_for_space_is_masked_but_a_plain_plus_is_kept",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[0]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[1]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[2]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[3]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[4]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[5]",
     "test_a_source_with_new_lines_double_spaces_and_tabs_is_matched_by_its_collapsed_echo",
     "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[%D7%99%D7%9C%D7%93%20%D7%91%D7%9F%20%D7%A9%D7%A9%20%D7%91%D7%A9%D7%9D%20%D7%93%D7%A0%D7%99%D7%90%D7%9C%20%D7%9E%D7%97%D7%99%D7%99%D7%9A]",
     "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[%d7%99%d7%9c%d7%93%20%d7%91%d7%9f%20%d7%a9%d7%a9%20%d7%91%d7%a9%d7%9d%20%d7%93%d7%a0%d7%99%d7%90%d7%9c%20%d7%9e%d7%97%d7%99%d7%99%d7%9a]",
@@ -211,7 +220,9 @@
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_lower]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_cut]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_plus]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
@@ -422,15 +433,24 @@
    "mutations": [
     {
      "file": "omni_prod/image_prompt.py",
-     "old": "((?:%[0-9a-fA-F]{2})+)",
-     "new": "((?:%[0-9a-f]{2})+)"
+     "old": "((?:%[0-9a-fA-F]{2}|\\+)+)",
+     "new": "((?:%[0-9a-f]{2}|\\+)+)"
     }
    ],
    "targets": [
     "tests/test_hero_translation_failure.py"
    ],
    "expect_failed": [
+    "test_a_form_encoded_echo_with_plus_for_space_is_masked_but_a_plain_plus_is_kept",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[0]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[1]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[2]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[3]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[4]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[5]",
     "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[%D7%99%D7%9C%D7%93%20%D7%91%D7%9F%20%D7%A9%D7%A9%20%D7%91%D7%A9%D7%9D%20%D7%93%D7%A0%D7%99%D7%90%D7%9C%20%D7%9E%D7%97%D7%99%D7%99%D7%9A]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_cut]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_plus]",
     "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]"
    ]
   },
@@ -448,8 +468,6 @@
     "tests/test_hero_translation_failure.py"
    ],
    "expect_failed": [
-    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
-    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
     "test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears"
    ]
   },
@@ -519,6 +537,44 @@
    ],
    "expect_failed": [
     "test_a_source_with_new_lines_double_spaces_and_tabs_is_matched_by_its_collapsed_echo"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a percent echo cut in the middle of a letter raises and is left unmasked",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "data.decode('utf-8', errors='ignore')",
+     "new": "data.decode('utf-8')"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[1]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[2]",
+    "test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked[3]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_cut]"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a + in a form-encoded echo is not read as a space",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "b' ' if tok == '+' else",
+     "new": "b'+' if tok == '+' else"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_form_encoded_echo_with_plus_for_space_is_masked_but_a_plain_plus_is_kept",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_plus]"
    ]
   }
  ]

@@ -24,6 +24,9 @@ from test_game_hero_preview import BODY, URL, _client  # noqa: E402
 CATALOG = (Path(__file__).resolve().parents[1] / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
 HEBREW = {**BODY, 'description': 'ילד מחייך שמחזיק עפיפון אדום'}      # English text is used as typed and is never translated
 WHY = {'refusal': 'model refused', 'empty': 'empty model response (stop_reason=max_tokens)', 'down': 'connection refused', 'http400': 'HTTP 400'}
+NOSPACE = 'ילדבןששבשםדניאלמחייךומחזיקעפיפוןאדום'      # 36 letters without a separator: its encoding is one unbroken run
+
+
 def _hex_upper(text):
     return re.sub(r'\\u([0-9a-f]{4})', lambda m: '\\u' + m.group(1).upper(), json.dumps(text)[1:-1])
 
@@ -38,6 +41,8 @@ DESCRIBED = {
     'percent_upper': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
     'percent_lower': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
     'underscore': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+    'percent_plus': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+    'percent_cut': NOSPACE,
 }
 ECHO = {
     'whitespace': lambda t: t,                              # the log line collapses the white space, the source keeps it
@@ -48,10 +53,12 @@ ECHO = {
     'percent_upper': lambda t: urllib.parse.quote(t),
     'percent_lower': lambda t: urllib.parse.quote(t).lower(),
     'underscore': lambda t: t.replace(' ', '_'),
+    'percent_plus': lambda t: urllib.parse.quote_plus(t),
+    'percent_cut': lambda t: urllib.parse.quote(t)[:-3],      # cut in the middle of a letter, as the 200-character cut of the provider's body does
 }
 LEAKS = {'whitespace': ['דניאל', 'עפיפון'], 'upper': ['COHEN', 'HERZL', 'DANIEL'], 'nfd': ['GARC'],
          'hex_upper': ['05D3', '05E9'], 'hex_lower': ['05d3', '05e9'], 'percent_upper': ['%D7%93'], 'percent_lower': ['%d7%93'],
-         'underscore': ['דניאל', 'עפיפון']}
+         'underscore': ['דניאל', 'עפיפון'], 'percent_plus': ['%D7%93'], 'percent_cut': ['%D7%93']}
 LEAK = 'Bearer abcdef0123456789abcdef0123456789'
 
 
@@ -272,3 +279,21 @@ def test_a_source_with_new_lines_double_spaces_and_tabs_is_matched_by_its_collap
     source = 'ילד בן שש בשם דניאל\nמחייך  ומחזיק עפיפון\tאדום\n\nבקשה נוספת מהלקוח'
     (d,) = failure_details(RuntimeError('rejected: ' + ' '.join(source.split()) + ' (max_tokens)'), source)
     assert d == 'RuntimeError: rejected: [INPUT] (max_tokens)'
+
+
+@pytest.mark.parametrize('cut', [0, 1, 2, 3, 4, 5])
+def test_a_percent_echo_cut_in_the_middle_of_a_letter_is_still_masked(cut):
+    from omni_prod.image_prompt import failure_details
+    encoded = urllib.parse.quote(NOSPACE)
+    echo = encoded[:len(encoded) - cut] if cut else encoded
+    (d,) = failure_details(RuntimeError('bad url q=' + echo), NOSPACE)
+    assert d.startswith('RuntimeError: bad url q=[INPUT]') and not re.search(r'%[0-9A-Fa-f]{2}', d), d
+
+
+def test_a_form_encoded_echo_with_plus_for_space_is_masked_but_a_plain_plus_is_kept():
+    from omni_prod.image_prompt import failure_details
+    said = 'ילד בן שש בשם דניאל מחייך'
+    (d,) = failure_details(RuntimeError('bad url q=' + urllib.parse.quote_plus(said) + ' end'), said)
+    assert d == 'RuntimeError: bad url q=[INPUT] end'
+    (kept,) = failure_details(RuntimeError('temperature+top_p may not be set together'), said)
+    assert kept == 'RuntimeError: temperature+top_p may not be set together'
