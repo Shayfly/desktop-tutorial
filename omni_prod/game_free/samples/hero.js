@@ -2,7 +2,7 @@
 var TS = 40, ROWS = 15;
 Studio.game({
   title: 'סופר גיבור', lang: 'he', seed: 3, lives: 3, theme: { bg: '#78c8ff', text: '#ffffff', accent: '#ffd166' },
-  texts: { start: 'רוצו וקפצו! אספו מטבעות, דרכו על האויבים מלמעלה והגיעו לדגל. חצים ורווח במקלדת, או הכפתורים במסך. החזיקו קפיצה כדי לקפוץ גבוה.',
+  texts: { start: 'רוצו וקפצו! אספו מטבעות, דרכו על האויבים מלמעלה והגיעו לדגל עם הכפתורים במסך. החזיקו קפיצה כדי לקפוץ גבוה.', keys: 'במקלדת: חצים לרוץ, רווח לקפוץ.',
            win: 'הגעתם לדגל! כל הכבוד!', lose: 'נגמרו החיים' },
   controls: { move: 'lr', buttons: [{ name: 'action', label: '⤒', aria: 'קפיצה' }, { name: 'action2', label: '⚡', aria: 'ריצה' }] },
   music: { bpm: 134, root: 52, scale: 'major', energy: 0.8 },

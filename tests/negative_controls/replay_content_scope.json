@@ -40,8 +40,8 @@
    "expect_failed": ["test_verify_versions_keeps_the_strict_floor_for_a_version_without_a_contract"]},
   {"id": "NC7", "what": "one chain is built once and reused for every stored version: a version without a contract is judged by the scope of the version replayed before it",
    "mutations": [{"file": "omni_prod/gate_replay.py",
-                  "old": "            chain = _verification_executor(None)\n",
-                  "new": "            chain = specs.__dict__.setdefault('_one_chain', _verification_executor(None))\n"}],
+                  "old": "            chain = _verification_executor(None, game_stage=game_stage_for(repo, user_id=user_id, request=request) if family == 'game' else None)\n",
+                  "new": "            chain = specs.__dict__.setdefault('_one_chain', _verification_executor(None, game_stage=game_stage_for(repo, user_id=user_id, request=request) if family == 'game' else None))\n"}],
    "targets": ["tests/test_replay_scope_matches_production.py"],
    "expect_failed": ["test_verify_versions_keeps_the_strict_floor_for_a_version_without_a_contract"]}
  ]

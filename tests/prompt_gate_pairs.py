@@ -965,6 +965,7 @@ def _must_name(text: str, names: tuple) -> None:
 # the playing area the prompt asks for is the one the probe measures (probe.MIN_PLAY_AREA), and a game written the way the prompt teaches (g.play, g.track) is accepted by the guard
 GAME_FREE = dataclasses.replace(GAME_FREE, checks=GAME_FREE.checks + (
     Number('SYSTEM', r'at least (\d+)% of the screen', lambda: round(_gf_probe().MIN_PLAY_AREA * 100), 'the share of the screen the declared playing area must cover'),
+    Number('SYSTEM', r'at least (\d+)% of the whole screen', lambda: round(_gf_probe().MIN_SCREEN_SHARE * 100), 'the share of the WHOLE screen the declared playing area must also cover (#839)'),
     Corpus((GAME_DECLARES,), game_code_problems, 'a game that declares g.play and g.track as the prompt teaches', prompt='SYSTEM'),
     Custom('SYSTEM', lambda text: _must_name(text, ('g.play = {x, y, w, h}', 'g.track(obj)', 'controls.move')), 'the prompt names the declarations the probe requires')))
 
@@ -1031,3 +1032,31 @@ IMAGE_READING = Pair(
                     'the voice of the crowd as speech bubbles', 'a superhero in a red cape'))),
                reading_accepted, 'a description in the shape the prompt asks for passes description_of')))
 PAIRS = PAIRS + (IMAGE_READING,)
+
+
+# The owner's site art (2026-12-20, #843): the business-type prompt and the gate that judges its answer (site_art.valid_type: plain words,
+# at most MAX_TYPE_WORDS, every word in the closed vocabulary). Every example the prompt quotes must pass the gate, and the word limit it
+# states is the one the gate holds.
+def _sa():
+    from omni_prod import site_art as SA
+    return SA
+
+
+def type_accepted(answer) -> list:
+    return [] if _sa().valid_type(answer, '') == answer else [f'valid_type refuses {answer!r}']
+
+
+def type_words_accepted(n: int) -> bool:
+    return _sa().valid_type(' '.join(['studio'] * n), '') is not None and _sa().valid_type(' '.join(['studio'] * (n + 1)), '') is None
+
+
+SITE_ART_TYPE = Pair(
+    key='site_art_type',
+    name='the site art business-type prompt (site_art.TYPE_SYSTEM) vs site_art.valid_type',
+    modules=('omni_prod.site_art',),
+    prompts={'TYPE_SYSTEM': lambda: _sa().TYPE_SYSTEM},
+    gate='site_art.valid_type',
+    checks=(
+        Max('TYPE_SYSTEM', r'at most (\d+) plain English words', type_words_accepted, 'the words a business type may have'),
+        Examples('TYPE_SYSTEM', lambda text: re.findall(r'"([a-z ]+)"', text), type_accepted, 5, 'the example types the prompt quotes')))
+PAIRS = PAIRS + (SITE_ART_TYPE,)

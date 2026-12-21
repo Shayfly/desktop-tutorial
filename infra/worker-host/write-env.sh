@@ -117,6 +117,16 @@ grep -q '^OMNI_EXTERNAL_CALLS_PER_BUILD=.' .env || echo "OMNI_EXTERNAL_CALLS_PER
 # Owner 2026-11-29 ("תקלות נרשמות רק אצלנו"): build incidents are recorded in our own system only. record = no GitHub
 # issue repo and no token. A value from WORKER_ENV or a secret wins; the code default (unset = off) is unchanged.
 grep -q '^OMNI_BUILD_INCIDENTS=.' .env || echo "OMNI_BUILD_INCIDENTS=record" >> .env
+# Project memory M2b (coordinator decision 2026-12-20 under the owner's V10 order to build project memory). `record` runs
+# for the OWNER's account only (memory.effective_project_memory_mode; any other account is off). For each of his builds and
+# changes it reads that project's rows and writes evidence_json['project_memory'] = sha256, size, sections, missing (no
+# text); for each of his changes that reaches READY_FOR_REVIEW it also writes evidence_json['fix_marks']: up to 8 lines of
+# the code the change added and up to 8 acceptance-criterion texts, through secret_redaction.redact. That evidence is
+# returned to the project's owner by the change's status API. No model call, no spend. Only the literal `record` is written
+# here; `inject` (the digest reaching a model) is the owner's decision (H4). A value from WORKER_ENV or a secret wins; a
+# wrong one stops the worker at start (omni_prod/worker.py), not a customer build. To turn it off: OMNI_PROJECT_MEMORY=off
+# in WORKER_ENV or WORKER_ENV_OVERRIDES, then a redeploy that recreates the container (this file is rewritten each run).
+grep -q '^OMNI_PROJECT_MEMORY=' .env || echo "OMNI_PROJECT_MEMORY=record" >> .env
 # The owner 2026-11-29 (games for him first): the 2D game builder is on for HIS account only (OMNI_OUTPUT_GAME=owner; the
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART: see the Google
 # image block below (2026-12-14, `owner`).
@@ -135,6 +145,11 @@ grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
 # $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
 grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
+# The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
+# a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
+# never a list; the code default is off and an unknown value raises). Caps stay in the code: 3 pictures, $0.16 a picture, $0.50 a build, checked before every
+# submit; any failure keeps the code-drawn result. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_ART=.' .env || echo "OMNI_SITE_ART=owner" >> .env
 # The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only
 # (OMNI_IMAGE_READING=on: the code checks pricing.owner_account too; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. It also needs the reservation service and the cap of

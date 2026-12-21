@@ -1,0 +1,939 @@
+{
+ "pr": "site-google-art",
+ "sha256": [
+  "tests/test_site_art.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "the per-build cap of site pictures is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if spend['calls'] >= MAX_SITE_IMAGES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+   ],
+   "expect_failed": [
+    "test_the_per_build_cap_refuses_the_fourth_picture_before_any_request"
+   ]
+  },
+  {
+   "id": "S2",
+   "what": "the spend cap of one build is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if fresh and spend['earlier'] + spend['quoted'] + price > MAX_BUILD_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_spend_cap_of_a_build_refuses_before_any_request",
+    "tests/test_site_art.py::test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds"
+   ],
+   "expect_failed": [
+    "test_the_spend_cap_of_a_build_refuses_before_any_request",
+    "test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds"
+   ]
+  },
+  {
+   "id": "S3",
+   "what": "the spend cap of one picture is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if price > MAX_IMAGE_USD:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_picture_quoted_over_the_image_cap_is_refused"
+   ]
+  },
+  {
+   "id": "S4",
+   "what": "every account gets the site art, not only the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not owner_account(account_id):\n        return False\n",
+     "new": "    if False:\n        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::TestOtherAccountsAreMain::test_a_customer_account_runs_nothing_and_builds_no_provider",
+    "tests/test_site_art.py::TestOtherAccountsAreMain::test_the_flag_is_owner_only_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_a_customer_account_runs_nothing_and_builds_no_provider",
+    "test_the_flag_is_owner_only_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "S5",
+   "what": "a repair or a resumed build pays again (a new idempotency key each time)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return f'{build_id}:site-art:{role}'\n",
+     "new": "    return f'{build_id}:site-art:{role}:' + __import__('uuid').uuid4().hex\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_repair_or_a_resumed_build_pays_nothing_again"
+   ],
+   "expect_failed": [
+    "test_a_repair_or_a_resumed_build_pays_nothing_again"
+   ]
+  },
+  {
+   "id": "S6",
+   "what": "a picture that fails check_image is used anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if why:\n        raise SiteArtError(f'{role} failed check_image: {why}')\n",
+     "new": "    if False:\n        raise SiteArtError(f'{role} failed check_image: {why}')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_that_fails_check_image_is_not_used"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_fails_check_image_is_not_used"
+   ]
+  },
+  {
+   "id": "S7",
+   "what": "the kill switch fails the build instead of keeping the code-drawn result",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the code-drawn result stays\n",
+     "new": "        except SiteArtError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_kill_switch_keeps_the_code_drawn_result_and_names_each_fallback"
+   ],
+   "expect_failed": [
+    "test_the_kill_switch_keeps_the_code_drawn_result_and_names_each_fallback"
+   ]
+  },
+  {
+   "id": "S8",
+   "what": "a hero is drawn although the customer asked for no pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    hero = not has_hero and not no_pictures\n",
+     "new": "    hero = not has_hero\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_customers_no_pictures_is_respected"
+   ],
+   "expect_failed": [
+    "test_the_customers_no_pictures_is_respected"
+   ]
+  },
+  {
+   "id": "S9",
+   "what": "the share picture carries no logo (the mark is not composited)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        layer.paste(mark, ((w - mark.width) // 2, (h - mark.height) // 2), mark)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_share_picture_is_the_scene_with_the_real_mark_in_the_centre"
+   ],
+   "expect_failed": [
+    "test_the_share_picture_is_the_scene_with_the_real_mark_in_the_centre"
+   ]
+  },
+  {
+   "id": "S10",
+   "what": "a second hero is asked although the page already has one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    hero = not has_hero and not no_pictures\n",
+     "new": "    hero = not no_pictures\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_site_that_already_has_a_main_picture_gets_no_second_hero"
+   ],
+   "expect_failed": [
+    "test_a_site_that_already_has_a_main_picture_gets_no_second_hero"
+   ]
+  },
+  {
+   "id": "S11",
+   "what": "a brief that cannot be read fails the build instead of keeping the code-drawn result",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    except Exception as exc:  # noqa: BLE001 -- what the site lacks could not be read: nothing is asked, today's result stays\n",
+     "new": "    except KeyError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing"
+   ]
+  },
+  {
+   "id": "S12",
+   "what": "write-env.sh no longer turns OMNI_SITE_ART on for the owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
+  },
+  {
+   "id": "S13",
+   "what": "write-env.sh sets OMNI_SITE_ART=all instead of owner (widening)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=owner\" >> .env\n",
+     "new": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=all\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
+  },
+  {
+   "id": "S14",
+   "what": "write-env.sh overwrites an explicit OMNI_SITE_ART=off with owner (the revert is lost)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_SITE_ART=.' .env || echo \"OMNI_SITE_ART=owner\" >> .env\n",
+     "new": "sed -i '/^OMNI_SITE_ART=/d' .env; echo \"OMNI_SITE_ART=owner\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner_only_and_an_off_reverts_it"
+   ]
+  },
+  {
+   "id": "S15",
+   "what": "a picture this build already paid for is asked again instead of used",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if handle is not None:\n        note['source'] = 'stored'",
+     "new": "    if False:\n        note['source'] = 'stored'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures",
+    "tests/test_site_art.py::test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed"
+   ],
+   "expect_failed": [
+    "test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures",
+    "test_a_picture_the_key_already_holds_is_used_even_when_the_request_changed"
+   ]
+  },
+  {
+   "id": "S16",
+   "what": "the English line is not kept: a re-queued attempt translates again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    saved = _cached(store, key)\n",
+     "new": "    saved = None\n"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return english_for({'subject': subject}, translate=translate, store=store, key=key), kind\n",
+     "new": "    return english_for({'subject': subject}, translate=translate, store=None, key=key), kind\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures"
+   ],
+   "expect_failed": [
+    "test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_the_pictures"
+   ]
+  },
+  {
+   "id": "S17",
+   "what": "the step has no wall-clock budget",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if stop is None and clock() - started >= budget:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_slow_provider_is_stopped_by_the_step_budget"
+   ],
+   "expect_failed": [
+    "test_a_slow_provider_is_stopped_by_the_step_budget"
+   ]
+  },
+  {
+   "id": "S18",
+   "what": "the step goes on asking after a call whose outcome is unknown",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if isinstance(exc, CapabilityOutcomeUnknown):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_call_with_an_unknown_outcome_stops_the_step_and_every_role_names_why"
+   ],
+   "expect_failed": [
+    "test_a_call_with_an_unknown_outcome_stops_the_step_and_every_role_names_why"
+   ]
+  },
+  {
+   "id": "S19",
+   "what": "an unpriced quote is not refused (M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if unpriced(quote.pricing_version):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_unpriced_quote_is_refused_before_any_request"
+   ],
+   "expect_failed": [
+    "test_an_unpriced_quote_is_refused_before_any_request"
+   ]
+  },
+  {
+   "id": "S20",
+   "what": "the idempotency key changes per worker process (M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return f'{build_id}:site-art:{role}'\n",
+     "new": "    return f'{build_id}:site-art:{role}:{os.getpid()}'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_idempotency_key_is_the_build_and_the_role_only"
+   ],
+   "expect_failed": [
+    "test_the_idempotency_key_is_the_build_and_the_role_only"
+   ]
+  },
+  {
+   "id": "S21",
+   "what": "a photo the customer placed as the hero is ignored (M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    has_hero = has_hero or any(getattr(i, 'place', None) == 'hero' for i in uploaded)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_photo_the_customer_placed_as_the_hero_gets_no_generated_hero"
+   ],
+   "expect_failed": [
+    "test_a_photo_the_customer_placed_as_the_hero_gets_no_generated_hero"
+   ]
+  },
+  {
+   "id": "S22",
+   "what": "favicon and og tags are added although the page has them (M8)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        add = ''.join(tag for kind, tag in links.items() if kind not in has)",
+     "new": "        add = ''.join(tag for kind, tag in links.items())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_tags_the_page_already_has_are_never_added_twice"
+   ],
+   "expect_failed": [
+    "test_tags_the_page_already_has_are_never_added_twice"
+   ]
+  },
+  {
+   "id": "S23",
+   "what": "a second mark is asked although the plan made the logo icon",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    symbol = not kit_files and not uploaded_logo and icon is None\n",
+     "new": "    symbol = not kit_files and not uploaded_logo\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_plans_logo_icon_is_the_symbol_and_no_second_mark_is_asked"
+   ],
+   "expect_failed": [
+    "test_the_plans_logo_icon_is_the_symbol_and_no_second_mark_is_asked"
+   ]
+  },
+  {
+   "id": "S24",
+   "what": "item pictures alone count as a main picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "not in (GALLERY_PURPOSE, ITEM_PURPOSE) for i in generated)",
+     "new": "!= GALLERY_PURPOSE for i in generated)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_item_pictures_alone_are_not_a_main_picture"
+   ],
+   "expect_failed": [
+    "test_item_pictures_alone_are_not_a_main_picture"
+   ]
+  },
+  {
+   "id": "S25",
+   "what": "the customer's raw sentence is sent as the subject",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return business_subject(prompt) or GENERIC_SUBJECT",
+     "new": "    return business_subject(prompt) or customer_words(prompt).strip()[:600]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_customers_raw_sentence_is_never_the_subject"
+   ],
+   "expect_failed": [
+    "test_the_customers_raw_sentence_is_never_the_subject"
+   ]
+  },
+  {
+   "id": "S26",
+   "what": "the flag is read before the owner check (a typo fails a customer build)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not owner_account(account_id):\n        return False\n    return site_art_mode(env) != 'off'\n",
+     "new": "    if site_art_mode(env) == 'off':\n        return False\n    return owner_account(account_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_typo_in_the_flag_never_reaches_a_customer_build"
+   ],
+   "expect_failed": [
+    "test_a_typo_in_the_flag_never_reaches_a_customer_build"
+   ]
+  },
+  {
+   "id": "S27",
+   "what": "a stored picture is counted as a new request",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        note['source'] = 'stored'                  # paid by an earlier attempt of this build: not counted again\n",
+     "new": "        note['source'] = 'stored'\n        spend['calls'] += 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_only_real_new_requests_are_counted_in_the_quote"
+   ],
+   "expect_failed": [
+    "test_only_real_new_requests_are_counted_in_the_quote"
+   ]
+  },
+  {
+   "id": "S28",
+   "what": "the stop and the budget also skip pictures already paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        paid = unavailable is None and stored_handle(provider, idempotency_key(build_id, role)) is not None\n",
+     "new": "        paid = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pictures_already_paid_for_are_used_even_after_an_unknown_outcome_stops_the_step",
+    "tests/test_site_art.py::test_pictures_already_paid_for_are_used_even_when_the_budget_is_spent"
+   ],
+   "expect_failed": [
+    "test_pictures_already_paid_for_are_used_even_after_an_unknown_outcome_stops_the_step",
+    "test_pictures_already_paid_for_are_used_even_when_the_budget_is_spent"
+   ]
+  },
+  {
+   "id": "S29",
+   "what": "hero and share are asked with the generic subject when no type could be named",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "tests/test_site_art.py::test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ]
+  },
+  {
+   "id": "S30",
+   "what": "a common noun of the customer's own name is refused again (the declared compromise is lost)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    # 'spa') is allowed: the vocabulary is the only word filter (a declared compromise: a family name that is a common noun passes).\n    return words",
+     "new": "    # 'spa') is allowed: the vocabulary is the only word filter (a declared compromise: a family name that is a common noun passes).\n    return None if any(w in (prompt or '').lower() for w in words.split()) else words"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_common_noun_in_the_customers_own_name_is_allowed"
+   ],
+   "expect_failed": [
+    "test_a_common_noun_in_the_customers_own_name_is_allowed"
+   ]
+  },
+  {
+   "id": "S31",
+   "what": "a business type that is not a few plain words is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not _TYPE_RX.fullmatch(words):\n        return None\n",
+     "new": "    if not words:\n        return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_is_not_a_few_plain_words_is_refused[yoga studio and pilates studio and gym]"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_is_not_a_few_plain_words_is_refused[yoga studio and pilates studio and gym]"
+   ]
+  },
+  {
+   "id": "S32",
+   "what": "the classifier is never asked: an ordinary brief keeps the generic subject",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if classify is not None:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[dental clinic]",
+    "tests/test_site_art.py::test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[yoga studio]"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[dental clinic]",
+    "test_an_ordinary_brief_with_no_catalogue_category_gets_its_business_type[yoga studio]"
+   ]
+  },
+  {
+   "id": "S33",
+   "what": "a refusal before anything was sent stays counted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            refund = refused_before_sending(exc)\n",
+     "new": "            refund = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_only_requests_actually_sent_are_counted"
+   ],
+   "expect_failed": [
+    "test_only_requests_actually_sent_are_counted"
+   ]
+  },
+  {
+   "id": "S34",
+   "what": "the worker gives site_art no durable store (M16)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                store=getattr(workspace, 'storage', None),        # the build's English line",
+     "new": "                store=None,        # the build's English line"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ]
+  },
+  {
+   "id": "S35",
+   "what": "the worker gives site_art no classifier",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                classify=site_art.gateway_classifier(gateway))",
+     "new": "                classify=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ],
+   "expect_failed": [
+    "test_the_worker_gives_site_art_the_durable_store_and_the_classifier"
+   ]
+  },
+  {
+   "id": "S36",
+   "what": "every failure gives the count back: a request sent, paid and then failed on a write is not counted and the cap is crossed (p9)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            refund = refused_before_sending(exc)\n",
+     "new": "            refund = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds",
+    "tests/test_site_art.py::test_an_unknown_outcome_stays_counted"
+   ],
+   "expect_failed": [
+    "test_a_request_paid_and_then_failed_on_a_write_stays_counted_and_the_cap_holds",
+    "test_an_unknown_outcome_stays_counted"
+   ]
+  },
+  {
+   "id": "S37",
+   "what": "an unknown outcome gives the count back (M9a)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if isinstance(exc, CapabilityOutcomeUnknown):\n        return False\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "type(exc) is CapabilityProviderFailure",
+     "new": "isinstance(exc, CapabilityProviderFailure)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_unknown_outcome_stays_counted",
+    "tests/test_site_art.py::test_only_a_closed_list_of_refusals_gives_the_count_back[unknown-outcome]"
+   ],
+   "expect_failed": [
+    "test_an_unknown_outcome_stays_counted",
+    "test_only_a_closed_list_of_refusals_gives_the_count_back[unknown-outcome]"
+   ]
+  },
+  {
+   "id": "S38",
+   "what": "a store that cannot be read fails the owner's build (p10)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        except Exception as exc:  # noqa: BLE001 -- the store could not be read: nothing is asked for this role, today's result stays\n",
+     "new": "        except KeyError as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build"
+   ]
+  },
+  {
+   "id": "S39",
+   "what": "a business type outside the closed vocabulary is accepted (p11)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not set(words.split()) <= type_vocabulary():",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[zorblax consulting]",
+    "tests/test_site_art.py::test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[dana cohen yoga studio]",
+    "tests/test_site_art.py::test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[shanti yoga]"
+   ],
+   "expect_failed": [
+    "test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[zorblax consulting]",
+    "test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[dana cohen yoga studio]",
+    "test_a_name_in_lower_case_or_transliterated_never_passes_as_a_type[shanti yoga]"
+   ]
+  },
+  {
+   "id": "S40",
+   "what": "a symbol is drawn for a generic business",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if kind == 'generic':                    # no business named safely: no hero, no share, and no symbol (a generic mark says nothing)\n",
+     "new": "            if kind == 'generic' and role != 'symbol':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "tests/test_site_art.py::test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ],
+   "expect_failed": [
+    "test_a_business_type_that_carries_the_customers_name_is_refused_and_the_scene_pictures_fall_back",
+    "test_a_classifier_that_fails_is_a_named_fallback_not_a_failed_build"
+   ]
+  },
+  {
+   "id": "S41",
+   "what": "roles x price over the build cap is not checked up front (p13)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if price * len(wanted) > MAX_BUILD_USD:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_p13_roles_times_price_over_the_build_cap_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_p13_roles_times_price_over_the_build_cap_asks_nothing"
+   ]
+  },
+  {
+   "id": "S42",
+   "what": "the pictures of earlier attempts are not counted in the build total",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
+     "new": "            spend['earlier'] = Decimal('0')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ]
+  },
+  {
+   "id": "S43",
+   "what": "an ambiguous earlier submission gives the count back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if isinstance(exc, AmbiguousSubmission):       # an earlier attempt's request for this key may have been charged\n        return False\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "isinstance(exc, (ModelPolicyViolation, ProviderRateLimited))",
+     "new": "isinstance(exc, (ModelPolicyViolation, ProviderRateLimited, AmbiguousSubmission))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_only_a_closed_list_of_refusals_gives_the_count_back[ambiguous]"
+   ],
+   "expect_failed": [
+    "test_only_a_closed_list_of_refusals_gives_the_count_back[ambiguous]"
+   ]
+  },
+  {
+   "id": "S44",
+   "what": "a classification that raises replaces the original error, and the stop is lost (p14)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        except Exception:  # noqa: BLE001 -- the classification itself failed: the request stays counted (fail closed)\n",
+     "new": "        except KeyError:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_classification_that_raises_keeps_the_request_counted"
+   ],
+   "expect_failed": [
+    "test_a_classification_that_raises_keeps_the_request_counted"
+   ]
+  },
+  {
+   "id": "S45",
+   "what": "the ordinary business types are not in the vocabulary",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "bicycle bike book books bookshop bookstore car cars children cosmetic crm cycling dealer dealership erp escape grooming kids room rooms\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_ordinary_business_types_are_in_the_vocabulary[car wash]",
+    "tests/test_site_art.py::test_ordinary_business_types_are_in_the_vocabulary[bookstore]",
+    "tests/test_site_art.py::test_ordinary_business_types_are_in_the_vocabulary[escape room]"
+   ],
+   "expect_failed": [
+    "test_ordinary_business_types_are_in_the_vocabulary[car wash]",
+    "test_ordinary_business_types_are_in_the_vocabulary[bookstore]",
+    "test_ordinary_business_types_are_in_the_vocabulary[escape room]"
+   ]
+  },
+  {
+   "id": "S46",
+   "what": "a role an earlier attempt paid is counted twice",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    fresh = role not in spend.get('earlier_roles', ())",
+     "new": "    fresh = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ],
+   "expect_failed": [
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again"
+   ]
+  },
+  {
+   "id": "S47",
+   "what": "the picture cap is back at 0.20: three pictures can cross the build cap across attempts (p16, p17)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.16'), Decimal('0.50')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
+    "tests/test_site_art.py::test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
+    "test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
+    "test_a_picture_quoted_over_the_image_cap_is_refused"
+   ]
+  },
+  {
+   "id": "S48",
+   "what": "a journal row with no stored picture is not counted as already spent (M27)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return journal is not None and journal.find(key + ':0') is not None",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_journal_row_alone_counts_as_already_spent"
+   ],
+   "expect_failed": [
+    "test_a_journal_row_alone_counts_as_already_spent"
+   ]
+  },
+  {
+   "id": "S49",
+   "what": "the gate holds another word limit than the business-type prompt states",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_TYPE_WORDS = 6\n",
+     "new": "MAX_TYPE_WORDS = 5\n"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_site_art_type"
+   ],
+   "expect_failed": [
+    "test_pair_site_art_type"
+   ]
+  },
+  {
+   "id": "S50",
+   "what": "an example the business-type prompt quotes is refused by the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "flower flowers food",
+     "new": "flowers food"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_site_art_type"
+   ],
+   "expect_failed": [
+    "test_pair_site_art_type"
+   ]
+  },
+  {
+   "id": "S51",
+   "what": "the build total counts only the roles THIS attempt wants (round 6, S1: 0.32 reported, 0.48 paid)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}",
+     "new": "            spend['earlier_roles'] = {r for r in wanted if already_spent(provider, idempotency_key(build_id, r))}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+   ],
+   "expect_failed": [
+    "test_p16_at_016_the_real_path_pays_three_pictures_once_and_the_evidence_says_so"
+   ]
+  },
+  {
+   "id": "S52",
+   "what": "the earlier pictures are valued at today's price, not at the picture cap (an under-report when the price drops)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])",
+     "new": "            spend['earlier'] = price * len(spend['earlier_roles'])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total"
+   ]
+  }
+ ]
+}

@@ -21,6 +21,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertIn('tests/test_game_free_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_free_art_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_hero_preview_browser.py', STEPS['Free game tests']['run'].split())
+        self.assertIn('tests/test_game_free_hud_browser.py', STEPS['Free game tests']['run'].split())
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('free.xml')", guard['run'])
@@ -36,6 +37,13 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertEqual(art['run'].strip(), 'python scripts/run_negative_controls.py game_free_art game_free_rights')
         browser = [c['id'] for c in json.loads(SPEC.read_text(encoding='utf-8'))['controls'] if 'browser' in c.get('envs', ())]
         self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8', 'NCB9', 'NCB10', 'NCB11', 'NCB12', 'NCB13', 'NCB14', 'NCB15', 'NCB16', 'NCB17', 'NCB18', 'NCB19', 'NCB20', 'NCB21', 'NCB22', 'NCB23', 'NCB24', 'NCB25', 'NCB26', 'NCB27', 'NCB28', 'NCB29', 'NCB30', 'NCB31', 'NCB32', 'NCB33', 'NCB34', 'NCB35', 'NCB36', 'NCB37', 'NCB38', 'NCB39', 'NCB40', 'NCB41', 'NCB42', 'NCB43', 'NCB44', 'NCB45', 'NCB46', 'NCB47'])
+
+    def test_the_hud_layer_controls_run_in_their_own_step(self):
+        step = STEPS['Negative controls (browser, HUD layer)']
+        self.assertEqual((step['env']['NC_ENV'], step['env']['NC_SCOPE'], step['if']), ('browser', 'declared', 'always()'))
+        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free_hud')
+        spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_hud.json').read_text(encoding='utf-8'))
+        self.assertEqual([c['id'] for c in spec['controls'] if c.get('envs') == ['browser']], [f'NCH{i}' for i in range(1, 29) if i != 24])      # NCH24 removed in the third review: MIN_USABLE changed no verdict
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))

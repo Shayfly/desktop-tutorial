@@ -2390,7 +2390,7 @@ def _photo_translate():
         if not box:
             try:
                 box.append(pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=True))
-            except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # a model configuration that cannot be built
+            except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # a model configuration that cannot be built (a malformed amount is decimal.InvalidOperation)
                 logging.getLogger('omni.photos').error('PHOTO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
                 raise pp.PickerError('translation_not_configured', 'the search words could not be translated: the model '
                                      f'service is not configured here ({type(exc).__name__})') from None
@@ -2398,8 +2398,9 @@ def _photo_translate():
     return translate
 
 
-# A 503 of the logo and photo cards in the customer's language (the screen shows detail.messages[lang]; the English
-# `message` stays for the log and the API). Each says what is missing in plain words, never a setting's name or value.
+# A 503 of the logo and photo cards in the customer's language (the screen shows detail.messages[lang]). The sentences say
+# what is missing in plain words, with no setting name. The English `message` beside them is for the log and the API: it
+# may name a setting, a package or a non-secret value such as the image model's name, and it never carries a secret.
 _UNAVAILABLE_SAID = {
     'logo_storage_unavailable': ('עיצוב הלוגו לא זמין כרגע: חסר אצלנו מקום שמירה לתמונות. זו תקלה אצלנו, לא אצלכם, ולא חויבתם.',
                                  'Logo design is not available right now: our image storage is missing. The problem is ours, and you were not charged.',
@@ -2636,7 +2637,7 @@ def _logo_translate():
         if not box:
             try:
                 box.append(_routed_gateway(continuation_bound=0))
-            except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # bad or missing model configuration
+            except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # bad or missing model configuration (a malformed amount is decimal.InvalidOperation)
                 logging.getLogger('omni.logo').error('LOGO_TRANSLATION_NOT_CONFIGURED %s', type(exc).__name__)
                 raise lp.LogoError('translation_not_configured', 'the words could not be translated: the model service '
                                    f'is not configured here ({type(exc).__name__})') from None
