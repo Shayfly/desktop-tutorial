@@ -3,7 +3,7 @@
  "path": "omni_prod/game_free/builder.py",
  "deleted_sha256": "e32e4d5de421eb9fce51dd80e6d13ebbac86d1f3a37da7308a5ae574af8d8886",
  "reason": "playtest (OMNI_GAME_PLAYTEST): lines rewritten in place so the probe takes play=True / an art argument and the sandbox script takes the word playtest and .omni/art.json; every replaced call keeps its old behaviour with the flag off (tests/test_game_free_playtest.py TheWiring, ThePlaytestPass)",
- "pr": "883",
+ "pr": "884",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",

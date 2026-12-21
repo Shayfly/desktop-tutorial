@@ -4,7 +4,7 @@
  "line_sha256": "6c8bf2fd8eca06dbd7b47865a475fb1ffdecfed006c418b5f91bbf942f56eee7",
  "count": 4,
  "reason": "four classes of browser tests use @unittest.skipUnless(HAVE_BROWSER): they need Chromium. In CI (browser-python.yml job game-free-playtest) the step 'No test may be skipped' reads playtest.xml and FAILS the job on any skipped test, so a skip never reads as a pass there; on a machine without a browser they are skipped, as every other browser test file of the repository does",
- "pr": "883",
+ "pr": "884",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
