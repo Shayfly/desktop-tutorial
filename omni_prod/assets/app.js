@@ -3554,18 +3554,24 @@ function photoCard() {
 
 /* -- logo -- */
 const svgSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+// One automatic load per state of the card (2026-12-20): a failed GET used to be asked again on every render, a request
+// every few milliseconds for as long as the page stayed open. After a failure the card says why and offers "try again".
+const logoLoadKey = lg => `${lg.state}:${(lg.chosen && lg.chosen.sketch_id) || ''}`;
 async function logoLoad() {
   const st = pickState('logo');
   if (st.loading || st.grid) return;
   const project = S.projectId;
   st.loading = true;
+  st.failedFor = null;
   try {
     const out = await api(`/api/v28/projects/${pid()}/logo`);
     if (!stillOn(project)) return;
     st.grid = out; st.svg = out.logo_svg || st.svg;
+    st.msg = '';                                  // a read that worked after "try again" leaves no failure line behind
   } catch (e) {
     if (!stillOn(project)) return;
     st.msg = explain(e);
+    st.failedFor = S.disc && S.disc.logo ? logoLoadKey(S.disc.logo) : '';
   }
   st.loading = false;
   renderChat();
@@ -3593,7 +3599,8 @@ function logoCard() {
       lg.configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-reopen', disabled: st.busy ? true : null,
         onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoReopen')) : null, status);
   } else {
-    if (!st.grid && !st.loading) logoLoad();
+    const failed = !st.grid && st.failedFor != null && st.failedFor === logoLoadKey(lg);
+    if (!st.grid && !st.loading && !failed) logoLoad();
     const g = st.grid;
     const chosen = lg.state === 'chosen' ? lg.chosen : null;
     if (chosen && st.svg) {
@@ -3604,7 +3611,9 @@ function logoCard() {
           h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-another', disabled: st.busy ? true : null,
             onclick: () => { st.again = !st.again; st.fk = 'logo-another'; renderChat(); } }, st.again ? t('pkLogoKeep') : t('pkLogoAnother')))));
     }
-    if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
+    if (!g && failed) kids.push(                                   // the reason is in the card's status line (st.msg)
+      h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-retry', onclick: () => { st.failedFor = null; st.fk = 'logo-retry'; logoLoad(); } }, t('tryAgain')));
+    else if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
     if (g && (lg.state === 'offered' || st.again)) {
       const left = g.remaining ? g.remaining.revisions : 0;
       kids.push(
