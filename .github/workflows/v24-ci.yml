@@ -158,6 +158,9 @@ jobs:
                   msg = (bad.get('message') or '').replace('\n', ' ')[:300]
                   print(f"::error title={name}::{msg}")
           PY
+      - name: Seconds per test file of this shard (log lines, for the next refresh of scripts/ci_shard_costs.json)
+        if: success()
+        run: python scripts/ci_shard_costs_refresh.py --log pytest-report.xml
   test:
     # The REQUIRED check (with `validate`): its name must not change. It runs when the shards are done, even if one
     # failed (`always()`), and fails unless every shard succeeded: a skipped required check reads as passing.
@@ -229,6 +232,7 @@ jobs:
   negative-controls:
     # 2026-12-21 (the owner, "כן כן", relayed by the orchestrator): THIRTY-TWO shards. The merged tree of main c469849 with PR #840 plans 282.5 s at 31, 1.5 s under the 284 s cap (the mutant of NC10 of nc_shards plans 283.5 s there, 0.5 s of room); the reason for the 32nd is the owner's decision and the small room that the next controls would leave, not a failure of NC10; 32 plan 273.56 s. Cap and timeout unchanged. No shard 33.
     # 2026-12-21 (PR #843, the orchestrator's own decision, reported to the owner the same day: his words of 2026-12-20 covered the 30th shard): THIRTY-ONE shards. The merged tree of PR #843 (main 6a5c20dd plus the new spec site_google_art, 52 controls) plans 283.64 s at 30, 0.36 s under the 284 s cap, which leaves nc_shards NC10's mutant over it; 31 plan 274.59 s with it (272.08 s without). Cap and timeout unchanged.
+    # 2026-12-21: the runner measured TODAY is 4 vCPU, 15,983 MB and 86 GB free (the `runner size` notice of the changes job, run 50719978467); the NC step halved between 2026-12-02 (14 shards, p50 535 s) and 2026-12-04 (15 shards, p50 268 s). The 2-vCPU statements below are history; the 284 s cap and scripts/nc_spec_costs.json are already in 4-vCPU units.
     # 2026-12-20 (PR #821, the orchestrator relaying the owner's standing approval of the same day: "אל תשאל אותי, מאשר לך כבר עכשיו" a 30th shard if the 29-shard plan has no room): THIRTY shards. Main 21cb3af plans 282.00 s at 29 and the new spec crew_design_skills (14 controls) 282.93 s, which leaves nc_shards NC10's mutant over the 284 s cap; 30 plan 273.40 s with it (272.77 s without). Cap and timeout unchanged.
     # 2026-12-17 (PR #790, the model-led conversation's cut-answer fix and the owner's led bounds; the owner approved a 29th shard in chat the same day: "לגבי המקטע תעשה 1." = the choice of 29 shards): TWENTY-NINE shards. The controls of #790 (led_output_cut.json 18, led_owner_no_caps.json 7 and the later ones) leave 28 shards over the 284 s cap with NC10's mutant: main alone has 0.42 s of headroom (282.72 s; its mutant adds 0.86 s), so NC10 of nc_shards trips. 29 plan 274.0 s (275.29 s with the mutant). Cap and timeout unchanged.
     # 2026-12-16 (owner-approved the same day: he answered "1" to the orchestrator's choice between a 28th shard and trimming controls): TWENTY-EIGHT shards. PR #776 (lead readers, 40 controls) merged with main 690f04b9 (#775, 54 controls) plans 283.94 s at 27, 0.06 s under the 284 s cap and without the ~1.6 s headroom NC10 of nc_shards needs. Cap and timeout unchanged.
