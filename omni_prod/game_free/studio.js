@@ -44,11 +44,15 @@
   var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
   var KEY = new RegExp('(?:^|' + NL + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|[ובלהמשכ]{0,3}(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|(?:[وفبل]?(?:ال)?)(?:أسهم|مسافة|مفتاح|مفاتيح))(?=$|' + NL + ')', 'i');
   var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|או|أو)' + NL);
-  var KEYBOARD_START = new RegExp('^\\s*(?:'
+  var KEYBOARD_WORD = '(?:'
     + '(?:(?:on|with|using|via|from)\\s+(?:(?:a|the|your)\\s+)?)?keyboard'
     + '|(?:(?:עם|בעזרת|דרך)\\s+)?[ובלמ]?ה?מקלדת'
     + '|(?:[وف]?(?:باستخدام|عبر|على|من|ب)\\s*)?لوحة\\s+المفاتيح'
-    + ')\\s*[:,?\\-\u2013\u060c\u061f]', 'i');      // a whole marker, then its punctuation: "במקלדתו של המלך", "במקלדת הקסומה", "the keyboard warrior" are a story
+    + ')';
+  // the marker, then its punctuation: ':', ',', '?' or a dash with a space after it ("Keyboard - arrows", "Keyboard — arrows"); "Keyboard-Cat", "במקלדתו של המלך",
+  // "במקלדת הקסומה" and "the keyboard warrior" are a story
+  var KEYBOARD_START = new RegExp('^\\s*' + KEYBOARD_WORD + '\\s*(?:[:,?\u060c\u061f]|[\\-\u2013\u2014\u05be](?=\\s))', 'i');
+  var KEYBOARD_ASKS = new RegExp('^\\s*' + KEYBOARD_WORD + '\\s*[?\u061f]\\s*$', 'i');      // the marker alone, as a question: "Using a keyboard?"
   function withoutKeyHints(text) {
     var src = String(text || '');
     var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return ALTERNATIVE.test(m) && KEY.test(m) ? '' : m; });
@@ -56,7 +60,7 @@
     var kept = [], answer = false;
     parts.forEach(function (sn) {
       if (answer) { answer = false; return; }                                  // the sentence that answers a marker's question ("Using a keyboard? Arrows steer.")
-      if (KEYBOARD_START.test(sn)) { answer = /[?\u061f]\s*$/.test(sn); return; }
+      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }
       kept.push(sn); });
     out = kept.join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
     return out || src.trim(); }

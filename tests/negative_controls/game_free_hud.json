@@ -584,8 +584,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "    + ')\\\\s*[:,?\\\\-\\u2013\\u060c\\u061f]', 'i');",
-     "new": "    + ')', 'i');"
+     "old": "'\\\\s*(?:[:,?\\u060c\\u061f]|[\\\\-\\u2013\\u2014\\u05be](?=\\\\s))'",
+     "new": "''"
     }
    ],
    "targets": [
@@ -604,8 +604,30 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (KEYBOARD_START.test(sn)) { answer = /[?\\u061f]\\s*$/.test(sn); return; }",
-     "new": "if (KEYBOARD_START.test(sn)) { return; }"
+     "old": "      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }",
+     "new": "      if (KEYBOARD_START.test(sn)) { answer = false; return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer",
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "expect_failed": [
+    "test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer",
+    "test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH32",
+   "what": "only the old English markers count: \"Keyboard:\", \"On your keyboard,\" and \"On keyboard,\" stay on a phone (the Hebrew and Arabic branches are not mutated)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    + '(?:(?:on|with|using|via|from)\\\\s+(?:(?:a|the|your)\\\\s+)?)?keyboard'",
+     "new": "    + '(?:on|with|using)\\\\s+(?:a|the)\\\\s+keyboard'"
     }
    ],
    "targets": [
@@ -619,13 +641,53 @@
    ]
   },
   {
-   "id": "NCH32",
-   "what": "only the old markers count: \"Keyboard:\", \"מקלדת:\" and \"لوحة المفاتيح:\" stay on a phone",
+   "id": "NCH33",
+   "what": "a dash with no space after it is the marker's dash: \"Keyboard-Cat is back!\" and \"Keyboard-smashing goblins\" disappear from a phone",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "    + '(?:(?:on|with|using|via|from)\\\\s+(?:(?:a|the|your)\\\\s+)?)?keyboard'",
-     "new": "    + '(?:on|with|using)\\\\s+(?:a|the)\\\\s+keyboard'"
+     "old": "  var KEYBOARD_START = new RegExp('^\\\\s*' + KEYBOARD_WORD + '\\\\s*(?:[:,?\\u060c\\u061f]|[\\\\-\\u2013\\u2014\\u05be](?=\\\\s))', 'i');",
+     "new": "  var KEYBOARD_START = new RegExp('^\\\\s*' + KEYBOARD_WORD + '\\\\s*(?:[:,?\\u060c\\u061f]|[\\\\-\\u2013\\u2014\\u05be])', 'i');"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language"
+   ],
+   "expect_failed": [
+    "test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH34",
+   "what": "any keyboard line that ends in a question takes the next sentence: \"The dragon awaits!\" disappears after \"Keyboard: ready to play?\"",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }",
+     "new": "      if (KEYBOARD_START.test(sn)) { answer = /[?\\u061f]\\s*$/.test(sn); return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "expect_failed": [
+    "test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH35",
+   "what": "an em dash is not the marker's dash: \"On a keyboard — arrows steer.\" stays on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "  var KEYBOARD_START = new RegExp('^\\\\s*' + KEYBOARD_WORD + '\\\\s*(?:[:,?\\u060c\\u061f]|[\\\\-\\u2013\\u2014\\u05be](?=\\\\s))', 'i');",
+     "new": "  var KEYBOARD_START = new RegExp('^\\\\s*' + KEYBOARD_WORD + '\\\\s*(?:[:,?\\u060c\\u061f]|[\\\\-\\u2013\\u05be](?=\\\\s))', 'i');"
     }
    ],
    "targets": [
