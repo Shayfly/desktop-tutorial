@@ -158,6 +158,16 @@ class TheProbesServeThePicturesTheSameWay(unittest.TestCase):
             mimetypes.common_types.clear(); mimetypes.common_types.update(saved[2])
             mimetypes.inited = saved[3]
 
+    def test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import(self):
+        # 2026-12-21 (PR #865, CI game-kit): probe.py is copied into the browser sandbox alone and run as a script, so `from ..game_serve import ...`
+        # died there with "attempted relative import with no known parent package". The table is a copy; this keeps it equal to the module's.
+        for probe in (FREE_PROBE, KIT_PROBE):
+            with self.subTest(probe=probe.__name__):
+                src = probe.sandbox_script()
+                self.assertNotRegex(src, r'(?m)^\s*from \.')
+                compile(src, 'probe', 'exec')
+                self.assertEqual(probe.IMAGE_TYPES, game_serve.IMAGE_TYPES)
+
     def test_the_picture_types_are_exactly_the_ones_the_smoke_demands(self):
         self.assertEqual(game_serve.IMAGE_TYPES, {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'})
         for ext, mime in game_serve.IMAGE_TYPES.items():

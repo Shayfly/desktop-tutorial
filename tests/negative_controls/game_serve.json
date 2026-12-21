@@ -79,7 +79,8 @@
    ],
    "expect_failed": [
     "test_both_probes_answer_webp_as_image_webp_without_system_types",
-    "test_the_picture_types_are_exactly_the_ones_the_smoke_demands"
+    "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
+    "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
    ]
   },
   {
@@ -88,8 +89,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "        extensions_map = EXTENSIONS_MAP ",
-     "new": "        _unused = EXTENSIONS_MAP "
+     "old": "        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} ",
+     "new": "        _unused = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} "
     }
    ],
    "targets": [
@@ -123,8 +124,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/probe.py",
-     "old": "        extensions_map = EXTENSIONS_MAP ",
-     "new": "        _unused = EXTENSIONS_MAP "
+     "old": "        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} ",
+     "new": "        _unused = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} "
     }
    ],
    "targets": [
@@ -132,6 +133,40 @@
    ],
    "expect_failed": [
     "test_both_probes_answer_webp_as_image_webp_without_system_types"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the free probe imports the table from the package again (a relative import dies in the one-file sandbox)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}",
+     "new": "from ..game_serve import IMAGE_TYPES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the kit probe imports the table from the package again (a relative import dies in the one-file sandbox)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}",
+     "new": "from ..game_serve import IMAGE_TYPES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
    ]
   }
  ]
