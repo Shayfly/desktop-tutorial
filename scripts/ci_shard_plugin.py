@@ -20,16 +20,19 @@ def pytest_collection_modifyitems(config, items):
     if spec is None:
         return
     import pytest
-    from scripts.ci_shard import assign, parse
+    from scripts.ci_shard import assign, load_costs, parse
     try:
         mine, total = parse(spec)
+        costs = load_costs(ROOT / 'scripts' / 'ci_shard_costs.json')
     except ValueError as exc:
         raise pytest.UsageError(str(exc)) from None
     sizes = {}
     for item in items:
         p = Path(str(item.path))
         sizes[str(p)] = p.stat().st_size
-    shard_of = assign(sizes, total)
+    # the table is keyed by repository-relative paths; the shard keys stay the paths pytest reports
+    rel = {k: Path(k).resolve().relative_to(ROOT).as_posix() for k in sizes}
+    shard_of = assign(sizes, total, {k: costs[r] for k, r in rel.items() if r in costs})
     keep = [it for it in items if shard_of[str(Path(str(it.path)))] == mine]
     drop = [it for it in items if shard_of[str(Path(str(it.path)))] != mine]
     config.hook.pytest_deselected(items=drop)

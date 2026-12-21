@@ -1,0 +1,81 @@
+{
+ "pr": "ci-shard-costs",
+ "sha256": [
+  "tests/test_ci_shard_costs.py",
+  "scripts/ci_shard.py",
+  "scripts/ci_shard_plugin.py",
+  "scripts/ci_shard_costs_refresh.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the plugin ignores the cost table and shards by file size again: the slow shard of 2026-12-20 is back",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_plugin.py",
+     "old": "shard_of = assign(sizes, total, {k: costs[r] for k, r in rel.items() if r in costs})",
+     "new": "shard_of = assign(sizes, total)"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_the_plugin_places_each_file_where_the_table_says"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the weight of a file ignores its measured seconds: the real files are no longer balanced",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    if costs is None:\n        return {name: float(max(size, 1)) for name, size in sizes.items()}",
+     "new": "    if True:\n        return {name: float(max(size, 1)) for name, size in sizes.items()}"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files",
+    "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a negative cost in the table is accepted: a bad table would silently unbalance the shards",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    if any(v < 0 for v in out.values()):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an unlisted file is dropped instead of weighed by its size: a new test file would never run",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard.py",
+     "old": "    return {name: max(float(costs[name]), 0.01) if name in costs else max(sizes[name], 1) * rate\n            for name in sizes}",
+     "new": "    return {name: max(float(costs[name]), 0.01) for name in sizes if name in costs}"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_shard_costs.py"
+   ],
+   "expect_failed": [
+    "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
+    "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files"
+   ]
+  }
+ ]
+}

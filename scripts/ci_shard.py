@@ -21,12 +21,42 @@ def parse(spec: str) -> tuple[int, int]:
     return i, n
 
 
-def assign(sizes: dict[str, int], n: int) -> dict[str, int]:
-    """file -> shard number (1..n). Heaviest first onto the lightest shard; ties by lower shard number."""
-    load = [0] * n
+def assign(sizes: dict[str, int], n: int, costs: dict[str, float] | None = None) -> dict[str, int]:
+    """file -> shard number (1..n). Heaviest first onto the lightest shard; ties by lower shard number.
+
+    Without `costs` the weight of a file is its size in bytes (the first version). With `costs` (seconds measured per
+    file, scripts/ci_shard_costs.json) it is the measured seconds; a file the table does not know is weighed by its
+    size at the table's median seconds per byte, so a new test file is placed, never dropped or double counted."""
+    weight = weights(sizes, costs)
+    load = [0.0] * n
     out: dict[str, int] = {}
-    for name, size in sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0])):
+    for name, w in sorted(weight.items(), key=lambda kv: (-kv[1], kv[0])):
         k = min(range(n), key=lambda j: (load[j], j))
-        load[k] += max(size, 1)
+        load[k] += w
         out[name] = k + 1
+    return out
+
+
+def weights(sizes: dict[str, int], costs: dict[str, float] | None) -> dict[str, float]:
+    if costs is None:
+        return {name: float(max(size, 1)) for name, size in sizes.items()}
+    rates = sorted(costs[f] / max(sizes[f], 1) for f in sizes if f in costs and costs[f] > 0)
+    rate = rates[len(rates) // 2] if rates else 1.0
+    return {name: max(float(costs[name]), 0.01) if name in costs else max(sizes[name], 1) * rate
+            for name in sizes}
+
+
+def load_costs(path) -> dict[str, float]:
+    """The committed table: {"costs": {"tests/test_x.py": seconds}}. A missing, unreadable or malformed table raises:
+    there is no silent fall-back to byte sizes in CI."""
+    import json
+    try:
+        raw = json.loads(open(path, encoding='utf-8').read())['costs']
+        if not isinstance(raw, dict) or not raw:
+            raise ValueError('costs is empty or not an object')
+        out = {str(k): float(v) for k, v in raw.items()}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f'ci shard cost table {path}: {exc}') from None
+    if any(v < 0 for v in out.values()):
+        raise ValueError(f'ci shard cost table {path}: a negative cost')
     return out
