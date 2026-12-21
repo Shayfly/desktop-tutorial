@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/star_courier_intake.json",
+ "deleted_sha256": "581a90c34144e52f53b1331abbc9764b9f83513953dda18da8bfe1920044f0db",
+ "reason": "SC34's mutation text is re-anchored to the moved _GENRE_WORDS lines (same effect: the genre words are removed); the full star-courier-intake spec passes 33/33",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: the owner signs (2026-12-21 task)"
+}
