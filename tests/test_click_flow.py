@@ -22,6 +22,7 @@ from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.product_spec import AcceptanceCriterion
 from omni_prod.sandbox_request_policy import validate_command, validate_snapshot
 from omni_prod.skill_units import gate as G
+from tests.worker_build_source import worker_build_source
 
 def _free_port() -> int:
     """A port of this process's own. A fixed one made two controls run in parallel (NC_JOBS=2) collide: the second probe saw
@@ -1289,7 +1290,7 @@ class TheWiringIsTested(unittest.TestCase):
 
     def test_the_worker_installs_it_after_every_gate_that_can_fail_a_build_and_before_the_build(self):
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = worker_build_source()
         at = src.index('install_click_flow(engine, prompt=prompt)')
         for other in ('install_asset_marker_gate(engine)', 'install_app_states(engine, prompt=prompt)',
                       "install_skill_gate(engine, 'G11')"):
