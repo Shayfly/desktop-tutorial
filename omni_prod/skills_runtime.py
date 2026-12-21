@@ -1114,7 +1114,7 @@ _TEXT_TOKEN = re.compile(r'var\(--text-(\d+)\)')
 
 
 def _last_compound(selector: str) -> str:
-    parts = re.split(r'[\s>+~]+', selector.strip())
+    parts = _split_top(selector, ' \t\n>+~')
     return re.sub(r'::?[\w-]+(?:\([^)]*\))?$', '', parts[-1]) if parts and parts[-1] else ''
 
 
@@ -1127,11 +1127,12 @@ _DIRECTION = re.compile(r'\[\s*data-direction\s*=\s*["\']?([\w-]+)["\']?(?:\s+[i
 _NOT = re.compile(r':not\((?:[^()]|\([^()]*\))*\)', re.I)
 
 
-def _direction_of(selector: str) -> str | None:
-    """The art direction a selector belongs to (`[data-direction="x"]`, any case, an `i` flag allowed); a `:not(...)` names the directions
-    the rule is NOT for, so what is inside it is not read."""
-    found = _DIRECTION.search(_NOT.sub('', selector))
-    return found.group(1).lower() if found else None
+def _directions_of(selector: str) -> list[str | None]:
+    """The art directions a selector belongs to (`[data-direction="x"]`, any case, an `i` flag allowed), every one it names:
+    `:is([data-direction="a"], [data-direction="b"])` is for both. A `:not(...)` names the directions the rule is NOT for, so what
+    is inside it is not read. [None] when the selector names none."""
+    found = [m.group(1).lower() for m in _DIRECTION.finditer(_NOT.sub('', selector))]
+    return list(dict.fromkeys(found)) or [None]
 
 
 HIERARCHY_TARGET = 1.4      # what the skill asks of the model (VISUAL_DESIGN's own rule for a business site)
@@ -1156,14 +1157,15 @@ def _measure_hierarchy(css: str, hebrew: bool) -> dict:
     not read."""
     sizes: dict[tuple[str, str | None], dict[str, int]] = {}
     for r in _design_rules(css):
-        for sel in r['selector'].split(','):
+        for sel in _split_top(r['selector'], ','):
             m = re.match(r'^h([12])(?![\w-])', _last_compound(sel))
             if not m:
                 continue
             for prop, value in r['declarations']:
                 t = _TEXT_TOKEN.fullmatch(value.strip()) if prop == 'font-size' else None
                 if t:
-                    sizes.setdefault((r['context'], _direction_of(sel)), {})['h' + m.group(1)] = int(t.group(1))
+                    for direction in _directions_of(sel):
+                        sizes.setdefault((r['context'], direction), {})['h' + m.group(1)] = int(t.group(1))
     per_direction: dict[str | None, dict[str, float]] = {}
     for (context, direction), own in sizes.items():
         effective = dict(own) if direction is None else {**sizes.get((context, None), {}), **own}
@@ -1206,7 +1208,7 @@ def _measure_hebrew_typography(css: str, hebrew: bool) -> dict:
     for r in _design_rules(css):
         if any(w in r['selector'] for w in ('::before', '::after')):
             continue
-        texty = [sel.strip() for sel in r['selector'].split(',') if _TEXT_SELECTOR.search(_last_compound(sel))]
+        texty = [sel.strip() for sel in _split_top(r['selector'], ',') if _TEXT_SELECTOR.search(_last_compound(sel))]
         if not texty:
             continue
         for prop, value in r['declarations']:
@@ -1361,6 +1363,11 @@ def _simple_selectors(selector: str) -> tuple[set[str], set[str]]:
     return {i for i in items if not (i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS)}, elements
 
 
+# KNOWN LIMITS of the selector reader (round-2 review of #848; stated, not fixed, since the measure only informs): a backslash escape is
+# not consumed (`.a\\.b` reads as `.a` and `.b`, `.md\\:x` as a pseudo-class); an escaped quote inside an attribute value ends the quote;
+# tag names are compared in the case written (`BUTTON.btn` does not cover `button.btn:hover`); the arguments of a pseudo-class are
+# compared in the case written (`:NOT(.X)` is not `:not(.x)`); `[data-direction="flat"i]` with no space before the flag is not read as a
+# direction; `_NOT` removes one level of nesting; `.nav :is(a, button):hover` is not covered by `.nav a, .nav button`.
 def _names_for(named: str, selector: str) -> bool:
     """Does a property named for `named` reach the elements `selector` styles: the same pseudo-element, and every simple selector of
     `named` also in `selector` (an element matching `.btn.big` matches `.btn`). A pseudo-element does not inherit from its
@@ -1392,7 +1399,7 @@ def _measure_micro_interactions(css: str, hebrew: bool) -> dict:
             named += _split_top(r['selector'], ',')
     moving, bad = False, []
     for r in rules:
-        where = r['selector'].split(',')[0].strip()
+        where = (_split_top(r['selector'], ',') or [''])[0]
         decls = {p: v.strip().lower() for p, v in r['declarations']}
         if any(p in _MOTION_PROPS and not _no_motion(v) for p, v in decls.items()):
             moving = True

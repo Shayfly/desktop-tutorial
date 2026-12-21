@@ -92,6 +92,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
     "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not",
     "test_a_selector_list_names_each_of_its_members",
     "test_animation_name_and_keyframes_are_motion",
@@ -168,6 +169,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
     "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not",
     "test_a_selector_list_names_each_of_its_members",
     "test_every_way_to_animate_every_property_is_flagged",
@@ -554,8 +556,8 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "        where = r['selector'].split(',')[0].strip()\n        decls = {p: v.strip().lower() for p, v in r['declarations']}",
-     "new": "        where = r['selector'].split(',')[0].strip()\n        decls = {p: v.strip() for p, v in r['declarations']}"
+     "old": "        where = (_split_top(r['selector'], ',') or [''])[0]\n        decls = {p: v.strip().lower() for p, v in r['declarations']}",
+     "new": "        where = (_split_top(r['selector'], ',') or [''])[0]\n        decls = {p: v.strip() for p, v in r['declarations']}"
     }
    ],
    "targets": [
@@ -664,6 +666,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
     "test_a_selector_list_names_each_of_its_members",
     "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
     "test_the_standard_reset_and_a_named_property_are_not_violations",
@@ -693,8 +696,8 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "sizes.setdefault((r['context'], _direction_of(sel)), {})",
-     "new": "sizes.setdefault((r['context'], None), {})"
+     "old": "                        sizes.setdefault((r['context'], direction), {})",
+     "new": "                        sizes.setdefault((r['context'], None), {})"
     }
    ],
    "targets": [
@@ -702,7 +705,9 @@
    ],
    "expect_failed": [
     "test_a_direction_is_read_in_any_form_and_never_from_inside_not",
-    "test_each_art_direction_is_judged_on_its_own_sizes"
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_each_art_direction_is_judged_on_its_own_sizes",
+    "test_the_base_is_judged_as_a_page_of_its_own_a_declared_limit"
    ]
   },
   {
@@ -719,6 +724,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
     "test_each_art_direction_is_judged_on_its_own_sizes"
    ]
   },
@@ -772,6 +778,8 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
     "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
    ]
   },
@@ -789,6 +797,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
     "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
    ]
   },
@@ -875,6 +884,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
     "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
     "test_the_standard_reset_and_a_named_property_are_not_violations"
    ]
@@ -953,8 +963,8 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    found = _DIRECTION.search(_NOT.sub('', selector))",
-     "new": "    found = _DIRECTION.search(selector)"
+     "old": "for m in _DIRECTION.finditer(_NOT.sub('', selector))]",
+     "new": "for m in _DIRECTION.finditer(selector)]"
     }
    ],
    "targets": [
@@ -979,6 +989,92 @@
    ],
    "expect_failed": [
     "test_the_note_about_the_target_appears_when_any_direction_stays_under_it"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "the hierarchy measure cuts a selector list at every comma again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        for sel in _split_top(r['selector'], ','):\n            m = re.match(r'^h([12])(?![\\w-])', _last_compound(sel))",
+     "new": "        for sel in r['selector'].split(','):\n            m = re.match(r'^h([12])(?![\\w-])', _last_compound(sel))"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_for_two_directions_at_once_applies_to_both"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "the last compound of a selector is cut at spaces inside parentheses again",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    parts = _split_top(selector, ' \\t\\n>+~')\n    return re.sub(r'::?[\\w-]+",
+     "new": "    parts = re.split(r'[\\s>+~]+', selector.strip())\n    return re.sub(r'::?[\\w-]+"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a rule for two directions at once is read for the first only",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return list(dict.fromkeys(found)) or [None]",
+     "new": "    return found[:1] or [None]"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a quote does not protect a bracket or a parenthesis when a selector is cut",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "        elif ch in '\"\\'':\n            quote = ch\n        elif ch in '([':\n            depth += 1\n        elif ch in ')]':\n            depth = max(0, depth - 1)\n",
+     "new": "        elif ch in '([':\n            depth += 1\n        elif ch in ')]':\n            depth = max(0, depth - 1)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a quote does not protect a bracket or a parenthesis when a compound is read",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "                elif ch in '\"\\'':\n                    quote = ch\n                elif ch in '([':\n                    depth += 1\n                elif ch in ')]':\n                    depth -= 1\n",
+     "new": "                elif ch in '([':\n                    depth += 1\n                elif ch in ')]':\n                    depth -= 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything"
    ]
   }
  ]

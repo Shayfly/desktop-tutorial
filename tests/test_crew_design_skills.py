@@ -427,6 +427,33 @@ class TheSelectorReaderAndItsDocumentedLimits(unittest.TestCase):
         self.assertNotIn('direction a', verdict['detail'])
         self.assertIn('top level 1.00', verdict['detail'])
 
+    def test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything(self):
+        self.assertEqual(S._split_top('.card .btn[title="x] y"]', ' >+~'), ['.card', '.btn[title="x] y"]'])
+        self.assertEqual(S._split_top(".card .btn[title='x) y']:hover", ' >+~'), ['.card', ".btn[title='x) y']:hover"])
+        self.assertEqual(S._split_top('.a[data-x="p,q"], .b:is(.c, .d)', ','), ['.a[data-x="p,q"]', '.b:is(.c, .d)'])
+        self.assertEqual(S._tokens('.btn[title="a) b"]:hover'), ['.btn', '[title="a) b"]', ':hover'])
+        self.assertEqual(S._tokens(".btn[title='a] b']"), ['.btn', "[title='a] b']"])
+        for quoted in ('[title="a) b"]', '[title="x] y"]', "[title='p ( q']"):
+            with self.subTest(quoted=quoted):
+                self.assertEqual(self.named_then_duration(f'.btn{quoted}', f'.card .btn{quoted}:hover'), S.MET)
+                self.assertEqual(self.named_then_duration(f'.btn{quoted}', '.card .other:hover'), S.NOT_MET)
+
+    def test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too(self):
+        self.assertEqual(measure('h1:not(.a, .b){font-size:var(--text-56)}h2{font-size:var(--text-24)}', HIER)['status'], S.MET)
+        both = 'h1,h2:is(.a, .b){font-size:var(--text-24)}'
+        self.assertEqual(measure(both, HIER)['status'], S.NOT_MET)                            # a flat pair set by one list, commas inside :is()
+        self.assertEqual(S._directions_of('[data-direction="a"], [data-direction="b"]'), ['a', 'b'])
+
+    def test_a_rule_for_two_directions_at_once_applies_to_both(self):
+        css = ('.hero h1{font-size:var(--text-56)}.band h2{font-size:var(--text-40)}'
+               ':is([data-direction="flat"], [data-direction="ok"]) .band h2{font-size:var(--text-56)}'
+               '[data-direction="ok"] .hero h1{font-size:var(--text-72)}')
+        self.assertEqual(S._directions_of(':is([data-direction="flat"], [data-direction="ok"]) .band h2'), ['flat', 'ok'])
+        verdict = measure(css, HIER)
+        self.assertEqual(verdict['status'], S.NOT_MET)                                        # flat: 56 over 56, not "ok"'s 72 over 56
+        self.assertIn('direction flat', verdict['detail'])
+        self.assertNotIn('direction ok: top level 1.00', verdict['detail'])
+
     def test_the_note_about_the_target_appears_when_any_direction_stays_under_it(self):
         strong = '[data-direction="a"] .hero h1{font-size:var(--text-56)}[data-direction="a"] .band h2{font-size:var(--text-24)}'
         weaker = '[data-direction="b"] .hero h1{font-size:var(--text-72)}[data-direction="b"] .band h2{font-size:var(--text-56)}'
