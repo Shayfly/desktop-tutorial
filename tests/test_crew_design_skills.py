@@ -461,5 +461,36 @@ class TheSelectorReaderAndItsDocumentedLimits(unittest.TestCase):
         self.assertIn('above the floor 1.25, under the 1.4', measure(strong + weaker, HIER)['detail'])   # one direction under the target: said
 
 
+class TheSelectorSitesThatHadNoTest(unittest.TestCase):
+    """The follow-ups of the round-3 review of #848: the case of a pseudo-class name against its arguments, and the two places that cut a
+    selector list outside parentheses (the Hebrew text rules and the label of a Micro Interactions finding)."""
+    RM = '@media (prefers-reduced-motion:reduce){*{transition:none}}'
+
+    def micro(self, css):
+        with mock.patch.object(S, '_base_css', return_value=self.RM):
+            return measure(css, MICRO)
+
+    def test_the_name_of_a_pseudo_class_is_lower_cased_and_its_arguments_are_not(self):
+        self.assertEqual(S._lower_pseudo_name(':NOT(.X)'), ':not(.X)')
+        self.assertEqual(S._lower_pseudo_name('::AFTER'), '::after')
+        self.assertEqual(S._lower_pseudo_name('.Btn'), '.Btn')
+        self.assertEqual(S._simple_selectors('.btn:NOT(.X)'), ({'.btn', ':not(.X)'}, set()))
+        self.assertNotEqual(S._simple_selectors('.btn:NOT(.X)'), S._simple_selectors('.btn:not(.x)'))
+        named = lambda a, b: self.micro(a + '{transition-property:opacity}' + b + '{transition-duration:.2s}')['status']
+        self.assertEqual(named('.btn:not(.x)', '.btn:NOT(.x)'), S.MET)                     # the name in any case
+        self.assertEqual(named('.btn:not(.x)', '.btn:NOT(.X)'), S.NOT_MET)                 # but `.X` is another class than `.x`
+
+    def test_the_hebrew_rules_read_a_selector_list_with_a_comma_inside_parentheses(self):
+        self.assertEqual(measure('p:not(.a, .b){line-height:1.2}', HEB)['status'], S.NOT_MET)
+        self.assertEqual(measure('h1:not(.a, .b), p:is(.c, .d){font-style:italic}', HEB)['status'], S.NOT_MET)
+        self.assertEqual(measure('p:not(.a, .b){line-height:1.6}', HEB)['status'], S.MET)
+        self.assertEqual(measure('.x:not(.a, .b){line-height:1.1}', HEB)['status'], S.MET)    # not a text rule
+
+    def test_a_finding_is_labelled_with_the_whole_first_selector_of_its_list(self):
+        verdict = self.micro('.a:not(.x, .y), .b{transition:all .2s}')
+        self.assertEqual(verdict['status'], S.NOT_MET)
+        self.assertIn('.a:not(.x, .y): the transition animates every property', verdict['detail'])
+
+
 if __name__ == '__main__':
     unittest.main()
