@@ -24,7 +24,15 @@
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]",
     "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400]",
-    "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400raw]"
+    "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400raw]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[whitespace]"
    ]
   },
   {
@@ -100,6 +108,7 @@
    ],
    "expect_failed": [
     "test_the_failure_details_are_redacted_lines_of_at_most_200_characters",
+    "test_the_redaction_comes_before_the_mask_so_a_key_that_overlaps_the_customers_text_is_redacted_whole",
     "test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment[AIzaBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB]",
     "test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment[sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]"
    ]
@@ -118,6 +127,9 @@
     "tests/test_hero_translation_failure.py"
    ],
    "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
+    "test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears",
     "test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment[AIzaBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB]",
     "test_the_secret_is_redacted_before_the_cut_so_a_key_across_the_200_limit_leaves_no_fragment[sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]"
    ]
@@ -142,6 +154,14 @@
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]",
     "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400]",
     "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400raw]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[whitespace]",
     "test_the_failure_details_are_redacted_lines_of_at_most_200_characters"
    ]
   },
@@ -181,8 +201,23 @@
    ],
    "expect_failed": [
     "test_a_customer_text_shorter_than_twelve_characters_is_kept_a_longer_run_is_masked_after_redaction",
+    "test_a_source_with_new_lines_double_spaces_and_tabs_is_matched_by_its_collapsed_echo",
+    "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[%D7%99%D7%9C%D7%93%20%D7%91%D7%9F%20%D7%A9%D7%A9%20%D7%91%D7%A9%D7%9D%20%D7%93%D7%A0%D7%99%D7%90%D7%9C%20%D7%9E%D7%97%D7%99%D7%99%D7%9A]",
+    "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[%d7%99%d7%9c%d7%93%20%d7%91%d7%9f%20%d7%a9%d7%a9%20%d7%91%d7%a9%d7%9d%20%d7%93%d7%a0%d7%99%d7%90%d7%9c%20%d7%9e%d7%97%d7%99%d7%99%d7%9a]",
+    "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[\\\\u05D9\\\\u05DC\\\\u05D3 \\\\u05D1\\\\u05DF \\\\u05E9\\\\u05E9 \\\\u05D1\\\\u05E9\\\\u05DD \\\\u05D3\\\\u05E0\\\\u05D9\\\\u05D0\\\\u05DC \\\\u05DE\\\\u05D7\\\\u05D9\\\\u05D9\\\\u05DA]",
+    "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[\\\\u05d9\\\\u05dc\\\\u05d3 \\\\u05d1\\\\u05df \\\\u05e9\\\\u05e9 \\\\u05d1\\\\u05e9\\\\u05dd \\\\u05d3\\\\u05e0\\\\u05d9\\\\u05d0\\\\u05dc \\\\u05de\\\\u05d7\\\\u05d9\\\\u05d9\\\\u05da]",
     "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400]",
-    "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400raw]"
+    "test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_does[echo400raw]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[whitespace]",
+    "test_the_diagnostic_text_of_a_provider_stays_readable_beside_a_long_customer_text",
+    "test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears"
    ]
   },
   {
@@ -291,6 +326,199 @@
    ],
    "expect_failed": [
     "test_explain_shows_the_hero_cards_translation_sentence_in_the_screens_language"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the echo is compared case-sensitively (an upper-cased echo of a name survives)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "unicodedata.normalize('NFC', source).casefold())",
+     "new": "unicodedata.normalize('NFC', source))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
+    "test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the echo is not put in NFC (an NFD echo of an accented name survives)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "for ch in unicodedata.normalize('NFC', cluster).casefold():",
+     "new": "for ch in cluster.casefold():  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "white space in the echo is not collapsed (a source with new lines and tabs leaves fragments)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if cluster == '_' or cluster.isspace():",
+     "new": "if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "an underscore-joined echo is not read as spaces",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "if cluster == '_' or cluster.isspace():",
+     "new": "if cluster.isspace():  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[underscore]"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an upper-case \\uXXXX echo is not decoded",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "([0-9a-fA-F]{4})|",
+     "new": "([0-9a-f]{4})|"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[\\\\u05D9\\\\u05DC\\\\u05D3 \\\\u05D1\\\\u05DF \\\\u05E9\\\\u05E9 \\\\u05D1\\\\u05E9\\\\u05DD \\\\u05D3\\\\u05E0\\\\u05D9\\\\u05D0\\\\u05DC \\\\u05DE\\\\u05D7\\\\u05D9\\\\u05D9\\\\u05DA]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[hex_upper]"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "an upper-case percent-encoded echo is not decoded",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "((?:%[0-9a-fA-F]{2})+)",
+     "new": "((?:%[0-9a-f]{2})+)"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case[%D7%99%D7%9C%D7%93%20%D7%91%D7%9F%20%D7%A9%D7%A9%20%D7%91%D7%A9%D7%9D%20%D7%93%D7%A0%D7%99%D7%90%D7%9C%20%D7%9E%D7%97%D7%99%D7%99%D7%9A]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the mask runs AFTER the cut to 200 characters (a fragment of 11 characters at the limit survives)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "_mask_input(redact(f'{name}: {p}'), source)[:MAX_DETAIL] for p in parts)",
+     "new": "_mask_input(redact(f'{name}: {p}')[:MAX_DETAIL], source) for p in parts)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_lower]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[percent_upper]",
+    "test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the mask runs BEFORE the redaction (a key that overlaps the customer's text is left in pieces)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "lines = tuple(_mask_input(redact(f'{name}: {p}'), source)[:MAX_DETAIL] for p in parts)",
+     "new": "lines = tuple(redact(_mask_input(f'{name}: {p}', source))[:MAX_DETAIL] for p in parts)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_redaction_comes_before_the_mask_so_a_key_that_overlaps_the_customers_text_is_redacted_whole"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the screen shows a server sentence that is not a string",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "typeof heroSaid[S.lang] === 'string'",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_rate_limits.py"
+   ],
+   "expect_failed": [
+    "test_explain_shows_the_hero_cards_translation_sentence_in_the_screens_language"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "an accent written as two characters is not grouped with its letter",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "while j < len(units) and unicodedata.combining(units[j][0]):",
+     "new": "while False and unicodedata.combining(units[j][0]):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[nfd]"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the customer's own new lines, double spaces and tabs are not collapsed (the echo of a multi-line description leaves fragments)",
+   "mutations": [
+    {
+     "file": "omni_prod/image_prompt.py",
+     "old": "re.sub(r'[\\s_]+', ' ', unicodedata.normalize('NFC', source)",
+     "new": "re.sub(r'[_]+', ' ', unicodedata.normalize('NFC', source)"
+    }
+   ],
+   "targets": [
+    "tests/test_hero_translation_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_source_with_new_lines_double_spaces_and_tabs_is_matched_by_its_collapsed_echo"
    ]
   }
  ]

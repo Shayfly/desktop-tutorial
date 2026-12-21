@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/investor_app.py",
  "deleted_sha256": "8e2cbdb4197990f47499d4d52e476075fe06e2de01e82659c2dd5813218ac054",
- "reason": "the 422 raise of the hero-preview endpoint is replaced by a version that logs the real translation cause and adds the he/en/ar sentence (PR 864)",
+ "reason": "the 422 raise of the hero-preview endpoint is replaced by a version that returns the same 422 with an added he/en/ar sentence when the translation call failed; the real cause is logged once, at the translation point in image_prompt.py (PR 864)",
  "pr": "864",
  "author": "claude",
  "reviewer": "pending",

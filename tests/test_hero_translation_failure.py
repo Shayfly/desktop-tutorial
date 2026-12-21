@@ -9,7 +9,10 @@ import io
 import json
 import logging
 import os
+import re
 import sys
+import unicodedata
+import urllib.parse
 from pathlib import Path
 from urllib import error
 
@@ -21,6 +24,34 @@ from test_game_hero_preview import BODY, URL, _client  # noqa: E402
 CATALOG = (Path(__file__).resolve().parents[1] / 'infra' / 'worker-host' / 'model-catalog.json').read_text(encoding='utf-8')
 HEBREW = {**BODY, 'description': 'ילד מחייך שמחזיק עפיפון אדום'}      # English text is used as typed and is never translated
 WHY = {'refusal': 'model refused', 'empty': 'empty model response (stop_reason=max_tokens)', 'down': 'connection refused', 'http400': 'HTTP 400'}
+def _hex_upper(text):
+    return re.sub(r'\\u([0-9a-f]{4})', lambda m: '\\u' + m.group(1).upper(), json.dumps(text)[1:-1])
+
+
+# what the customer wrote, and how a provider (or the log line) may hand it back
+DESCRIBED = {
+    'whitespace': 'ילד בן שש בשם דניאל\nמחייך  ומחזיק עפיפון\tאדום',
+    'upper': 'ילד בשם Daniel Cohen-Levy גר ברחוב herzl street 12',
+    'nfd': 'ילד בשם García Núñez גר בעיר רחוקה מאוד',
+    'hex_upper': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+    'hex_lower': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+    'percent_upper': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+    'percent_lower': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+    'underscore': 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון',
+}
+ECHO = {
+    'whitespace': lambda t: t,                              # the log line collapses the white space, the source keeps it
+    'upper': str.upper,
+    'nfd': lambda t: unicodedata.normalize('NFD', t),
+    'hex_upper': lambda t: _hex_upper(t),                   # a literal \\u05D9 in the provider's message
+    'hex_lower': lambda t: json.dumps(t)[1:-1],
+    'percent_upper': lambda t: urllib.parse.quote(t),
+    'percent_lower': lambda t: urllib.parse.quote(t).lower(),
+    'underscore': lambda t: t.replace(' ', '_'),
+}
+LEAKS = {'whitespace': ['דניאל', 'עפיפון'], 'upper': ['COHEN', 'HERZL', 'DANIEL'], 'nfd': ['GARC'],
+         'hex_upper': ['05D3', '05E9'], 'hex_lower': ['05d3', '05e9'], 'percent_upper': ['%D7%93'], 'percent_lower': ['%d7%93'],
+         'underscore': ['דניאל', 'עפיפון']}
 LEAK = 'Bearer abcdef0123456789abcdef0123456789'
 
 
@@ -43,6 +74,9 @@ def _transport(mode, seen):
         if mode == 'echo400':       # a provider whose 400 body repeats what the customer wrote, raw and JSON-escaped
             said = HEBREW['description']
             raise error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(json.dumps({'error': {'message': f'Input rejected: "{said}"'}}).encode()))
+        if mode.startswith('echo:'):         # the customer's description echoed back in a changed form
+            body = json.dumps({'error': {'message': 'Input rejected: ' + ECHO[mode[5:]](DESCRIBED[mode[5:]])}}, ensure_ascii=False)
+            raise error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(body.encode()))
         if mode == 'echo400raw':
             raise error.HTTPError(req.full_url, 400, 'bad', {}, io.BytesIO(json.dumps({'error': {'message': f'Input rejected: "{HEBREW["description"]}"'}}, ensure_ascii=False).encode()))
         if mode == 'down':
@@ -121,6 +155,20 @@ def test_the_customers_own_words_never_reach_the_log_but_the_providers_reason_do
     assert '[INPUT]' in logged and 'HTTP 400' in logged and 'Input rejected' in logged and 'claude-sonnet-5-5' in logged
 
 
+@pytest.mark.parametrize('variant', sorted(ECHO))
+def test_the_customers_words_are_masked_however_the_provider_hands_them_back(monkeypatch, caplog, variant):
+    client, store, t, seen = _real_gateway_client(monkeypatch, 'echo:' + variant)
+    with caplog.at_level(logging.ERROR):
+        r = client.post(URL, json={**BODY, 'description': DESCRIBED[variant]})
+    assert r.status_code == 422, r.text[:200]
+    logged = ' '.join(rec.getMessage() for rec in caplog.records)
+    assert '[INPUT]' in logged and 'HTTP 400' in logged and 'claude-sonnet-5-5' in logged, logged[:400]
+    for word in LEAKS[variant]:
+        assert word.upper() not in logged.upper(), (variant, word, logged[:600])
+    if variant == 'nfd':                    # no accent written as a separate mark may remain: that is the customer's name in pieces
+        assert not any(unicodedata.combining(ch) for ch in logged), logged[:600]
+
+
 def test_a_translation_failure_message_is_added_only_when_the_model_call_failed(monkeypatch):
     client, store, t, seen = _real_gateway_client(monkeypatch, 'ok')
     t.fail_on = {1}                                                      # the translation is fine; the IMAGE provider fails
@@ -174,3 +222,53 @@ def test_a_cause_that_cannot_be_formatted_still_ends_in_the_loud_translation_err
             gateway_translator(Gateway())('ילד מחייך')
     assert got.value.translation_failed and got.value.details == ('Unprintable',)
     assert any('could not be formatted' in rec.getMessage() and 'Unprintable' in rec.getMessage() for rec in caplog.records)
+
+
+HEX = 'ילד בן שש בשם דניאל מחייך'
+
+
+@pytest.mark.parametrize('echo', [_hex_upper(HEX), json.dumps(HEX)[1:-1], urllib.parse.quote(HEX), urllib.parse.quote(HEX).lower()])
+def test_escaped_echoes_are_masked_by_the_function_itself_in_either_hex_case(echo):
+    from omni_prod.image_prompt import failure_details
+    (d,) = failure_details(RuntimeError('rejected: ' + echo + ' (temperature)'), HEX)
+    assert d == 'RuntimeError: rejected: [INPUT] (temperature)'
+
+
+def test_the_diagnostic_text_of_a_provider_stays_readable_beside_a_long_customer_text():
+    from omni_prod.image_prompt import failure_details
+    said = 'ילד בן שש בשם דניאל מחייך ומחזיק עפיפון אדום'
+    for why in ('temperature may only be set to 1 when thinking is enabled', 'max_tokens: 200 is below the minimum', 'model refused (stop_reason=refusal)',
+                'empty model response (stop_reason=max_tokens)', 'Connection reset by peer', 'HTTP 429: rate limited', 'remaining budget is too small'):
+        (d,) = failure_details(RuntimeError(f'{why}: "{said}"'), said)
+        assert d == f'RuntimeError: {why}: "[INPUT]"', d
+
+
+def test_the_mask_is_fast_for_a_long_source():
+    import time
+    from omni_prod.image_prompt import failure_details
+    source = ('ילד בן שש בשם דניאל מחייך ומחזיק עפיפון אדום ' * 3000)[:100000]
+    began = time.perf_counter()
+    for _ in range(5):
+        failure_details(RuntimeError('x' * 100 + ' ילד בן שש בשם דניאל מחייך ומחזיק עפיפון אדום ' * 5 + 'y' * 100), source)
+    assert (time.perf_counter() - began) / 5 < 0.25            # a bound with room for a slow CI machine; measured: about 15 ms
+
+
+def test_the_mask_comes_before_the_cut_so_a_customer_fragment_at_the_limit_disappears():
+    from omni_prod.image_prompt import failure_details
+    said = 'ABCDEFGHIJKLMNOP'
+    (d,) = failure_details(RuntimeError('x' * 175 + said), said)          # 14 + 175 characters, then 11 of the customer's 16 before the cut
+    assert 'ABCDE' not in d and len(d) <= 200
+
+
+def test_the_redaction_comes_before_the_mask_so_a_key_that_overlaps_the_customers_text_is_redacted_whole():
+    from omni_prod.image_prompt import failure_details
+    key = 'sk-ant-api03-' + 'A' * 40
+    (d,) = failure_details(RuntimeError(f'rejected {key}'), 'A' * 20)    # the customer wrote a run that sits inside the key
+    assert d == 'RuntimeError: rejected [REDACTED]' and 'sk-ant' not in d
+
+
+def test_a_source_with_new_lines_double_spaces_and_tabs_is_matched_by_its_collapsed_echo():
+    from omni_prod.image_prompt import failure_details
+    source = 'ילד בן שש בשם דניאל\nמחייך  ומחזיק עפיפון\tאדום\n\nבקשה נוספת מהלקוח'
+    (d,) = failure_details(RuntimeError('rejected: ' + ' '.join(source.split()) + ' (max_tokens)'), source)
+    assert d == 'RuntimeError: rejected: [INPUT] (max_tokens)'

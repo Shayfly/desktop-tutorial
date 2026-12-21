@@ -390,7 +390,7 @@ class TheScreenShowsTheSentenceInItsLanguage(unittest.TestCase):
         # no sentence for the screen's language, or no usable `messages` at all: the plain `message`, as before this change
         only_he = {**body, 'messages': {'he': said['he']}}
         self.assertEqual(run_js(f'explain(new ApiError(422, {json.dumps(only_he)}))', lang='en'), message)
-        for broken in (None, 'text', ['a', 'b'], {}):
+        for broken in (None, 'text', ['a', 'b'], {}, {'he': 7}):
             with self.subTest(messages=broken):
                 self.assertEqual(run_js(f'explain(new ApiError(422, {json.dumps({**body, "messages": broken})}))', lang='he'), message)
         # only a 422 of the hero card is read this way

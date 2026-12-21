@@ -46,41 +46,93 @@ class ImagePromptError(RuntimeError):
 
 
 MIN_INPUT_RUN = 12          # a run this long that is also in the customer's text is the customer's text, not a diagnosis
+_ESCAPES = re.compile(r'\\u([0-9a-fA-F]{4})|((?:%[0-9a-fA-F]{2})+)')      # \uXXXX (either hex case) and a %XX run, as a provider echoes Hebrew
+
+
+def _units(line: str) -> list:
+    """(character, start, end) of `line` with its \\uXXXX and %XX (UTF-8) escapes decoded; a decoded character carries the span of
+    the whole escape it came from, so masking it hides the whole escape."""
+    out, pos = [], 0
+
+    def raw(lo, hi):
+        out.extend((line[k], k, k + 1) for k in range(lo, hi))
+    for m in _ESCAPES.finditer(line):
+        raw(pos, m.start())
+        if m.group(1):
+            out.append((chr(int(m.group(1), 16)), m.start(), m.end()))
+        else:
+            try:
+                out.extend((ch, m.start(), m.end()) for ch in bytes.fromhex(m.group(2).replace('%', '')).decode('utf-8'))
+            except ValueError:                       # not UTF-8: it stays as written
+                raw(m.start(), m.end())
+        pos = m.end()
+    raw(pos, len(line))
+    return out
+
+
+def _normalised(units: list) -> tuple[str, list]:
+    """The comparison form of `units` and, for each of its characters, the span of `line` it came from: NFC (an accent typed as one
+    character or as two is the same), case-folded, and every run of white space or underscores one space."""
+    import unicodedata
+    chars, spans, i = [], [], 0
+    while i < len(units):
+        j, lo, hi = i + 1, units[i][1], units[i][2]
+        while j < len(units) and unicodedata.combining(units[j][0]):
+            lo, hi, j = min(lo, units[j][1]), max(hi, units[j][2]), j + 1
+        cluster = ''.join(u[0] for u in units[i:j])
+        if cluster == '_' or cluster.isspace():
+            if chars and chars[-1] == ' ':
+                spans[-1] = (spans[-1][0], hi)
+            else:
+                chars.append(' ')
+                spans.append((lo, hi))
+        else:
+            for ch in unicodedata.normalize('NFC', cluster).casefold():
+                chars.append(ch)
+                spans.append((lo, hi))
+        i = j
+    return ''.join(chars), spans
 
 
 def _mask_input(line: str, source: str) -> str:
     """Replace every run of MIN_INPUT_RUN or more characters of `line` that also occurs in `source` (what the customer wrote,
-    which a provider's 400 may echo back) with [INPUT]. A source (or a run) shorter than that is kept: it is diagnostic, not private.
-    The source is also tried in the JSON-escaped form (\\uXXXX) in which a provider's error body usually carries Hebrew."""
-    import json
+    which a provider's 400 may echo back) with [INPUT]. The comparison ignores what a provider or the log line changes in
+    the echo: case, NFC/NFD, runs of white space and underscores, \\uXXXX and %XX escapes. A run shorter than that is
+    kept: it is diagnostic (a parameter name, a limit), not private."""
+    import unicodedata
     n = MIN_INPUT_RUN
-    forms = {source, json.dumps(source)[1:-1], source.encode('unicode_escape').decode('ascii')}
-    grams = {f[i:i + n] for f in forms if len(f) >= n for i in range(len(f) - n + 1)}
-    if not grams:
+    src = re.sub(r'[\s_]+', ' ', unicodedata.normalize('NFC', source).casefold())
+    if len(src) < n:
         return line
-    covered = [False] * len(line)
-    for i in range(len(line) - n + 1):
-        if line[i:i + n] in grams:
-            for j in range(i, i + n):
-                covered[j] = True
-    out, i = [], 0
-    while i < len(line):
-        if covered[i]:
-            while i < len(line) and covered[i]:
-                i += 1
-            out.append('[INPUT]')
+    text, spans = _normalised(_units(line))
+    hidden = []
+    for i in range(len(text) - n + 1):
+        if text[i:i + n] in src:
+            hidden.extend(spans[i:i + n])
+    if not hidden:
+        return line
+    merged = []
+    for lo, hi in sorted(set(hidden)):
+        if merged and lo <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], hi)
         else:
-            out.append(line[i])
-            i += 1
+            merged.append([lo, hi])
+    out, pos = [], 0
+    for lo, hi in merged:
+        out.append(line[pos:lo])
+        out.append('[INPUT]')
+        pos = hi
+    out.append(line[pos:])
     return ''.join(out)
 
 
 def failure_details(exc: BaseException, source: str = '') -> tuple[str, ...]:
     """`Type: short message` as lines of at most 200 characters, one line, through the platform's one redaction layer. The router's
     "all model routes failed: <model>: <why>; <model>: <why>" becomes one line PER ROUTE, so no route's reason is cut away by
-    the others (the model that answers is usually the last one). ORDER, locked by a test: split, redact, mask the customer's own
-    text (`source`), and only then cut to 200 characters (a cut first would leave half a key or half the customer's text that
-    neither the redaction nor the mask recognises)."""
+    the others (the model that answers is usually the last one). ORDER, each step locked by a test: split, redact (so a key that overlaps
+    the customer's text is redacted whole, not left in pieces by the mask), mask the customer's own text (`source`), and only
+    then cut to 200 characters (a cut first would leave half a key or half the customer's text that neither the redaction
+    nor the mask recognises)."""
     from .secret_redaction import redact
     name = type(exc).__name__
     text = ' '.join(str(exc).split())
