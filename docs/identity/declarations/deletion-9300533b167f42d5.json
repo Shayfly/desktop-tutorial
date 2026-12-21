@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "f080ff5f0da9c15f76aa438e1ca968bf9cb7780ce9cd85d5aad3ff5781133292",
+ "reason": "#855 (follow-up of #839) replaces the HUD-layer step comment: the browser test and control counts, and the step's time estimate now measured (33 controls, 253 s serial)",
+ "pr": "855",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: not signed. Claude Code does not sign its own declarations; the coordinator signs after review (as for #839)."
+}
