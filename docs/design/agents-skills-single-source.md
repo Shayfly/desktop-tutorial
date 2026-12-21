@@ -53,7 +53,7 @@ IMPLEMENTED ("model instruction only"), **whether or not its runtime skill has s
 
 **The runtime → Agent OS link exists for 5 runtime skills only.** Agent OS `implementation_location` names
 `DATA_INTEGRITY`, `FORM_VALIDATION`, `TEXT_LOCALE`, `UI_STATES` and `VISUAL_DESIGN`; `TEXT_LOCALE` backs 6 Agent OS
-skills (the coordinator's reviewer counted 5; the command in section 9 gives 6 on `341c4b4`). The other **20 runtime
+skills (the command in section 9 gives 6 on `341c4b4`; the reviewer of `fdc22d2b` counted 6 as well). The other **20 runtime
 skills and all 31 gate units are named by no Agent OS skill** ("orphans"). Linking an orphan means editing an
 `implementation_location`, and `status_of` (`audit.py:50-61`) turns that into a `status` change the planner reads. The
 reviewer's example: `accessibility_design` and `game_loop_design` go from NOT_IMPLEMENTED to IMPLEMENTED, and the
@@ -156,8 +156,10 @@ Provenance (B2):
   `build_jobs.evidence_json -> 'economics_quote' -> 'components' ->> 'nightly_selftest'` only:
   - the flag is written at `investor_app.py:364-365`;
   - it is read strictly by `stage_routing.quote_nightly_selftest` (`stage_routing.py:121-130`);
-  - it is put into the job's evidence at `investor_app.py:3903`, inserted by `job_repository.py:346-357`, and kept by
-    the worker at `worker_tasks.py:1994`.
+  - it is put into the job's evidence at `investor_app.py:3903` and inserted by `job_repository.py:346-357`;
+  - every final write of the worker replaces the evidence, because `evidence_json = COALESCE(%s::jsonb, evidence_json)`
+    (`job_repository.py:143`) replaces and does not merge. Each final write therefore carries `economics_quote` again:
+    `worker_tasks.py:1994`, `:2024`, `:2055`, `:2082` and `:2105`.
   The coordinator's trace cited other lines (`investor_app.py:3694/:3831`, `worker_tasks.py:2046`). The lines here are
   the ones on `341c4b4`. The query does **not** filter on `founder_test`: every owner build carries it
   (`investor_app.py:362-363`). Rehearsal builds (`rehearsal.py:141,330`, `project_id='rehearsal'`) are **not traced**
@@ -224,13 +226,25 @@ Hard limits that step 5's tests assert:
 ## 5. Migration: small reversible steps
 
 One PR per step: docs, code, tests and negative controls, full CI green on its head SHA. The planner reads the `status`
-of each row of `AGENT_OS_REGISTRY.json` (`registry_view.py:29`) and `TRUTH_MATRIX.json`. Steps 1 to 8 change neither
-`status` nor `TRUTH_MATRIX.json`. Step 3 holds that only by the no-move rule, and a test checks it: `status_of` gives the
-same result for every record before and after. The **pipeline source identity does change**, and each row says so:
+of each row of `AGENT_OS_REGISTRY.json` (`registry_view.py:29`; it reads `status` and `allowed_skills` only) and the row
+statuses of `TRUTH_MATRIX.json`. Steps 1 to 8 change no `status` and no truth-matrix row status. Step 3 holds that only
+by the no-move rule, and a test checks it: `status_of` gives the same result for every record before and after.
+The **files** still change:
+- A link in step 3 rewrites `implementation_location` in `AGENT_OS_REGISTRY.json`, a byte-compared data input of the
+  gate closure.
+- It also rewrites the `implementation` field of `TRUTH_MATRIX.json`, the union of the locations, for the links whose
+  target is in a truth-matrix row: 16 of the 82 possible targets. The reviewer's proof: linking `API_DESIGN` →
+  `mobile_view_test` gives a different `TRUTH_MATRIX.json` with equal row statuses.
+- Step 3 therefore regenerates both files with their generators (AGENTS.md rule 3), and it changes the source identity.
+  The planner is not affected.
+The **pipeline source identity does change** in these steps, and each row says so:
 - steps 2 (`agent_os/agents.py`), 4 (`agents_registry.py`, `skills_registry.py`, `agent_os/agents.py`) and 7
   (`product_review.py`) edit files in the gate closure (`pipeline_identity.closure()`, `:211`);
 - step 7's flag is not in `FLAG_NAMES` (`pipeline_identity.py:77`), so its code counts in the source identity;
-- step 3 edits `skill_catalog.py` and `agent_os/skills.py`, which are **not** in the closure;
+- step 3 edits `skill_catalog.py` and `agent_os/skills.py`, which are not in the closure today, and regenerates
+  `AGENT_OS_REGISTRY.json` (a data input) and `TRUTH_MATRIX.json`;
+- if step 4 makes `skills_registry.py` (in the closure) import `MASTER_SKILL_ALIASES` from `agent_os/skills.py`, then
+  `agent_os/skills.py` enters the closure from step 4 on;
 - step 5 adds `plan_state` to `AGENT_OS_REGISTRY.json`, a byte-compared data input (`pipeline_identity.data_inputs()`,
   `:229`).
 In every case only `digest()` (`pipeline_identity.py:295`, what the pipeline says) must stay equal. `docs/gate-freeze.json`
@@ -241,7 +255,7 @@ Revert = `git revert` of that PR; no step writes data.
 |---|---|---|---|
 | 1 | `PLAN_STATE` gains the MASTER words and the 5 `skill_effect` words, with reasons | none (report) | drop `FINDING_CLEARED` → unmapped-word test fails; map `GUIDANCE_ONLY` to `CONNECTED` → rule test fails; drop `NOT_CONFIGURED` → MASTER-coverage test fails |
 | 2 | `AgentRole.agent_keys`; `_EXTRA_VERIFIERS` absorbed (the 3 names are mapped to existing agents; `AGENTS` stays 54; the 25 skills' verifiers resolve); report of the 32 skills whose `primary_agent` lacks them in `allowed_skills` and of the **289 skills allowed to no agent** (a finding list, not a failure; no permission changed) | none for builds; **closure files change** (`agents.py`), `digest()` equal | unknown key in `agent_keys` → fails; bound role with `()` and no reason → fails; verifier outside both namespaces → fails |
-| 3 | `SkillSpec.skill_key`. Orphans are linked through `implementation_location` **only where every `status_of` result stays the same**. Every other runtime skill and gate unit goes into `UNLINKED` (key → reason) in `agent_os/skills.py`: today up to 20 runtime skills and 31 units. A generated cross-reference doc with a currency test (AGENTS.md rule 3 pattern). Files edited: `skill_catalog.py` and `agent_os/skills.py`, outside the closure. | none for builds; `status` identical for every record (asserted); prompts unchanged | a new orphan missing from `UNLINKED` → fails; a link that moves a status (e.g. `accessibility_design` NOT_IMPLEMENTED → IMPLEMENTED) → the status-equality test fails; alias to an unknown key → fails; hand-edited cross-reference → currency test fails |
+| 3 | `SkillSpec.skill_key`. Orphans are linked through `implementation_location` **only where every `status_of` result stays the same**. Every other runtime skill and gate unit goes into `UNLINKED` (key → reason) in `agent_os/skills.py`: today up to 20 runtime skills and 31 units. A generated cross-reference doc with a currency test (AGENTS.md rule 3 pattern). Files edited: `skill_catalog.py` and `agent_os/skills.py` (outside the closure today); regenerated: `AGENT_OS_REGISTRY.json` (`implementation_location`, a byte-compared data input) and `TRUTH_MATRIX.json` (`implementation`, for the up to 16 targets in its rows). | none for builds; `status` and truth-matrix row statuses identical for every record (asserted); prompts unchanged; **source identity changes** through the data input, `digest()` equal | a new orphan missing from `UNLINKED` → fails; a link that moves a status (e.g. `accessibility_design` NOT_IMPLEMENTED → IMPLEMENTED) → the status-equality test fails; alias to an unknown key → fails; hand-edited cross-reference → currency test fails |
 | 4 | MASTER statuses by the explicit rule of section 3; `render_truth_files` output (`MASTER_*_REGISTRY.json`, `M4_95_MACHINE_TRUTH.json`) regenerated; `version` asserted byte-identical | spec `version` unchanged (asserted); **closure files change**, `digest()` equal; MASTER status words may change in the regenerated files, listed per entry in the PR | hard-code PARTIAL back → derived-status test fails; change `version` → identity test fails; map an Agent OS word to a non-`CapabilityStatus` value → fails |
 | 5 | `plan_state` added to `AGENT_OS_REGISTRY.json` rows and to `registry_audit` output, from section 4. `vstatus or CONNECTED` removed: with no snapshot, the 14 CONNECTED runtime skills show IMPLEMENTED. `status` and `TRUTH_MATRIX.json` untouched. Also the snapshot sha256/digest check, the expiry fallback and the daily `as_of` freshness check | **none for the planner**; `AGENT_OS_REGISTRY.json` (a byte-compared gate data input) changes, `digest()` equal | set `plan_state` CONNECTED for `file_create` → router/feasibility output **identical** (B1 control); restore `vstatus or CONNECTED` → fails; `GUIDANCE_ONLY` reaches CONNECTED → fails; self-verified or recorder self-written task counted → fails; snapshot without a resolvable successful main run → refused; staleness from today instead of `as_of` → fails |
 | 6 | **HELD for the owner**: delete MASTER modules and `registry_key`; `product_architect` reads Agent OS | changes the spec of new builds | designed after the decision |
@@ -255,10 +269,11 @@ evidence, and it is behind a flag.
 ## 6. What stays unchanged
 
 - **No schema change.** Inputs read existing columns. Any later column or table is HELD for the owner.
-- No provider, model, routing, pricing or budget change. No change to prompts or generated output. Steps 2, 4, 5 and 7
+- No provider, model, routing, pricing or budget change. No change to prompts or generated output. Steps 2, 3, 4, 5 and 7
   change the pipeline's source identity (closure files or a data input) but not `digest()`.
-- **The planner sees the same inputs.** `status`, `TRUTH_MATRIX.json`, and router, feasibility and supervisor decisions
-  are unchanged (step 5 control).
+- **The planner sees the same inputs.** `status`, `allowed_skills`, the truth-matrix row statuses, and router,
+  feasibility and supervisor decisions are unchanged (step 5 control). `AGENT_OS_REGISTRY.json` and `TRUTH_MATRIX.json`
+  do change as files: steps 3 and 5 regenerate them with their generators.
 - No production write. Production reads only through the snapshot workflow running the one aggregate script
   (`scripts/skill_effect_aggregate.py`), after the owner decides.
 - The required checks (`test`, `validate`) and the frozen workflows are not touched.
