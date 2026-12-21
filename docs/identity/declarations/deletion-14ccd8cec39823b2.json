@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
  "deleted_sha256": "97d8153593eaae60836c374d917cbfaad81fe97550e4cbbd8530170bf83ed935",
- "reason": "the build and change jobs asked project_memory_mode() for every account; they now ask effective_project_memory_mode(<their request's user_id>) so record runs for the owner's account only (#836 review); the comment line naming the import is replaced in place",
+ "reason": "the build and change jobs asked project_memory_mode() for every account; they now ask effective_project_memory_mode(<their request's user_id>) so record runs for the owner's account only (#836 review). The four deleted lines are the two imports of project_memory_mode and its two calls, each replaced in place",
  "pr": "836",
  "author": "claude",
  "reviewer": "pending",

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/memory.py",
+ "deleted_sha256": "1ecb4af65bf90401c58148f7d5e6e4a96df2bda3d0359aa61065ab541a364cf9",
+ "reason": "re-review of #836 (B2): fix_marks appended the lower-cased line, so the redaction later ran on lower-cased text and missed the case-sensitive key patterns; the append line is replaced in place by one that stores redact(raw).lower()",
+ "pr": "836",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "PENDING: not signed. The coordinator's instruction on #836 (2026-12-21): declarations are signed only after an independent review of the new head."
+}
