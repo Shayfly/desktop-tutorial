@@ -30,6 +30,7 @@ background:linear-gradient(180deg,#fff,#ffd166);-webkit-background-clip:text;bac
 .stat span{font-size:13px;opacity:.7}.stat b{font-size:26px}
 #screen-btn{font:inherit;font-size:22px;font-weight:800;min-width:200px;min-height:60px;border:0;border-radius:18px;padding:0 34px;cursor:pointer;color:#0b1020;
 background:linear-gradient(180deg,#fff,#ffd166);box-shadow:0 10px 30px rgba(255,209,102,.35),inset 0 -3px 0 rgba(0,0,0,.12);transition:transform .12s}
+#screen-fit{font:inherit;font-size:18px;font-weight:700;min-height:48px;border-radius:14px;padding:0 24px;cursor:pointer;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3)}#screen-fit[hidden]{display:none}
 #screen-btn:active{transform:scale(.96)}#screen-btn:focus-visible{outline:4px solid #fff;outline-offset:4px}
 .chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(6,10,22,.72);
 color:#fff;line-height:0;display:grid;place-items:center;padding:0;backdrop-filter:blur(4px);cursor:pointer}.chip svg{display:block}
@@ -74,11 +75,16 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages', 'sprites'}:
-        raise ValueError(f'art has only hero, stages and sprites, not {sorted(set(art) - {"hero", "stages", "sprites"})}')
+    if set(art) - {'hero', 'stages', 'sprites', 'walk'}:
+        raise ValueError(f'art has only hero, stages, sprites and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "walk"})}')
     for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
         if not ART_PATH.match(p):
             raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
+    walk = art.get('walk') or []
+    if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()) or any(
+            w is not None and not (isinstance(w, dict) and set(w) == {'walk_top', 'walk_bottom'} and all(isinstance(w[k], (int, float)) and not isinstance(w[k], bool) for k in w) and 0 <= w['walk_top'] < w['walk_bottom'] <= 1)
+            for w in walk):
+        raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom} with 0 <= walk_top < walk_bottom <= 1')
     sprites = art.get('sprites') or {}
     if not isinstance(sprites, dict):
         raise ValueError('art sprites are {role: path}')

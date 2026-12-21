@@ -18,9 +18,9 @@
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
   var WORDS = {
-    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
-    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز' },
-    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device' } };
+    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה', turned: 'המסך הסתובב', turnedText: 'המשחק נעול לכיוון שהתחיל בו. אפשר להמשיך כך, או להתאים אותו למסך (המשחק מתחיל מחדש).', fitScreen: 'התאם למסך' },
+    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز', turned: 'تم تدوير الشاشة', turnedText: 'اللعبة مقفلة على الاتجاه الذي بدأت به. يمكنك المتابعة هكذا أو ملاءمتها للشاشة (تبدأ اللعبة من جديد).', fitScreen: 'ملاءمة الشاشة' },
+    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device', turned: 'The screen turned', turnedText: 'The game is locked to the way it started. Carry on like this, or fit it to the screen (the game starts over).', fitScreen: 'Fit to screen' } };
   var EASE = {
     linear: function (t) { return t; }, in: function (t) { return t * t; }, out: function (t) { return 1 - (1 - t) * (1 - t); },
     inOut: function (t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; },
@@ -217,6 +217,14 @@
       if (state === 'idle') return base;
       var role = state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       return ready(spriteImgs[role]) ? role : base; };
+    // The ground the background draws: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height, declared by the request to the painter, never measured; art.walk[i]).
+    // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of the walkable band, 1 = the near edge) for the stage picture i, as Studio.art.backdrop lays it out on THIS screen
+    // (cover fit, centred), so after a turn or at another scale the feet stay on the drawn floor. Without the declaration, or while the picture loads, it returns fallback (the game's own line), else null.
+    g.groundY = function (i, frac, fallback) {
+      var w = (ART.walk || [])[i], im = stageImgs[i], f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
+      if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im) || typeof f !== 'number' || !isFinite(f)) return fb;
+      var ih = im.naturalHeight, iw = im.naturalWidth, sc = Math.max(g.H / ih, g.W / iw), h = ih * sc, y0 = (g.H - h) / 2;
+      return y0 + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -325,7 +333,7 @@
     // The world is laid out by the game when a play begins (init). A turned phone changes g.W x g.H, but a play already running keeps the world it began in (lock), drawn whole and centred
     // at the new scale, so every position the game stored stays on its ground and in proportion (the owner's game, 2026-12-21: after a turn the fighters floated, small, in a corner).
     // A game that wants the new shape defines relayout(g, prev): it is called once per change with prev = {W, H} of the old layout, and the world then takes the new size.
-    var lock = null, pendingPrev = null;
+    var lock = null, pendingPrev = null, turnedNotice = false;
     // A page zoomed by a pinch (visualViewport.scale > 1) must not be laid out from its zoomed window: the layout is kept, and the zoom is undone (resetZoom).
     function zoomed() { var v = window.visualViewport; return !!v && v.scale > 1.01; }
     var viewMeta = document.querySelector('meta[name=viewport]'), VIEW_OK = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover', resetAt = 0;
@@ -338,12 +346,13 @@
       var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
       var W, H;
       if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
-      if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { W = lock.W; H = lock.H; } }
+      if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { W = lock.W; H = lock.H; turnedNotice = g.status === 'playing'; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
       view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
       g.W = W; g.H = H; g.scale = view.s;
       g.safe = { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
+      if (turnedNotice) { turnedNotice = false; if (g.status === 'playing') { g.status = 'paused'; show(L.turned, L.turnedText, L.resume); fitBtn.hidden = false; } }
       if (pendingPrev) { var pv = pendingPrev; pendingPrev = null; if (g.status === 'playing' || g.status === 'paused') def.relayout(g, { W: pv.W, H: pv.H }); }
     }
     var vox = 0, voy = 0;
@@ -418,13 +427,15 @@
     }
     var screenEl = document.getElementById('screen'), sTitle = document.getElementById('screen-title'), sText = document.getElementById('screen-text'),
         sStats = document.getElementById('screen-stats'), sBtn = document.getElementById('screen-btn'), sProgress = document.getElementById('screen-progress'), muteBtn = document.getElementById('mute'), pauseBtn = document.getElementById('pausebtn');
+    var fitBtn = document.createElement('button'); fitBtn.id = 'screen-fit'; fitBtn.type = 'button'; fitBtn.hidden = true; fitBtn.textContent = L.fitScreen; screenEl.appendChild(fitBtn);
+    fitBtn.addEventListener('click', function () { g.sound.unlock(); begin(); });      // a play begun again lays out for the screen as it is: no position of the old shape is carried over
     muteBtn.setAttribute('aria-label', L.mute); pauseBtn.setAttribute('aria-label', L.pause); muteBtn.innerHTML = ICONS.sound; pauseBtn.innerHTML = ICONS.pause;
     muteBtn.addEventListener('click', function () { g.sound.setMuted(!g.sound.muted()); muteBtn.innerHTML = g.sound.muted() ? ICONS.muted : ICONS.sound; muteBtn.setAttribute('aria-pressed', String(g.sound.muted())); });
     pauseBtn.addEventListener('click', function () { togglePause(); });
     function show(title, text, btn, stats) {
       sTitle.textContent = isolate(title); sText.textContent = isolate(text || ''); sBtn.textContent = btn; sStats.innerHTML = '';
       (stats || []).forEach(function (s) { var d = document.createElement('div'); d.className = 'stat'; var a = document.createElement('span'), b = document.createElement('b'); a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1])); d.appendChild(a); d.appendChild(b); sStats.appendChild(d); });
-      sProgress.hidden = true; screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
+      sProgress.hidden = true; fitBtn.hidden = true; screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
     }
     // The start screen: how to play (a keyboard hint only where there is no touch), and the player's saved progress when there is some (g.progress). Never in play.
     function startText() { return touchCapable ? withoutKeyHints(T.start) : T.start + (T.keys ? ' ' + T.keys : ''); }
