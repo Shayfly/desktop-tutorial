@@ -7,7 +7,7 @@ code default (unset = off) is not touched.
 """
 import unittest
 
-from tests.test_write_env_dedicated_secrets import run, values
+from tests.test_write_env_dedicated_secrets import run, values, worker_env
 
 
 class ProjectMemoryDefault(unittest.TestCase):
@@ -34,6 +34,13 @@ class ProjectMemoryDefault(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(values(dotenv, 'OMNI_PROJECT_MEMORY'), [''])
         self.assertEqual(project_memory_mode({'OMNI_PROJECT_MEMORY': ''}), 'off')
+
+    def test_a_commented_line_is_not_a_value(self):
+        """Review of #836: only a line that STARTS with the key counts; a comment that mentions it does not."""
+        code, out, dotenv = run({'WORKER_ENV': worker_env() + '\n# OMNI_PROJECT_MEMORY=off'})   # WORKER_ENV is copied as is
+        self.assertEqual(code, 0, out)
+        self.assertIn('# OMNI_PROJECT_MEMORY=off', dotenv)
+        self.assertEqual(values(dotenv, 'OMNI_PROJECT_MEMORY'), ['record'])
 
     def test_the_written_value_is_a_value_the_worker_accepts_and_never_inject(self):
         from omni_prod.conversation.memory import project_memory_mode

@@ -23,6 +23,23 @@ from tests.test_m3_preview_logic import BuildHarness
 TEXT_FIELDS = {'sha256', 'chars', 'sections', 'missing'}
 
 
+
+# #836: record and inject apply to the owner's account only (memory.effective_project_memory_mode). These tests exercise the
+# M2 behaviour of a mode that IS on, so they run as the owner; the gating itself is tested on the real check in
+# tests/test_project_memory_scope.py.
+_OWNER_PATCH = None
+
+
+def setUpModule():
+    global _OWNER_PATCH
+    from unittest import mock as _mock
+    _OWNER_PATCH = _mock.patch('omni_prod.conversation.memory._is_owner', return_value=True)
+    _OWNER_PATCH.start()
+
+
+def tearDownModule():
+    _OWNER_PATCH.stop()
+
 class CountingPool:
     """A pool that is never supposed to be asked; counts the asks (a statement is a connection)."""
 

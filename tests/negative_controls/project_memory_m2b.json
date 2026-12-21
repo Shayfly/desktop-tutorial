@@ -1,7 +1,8 @@
 {
  "pr": "project-memory-m2b",
  "sha256": [
-  "tests/test_write_env_project_memory.py"
+  "tests/test_write_env_project_memory.py",
+  "tests/test_project_memory_scope.py"
  ],
  "controls": [
   {
@@ -18,6 +19,7 @@
     "tests/test_write_env_project_memory.py"
    ],
    "expect_failed": [
+    "test_a_commented_line_is_not_a_value",
     "test_absent_value_becomes_record",
     "test_the_written_value_is_a_value_the_worker_accepts_and_never_inject"
    ]
@@ -55,6 +57,7 @@
     "tests/test_write_env_project_memory.py"
    ],
    "expect_failed": [
+    "test_a_commented_line_is_not_a_value",
     "test_absent_value_becomes_record",
     "test_the_written_value_is_a_value_the_worker_accepts_and_never_inject"
    ]
@@ -74,6 +77,110 @@
    ],
    "expect_failed": [
     "test_an_explicit_empty_value_is_kept_and_reads_as_off"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "fix_marks lines are stored without redaction (a key in the customer's code is kept)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        marks, criteria = [redact(m) for m in marks], [redact(c) for c in criteria]\n",
+     "new": "        marks, criteria = marks, [redact(c) for c in criteria]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_scope.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_change_records_and_a_key_is_redacted"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "acceptance criteria texts are stored without redaction",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        marks, criteria = [redact(m) for m in marks], [redact(c) for c in criteria]\n",
+     "new": "        marks, criteria = [redact(m) for m in marks], criteria\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_scope.py"
+   ],
+   "expect_failed": [
+    "test_a_key_in_an_acceptance_criterion_is_redacted"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "record runs for every account (the owner check is dropped)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/memory.py",
+     "old": "    return mode if mode != 'off' and _is_owner(account_id) else 'off'\n",
+     "new": "    return mode\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_scope.py"
+   ],
+   "expect_failed": [
+    "test_a_non_owner_build_records_nothing",
+    "test_a_non_owner_change_records_nothing",
+    "test_any_other_account_is_off"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the build job does not ask with its own request's user_id",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "effective_project_memory_mode(request.get('user_id')), attempt_pool",
+     "new": "effective_project_memory_mode('usr_test_owner'), attempt_pool"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_scope.py"
+   ],
+   "expect_failed": [
+    "test_a_non_owner_build_records_nothing"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the change job does not ask with its own request's user_id",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "memory_mode = effective_project_memory_mode(request['user_id'])",
+     "new": "memory_mode = effective_project_memory_mode('usr_test_owner')"
+    }
+   ],
+   "targets": [
+    "tests/test_project_memory_scope.py"
+   ],
+   "expect_failed": [
+    "test_a_non_owner_change_records_nothing"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the grep is not anchored (a commented line counts as a value)",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n",
+     "new": "grep -q 'OMNI_PROJECT_MEMORY=' .env || echo \"OMNI_PROJECT_MEMORY=record\" >> .env\n"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_project_memory.py"
+   ],
+   "expect_failed": [
+    "test_a_commented_line_is_not_a_value"
    ]
   }
  ]

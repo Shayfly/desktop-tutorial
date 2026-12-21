@@ -1553,9 +1553,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the build ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
         # The pair is the one on THIS request row: no public id (an unbound request) means no digest.
-        from .conversation.memory import project_memory_mode
+        from .conversation.memory import effective_project_memory_mode
         memory_evidence = _project_memory_evidence(
-            project_memory_mode(), attempt_pool or getattr(workspace, 'pool', None), subject=build_id,
+            effective_project_memory_mode(request.get('user_id')), attempt_pool or getattr(workspace, 'pool', None), subject=build_id,
             internal_key=internal_project_id, public_id=request.get('public_project_id'),
             contract_id=request.get('build_contract_id'))
         # M5 Task 6: a contract-bound product cannot become READY without its
@@ -2615,7 +2615,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     change_binding = None
     shot_billing = shot_credits = None
     memory_evidence: dict = {}
-    from .conversation.memory import project_memory_mode
+    from .conversation.memory import effective_project_memory_mode
     memory_mode = 'off'
 
     try:
@@ -2623,7 +2623,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             preflight()
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the change ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
-        memory_mode = project_memory_mode()
+        memory_mode = effective_project_memory_mode(request['user_id'])     # the owner's account only (#836)
         memory_evidence = _project_memory_evidence(memory_mode, getattr(workspace, 'pool', None), subject=modification_id,
                                                    internal_key=project_id, version_id=source_version_id)
         from . import shot_fix as SF
@@ -3218,6 +3218,8 @@ def _modification_fix_marks_evidence(mode: str, *, modification_id: str, source_
         wanted = set(acceptance_ids or ())
         from .conversation.memory import FIX_CRITERIA_MAX, FIX_MARK_MAX_CHARS
         criteria = [a.text[:FIX_MARK_MAX_CHARS] for a in spec.acceptance if a.id in wanted][:FIX_CRITERIA_MAX]
+        from .secret_redaction import redact             # the customer's own code and words: no key is ever stored (law 8, #836)
+        marks, criteria = [redact(m) for m in marks], [redact(c) for c in criteria]
     except Exception as exc:
         logging.getLogger(__name__).error('PROJECT_MEMORY_FIX_MARKS_FAILED id=%s error=%s', modification_id, type(exc).__name__)
         return {}
