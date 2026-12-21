@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/unittest_shard.py",
+ "deleted_sha256": "808e74e1fb49c0391862aa13bf7c15dd13ceec6f337a233e5d852307ca425440",
+ "reason": "follow-up of #845: the shard split is computed from the file list instead of a full discovery (the union test no longer runs a 15 s discovery inside AcceptanceW's 570 s budget); the replaced lines are rewritten, no test or control is removed (6 controls become 11)",
+ "pr": "claude/validate-shards-cheap-union-v2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: left unsigned at the coordinator's instruction (2026-12-21, infrastructure follow-up of #845); the owner or the coordinator signs"
+}
