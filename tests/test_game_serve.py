@@ -168,6 +168,27 @@ class TheProbesServeThePicturesTheSameWay(unittest.TestCase):
                 compile(src, 'probe', 'exec')
                 self.assertEqual(probe.IMAGE_TYPES, game_serve.IMAGE_TYPES)
 
+    def test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp(self):
+        """The sandbox runs sandbox_script() as ONE file with no package around it, and CI's browser jobs are the only place that ran it before
+        (they failed on 1d821465 with a relative import). Here the script's text is run exactly so, in a fresh interpreter that knows no system
+        types, without a browser: its server must start and answer a webp as image/webp."""
+        driver = ('import mimetypes, runpy, sys, urllib.request\n'
+                  "mimetypes.init(files=[])\nfor t in (mimetypes.types_map, mimetypes.common_types):\n    t.pop('.webp', None)\n"
+                  'ns = runpy.run_path(sys.argv[1], run_name="staged_probe")\n'
+                  "serve = ns.get('serve_dir') or ns['serve_game']\n"
+                  'server, url = serve(sys.argv[2])\n'
+                  "print('TYPE', urllib.request.urlopen(url.rsplit('/', 1)[0] + '/assets/148ai-stage-1.webp', timeout=5).headers['Content-Type'])\n"
+                  'server.shutdown()\n')
+        for probe in (FREE_PROBE, KIT_PROBE):
+            with self.subTest(probe=probe.__name__), tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as own:
+                os.makedirs(os.path.join(d, 'assets'))
+                open(os.path.join(d, 'index.html'), 'w').write('<html></html>')
+                open(os.path.join(d, STAGE), 'wb').write(WEBP.encode('latin-1'))
+                script = os.path.join(own, 'staged_probe.py')
+                open(script, 'w', encoding='utf-8').write(probe.sandbox_script())
+                p = subprocess.run([sys.executable, '-I', '-c', driver, script, d], capture_output=True, text=True, timeout=60, cwd=own)
+                self.assertIn('TYPE image/webp', p.stdout, p.stderr[-1500:])
+
     def test_the_picture_types_are_exactly_the_ones_the_smoke_demands(self):
         self.assertEqual(game_serve.IMAGE_TYPES, {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'})
         for ext, mime in game_serve.IMAGE_TYPES.items():
