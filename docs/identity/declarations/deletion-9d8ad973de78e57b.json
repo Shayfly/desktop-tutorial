@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_art.py",
+ "deleted_sha256": "1a1fee790af6f6b4b50ede595c5c98bd12aa86b8d04e47a48060319d821c660c",
+ "reason": "Tests of the old contract (a failed picture falls back to code) now expect the new one (the build stops loudly, nothing drawn in code); the build cap test pins the mechanism at 1.00; the cap report is 1.50. Deliberate contract change, listed in the PR body.",
+ "pr": "875",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

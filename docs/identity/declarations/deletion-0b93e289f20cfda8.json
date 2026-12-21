@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "694b9e102354218586a69187e4ffd6efd480c62504198414071e64a5d0f0652d",
+ "reason": "Comment lines on the per-build cap say MAX_IMAGES (40) instead of 20, and failure_code maps GameArtFailed to the existing capability_gate_failed message. No gate loosened.",
+ "pr": "875",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

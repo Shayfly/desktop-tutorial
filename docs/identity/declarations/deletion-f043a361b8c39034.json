@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_poses.py",
+ "deleted_sha256": "6e46c8eccfe17eb0fa5c3a50b51525371fbbd77fec48d9dd8814038e701d2478",
+ "reason": "Literals of the cap of 20 become the cap of 40 (FILL = MAX_IMAGES - 1 - STAGES - MAX_POSES); the floor probe mutates to 31 and to 31 poses; assertions kept in strength.",
+ "pr": "875",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
