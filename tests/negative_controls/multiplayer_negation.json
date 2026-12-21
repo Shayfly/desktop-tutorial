@@ -210,12 +210,12 @@
   },
   {
    "id": "MN8",
-   "what": "the lines are not kept: \"Single player: no / Multiplayer: yes\" reads as one clause and a real request is dropped",
+   "what": "`lines` is ignored: the compile path reads the collapsed text, \"Single player: no / Multiplayer: yes\" drops a real request",
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "(lines or prompt).lower()",
-     "new": "(prompt).lower()"
+     "old": "\"\\n\"))) if lines\n                else",
+     "new": "\"\\n\"))) if False\n                else"
     }
    ],
    "targets": [
@@ -312,19 +312,19 @@
   },
   {
    "id": "MN20",
-   "what": "without `lines` the rule reads the collapsed text again: decide() called directly (and the brain/plan endpoints, the live builds, the worker) drops a listed real request",
+   "what": "a caller without `lines` no longer keeps main's rule: it reads the new closed rule on collapsed text, and drops requests main added",
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "(lines or prompt).lower()",
-     "new": "(lines or low).lower()"
+     "old": "else self._has_any(low, \"multiplayer\", \"multi-player\", \"online multiplayer\", \"רב משתתפים\", \"מרובה משתתפים\")):",
+     "new": "else self._asks_multiplayer(low)):"
     }
    ],
    "targets": [
-    "tests/test_multiplayer_negation.py::EveryCallerOfTheBrainKeepsTheLines::test_decide_called_directly"
+    "tests/test_multiplayer_negation.py::EveryCallerWithoutLinesIsMain::test_decide_called_directly_gives_what_main_gave"
    ],
    "expect_failed": [
-    "test_decide_called_directly"
+    "test_decide_called_directly_gives_what_main_gave"
    ]
   }
  ]

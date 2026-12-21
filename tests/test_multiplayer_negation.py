@@ -36,6 +36,7 @@ NOT_ASKED = (
     "2D football game. We cannot do multiplayer",
     "2D football game. We don't want multiplayer",
     "2D football game, I don\u2019t want multiplayer",
+    "משחק כדורגל, אני לא רוצה מרובה משתתפים",
     "2D football game\nNot multiplayer",
     "2D football game \u2014 not multiplayer",
     "2D football game, not multiplayer. Can it have a pause button?",
@@ -167,37 +168,56 @@ class MultiplayerNegationTests(unittest.TestCase):
             self.assertFalse(CapabilityPlanner._asks_multiplayer(p.lower()), p)
 
 
-LISTED = (
+# Review round 5 of #849: a caller that passes no `lines` (the brain/plan endpoints, the live builds, the worker's own
+# brain) keeps main's rule byte for byte. Every input below, the three families of the reviewer included, must give what
+# main's one line gave: has_term on the collapsed text.
+LEGACY_INPUTS = (
     "משחק כדורגל\nפרסומות: לא\nמשחק מרובה משתתפים: כן",
     "2D football game\nSingle player: not wanted\nMultiplayer: yes",
+    "Football game\rads: no\rmultiplayer: yes",
+    "Football game\u2028ads: no\u2028multiplayer: yes",
+    "Football game\x85ads: no\x85multiplayer: yes",
+    "Football game\x0bads: no\x0cmultiplayer: yes",
+    "Football game. Ads: No  Multiplayer: Yes",
+    "Football game.\tAds: No\tMultiplayer: Yes",
+    "no game without multiplayer",
+    "never a game without multiplayer",
+    "בלי משחק בלי מרובה משתתפים",
+    "2D football game, not multiplayer",
+    "2D football game\nNot multiplayer",
+    "a 2D football game with online multiplayer",
+    "2D football game for one player",
+    "משחק כדורגל דו מימדי. לא משחק מרובה משתתפים",
 )
+
+
+def _main_rule(p: str) -> bool:
+    from omni_prod.intent_terms import has_term
+    return has_term(" ".join(p.lower().split()), "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")
 
 
 def _keys(plan: dict) -> set:
     return {r["key"] for r in plan["capabilities"]["requirements"]}
 
 
-class EveryCallerOfTheBrainKeepsTheLines(unittest.TestCase):
-    """Review round 4 of #849: decide() without `lines` read the collapsed text, so a list "Single player: no /
-    Multiplayer: yes" dropped a real request on every path but _compile."""
-
-    def test_decide_called_directly(self):
+class EveryCallerWithoutLinesIsMain(unittest.TestCase):
+    def test_decide_called_directly_gives_what_main_gave(self):
         from omni_prod.universal_brain import OmniUniversalBrain
-        for p in LISTED:
-            self.assertIn("game.multiplayer", {r.key for r in OmniUniversalBrain().decide(p).capabilities.requirements}, p)
-        self.assertNotIn("game.multiplayer", {r.key for r in OmniUniversalBrain().decide("2D football game\nNot multiplayer").capabilities.requirements})
+        for p in LEGACY_INPUTS:
+            got = "game.multiplayer" in {r.key for r in OmniUniversalBrain().decide(p).capabilities.requirements}
+            self.assertEqual(got, _main_rule(p), p)
 
-    def test_the_two_brain_plan_endpoints(self):
+    def test_the_two_brain_plan_endpoints_give_what_main_gave(self):
         from unittest import mock
         from fastapi.testclient import TestClient
         from omni_prod import investor_app as ia
         c = TestClient(ia.app)
         for path, platform in (("/api/v26/brain/plan", ia._v26), ("/api/v27/brain/plan", ia._v27)):
             with mock.patch.object(platform, "account", return_value=None):
-                for p in LISTED:
+                for p in LEGACY_INPUTS:
                     r = c.post(path, json={"prompt": p}, headers={"Authorization": "Bearer x"})
                     self.assertEqual(r.status_code, 200, (path, r.text[:200]))
-                    self.assertIn("game.multiplayer", _keys(r.json()), (path, p))
+                    self.assertEqual("game.multiplayer" in _keys(r.json()), _main_rule(p), (path, p))
 
 
 if __name__ == "__main__":

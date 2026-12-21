@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/capability_planner.py",
  "deleted_sha256": "b7f166b9faebdd3a4b644be568525cbefd158e20499a83af0780ef3104a34fc8",
- "reason": "two lines rewritten in place: the plan() signature gains the optional lines parameter, and the one line that read any mention of multiplayer now calls _asks_multiplayer (a mention is no request only in one closed shape inside its clause: a negator, closed filler words, the term; anything else, a question or a doubt, is a request; it runs on the request with its lines kept). tests/test_multiplayer_negation.py and negative controls MN1-MN20 cover it",
+ "reason": "two lines rewritten in place: the plan() signature gains the optional lines parameter, and the one line that read any mention of multiplayer is now a condition with two branches. With `lines` (only the compile path) it calls _asks_multiplayer, a closed rule: a mention is no request only in one shape inside its clause (a negator, closed filler words, the term); anything else is a request. Without `lines` it is main's line, has_term over the same terms, unchanged. tests/test_multiplayer_negation.py and negative controls MN1-MN20 cover both branches",
  "pr": "849",
  "author": "claude",
  "reviewer": "pending",

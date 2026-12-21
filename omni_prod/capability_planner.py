@@ -711,9 +711,6 @@ class CapabilityPlanner:
         # `lines`: the customer's request with its LINES kept (each negation-stripped alone, product_architect._compile).
         # `prompt` is collapsed to one line by _compile before it gets here, and a list "Single player: no / Multiplayer: yes" then reads
         # as "no ... multiplayer" (review round 3 of #849). Only the multiplayer rule reads it.
-        # Without `lines` (every caller of decide() except _compile: /api/v26 and /api/v27 brain/plan, the live builds, the
-        # worker's own brain) the raw `prompt` still has its lines; it is read the same way (round 4).
-        multi_text = "\n".join(" ".join(ln.split()) for ln in (lines or prompt).lower().split("\n"))
         requested: OrderedDict[str, tuple[str, bool]] = OrderedDict()
         # One ask per KIND of picture (icon, hero, gallery), each with its own purpose and requiredness. Before
         # (2026-11-30, bld_28fdcdc4) every image purpose was merged under the one capability key and kept the first
@@ -794,7 +791,8 @@ class CapabilityPlanner:
         if self._has_any(low, "realtime voice", "real-time voice", "live voice", "voice chat", "שיחה קולית", "קול בזמן אמת"):
             add("media.audio.realtime_voice", "real-time bidirectional voice")
 
-        if self._asks_multiplayer(multi_text):
+        if (self._asks_multiplayer("\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n"))) if lines
+                else self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")):
             add("game.multiplayer", "multiplayer gameplay")
         if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
             add("game.matchmaking", "player matchmaking")
@@ -999,7 +997,7 @@ class CapabilityPlanner:
         "תבנו", "תעשו", "לבנות", "להוסיף", "מסוג", "ברשת"))
     _MULTI_SUBJECT = frozenset((
         "we", "i", "you", "do", "does", "will", "there", "be", "is", "are", "this", "it", "the", "game", "please", "and", "also",
-        "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם"))
+        "אני", "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם"))
 
     @classmethod
     def _asks_multiplayer(cls, low: str) -> bool:
