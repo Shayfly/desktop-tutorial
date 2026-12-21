@@ -39,7 +39,7 @@
   // backup, only what is plainly keyboard and never game text: (a) a bracketed alternative that names a key, "(או החצים)", "(or the arrows)", "(أو الأسهم)"; (b) a sentence that
   // begins with a keyboard marker: the word keyboard (with "on", "with", "using", "via" and "a", "the", "your" before it) followed at once by ":", ",", "?" or a dash:
   // "Keyboard: ...", "On your keyboard, ...", "מקלדת: ...", "עם המקלדת: ...", "لوحة المفاتيح: ...", "باستخدام لوحة المفاتيح: ...". A marker that asks ("Using a keyboard? Arrows
-  // steer.") takes the sentence that answers it too, when that sentence names a key. Nothing else: "the golden key", "dodge the arrows", "(5 magic keys)", "With the keyboard warrior gone" and "on the
+  // steer.") goes with the sentence that answers it when that sentence names a key; otherwise both stay. Nothing else: "the golden key", "dodge the arrows", "(5 magic keys)", "With the keyboard warrior gone" and "on the
   // keyboard of the old piano" stay, and so may a hint written another way ("הקש רווח כדי לקפוץ"), the accepted cost. If nothing is left, the text is shown as written.
   var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
   var KEY = new RegExp('(?:^|' + NL + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|[ובלהמשכ]{0,3}(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|(?:[وفبل]?(?:ال)?)(?:أسهم|مسافة|مفتاح|مفاتيح))(?=$|' + NL + ')', 'i');
@@ -59,9 +59,10 @@
     var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
     var kept = [], answer = false;
     parts.forEach(function (sn) {
-      if (answer) { answer = false; if (KEY.test(sn)) return; }                // the sentence that answers a marker's question ("Using a keyboard? Arrows steer."), when it names a key
-      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }
+      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; kept.push(q); }      // a bare question and its answer go together when the answer names a key ("Using a keyboard? Arrows steer."); otherwise both stay
+      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn) ? sn : false; return; }
       kept.push(sn); });
+    if (answer) kept.push(answer);                                           // a bare question with nothing after it stays
     out = kept.join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
     return out || src.trim(); }
 

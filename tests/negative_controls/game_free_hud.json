@@ -604,7 +604,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }",
+     "old": "      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn) ? sn : false; return; }",
      "new": "      if (KEYBOARD_START.test(sn)) { answer = false; return; }"
     }
    ],
@@ -662,12 +662,12 @@
   },
   {
    "id": "NCH34",
-   "what": "any keyboard line that ends in a question takes the next sentence: \"The dragon awaits!\" disappears after \"Keyboard: ready to play?\"",
+   "what": "any keyboard line that ends in a question takes the next sentence: \"Dodge the arrows!\" disappears after \"Keyboard: ready to play?\"",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }",
-     "new": "      if (KEYBOARD_START.test(sn)) { answer = /[?\\u061f]\\s*$/.test(sn); return; }"
+     "old": "      if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn) ? sn : false; return; }",
+     "new": "      if (KEYBOARD_START.test(sn)) { answer = /[?\\u061f]\\s*$/.test(sn) ? sn : false; return; }"
     }
    ],
    "targets": [
@@ -742,12 +742,32 @@
   },
   {
    "id": "NCH38",
-   "what": "the sentence after a bare keyboard question goes even when it names no key: \"Never heard of it.\" disappears",
+   "what": "a bare keyboard question goes even when its answer names no key: \"Press W to jump.\" is left without its subject",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "      if (answer) { answer = false; if (KEY.test(sn)) return; }",
-     "new": "      if (answer) { answer = false; return; }"
+     "old": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; kept.push(q); }",
+     "new": "      if (answer) { var q = answer; answer = false; if (KEY.test(sn)) return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "expect_failed": [
+    "test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH39",
+   "what": "a bare keyboard question with nothing after it disappears from a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    if (answer) kept.push(answer);",
+     "new": "    if (answer) {}"
     }
    ],
    "targets": [
