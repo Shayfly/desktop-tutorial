@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs.json",
+ "deleted_sha256": "6486b37b846649038062587600d4b21f1764411777bdb295277c4ff4648c9833",
+ "reason": "the cost table is rebuilt from the CI-SHARD-COST lines of the job logs of run 50782165782 (869 files, 1850 s, measured on the CI runner), and its note line now names --from-log; the lines of the previous table (measured locally) are replaced",
+ "pr": "867",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
+}

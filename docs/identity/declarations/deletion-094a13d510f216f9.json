@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
- "path": "scripts/ci_shard_costs.json",
- "deleted_sha256": "2c10906e632255ee6db5850b4859de9546123adc77de8bc1c17e74d380d47766",
- "reason": "the cost table is rebuilt from the CI-SHARD-COST lines of the job logs of run 50782165782 attempt 2 (869 files, 1850 s, measured on the CI runner); the lines of the previous table (measured locally) are replaced",
+ "path": "scripts/ci_shard_costs_refresh.py",
+ "deleted_sha256": "e904c73b96d605646fedd7ff554452467b81d1f2c0b6e537179f0a8a0ad23bfc",
+ "reason": "--from-log rebuilds the table from job logs and refuses logs that do not cover every shard of one run; the usage text, the docstring and the table note name the new mode; the flag check knows three flags",
  "pr": "867",
  "author": "claude",
  "reviewer": "pending",
