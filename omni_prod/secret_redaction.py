@@ -20,16 +20,15 @@ _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')               
 _GOOGLE_KEY = re.compile(r'AIza[0-9A-Za-z_-]{20,}')                                       # Gemini / Google API keys
 _PROVIDER_TOKEN = re.compile(r'\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b'
                              r'|\br8_[A-Za-z0-9]{20,}\b')                                 # GitHub, Replicate
-# The Stripe and Slack shapes (law 8). `\b` is no boundary between two word characters, so a key stayed visible after a
-# JSON-escaped newline (`\n`), an ANSI colour code, `%20`, or `_`; the start therefore accepts those explicitly, and
-# `desk_test_...`, `risk_live_...`, `mark_live_...` (a letter or digit before `sk`) stay untouched.
+# The Stripe and Slack shapes (law 8). NO left boundary: a log line can put a key after any character (a JSON-escaped
+# newline, a 24-bit ANSI code, `\x1b[K`, `%2520`, `\u003c`, `_`), and a boundary missed all of those. The prefix plus a body of 16+
+# characters is specific enough, and an over-redacted log line does no harm. The strict form, with a boundary, is the
+# publish gate in omni_prod/secret_scan.py, where a false hit blocks a customer's site.
 # Copies (they cannot import this file): omni_prod/evidence_export.py (single-file run) and omni_prod/secret_scan.py
 # (loaded alone by scripts/auto_repair.py; stricter shapes, see there). tests/test_redaction_single_layer.py compares the
 # evidence_export copy with these two, flags included.
-_KEY_START = (r'(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2})'
-              + ''.join(rf'|(?<=\x1b\[[0-9;]{{{n}}}m)|(?<=\\u001b\[[0-9;]{{{n}}}m)' for n in range(9)) + ')')
-STRIPE_KEY = re.compile(_KEY_START + r'(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{16,}(?![A-Za-z0-9])')  # secret, restricted, webhook
-SLACK_TOKEN = re.compile(_KEY_START + r'(?:xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}(?![A-Za-z0-9])')           # bot, user, app, config, refresh, legacy
+STRIPE_KEY = re.compile(r'(?:(?:sk|rk)_(?:live|test)|whsec)_[A-Za-z0-9]{16,}')                # secret, restricted, webhook
+SLACK_TOKEN = re.compile(r'(?:xox[abceprs]|xapp)-[A-Za-z0-9-]{10,}')                         # bot, user, app, config, refresh, legacy
 _PEM = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*\Z)', re.DOTALL)  # cut text: to the end
 _JWT = re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*')
 _AWS_KEY = re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')

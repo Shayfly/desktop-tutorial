@@ -90,9 +90,11 @@ def scan_text(text: str, *, path: str = "<memory>") -> list[SecretFinding]:
         for kind, pattern in _PATTERNS:
             m = pattern.search(line)
             if m:
+                if kind in _FILLER_KINDS:             # every match on the line, not the first: a template then a key
+                    m = next((x for x in pattern.finditer(line) if not _is_filler(x.group(0))), None)
+                    if m is None:
+                        continue                  # only templates (XXXXXXXXXXXX) on this line
                 value = m.group(1) if m.groups() else m.group(0)
-                if kind in _FILLER_KINDS and _is_filler(value):
-                    continue                      # a template (XXXXXXXXXXXX), not a key
                 if not _looks_placeholder(value) and not _is_ci_service_credential(kind, path, line):
                     findings.append(SecretFinding(kind, path, idx, line[:160]))
         m = _ASSIGNMENT.search(line)
