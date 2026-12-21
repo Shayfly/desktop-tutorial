@@ -490,7 +490,7 @@
   },
   {
    "id": "P29",
-   "what": "the cap of 20 is 21 for the heroes and enemies of a later round",
+   "what": "the cap of 40 is 41 for the heroes and enemies of a later round",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",

@@ -21,7 +21,7 @@ sprites its game needs in its answer (`sprites`: role, kind, look; `parse_sprite
 picture (the transparent model and check of omni_prod/game_kit/art.py, reused: `check_image`), in one style: every prompt of the game starts with the same
 `style_anchor`, and with OMNI_GAME_ART_REFERENCE=player (game_kit.art.reference_mode, default off) the hero is sent as a reference image. The game draws
 a sprite with g.drawSprite(c, role, x, y, h, opts, fallback): the generated picture when there is one, the code-drawn `fallback` only when that role fell
-back. At most MAX_IMAGES (20) pictures per game, the hero and the stage backgrounds included (`_take_slot`, in code): a role past the cap is drawn in code
+back. At most MAX_IMAGES (40) pictures per game, the hero and the stage backgrounds included (`_take_slot`, in code): a role past the cap is drawn in code
 and the report says so. The idempotency key is the build and the role, so a repair round (the same ArtResult) and a resumed build (the provider's
 journal) pay nothing again. The report lists every role: its source (google or fallback), the reason of a fallback and its quoted_usd.
 """
@@ -48,13 +48,15 @@ STAGE_MOODS = ('bright morning, the first easy area, fresh colours', 'busy midda
 MAX_PHOTO_SIDE = 1024
 MAX_IMAGE_BYTES = 360_000          # one picture as carried: six of them stay under the repository's size bound
 # Spend caps, checked BEFORE each request on the provider's own quote (fail closed: an unpriced quote is refused, so nothing is sent without a number).
-# Per image 0.20 USD and per build 1.00 USD: the build's own cap is 2 USD for a customer (pricing), so the art takes at most half of it; the owner's account
+# Per image 0.20 USD and per build 1.50 USD (1.00 until 2026-12-21): the build's own cap is 2 USD for a customer (pricing), but this module runs only for the owner's account; the owner's account
 # is exempt from that cap and keeps only the runaway bound (25 USD, 400 calls), so these two are this module's own, not a restatement of pricing.
-# 6 pictures at up to 0.20 would be 1.20: the sixth is refused once 1.00 is spent, and says so in the report.
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
-# The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included. At the worker's approved 0.0336 USD a picture
-# 20 of them quote 0.672 USD, under MAX_BUILD_USD: the money cap does not cut the 20.
-MAX_IMAGES = 20
+# A picture over the cap is refused before any request once the quoted total would pass MAX_BUILD_USD, and the report says so.
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.50')
+# The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included; raised to 40 by the owner 2026-12-21 ("אם זה בעיה,
+# אז תגדיל את זה ל-40 ציורים"), owner's account only (this module runs only when OMNI_GAME_FREE_ART is on). At the worker's approved 0.0336 USD a picture
+# 40 of them quote 1.344 USD (an estimate), which MAX_BUILD_USD of 1.00 would have cut at the 30th picture (29 x 0.0336 = 0.9744, 30 x 0.0336 = 1.008). So MAX_BUILD_USD is 1.50:
+# the owner 2026-12-21: 40 pictures; 1.50 USD derives from that order (estimate: 1.344 USD at most, by the picture price in code). Not raised past 1.50; MAX_IMAGE_USD and pricing.FOUNDER_SAFETY_* are untouched.
+MAX_IMAGES = 40
 SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop', 'pose')
 # The pose series of the hero (owner's account only, like every picture here): the hero is the idle pose, and these four are the same character in other poses. Each is
 # a sprite of kind 'pose' whose role is `<hero role>-<suffix>`; it is ALWAYS sent the hero picture as its reference (whatever OMNI_GAME_ART_REFERENCE says), and they
@@ -134,11 +136,20 @@ def hero_prompt(english: str) -> str:
             'Standing, facing right, the whole body in view. The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
 
 
+# The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
+# stand. It is what the REQUEST to Google says, declared in .omni/art.json per stage (walk_top, walk_bottom) with WALK_BASIS; nobody measured the picture.
+WALK_TOP, WALK_BOTTOM = 0.67, 0.95
+WALK_BASIS = 'declared by the request to Google, not measured'
+
+
 def stage_prompt(english: str, n: int, total: int) -> str:
     mood = STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]
     return (style_anchor(english) + '\n'
             f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
-            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground, a clear empty area at the bottom for characters to stand on), no characters, no UI. ' + NEGATIVE)
+            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground), no characters, no UI. '
+            f'The ground the characters walk on is ONE continuous, flat, empty walkway that runs the whole width of the picture and fills the band from {WALK_TOP:.0%} to {WALK_BOTTOM:.0%} of the picture height '
+            'measured from the top (the lower third): a painted street, floor or path seen from the side with texture, markings and soft shadow, and NOTHING standing on it or crossing it: '
+            'no objects, no posts, no stalls, no people, no steps and no gaps. ' + NEGATIVE)
 
 
 _KIND_WORDS = {'hero': 'the hero (the character the player controls)', 'enemy': 'an enemy', 'boss': 'a boss enemy, bigger and more menacing',
@@ -234,7 +245,35 @@ def key_pose(data: bytes, reference: bytes) -> bytes:
     return buf.getvalue()
 
 
-def parse_sprites(raw, heroes=()) -> tuple[list[dict], list[str]]:
+# What the planner keeps first when the game's own plan names more pictures than MAX_IMAGES allows (owner 2026-12-21): the hero, the STAGES backgrounds, then enemies, bosses, items,
+# then the objects of the world, and only what is left goes to the hero's poses, at least MIN_POSES of them. The rest is DROPPED and reported, never drawn in code.
+PLAN_ORDER = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle', 'prop', 'npc', 'projectile')
+MIN_POSES = 2
+MAX_PLANNED = 3 * MAX_IMAGES        # a plan longer than this is not a plan: refused, as before, with the problem named
+
+
+def prioritise(sprites: list[dict], *, stages: int = STAGES, hero_given: bool = False, used: int | None = None) -> tuple[list[dict], list[dict]]:
+    """(kept, dropped) for the game's named sprites. The budget is MAX_IMAGES minus the stage backgrounds minus the cartoon hero of the customer's photo (`hero_given`).
+    World sprites keep the order PLAN_ORDER (then the order the game named them), poses keep walk-a, walk-b, jump, action. At least MIN_POSES poses (when named) are kept
+    before the world takes the rest. `dropped` rows are {'role', 'kind', 'reason'}: the report and the manifest say them, the game's code must not draw them."""
+    budget = MAX_IMAGES - stages - (1 if hero_given else 0)
+    if used is not None:        # a later round: `used` pictures (backgrounds, the hero, every sprite already asked) hold their slots for good; the room is what is left
+        budget = MAX_IMAGES - used
+    heroes = [x for x in sprites if x['kind'] == 'hero']
+    poses = sorted((x for x in sprites if x['kind'] == 'pose'), key=lambda x: next((i for i, suf in enumerate(POSE_SUFFIXES) if x['role'].endswith('-' + suf)), 99))
+    world = sorted((x for x in sprites if x['kind'] not in ('hero', 'pose')), key=lambda x: PLAN_ORDER.index(x['kind']))
+    left = max(0, budget - len(heroes))
+    reserve = min(len(poses), MIN_POSES, left)
+    kept_world = world[:max(0, left - reserve)]
+    kept_poses = poses[:min(len(poses), max(reserve, left - len(kept_world)))]
+    keep = {x['role'] for x in heroes + kept_world + kept_poses}
+    dropped = [{'role': x['role'], 'kind': x['kind'],
+                'reason': f'dropped by the planner: the game named more pictures than the {MAX_IMAGES} per game allow (the hero, {stages} backgrounds, then enemies, bosses, items, objects, then poses): not asked, not drawn in code'}
+               for x in sprites if x['role'] not in keep]
+    return [x for x in sprites if x['role'] in keep], dropped
+
+
+def parse_sprites(raw, heroes=(), *, plan: bool = False) -> tuple[list[dict], list[str]]:
     """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems (nothing is repaired). Absent or null: no sprites.
     More than MAX_IMAGES is a problem: the game must fit the owner's cap of pictures."""
     if raw is None:
@@ -245,11 +284,12 @@ def parse_sprites(raw, heroes=()) -> tuple[list[dict], list[str]]:
     # a pose belongs to a hero: its role is <a hero role>-<suffix>. The hero roles are the kind 'hero' sprites of this answer and `heroes` (decided in an earlier round);
     # with none at all the hero is the cartoon of the customer's photo (g.hero()), whose role name is 'hero'
     hero_roles = {x.get('role') for x in raw if isinstance(x, dict) and x.get('kind') == 'hero'} | set(heroes) or {'hero'}
-    if len(raw) > MAX_IMAGES:
-        problems.append(f'sprites names {len(raw)} pictures; at most {MAX_IMAGES} per game, the hero and the stage backgrounds included')
+    limit = MAX_PLANNED if plan else MAX_IMAGES            # plan=True: a plan over MAX_IMAGES is cut by prioritise(), not sent back to the model
+    if len(raw) > limit:
+        problems.append(f'sprites names {len(raw)} pictures; at most {limit} per game' + ('' if plan else ', the hero and the stage backgrounds included'))
     if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > MAX_POSES:
         problems.append(f'sprites names more than {MAX_POSES} poses of the hero; at most {MAX_POSES} (roles <hero>-{" / <hero>-".join(POSE_SUFFIXES)})')
-    for i, item in enumerate(raw[:MAX_IMAGES + 1]):
+    for i, item in enumerate(raw[:limit + 1]):
         if not isinstance(item, dict):
             problems.append(f'sprites[{i}] must be an object {{"role", "kind", "look"}}')
             continue
@@ -341,6 +381,36 @@ _NO_LOCK = _NoLock()
 def art_prefix(build_id: str) -> str:
     """The idempotency keys of one build's generated art all start with this; the journal's child keys add ':<index>'."""
     return f'{build_id}:game-free-art:'
+
+
+# The only failures worth one more try: the provider ANSWERED and said it drew nothing. An outcome that is unknown (the request may have left and been paid for: the journal refuses a
+# second send, AmbiguousSubmission) and a refusal before any request (no price, a cap) would only repeat, so they are not retried; they stop the build loudly like any other failure.
+RETRYABLE = ('the image provider ended ', 'the image provider returned no picture')
+# What Google says when it DEFINITELY drew nothing and charged nothing (providers/google_image.py: GoogleImageRefused(definite=True) closes the journal entry, so the same key may be sent
+# again): a 4xx and a "returned no image" (NO_IMAGE, a safety block). submit raises it as a CapabilityProviderFailure. The unknown outcomes are CapabilityOutcomeUnknown (a subclass: never
+# retried) and a picture that is not transparent (GoogleImageNotTransparent: the image was made and may have been charged, its journal entry stays open, never asked again).
+GOOGLE_DEFINITE = ('Google refused the image request', 'Google returned no image')
+
+
+def _retry_worthwhile(exc: Exception) -> bool:
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    if isinstance(exc, ArtError):
+        return str(exc).startswith(RETRYABLE)           # a poll that ended FAILED or a task with no picture (a connector that polls: the same task again may not draw anew)
+    return isinstance(exc, CapabilityProviderFailure) and not isinstance(exc, CapabilityOutcomeUnknown) and str(exc).startswith(GOOGLE_DEFINITE)
+
+
+def _ask_retry(provider, **kw) -> tuple[bytes, str]:
+    """_ask, and ONE more try with the same key (build + role) when the provider answered that it drew nothing (_retry_worthwhile: the connector's own definite refusal, or an ended-as-FAILED
+    poll). A second failure raises ArtError naming both. The second try counts its quote in the build's spend again (conservative: the cap is checked against more than was probably paid)."""
+    try:
+        return _ask(provider, **kw)
+    except Exception as first:                                   # noqa: BLE001
+        if not _retry_worthwhile(first):
+            raise
+        try:
+            return _ask(provider, **kw)
+        except Exception as second:                              # noqa: BLE001
+            raise ArtError(f'{type(second).__name__}: {str(second)[:160]} (after one retry; the first try: {str(first)[:100]})') from second
 
 
 def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
@@ -488,7 +558,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             continue
         try:
             try:
-                data, mime = _ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
+                data, mime = _ask_retry(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
                                   spend=spend, lock=out.lock)
             finally:
                 _settle_slot(out, role, note)
@@ -503,6 +573,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             why = f'{type(exc).__name__}: {str(exc)[:200]}'
             rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
             _role(out, role, kind, reason=why, quoted=note.get('quote'))
+            rep['failed'][-1]['asked'] = True                    # Google was asked and could not draw it: the build stops (builder._stop_on_art_failure)
             continue
         path = (HERO_PATH if role == 'hero' else STAGE_PATH).format(n=role.split('-')[-1], ext=EXT[mime])
         out.files[path] = (data, mime)
@@ -650,7 +721,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             try:
                 if kind == 'pose' and ref is None:
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
-                data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
+                data, mime = _ask_retry(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
                                   prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
@@ -678,6 +749,8 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         art.decided.add(role)
         if outcome in ('cap', 'failed'):
             rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
+            if outcome == 'failed':
+                rep['failed'][-1].update(asked=True, kind=kind)
             _role(art, role, kind, reason=value, quoted=note.get('quote'))
             return
         data, mime = value
@@ -742,7 +815,7 @@ def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict
     reserved = sum(1 for t in taken if partner_of(t) and partner_of(t) not in taken and partner_of(t) not in art.sprites and partner_of(t) in waiting)
     with art.lock:
         asked = _used(art, provider, build_id)
-    paid = {r for r in decided if f'sprite-{r}' in asked}                  # a pose that was ASKED holds its slot of the 20 for good, whether it landed, fell back or was dropped with its walk
+    paid = {r for r in decided if f'sprite-{r}' in asked}                  # a pose that was ASKED holds its slot of the 40 for good, whether it landed, fell back or was dropped with its walk
     used = len(paid) + len(taken) + reserved
     need, partner = 1, partner_of(role)
     if partner:
