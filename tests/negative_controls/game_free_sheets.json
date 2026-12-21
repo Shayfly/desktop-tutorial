@@ -1,0 +1,356 @@
+{
+ "pr": "game-free-animation-sheets",
+ "sha256": [
+  "tests/test_game_free_sheets.py",
+  "tests/test_game_free_sheets_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "SH1",
+   "what": "the feet of the four frames may be anywhere",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:",
+     "new": "    if False and max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_feet_that_are_not_on_one_line_throw_the_sheet_away_with_the_tolerance_in_the_message"
+   ],
+   "expect_failed": [
+    "test_feet_that_are_not_on_one_line_throw_the_sheet_away_with_the_tolerance_in_the_message"
+   ]
+  },
+  {
+   "id": "SH2",
+   "what": "a character cut off at the edge of its cell is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "SHEET_EDGE = 1 ",
+     "new": "SHEET_EDGE = -1 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_character_cut_off_at_the_edge_of_its_cell_throws_the_sheet_away"
+   ],
+   "expect_failed": [
+    "test_a_character_cut_off_at_the_edge_of_its_cell_throws_the_sheet_away"
+   ]
+  },
+  {
+   "id": "SH3",
+   "what": "the cell that failed is not named: its error is not wrapped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        except ArtError as exc:\n            raise ArtError(f'sheet cell",
+     "new": "        except ZeroDivisionError as exc:\n            raise ArtError(f'sheet cell"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_one_empty_cell_throws_the_whole_sheet_away_and_names_the_cell"
+   ],
+   "expect_failed": [
+    "test_one_empty_cell_throws_the_whole_sheet_away_and_names_the_cell"
+   ]
+  },
+  {
+   "id": "SH4",
+   "what": "the frames keep the empty margin of the cell",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "im.crop((ux0, uy0, ux1, uy1)).save",
+     "new": "im.crop((0, 0, im.width, im.height)).save"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_good_sheet_is_cut_into_four_frames_of_one_size_with_the_feet_on_one_line"
+   ],
+   "expect_failed": [
+    "test_a_good_sheet_is_cut_into_four_frames_of_one_size_with_the_feet_on_one_line"
+   ]
+  },
+  {
+   "id": "SH5",
+   "what": "a sheet whose picture Google did not draw is not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "data, _mime = _ask_retry(provider, build_id=build_id, role=key,",
+     "new": "data, _mime = _ask(provider, build_id=build_id, role=key,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_an_image_google_drew_nothing_for_is_asked_exactly_one_more_time_and_then_dropped"
+   ],
+   "expect_failed": [
+    "test_an_image_google_drew_nothing_for_is_asked_exactly_one_more_time_and_then_dropped"
+   ]
+  },
+  {
+   "id": "SH6",
+   "what": "the cap does not stop a sheet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if not _take_slot(art, provider, build_id, key):\n                return 'cap'",
+     "new": "            if False and not _take_slot(art, provider, build_id, key):\n                return 'cap'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice"
+   ],
+   "expect_failed": [
+    "test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice"
+   ]
+  },
+  {
+   "id": "SH7",
+   "what": "a sheet decided in a round is asked again in the next",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                art.decided.add(key)\n                if outcome != 'ok':",
+     "new": "                if outcome != 'ok':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_sheet_decided_in_an_earlier_round_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_a_sheet_decided_in_an_earlier_round_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "SH8",
+   "what": "the sheet prompt does not say no ball or gear",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        NO_GEAR,\n        NEGATIVE])",
+     "new": "        NEGATIVE])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_the_sheet_prompt_asks_four_frames_of_the_same_character_with_no_gear_and_the_fixed_frames"
+   ],
+   "expect_failed": [
+    "test_the_sheet_prompt_asks_four_frames_of_the_same_character_with_no_gear_and_the_fixed_frames"
+   ]
+  },
+  {
+   "id": "SH9",
+   "what": "the animation flag is on by default",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "get('OMNI_GAME_SHEETS') or 'off')",
+     "new": "get('OMNI_GAME_SHEETS') or 'on')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_the_flag_is_off_by_default_and_an_unknown_value_raises",
+    "tests/test_game_free_sheets.py::test_with_the_flag_off_no_sheet_is_asked"
+   ],
+   "expect_failed": [
+    "test_the_flag_is_off_by_default_and_an_unknown_value_raises",
+    "test_with_the_flag_off_no_sheet_is_asked"
+   ]
+  },
+  {
+   "id": "SH10",
+   "what": "a failed sheet is also a failed sprite, which stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})\n                    continue",
+     "new": "                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})\n                    rep['failed'].append({'role': role, 'kind': kind, 'asked': True, 'reason': value})\n                    continue"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_lost",
+    "tests/test_game_free_sheets.py::test_a_bad_sheet_does_not_stop_the_build_and_leaves_the_character_in_its_idle_picture"
+   ],
+   "expect_failed": [
+    "test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_lost",
+    "test_a_bad_sheet_does_not_stop_the_build_and_leaves_the_character_in_its_idle_picture"
+   ]
+  },
+  {
+   "id": "SH11",
+   "what": "the page does not carry the sheets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds'",
+     "new": "'sheets': {}, 'kinds'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "SH12",
+   "what": "the probe rebuilds a page with no sheets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'kinds': kinds, 'sheets': sheets}",
+     "new": "'kinds': kinds, 'sheets': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "SH13",
+   "what": "art.json does not declare the tolerance it applied",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge'",
+     "new": "'foot_tolerance': 0, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "SH14",
+   "what": "the engine does not play the frames of a role that moves",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var walking = g.time - tr.moved < 0.2,",
+     "new": "var walking = false,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheEnginePlaysTheFramesByItself::test_a_role_that_moves_shows_the_frames_of_its_walk_one_after_the_other"
+   ],
+   "expect_failed": [
+    "test_a_role_that_moves_shows_the_frames_of_its_walk_one_after_the_other"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH15",
+   "what": "the engine plays the frames of a role that stands still",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var walking = g.time - tr.moved < 0.2,",
+     "new": "var walking = true,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheEnginePlaysTheFramesByItself::test_a_role_that_stands_still_shows_its_idle_picture_and_no_frame"
+   ],
+   "expect_failed": [
+    "test_a_role_that_stands_still_shows_its_idle_picture_and_no_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH16",
+   "what": "the probe does not name a sheet that never played",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "x.get('sheets') and x.get('draws') and not x.get('animated'))",
+     "new": "x.get('sheets') and x.get('draws') and False)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_walker_that_stood_still_all_the_play_is_listed_as_information_and_not_as_a_finding",
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_game_that_draws_the_picture_itself_is_listed_too"
+   ],
+   "expect_failed": [
+    "test_a_walker_that_stood_still_all_the_play_is_listed_as_information_and_not_as_a_finding",
+    "test_a_game_that_draws_the_picture_itself_is_listed_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH17",
+   "what": "a role without a sheet is turned to face the way it moved",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (im && sheetImgs[role]) {",
+     "new": "if (im) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheDirectionIsFollowedOnlyWhereThereIsASheet::test_a_role_without_a_sheet_is_never_turned_by_the_engine"
+   ],
+   "expect_failed": [
+    "test_a_role_without_a_sheet_is_never_turned_by_the_engine"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH18",
+   "what": "the way the role moved wins over the face the game passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "face: (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face }; }",
+     "new": "face: tr.face }; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheDirectionIsFollowedOnlyWhereThereIsASheet::test_the_game_may_still_say_which_way_it_faces"
+   ],
+   "expect_failed": [
+    "test_the_game_may_still_say_which_way_it_faces"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH19",
+   "what": "a role that walks left with a sheet keeps facing right",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "tr.face = dx < 0 ? -1 : 1; }",
+     "new": "tr.face = 1; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheDirectionIsFollowedOnlyWhereThereIsASheet::test_a_role_with_a_sheet_that_walks_left_is_turned_to_face_left"
+   ],
+   "expect_failed": [
+    "test_a_role_with_a_sheet_that_walks_left_is_turned_to_face_left"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

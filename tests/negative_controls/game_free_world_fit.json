@@ -204,8 +204,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "'sprites': sprites, 'kinds': kinds}",
-     "new": "'sprites': sprites, 'kinds': {}}"
+     "old": "'sprites': sprites, 'kinds': kinds, 'sheets': sheets}",
+     "new": "'sprites': sprites, 'kinds': {}, 'sheets': sheets}"
     }
    ],
    "targets": [

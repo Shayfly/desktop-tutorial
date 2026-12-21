@@ -240,7 +240,7 @@ if __name__ == '__main__':
 
 
 def art_paths(repository: dict) -> dict:
-    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json, 'sheets': {role: {action: [four paths]}}}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
     sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
@@ -252,7 +252,12 @@ def art_paths(repository: dict) -> dict:
         # no silent default (CLAUDE.md section 3): empty kinds would turn every critical role into a warning. The page is not rebuilt; the probe step fails and says why.
         raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc
     kinds = {r['role']: r['kind'] for r in rows if isinstance(r, dict) and r.get('role') and r.get('kind')}
-    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites, 'kinds': kinds}
+    sheets = {}
+    for p in sorted(repository):
+        m = re.fullmatch(r'assets/148ai-sheet-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(walk|action)-([0-3])\.png', p)
+        if m:
+            sheets.setdefault(m[1], {}).setdefault(m[2], []).append(p)
+    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
 
 
 def _req(state: 'FreeState', text: str) -> str:
@@ -328,7 +333,7 @@ def _files(state: FreeState) -> dict[str, str]:
     server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
-    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
+    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
@@ -363,6 +368,8 @@ def art_file(state: FreeState) -> dict:
     rows = art_rows(state)
     return {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
             'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
+            'sheets': [{k: v for k, v in s.items() if k != 'sha256'} for s in (rep.get('sheets') or [])], 'sheets_failed': list(rep.get('sheets_failed') or []),
+            'sheet_numbers': {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS},
             'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS, 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}
 
 
@@ -492,7 +499,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
-            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values())
+            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
