@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "66ef81a3934544b41e4669c6626fcc077f3e66124a5267dbf98ea5ec8e862da6",
+ "reason": "The expected controls line of the generated-art browser step now ends with game_free_world_fit (the step runs the new spec), and the test of the free-game test list also expects tests/test_game_free_world_fit_browser.py. One line changed, one added.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
