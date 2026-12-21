@@ -793,6 +793,29 @@ def test_story_a_picture_the_customer_placed_in_the_story_gets_no_second_one(cor
     assert {'role': 'story', 'reason': reason} in eng.core.site_art['skipped'] and len(t.bodies) == 3
 
 
+def test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one():
+    """The brief's line "Unsplash photo story: {...}" is the customer's choice for the story section: no Google picture is asked for it."""
+    import json
+    photo = {'id': 'p1', 'src': 'https://images.unsplash.com/photo-1?w=1200', 'alt': 'bread', 'width': 1200, 'height': 800, 'photographer': 'Dana',
+             'photographer_url': 'https://unsplash.com/@dana', 'photo_url': 'https://unsplash.com/photos/p1'}
+    brief = PROMPT + '\n--- Approved project brief (binding; fingerprint ' + 'a' * 16 + ') ---\nUnsplash photo story: ' + json.dumps(photo)
+    t, eng = Transport(), engine(story_open=True)
+    install(eng, lambda: make_provider(t), prompt=brief)
+    assert {'role': 'story', 'reason': 'the story section already has a picture'} in eng.core.site_art['skipped'] and len(t.bodies) == 3
+    assert [i['role'] for i in eng.core.site_art['images']] == ['hero', 'symbol', 'share']
+
+
+def test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place(monkeypatch):
+    places = []
+    real = SA.checked
+    monkeypatch.setattr(SA, 'checked', lambda data, mime, *, role, place: (places.append((role, place)), real(data, mime, role=role, place=place))[1])
+    t, eng = Transport(), engine(story_open=True)
+    install(eng, lambda: make_provider(t))
+    assert ('story', 'story') in places
+    texts = [part['text'] for body in t.bodies for c in body['contents'] for part in c['parts'] if 'text' in part]
+    assert any('"our story" section' in x for x in texts)
+
+
 def test_story_a_customer_who_asked_for_no_pictures_gets_none():
     t, eng = Transport(), engine(story_open=True)
     install(eng, lambda: make_provider(t), prompt=PROMPT.replace('Phone', 'No pictures please. Phone'))
@@ -822,13 +845,14 @@ def test_story_another_account_with_an_empty_story_asks_nothing():
     assert out == PROMPT and built == [] and eng.core.generated_images == [] and not hasattr(eng.core, 'site_art')
 
 
-def test_story_the_story_is_asked_last_so_a_spent_budget_drops_it_first():
+def test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four():
+    """The order and the cap constants only: ROLES is the order in which the roles are asked, so the story is the one a spent budget drops first."""
     assert SA.ROLES[-1] == 'story' and SA.caps_hold() and SA.MAX_SITE_IMAGES == len(SA.ROLES)
 
 
 def test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provider():
     """The provider was built only when the hero, the symbol or the share scene was wanted: a site with an uploaded hero and an uploaded logo
-    asked for nothing at all, silently."""
+    asked for 0 requests, with a misleading reason (\"price or earlier spend could not be read: ... 'quote'\"). That state exists only inside this PR: main has no story role."""
     hero = SimpleNamespace(place='hero', index=91, marker='148ai-asset://upload/hero', data=b'')
     prompt = PROMPT + '\n148ai-asset://logo'
     eng = engine(story_open=True, uploaded_images=[hero])

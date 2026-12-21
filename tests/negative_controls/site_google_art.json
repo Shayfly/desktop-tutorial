@@ -831,7 +831,7 @@
   },
   {
    "id": "S47",
-   "what": "the picture cap is back at 0.20: three pictures can cross the build cap across attempts (p16, p17)",
+   "what": "the picture cap is back at 0.20: four pictures can cross the build cap across attempts (p16, p17)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
@@ -1007,7 +1007,7 @@
   },
   {
    "id": "S57",
-   "what": "the story is asked first, so a spent budget drops the hero instead",
+   "what": "the story is no longer the last of ROLES (the constant, not the budget behaviour)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
@@ -1016,10 +1016,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_story_the_story_is_asked_last_so_a_spent_budget_drops_it_first"
+    "tests/test_site_art.py::test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four"
    ],
    "expect_failed": [
-    "test_story_the_story_is_asked_last_so_a_spent_budget_drops_it_first"
+    "test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four"
    ]
   },
   {
@@ -1037,6 +1037,57 @@
    ],
    "expect_failed": [
     "test_story_a_site_whose_only_missing_picture_is_the_story_still_gets_a_provider"
+   ]
+  },
+  {
+   "id": "S59",
+   "what": "an Unsplash photo the customer chose for the story does not stop the Google story picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return 'story' in PP.picks_from_prompt(prompt)",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one"
+   ],
+   "expect_failed": [
+    "test_story_an_unsplash_photo_the_customer_chose_for_the_story_gets_no_second_one"
+   ]
+  },
+  {
+   "id": "S60",
+   "what": "the story picture is checked for the hero place, not the story place",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'story': (STORY_PURPOSE, story_prompt, '4:3', 'story')",
+     "new": "'story': (STORY_PURPOSE, story_prompt, '4:3', 'hero')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ],
+   "expect_failed": [
+    "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ]
+  },
+  {
+   "id": "S61",
+   "what": "the story prompt no longer names the story section",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "for the \"our story\" section of the website of this business",
+     "new": "for the website of this business"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
+   ],
+   "expect_failed": [
+    "test_story_the_story_picture_asks_for_the_story_scene_and_is_checked_for_the_story_place"
    ]
   }
  ]
