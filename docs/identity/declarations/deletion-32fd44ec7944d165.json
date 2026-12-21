@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_rotate_zoom.json",
+ "deleted_sha256": "929f00aa77556c01e200d43eb2abfaa9c317fbcba75b18d473a715939ede26ab",
+ "reason": "control NRZ21: its mutation text is rewritten because the line it removes (the resume in fit()) gained the hidden-page branch; it removes the same resume and the same test still has to fail",
+ "pr": "881",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the owner signs after a separate reviewer"
+}
