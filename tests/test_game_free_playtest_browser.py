@@ -50,7 +50,8 @@ class ThePlaytestOnRealGames(unittest.TestCase):
             pt = r['measures']['playtest']
             self.assertEqual(pt['status'], 'done', n)
             self.assertEqual(pt['info'], [], n)
-            self.assertEqual(sorted(pt['measures']), ['after_pinch', 'after_taps', 'before', 'sideways', 'upright_again'], n)
+            self.assertEqual(sorted(set(pt['measures']) - {'turn_notice'}), ['after_pinch', 'after_taps', 'before', 'sideways', 'upright_again'], n)
+            self.assertEqual(pt['measures']['turn_notice'][:1], ['sideways'], n)          # the kit asked the player to fit the world to the turned screen, and the pass did
             self.assertEqual(pt['measures']['sideways']['cw'], 844, n)
             self.assertEqual(pt['measures']['upright_again']['cw'], 390, n)
             self.assertEqual(pt['measures']['after_pinch']['scale'], 1, n)
@@ -102,6 +103,7 @@ class ThePicturesAreTaken(unittest.TestCase):
 class ThePlantedFaultsAreInformation(unittest.TestCase):
     def test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing(self):
         loose = assemble.build_page(SAMPLES['ski'], title='ski', lang='en').replace(',maximum-scale=1', '').replace('touch-action:none', 'touch-action:auto')
+        loose = loose.replace('function resetZoom() {', 'function resetZoom() { return;').replace('if (e.touches && e.touches.length > 1) e.preventDefault();', '').replace('user-scalable=no', 'user-scalable=yes')          # and the kit's own refusal of a second finger and its undoing of a zoom (2026-12-21) taken out: the fault the pass looks for
         r = played(loose)
         self.assertIn('zoomed_after_pinch', kinds(r))
         self.assertGreater(r['measures']['playtest']['measures']['after_pinch']['scale'], P.PLAYTEST_ZOOM_TOLERANCE)
@@ -121,6 +123,68 @@ class ThePlantedFaultsAreInformation(unittest.TestCase):
         self.assertEqual(pt['status'], 'NOT_RUN')
         self.assertIn('no running Studio game', pt['reason'])
         self.assertEqual(pt['info'], [])
+
+
+def png(w: int, h: int, rgb=(40, 120, 60)) -> bytes:
+    """A solid PNG of the given size, from the standard library alone."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b''.join(b'\x00' + bytes(rgb) * w for _ in range(h))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
+
+
+def with_floor(feet_of_height: float) -> dict:
+    """A game with generated art: its stage picture is drawn by the kit's backdrop and one character picture is drawn at `feet_of_height` of the world's height."""
+    import json
+    code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'w', lose: 'l' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, controls: { pointer: 'drag' },"
+            " init: function (g) { g.state.p = { x: 200, y: 200 }; g.track(g.state.p); g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
+            " update: function (g, dt, input) { g.play = { x: 0, y: 0, w: g.W, h: g.H }; },"
+            " draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); Studio.art.backdrop(c, g, g.stage(0), { parallax: 0 });"
+            " Studio.art.sprite(c, g.hero(), g.W / 2, g.H * %s, g.H * 0.2, { face: 1 }); } });" % feet_of_height)
+    art = {'hero': 'assets/148ai-hero-1.png', 'stages': ['assets/148ai-stage-1.png']}
+    declared = {'schema': '148ai.free-game-art/1', 'roles': [], 'stages': [{'path': 'assets/148ai-stage-1.png', 'walk_top': 0.67, 'walk_bottom': 0.95,
+                                                                          'walk_basis': 'declared by the request to Google, not measured'}]}
+    return {'html': assemble.build_page(code, title='t', lang='en', art=art),
+            'files': {'assets/148ai-stage-1.png': png(320, 180), 'assets/148ai-hero-1.png': png(60, 120, (200, 60, 60)), '.omni/art.json': json.dumps(declared).encode()}}
+
+
+def floor_played(feet: float) -> dict:
+    g = with_floor(feet)
+    return P.probe_html(g['html'], files=g['files'], passes=('phone',), bot=False, play=True)
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheFeetAgainstTheDeclaredFloor(unittest.TestCase):
+    """The owner's soccer build (2026-12-21): the characters stood at the height of the balconies. Measured against the band the request to Google declared."""
+
+    def test_feet_above_the_declared_band_are_reported_with_their_basis_and_refuse_nothing(self):
+        r = floor_played(0.40)
+        floor = r['measures']['playtest']['measures']['floor']
+        self.assertEqual(floor['open']['status'], 'measured', floor)
+        self.assertEqual((floor['open']['above'], floor['open']['below']), (1, 0))
+        self.assertIn('not measured', floor['open']['basis'])
+        self.assertIn('feet_outside_floor_band', kinds(r))
+        self.assertIn('sideways', floor)
+        g = with_floor(0.40)
+        plain = P.probe_html(g['html'], files=g['files'], passes=('phone',), bot=False)
+        self.assertEqual(r['findings'], plain['findings'])           # the pass adds nothing to what fails a build
+
+    def test_feet_on_the_band_report_nothing(self):
+        r = floor_played(0.80)
+        floor = r['measures']['playtest']['measures']['floor']
+        self.assertEqual((floor['open']['status'], floor['open']['above'], floor['open']['below']), ('measured', 0, 0), floor)
+        self.assertNotIn('feet_outside_floor_band', kinds(r))
+
+    def test_feet_below_the_band_are_reported_too(self):
+        r = floor_played(1.0)
+        self.assertEqual(r['measures']['playtest']['measures']['floor']['open']['below'], 1)
+
+    def test_a_game_without_generated_stages_is_not_hooked_and_has_no_floor_measure(self):
+        r = played(assemble.build_page(SAMPLES['ski'], title='ski', lang='en'))
+        self.assertNotIn('floor', r['measures']['playtest']['measures'])
 
 
 if __name__ == '__main__':

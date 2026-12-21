@@ -634,6 +634,66 @@ PLAYTEST_MIN_UNIT_RATIO = 0.5            # a screen unit that shrinks to under h
 PLAYTEST_SHOTS = ('open', 'sideways', 'after_taps')   # the pictures kept as evidence of a build (PR3): where the playtest stands when each is taken
 PLAYTEST_SHOT_CHARS = 24_000              # one picture's base64 at most: the sandbox keeps the LAST 100,000 characters of stdout, and the result line must come through whole
 SHOT_PREFIX = 'OMNI_FREE_GAME_SHOT '
+# The feet-against-the-floor measure (the owner's order, 2026-12-21, after his soccer build: the characters stood at the height of the balconies, above the grass).
+# .omni/art.json declares, per stage picture, the band of its height where the characters stand (walk_top, walk_bottom: what the request to Google SAYS, nobody measured the
+# picture: walk_basis). A hook on drawImage records where each picture is drawn (canvas pixels); the feet of a drawn character picture are the bottom of its rectangle. The keyed hero and
+# the sprites are canvases (named canvas:WxH). Only pictures drawn with drawImage are seen: a character the game's code draws itself (a fallback) has no rectangle here. Information only, with its basis in the evidence.
+PLAYTEST_FLOOR_TOLERANCE = 0.10        # of the band's height: feet this far outside the band are reported (the declared band is a request, not a measurement)
+PLAYTEST_FLOOR_FRESH_MS = 600          # a picture not drawn in this long is not on the screen now
+PLAYTEST_FLOOR_ROWS = 6
+_DRAW_HOOK = """(() => { const P = CanvasRenderingContext2D.prototype, orig = P.drawImage; window.__draws = {};
+  P.drawImage = function (img, ...a) { try { const cv = typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement && img !== this.canvas, src = cv ? 'canvas' : img && (img.currentSrc || img.src || '');
+    if (src && src.slice(0, 5) !== 'data:' && (cv ? img.width : img.naturalWidth)) { const nw = cv ? img.width : img.naturalWidth, nh = cv ? img.height : img.naturalHeight; let sx = 0, sy = 0, sw = nw, sh = nh, dx, dy, dw, dh;
+      if (a.length >= 8) { [sx, sy, sw, sh, dx, dy, dw, dh] = a; } else if (a.length >= 4) { [dx, dy, dw, dh] = a; } else { [dx, dy] = a; dw = nw; dh = nh; }
+      const m = this.getTransform(), y0 = m.b * dx + m.d * dy + m.f, y1 = m.b * (dx + dw) + m.d * (dy + dh) + m.f, x0 = m.a * dx + m.c * dy + m.e, x1 = m.a * (dx + dw) + m.c * (dy + dh) + m.e;
+      const path = cv ? 'canvas:' + nw + 'x' + nh : decodeURIComponent(new URL(src, location.href).pathname).replace(/^[/]/, '');         // the keyed hero and sprites are canvases: named by their size
+      if (Object.keys(window.__draws).length < 60 || window.__draws[path]) window.__draws[path] = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0), sy: sy, sh: sh, nh: nh, ch: this.canvas.height, cw: this.canvas.width, t: performance.now() }; } } catch (e) {}
+    return orig.call(this, img, ...a); }; })();"""
+_PT_DRAWS = "() => { const now = performance.now(), o = {}; for (const k in (window.__draws || {})) { const d = window.__draws[k]; o[k] = Object.assign({}, d, { age: now - d.t }); } return o; }"
+
+
+def floor_report(draws: dict, art: dict | None, *, tolerance: float = PLAYTEST_FLOOR_TOLERANCE) -> dict:
+    """Where the feet of the drawn characters are against the band of the stage picture that was DECLARED for them (art: .omni/art.json). Pure: draws are the
+    hook's rows ({path: {x, y, w, h, sy, sh, nh, ch, age}}). A status says what could not be measured; nothing here is a verdict."""
+    stages = [st for st in ((art or {}).get('stages') or []) if isinstance(st, dict) and isinstance(st.get('path'), str)]
+    if not stages:
+        return {'status': 'no_art', 'reason': 'the game has no generated stage picture declared in .omni/art.json'}
+    fresh = {k: d for k, d in (draws or {}).items() if isinstance(d, dict) and d.get('age', 1e9) <= PLAYTEST_FLOOR_FRESH_MS}
+    declared = {st['path']: st for st in stages}
+    shown = [(k, d) for k, d in fresh.items() if k in declared or any(k.endswith('/' + p) or p.endswith('/' + k) for p in declared)]
+    if not shown:
+        return {'status': 'no_stage_drawn', 'reason': 'no declared stage picture was drawn with drawImage in the last moments'}
+    path, back = max(shown, key=lambda kd: kd[1]['w'] * kd[1]['h'])
+    st = declared.get(path) or next(declared[p] for p in declared if path.endswith('/' + p) or p.endswith('/' + path))
+    try:
+        top, bottom = float(st['walk_top']), float(st['walk_bottom'])
+    except (KeyError, TypeError, ValueError):
+        return {'status': 'no_band', 'reason': 'the stage picture declares no walk_top / walk_bottom'}
+    if not (0 <= top < bottom <= 1) or not back.get('sh') or not back.get('nh') or back['h'] <= 0:
+        return {'status': 'no_band', 'reason': 'the declared band or the drawn rectangle is not usable'}
+
+    def to_screen(frac: float) -> float:              # a fraction of the picture's height -> a canvas pixel row, whatever part of the picture the game drew
+        return back['y'] + ((frac * back['nh'] - back['sy']) / back['sh']) * back['h']
+    band_top, band_bottom = to_screen(top), to_screen(bottom)
+    height = band_bottom - band_top
+    ch = float(back.get('ch') or 0) or 1.0
+    rows, above, below = [], 0, 0
+    for k, d in fresh.items():
+        if k == path or k in declared or not (0.04 * ch <= d['h'] <= 0.6 * ch):
+            continue
+        feet = d['y'] + d['h']
+        off = (feet - band_top) / height if feet < band_top else (feet - band_bottom) / height if feet > band_bottom else 0.0
+        where = 'above' if feet < band_top - tolerance * height else 'below' if feet > band_bottom + tolerance * height else 'in'
+        above += where == 'above'
+        below += where == 'below'
+        rows.append({'picture': k[-80:], 'where': where, 'feet_of_canvas': round(feet / ch, 3), 'off_band': round(off, 3)})
+    rows.sort(key=lambda r: (r['where'] == 'in', -abs(r['off_band'])))
+    return {'status': 'measured', 'stage': path[-80:], 'band_of_canvas': [round(band_top / ch, 3), round(band_bottom / ch, 3)], 'basis': st.get('walk_basis'),
+            'characters': len(rows), 'above': above, 'below': below, 'rows': rows[:PLAYTEST_FLOOR_ROWS]}
+
+
+_FIT_VISIBLE = "() => { const b = document.getElementById('screen-fit'); return !!b && !b.hidden && b.offsetParent !== null; }"
+_FIT_CENTRE = "() => { const r = document.getElementById('screen-fit').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"
 _PT_STATE = """() => { const v = window.visualViewport, S = window.__studio, w = S.world(), st = S.stats(), d = S.declared(), r = document.getElementById('game').getBoundingClientRect();
   return { scale: v ? v.scale : 1, iw: innerWidth, ih: innerHeight, sx: scrollX, sy: scrollY, W: w.W, H: w.H, s: w.s, status: st.status, frames: st.frames,
            cw: r.width, ch: r.height, tracked: d.tracked, play: d.play }; }"""
@@ -649,7 +709,7 @@ def _pt_where(page) -> tuple[float, float]:
     return box['cw'] / 2, box['ch'] / 2
 
 
-def playtest(browser, url: str) -> dict:
+def playtest(browser, url: str, art: dict | None = None) -> dict:
     out = {'status': 'done', 'info': [], 'measures': {}}
 
     def note(kind: str, message: str) -> None:
@@ -659,6 +719,20 @@ def playtest(browser, url: str) -> dict:
     errors: list[str] = []
     page.on('pageerror', lambda e: errors.append(str(e)[:300]))
     page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+    has_art = bool(isinstance(art, dict) and art.get('stages'))
+    if has_art:
+        page.add_init_script(_DRAW_HOOK)             # only a game with generated stage pictures is hooked: a game without them is played exactly as before
+
+    def floor(label: str) -> None:
+        """The feet against the declared floor band, where this phase left the game: measures only, one information line when feet are outside the band."""
+        if not has_art:
+            return
+        rep = floor_report(page.evaluate(_PT_DRAWS), art)
+        out['measures'].setdefault('floor', {})[label] = rep
+        if rep.get('status') == 'measured' and (rep['above'] or rep['below']):
+            worst = next(r for r in rep['rows'] if r['where'] != 'in')
+            note('feet_outside_floor_band', f"{label}: {rep['above']} character picture(s) have their feet above and {rep['below']} below the floor band of the stage picture "
+                                           f"({worst['picture']}: {worst['off_band']:+.2f} band heights); the band is {rep.get('basis') or 'declared'}")
 
     def snap(name: str) -> None:
         """One JPEG of the screen as the player has it, small enough to travel (PLAYTEST_SHOT_CHARS); one that cannot be made small enough is said, not dropped silently."""
@@ -680,18 +754,26 @@ def playtest(browser, url: str) -> dict:
         page.evaluate('() => window.__studio.start()')
         page.wait_for_timeout(1500)
         snap('open')
+        floor('open')
         before = page.evaluate(_PT_STATE)
         out['measures']['before'] = {k: before[k] for k in ('W', 'H', 's', 'scale', 'status')}
         # 1. turned sideways while it plays, and back
         for label, vp in (('sideways', PHONE_SIDEWAYS), ('upright_again', PHONE)):
             page.set_viewport_size(vp)
             page.wait_for_timeout(700)
+            if page.evaluate(_FIT_VISIBLE):
+                # the kit (2026-12-21) keeps a running world whole when the phone turns and asks the player to fit it to the screen: the player taps it, so the pass does, and
+                # measures the game as the player then has it. That the notice came up is a measure, not a fault.
+                out['measures'].setdefault('turn_notice', []).append(label)
+                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))
+                page.wait_for_timeout(700)
             f0 = page.evaluate('() => window.__studio.stats().frames')
             page.wait_for_timeout(400)
             now = page.evaluate(_PT_STATE)
             out['measures'][label] = {k: now[k] for k in ('W', 'H', 's', 'scale', 'status', 'cw', 'ch')}
             if label == 'sideways':
                 snap('sideways')
+                floor('sideways')
             if before['status'] == 'playing' and now['status'] == 'playing' and now['frames'] <= f0:
                 note('frozen_after_turn', f'the game stopped drawing after the phone turned ({label})')
             if now['scale'] > PLAYTEST_ZOOM_TOLERANCE:
@@ -742,6 +824,15 @@ def playtest(browser, url: str) -> dict:
     return out
 
 
+def _read_art(directory: str) -> dict | None:
+    """.omni/art.json next to the page (the stages' declared walkways), or None: a game without it is not measured against a floor."""
+    try:
+        data = json.loads((Path(directory) / '.omni' / 'art.json').read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = True, play: bool = False) -> dict:
     """Play the page in `directory` on every pass (or only the named ones). A game with pictures next to it is served over HTTP."""
     server, url = None, (Path(directory) / 'index.html').resolve().as_uri()
@@ -759,7 +850,7 @@ def probe_dir(directory: str, *, launch=None, passes: tuple = (), bot: bool = Tr
                     findings += f
                     measures[where] = m
                 if play:
-                    measures['playtest'] = playtest(browser, url)         # information only: never in `findings`
+                    measures['playtest'] = playtest(browser, url, _read_art(directory))         # information only: never in `findings`
             finally:
                 browser.close()
     finally:

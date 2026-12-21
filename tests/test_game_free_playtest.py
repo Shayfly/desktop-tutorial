@@ -8,7 +8,9 @@ Mutations: tests/negative_controls/game_free_playtest.json."""
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from omni_prod.game_free import builder as B
 from omni_prod.game_free import flag as F
@@ -85,6 +87,28 @@ class TheWiring(unittest.TestCase):
         self.assertEqual(stage.last_probe['status'], 'passed')
         self.assertEqual(stage.last_probe['measures']['playtest']['info'][0]['kind'], 'zoomed_after_pinch')
 
+    def test_the_art_file_travels_to_the_probe_on_both_roads_so_the_floor_can_be_measured(self):
+        repo = dict(self.repo(), **{B.ART_FILE: '{"stages": []}'})
+        seen = {}
+
+        def probe(page, files=None, **kw):
+            seen['local'] = sorted(files or {})
+            return OK
+        self.assertTrue(self.stage(True, probe).execute(repository=repo, spec=None).passed)
+        self.assertIn(B.ART_FILE, seen['local'])
+
+        class Sandbox:
+            def _run(self, files, argv, name, profile=None):
+                seen['sandbox'] = sorted(files)
+                return {'returncode': 0, 'stdout': P.RESULT_PREFIX + json.dumps(OK)}
+        stage = B.FreeProbeExecutor(None, Sandbox())
+        stage.state = B.FreeState(build_id='b', owner=True)
+        self.assertTrue(stage.execute(repository=repo, spec=None).passed)
+        self.assertTrue(any(B.ART_FILE in name for name in seen['sandbox']), seen['sandbox'])
+        seen.clear()
+        self.assertTrue(self.stage(True, probe).execute(repository=self.repo(), spec=None).passed)
+        self.assertNotIn(B.ART_FILE, seen['local'])                    # a game without generated art sends nothing new
+
     def test_the_sandbox_run_gets_the_word_playtest_in_its_argv_only_when_it_is_on(self):
         class Sandbox:
             def __init__(self):
@@ -111,7 +135,7 @@ class ThePlaytestPass(unittest.TestCase):
     def test_a_probe_without_the_word_never_runs_the_pass(self):
         called = []
         original = P.playtest
-        P.playtest = lambda browser, url: called.append(url) or {}
+        P.playtest = lambda browser, url, *art: called.append(url) or {}
         try:
             class Browser:
                 def close(self):
@@ -215,6 +239,60 @@ class TheShots(unittest.TestCase):
         bare = B.FreeProbeExecutor(None)                               # no engine at all
         self.assertTrue(bare._report(self.result()).passed)
         self.assertIn('no screenshot sink', bare.last_probe['measures']['playtest']['shots_error'])
+
+
+class TheFloorMeasure(unittest.TestCase):
+    """probe.floor_report: where the feet of the drawn characters are against the band .omni/art.json declares for the stage picture (pure: no browser)."""
+    ART = {'stages': [{'path': 'assets/148ai-stage-1.png', 'walk_top': 0.67, 'walk_bottom': 0.95, 'walk_basis': 'declared by the request to Google, not measured'}]}
+
+    def stage(self, **kw):
+        return {'assets/148ai-stage-1.png': dict({'x': 0, 'y': 0, 'w': 800, 'h': 400, 'sy': 0, 'sh': 180, 'nh': 180, 'ch': 400, 'age': 10}, **kw)}
+
+    def hero(self, feet, **kw):
+        return {'canvas:60x120': dict({'x': 100, 'y': feet - 60, 'w': 30, 'h': 60, 'sy': 0, 'sh': 120, 'nh': 120, 'ch': 400, 'age': 10}, **kw)}
+
+    def test_feet_above_in_and_below_the_band(self):
+        for feet, where in ((160, 'above'), (320, 'in'), (399, 'below')):         # the band is rows 268..380 of a 400 row canvas
+            rep = P.floor_report({**self.stage(), **self.hero(feet)}, self.ART)
+            self.assertEqual((rep['status'], rep['rows'][0]['where']), ('measured', where), (feet, rep))
+        rep = P.floor_report({**self.stage(), **self.hero(160)}, self.ART)
+        self.assertEqual((rep['above'], rep['below'], rep['band_of_canvas']), (1, 0, [0.67, 0.95]))
+        self.assertIn('not measured', rep['basis'])
+
+    def test_a_cropped_stage_picture_moves_the_band_with_the_crop(self):
+        # the game draws only the lower half of the picture (rows 90..180) over the whole canvas: the band 0.67..0.95 of the picture is rows 120.6..171, so on screen 0.34..0.9 of 400
+        rep = P.floor_report({**self.stage(sy=90, sh=90), **self.hero(300)}, self.ART)
+        self.assertEqual(rep['band_of_canvas'], [round(((0.67 * 180 - 90) / 90 * 400) / 400, 3), round(((0.95 * 180 - 90) / 90 * 400) / 400, 3)])
+
+    def test_a_tolerance_of_a_tenth_of_the_band_and_no_more(self):
+        band_top, height = 268.0, 112.0
+        self.assertEqual(P.floor_report({**self.stage(), **self.hero(band_top - 0.09 * height)}, self.ART)['rows'][0]['where'], 'in')
+        self.assertEqual(P.floor_report({**self.stage(), **self.hero(band_top - 0.11 * height)}, self.ART)['rows'][0]['where'], 'above')
+
+    def test_what_could_not_be_measured_is_said_and_never_a_pass(self):
+        self.assertEqual(P.floor_report({}, None)['status'], 'no_art')
+        self.assertEqual(P.floor_report({}, {'stages': []})['status'], 'no_art')
+        self.assertEqual(P.floor_report(self.hero(300), self.ART)['status'], 'no_stage_drawn')
+        self.assertEqual(P.floor_report({**self.stage(age=5000), **self.hero(300)}, self.ART)['status'], 'no_stage_drawn')        # drawn long ago: not on the screen now
+        bad = {'stages': [{'path': 'assets/148ai-stage-1.png'}]}
+        self.assertEqual(P.floor_report({**self.stage(), **self.hero(300)}, bad)['status'], 'no_band')
+        self.assertEqual(P.floor_report({**self.stage(), **self.hero(300)}, {'stages': [dict(self.ART['stages'][0], walk_top=0.9, walk_bottom=0.5)]})['status'], 'no_band')
+
+    def test_only_character_sized_pictures_count_and_a_stale_one_does_not(self):
+        draws = {**self.stage(), **self.hero(160), 'canvas:4x4': {'x': 0, 'y': 0, 'w': 4, 'h': 4, 'sy': 0, 'sh': 4, 'nh': 4, 'ch': 400, 'age': 1},
+                 'canvas:big': {'x': 0, 'y': 0, 'w': 800, 'h': 380, 'sy': 0, 'sh': 380, 'nh': 380, 'ch': 400, 'age': 1}, 'old': {'x': 0, 'y': 0, 'w': 30, 'h': 60, 'sy': 0, 'sh': 60, 'nh': 60, 'ch': 400, 'age': 9999}}
+        self.assertEqual(P.floor_report(draws, self.ART)['characters'], 1)
+
+    def test_the_hook_is_installed_only_for_a_game_with_stages_and_reads_the_art_file(self):
+        src = open(P.__file__, encoding='utf-8').read()
+        self.assertIn("if has_art:\n        page.add_init_script(_DRAW_HOOK)", src)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(P._read_art(d))
+            (Path(d) / '.omni').mkdir()
+            (Path(d) / '.omni' / 'art.json').write_text('{"stages": []}', encoding='utf-8')
+            self.assertEqual(P._read_art(d), {'stages': []})
+            (Path(d) / '.omni' / 'art.json').write_text('not json', encoding='utf-8')
+            self.assertIsNone(P._read_art(d))
 
 
 if __name__ == '__main__':

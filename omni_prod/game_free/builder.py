@@ -490,7 +490,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
-            return self._play_in_sandbox(page, {p: repository[p] for p in assets})
+            return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
         if probe is None:
             try:
                 probe = P.probe_html
@@ -502,6 +502,8 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..repository_assets import AssetCarryError, decode
             try:
                 files = {p: decode(p, repository[p]) for p in assets}
+                if ART_FILE in repository:
+                    files[ART_FILE] = repository[ART_FILE].encode('utf-8')            # the playtest reads it (probe._read_art); the page itself does not
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
             extra = {'play': True} if self._playtest_on() else {}          # OMNI_GAME_PLAYTEST: information only (probe.playtest)

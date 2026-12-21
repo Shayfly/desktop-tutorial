@@ -464,7 +464,7 @@ jobs:
   # `game-free` (85 minutes, its steps already sum to 84) is not raised. The limit is the sum of the step limits: 9 + 6 + 10 + 1 = 26, rounded up to 28. A skip fails here.
   game-free-playtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
         with:
@@ -488,7 +488,7 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the playtest tests cannot run"
           exit 1
       - name: Playtest tests
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: python -m pytest -q -rs -s --junitxml=playtest.xml tests/test_game_free_playtest_browser.py tests/test_game_free_playtest.py
       - name: No test may be skipped
         if: always()
@@ -508,7 +508,7 @@ jobs:
           PY
       - name: Negative controls (browser, playtest)
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 14
         env:
           NC_ENV: browser
           NC_SCOPE: declared

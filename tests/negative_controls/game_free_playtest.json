@@ -1,8 +1,8 @@
 {
  "pr": "game-playtest",
  "sha256": [
-  "tests/test_game_free_playtest_browser.py",
-  "tests/test_game_free_playtest.py"
+  "tests/test_game_free_playtest.py",
+  "tests/test_game_free_playtest_browser.py"
  ],
  "controls": [
   {
@@ -16,7 +16,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_playtest_browser.py"
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
    ],
    "expect_failed": [
     "test_something_declared_that_is_outside_the_world_after_the_turn_is_reported_and_refuses_nothing"
@@ -36,7 +36,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_playtest_browser.py"
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
    ],
    "expect_failed": [
     "test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing"
@@ -51,12 +51,12 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "measures['playtest'] = playtest(browser, url)         # information only: never in `findings`",
-     "new": "measures['playtest'] = playtest(browser, url); findings += [dict(i, where='playtest') for i in measures['playtest']['info']]"
+     "old": "measures['playtest'] = playtest(browser, url, _read_art(directory))         # information only: never in `findings`",
+     "new": "measures['playtest'] = playtest(browser, url, _read_art(directory)); findings += [dict(i, where='playtest') for i in measures['playtest']['info']]"
     }
    ],
    "targets": [
-    "tests/test_game_free_playtest_browser.py"
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
    ],
    "expect_failed": [
     "test_a_page_a_finger_can_zoom_is_reported_and_refuses_nothing",
@@ -77,7 +77,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_playtest_browser.py"
+    "tests/test_game_free_playtest_browser.py::ThePlaytestOnRealGames",
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
    ],
    "expect_failed": [
     "test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured",
@@ -98,7 +99,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_playtest_browser.py"
+    "tests/test_game_free_playtest_browser.py::ThePlantedFaultsAreInformation"
    ],
    "expect_failed": [
     "test_a_page_with_no_game_is_not_run_with_its_reason"
@@ -186,6 +187,155 @@
    "expect_failed": [
     "test_a_bad_flag_value_fails_the_probe_step_out_loud_and_says_which",
     "test_the_probe_is_asked_for_the_playtest_only_for_the_owner_with_the_flag_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP10",
+   "what": "the draw hook is not installed: no floor is measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        page.add_init_script(_DRAW_HOOK)             # only a game with generated stage pictures is hooked: a game without them is played exactly as before",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure",
+    "tests/test_game_free_playtest_browser.py::TheFeetAgainstTheDeclaredFloor"
+   ],
+   "expect_failed": [
+    "test_feet_above_the_declared_band_are_reported_with_their_basis_and_refuse_nothing",
+    "test_feet_below_the_band_are_reported_too",
+    "test_feet_on_the_band_report_nothing",
+    "test_the_hook_is_installed_only_for_a_game_with_stages_and_reads_the_art_file"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP11",
+   "what": "above and below are swapped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "where = 'above' if feet < band_top - tolerance * height else 'below' if feet > band_bottom + tolerance * height else 'in'",
+     "new": "where = 'below' if feet < band_top - tolerance * height else 'above' if feet > band_bottom + tolerance * height else 'in'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure",
+    "tests/test_game_free_playtest_browser.py::TheFeetAgainstTheDeclaredFloor"
+   ],
+   "expect_failed": [
+    "test_a_tolerance_of_a_tenth_of_the_band_and_no_more",
+    "test_feet_above_in_and_below_the_band",
+    "test_feet_above_the_declared_band_are_reported_with_their_basis_and_refuse_nothing",
+    "test_feet_below_the_band_are_reported_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP12",
+   "what": "feet are reported with no tolerance at all",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "PLAYTEST_FLOOR_TOLERANCE = 0.10 ",
+     "new": "PLAYTEST_FLOOR_TOLERANCE = 0.0 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure"
+   ],
+   "expect_failed": [
+    "test_a_tolerance_of_a_tenth_of_the_band_and_no_more"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP13",
+   "what": "a cropped stage picture is read as if it were drawn whole",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "return back['y'] + ((frac * back['nh'] - back['sy']) / back['sh']) * back['h']",
+     "new": "return back['y'] + frac * back['h']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure"
+   ],
+   "expect_failed": [
+    "test_a_cropped_stage_picture_moves_the_band_with_the_crop"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP14",
+   "what": "a picture drawn long ago still counts as on the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "PLAYTEST_FLOOR_FRESH_MS = 600 ",
+     "new": "PLAYTEST_FLOOR_FRESH_MS = 10 ** 9 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheFloorMeasure"
+   ],
+   "expect_failed": [
+    "test_only_character_sized_pictures_count_and_a_stale_one_does_not",
+    "test_what_could_not_be_measured_is_said_and_never_a_pass"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP15",
+   "what": "the fit button the kit shows after a turn is not tapped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePlaytestOnRealGames"
+   ],
+   "expect_failed": [
+    "test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP16",
+   "what": "a game with generated stages is not measured in the sandbox: the art file is not sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "**({ART_FILE: repository[ART_FILE]} if ART_FILE in repository else {})})        # .omni/art.json: the playtest measures feet against its declared floor band",
+     "new": "})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_art_file_travels_to_the_probe_on_both_roads_so_the_floor_can_be_measured"
    ],
    "envs": [
     "browser"
