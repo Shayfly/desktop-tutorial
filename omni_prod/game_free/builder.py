@@ -21,6 +21,7 @@ import logging
 import re
 
 from ..autonomous_core import AutonomousProductEngine, AcceptanceFailure, ExecutionReport
+from ..game_serve import SERVER_APP
 from ..game_kit.builder import GAME_PROBE_FAILURE_ID, GameArchitect, GameProbeExecutor, GameState, _evidence, _probe_id
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
@@ -279,10 +280,7 @@ def _files(state: FreeState) -> dict[str, str]:
         carried[asset_path('photo', i, mime)] = envelope(data, mime)
     if state.art:
         art_files = {path: envelope(data, mime) for path, (data, mime) in state.art.files.items()}
-    server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
-              '    def log_message(self, *a):\n        pass\n\n\n'
-              'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
-              "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+    server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
     art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites)} if state.art else None

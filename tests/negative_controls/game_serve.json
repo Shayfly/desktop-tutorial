@@ -1,0 +1,176 @@
+{
+ "pr": "game-webp-content-type",
+ "sha256": [
+  "tests/test_game_serve.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the generated app.py has no picture types of its own (the 2026-12-21 incident: webp served as octet-stream)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "              '    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,\\n'\n              \"                      '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}\\n\\n\"\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_every_picture_type_the_platform_carries_is_served_with_its_type",
+    "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
+    "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
+    "test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "only .webp is missing from the generated app.py",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "\"                      '.webp': 'image/webp', '.jpg'",
+     "new": "\"                      '.jpg'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_every_picture_type_the_platform_carries_is_served_with_its_type",
+    "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
+    "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
+    "test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the generated app.py calls .webp image/jpeg",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}\\n\\n\"",
+     "new": "'.webp': 'image/jpeg', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}\\n\\n\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_every_picture_type_the_platform_carries_is_served_with_its_type",
+    "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
+    "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
+    "test_the_real_smoke_passes_a_webp_stage_in_a_process_without_system_types"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "game_serve.IMAGE_TYPES forgets .webp (the probes' own copies no longer match it)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "IMAGE_TYPES = {'.webp': 'image/webp', '.jpg'",
+     "new": "IMAGE_TYPES = {'.jpg'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
+    "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the free game's probe server does not use the picture types",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} ",
+     "new": "        _unused = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} "
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_both_probes_answer_webp_as_image_webp_without_system_types",
+    "test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the game kit writes the old server (no picture types)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/builder.py",
+     "old": "    server = SERVER_APP",
+     "new": "    server = 'import http.server, os\\n\\n\\nclass H(http.server.SimpleHTTPRequestHandler):\\n    def log_message(self, *a):\\n        pass\\n\\n\\nos.chdir(os.path.dirname(os.path.abspath(__file__)))\\nhttp.server.ThreadingHTTPServer((\"0.0.0.0\", 8000), H).serve_forever()\\n'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_the_game_kit_server_serves_a_webp_in_a_process_without_system_types",
+    "test_the_game_kit_writes_the_same_server"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the game kit's probe server does not use the picture types",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} ",
+     "new": "        _unused = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES} "
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_both_probes_answer_webp_as_image_webp_without_system_types",
+    "test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the free probe imports the table from the package again (a relative import dies in the one-file sandbox)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}",
+     "new": "from ..game_serve import IMAGE_TYPES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp",
+    "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the kit probe imports the table from the package again (a relative import dies in the one-file sandbox)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_kit/probe.py",
+     "old": "IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}",
+     "new": "from ..game_serve import IMAGE_TYPES"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve.py"
+   ],
+   "expect_failed": [
+    "test_each_probe_script_runs_on_its_own_and_serves_a_webp_as_image_webp",
+    "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
+   ]
+  }
+ ]
+}
