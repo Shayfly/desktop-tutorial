@@ -1,5 +1,5 @@
 {
- "_": "Measured seconds per test file (sum of the testcase times of one full `pytest tests` run), read by scripts/ci_shard_plugin.py to balance the tests-shard jobs by time instead of by file size. A file not listed is new and is weighed by its size at the table's median seconds per byte. Rebuild: python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write",
+ "_": "Measured seconds per test file (sum of the testcase times of one full `pytest tests` run), read by scripts/ci_shard_plugin.py to balance the tests-shard jobs by time instead of by file size. A file not listed is new and is weighed by its size at the table's median seconds per byte. Rebuild from a junit report: python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write; or from the job logs of the four tests-shard jobs of one run: python3 scripts/ci_shard_costs_refresh.py --from-log LOG ... --write",
  "costs": {
   "tests/integration/test_financial_fault_experiment.py": 0.01,
   "tests/integration/test_live_model.py": 0.01,

@@ -8,8 +8,10 @@
 Seconds per test FILE = the sum of the `time` of its testcases. The reports are those of one full run of `pytest tests`
 (the merged `pytest-report.xml` artifact of a v24-ci run, or `--junitxml` of a local run on a runner of the same size).
 A report with no testcase raises; so does a testcase that maps to no file in the repository (in --log mode such a
-testcase, a module skipped at import time, is left out with a ::warning and counted). A flag that is not --write or --log
-raises. Without --write the table is printed, never written."""
+testcase, a module skipped at import time, is left out with a ::warning and counted). A flag that is not --write, --log
+or --from-log raises. Without --write the table is printed, never written. --from-log needs the logs of EVERY shard of
+one run (the `--ci-shard=I/N` line of each log): logs of three shards of four raise, so a table is never rebuilt from
+a part of the suite. A line for a file that is no longer in the repository is left out and named on stderr."""
 import json
 import re
 import sys
@@ -22,8 +24,9 @@ if str(ROOT) not in sys.path:
 OUT = ROOT / 'scripts' / 'ci_shard_costs.json'
 NOTE = ('Measured seconds per test file (sum of the testcase times of one full `pytest tests` run), read by '
         'scripts/ci_shard_plugin.py to balance the tests-shard jobs by time instead of by file size. A file not listed '
-        'is new and is weighed by its size at the table\'s median seconds per byte. Rebuild: python3 scripts/ci_shard_costs_refresh.py '
-        'REPORT.xml --write')
+        'is new and is weighed by its size at the table\'s median seconds per byte. Rebuild from a junit report: '
+        'python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write; or from the job logs of the four tests-shard jobs of one run: '
+        'python3 scripts/ci_shard_costs_refresh.py --from-log LOG ... --write')
 
 
 def file_of(classname: str) -> str:
@@ -57,14 +60,22 @@ def costs(reports, unmapped: list | None = None) -> dict[str, float]:
 
 
 _LOG_LINE = re.compile(r'CI-SHARD-COST (\S+) ([0-9]+(?:\.[0-9]+)?)\s*$')
+_SHARD_LINE = re.compile(r'scripts\.ci_shard_plugin.*--ci-shard=(\d+)/(\d+)')
 
 
-def from_logs(paths) -> dict[str, float]:
-    """Seconds per file from the `CI-SHARD-COST` lines of job logs. A file on two lines (two shards ran it) raises, so
-    does a set of logs with no line; a line naming a file that is no longer in the repository is left out."""
+def from_logs(paths, gone: list | None = None) -> dict[str, float]:
+    """Seconds per file from the `CI-SHARD-COST` lines of job logs. Raises when a file is on two lines (two shards ran
+    it), when no log has a line, and when the logs do not cover every shard of one run (the `--ci-shard=I/N` line of each
+    log: all of 1..N, once each, one N). A line for a file that is no longer in the repository is left out and appended
+    to `gone` when a list is given."""
     out: dict[str, float] = {}
+    shards: list[tuple[int, int]] = []
     for path in paths:
+        mine: set[tuple[int, int]] = set()
         for line in open(path, encoding='utf-8', errors='replace'):
+            m = _SHARD_LINE.search(line)
+            if m:
+                mine.add((int(m.group(1)), int(m.group(2))))
             m = _LOG_LINE.search(line)
             if not m:
                 continue
@@ -73,8 +84,16 @@ def from_logs(paths) -> dict[str, float]:
                 raise ValueError(f'{name} is on two CI-SHARD-COST lines: two shards ran the same file')
             if (ROOT / name).is_file():
                 out[name] = max(round(sec, 2), 0.01)
+            elif gone is not None:
+                gone.append(name)
+        if len(mine) != 1:
+            raise ValueError(f'{path}: expected one --ci-shard=I/N line, found {sorted(mine)}')
+        shards.extend(mine)
     if not out:
         raise ValueError('the logs hold no CI-SHARD-COST line')
+    totals = {n for _, n in shards}
+    if len(totals) != 1 or sorted(i for i, _ in shards) != list(range(1, totals.copy().pop() + 1)):
+        raise ValueError(f'the logs do not cover every shard of one run exactly once: {sorted(shards)}')
     return dict(sorted(out.items()))
 
 
@@ -92,7 +111,11 @@ def main(argv) -> int:
         print(__doc__)
         return 2
     if from_log:
-        table = from_logs(reports)
+        gone: list[str] = []
+        table = from_logs(reports, gone)
+        if gone:
+            print(f'{len(gone)} line(s) name a file that is no longer in the repository and are left out: '
+                  + ', '.join(sorted(gone)[:8]), file=sys.stderr)
         text = json.dumps({'_': NOTE, 'costs': table}, indent=1, ensure_ascii=False) + '\n'
         if write:
             OUT.write_text(text, encoding='utf-8')
