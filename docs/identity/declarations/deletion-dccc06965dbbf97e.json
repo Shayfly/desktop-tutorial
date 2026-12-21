@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": ".github/workflows/intake-budget-pg.yml",
  "deleted_sha256": "e4975f5468db488434d1a7930fe941d8d0f4fcf156996848889e66f767deae66",
- "reason": "plan-contract-race: lines rewritten for the bounded retry on a lost contract-revision race (409 plan_busy instead of 500); the same behaviour is kept for every other path",
+ "reason": "plan-contract-race: one test-list line of the PG job is rewritten only to append tests/test_plan_contract_race.py, so the real two-thread race test runs in CI against PostgreSQL; no test and no step is removed or loosened (the reviewer confirmed the token diff: removed [], added ['tests/test_plan_contract_race.py'])",
  "pr": "pending",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "pending independent review; the orchestrator signs"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 60b87b54 (2026-12-21)."
 }
