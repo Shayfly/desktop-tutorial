@@ -1,0 +1,128 @@
+{
+ "pr": "game-free-controls-look",
+ "sha256": [
+  "tests/test_game_free_controls_look_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCL1",
+   "what": "the arrow glyph is shown again: the text of a direction button is not hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.dir{font-size:0;color:transparent}",
+     "new": ".tb.dir{font-size:0;color:transparent}.tb.dir{font-size:28px}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "expect_failed": [
+    "test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL2",
+   "what": "the chevron has no shape: the clip is gone, so a solid square is painted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "clip-path:polygon(64% 14%,80% 30%,56% 50%,80% 70%,64% 86%,20% 50%)}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "expect_failed": [
+    "test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL3",
+   "what": "up and down point the same way as left: the rotations are gone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.d-right::before{transform:rotate(180deg)}.tb.d-up::before{transform:rotate(90deg)}.tb.d-down::before{transform:rotate(-90deg)}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "expect_failed": [
+    "test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL4",
+   "what": "the chevron is not painted: its background is transparent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ";background:#fff;\nclip-path",
+     "new": ";background:transparent;\nclip-path"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_the_chevron_is_really_painted_in_the_pixels"
+   ],
+   "expect_failed": [
+    "test_the_chevron_is_really_painted_in_the_pixels"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL5",
+   "what": "the buttons are too small to press: 30 px",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb{pointer-events:auto;width:72px;height:72px",
+     "new": ".tb{pointer-events:auto;width:30px;height:30px"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheControlsFitAndDoNotCollide::test_every_control_is_big_enough_inside_the_screen_and_clear_of_the_others_and_of_the_hud"
+   ],
+   "expect_failed": [
+    "test_every_control_is_big_enough_inside_the_screen_and_clear_of_the_others_and_of_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL6",
+   "what": "the pad is a loud solid disc again: opaque, thick ring, no glass",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "opacity:.88;",
+     "new": "opacity:1;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::ThePadIsQuiet::test_the_buttons_are_translucent_with_a_thin_ring_not_a_loud_disc"
+   ],
+   "expect_failed": [
+    "test_the_buttons_are_translucent_with_a_thin_ring_not_a_loud_disc"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
