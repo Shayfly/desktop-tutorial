@@ -173,7 +173,7 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
     STAYS = (
         ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער. במקלדתו של המלך יש כתר. במקלדת הקסומה יש שבעה צלילים.', 'במקלדת: חצים לכוון, רווח לקפוץ.'),
         ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'بلوحة المفاتيح: الأسهم للتوجيه.'),
-        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate! With the keyboard warrior gone, the city is quiet. On the keyboard of the old piano a cat sleeps. Keyboard-Cat is back! Keyboard-smashing goblins attack the city.', 'On a keyboard, press space to jump.'),
+        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate! With the keyboard warrior gone, the city is quiet. On the keyboard of the old piano a cat sleeps. Keyboard-Cat is back! Keyboard-smashing goblins attack the city. From the keyboard, a melody rises.', 'On a keyboard, press space to jump.'),
     )
 
     def test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language(self):
@@ -186,7 +186,7 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
     # the common shapes of a keyboard line, each after a game sentence that must stay (follow-up of #839): the marker, then ':', ',', '?' or a dash
     MARKERS = (
         ('en', 'Fly fast.', ('Keyboard: arrows to steer.', 'On your keyboard, press space.', 'On keyboard, arrows steer.', 'Using a keyboard? Arrows steer.', 'On a keyboard \u2014 arrows steer.', 'Keyboard - arrows steer.')),
-        ('he', 'טוסו מהר.', ('מקלדת: חצים לנווט.', 'עם המקלדת: חצים לנווט.', 'במקלדת: רווח לטורבו.')),
+        ('he', 'טוסו מהר.', ('מקלדת: חצים לנווט.', 'עם המקלדת: חצים לנווט.', 'במקלדת: רווח לטורבו.', 'ובמקלדת: חצים לנווט.', 'ובמקלדת - חצים לנווט.', 'ועם המקלדת: חצים לנווט.')),
         ('ar', 'طِر بسرعة.', ('لوحة المفاتيح: الأسهم.', 'باستخدام لوحة المفاتيح: الأسهم للتوجيه.')),
     )
 
@@ -200,7 +200,8 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
         """'Using a keyboard? Arrows steer.' goes whole; a keyboard line that asks something else ('Keyboard: ready to play?') goes alone, and the game text after it stays."""
         for lang, text, shown in (('en', 'Fly fast. Keyboard: ready to play? The dragon awaits!', 'Fly fast. The dragon awaits!'),
                                   ('he', 'טוסו מהר. מקלדת: מוכנים? יאללה, לדרך!', 'טוסו מהר. יאללה, לדרך!'),
-                                  ('en', 'Fly fast. Keyboard? Arrows steer.', 'Fly fast.')):
+                                  ('en', 'Fly fast. Keyboard? Arrows steer.', 'Fly fast.'),
+                                  ('en', 'Keyboard? Never heard of it. Tap to fly!', 'Never heard of it. Tap to fly!')):      # an answer that names no key is game text
             with self.subTest(text=text):
                 self.assertEqual(self.screen_text(ship_game(lang=lang, start=text, keys=None), PHONE, True), shown)
 

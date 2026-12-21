@@ -37,16 +37,16 @@
                 pause: SVG + '<rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>' };
   // A keyboard line belongs in texts.keys (shown only where there is no touch); the prompt says so and the model does it. On a device with touch the kit removes, as a narrow
   // backup, only what is plainly keyboard and never game text: (a) a bracketed alternative that names a key, "(או החצים)", "(or the arrows)", "(أو الأسهم)"; (b) a sentence that
-  // begins with a keyboard marker: the word keyboard (with "on", "with", "using", "via", "from" and "a", "the", "your" before it) followed at once by ":", ",", "?" or a dash:
+  // begins with a keyboard marker: the word keyboard (with "on", "with", "using", "via" and "a", "the", "your" before it) followed at once by ":", ",", "?" or a dash:
   // "Keyboard: ...", "On your keyboard, ...", "מקלדת: ...", "עם המקלדת: ...", "لوحة المفاتيح: ...", "باستخدام لوحة المفاتيح: ...". A marker that asks ("Using a keyboard? Arrows
-  // steer.") takes the sentence that answers it too. Nothing else: "the golden key", "dodge the arrows", "(5 magic keys)", "With the keyboard warrior gone" and "on the
+  // steer.") takes the sentence that answers it too, when that sentence names a key. Nothing else: "the golden key", "dodge the arrows", "(5 magic keys)", "With the keyboard warrior gone" and "on the
   // keyboard of the old piano" stay, and so may a hint written another way ("הקש רווח כדי לקפוץ"), the accepted cost. If nothing is left, the text is shown as written.
   var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
   var KEY = new RegExp('(?:^|' + NL + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|[ובלהמשכ]{0,3}(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|(?:[وفبل]?(?:ال)?)(?:أسهم|مسافة|مفتاح|مفاتيح))(?=$|' + NL + ')', 'i');
   var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|או|أو)' + NL);
   var KEYBOARD_WORD = '(?:'
-    + '(?:(?:on|with|using|via|from)\\s+(?:(?:a|the|your)\\s+)?)?keyboard'
-    + '|(?:(?:עם|בעזרת|דרך)\\s+)?[ובלמ]?ה?מקלדת'
+    + '(?:(?:on|with|using|via)\\s+(?:(?:a|the|your)\\s+)?)?keyboard'
+    + '|(?:ו?(?:עם|בעזרת|דרך)\\s+)?ו?[בלמ]?ה?מקלדת'
     + '|(?:[وف]?(?:باستخدام|عبر|على|من|ب)\\s*)?لوحة\\s+المفاتيح'
     + ')';
   // the marker, then its punctuation: ':', ',', '?' or a dash with a space after it ("Keyboard - arrows", "Keyboard — arrows"); "Keyboard-Cat", "במקלדתו של המלך",
@@ -59,7 +59,7 @@
     var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
     var kept = [], answer = false;
     parts.forEach(function (sn) {
-      if (answer) { answer = false; return; }                                  // the sentence that answers a marker's question ("Using a keyboard? Arrows steer.")
+      if (answer) { answer = false; if (KEY.test(sn)) return; }                // the sentence that answers a marker's question ("Using a keyboard? Arrows steer."), when it names a key
       if (KEYBOARD_START.test(sn)) { answer = KEYBOARD_ASKS.test(sn); return; }
       kept.push(sn); });
     out = kept.join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
