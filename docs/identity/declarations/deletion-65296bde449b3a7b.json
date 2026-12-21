@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "3b2874543367d184b99fc3dccfee0b124a1019a6f236f64a347d3b2823f700d1",
+ "reason": "The old CSS of the on-screen pad (.tb, .stick, .knob) is replaced by a quieter drawn one: a chevron instead of a text glyph, thin ring, glass. The sizes other tests rely on (.tb.act 88 px, 72 px buttons) are unchanged.",
+ "pr": "866",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: reviewer is pending the owner's signature (coordinator order 2026-12-21: declarations only through scripts/declare.py, author does not sign)"
+}
