@@ -5,7 +5,7 @@
  "reason": "review nits of #865: lines rewritten in place (the no-system-types bootstrap and its comments, 'probe_source' renamed to 'sandbox_script' in a comment); no behaviour of the product changes",
  "pr": "873",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "unsigned: prepared by Claude Code, awaiting the signature of the coordinator or the owner (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration at head 08b855a1 (2026-12-21); the declared lines changed in round 2 where the file changed (tests/test_game_serve.py) and the coordinator checked that delta at 82f8e9d8 against the reviewer's own findings (tests, 12 controls, guards); the two probe.py declarations are unchanged since the review."
 }
