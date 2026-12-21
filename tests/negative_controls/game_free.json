@@ -1154,12 +1154,17 @@
   },
   {
    "id": "NCB25",
-   "what": "a stick-only game reserves no room at the bottom for the joystick",
+   "what": "a stick-only game reserves no room at the bottom for the joystick (neither the fixed floor nor the measured top of the stick)",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0)",
-     "new": "Math.max(padOn ? 124 : 0, 0)"
+     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(",
+     "new": "Math.max(padOn ? 124 : 0, 0, controlsCover("
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (stickEl && stickEl.classList.contains('rest')) els.push(stickEl);\n",
+     "new": ""
     }
    ],
    "targets": [

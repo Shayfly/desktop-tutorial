@@ -115,6 +115,7 @@ def pitch_game(*, controls, update, play='g.play = { x: 0, y: 0, w: g.W, h: g.H 
 
 MOVES = 'p.x += input.x * 3; p.y += input.y * 3;'
 STICK = "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }"
+DPAD = "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }"
 UPRIGHT_AND_SIDEWAYS = ('phone', 'phone_sideways')
 REAL_KINDS = {'play_not_declared', 'play_area_small', 'player_not_tracked', 'controls_dead', 'controls_overlap', 'fake_controls'}
 
@@ -317,12 +318,65 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         self.assertEqual(self.real(r), [], 'a warning only: no finding of the real-controls kinds, so no refusal and no repair round')
         self.assertNotIn('controls_not_simultaneous', kinds(r), 'never a finding of its own: a warning is evidence, not a refusal')
 
-    def test_direction_buttons_are_not_tried_yet_and_say_nothing(self):
-        # a limit, not a pass: only the stick is held with an action button. Direction buttons with an action button are not tried (the kit's dpad plus a button gave no_touch_controls in this fixture).
-        r = self.probe(pitch_game(controls="{ move: 'dpad' }", update=MOVES), passes=('phone',))
+    # ---- direction buttons with an action button: the d-pad's thumb and the one that presses -------------------------------------------------------------------------------------------
+    def test_a_dpad_and_an_action_button_both_fit_on_a_phone_held_upright(self):
+        # found by #823: the kit laid the d-pad as a row of four 72 px buttons, and the action button after it ended at 434 px on a 390 px phone (no_touch_controls: outside the screen)
+        r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=UPRIGHT_AND_SIDEWAYS)
+        self.assertNotIn('no_touch_controls', kinds(r), r['findings'])
+        self.assertEqual(self.real(r), [])
+
+    def test_a_dpad_game_whose_button_jumps_while_moving_is_not_warned_about(self):
+        r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('phone',))
         self.assertEqual(self.simultaneous(r), [])
-        self.assertNotIn('simultaneous', r['measures']['phone'])
-        self.assertIn('no stick', r['measures']['phone']['simultaneous_skipped'])
+        self.assertEqual(self.real(r), [])
+        held = r['measures']['phone'].get('simultaneous')
+        self.assertTrue(held and held[0]['control'].startswith('direction button ') and held[0]['moved'] >= held[0]['needs'], held)
+        self.assertNotIn('simultaneous_skipped', r['measures']['phone'])
+
+    def test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal(self):
+        r = self.probe(pitch_game(controls=DPAD, update='if (!input.action) { ' + MOVES + ' } else { p.y -= 0.0001; }'), passes=('phone',))
+        warned = self.simultaneous(r)
+        self.assertEqual(len(warned), 1, warned)
+        self.assertIn('button jump together with direction button', warned[0])
+        self.assertIn('stopped the movement', warned[0])
+        self.assertEqual(self.real(r), [], 'a warning only: no finding of the real-controls kinds, so no refusal and no repair round')
+        self.assertNotIn('controls_not_simultaneous', kinds(r), 'never a finding of its own: a warning is evidence, not a refusal')
+
+    def test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button(self):
+        r = self.probe(pitch_game(controls=DPAD, update='p.x += 0.5; if (input.action) p.y -= 2;'), passes=('phone',))
+        dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
+        self.assertEqual(len(dead), 1, r['findings'])
+        self.assertIn('direction buttons', dead[0]['message'])
+        self.assertNotIn('button jump', dead[0]['message'], 'the action button works: only the d-pad is dead')
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertIn('direction button', r['measures']['phone']['simultaneous_skipped'])
+        self.assertIn('under twice the threshold', r['measures']['phone']['simultaneous_skipped'])
+
+    def test_the_direction_button_held_is_the_one_that_moved_not_the_first(self):
+        # only "down" moves the player: the finger that steers must be the button that moved the most, not the first of the row (left)
+        r = self.probe(pitch_game(controls=DPAD, update='p.y += Math.max(0, input.y) * 3; if (input.action) p.x -= 2;'), passes=('phone',))
+        held = r['measures']['phone'].get('simultaneous')
+        self.assertTrue(held, r['measures']['phone'].get('simultaneous_skipped'))
+        self.assertTrue(held[0]['control'].startswith('direction button down with button jump'), held)
+
+    def test_a_game_played_by_pointer_only_is_not_tried_with_two_fingers(self):
+        r = self.probe(pitch_game(controls="{ pointer: 'drag', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }", update='if (input.pointer && input.pointer.down) { p.x = input.pointer.x; p.y = input.pointer.y; } if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertIn('no stick and no direction button', r['measures']['phone']['simultaneous_skipped'])
+
+    # ---- the safe line: the kit promises g.safe.bottom, whatever the game keeps above it is not under an on-screen control. Found by the review of #832: the d-pad's cross rose 168 px
+    # while g.safe.bottom was a fixed 124 px; now it is measured from the controls' own top edges. Every layout, upright and sideways, keeps every control on the screen and under the line.
+    def test_every_control_is_on_the_screen_and_under_the_safe_line(self):
+        for name, controls in LAYOUTS.items():
+            for w, h in SCREENS:
+                with self.subTest(layout=name, screen=f'{w}x{h}'):
+                    code = pitch_game(controls=controls, update=MOVES)
+                    with phone_page(w, h, code) as page:
+                        got = page.evaluate(_UNDER_SAFE)
+                    self.assertTrue(got['controls'], 'no control was shown')
+                    for c in got['controls']:
+                        self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
+                        self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
 
     def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
         r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
@@ -912,6 +966,19 @@ class TheSavedProgressSurvivesAReload(unittest.TestCase):
             page.reload(wait_until='load')
             page.wait_for_function('() => window.__studio')
             self.assertEqual(page.evaluate('() => window.__g.state.season.round'), 1)
+
+
+LAYOUTS = {      # every kind of on-screen control the kit lays out, with one or two action buttons
+    'dpad, one button': "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
+    'dpad, two buttons': "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
+    'left-right, two buttons': "{ move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
+    'stick, one button': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
+    'stick, two buttons': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
+}
+SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360)]
+_UNDER_SAFE = """() => { const st = window.__studio.stats(), s = st.scale, ch = innerHeight, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
+  const els = [...document.querySelectorAll('#touch .tb'), ...document.querySelectorAll('.stick.rest')];
+  return { line, controls: els.map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
 
 
 if __name__ == '__main__':

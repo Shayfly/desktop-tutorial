@@ -7,7 +7,8 @@
 #
 # Safe set: dangling images; stopped containers older than 48 hours that are NOT docker-compose containers; build
 # cache older than 48 hours; runner _diag logs older than 3 days.
-# Deep set: all build cache; journal older than 3 days; the apt cache; ROTATED files (*.gz, *.N, *.old) under /var/log
+# Deep set: all build cache (no root needed); then, only when root or passwordless sudo is available, journal older
+# than 3 days; the apt cache; ROTATED files (*.gz, *.N, *.old) under /var/log
 # older than 7 days, on the root filesystem only (never wtmp, btmp, lastlog or a live log).
 #
 # Why compose containers are exempt: `container prune --filter until=` filters by CREATION time, not by the time of
@@ -31,6 +32,13 @@ as_root() {
   if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo -n "$@"; fi
 }
 
+# True when this user is root or has passwordless sudo. One probe, `sudo -n true`, never a prompt (2026-12-20, deep run
+# 50661846808: journalctl failed with "sudo: a password is required" because the runner user has no sudo).
+have_root() {
+  if [ "$(id -u)" -eq 0 ]; then return 0; fi
+  sudo -n true 2>/dev/null
+}
+
 report() {
   echo "::group::disk $1"
   df -h /
@@ -52,10 +60,18 @@ done
 
 if [ "$deep" -eq 1 ]; then
   docker builder prune -f --all
-  as_root journalctl --vacuum-time=3d
-  as_root apt-get clean
-  if [ -d /var/log ]; then
-    as_root find /var/log -xdev -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -mtime +7 -print -delete
+  if have_root; then
+    as_root journalctl --vacuum-time=3d
+    as_root apt-get clean
+    if [ -d /var/log ]; then
+      as_root find /var/log -xdev -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -mtime +7 -print -delete
+    fi
+  else
+    # Not silent, not a failure: the three root-only steps are skipped and each is named in a warning annotation.
+    reason="the runner user is not root and has no passwordless sudo (sudo -n true failed)"
+    echo "::warning title=worker-disk-cleanup::skipped root-only step 'journalctl vacuum of the journal older than 3 days': $reason"
+    echo "::warning title=worker-disk-cleanup::skipped root-only step 'apt-get cache clean': $reason"
+    echo "::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason"
   fi
 fi
 
