@@ -2621,6 +2621,7 @@ _MODIFICATION_STATUS_MAP = {
 
 def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, subscriptions,
                           components_factory, quality_fn, security_fn, rights_engine,
+                          game_edit_factory=None,
                           min_quality: int = 80, preflight=None, control_jobs=None, shot_records=None) -> str | None:
     """Returns the terminal status written, or None if nothing was done
     (unknown modification id / already claimed by another delivery)."""
@@ -2693,11 +2694,19 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             min_quality=min_quality,
             shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
         )
+        # A free-form game gets the game's own road (game_free/edit.py) when OMNI_GAME_FREE_EDIT allows it; the factory answers None for everything
+        # else (flag off, not a free game, a screenshot fix), and then the engine above is the one that runs, exactly as before.
+        game_engine = None if game_edit_factory is None else game_edit_factory(
+            repository=repository, request=request, gateway=gateway, modification_id=modification_id, control=control,
+            quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
+        if game_engine is not None:
+            engine = game_engine
         rights_evidence = _rights_evidence_from_dicts(request['rights_evidence'])
         outcome = engine.propose(
             spec=spec, repository=repository, followup=request['followup'],
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
+        executor = getattr(engine, 'executor', None) or executor      # the game road's own chain (the same object as `executor` on the general road)
         # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
         # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
         if outcome.status == 'ready_for_review':
@@ -2845,6 +2854,34 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     return status
 
 
+def game_edit_engine_for(*, repository, request, gateway, modification_id, control, quality_fn, security_fn, rights_engine, min_quality):
+    """The engine of a change to a free-form game (game_free/edit.py), or None. None means the general change road runs exactly as it always did:
+    the version is not a free game, it is a screenshot fix (its own road), or OMNI_GAME_FREE_EDIT does not allow this account (`off` by default;
+    `owner` is the owner's account, pricing.owner_account; any other value raises, but only for a free game)."""
+    from .game_free import edit as GE
+    if not GE.is_free_game(repository):
+        return None
+    from . import shot_fix as SF
+    if SF.carries_mark(request['followup']):
+        return None
+    from .game_free.flag import edit_enabled
+    if not edit_enabled(request.get('user_id')):
+        return None
+    from .attempt_ledger import RecordingExecutor
+    from .investor_app import _verification_executor
+    from .pricing import owner_account as _owner_account
+    from .remote_sandbox import remote_executor_from_env
+    recorder = getattr(gateway, 'recorder', None)
+
+    def wrap(chain):                   # the order of the general road: the recorder inside, the stop order outside
+        chain = RecordingExecutor(chain, recorder) if recorder is not None else chain
+        return ControlledExecutor(chain, control) if control is not None else chain
+    sandbox, is_owner = remote_executor_from_env(), _owner_account(request.get('user_id'))
+    return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
+                                 sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
+                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
+
+
 def shot_record_lookup(pool):
     """Warehouse 124: where an exact screenshot fix comes from at apply time -- the SERVER's own record of the round, never the
     followup's text (B1 of the review of ebd09fd). A modification's followup names a fix as `<project id>:<fingerprint>`; this
@@ -2890,6 +2927,7 @@ def execute_modification_job(modification_id: str) -> None:
         preflight=lambda: ensure_durable_workspace(workspace, purpose='Natural-language product modification'),
         control_jobs=__import__('omni_prod.build_control', fromlist=['ModificationJobs']).ModificationJobs(_v28_pool),
         shot_records=shot_record_lookup(_v28_pool),
+        game_edit_factory=game_edit_engine_for,
     )
 
 
