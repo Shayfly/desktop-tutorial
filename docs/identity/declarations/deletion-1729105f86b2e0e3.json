@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/samples/ski.js",
+ "deleted_sha256": "f559152d03445da67647ff6d2ad73032e3c82dbc171ec71a50a3c121d1b490aa",
+ "reason": "#839 replaces these lines: the kit's HUD layer and bands, drawn icons, the start screen's progress line and keyboard-hint rule, the prompt's HUD, save and play-area sentences, the play area measured between the bands, and the samples' keyboard sentences moved to texts.keys",
+ "pr": "839",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1f481669 (2026-12-20)."
+}
