@@ -390,7 +390,7 @@ jobs:
           exit 1
       - name: Free game tests
         timeout-minutes: 22
-        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_pitch_hud_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -450,7 +450,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_hud
+        run: python scripts/run_negative_controls.py game_free_hud game_free_pitch_hud      # 2026-12-21: + the 15 controls of the pitch and the HUD line (tests/negative_controls/game_free_pitch_hud.json), 112 s with one worker locally (about 60 s with two)
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages

@@ -28,6 +28,8 @@ landscape is ~600 units tall and 800-1500 wide, portrait is 450 wide and 700-150
 store a fixed 960x540). Keep what matters below g.safe.top and above g.H - g.safe.bottom: the top band is the HUD with the pause and sound buttons, the bottom one the on-screen controls on a phone.
 Spawn, move and remove everything the player must see, catch or dodge between those two lines (an asteroid that falls is gone at g.H - g.safe.bottom, never drawn under the stick or a button).
 HUD (score, lives, time, best) is drawn for you, on its own layer at the top, over everything you draw: put nothing of yours in that band.
+Anything else of yours that belongs in the HUD (the stage, the half of a match, a match clock, a hint) goes through g.hud.line(key, text): the kit writes it inside its HUD, wrapped with the score; g.hud.line(key, '') removes it. Keep them short: the kit throws on a fifth line and on a line of more than forty characters.
+Never draw those words on the canvas yourself, they land on the score and on the pause button, and when the game has timeLimit the time is already in the HUD: no second timer.
 Two more things belong to the HUD, not to the play field: g.goal(0..1, 'label') is how far the player is to the goal (the station, the finish line, the boss), drawn as a bar WITH its label;
 g.meter('action2', 0..1) is a charge, a cooldown or a turbo tank: a ring on that button on a phone, a labelled bar in the HUD on a computer. Never draw a bar, a meter or a button's name of your own on the play field.
 g.scale = screen pixels per unit. Text smaller than 14 screen pixels is unreadable: g.gfx.text sizes are in units.
@@ -72,6 +74,8 @@ THE ART LIBRARY (Studio.art, call it as A = Studio.art; drawn on the context c i
   A.blob(c, x, y, r, t, color, face) a walking enemy; A.ball(c, x, y, r, rotation, 'soccer'|'plain'); A.tree(c, x, y, size, 'pine'|'round'); A.cloud(c, x, y, size, t); A.coin(c, x, y, r, t) (spins, sparkles);
   A.star(c, x, y, r, t, color); A.block(c, x, y, size, 'grass'|'brick'|'question'|'stone') (a tile with its top-left at x, y); A.flag(c, x, yBase, height, t, color);
   A.sky(c, g, 'day'|'sunset'|'night'|'snow'|'space'|'grass'|'dusk', t) and A.hills(c, g, layer, color, crestY, amplitude, parallaxSpeed, t): draw them BEFORE the camera transform (screen space; they read g.cam.x for the parallax); hills are BACKDROP: A.hills keeps its crest in the upper part of the screen and fades out below it, so draw them first (after the sky, before every sprite and before the ground), never as a wall across where the player moves, and keep the play area (where the hero, the ball, the enemies and the pickups are) clear of anything big and opaque;
+  A.pitch(c, g.play, {stripes, grass}) draws a whole football pitch into the playing area (mown stripes, white lines, centre circle, both penalty areas, a goal with a net at each end; the long side is the length). It returns {field, goals, horizontal}:
+        keep the players and the ball inside field and score in goals. Draw a pitch with it, never as a green rectangle (a flat, half-transparent green with white lines is what looks like code).
   A.vignette(c, g, strength) last, A.lightRay(c, x, y, w, h, alpha), A.shadow(c, x, y, rx, ry, alpha), A.shade(hex, -1..1), A.mix(hex1, hex2, t), A.lin(c, y0, y1, colorTop, colorBottom) (a gradient to use as fillStyle),
   A.limb(c, x0, y0, x1, y1, width, color), A.body(c, x, y, w, h, color), A.INK.
 PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):

@@ -146,6 +146,49 @@
     c.fillStyle = gr; c.fillRect(0, 0, g.W, g.H); }
   function lightRay(c, x, y, w, h, a) { var gr = c.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,255,' + (a || 0.12) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.5, y); c.lineTo(x + w, y + h); c.lineTo(x + w * 0.3, y + h); c.closePath(); c.fill(); }
 
+
+  // A football pitch drawn INTO the rectangle p = g.play {x, y, w, h}: mown grass in alternating stripes with light and shade, white lines with a shadow under them, a centre circle and spot,
+  // both penalty and goal areas with their spots and arcs, a goal with a net at each end, and an ink outline like the rest of this library. The long side of p is the length: a pitch laid
+  // out tall on a phone held upright has its goals at the top and the bottom, a wide one at the left and the right. It is opaque, so what the painter drew behind it (a stadium, a grandstand)
+  // stays around it and never shows through the grass. o: {stripes (4-20, default 10), grass (a hex colour), line (a colour)}. Returns {field: the inside of the touchlines, goals: [the two goal
+  // mouths], horizontal, depth}, all in world units, so the game keeps its players and the ball inside field and scores in goals.
+  function pitch(c, p, o) {
+    o = o || {}; var W = p.w, H = p.h, horiz = W >= H, L = horiz ? W : H, S = horiz ? H : W, n = clamp(Math.round(+o.stripes || 10), 4, 20), grass = /^#[0-9a-f]{6}$/i.test(o.grass || '') ? o.grass : '#2f9a3f';
+    var depth = clamp(S * 0.075, 8, 70), m = S * 0.04, fx = depth, fy = m, fw = L - 2 * depth, fh = S - 2 * m, lw = clamp(S * 0.011, 2, 6), lineCol = o.line || '#ffffff';
+    c.save();
+    if (horiz) c.translate(p.x, p.y); else { c.translate(p.x + W, p.y); c.rotate(Math.PI / 2); }      // from here on: x runs along the length (0..L), y across it (0..S)
+    var rr = Math.min(S * 0.03, 16);
+    c.beginPath(); c.moveTo(rr, 0); c.arcTo(L, 0, L, S, rr); c.arcTo(L, S, 0, S, rr); c.arcTo(0, S, 0, 0, rr); c.arcTo(0, 0, L, 0, rr); c.closePath(); c.save(); c.clip();
+    var i, bw = L / n;
+    for (i = 0; i < n; i++) { var base = i % 2 ? -0.1 : 0.07; c.fillStyle = lin(c, 0, S, shade(grass, base + 0.09), shade(grass, base - 0.12)); c.fillRect(i * bw, 0, bw + 0.8, S); }
+    var gl = c.createRadialGradient(L / 2, S * 0.42, S * 0.1, L / 2, S / 2, L * 0.62); gl.addColorStop(0, 'rgba(255,255,220,0.13)'); gl.addColorStop(1, 'rgba(0,30,0,0.2)'); c.fillStyle = gl; c.fillRect(0, 0, L, S);
+    function marks() {
+      c.beginPath(); c.rect(fx, fy, fw, fh); c.moveTo(fx + fw / 2, fy); c.lineTo(fx + fw / 2, fy + fh);
+      var cr = Math.min(fh * 0.17, fw * 0.1); c.moveTo(fx + fw / 2 + cr, fy + fh / 2); c.arc(fx + fw / 2, fy + fh / 2, cr, 0, 7);
+      var pa = fw * 0.15, pw = fh * 0.56, ga = fw * 0.055, gw = fh * 0.27, ps = fw * 0.105, k, sgn;
+      for (k = 0; k < 2; k++) { sgn = k ? -1 : 1; var ex = k ? fx + fw : fx;
+        c.rect(k ? ex - pa : ex, fy + (fh - pw) / 2, pa, pw); c.rect(k ? ex - ga : ex, fy + (fh - gw) / 2, ga, gw);
+        var ar = Math.min(fh * 0.13, fw * 0.08), cosA = clamp((pa - ps) / ar, -1, 1), ang = Math.acos(cosA), spx = ex + sgn * ps, spy = fy + fh / 2;
+        var a0 = sgn > 0 ? -ang : Math.PI - ang; c.moveTo(spx + Math.cos(a0) * ar, spy + Math.sin(a0) * ar); c.arc(spx, spy, ar, a0, a0 + 2 * ang); }
+    }
+    c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = lw + 2.5; c.strokeStyle = 'rgba(4,40,10,0.38)'; c.save(); c.translate(0, lw * 0.5); marks(); c.stroke(); c.restore();
+    c.lineWidth = lw; c.strokeStyle = lineCol; marks(); c.stroke();
+    c.fillStyle = lineCol; var sp = [[fx + fw / 2, fy + fh / 2], [fx + fw * 0.105, fy + fh / 2], [fx + fw * 0.895, fy + fh / 2]];
+    sp.forEach(function (q) { c.beginPath(); c.arc(q[0], q[1], lw * 0.95, 0, 7); c.fill(); });
+    c.restore();
+    c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = INK; c.beginPath(); c.moveTo(rr, 0); c.arcTo(L, 0, L, S, rr); c.arcTo(L, S, 0, S, rr); c.arcTo(0, S, 0, 0, rr); c.arcTo(0, 0, L, 0, rr); c.closePath(); c.stroke();
+    var gm = fh * 0.22, gy = fy + (fh - gm) / 2, gd = depth * 0.78, e;      // a goal at each end: a net behind the line, white posts and a bar with an ink outline
+    for (e = 0; e < 2; e++) { var gx = e ? fx + fw : fx - gd, dir = e ? 1 : -1;
+      c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(gx, gy, gd, gm); c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
+      c.beginPath(); var q; for (q = 1; q < 6; q++) { c.moveTo(gx, gy + gm * q / 6); c.lineTo(gx + gd, gy + gm * q / 6); } for (q = 1; q < 4; q++) { c.moveTo(gx + gd * q / 4, gy); c.lineTo(gx + gd * q / 4, gy + gm); } c.stroke();
+      var back = e ? gx + gd : gx; c.lineCap = 'round'; c.lineJoin = 'round';
+      [[3.5, INK], [1.8, '#ffffff']].forEach(function (st) { c.lineWidth = lw * st[0] * 0.55 + (st[0] > 3 ? 2 : 0); c.strokeStyle = st[1]; c.beginPath(); c.moveTo(e ? gx : gx + gd, gy); c.lineTo(back, gy); c.lineTo(back, gy + gm); c.lineTo(e ? gx : gx + gd, gy + gm); c.stroke(); }); }
+    c.restore();
+    var field = horiz ? { x: p.x + fx, y: p.y + fy, w: fw, h: fh } : { x: p.x + fy, y: p.y + fx, w: fh, h: fw };
+    function mouth(e) { return horiz ? { x: p.x + (e ? fx + fw : fx - gd), y: p.y + gy, w: gd, h: gm } : { x: p.x + W - gy - gm, y: p.y + (e ? fx + fw : fx - gd), w: gm, h: gd }; }
+    return { field: field, goals: [mouth(0), mouth(1)], horizontal: horiz, depth: depth };
+  }
+
   // a picture with a tight box (g.hero() has one) or a whole Image, standing at (x, y) = its feet (o.center: (x, y) is its centre), h units tall, keeping its proportions.
   // Returns true when it drew, false when there was no picture.
   function sprite(c, img, x, y, h, o) {
@@ -161,5 +204,5 @@
     c.drawImage(img, x0, y0, w, h); if (x0 + w < g.W) c.drawImage(img, x0 + w, y0, w, h); }
   window.StudioArt = {
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,
-                       sky: sky, hills: hills, vignette: vignette, lightRay: lightRay, limb: limb, body: body };
+                       sky: sky, pitch: pitch, hills: hills, vignette: vignette, lightRay: lightRay, limb: limb, body: body };
 })();

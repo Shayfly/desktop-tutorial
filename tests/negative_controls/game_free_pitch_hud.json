@@ -1,0 +1,308 @@
+{
+ "pr": "game-free-pitch-hud",
+ "sha256": [
+  "tests/test_game_free_pitch_hud_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCP1",
+   "what": "the pitch has no mown stripes: every band is the same tone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "var base = i % 2 ? -0.1 : 0.07;",
+     "new": "var base = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "expect_failed": [
+    "test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP2",
+   "what": "the grass is half transparent: the painter's background shows through",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.fillStyle = lin(c, 0, S, shade(grass, base + 0.09)",
+     "new": "c.globalAlpha = 0.45; c.fillStyle = lin(c, 0, S, shade(grass, base + 0.09)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "expect_failed": [
+    "test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP3",
+   "what": "the pitch has no goals: the mouth is zero wide",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "var gm = fh * 0.22,",
+     "new": "var gm = 0,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "expect_failed": [
+    "test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP4",
+   "what": "the pitch has no centre circle",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "c.moveTo(fx + fw / 2 + cr, fy + fh / 2); c.arc(fx + fw / 2, fy + fh / 2, cr, 0, 7);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "expect_failed": [
+    "test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP5",
+   "what": "a tall pitch is not turned: its goals stand at the sides of a pitch laid out upright",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "else { c.translate(p.x + W, p.y); c.rotate(Math.PI / 2); }",
+     "new": "else { c.translate(p.x, p.y); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "expect_failed": [
+    "test_stripes_lines_centre_circle_and_two_goals_on_opaque_grass_on_three_phones"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH1",
+   "what": "the kit leaves the game's HUD lines out of its HUD",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Object.keys(hudLines).forEach(function (k) { out.push(hudLines[k]); });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_hud_lines_are_written_by_the_kit_and_no_game_text_lies_over_the_hud_or_the_buttons"
+   ],
+   "expect_failed": [
+    "test_hud_lines_are_written_by_the_kit_and_no_game_text_lies_over_the_hud_or_the_buttons"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH2",
+   "what": "the kit does not measure the texts the game draws",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "typeof a[0] === 'string' && a[0].trim() && isFinite(a[1] + a[2])) noteTextRect(a); }",
+     "new": "typeof a[0] === 'string' && a[0].trim() && isFinite(a[1] + a[2])) { } }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_hud_lines_are_written_by_the_kit_and_no_game_text_lies_over_the_hud_or_the_buttons"
+   ],
+   "expect_failed": [
+    "test_hud_lines_are_written_by_the_kit_and_no_game_text_lies_over_the_hud_or_the_buttons"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH3",
+   "what": "the kit's own HUD words count as the game's (a false overlap with itself)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "drawHUD = function (c) { kitText += 1; try { drawHUDRaw(c); } finally { kitText -= 1; } };",
+     "new": "drawHUD = function (c) { drawHUDRaw(c); };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_the_kits_own_hud_words_and_floating_numbers_are_not_counted_as_the_games"
+   ],
+   "expect_failed": [
+    "test_the_kits_own_hud_words_and_floating_numbers_are_not_counted_as_the_games"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH4",
+   "what": "a new play keeps the last play's HUD lines",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "goal = null; clearMeters(); hudLines = {}; textRects = {};",
+     "new": "goal = null; clearMeters(); textRects = {};"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_the_line_api_refuses_what_it_cannot_show_and_a_new_play_starts_with_none"
+   ],
+   "expect_failed": [
+    "test_the_line_api_refuses_what_it_cannot_show_and_a_new_play_starts_with_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCH5",
+   "what": "a bad HUD line key is accepted silently",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (typeof key !== 'string' || !/^[A-Za-z0-9_.-]{1,24}$/.test(key)) fail(",
+     "new": "if (false) fail("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheGamesWordsLiveInsideTheHud::test_the_line_api_refuses_what_it_cannot_show_and_a_new_play_starts_with_none"
+   ],
+   "expect_failed": [
+    "test_the_line_api_refuses_what_it_cannot_show_and_a_new_play_starts_with_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA1",
+   "what": "the probe measures no overlap (hud_overlap is never advised)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "return out[:HUD_OVERLAP_MAX_MESSAGES]",
+     "new": "return []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_a_game_that_draws_its_own_stage_text_in_the_hud_band_is_told_so_and_never_refused"
+   ],
+   "expect_failed": [
+    "test_a_game_that_draws_its_own_stage_text_in_the_hud_band_is_told_so_and_never_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA2",
+   "what": "hud_overlap becomes a finding that refuses a build (a gate no model can repair)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "            if advice:\n                m['layout_warnings']",
+     "new": "            if advice:\n                bad('hud_overlap', advice[0])\n                m['layout_warnings']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_a_game_that_draws_its_own_stage_text_in_the_hud_band_is_told_so_and_never_refused"
+   ],
+   "expect_failed": [
+    "test_a_game_that_draws_its_own_stage_text_in_the_hud_band_is_told_so_and_never_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA3",
+   "what": "the kit's own HUD is counted against itself: the clean game is warned",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!kitText && g.status === 'playing' &&",
+     "new": "if (g.status === 'playing' &&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_a_game_that_uses_the_kits_pitch_and_hud_line_gets_no_advice"
+   ],
+   "expect_failed": [
+    "test_a_game_that_uses_the_kits_pitch_and_hud_line_gets_no_advice"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA4",
+   "what": "the size floor is gone: tiny characters are never advised",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "PLAYER_MIN_SHARE = 0.08\n",
+     "new": "PLAYER_MIN_SHARE = 0.0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not"
+   ],
+   "expect_failed": [
+    "test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCA5",
+   "what": "the kit counts no figures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "figures.count += 1; if (px > figures.maxPx) figures.maxPx = px;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::TheNewFindingsAreAdvice::test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not"
+   ],
+   "expect_failed": [
+    "test_characters_a_third_of_the_floor_get_player_too_small_as_advice_and_normal_ones_do_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
