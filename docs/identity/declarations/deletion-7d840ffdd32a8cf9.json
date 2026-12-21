@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_kit/builder.py",
+ "deleted_sha256": "fcf6fda98b33521e41b5770d3c1764c48bf97398aea0293db113c9ae42dc28b1",
+ "reason": "the old four-line app.py text of the generated game server (a handler with no picture types) is replaced by game_serve.SERVER_APP, which names .webp/.jpg/.jpeg/.png; the line moved, nothing else was removed",
+ "pr": "865",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: prepared by Claude Code, awaiting the signature of the coordinator or the owner (CLAUDE.md section 8)"
+}
