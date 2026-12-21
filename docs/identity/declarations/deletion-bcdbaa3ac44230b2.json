@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "6eab4860c0cfcc6c62ef1b98e18fd2f7d16857f13e31df1ff24e016f74b74d68",
+ "reason": "lines rewritten in place: omni_prod/game_free/studio.js (DEF_KEYS, fit lock, begin, word tables; new tests and controls in the same change)",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the owner signs after a separate reviewer"
+}
