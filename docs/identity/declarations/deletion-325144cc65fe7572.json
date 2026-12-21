@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "70d82ecbd0ed943d72529ddf33d61df49292abe25a7858de645c423a36a45d14",
+ "reason": "Two lines are rewritten to also name the added spec game_free_pitch_hud and the added test file; the assertions only grow.",
+ "pr": "TBD",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: reviewer is pending the owner's signature (coordinator order 2026-12-21: declarations only through scripts/declare.py, author does not sign)"
+}
