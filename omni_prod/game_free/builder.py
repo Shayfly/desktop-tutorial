@@ -168,7 +168,12 @@ def _take_sprites(state: FreeState, data) -> None:
         state.sprites, state.dropped = [], []
         return
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
-    state.sprites, cut = GA.prioritise(named, stages=len(state.art.stages) if state.art and state.art.stages else GA.STAGES, hero_given=bool(state.art and state.art.hero))
+    decided = set(state.art.decided) if state.art else set()
+    fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
+    used = GA.counted(state.art, state.art_plan.provider, state.build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
+    cut_fresh, cut = GA.prioritise(fresh, stages=len(state.art.stages) if state.art and state.art.stages else GA.STAGES, hero_given=bool(state.art and state.art.hero), used=used)
+    keep = {x['role'] for x in cut_fresh} | decided
+    state.sprites = [x for x in named if x['role'] in keep]
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
@@ -406,7 +411,7 @@ def _sprite_note(state: FreeState) -> dict:
                       f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
     note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
-                          'and do not pass a drawing function as the fallback of g.drawSprite (leave it out; this replaces the sentence about the fallback in "use"): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
+                          'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
                           'Text, the HUD and the buttons stay the kit\'s.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
                         f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')

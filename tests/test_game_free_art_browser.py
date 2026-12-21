@@ -72,6 +72,24 @@ class TheGeneratedArt(unittest.TestCase):
         r = P.probe_html(assemble.build_page(declared(game('')).replace('input.dx || 0', 'input.pointer.dx'), title='t', lang='en'), passes=('computer',))
         self.assertFalse(r['measures']['computer'].get('art_warnings'))
 
+    def test_a_game_with_no_generated_art_is_not_wrapped_even_when_it_fills_the_whole_canvas(self):
+        """A game without generated art is the same game as before this task: its canvas fillRect is the browser's own (no own property), and a game with art has the wrapper."""
+        from playwright.sync_api import sync_playwright
+        big = declared(game("c.fillStyle = '#336699'; c.fillRect(0, 0, 960, 540);")).replace('input.dx || 0', 'input.pointer.dx')
+        out = {}
+        for name, art in (('plain', None), ('art', ART)):
+            html = assemble.build_page(big, title='t', lang='en', art=art) if art else assemble.build_page(big, title='t', lang='en')
+            with sync_playwright() as p:
+                b = P._launch(p)
+                try:
+                    page = b.new_page()
+                    page.set_content(html)
+                    page.wait_for_function('() => window.__studio !== undefined', timeout=10000)
+                    out[name] = page.evaluate("() => Object.prototype.hasOwnProperty.call(document.getElementById('game').getContext('2d'), 'fillRect')")
+                finally:
+                    b.close()
+        self.assertEqual(out, {'plain': False, 'art': True})
+
     def test_a_game_that_never_draws_the_generated_art_is_reported(self):
         self.assertIn('art_unused', kinds(run(game(''))))
 

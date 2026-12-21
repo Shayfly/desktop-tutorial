@@ -252,11 +252,13 @@ MIN_POSES = 2
 MAX_PLANNED = 3 * MAX_IMAGES        # a plan longer than this is not a plan: refused, as before, with the problem named
 
 
-def prioritise(sprites: list[dict], *, stages: int = STAGES, hero_given: bool = False) -> tuple[list[dict], list[dict]]:
+def prioritise(sprites: list[dict], *, stages: int = STAGES, hero_given: bool = False, used: int | None = None) -> tuple[list[dict], list[dict]]:
     """(kept, dropped) for the game's named sprites. The budget is MAX_IMAGES minus the stage backgrounds minus the cartoon hero of the customer's photo (`hero_given`).
     World sprites keep the order PLAN_ORDER (then the order the game named them), poses keep walk-a, walk-b, jump, action. At least MIN_POSES poses (when named) are kept
     before the world takes the rest. `dropped` rows are {'role', 'kind', 'reason'}: the report and the manifest say them, the game's code must not draw them."""
     budget = MAX_IMAGES - stages - (1 if hero_given else 0)
+    if used is not None:        # a later round: `used` pictures (backgrounds, the hero, every sprite already asked) hold their slots for good; the room is what is left
+        budget = MAX_IMAGES - used
     heroes = [x for x in sprites if x['kind'] == 'hero']
     poses = sorted((x for x in sprites if x['kind'] == 'pose'), key=lambda x: next((i for i, suf in enumerate(POSE_SUFFIXES) if x['role'].endswith('-' + suf)), 99))
     world = sorted((x for x in sprites if x['kind'] not in ('hero', 'pose')), key=lambda x: PLAN_ORDER.index(x['kind']))
@@ -384,15 +386,26 @@ def art_prefix(build_id: str) -> str:
 # The only failures worth one more try: the provider ANSWERED and said it drew nothing. An outcome that is unknown (the request may have left and been paid for: the journal refuses a
 # second send, AmbiguousSubmission) and a refusal before any request (no price, a cap) would only repeat, so they are not retried; they stop the build loudly like any other failure.
 RETRYABLE = ('the image provider ended ', 'the image provider returned no picture')
+# What Google says when it DEFINITELY drew nothing and charged nothing (providers/google_image.py: GoogleImageRefused(definite=True) closes the journal entry, so the same key may be sent
+# again): a 4xx and a "returned no image" (NO_IMAGE, a safety block). submit raises it as a CapabilityProviderFailure. The unknown outcomes are CapabilityOutcomeUnknown (a subclass: never
+# retried) and a picture that is not transparent (GoogleImageNotTransparent: the image was made and may have been charged, its journal entry stays open, never asked again).
+GOOGLE_DEFINITE = ('Google refused the image request', 'Google returned no image')
+
+
+def _retry_worthwhile(exc: Exception) -> bool:
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    if isinstance(exc, ArtError):
+        return str(exc).startswith(RETRYABLE)           # a poll that ended FAILED or a task with no picture (a connector that polls: the same task again may not draw anew)
+    return isinstance(exc, CapabilityProviderFailure) and not isinstance(exc, CapabilityOutcomeUnknown) and str(exc).startswith(GOOGLE_DEFINITE)
 
 
 def _ask_retry(provider, **kw) -> tuple[bytes, str]:
-    """_ask, and ONE more try with the same key (build + role) when the provider answered that it drew nothing (RETRYABLE). A second failure raises ArtError naming both.
-    The second try counts its quote in the build's spend again (conservative: the cap is checked against more than was probably paid)."""
+    """_ask, and ONE more try with the same key (build + role) when the provider answered that it drew nothing (_retry_worthwhile: the connector's own definite refusal, or an ended-as-FAILED
+    poll). A second failure raises ArtError naming both. The second try counts its quote in the build's spend again (conservative: the cap is checked against more than was probably paid)."""
     try:
         return _ask(provider, **kw)
-    except ArtError as first:
-        if not str(first).startswith(RETRYABLE):
+    except Exception as first:                                   # noqa: BLE001
+        if not _retry_worthwhile(first):
             raise
         try:
             return _ask(provider, **kw)

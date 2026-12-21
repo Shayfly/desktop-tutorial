@@ -197,3 +197,100 @@ def test_a_pose_that_failed_does_not_stop_the_build_and_is_recorded_as_a_role_dr
     row = [r for r in art['roles'] if r['role'] == 'pilot-jump'][0]
     assert row['source'] == 'dropped' and row['reason'].startswith('role dropped: ') and 'no picture' in row['reason']
     assert art['dropped'] == ['pilot-jump'] and art['fallbacks'] == []                 # never listed as drawn in code
+
+
+# ---- the retry on the REAL _ask, with the real exceptions and texts of the Google connector (the review of #876, S1) -----------------------------------------
+class GoogleSays:
+    """A provider that quotes and then fails submit with what omni_prod/providers/google_image.py really raises (GoogleImageRefused(...).as_capability_error())."""
+    name = 'google-image'
+
+    def __init__(self, *errors):
+        self.errors, self.submits = list(errors), 0
+
+    def quote(self, req):
+        return types.SimpleNamespace(pricing_version='google:1', maximum_cost_usd='0.0336')
+
+    def submit(self, req, idempotency_key):
+        self.submits += 1
+        raise self.errors.pop(0)
+
+
+def ask_with(provider):
+    return GA._ask_retry(provider, build_id='b1', role='sprite-bat', purpose='p', prompt='a bat', ratio='1:1', note={}, spend={'quoted': GA.Decimal('0')}, shows_person=False)
+
+
+def definite(message):
+    from omni_prod.providers.google_image import GoogleImageRefused
+    return GoogleImageRefused(message, definite=True).as_capability_error()
+
+
+def test_a_google_that_drew_nothing_and_charged_nothing_is_asked_once_more_on_the_real_connector_errors():
+    class Second(GoogleSays):
+        def submit(self, req, idempotency_key):
+            self.submits += 1
+            if self.errors:
+                raise self.errors.pop(0)
+            return 'handle'
+        def poll(self, handle):
+            return types.SimpleNamespace(status='SUCCEEDED')
+        def collect(self, handle):
+            return types.SimpleNamespace(payloads=[types.SimpleNamespace(data=b'png', mime_type='image/png')])
+    for message in ('Google returned no image: it stopped with finishReason (NO_IMAGE)', 'Google refused the image request (HTTP 400)'):
+        p = Second(definite(message))
+        assert ask_with(p) == (b'png', 'image/png') and p.submits == 2
+    p = GoogleSays(definite('Google returned no image'), definite('Google refused the image request (HTTP 400)'))
+    with pytest.raises(GA.ArtError, match='after one retry'):
+        ask_with(p)
+    assert p.submits == 2
+
+
+def test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_never_sent_twice_on_the_real_connector_errors():
+    from omni_prod.providers.google_image import GoogleImageNotTransparent, GoogleImageRefused
+    for exc in (GoogleImageRefused('Google image request failed (HTTP 503); whether it was charged is unknown', definite=False).as_capability_error(),
+                GoogleImageNotTransparent('Google answered a transparent request of m with an image that is not transparent (image/png: x)').as_capability_error()):
+        p = GoogleSays(exc, exc)
+        with pytest.raises(type(exc)):
+            ask_with(p)
+        assert p.submits == 1
+
+
+# ---- the loud stop of a sprite that failed, in the generate step and in a repair round (the review of #876, S2) -------------------------------------------------
+def test_a_sprite_google_could_not_draw_stops_the_generate_step_after_the_model_answered():
+    t = Transport(fail_on={GA.STAGES + 2})                                              # the 'rock' request: 5 backgrounds, the pilot, then the rock
+    with pytest.raises(B.GameArtFailed) as stopped:
+        built(t)
+    assert stopped.value.roles == ['rock'] and 'nothing was drawn in code instead' in str(stopped.value)
+
+
+def test_a_sprite_google_could_not_draw_stops_a_repair_round_too():
+    t = Transport(fail_on={GA.STAGES + 3})                                              # round 1 asked 5 backgrounds, pilot and rock: the next request is the new 'bat'
+    s, gw, _ = built(t)
+    gw.answers = [answer(sprites_=SPRITES + [{'role': 'bat', 'kind': 'enemy', 'look': 'a small bat'}])]
+    with pytest.raises(B.GameArtFailed) as stopped:
+        B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])
+    assert stopped.value.roles == ['bat']
+
+
+def test_a_crash_of_the_sprite_step_itself_is_a_failure_that_stops_the_build(monkeypatch):
+    monkeypatch.setattr(GA, 'run_sprites', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('the step itself broke')))
+    with pytest.raises(B.GameArtFailed) as stopped:
+        built(Transport())
+    assert set(stopped.value.roles) == {'pilot', 'rock'} and 'the step itself broke' in str(stopped.value)
+
+
+# ---- the cap holds across rounds: a repair round cannot draw a picture in code either (the review of #876, S3) ---------------------------------------------------
+def test_a_repair_round_that_asks_for_roles_past_the_cap_has_them_dropped_and_the_model_told_not_a_fallback_row():
+    t = Transport()
+    s, gw, _ = built(t, answers=[answer(sprites_=SPRITES + sprites(GA.MAX_IMAGES - GA.STAGES - len(SPRITES)))])        # round 1 fills every slot: 5 backgrounds + 35 sprites
+    assert len(t.calls) == GA.MAX_IMAGES and not s.dropped
+    new = [{'role': f'newbat-{i}', 'kind': 'enemy', 'look': 'a new bat'} for i in range(5)]
+    gw.answers = [answer(code=GAME + ' ' + ' '.join(f"g.drawSprite(c, 'newbat-{i}', 1, 1, 1, {{}}, function (c) {{}});" for i in range(5)), sprites_=SPRITES + new)]
+    B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])           # no GameArtFailed: a cut role is not a failure
+    assert len(t.calls) == GA.MAX_IMAGES                                                                                 # nothing more was asked
+    assert [d['role'] for d in s.dropped] == [f'newbat-{i}' for i in range(5)]
+    rows = {r['role']: r for r in B.art_rows(s)}
+    assert all(rows[f'newbat-{i}']['source'] == 'fallback' and 'dropped by the planner' in rows[f'newbat-{i}']['reason'] for i in range(5))      # the code still draws them: said as such
+    gw.answers = [answer()]
+    B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'X', 'message': 'm'}])
+    note = json.loads(gw.calls[-1]['user'])['sprite_art']
+    assert [d['role'] for d in note['dropped']] == [f'newbat-{i}' for i in range(5)] and 'do not draw them in any way' in note['dropped_rule']
