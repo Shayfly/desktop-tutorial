@@ -106,6 +106,19 @@ class Table(unittest.TestCase):
                 ci_shard_costs_refresh.costs([b])
 
 
+class LogMode(unittest.TestCase):
+    def test_log_mode_prints_one_line_per_file_for_a_refresh_from_the_job_log(self):
+        xml = ('<testsuites><testsuite><testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1.5"/>'
+               '</testsuite></testsuites>')
+        with tempfile.TemporaryDirectory() as d:
+            r = pathlib.Path(d) / 'r.xml'
+            r.write_text(xml, encoding='utf-8')
+            p = subprocess.run([sys.executable, str(ROOT / 'scripts/ci_shard_costs_refresh.py'), '--log', str(r)],
+                               capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.splitlines(), ['CI-SHARD-COST tests/test_ci_scope.py 1.5'])
+
+
 class RealPlugin(unittest.TestCase):
     def _shard_of_each_file(self):
         out = {}

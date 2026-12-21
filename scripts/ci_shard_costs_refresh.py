@@ -1,6 +1,7 @@
 """Rebuild scripts/ci_shard_costs.json from pytest junit reports (CI performance, 2026-12-21).
 
     python3 scripts/ci_shard_costs_refresh.py REPORT.xml [REPORT.xml ...] [--write]
+    python3 scripts/ci_shard_costs_refresh.py --log REPORT.xml     (CI: one `CI-SHARD-COST <file> <seconds>` line per file)
 
 Seconds per test FILE = the sum of the `time` of its testcases. The reports are those of one full run of `pytest tests`
 (the merged `pytest-report.xml` artifact of a v24-ci run, or `--junitxml` of a local run on a runner of the same size).
@@ -43,11 +44,16 @@ def costs(reports) -> dict[str, float]:
 
 def main(argv) -> int:
     write = '--write' in argv
+    log = '--log' in argv
     reports = [a for a in argv if not a.startswith('--')]
     if not reports:
         print(__doc__)
         return 2
     table = costs(reports)
+    if log:   # the job log is readable where the report artifact is not: a refresh can be rebuilt from these lines
+        for name, sec in table.items():
+            print(f'CI-SHARD-COST {name} {sec}')
+        return 0
     text = json.dumps({'_': NOTE, 'costs': table}, indent=1, ensure_ascii=False) + '\n'
     if write:
         OUT.write_text(text, encoding='utf-8')

@@ -158,6 +158,9 @@ jobs:
                   msg = (bad.get('message') or '').replace('\n', ' ')[:300]
                   print(f"::error title={name}::{msg}")
           PY
+      - name: Seconds per test file of this shard (log lines, for the next refresh of scripts/ci_shard_costs.json)
+        if: success()
+        run: python scripts/ci_shard_costs_refresh.py --log pytest-report.xml
   test:
     # The REQUIRED check (with `validate`): its name must not change. It runs when the shards are done, even if one
     # failed (`always()`), and fails unless every shard succeeded: a skipped required check reads as passing.
