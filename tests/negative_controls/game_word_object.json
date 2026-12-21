@@ -1,0 +1,59 @@
+{
+ "pr": "game-word-object",
+ "sha256": [
+  "tests/test_game_word_object.py"
+ ],
+ "controls": [
+  {
+   "id": "GW1",
+   "what": "a genre word is a game even when it is the object of a model, viewer or configurator (\"3D model of a snake skeleton\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(None if _OBJECT_HEAD.search(text) else _GENRE_ONLY.search(text))",
+     "new": "_GENRE_ONLY.search(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_g1_a_genre_word_that_is_the_object_of_a_model_or_viewer_is_no_game"
+   ]
+  },
+  {
+   "id": "GW2",
+   "what": "\"מרוצ\" is a prefix again and \"מרוצים\" (satisfied customers) is a race",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(?<![\\u0590-\\u05ff])[הבלמו]?מירוץ(?![א-ת])|(?<![\\u0590-\\u05ff])[הבלמו]?מירוצים(?![א-ת])|",
+     "new": "[הבלמו]?מרוצ|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_g2_a_race_is_a_game_and_satisfied_customers_are_not"
+   ]
+  },
+  {
+   "id": "GW3",
+   "what": "\"تبدو\" is no longer an appearance word, so \"لعبة سباق تبدو ثلاثية الأبعاد\" is a 3D request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|looking|effect|تبدو)",
+     "new": "|looking|effect)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_g3_an_arabic_appearance_word_stops_the_3d_token"
+   ]
+  }
+ ]
+}
