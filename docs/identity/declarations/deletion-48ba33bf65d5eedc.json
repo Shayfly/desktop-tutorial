@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/crew_design_skills.json",
+ "deleted_sha256": "1d449f0892b98c2d00c4920ca432a751f13a220f9772a4f929317c1c76d17538",
+ "reason": "Crew design skills follow-up (#848), round 2 of the orchestrator's review: 6 lines of main's tests/negative_controls/crew_design_skills.json replaced: the mutation targets and expected-failure lists of #830's controls follow the code that changed; lists of controls that now fail more tests are widened, none narrowed (checked against origin/main). The digest changed in this round because of those edits.",
+ "pr": "crew-design-skills-vh",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+}

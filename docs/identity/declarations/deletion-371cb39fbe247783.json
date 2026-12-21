@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "6ee146158b1b2529f02f8604ecba084ff07decb371f3a9a1a8086133e98d727f",
+ "reason": "Crew design skills follow-up (#848), round 2 of the orchestrator's review: 27 lines of main's omni_prod/skills_runtime.py replaced: the hierarchy measure and the reduced-motion/transition-naming code of #830 re-written; in the round-2 review also _last_compound (its split is now outside parentheses, brackets and quotes), the hierarchy selector-list cut, the Hebrew selector-list cut and the label of a Micro Interactions finding. The digest changed in this round because of those edits.",
+ "pr": "crew-design-skills-vh",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+}
