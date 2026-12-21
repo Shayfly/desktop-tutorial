@@ -80,6 +80,14 @@ class EveryAddedDescriptor(unittest.TestCase):
                 self.assertFalse(a.publish_allowed, prompt)
                 self.assertTrue(a.findings, prompt)
 
+    def test_a_title_made_of_a_descriptor_and_a_plain_word_keeps_the_finding(self):
+        for prompt in ('like Real Madrid', 'like real madrid', 'like a real madrid game', 'like Strong Bad', 'like a strong bad game', 'like strong bad',
+                       'like Real Racing', 'like a real racing game', 'like Commercial Break', 'like a commercial break game', 'like commercial break',
+                       'כמו משחק אמיתי מדריד', 'כמו ריאל מדריד אמיתי', 'כמו משחק חזק באד'):
+            a = self.engine.assess(prompt)
+            self.assertFalse(a.publish_allowed, prompt)
+            self.assertTrue(a.findings, prompt)
+
     def test_a_descriptor_without_a_category_noun_is_not_enough(self):
         for prompt in ('כמו מסחרי', 'like commercial', 'כמו מסחרי מקצועי', 'like polished premium'):
             self.assertFalse(self.engine.assess(prompt).publish_allowed, prompt)
