@@ -75,16 +75,11 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages', 'sprites', 'walk'}:
-        raise ValueError(f'art has only hero, stages, sprites and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "walk"})}')
+    if set(art) - {'hero', 'stages', 'sprites'}:
+        raise ValueError(f'art has only hero, stages and sprites, not {sorted(set(art) - {"hero", "stages", "sprites"})}')
     for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
         if not ART_PATH.match(p):
             raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
-    walk = art.get('walk') or []
-    if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()) or any(
-            w is not None and not (isinstance(w, dict) and set(w) == {'walk_top', 'walk_bottom'} and all(isinstance(w[k], (int, float)) and not isinstance(w[k], bool) for k in w) and 0 <= w['walk_top'] < w['walk_bottom'] <= 1)
-            for w in walk):
-        raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom} with 0 <= walk_top < walk_bottom <= 1')
     sprites = art.get('sprites') or {}
     if not isinstance(sprites, dict):
         raise ValueError('art sprites are {role: path}')

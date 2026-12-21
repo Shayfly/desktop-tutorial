@@ -223,66 +223,6 @@
    "envs": [
     "browser"
    ]
-  },
-  {
-   "id": "NRZ12",
-   "what": "the ground line ignores how the picture is fitted to the screen",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "y0 = (g.H - h) / 2;\n      return y0 + h",
-     "new": "y0 = 0;\n      return y0 + h"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_line_follows_the_picture_upright_and_sideways"
-   ],
-   "expect_failed": [
-    "test_the_line_follows_the_picture_upright_and_sideways"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ13",
-   "what": "a missing declaration is read as if it were there",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (!w || typeof w.walk_top",
-     "new": "if (typeof w.walk_top"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_without_the_declaration_the_games_own_line_stands"
-   ],
-   "expect_failed": [
-    "test_without_the_declaration_the_games_own_line_stands"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "NRZ14",
-   "what": "a nonsense declaration is accepted",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/assemble.py",
-     "old": "0 <= w['walk_top'] < w['walk_bottom'] <= 1)",
-     "new": "True)"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_a_bad_declaration_is_refused_loudly"
-   ],
-   "expect_failed": [
-    "test_a_bad_declaration_is_refused_loudly"
-   ],
-   "envs": [
-    "browser"
-   ]
   }
  ]
 }

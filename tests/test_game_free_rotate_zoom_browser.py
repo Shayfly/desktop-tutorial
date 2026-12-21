@@ -115,67 +115,6 @@ class TurningThePhone(unittest.TestCase):
             self.assertAlmostEqual(page.evaluate('() => window.__probeG.ofPlay(0.25)'), page.evaluate('() => window.__probeG.play.h * 0.25'), places=3)
 
 
-def _png(w, h):
-    import struct, zlib
-    raw = b''.join(b'\x00' + b'\x30\x60\x90' * w for _ in range(h))
-    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
-
-
-@contextlib.contextmanager
-def with_stage(art, size):
-    """The page over HTTP with one stage picture (200 x 100) and the given art manifest, started, in a phone of `size`."""
-    import tempfile
-    from pathlib import Path
-    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
-        (Path(d) / 'assets').mkdir()
-        (Path(d) / 'assets' / '148ai-stage-1.png').write_bytes(_png(200, 100))
-        with mock.patch.object(assemble, 'check_code', lambda c: []):
-            (Path(d) / 'index.html').write_text(assemble.build_page(game().replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }"), title='t', lang='en', art=art), encoding='utf-8')
-        server, url = P.serve_dir(d)
-        browser = P._launch(p)
-        try:
-            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True).new_page()
-            page.goto(url, wait_until='load')
-            page.wait_for_function('() => window.__studio && window.__probeG')
-            page.wait_for_timeout(300)
-            page.evaluate('() => window.__studio.start()')
-            yield page
-        finally:
-            browser.close()
-            server.shutdown()
-            server.server_close()
-
-
-GROUND = """([i, frac, fb]) => { const g = window.__probeG, ih = 100, iw = 200, s = Math.max(g.H / ih, g.W / iw), h = ih * s, y0 = (g.H - h) / 2;
-  return { got: g.groundY(i, frac, fb), want: y0 + h * (0.5 + frac * 0.4), H: g.H }; }"""
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class TheGroundIsTheDrawnFloor(unittest.TestCase):
-    ART = {'stages': ['assets/148ai-stage-1.png'], 'walk': [{'walk_top': 0.5, 'walk_bottom': 0.9}]}
-
-    def test_the_line_follows_the_picture_upright_and_sideways(self):
-        for size in (PHONE, SIDEWAYS):
-            with self.subTest(size=size), with_stage(self.ART, size) as page:
-                for frac in (0, 0.5, 1):
-                    r = page.evaluate(GROUND, [0, frac, 7])
-                    self.assertAlmostEqual(r['got'], r['want'], places=3)
-                    self.assertGreater(r['got'], 0)
-                self.assertNotEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
-
-    def test_without_the_declaration_the_games_own_line_stands(self):
-        for art in ({'stages': ['assets/148ai-stage-1.png']}, {'stages': ['assets/148ai-stage-1.png'], 'walk': [None]}):
-            with with_stage(art, PHONE) as page:
-                self.assertEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
-                self.assertIsNone(page.evaluate(GROUND, [0, 1, None])['got'])
-
-    def test_a_bad_declaration_is_refused_loudly(self):
-        for walk in ([{'walk_top': 0.9, 'walk_bottom': 0.5}], [{'walk_top': 0.1}], [{'walk_top': 0, 'walk_bottom': 2}], 'x', [None, None]):
-            with self.assertRaises(ValueError, msg=walk), mock.patch.object(assemble, 'check_code', lambda c: []):
-                assemble.build_page(game(), title='t', lang='en', art={'stages': ['assets/148ai-stage-1.png'], 'walk': walk})
-
-
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class NoZoom(unittest.TestCase):
     def test_the_page_refuses_gestures_double_clicks_and_two_fingers(self):

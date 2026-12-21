@@ -217,14 +217,6 @@
       if (state === 'idle') return base;
       var role = state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       return ready(spriteImgs[role]) ? role : base; };
-    // The ground the background draws: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height, declared by the request to the painter, never measured; art.walk[i]).
-    // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of the walkable band, 1 = the near edge) for the stage picture i, as Studio.art.backdrop lays it out on THIS screen
-    // (cover fit, centred), so after a turn or at another scale the feet stay on the drawn floor. Without the declaration, or while the picture loads, it returns fallback (the game's own line), else null.
-    g.groundY = function (i, frac, fallback) {
-      var w = (ART.walk || [])[i], im = stageImgs[i], f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
-      if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im) || typeof f !== 'number' || !isFinite(f)) return fb;
-      var ih = im.naturalHeight, iw = im.naturalWidth, sc = Math.max(g.H / ih, g.W / iw), h = ih * sc, y0 = (g.H - h) / 2;
-      return y0 + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
