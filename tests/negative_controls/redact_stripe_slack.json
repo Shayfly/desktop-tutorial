@@ -42,6 +42,7 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it",
     "test_each_shape_becomes_the_marker",
     "test_every_provider_secret_shape_is_removed",
     "test_every_strict_scan_match_is_also_redacted",
@@ -167,6 +168,28 @@
     "test_evidence_export_parity_with_the_layer",
     "test_the_copies_equal_the_source_pattern_and_flags",
     "test_the_tree_scan_finds_a_key_and_lets_a_template_through"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a left boundary on the Slack pattern alone, in both log copies (the redactor and the evidence export): a Slack token after a JSON newline, ANSI code or %2520 stays visible",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "SLACK_TOKEN = re.compile(r'(?:xox",
+     "new": "SLACK_TOKEN = re.compile(r'(?<![A-Za-z0-9])(?:xox"
+    },
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "_SLACK_TOKEN = re.compile(r'(?:xox",
+     "new": "_SLACK_TOKEN = re.compile(r'(?<![A-Za-z0-9])(?:xox"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_key_is_removed_wherever_the_log_puts_it"
    ]
   }
  ]

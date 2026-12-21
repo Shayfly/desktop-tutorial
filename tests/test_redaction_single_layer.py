@@ -35,7 +35,7 @@ SECRETS.update({
     'stripe_restricted_test': 'rk_test_' + '51habcdefghijklmnopqrstuvwxyz',
     'stripe_webhook': 'whsec_' + 'abcdefghijklmnopqrstuvwxyz012345',
     'slack_config': 'xoxe-1-' + 'abcdefghijklmnopqrstuvwxyz0123',
-    'slack_app': 'xapp-1-A0123456789-' + '1234567890123-abcdefghijklmnopqrstuvwx',
+    'slack_app': 'xapp-' + '1-A0123456789-' + '1234567890123-abcdefghijklmnopqrstuvwx',
 })
 LEAKS = {'google': GOOGLE, 'github': 'a1B2c3D4e5F6g7H8i9J0', 'github_pat': 'abcdefghijklmnopqrstuvwxyz',
          'replicate': 'AbCdEfGhIjKlMnOpQrSt', 'anthropic': 'abcdefghijklmnopqrstuvwx', 'redis_url': 'S3cretPassw0rd'}
@@ -60,6 +60,7 @@ class TheLayerKnowsTheProviders(unittest.TestCase):
 
 class StripeAndSlackShapes(unittest.TestCase):
     FAKE = 'sk_live_' + 'FAKEfakeFAKEfake0123456789'
+    FAKE_SLACK = 'xox' + 'b-123456789012-1234567890123-FAKEfakeFAKEfake01234567'      # built, never a literal
     # text that only looks like a key: the log filter keeps it, and so does the publish gate
     NOT_KEYS = ['task_live_value = 3', 'sk_live_short', 'pk_live_51habcdefghijklmnopqrstuvwxyz', 'the sk_live_ prefix of a Stripe key',
                 'xoxo-hugs-and-kisses-forever-friends', 'xoxb-short', 'box-123456789012-1234567890123',
@@ -86,10 +87,11 @@ class StripeAndSlackShapes(unittest.TestCase):
 
     def test_a_key_is_removed_wherever_the_log_puts_it(self):
         from omni_prod.evidence_export import redact as export_redact
-        for where, shape in self.AROUND.items():
-            text = shape.format(k=self.FAKE)
-            self.assertNotIn(self.FAKE, redact(text), where)
-            self.assertNotIn(self.FAKE, export_redact(text), where)
+        for kind, fake in (('stripe', self.FAKE), ('slack', self.FAKE_SLACK)):       # each kind alone: one boundary on Slack only must fail
+            for where, shape in self.AROUND.items():
+                text = shape.format(k=fake)
+                self.assertNotIn(fake, redact(text), (kind, where))
+                self.assertNotIn(fake, export_redact(text), (kind, where))
 
     def test_text_that_only_looks_similar_is_untouched(self):
         from omni_prod.evidence_export import redact as export_redact
