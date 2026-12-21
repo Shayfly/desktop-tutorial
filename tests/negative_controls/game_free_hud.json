@@ -799,6 +799,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCH41",
+   "what": "a space or newline after the last bare keyboard question keeps it on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "    var src = String(text || '').trim();",
+     "new": "    var src = String(text || '');"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_hud_browser.py::NoKeyboardHintOnATouchDevice::test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "expect_failed": [
+    "test_only_a_bare_keyboard_question_takes_the_next_sentence"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

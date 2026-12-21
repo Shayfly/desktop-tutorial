@@ -54,7 +54,7 @@
   var KEYBOARD_START = new RegExp('^\\s*' + KEYBOARD_WORD + '\\s*(?:[:,?\u060c\u061f]|[\\-\u2013\u2014\u05be](?=\\s))', 'i');
   var KEYBOARD_ASKS = new RegExp('^\\s*' + KEYBOARD_WORD + '\\s*[?\u061f]\\s*$', 'i');      // the marker alone, as a question: "Using a keyboard?"
   function withoutKeyHints(text) {
-    var src = String(text || '');
+    var src = String(text || '').trim();                                     // a space or newline after a last bare question must not count as its answer
     var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return ALTERNATIVE.test(m) && KEY.test(m) ? '' : m; });
     var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
     var kept = [], answer = false;
