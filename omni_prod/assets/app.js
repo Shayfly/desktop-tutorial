@@ -1147,6 +1147,9 @@ function explain(err) {
   const limited = err.detail && ['rate_limited', 'rate_limit_unavailable'].includes(err.detail.error) && err.detail.messages;
   if (limited && typeof limited[S.lang] === 'string') return limited[S.lang];
   if (err.status === 429) return t('err429');
+  // The hero card's translation step failed (2026-12-21): the server says it in the three languages, never the class name.
+  const heroSaid = err.status === 422 && err.detail && err.detail.error === 'hero_preview_failed' && err.detail.messages;
+  if (heroSaid && typeof heroSaid[S.lang] === 'string') return heroSaid[S.lang];
   // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
   // the screen shows its sentence in the screen's language, never the English one.
   const unavailable = err.status === 503 && err.detail && err.detail.messages;

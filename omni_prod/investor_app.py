@@ -4601,6 +4601,11 @@ def _hero_parts(project_id: str, request: Request):
     return account, store
 
 
+_HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
+                          'en': 'The step that translates the description did not succeed. You were not charged. You can try again, and if it keeps happening we will look into it.',
+                          'ar': 'لم تنجح خطوة ترجمة الوصف. لم يتم خصم أي مبلغ. يمكنكم المحاولة مرة أخرى، وإذا تكرر ذلك سنفحص الأمر.'}
+
+
 @app.post('/api/v28/projects/{project_id}/game-hero-preview')
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
@@ -4627,7 +4632,10 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
         out = HP.preview(provider, store=store, translate=gateway_translator(_routed_gateway()), account_id=account.id, project_id=project_id,
                          build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role)
     except (GA.ArtError, ImagePromptError) as exc:
-        raise HTTPException(422, detail={'error': 'hero_preview_failed', 'message': str(exc)[:400]}) from exc
+        detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
+        if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence
+            detail['messages'] = _HERO_TRANSLATION_SAID
+        raise HTTPException(422, detail=detail) from exc
     except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
         raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
