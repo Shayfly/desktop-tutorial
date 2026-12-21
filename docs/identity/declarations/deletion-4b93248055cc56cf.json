@@ -3,7 +3,7 @@
  "path": "scripts/ci_shard_plugin.py",
  "deleted_sha256": "2085063c16eb8a968d57f2051fcdc567b0cbee559d54e0283bc7dc3cfbca25e6",
  "reason": "the plugin loads scripts/ci_shard_costs.json and passes it to assign(); the import line and the assign call are rewritten; a missing table raises UsageError (no silent default)",
- "pr": "claude/ci-shard-balance-1797828664",
+ "pr": "862",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
