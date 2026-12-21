@@ -369,7 +369,7 @@ def _sprite_note(state: FreeState) -> dict:
                       f'a swing or a throw that fits this game). Google draws them as the same character as the hero (it sees the hero picture). The hero picture is the standing '
                       f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
                       f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
-                      f'{GA.MAX_IMAGES} of the game; enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them: every extra sprite of kind "hero" takes one pose away, and a walk (walk-a and walk-b) is drawn whole or not at all.')}
+                      f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
     if made:
         note['already_decided'] = made
         note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '

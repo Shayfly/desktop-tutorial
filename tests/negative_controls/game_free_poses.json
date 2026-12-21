@@ -320,19 +320,19 @@
   },
   {
    "id": "P19",
-   "what": "the hero pictures beyond the first do not take a pose away",
+   "what": "a game with two heroes is still asked for poses (the second hero would be drawn from the first one's picture)",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    return max(0, min(MAX_POSES, MAX_IMAGES - OTHER_FLOOR - STAGES - drawn))",
-     "new": "    return max(0, min(MAX_POSES, MAX_IMAGES - OTHER_FLOOR - STAGES - 1))"
+     "old": "    if len(heroes) > 1:",
+     "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_game_free_poses.py::test_two_heroes_take_a_pose_away_and_the_enemies_still_have_their_ten"
+    "tests/test_game_free_poses.py::test_a_game_with_two_heroes_gets_no_pose_series_and_the_enemies_keep_their_ten"
    ],
    "expect_failed": [
-    "test_two_heroes_take_a_pose_away_and_the_enemies_still_have_their_ten"
+    "test_a_game_with_two_heroes_gets_no_pose_series_and_the_enemies_keep_their_ten"
    ]
   },
   {
@@ -409,8 +409,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "may be sent to the image provider again",
-     "new": "is never sent to the image provider again"
+     "old": "after that the cartoon (not the photo) may be sent to the image '",
+     "new": "after that the cartoon (not the photo) is never sent to the image '"
     }
    ],
    "targets": [
@@ -469,6 +469,57 @@
    ],
    "expect_failed": [
     "test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing"
+   ]
+  },
+  {
+   "id": "P28",
+   "what": "a pose refused before any request holds a slot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "paid = {r for r in decided if f'sprite-{r}' in asked}",
+     "new": "paid = decided"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_refused_before_any_request_holds_no_slot"
+   ],
+   "expect_failed": [
+    "test_a_pose_refused_before_any_request_holds_no_slot"
+   ]
+  },
+  {
+   "id": "P29",
+   "what": "the cap of 20 is 21 for the heroes and enemies of a later round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if role not in used and len(used) + art.extra >= MAX_IMAGES:",
+     "new": "if role not in used and len(used) + art.extra >= MAX_IMAGES + 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor"
+   ],
+   "expect_failed": [
+    "test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor"
+   ]
+  },
+  {
+   "id": "P30",
+   "what": "the consent text omits that the build sends the photo again without an approved preview",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "once more in the build if the build starts without an approved preview",
+     "new": "once only"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_consent_text_states_the_facts_not_a_number_of_sends"
+   ],
+   "expect_failed": [
+    "test_the_consent_text_states_the_facts_not_a_number_of_sends"
    ]
   },
   {

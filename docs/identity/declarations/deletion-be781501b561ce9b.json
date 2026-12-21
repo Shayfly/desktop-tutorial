@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_studio_art.py",
  "deleted_sha256": "5c64b6ef873fabfba7bcfbdc2232ec6e17c930dd4cf10c090fd520d037ff42cb",
- "reason": "10 lines rewritten in place for the hero pose series: SPRITE_KINDS gains pose; consent_text states how often the cartoon is sent (text only); the kind words dict closes after its new entry; sprite_prompt: the isolated-background clause is the green one for a pose and if-reference becomes elif; parse_sprites gains a heroes argument; reference_for gives a pose the hero reference; the sprite request asks a pose at the shape of its reference and not transparent; the batch rule asks the hero first when a pose follows. Covered by tests/test_game_free_poses.py and negative controls P1-P24",
+ "reason": "10 lines rewritten in place for the hero pose series: SPRITE_KINDS gains pose; consent_text states what is sent and to whom (text only); the kind words dict closes after its new entry; sprite_prompt: the isolated-background clause is the green one for a pose and if-reference becomes elif; parse_sprites gains a heroes argument; reference_for gives a pose the hero reference; the sprite request asks a pose at the shape of its reference and not transparent; the batch rule asks the hero first when a pose follows. Covered by tests/test_game_free_poses.py and negative controls P1-P24",
  "pr": "861",
  "author": "claude",
  "reviewer": "pending",

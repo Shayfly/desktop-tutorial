@@ -58,8 +58,9 @@ MAX_IMAGES = 20
 SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop', 'pose')
 # The pose series of the hero (owner's account only, like every picture here): the hero is the idle pose, and these four are the same character in other poses. Each is
 # a sprite of kind 'pose' whose role is `<hero role>-<suffix>`; it is ALWAYS sent the hero picture as its reference (whatever OMNI_GAME_ART_REFERENCE says), and they
-# count inside MAX_IMAGES. The floor below is checked at import: the hero, the stage backgrounds and the poses never take more than MAX_IMAGES - OTHER_FLOOR, so
-# enemies, obstacles and items always keep OTHER_FLOOR pictures (a constant, not a default: raising MAX_POSES past it raises at import).
+# count inside MAX_IMAGES. The floor below is checked at import: one hero, the stage backgrounds and the poses never take more than MAX_IMAGES - OTHER_FLOOR, so
+# enemies, obstacles and items keep OTHER_FLOOR pictures in a game with ONE hero (a constant, not a default: raising MAX_POSES past it raises at import). A pose series is
+# asked only for a game with one hero (_pose_refusal); a hero added after the poses were paid is under the ordinary cap of MAX_IMAGES, with no floor promise.
 POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')
 MAX_POSES = len(POSE_SUFFIXES)
 OTHER_FLOOR = 10
@@ -109,9 +110,9 @@ def art_enabled(account_id, env=None) -> bool:
 
 def consent_text(account_id) -> str:
     """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
-    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo itself is sent once to the image provider to make the cartoon hero; '
-            f'after that the cartoon (not the photo) may be sent to the image provider again, as the reference of the other pictures of the game (the hero\'s pose series and, by the settings, '
-            f'its characters and enemies), up to the cap of {MAX_IMAGES} pictures per game')
+    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; the photo itself is sent to the image provider only to make the cartoon hero '
+            f'(once, in the preview the owner approves; once more in the build if the build starts without an approved preview); after that the cartoon (not the photo) may be sent to the image '
+            f'provider again, as the reference of the other pictures of the game (the hero\'s pose series and, by the settings, its characters, enemies and objects), up to the cap of {MAX_IMAGES} pictures per game')
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
@@ -705,22 +706,26 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     return art
 
 
-def pose_budget(art: ArtResult, sprites: list[dict]) -> int:
-    """How many poses this game has room for: MAX_POSES, less one for every hero picture beyond the single hero the floor was built for, so that the hero (s), the STAGES
-    backgrounds and the poses never take more than MAX_IMAGES - OTHER_FLOOR (the pictures for enemies, obstacles and items). 0 when there is no room; never negative."""
-    rows = art.report.get('roles', [])
-    heroes = {s['role'] for s in sprites if s['kind'] == 'hero'} | {r['role'] for r in rows if r.get('kind') == 'hero'}
-    drawn = len(heroes) + (1 if art.hero else 0)
-    if art.hero:                                   # the cartoon of the photo is the hero: a hero-kind sprite is not asked beside it
-        drawn = 1
-    return max(0, min(MAX_POSES, MAX_IMAGES - OTHER_FLOOR - STAGES - drawn))
+def hero_roles(art: ArtResult, sprites: list[dict]) -> set:
+    """The hero roles of this game: the sprites of kind 'hero' this call names and the ones an earlier round decided."""
+    return {x['role'] for x in sprites if x['kind'] == 'hero'} | {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'hero'}
+
+
+def pose_budget() -> int:
+    """How many poses a game with ONE hero has room for: MAX_POSES, so that the hero, the STAGES backgrounds and the poses take at most MAX_IMAGES - OTHER_FLOOR and the
+    enemies, obstacles and items keep OTHER_FLOOR pictures. The promise holds only while the game has one hero (a pose series is asked for one hero only: _pose_refusal); a hero
+    added after the poses were paid is under the ordinary cap of MAX_IMAGES, with no floor."""
+    return MAX_POSES
 
 
 def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict, provider=None, build_id: str = '') -> str | None:
     """Why this pose is not asked (the reason goes to the report), or None. Counts only the poses already decided (a pose that was late or in flight is not decided: a
     later round still asks it) and the ones accepted so far in this call. A walk is two pictures: it is taken whole or not at all."""
     role = s['role']
-    budget = pose_budget(art, sprites)
+    heroes = hero_roles(art, sprites)
+    if len(heroes) > 1:           # a pose is checked against the hero reference of the game, and there is one: with two heroes the second one's pose would be drawn from the first one's picture
+        return f'the game names {len(heroes)} heroes {sorted(heroes)}: a pose series is asked only for a game with one hero, so no pose is asked'
+    budget = pose_budget()
     decided = {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'pose' and r['role'] in art.decided and r['role'] != role}
     taken = {t['role'] for t in todo if t['kind'] == 'pose'}
     waiting = {x['role'] for x in sprites if x['kind'] == 'pose' and x['role'] not in art.decided and x['role'] != role}
@@ -744,7 +749,7 @@ def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict
         else:
             return f'its walk partner {partner!r} is not drawn, so the walk is drawn in code (a walk is two pictures that alternate)'
     if used + need > budget:
-        return f'over the {budget} poses this game has room for (the hero, {STAGES} backgrounds and the poses leave {OTHER_FLOOR} pictures for the rest of the game): not asked'
+        return f'over the {budget} poses this game has room for (the hero, {STAGES} backgrounds and the poses leave {OTHER_FLOOR} pictures for the rest of a game with one hero): not asked'
     return None
 
 

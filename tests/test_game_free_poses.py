@@ -250,22 +250,48 @@ def test_an_enemy_whose_role_ends_in_walk_a_is_not_taken_for_a_pose_of_the_walk(
     assert [r['kind'] for r in art.report['roles'] if r['role'] == 'zombie-walk-a'] == ['enemy']
 
 
-def test_two_heroes_take_a_pose_away_and_the_enemies_still_have_their_ten():
+def test_a_game_with_two_heroes_gets_no_pose_series_and_the_enemies_keep_their_ten():
     second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
     others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(GA.OTHER_FLOOR)]
-    t, art, asked = drawn(sprites=[HERO, second] + poses('walk-a', 'walk-b', 'jump', 'action') + others)
-    assert all(f'thing-{i}' in art.sprites for i in range(GA.OTHER_FLOOR)) and len(t.calls) == GA.MAX_IMAGES, art.report['failed']
-    drawn_poses = sorted(r for r in art.sprites if r.startswith('pilot-'))
-    assert len(drawn_poses) == 3 and {'pilot-walk-a', 'pilot-walk-b'} <= set(drawn_poses)                  # the walk is taken whole; the last pose has no room
-    assert any('pilot-action' == r['role'] and 'room for' in r['reason'] for r in art.report['failed'])
+    t, art, asked = drawn(sprites=[HERO, second] + poses(*GA.POSE_SUFFIXES) + others)
+    assert not [c for c in t.calls if 'only the pose changes' in text(c)]                                 # not one pose request: nothing paid
+    assert all(f'thing-{i}' in art.sprites for i in range(GA.OTHER_FLOOR)) and len(t.calls) == GA.STAGES + 2 + GA.OTHER_FLOOR
+    assert all('2 heroes' in reasons(art)[f'pilot-{x}'] for x in GA.POSE_SUFFIXES), reasons(art)
 
 
 def test_a_walk_that_does_not_fit_is_not_asked_at_all():
-    second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
-    third = {'role': 'robot', 'kind': 'hero', 'look': 'a robot'}
-    t, art, asked = drawn(sprites=[HERO, second, third] + poses('jump', 'walk-a', 'walk-b'))             # three heroes leave room for two poses
-    assert 'pilot-jump' in art.sprites and 'pilot-walk-a' not in art.sprites and 'pilot-walk-b' not in art.sprites
+    t = PoseTransport()
+    p = provider(t)
+    art = art_for(p)
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('jump', 'action') + poses('jump', base='other'), reference='off')     # three poses asked: one place left
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('walk-a', 'walk-b'), reference='off')
+    assert 'pilot-walk-a' not in art.sprites and 'pilot-walk-b' not in art.sprites
     assert not [c for c in t.calls if 'pose walk' in text(c)]
+
+
+def test_a_pose_refused_before_any_request_holds_no_slot():
+    """Four poses refused by pose_ratio (a hero no Google ratio fits) cost nothing, and the room they were given is still there."""
+    t = PoseTransport(hero_size=(256, 768))
+    p = provider(t)
+    art = art_for(p, photo=PHOTO, consent=CONSENT)
+    before = len(t.calls)
+    GA.draw_sprites(p, art, build_id='b1', sprites=poses(*GA.POSE_SUFFIXES, base='hero'), reference='off', consent=CONSENT)
+    assert len(t.calls) == before and all('no pose is asked' in reasons(art)[f'hero-{x}'] for x in GA.POSE_SUFFIXES)
+    assert GA._pose_refusal(art, [], [], {'role': 'hero-jump2', 'kind': 'pose', 'look': 'x y z'}, p, 'b1') is None
+
+
+def test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor():
+    """The reviewer's case D, locked as it is: round 1 draws pilot and its poses (walk-b fails after it left, so walk-a goes with it); round 2 adds a second hero and ten enemies.
+    The poses stay paid and no pose is asked again; the hero and the enemies are under the cap of 20: nine of the ten enemies fit, not ten. The promise of the floor is for a game with one hero."""
+    t = PoseTransport(fail_pose='pose walk-b')
+    p = provider(t)
+    art = art_for(p)
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses(*GA.POSE_SUFFIXES), reference='off')
+    others = [{'role': f'thing-{i}', 'kind': 'enemy', 'look': f'a small creature number {i}'} for i in range(GA.OTHER_FLOOR)]
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO, {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}] + others, reference='off')
+    assert len(t.calls) == GA.MAX_IMAGES and 'copilot' in art.sprites
+    assert sum(1 for i in range(GA.OTHER_FLOOR) if f'thing-{i}' in art.sprites) == GA.OTHER_FLOOR - 1
+    assert any('over the cap of 20' in r['reason'] for r in art.report['failed'])
 
 
 def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
@@ -279,10 +305,11 @@ def test_a_pose_belongs_to_a_hero_role_not_to_any_sprite():
 
 def test_the_consent_text_states_the_facts_not_a_number_of_sends():
     text_ = GA.consent_text(OWNER)
-    assert 'the photo itself is sent once to the image provider to make the cartoon hero' in text_       # the photo: once
+    assert 'the photo itself is sent to the image provider only to make the cartoon hero' in text_       # the photo: to make the hero
+    assert 'once more in the build if the build starts without an approved preview' in text_             # worker_tasks.py: no approved preview, the build sends it again
     assert 'the cartoon (not the photo) may be sent to the image provider again' in text_                 # then the cartoon, and not the photo, as a reference
-    assert f'up to the cap of {GA.MAX_IMAGES} pictures per game' in text_ and 'pose series' in text_
-    assert not re.search(r'up to \d+ more times', text_) and not text_.endswith('sent once to the image provider')
+    assert f'up to the cap of {GA.MAX_IMAGES} pictures per game' in text_ and 'pose series' in text_ and 'enemies and objects' in text_
+    assert not re.search(r'up to \d+ more times', text_) and 'sent once to the image provider' not in text_
 
 
 def key_input(size, figure=None, ground=(0, 255, 0)):
@@ -332,17 +359,16 @@ def test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a
 
 
 def test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round():
-    """The reviewer's case: round 1 asks walk-a, walk-b (its request fails after it left, so walk-a is dropped with it) and action: three slots of the 20 are spent. Round 2 names
-    a second hero (the budget falls to 3): a pose asked now would be a fourth paid pose and take a picture from the enemies, so it is refused."""
+    """Round 1 asks walk-a, walk-b (its request fails after it left, so walk-a is dropped with it) and action: three slots of the 20 are spent, one picture is left. Round 2 names
+    two more poses: only one fits (the fourth of four), the other is refused before any request: four pose requests in all, never five."""
     t = PoseTransport(fail_pose='pose walk-b')
     p = provider(t)
     art = art_for(p)
     GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('walk-a', 'walk-b', 'action'), reference='off')
     assert 'pilot-walk-a' not in art.sprites and 'pilot-action' in art.sprites               # walk-a landed, then went with its walk
-    second = {'role': 'copilot', 'kind': 'hero', 'look': 'a robot copilot'}
-    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO, second] + poses('jump'), reference='off')
-    assert 'pilot-jump' not in art.sprites and 'room for' in reasons(art)['pilot-jump']
-    assert len([c for c in t.calls if 'only the pose changes' in text(c)]) == 3
+    GA.draw_sprites(p, art, build_id='b1', sprites=[HERO] + poses('jump') + poses('jump', base='other'), reference='off')
+    assert 'pilot-jump' in art.sprites and 'other-jump' not in art.sprites and 'room for' in reasons(art)['other-jump']
+    assert len([c for c in t.calls if 'only the pose changes' in text(c)]) == 4
 
 
 def test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing():
