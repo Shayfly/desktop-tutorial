@@ -575,6 +575,13 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         if spr['declared'] and spr['loaded'] == spr['declared'] and spr['drawn'] == 0:
             # enforced: at least one generated sprite is visibly drawn in the probe's play. NOT enforced per role: a boss of the last level may never appear in it
             bad('art_unused', f"{spr['declared']} sprite(s) were drawn by Google for this game and the game never draws one visibly: draw each role with g.drawSprite(c, role, x, feetY, height, opts, fallback)")
+        if hero['declared'] or stg['declared'] or spr['declared']:
+            # generated art is on: the world is meant to be Google's pictures. A WARNING in measures.art_warnings, never a refusal (the owner 2026-12-21; the first step)
+            wc = page.evaluate('() => window.__studio.worldCode()')
+            m['world_code'] = wc
+            if wc['big_rects']:
+                m['art_warnings'] = [f"world_drawn_in_code: the game's own draw() filled {wc['big_rects']} large rectangle(s) with code (the largest {wc['largest_share']:.0%} of the screen) while generated art is on: "
+                                     'a floor, a wall or a backdrop is a picture from the art studio (g.stage(i), g.drawSprite), not a fillRect']
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)

@@ -8,7 +8,7 @@
  "controls": [
   {
    "id": "S1",
-   "what": "the cap of 20 pictures per build is not checked before a request",
+   "what": "the cap of 40 pictures per build is not checked before a request",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
@@ -17,27 +17,27 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sprites.py::test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
    ],
    "expect_failed": [
-    "test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
    ]
   },
   {
    "id": "S2",
-   "what": "the cap is 21, not the owner's 20",
+   "what": "the cap is 41, not the owner's 40",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "MAX_IMAGES = 20\n",
-     "new": "MAX_IMAGES = 21\n"
+     "old": "MAX_IMAGES = 40\n",
+     "new": "MAX_IMAGES = 41\n"
     }
    ],
    "targets": [
-    "tests/test_game_free_sprites.py::test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
    ],
    "expect_failed": [
-    "test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
    ]
   },
   {
@@ -182,10 +182,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sprites.py::test_a_role_that_fell_back_is_named_in_art_json_and_in_the_build_evidence"
+    "tests/test_game_free_sprites.py::test_a_role_drawn_in_code_that_nobody_asked_is_named_in_art_json_and_in_the_build_evidence"
    ],
    "expect_failed": [
-    "test_a_role_that_fell_back_is_named_in_art_json_and_in_the_build_evidence"
+    "test_a_role_drawn_in_code_that_nobody_asked_is_named_in_art_json_and_in_the_build_evidence"
    ]
   },
   {
@@ -199,10 +199,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sprites.py::test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+    "tests/test_game_free_sprites.py::test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
    ],
    "expect_failed": [
-    "test_the_cap_twenty_pictures_per_game_hero_and_backgrounds_included"
+    "test_the_cap_forty_pictures_per_game_hero_and_backgrounds_included"
    ]
   },
   {
@@ -216,12 +216,12 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sprites.py::test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_twenty",
-    "tests/test_game_free_sprites.py::test_s1_a_zombie_first_worker_cannot_push_the_count_past_twenty"
+    "tests/test_game_free_sprites.py::test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_the_cap",
+    "tests/test_game_free_sprites.py::test_s1_a_zombie_first_worker_cannot_push_the_count_past_the_cap"
    ],
    "expect_failed": [
-    "test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_twenty",
-    "test_s1_a_zombie_first_worker_cannot_push_the_count_past_twenty"
+    "test_s1_the_cap_is_per_build_two_attempts_sharing_the_journal_stop_at_the_cap",
+    "test_s1_a_zombie_first_worker_cannot_push_the_count_past_the_cap"
    ]
   },
   {
@@ -286,10 +286,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_sprites.py::test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_twenty"
+    "tests/test_game_free_sprites.py::test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_the_cap"
    ],
    "expect_failed": [
-    "test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_twenty"
+    "test_s4_requests_that_fail_after_they_left_still_count_and_stop_at_the_cap"
    ]
   },
   {
@@ -408,11 +408,11 @@
    ],
    "targets": [
     "tests/test_game_free_sprites.py::test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build",
-    "tests/test_game_free_sprites.py::test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_nineteen"
+    "tests/test_game_free_sprites.py::test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_one_less_than_the_cap"
    ],
    "expect_failed": [
     "test_r3_the_worker_counts_the_cap_in_a_capped_journal_of_the_build",
-    "test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_nineteen"
+    "test_r3_with_a_hero_approved_in_the_preview_the_journal_allows_one_less_than_the_cap"
    ]
   },
   {
