@@ -369,7 +369,7 @@ class PostgresSubmissionJournal:
 
 class CappedJournal:
     """A journal whose begin() for a key under `prefix` is capped at `cap` keys of that prefix (begin_capped of the inner journal):
-    the owner's 20 pictures of one game build, counted in the durable journal across attempts and workers. Every other key, and
+    the owner's pictures of one game build (game_studio_art.MAX_IMAGES, 40 since 2026-12-21), counted in the durable journal across attempts and workers. Every other key, and
     every other call, goes to the inner journal unchanged."""
 
     def __init__(self, inner, *, prefix: str, cap: int) -> None:

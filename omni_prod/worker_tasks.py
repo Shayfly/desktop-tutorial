@@ -549,7 +549,9 @@ def failure_code(exc: BaseException) -> str:
     from .capability_executor import CapabilityProviderFailure
     if isinstance(exc, CapabilityProviderFailure):  # a required image the provider refused (quota, safety block, HTTP n): named, not "internal error"
         return 'capability_gate_failed'
-    from .game_free.builder import GameCodeRejected
+    from .game_free.builder import GameArtFailed, GameCodeRejected
+    if isinstance(exc, GameArtFailed):              # generated art was on, Google could not draw a picture after one retry, nothing was drawn in code instead (owner 2026-12-21)
+        return 'capability_gate_failed'
     if isinstance(exc, GameCodeRejected):          # the free game studio's model returned code the checker refused in every round it was given (2026-12-17, the owner's football game)
         return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
@@ -2210,8 +2212,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
                     ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
             from .image_prompt import gateway_translator
             from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider
-            # the owner's 20 pictures of one game are counted per BUILD in the durable journal (the review of #842, S1): the 21st key of this build's art is refused
-            # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of the 20.
+            # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
+            # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of them.
             journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))
             provider = build_image_provider(os.environ, journal=journal, artifact_store=store)
             if provider is None:
