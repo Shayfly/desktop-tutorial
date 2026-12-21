@@ -1,3 +1,11 @@
+# 2026-12-20 - A WebP carries its size, so check_image bounds it (Claude Code; branch from main c601167e; found in the review of #843, the coordinator's order)
+
+- ROOT: `providers/image_provider.sniff_image` returned `(image/webp, None, None)` for every WebP, and `game_kit.art.check_image` applies its 16 to 2048 px bounds only when a size is known, so an 8x8 WebP passed (shown by #843's tests; it affects game art too).
+- FIX: `_webp_size` reads the first chunk of the three WebP kinds (VP8 lossy, VP8L lossless, VP8X extended); a header cut short gives no size, as before, and never raises. The callers that read the size (`image_provider` collect, `generated_images.collect`) record it as metadata only.
+- VERIFIED LOCALLY: `tests/test_webp_size.py` 12/12 (Pillow's own WebP files; an 8x8 WebP refused; review of ced09a42: VP8 scale bits set by hand, a corrupted VP8 start code and VP8L signature, a VP8X cut at 27-29 bytes); spec `webp_size` 9/9 PASS (W1-W9).
+- OPEN: `attachments.py` and `google_image_smoke.py` read WebP sizes their own way; folding them onto `_webp_size` is a follow-up.
+- RELATED TESTS: the 103 test files naming the image provider, check_image, game_kit, the registries, web_rendition, repository_assets, media_store or generated_images (`-n 3`): 3167 passed, 12 failed; 11 pass run serially (the xdist Decimal-report artefact also seen on main), the 12th (`test_m4_acceptance` W) reruns the whole suite and is left to CI.
+- NOT CHANGED: a WebP whose size cannot be read still passes check_image's size bound (unchanged rule for every type).
 # 2026-12-20 - Free-form games: Google draws every sprite the game names, at most 20 pictures per game (Claude Code; branch `claude/google-draws-all-1797793984`, base main 97a96ed6; a new customer-results task, own session)
 
 - ORDER: the owner 2026-12-20 19:10 UTC, "גוגל יצייר את הכול ! ... מסכים לו להוסיף עד 20 פריטים, אויבים רקעים ואת כל מה שצריך", relayed by the coordinator.
