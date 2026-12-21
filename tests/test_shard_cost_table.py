@@ -1,0 +1,220 @@
+"""The tests-shard jobs are balanced by measured seconds per test file, not by file size (CI performance, 2026-12-21).
+
+By size the slowest shard of a run took 2.6 times the fastest in the median and 4 in the 90th percentile
+(docs/ops/ci-performance-baseline.md, 190 + 206 + 69 first-attempt runs of v24-ci, 4 to 20 December), and on 2026-12-20
+shard 3 hit the 20-minute timeout of the job while shards 2 and 4 finished in 7 and 4.5. The committed table
+scripts/ci_shard_costs.json is the measured seconds of one full run; scripts/ci_shard_plugin.py reads it."""
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts import ci_shard, ci_shard_costs_refresh  # noqa: E402
+
+TABLE = ROOT / 'scripts' / 'ci_shard_costs.json'
+SOME = ['tests/test_site_auth_v2.py', 'tests/test_free_conversation_writer.py', 'tests/test_led_conversation.py',
+        'tests/test_web_rendition.py', 'tests/test_page_image_weight.py', 'tests/test_ci_junit_report.py',
+        'tests/test_pytest_shards.py', 'tests/test_ci_scope.py']
+
+
+def seconds(sizes, costs):
+    """The measured seconds of every file, computed here and not by the code under test: a file the table lacks is new."""
+    rates = sorted(costs[f] / max(sizes[f], 1) for f in sizes if f in costs)
+    rate = rates[len(rates) // 2]
+    return {f: costs[f] if f in costs else sizes[f] * rate for f in sizes}
+
+
+def real_files():
+    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'tests').glob('test_*.py'))
+
+
+class Balance(unittest.TestCase):
+    def test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files(self):
+        costs = ci_shard.load_costs(TABLE)
+        sizes = {f: (ROOT / f).stat().st_size for f in real_files()}
+        w = seconds(sizes, costs)
+        shard_of = ci_shard.assign(sizes, 4, costs)
+        self.assertEqual(set(shard_of), set(sizes))
+        load = [sum(w[f] for f, k in shard_of.items() if k == s) for s in (1, 2, 3, 4)]
+        self.assertLess(max(load), 1.15 * sum(load) / 4, load)
+
+    def test_by_size_the_same_files_are_far_less_balanced_which_is_what_the_table_fixes(self):
+        costs = ci_shard.load_costs(TABLE)
+        sizes = {f: (ROOT / f).stat().st_size for f in real_files()}
+        w = seconds(sizes, costs)
+        by_size = ci_shard.assign(sizes, 4)
+        load = [sum(w[f] for f, k in by_size.items() if k == s) for s in (1, 2, 3, 4)]
+        self.assertGreater(max(load), 1.3 * sum(load) / 4, load)
+
+    def test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped(self):
+        costs = {'a.py': 10.0, 'b.py': 10.0, 'c.py': 20.0}
+        sizes = {'a.py': 1000, 'b.py': 1000, 'c.py': 2000, 'new.py': 4000}
+        w = ci_shard.weights(sizes, costs)
+        self.assertAlmostEqual(w['new.py'], 40.0)          # 0.01 s per byte, the median of the known files
+        got = ci_shard.assign(sizes, 2, costs)
+        self.assertEqual(set(got), set(sizes))
+        self.assertEqual(got['new.py'], 1)                 # the heaviest goes first
+        self.assertEqual(got, ci_shard.assign(dict(reversed(list(sizes.items()))), 2, costs))
+
+    def test_no_costs_is_the_old_behaviour_by_size(self):
+        sizes = {'a.py': 5, 'b.py': 3, 'c.py': 3, 'd.py': 1}
+        self.assertEqual(ci_shard.assign(sizes, 2), ci_shard.assign(sizes, 2, None))
+        self.assertEqual(ci_shard.weights(sizes, None), {k: float(v) for k, v in sizes.items()})
+
+
+class Table(unittest.TestCase):
+    def _load(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d) / 't.json'
+            p.write_text(text, encoding='utf-8')
+            return ci_shard.load_costs(p)
+
+    def test_a_missing_empty_negative_or_malformed_table_raises_there_is_no_silent_default(self):
+        for text in ('', '{', '[]', '{"costs": {}}', '{"costs": []}', '{"costs": {"a.py": -1}}', '{"costs": {"a.py": "x"}}',
+                     '{"other": {"a.py": 1}}', '{"costs": {"a.py": NaN}}', '{"costs": {"a.py": Infinity}}',
+                     '{"costs": {"a.py": "1.5"}}', '{"costs": {"a.py": true}}', '{"costs": {"a.py": 1, "a.py": 2}}'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                self._load(text)
+        with self.assertRaises(ValueError):
+            ci_shard.load_costs(ROOT / 'scripts' / 'no_such_table.json')
+        self.assertEqual(self._load('{"costs": {"a.py": 1.5}}'), {'a.py': 1.5})
+
+    def test_the_committed_table_lists_the_heavy_files_and_every_cost_is_positive(self):
+        costs = ci_shard.load_costs(TABLE)
+        self.assertGreater(len(costs), 400)
+        self.assertGreater(sum(costs.values()), 1000)
+        self.assertTrue(all(v > 0 for v in costs.values()))
+        self.assertGreater(max(costs.values()), 100)
+
+    def test_the_refresh_script_sums_the_testcase_times_per_file_and_refuses_an_empty_report(self):
+        xml = ('<testsuites><testsuite>'
+               '<testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1.25"/>'
+               '<testcase classname="tests.test_ci_scope.CIScopeTests" name="b" time="0.75"/>'
+               '<testcase classname="tests.test_pytest_shards.Partition" name="c" time="3"/>'
+               '</testsuite></testsuites>')
+        empty = '<testsuites><testsuite/></testsuites>'
+        with tempfile.TemporaryDirectory() as d:
+            a, b = pathlib.Path(d) / 'a.xml', pathlib.Path(d) / 'b.xml'
+            a.write_text(xml, encoding='utf-8')
+            b.write_text(empty, encoding='utf-8')
+            self.assertEqual(ci_shard_costs_refresh.costs([a]),
+                             {'tests/test_ci_scope.py': 2.0, 'tests/test_pytest_shards.py': 3.0})
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.costs([b])
+
+
+class LogMode(unittest.TestCase):
+    def test_log_mode_prints_one_line_per_file_for_a_refresh_from_the_job_log(self):
+        xml = ('<testsuites><testsuite><testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1.5"/>'
+               '</testsuite></testsuites>')
+        with tempfile.TemporaryDirectory() as d:
+            r = pathlib.Path(d) / 'r.xml'
+            r.write_text(xml, encoding='utf-8')
+            p = subprocess.run([sys.executable, str(ROOT / 'scripts/ci_shard_costs_refresh.py'), '--log', str(r)],
+                               capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertEqual(lines[0], 'CI-SHARD-COST tests/test_ci_scope.py 1.5')
+        self.assertTrue(lines[1].startswith('::notice title=ci shard cost::0 of 1 test files'), lines)
+
+
+class Rate(unittest.TestCase):
+    def test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean(self):
+        costs = {'a.py': 1.0, 'b.py': 20.0, 'c.py': 300.0}          # 0.001, 0.02 and 0.3 s per byte: median 0.02
+        sizes = {'a.py': 1000, 'b.py': 1000, 'c.py': 1000, 'new.py': 1000}
+        self.assertAlmostEqual(ci_shard.weights(sizes, costs)['new.py'], 20.0)
+
+
+class Refresh(unittest.TestCase):
+    def _run(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/ci_shard_costs_refresh.py'), *args],
+                              capture_output=True, text=True, cwd=ROOT)
+
+    def _report(self, d, body):
+        p = pathlib.Path(d) / 'r.xml'
+        p.write_text('<testsuites><testsuite>' + body + '</testsuite></testsuites>', encoding='utf-8')
+        return str(p)
+
+    def test_a_testcase_without_a_file_raises_when_the_table_is_written_and_is_left_out_with_a_warning_in_the_log_mode(self):
+        body = ('<testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1.5"/>'
+                '<testcase classname="" name="module_level_skip" time="0.01"/>'
+                '<testcase classname="no.such.module.Klass" name="b" time="2"/>')
+        with tempfile.TemporaryDirectory() as d:
+            r = self._report(d, body)
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.costs([r])
+            log = self._run('--log', r)
+        self.assertEqual(log.returncode, 0, log.stderr)
+        self.assertIn('CI-SHARD-COST tests/test_ci_scope.py 1.5', log.stdout)
+        self.assertEqual(log.stdout.count('::warning title=ci shard cost::'), 2)
+        self.assertIn('0 of 1 test files of this shard are not in the cost table; 2 testcase(s) without a file', log.stdout)
+
+    def test_the_log_mode_counts_the_files_the_table_does_not_know(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self._report(d, '<testcase classname="tests.test_shard_cost_table.LogMode" name="a" time="1"/>')
+            known = ci_shard.load_costs(TABLE)
+            out = self._run('--log', r).stdout
+        self.assertIn(('0' if 'tests/test_shard_cost_table.py' in known else '1') + ' of 1 test files', out)
+
+    def test_an_unknown_flag_is_an_error_not_ignored(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self._report(d, '<testcase classname="tests.test_ci_scope.CIScopeTests" name="a" time="1"/>')
+            for bad in ('--wrtie', '--logg', '--x'):
+                with self.subTest(flag=bad):
+                    p = self._run(bad, r)
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertIn('unknown flag', p.stderr)
+            self.assertNotEqual(self._run('--write', '--log', r).returncode, 0)
+
+
+class WorkflowStep(unittest.TestCase):
+    def test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table(self):
+        import yaml
+        wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
+        steps = wf['jobs']['tests-shard']['steps']
+        mine = [s for s in steps if 'ci_shard_costs_refresh.py --log pytest-report.xml' in s.get('run', '')]
+        self.assertEqual(len(mine), 1)
+        self.assertEqual(mine[0].get('if'), 'success()')          # a failed shard has no complete report to log
+        pytest_at = next(i for i, s in enumerate(steps) if 'scripts.ci_shard_plugin' in s.get('run', ''))
+        self.assertGreater(steps.index(mine[0]), pytest_at)       # after the report exists
+
+
+class RealPlugin(unittest.TestCase):
+    def _shard_of_each_file(self):
+        out = {}
+        for i in (1, 2, 3, 4):
+            p = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q', '-p', 'no:cacheprovider',
+                                '-p', 'scripts.ci_shard_plugin', f'--ci-shard={i}/4', *SOME],
+                               cwd=ROOT, capture_output=True, text=True)
+            self.assertIn(p.returncode, (0, 5), p.stdout[-600:] + p.stderr[-600:])
+            for line in p.stdout.splitlines():
+                if '::' in line:
+                    out[line.split('::')[0]] = i
+        return out
+
+    def test_a_missing_or_malformed_table_stops_pytest_with_a_usage_error_and_never_shards_by_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = pathlib.Path(d) / 'bad.json'
+            bad.write_text('{"costs": {"tests/test_ci_scope.py": NaN}}', encoding='utf-8')
+            for name, path in (('missing', pathlib.Path(d) / 'none.json'), ('malformed', bad)):
+                with self.subTest(table=name):
+                    p = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q', '-p', 'no:cacheprovider',
+                                        '-p', 'scripts.ci_shard_plugin', '--ci-shard=1/4', f'--ci-shard-costs={path}',
+                                        'tests/test_ci_scope.py'], cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(p.returncode, 4, p.stdout[-400:] + p.stderr[-400:])      # pytest's usage error
+                    self.assertIn('cost table', p.stderr)
+
+    def test_the_plugin_places_each_file_where_the_table_says(self):
+        costs = ci_shard.load_costs(TABLE)
+        sizes = {f: (ROOT / f).stat().st_size for f in SOME}
+        want = ci_shard.assign(sizes, 4, {f: costs[f] for f in SOME if f in costs})
+        got = self._shard_of_each_file()
+        self.assertEqual(got, want)
+
+
+if __name__ == '__main__':
+    unittest.main()
