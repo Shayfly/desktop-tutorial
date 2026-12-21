@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "7e4989e438f24c69ae0a3e967766ced90b496f45b5da164ce4ba004decf79cc8",
+ "reason": "lines rewritten in place: .github/workflows/browser-python.yml (game kit: world kept on rotation, no pinch/double-tap zoom; new tests and controls in the same change)",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the owner signs after a separate reviewer"
+}

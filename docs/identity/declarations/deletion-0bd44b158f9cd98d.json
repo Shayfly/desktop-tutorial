@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "ba0d3efe6973d13955a7f9dc538b249720fbed6137c85d3ca2ca7d710a5b6ace",
+ "reason": "lines rewritten in place: tests/test_game_free_in_ci.py (game kit: world kept on rotation, no pinch/double-tap zoom; new tests and controls in the same change)",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the owner signs after a separate reviewer"
+}
