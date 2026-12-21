@@ -1,0 +1,42 @@
+{
+ "pr": "ci-pip-cache",
+ "sha256": [
+  "tests/test_ci_pip_cache.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the validate job loses its pip cache: every run downloads the wheels again",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "          cache: pip\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_pip_cache.py"
+   ],
+   "expect_failed": [
+    "test_every_setup_python_before_the_requirements_install_restores_the_pip_cache"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the cache key stops covering the test requirements: a changed test dependency would restore a stale cache",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "            requirements-test.txt\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_pip_cache.py"
+   ],
+   "expect_failed": [
+    "test_every_setup_python_before_the_requirements_install_restores_the_pip_cache"
+   ]
+  }
+ ]
+}

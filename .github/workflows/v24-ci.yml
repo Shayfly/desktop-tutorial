@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Runner size (measurement only, CI performance 2026-12-21)
+        run: |
+          echo "::notice title=runner size::vcpu=$(nproc) mem_mb=$(free -m | awk '/^Mem:/{print $2}') disk_avail_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)"
       - name: Classify changed files (unknown diffs run heavy checks)
         id: scope
         env:

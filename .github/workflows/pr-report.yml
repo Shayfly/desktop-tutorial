@@ -12,13 +12,6 @@ on:
 permissions:
   contents: read
 
-# 2026-12-21 (CI performance, owner task 2026-12-20): a newer edit or push of the same pull request replaces a run still
-# going. The job only reads the event file and writes no state, so cancelling a superseded run loses nothing: the
-# newest run decides the check.
-concurrency:
-  group: pr-report-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   report:
     runs-on: ubuntu-latest
@@ -27,8 +20,5 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Runner size (measurement only)
-        run: |
-          echo "::notice title=runner size::vcpu=$(nproc) mem_mb=$(free -m | awk '/^Mem:/{print $2}') disk_avail_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)"
       - name: Check the delivery report fields
         run: python3 scripts/check_pr_report.py --event "$GITHUB_EVENT_PATH"
