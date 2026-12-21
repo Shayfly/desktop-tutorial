@@ -1,0 +1,111 @@
+{
+ "pr": "ci-drop-broken-apt-sources",
+ "sha256": [
+  "tests/test_ci_drop_broken_apt_sources.py",
+  "scripts/ci_drop_broken_apt_sources.sh"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the A2 install step stops dropping the broken apt source: one bad source fails apt-get update and the install again",
+   "mutations": [
+    {
+     "file": ".github/workflows/a2-offline.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the browser step of v24-ci drops the source only after the install has started",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n",
+     "new": "          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n              sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the neon bootstrap runs apt-get update without dropping the broken source first",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-bootstrap-ci.yml",
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_every_install_step_drops_the_broken_source_before_it_installs"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the script deletes every source file, not only the Microsoft one",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "  if grep -q 'packages\\.microsoft\\.com' \"$f\"; then\n",
+     "new": "  if true; then\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_it_deletes_only_the_files_that_name_the_microsoft_source_and_nothing_else"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the script fails when there is nothing to drop: the second step of a job would break",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "echo \"apt sources dropped: $dropped\"\n",
+     "new": "echo \"apt sources dropped: $dropped\"\n[ \"$dropped\" -gt 0 ]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_second_run_and_an_empty_directory_change_nothing_and_succeed"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a directory that does not exist reads as nothing to drop: a typo would hide the failure",
+   "mutations": [
+    {
+     "file": "scripts/ci_drop_broken_apt_sources.sh",
+     "old": "  exit 2\n",
+     "new": "  exit 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_drop_broken_apt_sources.py"
+   ],
+   "expect_failed": [
+    "test_a_directory_that_does_not_exist_is_an_error_not_nothing_to_drop"
+   ]
+  }
+ ]
+}
