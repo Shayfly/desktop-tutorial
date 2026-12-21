@@ -66,7 +66,7 @@
   },
   {
    "id": "NC4",
-   "what": "the probes' server forgets .webp (IMAGE_TYPES loses it)",
+   "what": "game_serve.IMAGE_TYPES forgets .webp (the probes' own copies no longer match it)",
    "mutations": [
     {
      "file": "omni_prod/game_serve.py",
@@ -78,7 +78,6 @@
     "tests/test_game_serve.py"
    ],
    "expect_failed": [
-    "test_both_probes_answer_webp_as_image_webp_without_system_types",
     "test_the_picture_types_are_exactly_the_ones_the_smoke_demands",
     "test_the_probes_ship_to_the_sandbox_as_one_file_with_no_package_import"
    ]
