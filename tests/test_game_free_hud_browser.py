@@ -173,7 +173,7 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
     STAYS = (
         ('he', 'גם עם חצים אפשר לנצח את הדרקון. אספו את האוצר (5 מקשים קסומים). המפתח פותח את השער. במקלדתו של המלך יש כתר. במקלדת הקסומה יש שבעה צלילים.', 'במקלדת: חצים לכוון, רווח לקפוץ.'),
         ('ar', 'المفتاح الذهبي يفتح باب القلعة. تجنّب الأسهم المتطايرة.', 'بلوحة المفاتيح: الأسهم للتوجيه.'),
-        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate!', 'On a keyboard, press space to jump.'),
+        ('en', 'Fly through space and collect the keys. Dodge the arrows, or the arrows hit you. Grab the space bar of chocolate! With the keyboard warrior gone, the city is quiet. On the keyboard of the old piano a cat sleeps. Keyboard-Cat is back! Keyboard-smashing goblins attack the city. From the keyboard, a melody rises.', 'On a keyboard, press space to jump.'),
     )
 
     def test_game_text_that_names_a_key_stays_and_only_the_keyboard_sentence_goes_in_every_language(self):
@@ -182,6 +182,46 @@ class NoKeyboardHintOnATouchDevice(unittest.TestCase):
                 text = self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), PHONE, True)
                 self.assertEqual(text, stays, (lang, 'the game text stays whole and the keyboard sentence goes'))
                 self.assertEqual(self.screen_text(ship_game(lang=lang, start=stays + ' ' + hint, keys=None), DESKTOP, False), stays + ' ' + hint, 'a computer shows it all')
+
+    # the common shapes of a keyboard line, each after a game sentence that must stay (follow-up of #839): the marker, then ':', ',', '?' or a dash
+    MARKERS = (
+        ('en', 'Fly fast.', ('Keyboard: arrows to steer.', 'On your keyboard, press space.', 'On keyboard, arrows steer.', 'Using a keyboard? Arrows steer.', 'On a keyboard \u2014 arrows steer.', 'Keyboard - arrows steer.')),
+        ('he', 'טוסו מהר.', ('מקלדת: חצים לנווט.', 'עם המקלדת: חצים לנווט.', 'במקלדת: רווח לטורבו.', 'ובמקלדת: חצים לנווט.', 'ובמקלדת - חצים לנווט.', 'ועם המקלדת: חצים לנווט.')),
+        ('ar', 'طِر بسرعة.', ('لوحة المفاتيح: الأسهم.', 'باستخدام لوحة المفاتيح: الأسهم للتوجيه.')),
+    )
+
+    def test_every_common_keyboard_line_goes_on_a_phone_and_a_question_takes_its_answer(self):
+        for lang, game, hints in self.MARKERS:
+            for hint in hints:
+                with self.subTest(lang=lang, hint=hint):
+                    self.assertEqual(self.screen_text(ship_game(lang=lang, start=game + ' ' + hint, keys=None), PHONE, True), game)
+
+    def test_only_a_bare_keyboard_question_takes_the_next_sentence(self):
+        """A bare keyboard question ('Using a keyboard?') goes together with its answer when the answer names a key ('Arrows steer.'); when the answer names
+        no key ('Press W to jump.', 'Never heard of it.') both stay, since an answer without its question would be a hint with no subject. When the answer is itself a
+        keyboard line ('On a keyboard, press W to jump.', 'Keyboard: press W.', another 'Keyboard?') the question goes with it. A keyboard line that asks something else
+        ('Keyboard: ready to play?') goes alone, and a bare question with nothing after it goes too: it is what is left of a hint."""
+        for lang, text, shown in (('en', 'Fly fast. Keyboard: ready to play? The dragon awaits!', 'Fly fast. The dragon awaits!'),
+                                  ('he', 'טוסו מהר. מקלדת: מוכנים? יאללה, לדרך!', 'טוסו מהר. יאללה, לדרך!'),
+                                  ('en', 'Fly fast. Keyboard? Arrows steer.', 'Fly fast.'),
+                                  ('he', 'טוסו מהר. במקלדת? חצים לנווט.', 'טוסו מהר.'),
+                                  ('ar', 'طِر بسرعة. بلوحة المفاتيح؟ الأسهم للتوجيه.', 'طِر بسرعة.'),
+                                  ('en', 'Keyboard? Never heard of it. Tap to fly!', 'Keyboard? Never heard of it. Tap to fly!'),
+                                  ('en', 'Using a keyboard? Press W to jump.', 'Using a keyboard? Press W to jump.'),
+                                  ('he', 'טוסו מהר. במקלדת? לחצו W כדי לקפוץ.', 'טוסו מהר. במקלדת? לחצו W כדי לקפוץ.'),
+                                  ('ar', 'طِر بسرعة. بلوحة المفاتيح؟ اضغط W للقفز.', 'طِر بسرعة. بلوحة المفاتيح؟ اضغط W للقفز.'),
+                                  ('en', 'Fly fast. Using a keyboard?', 'Fly fast.'),
+                                  ('en', 'Fly fast. Using a keyboard? ', 'Fly fast.'),
+                                  ('en', 'Fly fast. Keyboard?\n', 'Fly fast.'),
+                                  ('he', 'טוסו מהר. במקלדת?   ', 'טוסו מהר.'),
+                                  ('ar', 'طِر بسرعة. بلوحة المفاتيح؟ ', 'طِر بسرعة.'),
+                                  ('en', 'Fly fast. Using a keyboard? On a keyboard, press W to jump.', 'Fly fast.'),
+                                  ('en', 'Fly fast. Using a keyboard? Keyboard: press W.', 'Fly fast.'),
+                                  ('en', 'Fly fast. Keyboard? Keyboard? Arrows steer.', 'Fly fast.'),
+                                  ('he', 'טוסו מהר. במקלדת? במקלדת: לחצו W.', 'טוסו מהר.'),
+                                  ('en', 'Fly fast. Keyboard: ready to play? Dodge the arrows!', 'Fly fast. Dodge the arrows!')):      # not a bare question: the next sentence is not its answer
+            with self.subTest(text=text):
+                self.assertEqual(self.screen_text(ship_game(lang=lang, start=text, keys=None), PHONE, True), shown)
 
     def test_a_start_text_that_is_only_a_hint_is_shown_as_written_never_empty(self):
         self.assertEqual(self.screen_text(ship_game(lang='en', start='On a keyboard, press space to jump.', keys=None), PHONE, True), 'On a keyboard, press space to jump.')

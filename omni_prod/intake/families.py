@@ -325,7 +325,7 @@ _3D_WORD = (r'(?:3[\s-]?d|three[\s-]?dimensional|three\s+dimensions|3\s+dimensio
             r'ثلاثي(?:ة)?\s+ال[أا]بعاد|ثلاثية|بال[أا]بعاد\s+الثلاثية)')
 _3D_TOKEN = re.compile(r'(?<![\w])' + _3D_WORD + r'(?![\w])', re.I)
 _NEGATOR = re.compile(r'(?:^|\s)(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|not|no|without|non|never|don\'?t|doesn\'?t|do\s+not|لا|بدون|ليس|ليست|غير|بلا|دون)(?=\s|$)', re.I)
-_APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect)(?=\s|$)', re.I)
+_APPEARANCE = re.compile(r'(?:^|\s)(?:ש?נרא(?:ה|ים|ית|ות|ת)|במראה|מראה|אפקט|looks?|looking|effect|تبدو|يبدو)(?=\s|$)', re.I)
 _FIRST_PERSON = re.compile(r'(?<![\w])fps(?![\w])|first[\s-]?person\s+(?:shooter|game|view|camera|perspective)|'
                            r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\s+מבט)\s+(?:\S+\s+)?בגוף\s+ראשון', re.I)
 _CLAUSE_START = re.compile(r'[.!?;,:()\n]')
@@ -350,8 +350,11 @@ def asks_for_3d_game(text: str) -> bool:
 # The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): for now every GAME is built in 2D. A game is never planned as 3D; when its words ask for
 # 3D (asks_for_3d_game, above), the summary says so in one line (conversation.supervisor._game_3d_note) and the game is built in 2D. A 3D
 # experience that is no game (a model, a scene, a viewer) keeps is_3d_request.
+# A race in Hebrew (the coordinator, 2026-12-21): "מירוץ", "מרוץ", "מרוצי..." and "מירוצים" -- never "מרוצים" or "מרוצה", which is "satisfied" (the old
+# prefix "מרוצ" caught it and missed the final letter ץ of מרוץ/מירוץ).
+_RACE = r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'
 _PLAYS = re.compile(r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|shooter|platformer|\bracer\b|\bracing\b|(?<![\w])fps(?![\w])|'
-                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|[הבלמו]?מרוצ|'
+                    r'first[\s-]?person|[הבלמו]?יריות|פלטפורמ|' + _RACE + '|'
                     # game genres that name no play word (the coordinator, 2026-12-20): "3D chess", "פאזל תלת מימדי" are games, built in 2D
                     r'\bchess\b|\btetris\b|\bpuzzles?\b|\bsnake\b|\bquiz(?:zes)?\b|\bsudoku\b|\btrivia\b|'
                     r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'
@@ -360,6 +363,26 @@ _PLAYS = re.compile(r'(?<![\w\u0590-\u05ff])[הבלמו]?משחק|\bgames?\b|sho
 
 # a word of play that names the product ("a game studio", "a game company" are not a game)
 _PLAYS_PRODUCT = re.compile(_PLAYS.pattern.replace(r'\bgames?\b', r'\bgames?\b(?!\s+(?:studios?|company|companies|developers?|engines?|stores?|shops?))'), re.I)
+
+
+# A race word names no game when the request also names a 3D object -- a model, viewer, configurator, scene, render or catalog -- anywhere in it
+# (one search, no window): "מודל תלת מימד של מכונית מירוץ" is a 3D model of a racing car, as in main. Any other word of play is unchanged.
+_3D_OBJECT = re.compile(r'\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?)\b|'
+                        r'(?<![א-ת])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?(?![א-ת])|عارض|نموذج', re.I)
+_PLAYS_PRODUCT_NO_RACE = re.compile(_PLAYS_PRODUCT.pattern.replace(_RACE + '|', ''), re.I)
+
+
+class _PlaysProduct:
+    """Same search() as the regex above; the race words are left out when the request names a 3D object."""
+
+    @staticmethod
+    def search(text):
+        text = text or ''
+        return (_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT_ALL).search(text)
+
+
+_PLAYS_PRODUCT_ALL = _PLAYS_PRODUCT
+_PLAYS_PRODUCT = _PlaysProduct()
 
 
 def is_a_game(text: str) -> bool:
