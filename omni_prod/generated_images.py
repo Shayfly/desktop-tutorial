@@ -473,15 +473,19 @@ def collect(*, plan, evidence: dict | None, store, prompt: str) -> list[Generate
 
 # Warehouse 118: the generated server serves the image files. The preview smoke checks it (preview_smoke._SMOKE).
 # 2026-12-21 (the owner's football game): the advice used to end "e.g. mimetypes.guess_type". On python:3.11-slim there is no /etc/mime.types and Python
-# 3.11 has no .webp of its own, so guess_type('a.webp') is (None, None) and a server that followed the advice answered application/octet-stream, which
-# the preview smoke refuses. The model now gets a fixed extension map to copy (the same one omni_prod/game_serve.py gives the platform's game server).
+# 3.11's strict type table (what guess_type uses by default) has no .webp, so guess_type('a.webp') is (None, None) and a server that followed the advice
+# answered application/octet-stream, which the preview smoke refuses. The map comes FIRST and guess_type is the fallback (review of #871: a hard index
+# of the map raised KeyError for css, js, svg and every other file under assets/, which the smoke does not catch and a customer sees as an unstyled page).
 ASSET_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
+ASSET_LOOKUP = "ASSET_TYPES.get(os.path.splitext(name)[1].lower()) or mimetypes.guess_type(name)[0] or 'application/octet-stream'"
 ASSET_SERVING = ('The images are files under assets/ in the repository. The server must answer GET /assets/<name> '
                  'with the file\'s bytes (open it in binary mode) and its Content-Type (image/webp, image/jpeg or '
-                 'image/png). Take the Content-Type from a fixed map written in the server, never from the system: '
-                 f'ASSET_TYPES = {ASSET_TYPES!r}, looked up with ASSET_TYPES[os.path.splitext(name)[1].lower()]. '
-                 'Do not use mimetypes.guess_type or http.server\'s own type table for these files: the runtime (python:3.11-slim) has no '
-                 'system type table and no .webp in it, so a .webp would be served as application/octet-stream and the preview check refuses it. '
+                 'image/png). Define '
+                 f'`ASSET_TYPES = {ASSET_TYPES!r}` in the server (import os and mimetypes) and take the type of every file under assets/ with '
+                 f'`kind = {ASSET_LOOKUP}`. '
+                 'The map comes first because Python 3.11\'s strict type table (what mimetypes.guess_type uses by default) has no .webp and the runtime '
+                 '(python:3.11-slim) has no system type table, so guess_type alone answers None for a .webp and the preview check refuses '
+                 'application/octet-stream; the two fallbacks keep css, js, svg and every other file served with its real type. '
                  'Never inline an image as base64 in the page.')
 
 def prompt_block(images: list[GeneratedImage]) -> str:

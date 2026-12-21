@@ -6,12 +6,12 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the advice recommends mimetypes.guess_type again (the 2026-12-21 fault)",
+   "what": "the advice is the old one again: the type comes from mimetypes.guess_type alone (the 2026-12-21 fault)",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "f'ASSET_TYPES = {ASSET_TYPES!r}, looked up with ASSET_TYPES[os.path.splitext(name)[1].lower()]. '",
-     "new": "'e.g. mimetypes.guess_type. '"
+     "old": "ASSET_LOOKUP = \"ASSET_TYPES.get(os.path.splitext(name)[1].lower()) or mimetypes.guess_type(name)[0] or 'application/octet-stream'\"",
+     "new": "ASSET_LOOKUP = \"mimetypes.guess_type(name)[0] or 'application/octet-stream'\""
     }
    ],
    "targets": [
@@ -19,8 +19,8 @@
    ],
    "expect_failed": [
     "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
-    "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp",
-    "test_the_advice_no_longer_recommends_the_system_type_table"
+    "test_a_server_that_follows_the_advice_serves_every_file_under_assets_with_its_type",
+    "test_the_lookup_is_the_map_first_then_guess_type_then_octet_stream"
    ]
   },
   {
@@ -38,6 +38,7 @@
    ],
    "expect_failed": [
     "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
+    "test_a_server_that_follows_the_advice_serves_every_file_under_assets_with_its_type",
     "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp"
    ]
   },
@@ -56,24 +57,25 @@
    ],
    "expect_failed": [
     "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
+    "test_a_server_that_follows_the_advice_serves_every_file_under_assets_with_its_type",
     "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp"
    ]
   },
   {
    "id": "NC4",
-   "what": "the advice no longer says why the system table must not be used",
+   "what": "the advice no longer says why the map comes first (the strict table has no .webp)",
    "mutations": [
     {
      "file": "omni_prod/generated_images.py",
-     "old": "'Do not use mimetypes.guess_type or http.server\\'s own type table for these files: the runtime (python:3.11-slim) has no '\n                 'system type table and no .webp in it, so a .webp would be served as application/octet-stream and the preview check refuses it. '",
-     "new": "''"
+     "old": "'The map comes first because Python 3.11\\'s strict type table (what mimetypes.guess_type uses by default) has no .webp and the runtime '",
+     "new": "'The map comes first because the runtime '"
     }
    ],
    "targets": [
     "tests/test_asset_serving_advice.py"
    ],
    "expect_failed": [
-    "test_the_advice_no_longer_recommends_the_system_type_table"
+    "test_the_advice_says_why_the_map_comes_first_and_asks_for_binary_mode"
    ]
   },
   {
@@ -91,7 +93,97 @@
    ],
    "expect_failed": [
     "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp",
-    "test_the_advice_no_longer_recommends_the_system_type_table"
+    "test_the_advice_says_why_the_map_comes_first_and_asks_for_binary_mode",
+    "test_the_lookup_is_the_map_first_then_guess_type_then_octet_stream"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "every image is octet-stream: the lookup is ASSET_TYPES.get(name, 'application/octet-stream') (the original fault, reviewer mutant M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "ASSET_LOOKUP = \"ASSET_TYPES.get(os.path.splitext(name)[1].lower()) or mimetypes.guess_type(name)[0] or 'application/octet-stream'\"",
+     "new": "ASSET_LOOKUP = \"ASSET_TYPES.get(name, 'application/octet-stream')\""
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
+    "test_a_server_that_follows_the_advice_serves_every_file_under_assets_with_its_type",
+    "test_the_lookup_is_the_map_first_then_guess_type_then_octet_stream"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the lookup drops .lower() (reviewer mutant M4)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "ASSET_TYPES.get(os.path.splitext(name)[1].lower()) or mimetypes",
+     "new": "ASSET_TYPES.get(os.path.splitext(name)[1]) or mimetypes"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_the_lookup_is_the_map_first_then_guess_type_then_octet_stream"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the lookup also asks the handler's own table (reviewer mutant M7)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "or mimetypes.guess_type(name)[0] or 'application/octet-stream'\"",
+     "new": "or mimetypes.guess_type(name)[0] or SimpleHTTPRequestHandler.extensions_map.get('x') or 'application/octet-stream'\""
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_the_lookup_is_the_map_first_then_guess_type_then_octet_stream"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a hard index of the map: KeyError for css, js and svg (the first version of the fix, found in review)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "ASSET_LOOKUP = \"ASSET_TYPES.get(os.path.splitext(name)[1].lower()) or mimetypes.guess_type(name)[0] or 'application/octet-stream'\"",
+     "new": "ASSET_LOOKUP = \"ASSET_TYPES[os.path.splitext(name)[1].lower()]\""
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_follows_the_advice_serves_every_file_under_assets_with_its_type",
+    "test_the_lookup_is_the_map_first_then_guess_type_then_octet_stream"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the advice drops 'binary mode' (reviewer mutant M6)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "(open it in binary mode)",
+     "new": "(read the file)"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_follows_the_advice_serves_every_file_under_assets_with_its_type",
+    "test_the_advice_says_why_the_map_comes_first_and_asks_for_binary_mode"
    ]
   }
  ]
