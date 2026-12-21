@@ -3,7 +3,7 @@
  "path": "tests/test_game_free_world_fit_browser.py",
  "line_sha256": "36a07e9466631717664ae5a4346b4342fbf66dc6fa78ca837e75bd5739fec603",
  "count": 2,
- "reason": "The new browser test file uses the same skipUnless(HAVE_BROWSER) guard (2 classes) as every browser test file of the free-game kit; browser-python's 'No test may be skipped' step fails the job when any test is skipped, so a missing browser fails CI and does not pass it.",
+ "reason": "The new browser test file uses the skipUnless(HAVE_BROWSER) guard (2 classes) as every browser test file of the free-game kit. The file is listed in the 'Free game tests' step of browser-python.yml's game-free job (added in this PR), whose 'No test may be skipped' step fails the job when any test is skipped; v24-ci has no browser and skips it, so the job and not v24-ci is what runs it.",
  "pr": "883",
  "author": "claude",
  "reviewer": "pending",

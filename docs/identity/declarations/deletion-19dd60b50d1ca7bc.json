@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "7c0dc3ff434bee36a2404940a981c526b720129e0da7122efe210610a9930b20",
+ "reason": "The change instruction (EDIT) no longer tells the model to draw a new character with code and the fallback of g.drawSprite (generated art is on: nothing is drawn by code); it says a change cannot add a new character and to reuse an existing role or leave it out. The change road also marks its state edit=True so the probe blocks a role with no picture and no kind. Controls WF18-WF20.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
