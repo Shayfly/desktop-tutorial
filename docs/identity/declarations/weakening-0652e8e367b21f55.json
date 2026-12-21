@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_hud_line_browser.py",
+ "line_sha256": "fcc010473df437a92b96987afb0c443ecc0b7fea7589bc3d5d179516d2e96e29",
+ "count": 2,
+ "reason": "The new browser test file uses the same skipUnless(HAVE_BROWSER) guard (2 classes) as every browser test file of the free-game kit; browser-python's 'No test may be skipped' step fails the job when any test is skipped, so a missing browser fails CI and does not pass it.",
+ "pr": "872",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: reviewer is pending the owner's signature (coordinator order 2026-12-21: declarations only through scripts/declare.py, author does not sign)"
+}

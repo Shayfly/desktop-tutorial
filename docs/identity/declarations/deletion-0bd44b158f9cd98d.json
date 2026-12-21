@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_game_free_in_ci.py",
  "deleted_sha256": "ba0d3efe6973d13955a7f9dc538b249720fbed6137c85d3ca2ca7d710a5b6ace",
- "reason": "The CI-wiring test names the added spec game_free_pitch_hud on top of #866's game_free_controls_look and the added test file; the assertions only grow.",
+ "reason": "The CI-wiring test names the added spec game_free_hud_line on top of #866's game_free_controls_look and the added test file; the assertions only grow.",
  "pr": "872",
  "author": "claude",
  "reviewer": "pending",
