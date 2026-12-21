@@ -492,7 +492,7 @@
   },
   {
    "id": "NC28",
-   "what": "round-14 review of #647, S-1: the step's NC_SHARD names twenty-two shards while the matrix lists thirty-two (only the divisor is wrong; the plan is unchanged)",
+   "what": "round-14 review of #647, S-1: the step's NC_SHARD names twenty-two shards while the matrix lists thirty-six (only the divisor is wrong; the plan is unchanged)",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
