@@ -733,6 +733,86 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCP12",
+   "what": "the cache key ignores the options: after a change of grass, line or stripes the old pitch stays",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "var key = [q.w, q.h, o.stripes || 10, o.grass || '', o.line || ''].join('|'), k = 1, geo;",
+     "new": "var key = [q.w, q.h].join('|'), k = 1, geo;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole"
+   ],
+   "expect_failed": [
+    "test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP13",
+   "what": "the cache ignores the pixel scale: a pitch built small is stretched on a sharper screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "pitchCache.key === key && pitchCache.k === k)",
+     "new": "pitchCache.key === key)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole"
+   ],
+   "expect_failed": [
+    "test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCP14",
+   "what": "the offscreen picture is built smaller than the pitch: its far edge is missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/art.js",
+     "old": "var cw = Math.ceil(q.w * k) + 2, ch = Math.ceil(q.h * k) + 2,",
+     "new": "var cw = Math.ceil(q.w * k * 0.9) + 2, ch = Math.ceil(q.h * k * 0.9) + 2,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePitchIsARealPitch::test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole"
+   ],
+   "expect_failed": [
+    "test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCT2",
+   "what": "the prompt no longer says which option formats A.pitch accepts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/prompt.py",
+     "old": "a colour written #rrggbb (a name such as green or a short #fff is refused)",
+     "new": "a colour"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_pitch_hud_browser.py::ThePromptSaysWhereThePitchBelongs::test_the_pitch_is_for_a_game_seen_from_above_and_a_side_view_game_keeps_its_own_ground"
+   ],
+   "expect_failed": [
+    "test_the_pitch_is_for_a_game_seen_from_above_and_a_side_view_game_keeps_its_own_ground"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

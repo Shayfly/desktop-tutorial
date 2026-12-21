@@ -213,6 +213,35 @@ class ThePitchIsARealPitch(unittest.TestCase):
             self.assertLessEqual(after - builds, 3)
 
 
+    CTX = """(() => { const cv = document.createElement('canvas'); cv.width = 260; cv.height = 640; return cv; })()"""
+
+    def test_a_change_of_option_or_of_pixel_scale_builds_the_pitch_again_and_the_picture_is_whole(self):
+        """The cache is keyed on the size, the options and the pixel scale: a stale pitch after any of them changes would show the old colours, the old stripes or a blurred picture."""
+        with opened(football(), UPRIGHT) as page:
+            got = page.evaluate("""() => {
+              const A = Studio.art, mk = (k) => { const cv = document.createElement('canvas'); cv.width = 130 * k; cv.height = 320 * k; const c = cv.getContext('2d'); c.scale(k, k); return [cv, c]; };
+              const px = (cv, x, y) => Array.from(cv.getContext('2d').getImageData(x, y, 1, 1).data);
+              const p = { x: 0, y: 0, w: 130, h: 320 }, out = {}; let [cv, c] = mk(1);
+              const b0 = A.pitch.builds; A.pitch(c, p); out.first = A.pitch.builds - b0;
+              A.pitch(c, p); out.again = A.pitch.builds - b0;
+              A.pitch(c, p, { stripes: 6 }); out.stripes = A.pitch.builds - b0;
+              A.pitch(c, p, { stripes: 12 }); out.stripes2 = A.pitch.builds - b0;
+              [cv, c] = mk(1); A.pitch(c, p, { grass: '#2f9a3f' }); const green = px(cv, 8, 100);
+              [cv, c] = mk(1); A.pitch(c, p, { grass: '#aa3333' }); out.grassBuilds = A.pitch.builds - b0; const red = px(cv, 8, 100);
+              A.pitch(c, p, { grass: '#aa3333', line: '#ffee00' }); out.lineBuilds = A.pitch.builds - b0;
+              const before = A.pitch.builds; [cv, c] = mk(2); A.pitch(c, p, { grass: '#aa3333', line: '#ffee00' }); out.scaleBuilds = A.pitch.builds - before;
+              // the whole pitch is in the picture: the far corner, inside the outline, is opaque at scale 2
+              A.pitch(c, p); out.corner = px(cv, 130 * 2 - 9, 320 * 2 - 9); out.near = px(cv, 9, 9);
+              out.green = green; out.red = red; return out; }""")
+            self.assertEqual((got['first'], got['again']), (1, 1), ('the same call is drawn from the cache', got))
+            self.assertEqual((got['stripes'], got['stripes2']), (2, 3), ('another number of stripes is another pitch', got))
+            self.assertGreater(got['red'][0], got['red'][1] + 20, ('the new grass colour is on the canvas, not the old one', got['red']))
+            self.assertGreater(got['green'][1], got['green'][0] + 15, got['green'])
+            self.assertEqual(got['lineBuilds'] - got['grassBuilds'], 1, ('another line colour is another pitch', got))
+            self.assertEqual(got['scaleBuilds'], 1, ('another pixel scale is another pitch', got))
+            self.assertEqual((got['corner'][3], got['near'][3]), (255, 255), ('the offscreen picture is as big as the pitch: both corners are opaque', got))
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
     OWN = "g.gfx.text(c, 'שחקן 1', P.field.x + P.field.w * 0.35, P.field.y + P.field.h * 0.6 - 120, { size: 22 });"
@@ -382,6 +411,10 @@ class ThePromptSaysWhereThePitchBelongs(unittest.TestCase):
         self.assertIn('A side-view game', text)
         self.assertIn('never calls A.pitch', text)
         self.assertIn('A.pitch throws when g.play is null', text)
+        self.assertIn('stripes is a whole number from four to twenty', text)
+        self.assertIn('a colour written #rrggbb', text)
+        self.assertIn('a name such as green or a short #fff is refused', text)
+        self.assertNotIn('a court', text, 'a pitch with football markings is not offered for a tennis or a basketball court')
 
 
 if __name__ == '__main__':
