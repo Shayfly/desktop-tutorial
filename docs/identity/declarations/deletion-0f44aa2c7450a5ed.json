@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_game_free_in_ci.py",
  "deleted_sha256": "5493cbd5676814e9f7e3460b5bd64739a6563c0275a026a1ab22f5d9cf0023f1",
- "reason": "#855 (follow-up of #839) replaces these lines: the keyboard-marker rule and its comment, the sentence filter (a marker that asks takes its answer), the English stays case, the retargeted NCH17/NCH19, the control-id list and the workflow comment",
+ "reason": "#855 (follow-up of #839): the assertion that lists the HUD layer's browser control ids NCH1-NCH28 is replaced by one that adds NCH30-NCH38",
  "pr": "855",
  "author": "claude",
  "reviewer": "pending",
