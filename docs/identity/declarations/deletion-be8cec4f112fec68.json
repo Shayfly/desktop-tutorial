@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "dc0e49a899927d3d94660fc3a0343e69398adead866ddc6743a98c02d6b6e74d",
+ "reason": "lines rewritten in place: tests/test_game_free_in_ci.py (the expected run line of the HUD controls step gains game_free_rotate_zoom)",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the owner signs after a separate reviewer"
+}
