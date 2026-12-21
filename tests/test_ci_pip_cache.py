@@ -29,7 +29,8 @@ class PipCacheTests(unittest.TestCase):
                             self.assertEqual(w.get('cache'), 'pip')
                             paths = str(w.get('cache-dependency-path', '')).split()
                             self.assertEqual(sorted(paths), ['requirements-production.txt', 'requirements-test.txt'])
-        self.assertEqual(seen, 7, 'the seven installs of the three workflows are all covered')
+        # 2026-12-21: eight, not seven. #845 split v11's `validate` into `validate-checks` and `validate-shard`, and both install.
+        self.assertEqual(seen, 8, 'the eight installs of the three workflows are all covered')
 
 
 if __name__ == '__main__':
