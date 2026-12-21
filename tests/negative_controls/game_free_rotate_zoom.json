@@ -485,6 +485,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NRZ25",
+   "what": "the hidden-page branch does nothing: the pause stays but the screen still says the phone is turned",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (document.hidden) show(L.paused, '', L.resume); else {",
+     "new": "if (document.hidden) {} else {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
+   ],
+   "expect_failed": [
+    "test_turning_back_while_the_page_is_hidden_does_not_run_the_play_unseen"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

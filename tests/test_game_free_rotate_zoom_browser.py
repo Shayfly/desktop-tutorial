@@ -177,6 +177,8 @@ class TurningThePhone(unittest.TestCase):
             self.assertEqual(self._status(page), 'paused')
             self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
             self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
+            self.assertEqual(page.evaluate("() => document.getElementById('screen-title').textContent"), 'Paused', 'the ordinary pause is shown, not the turned notice')
+            self.assertNotIn('fit', page.evaluate("() => document.getElementById('screen-text').textContent").lower(), 'no words about a fit button that is gone')
             page.evaluate("() => { delete document.hidden; }")
             page.click('#screen-btn')
             self.assertEqual(self._status(page), 'playing')
