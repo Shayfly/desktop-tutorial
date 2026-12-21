@@ -2,7 +2,15 @@ import os
 import unittest
 from unittest import mock
 
+import pytest
+
 from tests import test_m4_acceptance as acceptance
+
+
+@pytest.fixture(autouse=True)
+def _no_notices_in_the_real_file(monkeypatch):
+    # these tests drive the real AcceptanceW: its module-seconds notice must not go to the file of the CI job (10 become annotations)
+    monkeypatch.setenv('OMNI_EVIDENCE_NOTICES', '')
 
 
 def test_full_discovery_does_not_start_a_second_unittest_suite():
