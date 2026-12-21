@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/studio.js",
  "deleted_sha256": "c302b22daa8b0304e0b27794bd8cf3fa754b0c43d9e99182a04bdebb1957d38c",
- "reason": "#855 (follow-up of #839): the keyboard-marker rule (its comment and the one-line KEYBOARD_START) and the one-line sentence filter are replaced by KEYBOARD_WORD, KEYBOARD_START, KEYBOARD_ASKS and a filter that takes a bare marker question's answer when it names a key",
+ "reason": "#855 (follow-up of #839): the keyboard-marker rule (its comment and the one-line KEYBOARD_START) and the one-line sentence filter are replaced by KEYBOARD_WORD, KEYBOARD_START, KEYBOARD_ASKS and a filter that takes a bare marker question's answer when it names a key or is itself a keyboard line, keeps the question when the answer after it names no key, and removes a bare question at the end of the text",
  "pr": "855",
  "author": "claude",
  "reviewer": "pending",
