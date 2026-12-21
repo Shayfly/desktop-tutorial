@@ -55,30 +55,53 @@ def key_of(test) -> str:
 
 
 def size_of(key: str) -> int:
-    return (ROOT / key).stat().st_size if not key.startswith('id:') else 1
+    return (ROOT / key).stat().st_size
+
+
+def files() -> list[str]:
+    """The test files discovery can load, read from the file system without importing anything: `test*.py` directly
+    in tests/, and in every sub-directory reached through packages (a directory with __init__.py), as unittest does."""
+    out: list[str] = []
+
+    def walk(d: Path) -> None:
+        for p in sorted(d.iterdir()):
+            if p.is_file() and p.name.startswith('test') and p.suffix == '.py':
+                out.append(p.relative_to(ROOT).as_posix())
+            elif p.is_dir() and (p / '__init__.py').is_file():
+                walk(p)
+    walk(ROOT / START)
+    return out
 
 
 def discover() -> list:
     return flatten(unittest.TestLoader().discover(str(ROOT / START)))
 
 
-def partition(tests: list, n: int) -> dict[str, int]:
-    """key -> shard number (1..n) over every key the tests belong to."""
-    keys = sorted({key_of(t) for t in tests})
-    return assign({k: size_of(k) for k in keys}, n)
+def partition(n: int) -> dict[str, int]:
+    """file -> shard number (1..n), over the file list alone: every shard process computes the same split."""
+    return assign({k: size_of(k) for k in files()}, n)
+
+
+def shard_of_test(test, shard_of: dict[str, int]) -> int:
+    """The shard of one test. A test without a file of its own (a module that failed to import) runs in shard 1."""
+    key = key_of(test)
+    if key.startswith('id:'):
+        return 1
+    if key not in shard_of:   # discovery loaded a file the file list does not name: the split would miss it
+        raise LookupError(f'{key} was discovered but is not in unittest_shard.files(); fix files()')
+    return shard_of[key]
 
 
 def select(tests: list, i: int, n: int) -> list:
     """The tests of shard i, in discovery order (so fixtures of one file stay contiguous)."""
-    shard_of = partition(tests, n)
-    return [t for t in tests if shard_of[key_of(t)] == i]
+    shard_of = partition(n)
+    return [t for t in tests if shard_of_test(t, shard_of) == i]
 
 
 def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == '--list':
         n = int(argv[1])
-        tests = discover()
-        shard_of = partition(tests, n)
+        shard_of = partition(n)
         out = {str(i): sorted(k for k, s in shard_of.items() if s == i) for i in range(1, n + 1)}
         print(json.dumps(out, indent=1))
         return 0
@@ -87,13 +110,17 @@ def main(argv: list[str]) -> int:
         return 2
     i, n = parse(argv[0])
     tests = discover()
-    mine = select(tests, i, n)
-    files = sorted({key_of(t) for t in mine})
-    print(f'::notice title=validate shard {i}/{n}::{len(files)} files, {len(mine)} of {len(tests)} tests', flush=True)
+    try:
+        mine = select(tests, i, n)
+    except LookupError as exc:
+        print(f'::error title=validate shard {i}/{n}::{exc}', flush=True)
+        return 1
+    names = sorted({key_of(t) for t in mine})
+    print(f'::notice title=validate shard {i}/{n}::{len(names)} files, {len(mine)} of {len(tests)} tests', flush=True)
     if not mine:
         print(f'::error title=validate shard {i}/{n}::this shard has no test; the partition is wrong', flush=True)
         return 1
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(mine))
+    result = unittest.TextTestRunner(verbosity=2, warnings=None if sys.warnoptions else 'default').run(unittest.TestSuite(mine))
     return 0 if result.wasSuccessful() else 1
 
 

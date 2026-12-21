@@ -8,38 +8,36 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "a file is dropped from its shard (its tests run in no shard)",
+   "what": "a file is dropped from the split (its tests run in no shard)",
    "mutations": [
     {
      "file": "scripts/unittest_shard.py",
-     "old": "    return [t for t in tests if shard_of[key_of(t)] == i]\n",
-     "new": "    return [t for t in tests if shard_of[key_of(t)] == i and key_of(t) != min(shard_of)]  # NEGATIVE CONTROL\n"
+     "old": "    return assign({k: size_of(k) for k in files()}, n)\n",
+     "new": "    return assign({k: size_of(k) for k in files()[1:]}, n)  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_validate_shards.py"
    ],
    "expect_failed": [
-    "test_the_union_of_the_shards_is_the_whole_suite_without_duplicates",
-    "test_every_file_is_in_exactly_one_shard_and_no_shard_is_empty"
+    "test_the_union_of_the_shards_is_the_whole_file_list_without_duplicates"
    ]
   },
   {
    "id": "NC2",
-   "what": "a file runs in two shards",
+   "what": "a test without a file runs in every shard",
    "mutations": [
     {
      "file": "scripts/unittest_shard.py",
-     "old": "    return [t for t in tests if shard_of[key_of(t)] == i]\n",
-     "new": "    return [t for t in tests if shard_of[key_of(t)] == i or key_of(t) == min(shard_of)]  # NEGATIVE CONTROL\n"
+     "old": "    return [t for t in tests if shard_of_test(t, shard_of) == i]\n",
+     "new": "    return [t for t in tests if shard_of_test(t, shard_of) == i or key_of(t).startswith('id:')]  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_validate_shards.py"
    ],
    "expect_failed": [
-    "test_the_union_of_the_shards_is_the_whole_suite_without_duplicates",
-    "test_every_file_is_in_exactly_one_shard_and_no_shard_is_empty"
+    "test_every_test_of_a_suite_lands_in_exactly_one_shard"
    ]
   },
   {
@@ -108,6 +106,91 @@
    ],
    "expect_failed": [
     "test_the_time_limit_is_unchanged_and_nothing_swallows_a_failure"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a discovered file missing from the file list is silently put in shard 1",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "        raise LookupError(f'{key} was discovered but is not in unittest_shard.files(); fix files()')\n",
+     "new": "        return 1  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_a_discovered_file_missing_from_the_list_is_an_error"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the file list also walks a directory that is not a package (unittest would not load it)",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "            elif p.is_dir() and (p / '__init__.py').is_file():\n",
+     "new": "            elif p.is_dir():  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_file_list_follows_discovery_into_packages_only"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the shard drops OMNI_M4_ACCEPTANCE_W_DISCOVERY (AcceptanceW would re-run the suite inside a shard)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "          OMNI_M4_ACCEPTANCE_W_DISCOVERY: '1'\n        run: python tools/netns_run.py -- python -m scripts.unittest_shard",
+     "new": "          OMNI_M4_ACCEPTANCE_W_DISCOVERY: '0'  # NEGATIVE CONTROL\n        run: python tools/netns_run.py -- python -m scripts.unittest_shard"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_command_matches_the_matrix"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the sysctl step that allows the network namespace is removed",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "      - name: Allow unprivileged network namespaces (C34)\n",
+     "new": "      - name: Allow user namespaces (NEGATIVE CONTROL)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_command_matches_the_matrix"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "validate becomes a matrix job (its check would no longer be named validate)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "    needs: [validate-checks, validate-shard]\n    if: always()\n",
+     "new": "    needs: [validate-checks, validate-shard]\n    if: always()\n    strategy: {matrix: {x: [1]}}  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_validate_waits_for_every_job_and_runs_even_when_one_failed"
    ]
   }
  ]

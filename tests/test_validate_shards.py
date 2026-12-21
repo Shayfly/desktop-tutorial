@@ -30,27 +30,39 @@ def _shards() -> int:
 
 
 class EveryTestRunsExactlyOnce(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tests = U.discover()
-        cls.n = _shards()
+    """Cheap by design: the split is computed from the file list (no import). The full discovery runs only in CI, where
+    every shard checks that each discovered file is in that list (`shard_of_test` raises otherwise)."""
 
-    def test_the_union_of_the_shards_is_the_whole_suite_without_duplicates(self):
-        everything = [t.id() for t in self.tests]
-        self.assertGreater(len(everything), 1000)                       # the real suite, not an empty discovery
-        picked = [t.id() for i in range(1, self.n + 1) for t in U.select(self.tests, i, self.n)]
-        self.assertEqual(Counter(picked), Counter(everything))          # same tests, same multiplicity: none lost, none twice
+    def setUp(self):
+        self.n = _shards()
 
-    def test_every_file_is_in_exactly_one_shard_and_no_shard_is_empty(self):
-        shard_of = U.partition(self.tests, self.n)
-        self.assertEqual(set(shard_of), {U.key_of(t) for t in self.tests})
-        self.assertEqual(set(shard_of.values()), set(range(1, self.n + 1)))
-        for i in range(1, self.n + 1):
-            files = {U.key_of(t) for t in U.select(self.tests, i, self.n)}
-            self.assertEqual(files, {k for k, s in shard_of.items() if s == i}, i)
+    def test_the_union_of_the_shards_is_the_whole_file_list_without_duplicates(self):
+        everything = U.files()
+        self.assertGreater(len(everything), 500)                        # the real tests/ tree, not an empty walk
+        self.assertEqual(len(everything), len(set(everything)))
+        shard_of = U.partition(self.n)
+        picked = [k for i in range(1, self.n + 1) for k, s in shard_of.items() if s == i]
+        self.assertEqual(Counter(picked), Counter(everything))          # every file in exactly one shard
+        self.assertEqual(set(shard_of.values()), set(range(1, self.n + 1)))   # no shard is empty
 
-    def test_this_file_is_itself_in_a_shard(self):
-        self.assertIn('tests/test_validate_shards.py', U.partition(self.tests, self.n))
+    def test_the_file_list_follows_discovery_into_packages_only(self):
+        everything = set(U.files())
+        self.assertIn('tests/test_validate_shards.py', everything)
+        self.assertTrue(any(k.startswith('tests/integration/') for k in everything))   # a package (__init__.py)
+        self.assertFalse(any(k.startswith('tests/fixtures/') for k in everything))     # not a package: unittest skips it
+
+    def test_every_test_of_a_suite_lands_in_exactly_one_shard(self):
+        loader = unittest.TestLoader()
+        suite = U.flatten(loader.loadTestsFromModule(sys.modules[__name__]))
+        suite += U.flatten(loader.loadTestsFromName('no_such_test_module_for_the_shard_check'))   # a failed import
+        picked = [t.id() for i in range(1, self.n + 1) for t in U.select(suite, i, self.n)]
+        self.assertEqual(Counter(picked), Counter(t.id() for t in suite))
+
+    def test_a_discovered_file_missing_from_the_list_is_an_error(self):
+        test = unittest.TestLoader().loadTestsFromName(__name__ + '.EveryTestRunsExactlyOnce.setUp'.rsplit('.', 1)[0])
+        one = U.flatten(test)[0]
+        with self.assertRaises(LookupError):
+            U.shard_of_test(one, {})
 
 
 class TheRequiredCheckKeepsItsName(unittest.TestCase):
@@ -60,6 +72,7 @@ class TheRequiredCheckKeepsItsName(unittest.TestCase):
     def test_validate_waits_for_every_job_and_runs_even_when_one_failed(self):
         validate = self.jobs['validate']
         self.assertNotIn('name', validate)                              # the check run is named after the job id
+        self.assertNotIn('strategy', validate)                          # a matrix would rename it validate (1) ...
         self.assertEqual(sorted(validate['needs']), ['validate-checks', 'validate-shard'])
         self.assertEqual(validate['if'], 'always()')                    # a skipped required check reads as passing
         run = '\n'.join(step.get('run', '') for step in validate['steps'])
@@ -79,6 +92,12 @@ class TheRequiredCheckKeepsItsName(unittest.TestCase):
         self.assertEqual(runs, ['python tools/netns_run.py -- python -m scripts.unittest_shard ${{ matrix.shard }}/%d' % n])
         unit = [s for s in shard['steps'] if 'unittest_shard' in s.get('run', '')][0]
         self.assertEqual(unit['env']['OMNI_TEST_REQUIRE_NETNS'], '1')   # C34: no network for the unit tests
+        self.assertEqual(unit['env']['OMNI_M4_ACCEPTANCE_W_DISCOVERY'], '1')   # AcceptanceW does not re-run the suite
+        sysctl = [s for s in shard['steps'] if s.get('name') == 'Allow unprivileged network namespaces (C34)']
+        self.assertEqual(len(sysctl), 1)
+        self.assertIn('sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0', sysctl[0]['run'])
+        names = [s.get('name') for s in shard['steps']]
+        self.assertLess(names.index('Allow unprivileged network namespaces (C34)'), names.index(unit['name']))
 
     def test_the_time_limit_is_unchanged_and_nothing_swallows_a_failure(self):
         for name, job in self.jobs.items():
