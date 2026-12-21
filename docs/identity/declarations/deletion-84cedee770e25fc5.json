@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "38c17af7404448bf99f84ece04004fea54fdb02e8ed903f7d899b682737d3f88",
+ "reason": "Changed constants and code lines, each replaced (none dropped): ROLES gets a fourth role story; MAX_SITE_IMAGES 3 -> 4; MAX_IMAGE_USD (the cap of ONE picture) 0.16 -> 0.125 so four pictures stay within the unchanged MAX_BUILD_USD 0.50; the comments that quote those numbers; the a4 import and the has_hero test now also exclude STORY_PURPOSE; the Needs(...) call, the out dict, the share entry of the jobs dict and the provider condition gain story. Owner account only (OMNI_SITE_ART=owner); inside the owner decision of 2026-12-19 (up to 3 USD a build, 0.35 USD a picture, 30 pictures); the new caps themselves come in the stage 3 PR.",
+ "pr": "882",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
