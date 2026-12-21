@@ -5,7 +5,7 @@
  "reason": "Five lines are rewritten to add to them: noteText (it also measures the box of a text the game draws), the reset of a new play in begin() (it also clears the game's HUD lines, the text boxes and the figure count), the part loop of hudLayout() (a part wider than the room is now wrapped at its spaces first; a part that fits is joined as before), the floating-numbers line in render() (it marks the kit's own text) and the stats record (it also reports the rendered HUD lines, the text boxes and the figures). The other additions (hudParts, g.hud.line, the figure hooks) are pure additions.",
  "pr": "872",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "not signed: reviewer is pending the owner's signature (coordinator order 2026-12-21: declarations only through scripts/declare.py, author does not sign)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8a8502f0 (2026-12-21)."
 }

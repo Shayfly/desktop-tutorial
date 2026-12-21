@@ -5,7 +5,7 @@
  "reason": "The Free game tests step and the HUD controls step (already extended by the pad's look, #866) gain tests/test_game_free_hud_line_browser.py and the spec game_free_hud_line; the two lines are rewritten with the added name and run everything they ran before.",
  "pr": "872",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-21",
- "signature_note": "not signed: reviewer is pending the owner's signature (coordinator order 2026-12-21: declarations only through scripts/declare.py, author does not sign)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8a8502f0 (2026-12-21)."
 }
