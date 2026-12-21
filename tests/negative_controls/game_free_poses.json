@@ -1,0 +1,657 @@
+{
+ "pr": "game-pose-series",
+ "sha256": [
+  "tests/test_game_free_poses.py",
+  "tests/test_game_free_poses_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "P1",
+   "what": "a pose is not sent the hero as its reference when the reference mode is off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if kind == 'hero' or (mode != 'player' and kind != 'pose'):",
+     "new": "if kind == 'hero' or mode != 'player':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_every_pose_is_asked_with_the_hero_picture_as_reference_even_with_the_reference_mode_off"
+   ],
+   "expect_failed": [
+    "test_every_pose_is_asked_with_the_hero_picture_as_reference_even_with_the_reference_mode_off"
+   ]
+  },
+  {
+   "id": "P2",
+   "what": "a pose is asked even when there is no hero picture to match",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                if kind == 'pose' and ref is None:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_without_a_hero_picture_is_not_asked_and_the_report_says_why"
+   ],
+   "expect_failed": [
+    "test_a_pose_without_a_hero_picture_is_not_asked_and_the_report_says_why"
+   ]
+  },
+  {
+   "id": "P3",
+   "what": "a pose is asked although the game has no room for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if used + need > budget:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_fifth_pose_is_not_asked_and_the_report_says_why"
+   ],
+   "expect_failed": [
+    "test_a_fifth_pose_is_not_asked_and_the_report_says_why"
+   ]
+  },
+  {
+   "id": "P4",
+   "what": "the poses are asked at the same time as the hero, before it has landed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if mode == 'player' or any(x['kind'] == 'pose' for x in rest) else",
+     "new": "if mode == 'player' else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_every_pose_is_asked_with_the_hero_picture_as_reference_even_with_the_reference_mode_off"
+   ],
+   "expect_failed": [
+    "test_every_pose_is_asked_with_the_hero_picture_as_reference_even_with_the_reference_mode_off"
+   ]
+  },
+  {
+   "id": "P5",
+   "what": "the prompt of a pose does not ask for the same character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "Draw the SAME character: the same face",
+     "new": "Draw a character: the same face"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_every_pose_is_asked_with_the_hero_picture_as_reference_even_with_the_reference_mode_off"
+   ],
+   "expect_failed": [
+    "test_every_pose_is_asked_with_the_hero_picture_as_reference_even_with_the_reference_mode_off"
+   ]
+  },
+  {
+   "id": "P6",
+   "what": "a pose may have any role, not a hero role plus a pose suffix",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if kind == 'pose' and not any(role == f'{h}-{x}' for h in hero_roles for x in POSE_SUFFIXES):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_role_is_the_hero_role_and_one_of_the_four_suffixes",
+    "tests/test_game_free_poses.py::test_a_pose_belongs_to_a_hero_role_not_to_any_sprite"
+   ],
+   "expect_failed": [
+    "test_a_pose_role_is_the_hero_role_and_one_of_the_four_suffixes",
+    "test_a_pose_belongs_to_a_hero_role_not_to_any_sprite"
+   ]
+  },
+  {
+   "id": "P7",
+   "what": "the answer may name more than four poses",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > MAX_POSES:",
+     "new": "if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_more_than_four_poses_is_a_problem_of_the_answer"
+   ],
+   "expect_failed": [
+    "test_more_than_four_poses_is_a_problem_of_the_answer"
+   ]
+  },
+  {
+   "id": "P8",
+   "what": "the floor for enemies and items is lowered and the import check is off (poses may take their room)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "OTHER_FLOOR = 10\nif 1 + STAGES + MAX_POSES + OTHER_FLOOR > MAX_IMAGES:",
+     "new": "OTHER_FLOOR = 3\nif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_floor_for_the_rest_of_the_game_is_a_constant_that_fits_the_cap"
+   ],
+   "expect_failed": [
+    "test_the_floor_for_the_rest_of_the_game_is_a_constant_that_fits_the_cap"
+   ]
+  },
+  {
+   "id": "P9",
+   "what": "the model is not told about the pose series",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            'poses': (f'The hero may have a pose series",
+     "new": "            'poses_off': (f'The hero may have a pose series"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_note_to_the_model_names_the_series_and_the_floor"
+   ],
+   "expect_failed": [
+    "test_the_note_to_the_model_names_the_series_and_the_floor"
+   ]
+  },
+  {
+   "id": "P10",
+   "what": "a build with no art plan is given the sprite note",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.art_plan is not None:\n        base = dict(base, sprite_art=_sprite_note(state))",
+     "new": "    if True:\n        base = dict(base, sprite_art=_sprite_note(state))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_build_without_an_art_plan_is_the_same_as_on_main_the_model_hears_nothing_of_poses_and_no_account_but_the_owners_has_a_plan"
+   ],
+   "expect_failed": [
+    "test_a_build_without_an_art_plan_is_the_same_as_on_main_the_model_hears_nothing_of_poses_and_no_account_but_the_owners_has_a_plan"
+   ]
+  },
+  {
+   "id": "P11",
+   "what": "a pose with no flat green ground (the ring of the picture not cleared) is used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if share < POSE_MIN_BORDER_KEYED:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_that_comes_back_with_no_green_ground_falls_back_to_the_code"
+   ],
+   "expect_failed": [
+    "test_a_pose_that_comes_back_with_no_green_ground_falls_back_to_the_code"
+   ]
+  },
+  {
+   "id": "P12",
+   "what": "a pose of another shape than its reference is used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if abs(shape - 1) > POSE_ASPECT_TOLERANCE:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_of_another_shape_than_the_hero_falls_back_to_the_code"
+   ],
+   "expect_failed": [
+    "test_a_pose_of_another_shape_than_the_hero_falls_back_to_the_code"
+   ]
+  },
+  {
+   "id": "P13",
+   "what": "a failed pose request escapes instead of falling back to the code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the game draws this role in code",
+     "new": "        except ValueError as exc:                                  # noqa: BLE001"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_whose_request_fails_falls_back_to_the_code_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_pose_whose_request_fails_falls_back_to_the_code_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "P14",
+   "what": "one picture of a walk is drawn alone when its partner failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    _whole_walks(art)\n    _cost(",
+     "new": "    _cost("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_the_other_poses_stay"
+   ],
+   "expect_failed": [
+    "test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_the_other_poses_stay"
+   ]
+  },
+  {
+   "id": "P15",
+   "what": "a pose is asked as a transparent picture instead of on green",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "transparent=kind != 'pose', note=note",
+     "new": "transparent=True, note=note"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_is_asked_on_flat_green_not_as_a_transparent_picture_and_lands_as_a_keyed_png"
+   ],
+   "expect_failed": [
+    "test_a_pose_is_asked_on_flat_green_not_as_a_transparent_picture_and_lands_as_a_keyed_png"
+   ]
+  },
+  {
+   "id": "P16",
+   "what": "a pose is asked at 1:1 whatever the shape of its reference",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',",
+     "new": "ratio='1:1',"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_cartoon_hero_of_a_photo_is_3_to_4_and_its_poses_are_asked_at_its_shape_and_land"
+   ],
+   "expect_failed": [
+    "test_the_cartoon_hero_of_a_photo_is_3_to_4_and_its_poses_are_asked_at_its_shape_and_land"
+   ]
+  },
+  {
+   "id": "P17",
+   "what": "a pose that came late counts as decided in the next round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if r.get('kind') == 'pose' and r['role'] in art.decided and r['role'] != role}",
+     "new": "if r.get('kind') == 'pose' and r['role'] != role}"
+    },
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "paid = {r for r in decided if f'sprite-{r}' in asked}",
+     "new": "paid = decided"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_poses_that_came_late_in_one_round_are_still_asked_in_the_next_round"
+   ],
+   "expect_failed": [
+    "test_poses_that_came_late_in_one_round_are_still_asked_in_the_next_round"
+   ]
+  },
+  {
+   "id": "P18",
+   "what": "an enemy whose role ends in walk-a is dropped as half a walk",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if role not in poses_:\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_an_enemy_whose_role_ends_in_walk_a_is_not_taken_for_a_pose_of_the_walk"
+   ],
+   "expect_failed": [
+    "test_an_enemy_whose_role_ends_in_walk_a_is_not_taken_for_a_pose_of_the_walk"
+   ]
+  },
+  {
+   "id": "P19",
+   "what": "a game with two heroes is still asked for poses (the second hero would be drawn from the first one's picture)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if len(heroes) > 1:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_game_with_two_heroes_gets_no_pose_series_and_the_enemies_keep_their_ten"
+   ],
+   "expect_failed": [
+    "test_a_game_with_two_heroes_gets_no_pose_series_and_the_enemies_keep_their_ten"
+   ]
+  },
+  {
+   "id": "P20",
+   "what": "a walk whose partner is not drawn is asked anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            return f'its walk partner {partner!r} is not drawn, so the walk is drawn in code (a walk is two pictures that alternate)'",
+     "new": "            need = 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_walk_that_does_not_fit_is_not_asked_at_all"
+   ],
+   "expect_failed": [
+    "test_a_walk_that_does_not_fit_is_not_asked_at_all"
+   ]
+  },
+  {
+   "id": "P21",
+   "what": "a picture that is all green, or that has no ground left, is kept as a sprite",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if cleared / (w * h) < POSE_MIN_CLEAR or kept / (w * h) < POSE_MIN_FIGURE:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_key_pose_refuses_a_picture_that_is_all_green_or_has_no_ground_left"
+   ],
+   "expect_failed": [
+    "test_key_pose_refuses_a_picture_that_is_all_green_or_has_no_ground_left"
+   ]
+  },
+  {
+   "id": "P22",
+   "what": "a pose is not brought down to 720 px",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "POSE_MAX_SIDE = 720 ",
+     "new": "POSE_MAX_SIDE = 10 ** 9 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_key_pose_keeps_a_picture_to_720_px_tall"
+   ],
+   "expect_failed": [
+    "test_key_pose_keeps_a_picture_to_720_px_tall"
+   ]
+  },
+  {
+   "id": "P23",
+   "what": "the floor check at import is off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if 1 + STAGES + MAX_POSES + OTHER_FLOOR > MAX_IMAGES:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_floor_that_does_not_fit_the_cap_stops_the_module_from_loading"
+   ],
+   "expect_failed": [
+    "test_a_floor_that_does_not_fit_the_cap_stops_the_module_from_loading"
+   ]
+  },
+  {
+   "id": "P24",
+   "what": "the consent text says the cartoon is never sent as a reference",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "The cartoon (not the photo) may be sent to the image provider as the reference '",
+     "new": "The cartoon (not the photo) is never sent to the image provider as the reference '"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_consent_text_states_the_facts_not_a_number_of_sends"
+   ],
+   "expect_failed": [
+    "test_the_consent_text_states_the_facts_not_a_number_of_sends"
+   ]
+  },
+  {
+   "id": "P25",
+   "what": "the builder forgets the heroes decided in an earlier round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "def _known_heroes(state: FreeState) -> tuple:\n    \"\"\"The hero roles this build already decided (a pose of a later round belongs to one of them).\"\"\"\n",
+     "new": "def _known_heroes(state: FreeState) -> tuple:\n    return ()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a_later_round"
+   ],
+   "expect_failed": [
+    "test_the_builder_knows_the_heroes_a_build_already_decided_for_the_poses_of_a_later_round"
+   ]
+  },
+  {
+   "id": "P26",
+   "what": "a pose that was paid for and then dropped frees its slot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "paid = {r for r in decided if f'sprite-{r}' in asked}",
+     "new": "paid = {r for r in decided if r in art.sprites}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round"
+   ],
+   "expect_failed": [
+    "test_a_pose_that_was_paid_for_and_then_dropped_still_holds_its_slot_in_the_next_round"
+   ]
+  },
+  {
+   "id": "P27",
+   "what": "a pose is asked of a hero whose shape Google cannot draw",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if off > POSE_ASPECT_TOLERANCE:          # asked BEFORE",
+     "new": "    if False:          # asked BEFORE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing"
+   ],
+   "expect_failed": [
+    "test_a_hero_of_a_shape_google_cannot_draw_asks_no_pose_and_pays_nothing"
+   ]
+  },
+  {
+   "id": "P28",
+   "what": "a pose refused before any request holds a slot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "paid = {r for r in decided if f'sprite-{r}' in asked}",
+     "new": "paid = decided"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_refused_before_any_request_holds_no_slot"
+   ],
+   "expect_failed": [
+    "test_a_pose_refused_before_any_request_holds_no_slot"
+   ]
+  },
+  {
+   "id": "P29",
+   "what": "the cap of 20 is 21 for the heroes and enemies of a later round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if role not in used and len(used) + art.extra >= MAX_IMAGES:",
+     "new": "if role not in used and len(used) + art.extra >= MAX_IMAGES + 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor"
+   ],
+   "expect_failed": [
+    "test_a_hero_added_after_the_poses_were_paid_is_under_the_ordinary_cap_with_no_floor"
+   ]
+  },
+  {
+   "id": "P30",
+   "what": "the consent text omits that a refused preview sends the photo again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": " unless the provider refused or rate-limited that attempt",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_consent_text_states_the_facts_not_a_number_of_sends"
+   ],
+   "expect_failed": [
+    "test_the_consent_text_states_the_facts_not_a_number_of_sends"
+   ]
+  },
+  {
+   "id": "P31",
+   "what": "the heroes are counted from the current answer only (the heroes of an earlier round are forgotten)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": " | {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'hero'}\n    return (found",
+     "new": "\n    return (found"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_heroes_of_an_earlier_round_count_when_a_later_answer_names_only_the_new_one"
+   ],
+   "expect_failed": [
+    "test_the_heroes_of_an_earlier_round_count_when_a_later_answer_names_only_the_new_one"
+   ]
+  },
+  {
+   "id": "P32",
+   "what": "the cartoon of the photo is not counted as a hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "return (found - {'hero'}) | {'g.hero()'} if art.hero else found ",
+     "new": "return (found - {'hero'}) if art.hero else found "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_cartoon_of_the_photo_is_a_hero_so_a_hero_sprite_beside_it_means_no_poses"
+   ],
+   "expect_failed": [
+    "test_the_cartoon_of_the_photo_is_a_hero_so_a_hero_sprite_beside_it_means_no_poses"
+   ]
+  },
+  {
+   "id": "P33",
+   "what": "the sentence about the reference is pushed past the 300 characters the connector keeps",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "to be made into the hero. The cartoon (not the photo)",
+     "new": "to be made into the hero. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx The cartoon (not the photo)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_the_connector_keeps_only_the_first_300_characters_so_the_reference_and_the_pose_series_are_in_them"
+   ],
+   "expect_failed": [
+    "test_the_connector_keeps_only_the_first_300_characters_so_the_reference_and_the_pose_series_are_in_them"
+   ]
+  },
+  {
+   "id": "PB1",
+   "what": "g.poseRole always gives the standing hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      return ready(spriteImgs[role]) ? role : base; };",
+     "new": "      return base; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses_browser.py::ThePoseSeriesIsDrawn::test_a_jump_shows_the_jump_picture"
+   ],
+   "expect_failed": [
+    "test_a_jump_shows_the_jump_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB2",
+   "what": "a pose with no picture is asked for by name instead of showing the standing hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      return ready(spriteImgs[role]) ? role : base; };",
+     "new": "      return role; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses_browser.py::ThePoseSeriesIsDrawn::test_a_pose_with_no_picture_shows_the_standing_hero_and_never_nothing"
+   ],
+   "expect_failed": [
+    "test_a_pose_with_no_picture_shows_the_standing_hero_and_never_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB3",
+   "what": "the walk never alternates its two pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a')",
+     "new": "base + '-walk-a'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses_browser.py::ThePoseSeriesIsDrawn::test_the_walk_alternates_its_two_pictures"
+   ],
+   "expect_failed": [
+    "test_the_walk_alternates_its_two_pictures"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB4",
+   "what": "a pose picture that has not loaded is asked for instead of the standing hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      return ready(spriteImgs[role]) ? role : base; };",
+     "new": "      return spriteImgs[role] ? role : base; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses_browser.py::APoseThatDidNotLoadShowsTheStandingHero"
+   ],
+   "expect_failed": [
+    "test_a_pose_picture_that_is_broken_gives_the_standing_hero_not_the_code_fallback"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

@@ -91,7 +91,7 @@ class FreeState(GameState):
         self.notes = ''
 
 
-def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None = None) -> tuple[str, str, str, str]:
+def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None = None, heroes=()) -> tuple[str, str, str, str]:
     """(title, lang, notes, code) from the model's answer, or InvalidFreeGame naming what is wrong. Nothing is repaired."""
     if not isinstance(data, dict):
         raise InvalidFreeGame(['the answer must be a JSON object {"title", "lang", "design_notes", "code"}'])
@@ -108,7 +108,7 @@ def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None =
     if sprites_known is not None:
         # only for a build with an art plan (the review of #842, S5): without one the answer is judged exactly as on main. `sprites_known` are the roles
         # this build already decided (S6): a repair answer may draw them without naming them again
-        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'))
+        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'), heroes)
         problems += sprite_problems
         undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites} - set(sprites_known))
         if undeclared:
@@ -148,9 +148,14 @@ def _known(state: FreeState):
     return set(state.art.decided) if state.art else set()
 
 
+def _known_heroes(state: FreeState) -> tuple:
+    """The hero roles this build already decided (a pose of a later round belongs to one of them)."""
+    return tuple(r['role'] for r in (state.art.report.get('roles', []) if state.art else []) if r.get('kind') == 'hero')
+
+
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
-    state.sprites = GA.parse_sprites(data.get('sprites'))[0] if state.art_plan is not None else []
+    state.sprites = GA.parse_sprites(data.get('sprites'), _known_heroes(state))[0] if state.art_plan is not None else []
 
 
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
@@ -161,7 +166,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     state.model_calls += 1
     data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
     try:
-        got = _parse(data, limit, sprites_known=_known(state))
+        got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
         state.rejections, state.rejection = 0, None
         _take_sprites(state, data)
         return got
@@ -172,7 +177,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
         data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
         try:
-            got = _parse(data, limit, sprites_known=_known(state))
+            got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
             state.rejections, state.rejection = 0, None
             _take_sprites(state, data)
             return got
@@ -356,7 +361,13 @@ def _sprite_note(state: FreeState) -> dict:
                     'with code (Studio.art, paths) ... }): it draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
                     '(x, feetY) is its centre), and calls the function ONLY when that picture is missing (it failed or has not loaded): always give that function. '
                     'Animate a sprite with sx/sy squash, rot and a bob. g.sprite(role) is the Image or null. Every role the code draws must be named in "sprites".'),
-            'max_sprites': left}
+            'max_sprites': left,
+            'poses': (f'The hero may have a pose series, so it looks like a real game and not a still picture: name up to {GA.MAX_POSES} sprites of kind "pose" whose role is '
+                      f'<hero role>-<one of {list(GA.POSE_SUFFIXES)}>, where <hero role> is the role of your sprite of kind "hero" (or "hero" when g.hero() is the hero) (look: the same character mid-walk with the other foot forward / mid-jump, arms up / mid-action: a kick, '
+                      f'a swing or a throw that fits this game). Google draws them as the same character as the hero (it sees the hero picture). The hero picture is the standing '
+                      f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
+                      f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
+                      f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
     if made:
         note['already_decided'] = made
         note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '
