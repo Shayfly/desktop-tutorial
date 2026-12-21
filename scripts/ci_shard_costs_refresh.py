@@ -2,6 +2,8 @@
 
     python3 scripts/ci_shard_costs_refresh.py REPORT.xml [REPORT.xml ...] [--write]
     python3 scripts/ci_shard_costs_refresh.py --log REPORT.xml     (CI: one `CI-SHARD-COST <file> <seconds>` line per file)
+    python3 scripts/ci_shard_costs_refresh.py --from-log JOB_LOG.txt [JOB_LOG.txt ...] [--write]
+        (rebuild the table from the job logs of the four tests-shard jobs of one run: the lines the step above printed)
 
 Seconds per test FILE = the sum of the `time` of its testcases. The reports are those of one full run of `pytest tests`
 (the merged `pytest-report.xml` artifact of a v24-ci run, or `--junitxml` of a local run on a runner of the same size).
@@ -9,6 +11,7 @@ A report with no testcase raises; so does a testcase that maps to no file in the
 testcase, a module skipped at import time, is left out with a ::warning and counted). A flag that is not --write or --log
 raises. Without --write the table is printed, never written."""
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -53,18 +56,48 @@ def costs(reports, unmapped: list | None = None) -> dict[str, float]:
     return {k: max(round(v, 2), 0.01) for k, v in sorted(out.items())}   # every measured file is listed, so an unlisted one is NEW
 
 
+_LOG_LINE = re.compile(r'CI-SHARD-COST (\S+) ([0-9]+(?:\.[0-9]+)?)\s*$')
+
+
+def from_logs(paths) -> dict[str, float]:
+    """Seconds per file from the `CI-SHARD-COST` lines of job logs. A file on two lines (two shards ran it) raises, so
+    does a set of logs with no line; a line naming a file that is no longer in the repository is left out."""
+    out: dict[str, float] = {}
+    for path in paths:
+        for line in open(path, encoding='utf-8', errors='replace'):
+            m = _LOG_LINE.search(line)
+            if not m:
+                continue
+            name, sec = m.group(1), float(m.group(2))
+            if name in out:
+                raise ValueError(f'{name} is on two CI-SHARD-COST lines: two shards ran the same file')
+            if (ROOT / name).is_file():
+                out[name] = max(round(sec, 2), 0.01)
+    if not out:
+        raise ValueError('the logs hold no CI-SHARD-COST line')
+    return dict(sorted(out.items()))
+
+
 def main(argv) -> int:
-    unknown = [a for a in argv if a.startswith('--') and a not in ('--write', '--log')]
+    unknown = [a for a in argv if a.startswith('--') and a not in ('--write', '--log', '--from-log')]
     if unknown:
-        raise SystemExit(f'unknown flag(s) {", ".join(unknown)}: only --write and --log exist')
+        raise SystemExit(f'unknown flag(s) {", ".join(unknown)}: only --write, --log and --from-log exist')
     write = '--write' in argv
     log = '--log' in argv
-    if write and log:
-        raise SystemExit('--write and --log do not go together')
+    from_log = '--from-log' in argv
+    if (write and log) or (log and from_log):
+        raise SystemExit('--log does not go with --write or --from-log')
     reports = [a for a in argv if not a.startswith('--')]
     if not reports:
         print(__doc__)
         return 2
+    if from_log:
+        table = from_logs(reports)
+        text = json.dumps({'_': NOTE, 'costs': table}, indent=1, ensure_ascii=False) + '\n'
+        if write:
+            OUT.write_text(text, encoding='utf-8')
+        print(f'{len(table)} files, {sum(table.values()):.0f} s' + (f', written to {OUT}' if write else ' (not written)'))
+        return 0
     if log:   # the job log is readable where the report artifact is not: a refresh can be rebuilt from these lines
         unmapped: list[str] = []
         table = costs(reports, unmapped)

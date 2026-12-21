@@ -75,7 +75,6 @@
    ],
    "expect_failed": [
     "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
-    "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files",
     "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"
    ]
   },
@@ -197,6 +196,57 @@
    ],
    "expect_failed": [
     "test_an_unknown_flag_is_an_error_not_ignored"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a shard job is pointed at another cost table in the workflow: the committed table no longer decides the split",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "--ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml",
+     "new": "--ci-shard=${{ matrix.shard }}/4 --ci-shard-costs=/dev/null --junitxml=pytest-report.xml"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_jobs_always_read_the_committed_table"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a file on two shard logs is accepted and the last one wins",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "            if name in out:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_file_on_two_shards_or_logs_without_a_line_raise"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "logs without a single cost line give an empty table instead of an error",
+   "mutations": [
+    {
+     "file": "scripts/ci_shard_costs_refresh.py",
+     "old": "    if not out:\n        raise ValueError('the logs hold no CI-SHARD-COST line')",
+     "new": "    if False:\n        raise ValueError('the logs hold no CI-SHARD-COST line')"
+    }
+   ],
+   "targets": [
+    "tests/test_shard_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_a_file_on_two_shards_or_logs_without_a_line_raise"
    ]
   }
  ]

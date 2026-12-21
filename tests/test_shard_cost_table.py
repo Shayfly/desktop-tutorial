@@ -29,7 +29,11 @@ def seconds(sizes, costs):
 
 
 def real_files():
-    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'tests').glob('test_*.py'))
+    """The test files the committed table lists: a file added after the last refresh is new and is not part of the
+    balance measure (the toy tests cover how a new file is weighed), so that the measure does not move with every PR."""
+    known = ci_shard.load_costs(TABLE)
+    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'tests').glob('test_*.py')
+                  if p.relative_to(ROOT).as_posix() in known)
 
 
 class Balance(unittest.TestCase):
@@ -171,7 +175,44 @@ class Refresh(unittest.TestCase):
             self.assertNotEqual(self._run('--write', '--log', r).returncode, 0)
 
 
+class FromLog(unittest.TestCase):
+    def _logs(self, d, *texts):
+        paths = []
+        for i, t in enumerate(texts):
+            p = pathlib.Path(d) / f'{i}.txt'
+            p.write_text(t, encoding='utf-8')
+            paths.append(p)
+        return paths
+
+    def test_the_table_is_rebuilt_from_the_job_logs_of_the_four_shards(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self._logs(d,
+                              '2026-12-21T10:00:00.1Z CI-SHARD-COST tests/test_ci_scope.py 1.5\nnoise\n'
+                              '::notice title=ci shard cost::0 of 1 test files\n',
+                              '2026-12-21T10:00:00.2Z CI-SHARD-COST tests/test_pytest_shards.py 3\n'
+                              '2026-12-21T10:00:00.3Z CI-SHARD-COST tests/test_deleted_long_ago.py 9\n')
+            self.assertEqual(ci_shard_costs_refresh.from_logs([a, b]),
+                             {'tests/test_ci_scope.py': 1.5, 'tests/test_pytest_shards.py': 3.0})
+
+    def test_a_file_on_two_shards_or_logs_without_a_line_raise(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self._logs(d, 'CI-SHARD-COST tests/test_ci_scope.py 1.5\n', 'CI-SHARD-COST tests/test_ci_scope.py 2\n')
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.from_logs([a, b])
+            (c,) = self._logs(d, 'no cost line here\n')
+            with self.assertRaises(ValueError):
+                ci_shard_costs_refresh.from_logs([c])
+
+
 class WorkflowStep(unittest.TestCase):
+    def test_the_shard_jobs_always_read_the_committed_table(self):
+        import yaml
+        wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
+        runs = [s.get('run', '') for s in wf['jobs']['tests-shard']['steps']]
+        pytest_runs = [r for r in runs if 'scripts.ci_shard_plugin' in r]
+        self.assertEqual(len(pytest_runs), 1)
+        self.assertNotIn('--ci-shard-costs', pytest_runs[0])      # a workflow may not point the shards at another table
+
     def test_every_tests_shard_job_logs_the_seconds_per_file_for_the_next_refresh_of_the_table(self):
         import yaml
         wf = yaml.safe_load((ROOT / '.github/workflows/v24-ci.yml').read_text(encoding='utf-8'))
