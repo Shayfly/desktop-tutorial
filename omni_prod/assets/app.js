@@ -3567,6 +3567,7 @@ async function logoLoad() {
     const out = await api(`/api/v28/projects/${pid()}/logo`);
     if (!stillOn(project)) return;
     st.grid = out; st.svg = out.logo_svg || st.svg;
+    st.msg = '';                                  // a read that worked after "try again" leaves no failure line behind
   } catch (e) {
     if (!stillOn(project)) return;
     st.msg = explain(e);

@@ -341,6 +341,23 @@
    "expect_failed": [
     "test_nothing_is_asked_for_by_looking_at_a_card"
    ]
+  },
+  {
+   "id": "NC18",
+   "what": "a read of the logo options that works after \"try again\" leaves the failure line beside them",
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    st.msg = '';                                  // a read that worked after \"try again\" leaves no failure line behind\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_nothing_is_asked_for_by_looking_at_a_card"
+   ]
   }
  ]
 }

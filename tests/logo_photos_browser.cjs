@@ -249,6 +249,7 @@ async function failing(browser, base, lang, options = {}) {
     await page.getByRole('button', { name: AGAIN[lang] }).click();
     await page.waitForFunction(() => document.querySelectorAll('.logoGrid input[type=radio]').length === 3, null,
       { timeout: options.mutated ? SHORT_MS : LONG_MS }).catch(() => bad('"try again" did not bring the options back'));
+    expect(await page.getByText(said).count() === 0, 'the failure line stays beside the options after "try again" worked');
   } catch (e) {
     bad(`the scenario stopped: ${String(e.message || e).split('\n')[0]}`);
   }
@@ -271,6 +272,7 @@ const MUTATIONS = [
   ['the security policy refuses the thumbnails', { csp: csp => csp.replace(' https://images.unsplash.com', '') }],
   ['a failed GET /logo is asked again on every render', { failing: true, app: APP.replace('if (!st.grid && !st.loading && !failed) logoLoad();', 'if (!st.grid && !st.loading) logoLoad();') }],
   ['the screen shows the English of a 503', { failing: true, app: APP.replace("  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];\n", '') }],
+  ['the failure line is not cleared when the read works', { failing: true, app: APP.replace("    st.msg = '';                                  // a read that worked after \"try again\" leaves no failure line behind\n", '') }],
   ['"try again" does not ask again', { failing: true, app: APP.replace("st.failedFor = null; st.fk = 'logo-retry'; logoLoad();", "st.fk = 'logo-retry';") }],
 ];
 

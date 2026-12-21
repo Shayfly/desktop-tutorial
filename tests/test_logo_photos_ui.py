@@ -98,6 +98,7 @@ class TheCardsAreBounded(unittest.TestCase):
         self.assertIn('if (!st.grid && !st.loading && !failed) logoLoad();', src)
         self.assertIn("st.failedFor = S.disc && S.disc.logo ? logoLoadKey(S.disc.logo) : '';", block('logoLoad'))
         self.assertNotIn('if (!st.grid && !st.loading) logoLoad();', src)
+        self.assertIn("st.grid = out; st.svg = out.logo_svg || st.svg;\n    st.msg = '';", block('logoLoad'))   # no stale failure line
         self.assertIn('if (st.loading || st.grid) return;', block('logoLoad'))
 
     def test_a_second_tap_while_a_call_runs_is_ignored(self):
