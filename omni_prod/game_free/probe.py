@@ -61,6 +61,50 @@ DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
 MIN_FPS, MIN_TARGET_PX, MIN_HUD_PX, MIN_AREA = 30, 44, 14, 0.85
+# The tallest figure the game draws with the art library, against the height of its playing area, on a phone held upright. ADVISORY (a measure, never a refusal). 0.08 is an ESTIMATE: it was
+# chosen from the owner's complaint ("the characters are very small") and has NOT been measured on a real game. One name, so that it can be changed without a search.
+PLAYER_MIN_SHARE = 0.08
+HUD_OVERLAP_PX = 4         # two boxes must overlap by more than this in both directions to count (an edge that touches is not a collision)
+HUD_OVERLAP_MAX_MESSAGES = 3
+
+
+def _overlaps(a, b):
+    return min(a['x1'], b['x1']) - max(a['x0'], b['x0']) > HUD_OVERLAP_PX and min(a['y1'], b['y1']) - max(a['y0'], b['y0']) > HUD_OVERLAP_PX
+
+
+def hud_overlap_advice(st, chips, w) -> list:
+    """hud_overlap (advisory): a string the GAME draws while it plays (measured by the kit from measureText) lies over the kit's HUD box or over the pause and sound buttons, or over another
+    string of the game in the top quarter of the screen. The fix is g.hud.line(key, text): the kit writes the line inside its own HUD."""
+    box = (st.get('hud') or {}).get('box')
+    rects = st.get('textRects') or []
+    if not rects:
+        return []
+    targets = ([('the HUD', {'x0': box['x'], 'y0': box['y'], 'x1': box['x'] + box['w'], 'y1': box['y'] + box['h']})] if box else []) + [('the pause or sound button', c) for c in chips]
+    out, seen = [], set()
+    for r in rects:
+        for name, t in targets:
+            if _overlaps(r, t) and r['t'] not in seen:
+                seen.add(r['t'])
+                out.append(f"hud_overlap (information): the game draws \"{r['t']}\" over {name} ({r['x0']:.0f},{r['y0']:.0f} to {r['x1']:.0f},{r['y1']:.0f} px); put the game's own HUD words in g.hud.line(key, text) and draw nothing of your own in the band above g.safe.top")
+    top = [r for r in rects if r['y1'] <= w['voy'] + 0.25 * w['H'] * w['s']]
+    for i, a in enumerate(top):
+        for b in top[i + 1:]:
+            if a['t'] != b['t'] and _overlaps(a, b) and (a['t'], b['t']) not in seen:
+                seen.add((a['t'], b['t']))
+                out.append(f"hud_overlap (information): the game draws \"{a['t']}\" and \"{b['t']}\" over each other near the top of the screen; one line each through g.hud.line(key, text)")
+    return out[:HUD_OVERLAP_MAX_MESSAGES]
+
+
+def player_too_small_advice(st, play, w) -> list:
+    """player_too_small (advisory, ESTIMATE of the floor): on a phone held upright the tallest figure drawn with the art library is under PLAYER_MIN_SHARE of the playing area's height."""
+    fig = st.get('figures') or {}
+    if not play or not fig.get('count') or w['W'] >= w['H']:
+        return []
+    play_px = play['h'] * w['s']
+    if play_px > 0 and fig['maxPx'] < PLAYER_MIN_SHARE * play_px:
+        return [f"player_too_small (information, the floor is an estimate): the tallest figure the game draws is {fig['maxPx']:.0f} px, {fig['maxPx'] / play_px:.1%} of the playing area's {play_px:.0f} px height; "
+                f"at least {PLAYER_MIN_SHARE:.0%} reads on a phone (a character at scale 1 is about 100 units)"]
+    return []
 SQUARE_MIN_AREA = 0.25       # a board that spans a whole side of the screen (a square puzzle on a phone) may cover less than MIN_PLAY_AREA, never less than this
 SPANS = 0.75                 # "spans a side": this share of the screen's width or height (a square board under the HUD)
 BOARD_RATIO = (0.7, 1.4)     # and only a board (width over height near 1) may use that: a strip across the screen is not a board
@@ -92,6 +136,7 @@ _CANVAS_BOX = """() => { const r = document.getElementById('game').getBoundingCl
   return { cw: r.width, ch: r.height, vw: v ? v.width : innerWidth, vh: v ? v.height : innerHeight }; }"""
 _STICK_VISIBLE = """() => { const e = document.querySelector('.stick'); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e);
   return s.display !== 'none' && s.visibility !== 'hidden' && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"""
+_CHIP_RECTS = """() => ['mute', 'pausebtn'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })"""
 _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { const r = b.getBoundingClientRect();
   return { w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; })"""
@@ -442,6 +487,11 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if sb > 0 and pl and pl['y'] + pl['h'] > w['H'] - sb + UNDER_CONTROLS_SLACK * w['H']:
                 m['layout_warnings'] = [f"play_under_controls: g.play reaches {pl['y'] + pl['h']:.0f} of {w['H']:.0f} units, and the on-screen controls cover everything below {w['H'] - sb:.0f} (g.H - g.safe.bottom): "
                                         "keep the playing area, and what moves in it, above g.H - g.safe.bottom"]
+            # ADVISORY ONLY (2026-12-21, the owner's "it still looks like code"): two findings that are information in the measures, never a refusal. A gate no model can repair fails a build
+            # for nothing, and these two have not been measured on a real game yet.
+            advice = hud_overlap_advice(st, page.evaluate(_CHIP_RECTS), w) + player_too_small_advice(st, decl.get('play'), w)
+            if advice:
+                m['layout_warnings'] = (m.get('layout_warnings') or []) + advice
         # determinism and input effect: the same seed, scripted input, the picture compared
         W, H = w['W'], w['H']
 
