@@ -40,7 +40,7 @@ for f in "$dir"/*.list "$dir"/*.sources; do
   fi
 done
 rc=0
-left=$(grep -rl 'packages\.microsoft\.com' "$root" 2>/dev/null) || rc=$?
+left=$(grep -rl 'packages\.microsoft\.com' "$root") || rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "::error title=apt sources::grep could not search $root (exit $rc)" >&2
   exit 2

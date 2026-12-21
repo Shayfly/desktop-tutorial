@@ -1,4 +1,7 @@
-"""Every CI step that runs `playwright install --with-deps` (and the one `apt-get update` of the neon bootstrap) first drops the
+"""KNOWN LIMIT: this is a line-based check. It cannot see a call that bash never runs (`if false; then` / CALL / `fi`, CALL
+inside a heredoc, `(exit 0;` CALL `)`): catching deliberate sabotage would need a bash parser.
+
+Every CI step that runs `playwright install --with-deps` (and the one `apt-get update` of the neon bootstrap) first drops the
 apt source of packages.microsoft.com (CI, 2026-12-21). Run ubuntu-26.04 (image 20261214.36) answered `403 Forbidden` for that source
 ("is no longer signed"); `apt-get update` fails on any broken source, so the install died with exit 100 three times in 25 seconds
 (run 50795780648 job 156757220853; run 50797232798). No network, no root: the script takes the directory as an argument."""
@@ -46,8 +49,11 @@ class Script(unittest.TestCase):
             self.assertEqual((base / 'sources.list').read_text(encoding='utf-8'), MS)
             # the source beside DIR is not deleted, and it is named in a warning: the exit status stays 0 on purpose (an
             # intermittent failure must not become a permanent one)
-            self.assertIn('::warning title=apt source still present::', r.stdout)
-            self.assertIn(str(base / 'sources.list'), r.stdout)
+            warn = [ln for ln in r.stdout.splitlines() if ln.startswith('::warning title=apt source still present::')]
+            self.assertEqual(len(warn), 1, r.stdout)
+            # the paths ON the warning line, whole: `base/sources.list` is also a prefix of `base/sources.list.d/...`
+            self.assertEqual(sorted(warn[0].split('::', 2)[2].split()),      # notes.txt is left too: the loop reads only *.list/*.sources
+                             sorted([str(base / 'sources.list'), str(d / 'notes.txt')]))
 
     def test_no_warning_when_the_source_is_gone_everywhere(self):
         with tempfile.TemporaryDirectory() as base:
@@ -67,6 +73,12 @@ class Script(unittest.TestCase):
             self.assertEqual(run(str(d), base).returncode, 0)
             self.assertFalse((d / 'mixed.list').exists())
             self.assertIn('EVEN', SCRIPT.read_text(encoding='utf-8'))        # the header says so
+
+    def test_a_search_root_that_cannot_be_searched_is_an_error_not_no_match(self):
+        with tempfile.TemporaryDirectory() as base:
+            r = run(base, str(pathlib.Path(base) / 'no-such-apt-root'))      # DIR is empty and fine, APT_ROOT does not exist
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn('grep could not search', r.stderr)
 
     def test_a_grep_that_cannot_read_a_file_is_an_error_not_no_match(self):
         # a stub grep that exits 2 (as grep does for an unreadable file; root could read any real file)
@@ -114,9 +126,11 @@ class Workflows(unittest.TestCase):
             for job_id, job in (wf.get('jobs') or {}).items():
                 for step in job.get('steps', []):
                     run_text = str(step.get('run', ''))
-                    lines = [ln.strip() for ln in run_text.splitlines()]
+                    # a backslash continuation is one command line; echo lines and comments only MENTION an install
+                    lines = [ln.strip() for ln in run_text.replace('\\\n', ' ').splitlines()]
                     hit_at = next((i for i, ln in enumerate(lines)
-                                   if not ln.startswith('#') and re.search(r'playwright install|apt-get update', ln)), None)
+                                   if not ln.startswith(('#', 'echo ')) and re.search(r'playwright install|apt-get update', ln)),
+                                  None)
                     if hit_at is None:
                         continue
                     seen += 1
