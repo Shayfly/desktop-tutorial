@@ -140,6 +140,10 @@ bdi, .hours-seg { white-space: nowrap; }
 .card h3 { font-size: var(--text-20); font-weight: var(--weight-bold); line-height: 1.3; margin-block-end: var(--space-8); }
 .card p { color: var(--color-muted); }
 
+/* a picture of one service or one step (site_art, second pass): a fixed frame so the cards stay level */
+.item-img { margin: 0 0 var(--space-16); border-radius: var(--radius); overflow: hidden; }
+.item-img img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+
 /* ---------- about: copy and facts; a single column when there is nothing beside the copy ---------- */
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-64); align-items: start; }
 .split > div:only-child { grid-column: 1 / -1; }

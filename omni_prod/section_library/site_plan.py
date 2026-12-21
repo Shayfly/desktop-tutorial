@@ -396,6 +396,8 @@ def teaser(key: str, value, n: int):
     if key not in _TEASER_LIST:
         raise SitePlanError(f'section {key!r} has no teaser')
     cut = {**value, _TEASER_LIST[key]: list(value[_TEASER_LIST[key]])[:n]}
+    if value.get('item_images'):                 # the pictures of the items travel with them (services, process)
+        cut['item_images'] = list(value['item_images'])[:n]
     if key == 'about':
         cut.pop('facts', None)
     return cut
@@ -583,6 +585,11 @@ def planned_images(content: dict, plan: dict) -> list[dict]:
     for p in pages:
         if 'about' in p['sections']:
             add((content.get('about') or {}).get('image'), 'about', [p['file']])
+        for key, field, place in (('services', 'items', 'service'), ('process', 'steps', 'step')):
+            if key in p['sections']:
+                shown = list((content.get(key) or {}).get('item_images') or ())
+                for image in shown[:p['teasers'][key]] if key in p['teasers'] else shown:
+                    add(image, place, [p['file']])
         if 'gallery' in p['sections']:
             shown = list((content.get('gallery') or {}).get('images') or ())
             for image in shown[:p['teasers']['gallery']] if 'gallery' in p['teasers'] else shown:

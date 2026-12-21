@@ -1,0 +1,334 @@
+"""PR3b: the second pass of the owner's Google art (site_art.ItemArt), after the content document is written -- one picture per process step (3) and
+per service card (4), from the item's real title -- and the price record that keeps the build cap a running total of what was really quoted.
+No paid call and no network: the HTTP transport is the only fake; the Google provider, its journal, the idempotency keys, the caps, the page
+fit, the section library, its site plan and the content generator are the real code."""
+import json
+import os
+import unittest
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+
+from omni_prod import site_art as SA
+from omni_prod.generated_images import MARKER_PREFIX
+from omni_prod.memory_adapters import MemoryArtifactStore
+from tests.test_site_art import (ENV, ON, OWNER, PROMPT, Durable, Transport, engine, install, install_strict, make_provider)
+
+REAL = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336'}          # the price of one Google picture (write-env.sh)
+DOC = {'sections': {'process': {'steps': [{'title': 'Choose the loaf'}, {'title': 'We bake it fresh'}, {'title': 'Pick it up warm'},
+                                          {'title': 'A fourth step is not drawn'}]},
+                    'services': {'items': [{'title': 'Sourdough bread'}, {'title': 'Birthday cakes'}, {'title': 'Pastries'}, {'title': 'Catering'},
+                                           {'title': 'A fifth service is not drawn'}]}}}
+SEVEN = ['step1', 'step2', 'step3', 'feature1', 'feature2', 'feature3', 'feature4']
+
+
+def sheet():
+    return SimpleNamespace(images={})
+
+
+def run(*, t=None, store=None, journal=None, env=REAL, doc=DOC, eng=None, build='b1', story_open=True, prompt=PROMPT, translate=lambda s: s):
+    """The first pass (install) and then the second (the document is written: the hook of the content engine)."""
+    t = t or Transport()
+    store = store or MemoryArtifactStore()
+    journal = journal or Durable()
+    eng = eng or engine(story_open=story_open)
+    out = SA.install(eng, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id=build, translate=translate,
+                     provider_factory=lambda: make_provider(t, env=env, store=store, journal=journal), env=ON, store=store)
+    sh = sheet()
+    hook = getattr(eng.core, 'site_item_art', None)
+    if hook is not None:
+        hook(doc, sh)
+    return SimpleNamespace(t=t, store=store, journal=journal, eng=eng, sheet=sh, out=out, rep=eng.core.site_art, hook=hook)
+
+
+# ---- the second pass --------------------------------------------------------------------------------------------------------------
+def test_after_the_document_each_step_and_service_gets_its_own_picture_from_its_real_title():
+    r = run()
+    assert len(r.t.bodies) == 4 + 7                                       # hero, symbol, share, story, then the 3 steps and 4 services
+    assert sorted(r.sheet.images) == ['service1', 'service2', 'service3', 'service4', 'step1', 'step2', 'step3']
+    asked = json.dumps(r.t.bodies[4:])
+    for title in ('Choose the loaf', 'We bake it fresh', 'Pick it up warm', 'Sourdough bread', 'Birthday cakes', 'Pastries', 'Catering'):
+        assert title in asked
+    assert 'A fourth step' not in asked and 'A fifth service' not in asked      # up to 3 steps and 4 services, as the owner said
+    assert 'No text, no letters' in json.dumps(r.t.bodies[-1])
+    assert [i['role'] for i in r.rep['images']][4:] == SEVEN
+    assert r.sheet.images['step2']['src'].startswith(MARKER_PREFIX) and r.sheet.images['step2']['alt'] == 'We bake it fresh'
+
+
+def test_the_pictures_are_bound_like_the_hero_and_the_keys_are_the_build_and_the_role():
+    r = run()
+    files = r.eng.core.repository_transform({'public/index.html': ''.join(f'<img src="{v["src"]}">' for v in r.sheet.images.values())})
+    assert sum(1 for p in files if p.startswith('assets/148ai-image-')) >= 7
+    for key in (f'b1:site-art:{role}' for role in SEVEN):
+        assert r.journal.find(key + ':0') is not None
+    assert all(v['src'] not in files['public/index.html'] for v in r.sheet.images.values())        # every marker became a file path
+
+
+def test_the_second_pass_is_a_second_pass_the_four_first_roles_do_not_move():
+    r = run()
+    assert [i['role'] for i in r.rep['images']][:4] == ['hero', 'symbol', 'share', 'story']
+    assert r.hook is not None and 'step1' not in SA.ROLES and 'feature1' not in SA.ROLES
+
+
+def test_the_document_written_again_pays_nothing_again():
+    r = run()
+    before = len(r.t.bodies)
+    r.hook(DOC, sheet())
+    r.hook({'sections': {'process': {'steps': [{'title': 'A new title'}]}}}, sheet())     # a copy correction: the same key finds the paid picture
+    assert len(r.t.bodies) == before
+
+
+def test_a_repair_or_a_resumed_build_pays_nothing_for_the_items_either():
+    first = run()
+    n = len(first.t.bodies)
+    again = run(t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True))
+    assert len(again.t.bodies) == n and sorted(again.sheet.images) == sorted(first.sheet.images) and not again.rep['failed']
+
+
+def test_an_item_the_provider_failed_stays_without_a_picture_the_build_goes_on_and_the_failure_is_in_the_evidence():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':feature2'):
+            raise CapabilityProviderFailure('HTTP 503')                   # before any payment, and it fails again on the retry
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    eng = engine(story_open=True)
+    SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    sh = sheet()
+    eng.core.site_item_art(DOC, sh)                                       # does not raise
+    assert 'service2' not in sh.images and len(sh.images) == 6
+    assert seen.count('b1:site-art:feature2') == 2                        # one retry, no more
+    rep = eng.core.site_art
+    assert [f['role'] for f in rep['failed']] == ['feature2'] and rep['fallbacks'][-1]['role'] == 'feature2'
+    assert 'nothing is drawn' in rep['fallbacks'][-1]['kept']
+    assert rep['cost']['calls'] == 4 + 6                                  # the failed try was given back
+
+
+def test_an_item_whose_outcome_is_unknown_is_not_asked_again_and_the_rest_are_not_asked_either():
+    from omni_prod.capability_executor import CapabilityOutcomeUnknown
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':step2'):
+            raise CapabilityOutcomeUnknown('lost response')
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    eng = engine(story_open=True)
+    SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    sh = sheet()
+    eng.core.site_item_art(DOC, sh)
+    assert seen.count('b1:site-art:step2') == 1 and 'b1:site-art:step3' not in seen and sorted(sh.images) == ['step1']
+    assert [f['role'] for f in eng.core.site_art['failed']][0] == 'step2'
+    assert all('unknown outcome' in f['reason'] or f['role'] == 'step2' for f in eng.core.site_art['failed'])
+
+
+def test_the_hero_still_fails_the_build_loudly_and_an_item_never_does():
+    t = Transport(fail_on={1, 2})                                         # the hero's request and its retry both fail
+    eng = engine(story_open=True)
+    with pytest.raises(SA.SiteArtHeroFailed):
+        SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+                   provider_factory=lambda: make_provider(t, env=REAL), env=ON)
+    t2, eng2 = Transport(), engine(story_open=True)
+    SA.install(eng2, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b2', translate=lambda s: s,
+               provider_factory=lambda: make_provider(t2, env=REAL), env=ON)
+    t2.fail_on = {len(t2.bodies) + n for n in range(1, 30)}              # every item request now fails
+    with mock.patch.object(SA.ItemArt, '_run', side_effect=RuntimeError('the pass broke')):
+        eng2.core.site_item_art(DOC, sheet())                              # never raises
+    assert eng2.core.site_art['failed'][-1]['role'] == 'items'
+
+
+def test_no_item_pictures_when_the_flag_is_off_or_the_account_is_not_the_owners_or_the_customer_wants_none():
+    for user, env, prompt in ((OWNER, {}, PROMPT), ('usr_someone_else', ON, PROMPT), (OWNER, ON, PROMPT.replace('Phone', 'No images please. Phone'))):
+        eng = engine(story_open=True)
+        SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id='b1', translate=lambda s: s,
+                   provider_factory=lambda: make_provider(Transport(), env=REAL), env=env)
+        assert getattr(eng.core, 'site_item_art', None) is None
+    assert {'role': 'items', 'reason': 'the customer asked for no pictures'} in eng.core.site_art['skipped']
+
+
+def test_a_business_no_type_could_name_gets_no_item_pictures_and_says_why():
+    eng = engine(story_open=True)
+    from tests.test_site_art import BRIEFS
+    SA.install(eng, request={'user_id': OWNER, 'prompt': BRIEFS['flower shop']}, prompt=BRIEFS['flower shop'], build_id='b1', translate=lambda s: s,
+               provider_factory=lambda: make_provider(Transport(), env=REAL), env=ON, classify=lambda text: '')
+    assert getattr(eng.core, 'site_item_art', None) is None
+    assert {'role': 'items', 'reason': SA.NO_TYPE} in eng.core.site_art['skipped']
+
+
+def test_item_list_takes_the_first_three_steps_and_four_services_and_skips_an_item_with_no_title():
+    doc = {'sections': {'process': {'steps': [{'title': 'a'}, {'title': ' '}, {'desc': 'x'}, {'title': 'd'}]}, 'services': {'items': []}}}
+    assert SA.item_list(doc) == [('step1', 'step1', 'a')]
+    assert SA.item_list({}) == [] and len(SA.item_list(DOC)) == 7
+
+
+# ---- the price record and the running total ---------------------------------------------------------------------------------------
+def test_the_price_of_each_request_is_kept_before_it_is_sent():
+    r = run()
+    for role in SA.ALL_ROLES[:4] + tuple(SEVEN):
+        assert SA.recorded_price(r.store, None, 'b1', role) == Decimal('0.0336')
+    assert SA.recorded_price(r.store, None, 'b1', 'hero') == Decimal('0.0336')
+
+
+def test_a_price_that_cannot_be_kept_sends_nothing():
+    class Full(MemoryArtifactStore):
+        def put_bytes(self, key, data):
+            if key.endswith('price.txt'):
+                raise OSError('disk full')
+            return super().put_bytes(key, data)
+    t = Transport()
+    store = Full()
+    eng = engine(story_open=True)
+    with pytest.raises(SA.SiteArtHeroFailed):                             # the hero is the one picture that stops a build
+        SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+                   provider_factory=lambda: make_provider(t, env=REAL, store=store), env=ON, store=store)
+    assert not t.bodies and 'disk full' in eng.core.site_art['failed'][0]['reason']      # no price record, no request
+
+
+def test_a_different_price_for_a_key_already_kept_is_refused():
+    store = MemoryArtifactStore()
+    rec = SA.price_recorder(store, None, 'b1')
+    rec('hero', Decimal('0.0336'))
+    rec('hero', Decimal('0.0336'))                                         # the same price again: the same record
+    with pytest.raises(SA.SiteArtError):
+        rec('hero', Decimal('0.30'))
+
+
+def test_a_full_repeat_build_of_eleven_pictures_is_not_blocked_and_a_new_item_is_asked():
+    """The old bound counted every paid role at the picture cap (0.35): ten paid pictures were 3.50 USD, over the 3.00 cap, so an eleventh
+    picture was refused when the whole build had really cost 0.34 USD. The kept prices sum to what was quoted."""
+    first = run(doc={'sections': {'process': DOC['sections']['process'], 'services': {'items': DOC['sections']['services']['items'][:3]}}})
+    assert len(first.t.bodies) == 10 and first.rep['cost']['build_upper_bound_usd'] == '0.3360'
+    again = run(t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True))
+    assert len(again.t.bodies) == 11 and not again.rep['failed']          # the repeat asks only the one item the first run did not have
+    assert again.rep['cost']['build_upper_bound_usd'] == '0.3696' and sorted(again.sheet.images) == sorted(
+        ['step1', 'step2', 'step3', 'service1', 'service2', 'service3', 'service4'])
+
+
+def test_the_sum_of_earlier_spend_uses_the_kept_prices_and_the_picture_cap_for_a_role_with_no_record():
+    r = run()
+    paid, total = SA.earlier_spend(make_provider(r.t, env=REAL, store=r.store, journal=r.journal), r.store, None, 'b1', SA.ALL_ROLES)
+    assert paid == set(SA.ALL_ROLES[:4]) | set(SEVEN) and total == Decimal('0.0336') * 11
+    paid, total = SA.earlier_spend(make_provider(r.t, env=REAL, store=r.store, journal=r.journal), MemoryArtifactStore(), None, 'b1', SA.ALL_ROLES)
+    assert total == SA.MAX_IMAGE_USD * 11                                  # no record anywhere: the safe upper bound, as in PR3a
+
+
+def test_the_build_cap_still_stops_a_request_that_would_cross_it_with_the_kept_prices():
+    env = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.30'}                # 11 x 0.30 = 3.30 > 3.00: the tenth picture would cross it
+    r = run(env=env)
+    assert len(r.t.bodies) <= 10 and r.rep['failed']
+    assert Decimal(r.rep['cost']['build_upper_bound_usd']) <= SA.MAX_BUILD_USD
+
+
+# ---- the section library, the site plan and the page check -------------------------------------------------------------------------
+def _content(images=True):
+    from omni_prod import section_library as L
+    pics = [{'src': f'148ai-image-{n}', 'alt': f'alt {n}', 'width': 320, 'height': 240} for n in range(1, 5)]
+    return {'name': 'n', 'phone': '050-1234567', 'hero': {'title': 't', 'lead': 'l', 'cta': 'c'},
+            'services': {'title': 's', 'nav': 'sv', 'items': [('a', 'x'), ('b', 'y'), ('c', 'z'), ('d', 'w')], **({'item_images': pics} if images else {})},
+            'process': {'title': 'p', 'nav': 'pr', 'steps': [('one', 'x'), ('two', 'y'), ('three', 'z')],
+                        **({'item_images': [None, pics[0], pics[1]]} if images else {})}}
+
+
+def test_the_library_draws_an_item_picture_where_one_exists_and_nothing_where_none_does():
+    from omni_prod import section_library as L
+    html = L.services(_content(), 'plain') + L.process(_content(), 'plain')
+    assert html.count('<figure class="item-img">') == 4 + 2 and 'src="148ai-image-3"' in html
+    steps = L.process(_content(), 'plain')
+    assert steps.index('<li><h3>one</h3>') >= 0 and '<li><figure class="item-img"><img src="148ai-image-1"' in steps    # step two holds the first picture
+    plain = L.services(_content(False), 'plain') + L.process(_content(False), 'plain')
+    assert 'item-img' not in plain
+
+
+def test_the_library_draws_the_item_picture_in_the_list_layout_too():
+    from omni_prod import section_library as L
+    c = {**_content(), '_layout': {**{k: v[0] for k, v in L.LAYOUTS.items()}, 'services': 'list'}}
+    assert L.services(c, 'plain').count('item-img') >= 4
+
+
+def test_the_teaser_cuts_the_pictures_with_the_items_and_the_plan_counts_them_on_the_page_that_shows_them():
+    from omni_prod.section_library import site_plan as SP
+    cut = SP.teaser('services', _content()['services'], 2)
+    assert len(cut['items']) == 2 and len(cut['item_images']) == 2
+    plan = {'pages': [{'file': 'index.html', 'sections': ['hero', 'services', 'process'], 'teasers': {'services': 2}}]}
+    planned = SP.planned_images(_content(), plan)
+    assert [(i['place'], i['src']) for i in planned if i['place'] in ('service', 'step')] == [
+        ('service', '148ai-image-1'), ('service', '148ai-image-2'), ('step', '148ai-image-1'), ('step', '148ai-image-2')]
+
+
+def test_the_page_check_names_a_planned_item_picture_that_is_not_on_the_page():
+    from omni_prod.section_library import site_plan as SP
+    page = {'file': 'index.html', 'sections': ['services'], 'teasers': {}}
+    planned = SP.planned_images(_content(), {'pages': [page]})
+    html = '<!doctype html><html><head><title>t</title></head><body><header></header><main><section id="services"></section></main></body></html>'
+    assert planned and all(i['file'] == 'index.html' for i in planned)
+    findings = SP.check_site({'public/index.html': html}, {'kind': 'k', 'pages': [{'file': 'index.html', 'sections': [], 'teasers': {}, 'head': 'x'}]},
+                             images=planned)['findings']
+    assert any('the planned service picture is not on the page' in f for f in findings)
+
+
+# ---- the content generator calls the hook, once the copy stands ---------------------------------------------------------------------
+class TheGenerator(unittest.TestCase):
+    def test_the_generator_gives_the_item_art_the_document_and_renders_its_pictures(self):
+        from tests.test_site_content_agents import routed
+        from tests.test_site_content_engine import PROMPT as SITE_PROMPT, ScriptedGateway
+        from omni_prod import generated_images as GI
+        gw = ScriptedGateway()
+        engine = routed(gw)
+        seen = {}
+        t = Transport()
+        store = MemoryArtifactStore()
+        provider = make_provider(t, env=REAL, store=store)
+        state = {'english': 'a law firm', 'kind': 'category', 'unavailable': None, 'stop': None,
+                 'spend': {'quoted': Decimal('0'), 'calls': 0, 'earlier': Decimal('0')}}
+        engine.site_item_art = SA.ItemArt(engine, provider, build_id='b1', translate=lambda s: 'a labour law consultation for an employee',
+                                          store=store, project_id=None, state=state, report={}, prompt=SITE_PROMPT)
+        patches = engine.generator.generate(engine.architect.create_spec(SITE_PROMPT))
+        html = dict((p.path, p.content) for p in patches)
+        page = next(v for k, v in html.items() if k.endswith('index.html'))
+        self.assertEqual(len(t.bodies), 7)                                 # the fixture holds 4 services and 3 steps
+        self.assertEqual(page.count('class="item-img"'), 7)
+        self.assertTrue(all(img.marker in page or img.uri for img in engine.generated_images))
+        served = engine.repository_transform({k: v for k, v in html.items()})
+        self.assertNotIn(MARKER_PREFIX, next(v for k, v in served.items() if k.endswith('index.html')))
+        self.assertEqual(sum(1 for k in served if '148ai-image-' in k), 7)
+
+    def test_without_the_hook_the_page_has_no_item_picture(self):
+        from tests.test_site_content_agents import routed
+        from tests.test_site_content_engine import PROMPT as SITE_PROMPT, ScriptedGateway
+        engine = routed(ScriptedGateway())
+        patches = engine.generator.generate(engine.architect.create_spec(SITE_PROMPT))
+        self.assertNotIn('item-img', ''.join(p.content for p in patches if p.path.endswith('.html')))
+
+
+# ---- more of the running total -----------------------------------------------------------------------------------------------------
+def test_a_kept_price_over_the_picture_cap_or_unreadable_counts_at_the_cap():
+    store = MemoryArtifactStore()
+    store.put_bytes(SA.price_key(None, 'b1', 'hero'), b'9')
+    store.put_bytes(SA.price_key(None, 'b1', 'symbol'), b'not a number')
+    t = Transport()
+    p = make_provider(t, env=REAL, store=store)
+    for role in ('hero', 'symbol'):
+        p.journal.begin(SA.idempotency_key('b1', role) + ':0', provider=p.name)          # an earlier attempt may have paid for both
+    paid, total = SA.earlier_spend(p, store, None, 'b1', SA.ALL_ROLES)
+    assert paid == {'hero', 'symbol'} and total == SA.MAX_IMAGE_USD * 2
+
+
+def test_a_role_the_first_attempt_never_asked_is_not_blocked_by_the_roles_it_did_ask_that_are_stored():
+    """Eight pictures at 0.30 are 2.40 of the 3.00; the new story picture makes 2.70. It is the ONE new picture that counts against the cap,
+    not every role the attempt wants (the four first-pass roles, of which three are paid already)."""
+    env = {**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.30'}
+    small = {'sections': {'process': DOC['sections']['process'], 'services': {'items': DOC['sections']['services']['items'][:2]}}}
+    first = run(env=env, doc=small, story_open=False)
+    assert len(first.t.bodies) == 8 and not first.rep['failed']
+    again = run(env=env, doc=small, t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True))
+    assert len(again.t.bodies) == 9 and not again.rep['failed'] and again.rep['cost']['build_upper_bound_usd'] == '2.70'

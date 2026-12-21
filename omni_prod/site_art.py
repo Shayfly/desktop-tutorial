@@ -43,6 +43,15 @@ from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
 _LOG = logging.getLogger(__name__)
 SITE_ART_MODES = ('off', 'owner')
 ROLES = ('hero', 'symbol', 'share', 'story')
+# The second pass (PR3b), after the content document is written: one picture per process step and per service/feature card, from the item's own title.
+STEP_ROLES = tuple(f'step{n}' for n in range(1, 4))
+FEATURE_ROLES = tuple(f'feature{n}' for n in range(1, 5))
+ITEM_ROLES = STEP_ROLES + FEATURE_ROLES
+ALL_ROLES = ROLES + ITEM_ROLES
+STEP_PURPOSE, SERVICE_PURPOSE = 'step picture', 'service picture'
+ITEM_SUBJECT_REQUIREMENT = 'site-art-item-subject'        # the English line of one item's title (image_prompt.english_for's store key)
+PRICE_REQUIREMENT = 'site-art-price'
+PRICE_FILENAME = 'price.txt'
 # The cap of this module, per build: at most MAX_SITE_IMAGES pictures. A site on main asks today, per build, one default hero on a content site
 # (media_pipeline.DEFAULT_HERO_PROMPT), an icon only when a logo is asked, and the gallery or the items when the customer names them (all under
 # capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). The build cap of USD is ONE cap for the
@@ -121,12 +130,15 @@ FALLBACK = {
     'symbol': 'no favicon, apple-touch icon or app icon (as on main)',
     'story': 'no picture in the story section (as on main)',
     'share': "the logo kit's share image (the logo on a flat colour), or no share image without a kit (as on main)",
+    **{r: 'the process step stays without a picture (nothing is drawn in its place)' for r in STEP_ROLES},
+    **{r: 'the service card stays without a picture (nothing is drawn in its place)' for r in FEATURE_ROLES},
 }
 _NO_PICTURES = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)|no (?:images|pictures|photos)|without (?:images|pictures|photos)', re.I)
 _SITE_WORDS = re.compile(r'אתר|דף נחיתה|עמוד נחיתה|website|landing page|web site|homepage', re.I)
 _CONTENT_SITE = 'Product kind: CONTENT-ONLY website'
 
 
+ITEM_RETRIES = 1                   # the same for a step or a service picture (and only that: after it the item stays without a picture, the build goes on)
 HERO_RETRIES = 1                   # one more try for the hero when the first one provably cost nothing (never a second payment for the same picture)
 OWNER_RULE = ('OWNER RULE FOR THIS SITE (overrides the skill sentence that allows an inline SVG or a CSS drawing when no picture is provided): '
               'no picture, hero, illustration or decoration is drawn in code. Where 148AI provides an image, use it in an <img>. Where it provides none, '
@@ -248,6 +260,59 @@ def idempotency_key(build_id: str, role: str) -> str:
     return f'{build_id}:site-art:{role}'
 
 
+def price_key(project_id, build_id: str, role: str) -> str:
+    from .artifact_keys import build_capability_artifact_key
+    return build_capability_artifact_key(project_id=str(project_id or 'none'), build_id=build_id, requirement_id=f'{PRICE_REQUIREMENT}-{role}',
+                                         filename=PRICE_FILENAME)
+
+
+def price_recorder(store, project_id, build_id: str):
+    """record(role, price): keep the quote of one picture in the durable store, written before the request is sent. Write-once: a second write of
+    the same price is the same record (a re-queued attempt); a different price for the same key refuses (fail closed, the sum would be wrong).
+    No store (tests, a build without one): None, and the sum falls back to the picture cap per role."""
+    if store is None:
+        return None
+
+    def record(role: str, price: Decimal) -> None:
+        key = price_key(project_id, build_id, role)
+        try:
+            store.put_bytes(key, str(price).encode('ascii'))
+        except KeyError:
+            kept = recorded_price(store, project_id, build_id, role)
+            if kept != price:
+                raise SiteArtError(f'{role} refused before any request: its price record says {kept}, this quote says {price}') from None
+    return record
+
+
+def recorded_price(store, project_id, build_id: str, role: str) -> Decimal | None:
+    """The price kept for this role, or None when no record exists (or the store has none). An unreadable record raises: the caller falls back to
+    the picture cap, the larger and so the safe number."""
+    from .image_prompt import _cached
+    text = _cached(store, price_key(project_id, build_id, role))
+    if text is None:
+        return None
+    price = Decimal(text.strip())
+    if not price.is_finite() or price < 0 or price > MAX_IMAGE_USD:
+        raise SiteArtError(f'{role}: the kept price {text[:20]!r} is not a number between 0 and {MAX_IMAGE_USD}')
+    return price
+
+
+def earlier_spend(provider, store, project_id, build_id: str, roles) -> tuple[set, Decimal]:
+    """(the roles an earlier attempt paid or may have paid, the sum of their kept prices). A paid role with no readable record counts at the
+    picture cap (the most one picture can cost): the sum is never below what was spent."""
+    paid, total = set(), Decimal('0')
+    for role in roles:
+        if not already_spent(provider, idempotency_key(build_id, role)):
+            continue
+        paid.add(role)
+        try:
+            kept = recorded_price(store, project_id, build_id, role) if store is not None else None
+        except Exception:  # noqa: BLE001 -- unreadable record: the safe upper bound
+            kept = None
+        total += kept if kept is not None else MAX_IMAGE_USD
+    return paid, total
+
+
 def hero_prompt(english: str) -> str:
     return (f'A premium, original hero image for the website of this business: {english.rstrip(".")}. A wide, calm photographic composition '
             'of the business at its best, natural light, room on one side for a headline, no people\'s faces, no copyrighted logos or characters. '
@@ -275,8 +340,8 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     otherwise the count cap and the spend caps first, then submit with `<build>:site-art:<role>`, poll, collect."""
     from .capabilities import CapabilityRequirement
     from .provider_contracts import unpriced
-    if role not in ROLES:
-        raise ValueError(f'unknown site art role {role!r}; one of {ROLES}')
+    if role not in ALL_ROLES:
+        raise ValueError(f'unknown site art role {role!r}; one of {ALL_ROLES}')
     spend.setdefault('earlier', Decimal('0'))
     key = idempotency_key(build_id, role)
     handle = stored_handle(provider, key)
@@ -295,6 +360,9 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
         raise SiteArtError(f'{role} refused before any request: {spend["earlier"] + spend["quoted"]} USD of this build so far (earlier attempts '
                            f'and the planner pictures included) plus {price} is over the {MAX_BUILD_USD} USD cap of the pictures of one build')
     note['source'] = 'provider'
+    if fresh and spend.get('record') is not None:
+        spend['record'](role, price)                 # the price this request may cost is kept BEFORE it is sent: a later attempt sums what was
+                                                     # really quoted, not the picture cap per role; a record that cannot be kept sends nothing
     if fresh:
         spend['quoted'] += price                     # counted BEFORE the request (fail closed): a request that was sent, paid and then failed
         spend['calls'] += 1                          # on a later write stays counted, so the caps can never be crossed
@@ -317,7 +385,7 @@ def ask_retrying(provider, *, role: str, **kw) -> tuple[bytes, str]:
     """ask(), and for the hero ONE more try (HERO_RETRIES) when the provider failed it definitely and before anything was paid: that is the one error
     ask() gives the count back for (refused_before_sending: type CapabilityProviderFailure exactly), so the retry is the same key at no second cost.
     A picture that came back and was paid for (unknown outcome, a bad picture, a failed poll) is never asked again."""
-    tries = 1 + (HERO_RETRIES if role == 'hero' else 0)
+    tries = 1 + (HERO_RETRIES if role == 'hero' else ITEM_RETRIES if role in ITEM_ROLES else 0)
     for n in range(tries):
         try:
             return ask(provider, role=role, **kw)
@@ -533,6 +601,7 @@ class Needs:
     hero: bool
     symbol: bool
     share: bool
+    items: bool = False                # the second pass (steps and services) may ask: False when the customer asked for no pictures
     story: bool = False                # the "our story" picture (a4.STORY_PURPOSE); False unless needs_for finds the slot empty
     lockup: object = None              # the kit's light lockup as RGBA (PIL), when the site carries a kit
     icon: bytes | None = None          # the logo icon the capability plan already made: the symbol, so no second mark is asked
@@ -555,7 +624,7 @@ def needs_for(core, *, prompt: str) -> Needs:
     uploaded = list(getattr(core, 'uploaded_images', None) or ())
     from .a4 import GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE
     # a picture of one item or of the gallery is not a main picture (a4.plan places them in products and the gallery)
-    has_hero = any(_kind(getattr(i, 'purpose', '')) == 'hero' and getattr(i, 'purpose', '') not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE) for i in generated)
+    has_hero = any(_kind(getattr(i, 'purpose', '')) == 'hero' and getattr(i, 'purpose', '') not in (GALLERY_PURPOSE, ITEM_PURPOSE, STORY_PURPOSE, STEP_PURPOSE, SERVICE_PURPOSE) for i in generated)
     has_hero = has_hero or any(getattr(i, 'place', None) == 'hero' for i in uploaded)
     from . import photo_picker as PP
     has_hero = has_hero or 'hero' in PP.picks_from_prompt(prompt)
@@ -589,7 +658,7 @@ def needs_for(core, *, prompt: str) -> Needs:
         skipped.append({'role': 'story', 'reason': 'the customer asked for no pictures'})
     elif not story:
         skipped.append({'role': 'story', 'reason': 'the story section already has a picture'})
-    return Needs(hero=hero, symbol=symbol, share=share, story=story, lockup=lockup, panel=panel, skipped=skipped,
+    return Needs(hero=hero, symbol=symbol, share=share, story=story, items=not no_pictures, lockup=lockup, panel=panel, skipped=skipped,
                  icon=icon if not kit_files and not uploaded_logo else None)
 
 
@@ -623,13 +692,13 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
     'report': {...}}. Every failure is in report['failed'] and report['fallbacks'] with its reason; nothing replaces a missing picture."""
     rep = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'fallbacks': [],
            'skipped': list(needs.skipped), 'cap': {'images': MAX_SITE_IMAGES, 'image_usd': str(MAX_IMAGE_USD), 'build_usd': str(MAX_BUILD_USD)}}
-    out = {'hero': None, 'story': None, 'files': {}, 'report': rep}
+    out = {'hero': None, 'story': None, 'files': {}, 'report': rep, 'second': None}
     spend = {'quoted': Decimal('0'), 'calls': 0, 'earlier': Decimal('0')}
     wanted = [r for r in ROLES if getattr(needs, r)]
     started = clock()
     try:
         english, kind = (english_line(prompt, translate=translate, store=store, project_id=project_id, build_id=build_id, classify=classify)
-                         if wanted and not unavailable else ('', None))
+                         if (wanted or needs.items) and not unavailable else ('', None))
     except Exception as exc:  # noqa: BLE001 -- no prompt, no picture: every wanted role falls back, said once each
         for role in wanted:
             rep['failed'].append({'role': role, 'reason': f'no English prompt: {type(exc).__name__}: {str(exc)[:160]}'})
@@ -645,7 +714,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             symbol_png = None
             rep['fallbacks'].append({'role': 'symbol', 'kept': FALLBACK['symbol'], 'reason': f'the plan icon could not be used: {type(exc).__name__}'})
     stop = unavailable
-    if stop is None and wanted and kind != 'generic':
+    if stop is None and (wanted or needs.items) and kind != 'generic':
         # The cap is per BUILD, not per attempt: every role this build may pay for counts, the ones earlier attempts paid (or may have paid:
         # a stored picture or a journal row) included. Checked once, before anything is asked: roles x price over the cap asks nothing new.
         from .capabilities import CapabilityRequirement
@@ -660,10 +729,12 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             if price * len(wanted) > MAX_BUILD_USD:
                 stop = (f'price x roles exceeds the build cap: {len(wanted)} pictures at up to {price} USD is over the {MAX_BUILD_USD} USD cap '
                         'of the site pictures of one build')
-            # every role an earlier attempt paid or may have paid, whatever THIS attempt wants, each at the picture cap: an upper bound of what
-            # the build spent before this attempt (the price actually paid is not kept; MAX_IMAGE_USD is the most any one picture can cost)
-            spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}
-            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles']) + planner_usd   # the planner's pictures count as earlier spend
+            # every role an earlier attempt paid or may have paid, whatever THIS attempt wants, at the price KEPT for it (price_recorder, written
+            # before each request); a role with no kept price counts at the picture cap, the most one picture can cost. The planner's pictures
+            # of this build count as earlier spend too. Each picture is then decided by the running total (build_cap_allows), the hero first.
+            spend['earlier_roles'], spend['earlier'] = earlier_spend(provider, store, project_id, build_id, ALL_ROLES)
+            spend['earlier'] += planner_usd
+            spend['record'] = price_recorder(store, project_id, build_id)
         except Exception as exc:  # noqa: BLE001 -- no price, or the store/journal cannot be read: nothing new is asked (fail closed)
             stop = f'the price or the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
             rep.setdefault('planner', {'read': False, 'error': stop})
@@ -722,14 +793,118 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             rep['fallbacks'].append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
             continue
         rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
+    out['second'] = {'english': english, 'kind': kind, 'spend': spend, 'stop': stop, 'unavailable': unavailable}
     rep['seconds'] = round(clock() - started, 3)
     build = spend['earlier'] + spend['quoted']
     known = 'planner' in rep and rep['planner'].get('read', True) is not False        # the planner's spend was read: the bound is a number
     rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
-                   # the whole build: the planner's pictures (rep['planner']), earlier attempts' pictures at the picture cap (an UPPER BOUND, the price paid is not kept) plus this attempt
+                   # the whole build: the planner's pictures (rep['planner']), the kept prices of earlier attempts' pictures (the picture cap for one with no record) plus this attempt
                    'build_upper_bound_usd': ((str(build) if build else '0') if known else 'unknown'),
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
+
+
+def item_prompt(business: str, item: str) -> str:
+    return (f'An original, natural photograph that illustrates "{item.rstrip(".")}" for the website of this business: {business.rstrip(".")}. '
+            'One clear subject, natural light, a calm composition with room around it, no people\'s faces, no copyrighted logos or characters. ' + NEGATIVE)
+
+
+def item_list(doc: dict) -> list:
+    """[(role, place, title)] of the second pass: the first STEP_ROLES of the process and the first FEATURE_ROLES of the services, as the
+    document wrote them. A title is the item's real title (not a template); an item with none is left out."""
+    sec = (doc or {}).get('sections') or {}
+    out = []
+    for roles, key, field, place in ((STEP_ROLES, 'process', 'steps', 'step'), (FEATURE_ROLES, 'services', 'items', 'service')):
+        for n, item in enumerate(((sec.get(key) or {}).get(field) or ())[:len(roles)]):
+            title = (item.get('title') or '').strip() if isinstance(item, dict) else ''
+            if title:
+                out.append((roles[n], f'{place}{n + 1}', title))
+    return out
+
+
+class ItemArt:
+    """The second pass (PR3b): after the content document is written, one picture per process step and per service card, from the item's own
+    title, asked through the same seam, the same `<build>:site-art:<role>` keys, the same caps and the same price record as the first pass.
+    Called by the site content engine (core.site_item_art) with the document and the fact sheet; it puts each picture in the sheet
+    (sheet.images['step2'], ['service1'], ...) and binds it like the hero (add_generated). It never raises: an item that gets no picture stays
+    without one -- nothing is drawn in its place -- and the reason is in the build evidence (report failed / fallbacks, and a warning in the log).
+    Only the hero fails a build."""
+
+    def __init__(self, engine, provider, *, build_id: str, translate, store, project_id, state: dict, report: dict, prompt: str,
+                 clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS):
+        self.engine, self.provider, self.build_id, self.translate = engine, provider, build_id, translate
+        self.store, self.project_id, self.state, self.report, self.prompt = store, project_id, state, report, prompt
+        self.clock, self.budget = clock, budget
+        self.done: dict = {}                      # role -> (place, image dict): a role made once is reused if the document is written again
+
+    def __call__(self, doc: dict, sheet) -> None:
+        try:
+            self._run(doc, sheet)
+        except Exception as exc:  # noqa: BLE001 -- the pass itself broke: every item stays without a picture, said once
+            reason = f'{type(exc).__name__}: {str(exc)[:200]}'
+            self.report.setdefault('failed', []).append({'role': 'items', 'reason': reason})
+            self.report.setdefault('fallbacks', []).append({'role': 'items', 'kept': 'the items stay without pictures', 'reason': reason})
+            _LOG.warning('SITE_ART_ITEMS_FAILED build=%s %s', self.build_id, reason)
+
+    def _fail(self, role: str, reason: str, note: dict | None = None) -> None:
+        rep = self.report
+        rep.setdefault('failed', []).append({'role': role, 'reason': reason, **({'quote': note['quote']} if note and 'quote' in note else {})})
+        rep.setdefault('fallbacks', []).append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
+        _LOG.warning('SITE_ART_ITEM_FAILED build=%s role=%s %s', self.build_id, role, reason)
+
+    def _run(self, doc: dict, sheet) -> None:
+        from .capability_executor import CapabilityOutcomeUnknown
+        from .generated_images import GeneratedImage, add_generated, alt_text
+        from .image_prompt import FILENAME, english_for
+        from .artifact_keys import build_capability_artifact_key
+        st, started = self.state, self.clock()
+        spend = st['spend']
+        spend['record'] = price_recorder(self.store, self.project_id, self.build_id)
+        for role, place, title in item_list(doc):
+            if role in self.done:
+                sheet.images[self.done[role][0]] = dict(self.done[role][1])
+                continue
+            note = {'role': role}
+            try:
+                paid = st['unavailable'] is None and stored_handle(self.provider, idempotency_key(self.build_id, role)) is not None
+            except Exception as exc:  # noqa: BLE001 -- the store cannot be read: nothing is asked for this item
+                self._fail(role, f'the stored picture could not be read: {type(exc).__name__}: {str(exc)[:160]}')
+                continue
+            if not paid:
+                if st['stop'] is None and self.clock() - started >= self.budget:
+                    st['stop'] = f'the step used its {self.budget:.0f} s budget before this picture was asked'
+                if st['stop'] is not None:
+                    self._fail(role, st['stop'])
+                    continue
+                if st['kind'] == 'generic':
+                    self._fail(role, NO_TYPE)
+                    continue
+            try:
+                key = build_capability_artifact_key(project_id=str(self.project_id or 'none'), build_id=self.build_id,
+                                                    requirement_id=f'{ITEM_SUBJECT_REQUIREMENT}-{role}', filename=FILENAME)
+                english = english_for({'subject': title}, translate=self.translate, store=self.store, key=key)
+                purpose = STEP_PURPOSE if role in STEP_ROLES else SERVICE_PURPOSE
+                data, mime = ask_retrying(self.provider, build_id=self.build_id, role=role, purpose=purpose,
+                                          prompt=item_prompt(st['english'], english), ratio='4:3', spend=spend, note=note)
+                data, mime, w, h = checked(data, mime, role=role, place='story')
+                index = 1 + max((getattr(i, 'index', 0) for i in getattr(getattr(self.engine, 'core', self.engine), 'generated_images', None) or ()),
+                                default=0)
+                image = GeneratedImage(index=index, requirement_id=f'site-art-{role}', purpose=purpose, mime=mime, width=w, height=h,
+                                       sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(self.prompt, purpose, subject=title), data=data)
+                add_generated(self.engine, [image], self.prompt)
+            except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the item stays without a picture and the build goes on
+                if isinstance(exc, CapabilityOutcomeUnknown):
+                    st['stop'] = f'an earlier picture ended with an unknown outcome ({role}); no further picture is asked in this build'
+                self._fail(role, f'{type(exc).__name__}: {str(exc)[:200]}', note)
+                continue
+            entry = {'src': image.marker, 'alt': image.alt, **({'width': w} if w else {}), **({'height': h} if h else {})}
+            self.done[role] = (place, entry)
+            sheet.images[place] = dict(entry)
+            self.report.setdefault('images', []).append({**note, 'place': place, 'sha256': image.sha256, 'bytes': len(data)})
+            self.report.setdefault('items', []).append({'role': role, 'place': place, 'marker': image.marker, 'file': image.uri})
+        spend_now = spend['earlier'] + spend['quoted']
+        self.report['cost'] = {**(self.report.get('cost') or {}), 'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0',
+                               'calls': spend['calls'], 'build_upper_bound_usd': str(spend_now) if spend_now else '0'}
 
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
@@ -752,7 +927,7 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, reason)
         return prompt
     provider, unavailable = None, None
-    if any((needs.hero, needs.symbol, needs.share, needs.story)):
+    if any((needs.hero, needs.symbol, needs.share, needs.story, needs.items)):
         try:
             provider = provider_factory()
             if provider is None:
@@ -783,6 +958,13 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
                                sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(prompt, STORY_PURPOSE, subject=subject_of(prompt)), data=data)
         prompt = add_generated(engine, [story], prompt)
         made['report']['story'] = {'marker': story.marker, 'file': story.uri}
+    if not needs.items:
+        made['report']['skipped'].append({'role': 'items', 'reason': 'the customer asked for no pictures'})
+    elif made.get('second') is not None and made['second']['kind'] == 'generic':
+        made['report']['skipped'].append({'role': 'items', 'reason': NO_TYPE})
+    if needs.items and provider is not None and made.get('second') is not None and made['second']['kind'] != 'generic':
+        core.site_item_art = ItemArt(engine, provider, build_id=build_id, translate=translate, store=store, project_id=request.get('public_project_id'),
+                                     state=made['second'], report=made['report'], prompt=prompt, clock=clock)
     _LOG.info('SITE_ART build=%s images=%d failed=%d files=%d', build_id, len(made['report'].get('images', ())),
               len(made['report'].get('failed', ())), len(made['files']))
     if needs.hero and made['hero'] is None:
