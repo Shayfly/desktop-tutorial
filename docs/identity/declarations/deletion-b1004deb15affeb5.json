@@ -5,7 +5,7 @@
  "reason": "Crew design skills follow-up (#848), round 2 of the orchestrator's review: 11 lines of main's tests/negative_controls/crew_design_skills_2a.json replaced: the mutation targets and expected-failure lists of #830's controls follow the code that changed; lists of controls that now fail more tests are widened, none narrowed (checked against origin/main). The digest changed in this round because of those edits.",
  "pr": "crew-design-skills-vh",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2dba5e2a (2026-12-20)."
 }

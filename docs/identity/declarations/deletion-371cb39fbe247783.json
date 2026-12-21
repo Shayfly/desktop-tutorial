@@ -5,7 +5,7 @@
  "reason": "Crew design skills follow-up (#848), round 2 of the orchestrator's review: 27 lines of main's omni_prod/skills_runtime.py replaced: the hierarchy measure and the reduced-motion/transition-naming code of #830 re-written; in the round-2 review also _last_compound (its split is now outside parentheses, brackets and quotes), the hierarchy selector-list cut, the Hebrew selector-list cut and the label of a Micro Interactions finding. The digest changed in this round because of those edits.",
  "pr": "crew-design-skills-vh",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-20",
- "signature_note": "UNSIGNED: prepared by Claude Code; the owner signs after a separate review (orchestrator instruction 2026-12-20)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 2dba5e2a (2026-12-20)."
 }
