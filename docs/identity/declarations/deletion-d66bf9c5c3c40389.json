@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/prompt.py",
  "deleted_sha256": "29d5c214453fd364e76cd5651942b6065980b75779f69348f41ac3824962f627",
- "reason": "lines rewritten in place: omni_prod/game_free/prompt.py (adds the rotate-and-zoom test file / spec to the steps that run the free-game tests; the prompt's onEnd line gains a comma before relayout)",
+ "reason": "lines rewritten in place: omni_prod/game_free/prompt.py (the onEnd line of the API text gains a comma, because the optional relayout line follows it)",
  "pr": "875",
  "author": "claude",
  "reviewer": "pending",

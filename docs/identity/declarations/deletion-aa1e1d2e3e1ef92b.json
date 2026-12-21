@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "7a62709a18e9c5c29fcb73871234bc3423277ffc6192653568cb0b7eb1dce62e",
+ "reason": "lines rewritten in place: omni_prod/game_free/studio.js (DEF_KEYS gains relayout; the fit line gains the world lock; begin lays out before it locks; the word tables gain the turned-screen words)",
+ "pr": "875",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "pending: the owner signs after a separate reviewer"
+}
