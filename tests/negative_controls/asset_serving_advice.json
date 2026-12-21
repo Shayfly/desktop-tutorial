@@ -1,0 +1,98 @@
+{
+ "pr": "asset-serving-webp-advice",
+ "sha256": [
+  "tests/test_asset_serving_advice.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the advice recommends mimetypes.guess_type again (the 2026-12-21 fault)",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "f'ASSET_TYPES = {ASSET_TYPES!r}, looked up with ASSET_TYPES[os.path.splitext(name)[1].lower()]. '",
+     "new": "'e.g. mimetypes.guess_type. '"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
+    "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp",
+    "test_the_advice_no_longer_recommends_the_system_type_table"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the map in the advice forgets .webp",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "ASSET_TYPES = {'.webp': 'image/webp', '.jpg'",
+     "new": "ASSET_TYPES = {'.jpg'"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
+    "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the map in the advice calls .webp image/jpeg",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "ASSET_TYPES = {'.webp': 'image/webp'",
+     "new": "ASSET_TYPES = {'.webp': 'image/jpeg'"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_follows_the_advice_passes_the_real_smoke_without_system_types",
+    "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the advice no longer says why the system table must not be used",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "'Do not use mimetypes.guess_type or http.server\\'s own type table for these files: the runtime (python:3.11-slim) has no '\n                 'system type table and no .webp in it, so a .webp would be served as application/octet-stream and the preview check refuses it. '",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_the_advice_no_longer_recommends_the_system_type_table"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the uploaded-image prompt drops the serving advice",
+   "mutations": [
+    {
+     "file": "omni_prod/uploaded_assets.py",
+     "old": "'element to its proportions; it must stay responsive (max-width: 100%; height: auto).', ASSET_SERVING]",
+     "new": "'element to its proportions; it must stay responsive (max-width: 100%; height: auto).']"
+    }
+   ],
+   "targets": [
+    "tests/test_asset_serving_advice.py"
+   ],
+   "expect_failed": [
+    "test_both_prompts_carry_the_same_advice_with_a_map_that_names_webp",
+    "test_the_advice_no_longer_recommends_the_system_type_table"
+   ]
+  }
+ ]
+}

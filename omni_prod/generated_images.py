@@ -472,9 +472,17 @@ def collect(*, plan, evidence: dict | None, store, prompt: str) -> list[Generate
 # ------------------------------------------------------------------ condition 2: what the model is told
 
 # Warehouse 118: the generated server serves the image files. The preview smoke checks it (preview_smoke._SMOKE).
+# 2026-12-21 (the owner's football game): the advice used to end "e.g. mimetypes.guess_type". On python:3.11-slim there is no /etc/mime.types and Python
+# 3.11 has no .webp of its own, so guess_type('a.webp') is (None, None) and a server that followed the advice answered application/octet-stream, which
+# the preview smoke refuses. The model now gets a fixed extension map to copy (the same one omni_prod/game_serve.py gives the platform's game server).
+ASSET_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 ASSET_SERVING = ('The images are files under assets/ in the repository. The server must answer GET /assets/<name> '
                  'with the file\'s bytes (open it in binary mode) and its Content-Type (image/webp, image/jpeg or '
-                 'image/png), e.g. mimetypes.guess_type; never inline an image as base64 in the page.')
+                 'image/png). Take the Content-Type from a fixed map written in the server, never from the system: '
+                 f'ASSET_TYPES = {ASSET_TYPES!r}, looked up with ASSET_TYPES[os.path.splitext(name)[1].lower()]. '
+                 'Do not use mimetypes.guess_type or http.server\'s own type table for these files: the runtime (python:3.11-slim) has no '
+                 'system type table and no .webp in it, so a .webp would be served as application/octet-stream and the preview check refuses it. '
+                 'Never inline an image as base64 in the page.')
 
 def prompt_block(images: list[GeneratedImage]) -> str:
     if not images:
