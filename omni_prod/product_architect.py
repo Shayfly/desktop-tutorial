@@ -435,7 +435,8 @@ class ProductArchitect:
         lined = _negated_by_line(detection_text(prompt), strip_negated) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
-        semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt)
+        from .capability_dismissal import read_from_prompt as read_customer_dismissals
+        semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt) + read_customer_dismissals(prompt)
         # D5 reads the brief's content-site line, which `intent` (the customer's words only) does not carry
         decision = self.brain.decide(intent, lines=lined, semantic_decisions=semantic_decisions, full_prompt=prompt)
         capability_plan = decision.capabilities

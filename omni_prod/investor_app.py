@@ -11,6 +11,7 @@ import io
 import uuid
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
@@ -2216,6 +2217,13 @@ def _internal_qa_funding(account_id: str):
         raise HTTPException(503, detail={'error': 'qa_entitlement_store_unavailable'}) from exc
 
 
+class V28CapabilityDismissal(BaseModel):
+    """The plan screen's "I did not ask for this" button (owner approval 2026-12-21; omni_prod/capability_dismissal.py)."""
+    brief_revision: int = Field(ge=1)
+    key: str = Field(min_length=1, max_length=80)
+    action: Literal['dismiss', 'restore'] = 'dismiss'
+
+
 class V28PlanRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=_PROMPT_MAX)
     # Directive 2026-10-09 §4-5: plan from the approved discovery brief. The
@@ -2298,8 +2306,11 @@ def v28_discovery_start(project_id: str, req: V28DiscoveryStart, request: Reques
     repo = _brief_repo()
     current = repo.latest(project_id)
     expected = req.expected_revision if req.expected_revision is not None else (current.revision if current else 0)
+    fresh = d.start(req.prompt, req.mode)
+    from .capability_dismissal import carry_over
+    carry_over(fresh, current.brief if current else None)       # the request rewritten from new words keeps what the customer removed
     try:
-        row = repo.save(project_id=project_id, account_id=account.id, brief=d.start(req.prompt, req.mode),
+        row = repo.save(project_id=project_id, account_id=account.id, brief=fresh,
                         expected_revision=expected, request_key=req.request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
@@ -3606,6 +3617,19 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
 
 _PLAN_NOT_INCLUDED = 'This build is not included in your plan. Upgrade your plan to continue.'
 
+def _mark_dismissible(preview: dict, brief, lang: str) -> None:
+    """The plan screen's "I did not ask for this" button: which rows may be removed, and what the customer already removed
+    (shown with a way back whether or not the planner still finds it, so a mistaken tap is never a trap)."""
+    from . import capability_dismissal as CD
+    from .build_readiness import display_name
+    from .capability_registry import CapabilityRegistry
+    rows = preview.get('capabilities') or []
+    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief))
+    for r in rows:
+        r['name'] = display_name(r['key'], lang)
+    preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
+
+
 def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, repository, lang: str) -> tuple[dict, bool, object]:
     """79: the build-admission preview -- quote, plan allowance, infrastructure, execution-plan gate, blocked_reason.
     ONE function for the plan endpoint (saves the contract) and the chat (memory repository, saves nothing), so the
@@ -3645,6 +3669,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         _apply_execution_plan_gate(preview, project_id, brief_row, _founder(account_id), account_id)
         _plan_in_customer_language(preview, brief_row.brief, lang)
         preview['brief_fingerprint'] = brief_row.fingerprint   # the spec the approval button approves
+        _mark_dismissible(preview, brief_row.brief, lang)
     from .build_readiness import primary_blocker
     preview['blocked_reason'] = primary_blocker(preview, lang)
     return preview, internal_qa, qa_policy
@@ -3699,6 +3724,83 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
             'balance_is_provider_reported': False,
         }
     return preview
+
+@app.post('/api/v28/projects/{project_id}/capability-dismissals')
+def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, request: Request) -> dict:
+    """"I did not ask for this" (owner approval 2026-12-21): removes one capability the planner added from the request, or
+    brings it back. The decision is the customer's and is kept in the brief (the next revision; no schema change), so every
+    later plan, edit and reload reads it; the planner stays the one place that decides what exists (it reads the dismissal
+    before its dependency closure). Returns the plan recomputed by the same code as POST .../build-contracts, so the price
+    and the blocks are the existing ones. Only a capability capability_dismissal.DECISIONS allows; anything else is refused
+    out loud. Free and deterministic: no provider, no credit."""
+    from . import capability_dismissal as CD
+    from .brief_repository import StaleBrief
+    from .capability_registry import CapabilityRegistry
+    token = _v28_bearer(request)
+    try:
+        account, _ = _v28.resolve_project_key(token=token, project_id=project_id)      # the project is the caller's, or 403
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    try:
+        CD.require_dismissible(req.key)
+    except CD.DismissalError as exc:
+        raise HTTPException(422 if exc.code == 'unknown_capability' else 409,
+                            detail={'error': exc.code, 'message': str(exc), **exc.detail}) from exc
+    repo = _brief_repo()
+    current = repo.latest(project_id)
+    if current is None:
+        raise HTTPException(404, detail={'error': 'no_discovery'})
+    if current.revision != req.brief_revision:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
+                                         'message': 'The request changed; review the new summary.'})
+    dismissed = CD.dismissed_keys(current.brief)
+    row = current
+    if req.action == 'restore':
+        if req.key not in dismissed:
+            raise HTTPException(409, detail={'error': 'not_dismissed', 'message': 'This was not removed.'})
+        candidate = CD.with_dismissed(current.brief, [k for k in dismissed if k != req.key])
+    elif req.key in dismissed:
+        candidate = None                                    # already removed: the same answer again, no new revision
+    else:
+        # Is it in the plan, and would removing it take it out? (the planner, not a list of ours, answers)
+        plan_now = _dismissal_plan_keys(current)
+        if req.key not in plan_now:
+            raise HTTPException(409, detail={'error': 'capability_not_in_plan', 'message': 'This is not in the plan.'})
+        needed_by = CD.dependents_in(CapabilityRegistry(), plan_now, req.key)
+        if needed_by:
+            raise HTTPException(409, detail={'error': 'capability_still_needed', 'needed_by': needed_by,
+                                             'message': 'Something else in the plan needs this.'})
+        candidate = CD.with_dismissed(current.brief, dismissed + [req.key])
+        if req.key in _dismissal_plan_keys(BriefRowLike(current, candidate)):
+            raise HTTPException(409, detail={'error': 'capability_still_needed', 'needed_by': [],
+                                             'message': 'The plan still needs this.'})
+    if candidate is not None:
+        try:
+            row = repo.save(project_id=project_id, account_id=account.id, brief=candidate, expected_revision=current.revision)
+        except StaleBrief as exc:
+            raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
+    view = v28_build_contract_preview(project_id, V28PlanRequest(prompt=row.brief.prompt, brief_revision=row.revision), request)
+    from .build_readiness import display_name
+    view['dismissal'] = {'action': req.action, 'key': req.key, 'name': display_name(req.key, _lang(request))}   # what the screen says happened
+    return view
+
+
+class BriefRowLike:
+    """A brief row's prompt source for a revision that is not saved yet (the dismissal check)."""
+    def __init__(self, row, brief):
+        self.brief, self.revision, self.complete = brief, row.revision + 1, row.complete
+
+
+def _dismissal_plan_keys(row) -> list[str]:
+    """The capability keys the planner finds for this brief, exactly as the plan screen compiles it."""
+    from . import discovery as d
+    try:
+        prompt, _cut = d.build_prompt(row.brief)
+    except ValueError as exc:
+        raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
+    contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
+    return [r.key for r in contract.capability_plan.requirements]
+
 
 @app.post('/api/v28/projects/{project_id}/builds')
 def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> dict:

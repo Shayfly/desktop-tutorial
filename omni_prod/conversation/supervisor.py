@@ -1235,6 +1235,14 @@ class ConversationSupervisor:
             else:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
+        from .. import capability_dismissal as CD
+        for k in CD.dismissed_keys(row.brief):             # 2026-12-21: what the customer removed with "I did not ask for this" / "בלי": said in the spec they approve
+            name = R.display_name(k, lang)
+            if name not in said:
+                said.add(name)
+                excluded.append(f'أزلتم {name} من الخطة، لذلك لن يُبنى.' if lang == 'ar' else
+                                f'את {name} הסרתם מהתוכנית, ולכן זה לא ייבנה.' if lang == 'he' else
+                                f'You removed {name} from the plan, so it is not built.')
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
         excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
@@ -1393,6 +1401,14 @@ class ConversationSupervisor:
             if items:
                 answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
                 intent = 'answer'
+        # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
+        # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
+        removal_said = None
+        if row and not answers and message and not attachments:
+            removed = self._chat_removal(project_id, account_id, row, message, lang)
+            if removed is not None:
+                row, removal_said = removed
+                answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
         if attachments and not message and not answers:
             intent = 'attachment'
         led_alone = intent == 'attachment' and self._led_typed(project_id, message, answers, attachments, alone=True)    # a picture alone, led
@@ -1408,6 +1424,8 @@ class ConversationSupervisor:
                 turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            if removal_said:
+                turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
             if proposal:
@@ -3222,6 +3240,31 @@ class ConversationSupervisor:
         if brief.fingerprint() == row.fingerprint:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+
+    def _chat_removal(self, project_id, account_id, row, message, lang):
+        """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
+        screen's button (capability_dismissal.with_dismissed); a model is never called."""
+        from . import chat_removal as CR
+        from .. import capability_dismissal as CD
+        if self.admission is None or not row.complete:      # before the summary there is no plan to remove anything from
+            return None
+        try:
+            preview = self.admission(project_id, row, lang) or {}
+        except Exception:      # a bug here never silences the conversation
+            logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
+            return None
+        blocked = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
+                                     for k in b.get('capability_keys') or []))
+        plan_keys = [c['key'] for c in preview.get('capabilities') or [] if c.get('key')]
+        have = CD.dismissed_keys(row.brief)
+        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have)
+        if reading is None:
+            return None
+        if reading.keys:
+            keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),
+                                   expected_revision=row.revision)
+        return row, CR.say(reading, lang)
 
     def _led_unpriced(self, project_id, account_id, row, lang):
         """The capabilities the admission check finds unpriced and the conversation may exclude are declared excluded (the same exclusion the

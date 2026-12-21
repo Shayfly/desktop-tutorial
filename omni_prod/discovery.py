@@ -1703,7 +1703,10 @@ def requirements_text(brief: Brief) -> str:
     if excluded:   # 77: bound into the fingerprinted contract; product_architect reads only this generated line
         lines.append(CUSTOMER_EXCLUSIONS_PREFIX + json.dumps(sorted(excluded)))
     from .build_readiness import display_name
-    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief)))
+    from .capability_dismissal import dismissed_keys, prompt_line as _dismissed_line
+    if _dismissed_line(brief):      # 2026-12-21: what the customer removed with "I did not ask for this" on the plan screen
+        lines.append(_dismissed_line(brief))
+    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief)))
     if removed:     # the customer's own words above stay as they wrote them; this says what they took out of them
         lines.append('Removed by the customer (do not build, show or mention): ' + ', '.join(removed) + '.')
     later = list(dict.fromkeys(display_name(k, 'en') for k in deferred_items(brief)))

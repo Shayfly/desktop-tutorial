@@ -1,0 +1,159 @@
+"""The chat's "תבנה בלי" is the plan screen's "I did not ask for this" button (owner, 2026-12-21), on the REAL chat path: the real
+investor_app._supervisor (ConversationSupervisor with the app's own admission = _plan_admission), the real planner and cost quote.
+Offline: no database, no model, no paid call (tests/capability_dismissal_harness.py says what is replaced).
+
+Before: the sentence was one more line of the request. supervisor._chat_declines took a decline only after the "unavailable" question
+was asked and only for a capability build_readiness.excludable() lists; matchmaking is not one, so nothing was removed and the planner
+read the same words again."""
+import json
+import unittest
+from unittest.mock import patch
+
+try:
+    from omni_prod import investor_app
+    from tests.capability_dismissal_harness import Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
+except ModuleNotFoundError:      # fastapi missing outside CI
+    investor_app = None
+
+from omni_prod import capability_dismissal as CD
+from omni_prod import discovery as d
+from omni_prod.conversation.store import MemoryConversationStore
+
+GAME = {'game.matchmaking', 'game.multiplayer'}
+WITH_MAP = WEB_HE + ' ומפה אינטראקטיבית של הסביבה.'
+WITH_PAYMENT = WEB_HE + ' התשלום על ההזמנה באשראי.'
+
+
+@unittest.skipIf(investor_app is None, 'needs fastapi')
+class ChatRemoval(unittest.TestCase):
+    def setUp(self):
+        self.h = Harness().__enter__()
+        self.addCleanup(self.h.__exit__, None, None, None)
+        self.store = MemoryConversationStore()
+        self.h.enter_context(patch.object(investor_app, '_conversation_store', return_value=self.store))
+        self.h.enter_context(patch.object(investor_app, '_project_context', return_value=lambda pid: {}))
+
+    def say(self, text, lang='he'):
+        return self._sup().turn(project_id='prj_1', account_id='usr_1', message=text, lang=lang)
+
+    def _sup(self):
+        return investor_app._supervisor('tenant', 'usr_1')
+
+    def start(self, text, lang='he'):
+        """The first message, through the real chat, and what it asks, until the summary is ready."""
+        return self.h.chat_start(self._sup, text, lang)
+
+    def dismissed(self):
+        return CD.dismissed_keys(self.h.repo.latest('prj_1').brief)
+
+    def test_build_without_it_removes_what_blocks_and_the_price_appears(self):
+        self.start(WEB_HE)
+        before = self.h.plan()
+        self.assertFalse(before['can_build'])
+        rev = self.h.revision()
+        turn = self.say('תבנה בלי')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+        self.assertGreater(self.h.revision(), rev)
+        self.assertIn('הסרתי מהתוכנית: שידוך שחקנים ולובי', turn.reply)
+        self.assertIn('המחיר עודכן', turn.reply)
+        self.assertIn('צריך לאשר את התוכנית שוב', turn.reply)
+        self.assertIn('approve_spec', [a['type'] for a in turn.actions], 'a one-tap approval follows the sentence')
+        self.h.complete()
+        after = self.h.plan()
+        self.assertFalse(GAME & set(capability_keys(after)))
+        self.assertTrue(after['can_build'])
+        self.assertEqual(after['build_authorization'], 'PRICED')
+        # the owner's check: re-plan on the same words -> the removal stays
+        self.assertEqual(self.h.plan()['dismissed_capabilities'][0]['key'], 'game.matchmaking')
+        print(json.dumps({'chat_reply_he': turn.reply, 'before': before['blockers'][1:] or blocker_codes(before),
+                          'after_can_build': after['can_build'], 'after_authorization': after['build_authorization']}, ensure_ascii=False))
+
+    def test_the_same_in_english_and_latin_script(self):
+        self.start(WEB_EN, 'en')
+        turn = self.say('build without it', 'en')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+        self.assertIn('I removed from the plan: player matchmaking and a lobby', turn.reply)
+        self.h.complete()
+        self.assertTrue(self.h.plan()['can_build'])
+
+    def test_a_named_removal_removes_only_that_capability(self):
+        self.start(WITH_MAP)
+        plan = self.h.plan()
+        self.assertTrue({'game.matchmaking', 'integration.maps'} <= set(capability_keys(plan)))
+        self.say('בלי לובי')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+        self.h.complete()
+        after = self.h.plan()
+        self.assertIn('integration.maps', capability_keys(after))          # the map is still there, and still asked about
+        self.assertFalse(GAME & set(capability_keys(after)))
+
+    def test_without_a_name_it_removes_exactly_what_blocks_now(self):
+        self.start(WITH_MAP)
+        self.say('תבנו בלי')
+        self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'integration.maps'])
+        self.h.complete()
+        self.assertTrue(self.h.plan()['can_build'])
+
+    def test_when_nothing_blocks_and_no_name_is_given_nothing_is_removed(self):
+        self.start(WEB_HE)
+        self.h.dismiss('game.matchmaking')
+        turn = self.say('תבנה בלי')
+        self.assertIn('אין כרגע מה להסיר', turn.reply)
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])
+
+    def test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so(self):
+        self.start(WITH_PAYMENT)
+        plan = self.h.plan()
+        self.assertIn('integration.payment', capability_keys(plan))
+        self.assertFalse(next(c for c in plan['capabilities'] if c['key'] == 'integration.payment')['can_dismiss'])
+        turn = self.say('תבנה בלי')
+        self.assertNotIn('integration.payment', self.dismissed())
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])            # what could go, went
+        self.assertIn('תשלום באתר לא הסרתי', turn.reply.replace('את ', ''))   # and the payment is named as staying
+        turn2 = self.say('בלי תשלום')                                       # a name of something that must stay never removes it here
+        self.assertNotIn('integration.payment', self.dismissed())
+
+    def test_before_the_summary_exists_there_is_no_plan_so_nothing_is_removed(self):
+        self.say(WEB_HE)                                # the first message only: the chat still asks its questions
+        row = self.h.repo.latest('prj_1')
+        self.assertFalse(row.complete)
+        self.say('תבנה בלי')
+        self.assertEqual(self.dismissed(), [])
+
+    def test_a_message_about_something_else_is_not_a_removal(self):
+        self.start(WEB_HE)
+        for text in ('שנו את הצבע לירוק, בלי כחול', 'תורידו את הכותרת הגדולה', 'בלי לשכוח את הטלפון', 'אל תבנו בלי הלובי',
+                     'המשחק בלי לובי הוא משעמם, תוסיפו לובי?', 'remove the footer'):
+            self.say(text)
+            self.assertEqual(self.dismissed(), [], text)
+
+    def test_a_later_edit_in_the_chat_keeps_what_was_removed_and_the_spec_says_it(self):
+        self.start(WEB_HE)
+        self.say('תבנה בלי')
+        for text in ('תוסיפו גם גלריית תמונות של החדרים', 'שנו את הצבע לירוק'):       # edits of the request, in the real chat
+            turn = self.say(text)
+            self.assertEqual(self.dismissed(), ['game.matchmaking'], text)
+        self.assertIn('שידוך שחקנים ולובי הסרתם מהתוכנית', turn.reply)           # the summary the customer approves says what is not built
+
+    def test_the_way_back_in_the_chat(self):
+        self.start(WEB_HE)
+        self.say('תבנה בלי')
+        turn = self.say('תחזיר את הלובי')
+        self.assertEqual(self.dismissed(), [])
+        self.assertIn('החזרתי לתוכנית', turn.reply)
+        self.h.complete()
+        self.assertTrue(GAME <= set(capability_keys(self.h.plan())))
+
+    def test_chat_and_button_share_one_record_and_one_way_back(self):
+        self.start(WEB_HE)
+        self.say('תבנה בלי')                                              # the chat removes ...
+        self.h.complete()
+        back = self.h.dismiss('game.matchmaking', 'restore')              # ... the screen brings it back
+        self.assertTrue(GAME <= set(capability_keys(back)))
+        self.h.dismiss('game.matchmaking')                                # the screen removes ...
+        self.say('תחזיר את שידוך שחקנים')                                 # ... the chat brings it back
+        self.assertEqual(self.dismissed(), [])
+
+
+if __name__ == '__main__':
+    unittest.main()
