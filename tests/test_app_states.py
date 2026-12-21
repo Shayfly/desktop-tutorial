@@ -24,6 +24,7 @@ from unittest import mock
 from omni_prod import app_states as A
 from omni_prod.autonomous_core import AutonomousProductEngine, ExecutionReport
 from omni_prod.repository_patch import parse_patch
+from tests.worker_build_source import worker_build_source
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT_ONLY = json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))
@@ -443,7 +444,7 @@ class TheWorkerRecordsTheDecision(unittest.TestCase):
 
     def test_the_worker_and_the_rehearsal_install_it_before_the_build(self):
         from omni_prod import rehearsal, worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = worker_build_source()
         self.assertLess(src.index('install_app_states(engine, prompt=prompt)'), src.index('engine.build(build_prompt)'))
         self.assertLess(src.index('carry_app_states_rule(engine)'), src.index('engine.build(build_prompt)'))
         self.assertIn("evidence['app_states'] = app_states_report(engine)", inspect.getsource(worker_tasks))

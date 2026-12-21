@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_g_apple.py",
+ "deleted_sha256": "0f3028cb986d491ddfd6cc9fdf268b14d66f406f95bd6b33187f418b17ed969d",
+ "reason": "Tool engine PR 1: the test reads the worker's build step through tests/worker_build_source.py (the BuildGates.install body inlined at its one call, in run order) instead of _run_live_build_job's source or the whole file; the same assertions run on the same text. Covered by the negative-control specs g-apple and tool-engine-pr1-build-gates-install NC8.",
+ "pr": "838",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 15c7ad47 (2026-12-20)."
+}

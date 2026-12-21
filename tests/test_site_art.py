@@ -296,9 +296,12 @@ class TestOtherAccountsAreMain:
     def test_the_worker_calls_site_art_only_behind_the_owner_gate(self):
         import inspect
         from omni_prod import worker_tasks
-        src = inspect.getsource(worker_tasks._run_live_build_job)
+        src = inspect.getsource(worker_tasks.BuildGates.install)          # main 6a5c20dd moved the gates into BuildGates.install
         at = src.index('site_art.install(')
-        assert "if site_art.site_art_enabled(request.get('user_id')):" in src[at - 700:at]
+        assert "if _site_build and site_art.site_art_enabled(request.get('user_id')):" in src[at - 900:at]
+        assert src.index('site_art.install(') < src.index('install_asset_plan(engine')          # before the asset plan places the hero
+        job = inspect.getsource(worker_tasks._run_live_build_job)
+        assert job.index("site_art_build_id = build_id") < job.index('BuildGates.install(')      # the build id reaches it, no id: no run
 
 
 def test_a_brief_that_cannot_be_read_keeps_todays_result_and_asks_nothing(monkeypatch):
@@ -546,7 +549,7 @@ def test_only_requests_actually_sent_are_counted():
 def test_the_worker_gives_site_art_the_durable_store_and_the_classifier():
     import inspect
     from omni_prod import worker_tasks
-    src = inspect.getsource(worker_tasks._run_live_build_job)
+    src = inspect.getsource(worker_tasks.BuildGates.install)
     call = src[src.index('site_art.install('):]
     call = call[:call.index('# A4 (the owner')]
     assert "store=getattr(workspace, 'storage', None)," in call
