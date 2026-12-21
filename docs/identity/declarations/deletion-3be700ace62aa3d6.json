@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_negative_controls_parallel.py",
+ "deleted_sha256": "e1bb6dc803044a150d0a47998e82a62b07bdca548b5fb3b872be7fd547c2e9a7",
+ "reason": "One assertion line is replaced: the expected shard list is range(1, 37) instead of range(1, 33) and its history comment gains the entry of this change; the older history stays in the comment.",
+ "pr": "885",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: pending a separate reviewer of the exact head"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "fc4623ca1126da9626a3f450a55ffc3b94615eb576ecf1c148ded4fd3949d9c7",
+ "reason": "Two lines are replaced: the matrix list of the negative-controls job gains the entries 33 to 36 (every old entry stays) and NC_SHARD changes its divisor from /32 to /36 so that it matches the matrix. Nothing else changes.",
+ "pr": "885",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "not signed: pending a separate reviewer of the exact head"
+}
