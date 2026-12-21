@@ -358,7 +358,13 @@ def _sprite_note(state: FreeState) -> dict:
                     'with code (Studio.art, paths) ... }): it draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
                     '(x, feetY) is its centre), and calls the function ONLY when that picture is missing (it failed or has not loaded): always give that function. '
                     'Animate a sprite with sx/sy squash, rot and a bob. g.sprite(role) is the Image or null. Every role the code draws must be named in "sprites".'),
-            'max_sprites': left}
+            'max_sprites': left,
+            'poses': (f'The hero may have a pose series, so it looks like a real game and not a still picture: name up to {GA.MAX_POSES} sprites of kind "pose" whose role is '
+                      f'<hero role>-<one of {list(GA.POSE_SUFFIXES)}> (look: the same character mid-walk with the other foot forward / mid-jump, arms up / mid-action: a kick, '
+                      f'a swing or a throw that fits this game). Google draws them as the same character as the hero (it sees the hero picture). The hero picture is the standing '
+                      f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
+                      f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
+                      f'{GA.MAX_IMAGES} of the game; enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them.')}
     if made:
         note['already_decided'] = made
         note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '

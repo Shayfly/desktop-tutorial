@@ -194,6 +194,14 @@
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function') fallback(c); return false; };
+    // the hero's pose series (game_studio_art kind 'pose'): the role to draw for a state. idle is the base role itself; walk alternates <base>-walk-a / -walk-b by t (8 steps a second);
+    // jump and action are <base>-jump / <base>-action. A pose with no picture gives the base role (the standing hero), so the character never disappears; an unknown state raises.
+    var POSE_STATES = { idle: 1, walk: 1, jump: 1, action: 1 };
+    g.poseRole = function (base, state, t) {
+      if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
+      if (state === 'idle') return base;
+      var role = state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
+      return spriteImgs[role] ? role : base; };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.

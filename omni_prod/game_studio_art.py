@@ -55,7 +55,16 @@ MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
 # The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included. At the worker's approved 0.0336 USD a picture
 # 20 of them quote 0.672 USD, under MAX_BUILD_USD: the money cap does not cut the 20.
 MAX_IMAGES = 20
-SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop')
+SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop', 'pose')
+# The pose series of the hero (owner's account only, like every picture here): the hero is the idle pose, and these four are the same character in other poses. Each is
+# a sprite of kind 'pose' whose role is `<hero role>-<suffix>`; it is ALWAYS sent the hero picture as its reference (whatever OMNI_GAME_ART_REFERENCE says), and they
+# count inside MAX_IMAGES. The floor below is checked at import: the hero, the stage backgrounds and the poses never take more than MAX_IMAGES - OTHER_FLOOR, so
+# enemies, obstacles and items always keep OTHER_FLOOR pictures (a constant, not a default: raising MAX_POSES past it raises at import).
+POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')
+MAX_POSES = len(POSE_SUFFIXES)
+OTHER_FLOOR = 10
+if 1 + STAGES + MAX_POSES + OTHER_FLOOR > MAX_IMAGES:
+    raise ValueError(f'the hero, {STAGES} backgrounds and {MAX_POSES} poses leave fewer than {OTHER_FLOOR} of the {MAX_IMAGES} pictures for the rest of the game')
 SPRITE_PATH = 'assets/148ai-sprite-{role}.png'
 ROLE_RE = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*')      # fullmatch: '$' would let 'bat\n' through
 MAX_ROLE_CHARS, MAX_LOOK_CHARS = 24, 300
@@ -128,7 +137,7 @@ def stage_prompt(english: str, n: int, total: int) -> str:
 
 _KIND_WORDS = {'hero': 'the hero (the character the player controls)', 'enemy': 'an enemy', 'boss': 'a boss enemy, bigger and more menacing',
                'obstacle': 'an obstacle', 'collectible': 'a collectible item', 'powerup': 'a power-up item', 'projectile': 'a projectile',
-               'npc': 'a friendly character', 'prop': 'a prop of the world'}
+               'npc': 'a friendly character', 'prop': 'a prop of the world', 'pose': 'the hero (the same character the player controls) in another pose'}
 _ISOLATED = ('isolated on a fully transparent background, nothing behind it: no scenery, no backdrop, no floor, no shadow, no frame, no border, '
              'no checkerboard pattern')
 
@@ -139,7 +148,12 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
     lines = [style_anchor(english),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
              f'around it, {_ISOLATED}.']
-    if reference:
+    if kind == 'pose':
+        if not reference:
+            raise ValueError('a pose is always asked with the hero as its reference')
+        lines.append('The attached image is the hero of this same game. Draw the SAME character: the same face, hair, outfit, colours, proportions, line and rendering; '
+                     'only the pose changes. Same side view facing right, the same scale, the feet on the same baseline.')
+    elif reference:
         lines.append('The attached image is the hero of this same game: match its art style, line, rendering and palette'
                      + ('.' if kind == 'hero' else '; draw this subject, not the hero.'))
     return '\n'.join(lines + [NEGATIVE])
@@ -155,6 +169,8 @@ def parse_sprites(raw) -> tuple[list[dict], list[str]]:
     out, problems, seen = [], [], set()
     if len(raw) > MAX_IMAGES:
         problems.append(f'sprites names {len(raw)} pictures; at most {MAX_IMAGES} per game, the hero and the stage backgrounds included')
+    if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > MAX_POSES:
+        problems.append(f'sprites names more than {MAX_POSES} poses of the hero; at most {MAX_POSES} (roles <hero>-{" / <hero>-".join(POSE_SUFFIXES)})')
     for i, item in enumerate(raw[:MAX_IMAGES + 1]):
         if not isinstance(item, dict):
             problems.append(f'sprites[{i}] must be an object {{"role", "kind", "look"}}')
@@ -168,6 +184,9 @@ def parse_sprites(raw) -> tuple[list[dict], list[str]]:
             continue
         if kind not in SPRITE_KINDS:
             problems.append(f'sprites[{i}].kind must be one of {list(SPRITE_KINDS)}, not {str(kind)[:40]!r}')
+            continue
+        if kind == 'pose' and not any(role.endswith('-' + x) and len(role) > len(x) + 1 for x in POSE_SUFFIXES):
+            problems.append(f'sprites[{i}] is a pose: its role must be <hero role>-<one of {list(POSE_SUFFIXES)}>, not {role!r}')
             continue
         if not isinstance(look, str) or not 3 <= len(look.strip()) <= MAX_LOOK_CHARS:
             problems.append(f'sprites[{i}].look must be text of 3 to {MAX_LOOK_CHARS} characters (what the picture shows)')
@@ -516,6 +535,11 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         role, kind = s['role'], s['kind']
         if role in art.decided or any(t['role'] == role for t in todo):
             continue
+        if kind == 'pose' and sum(1 for r in rep['roles'] if r.get('kind') == 'pose') + sum(1 for t in todo if t['kind'] == 'pose') >= MAX_POSES:
+            art.decided.add(role)
+            rep['failed'].append({'role': role, 'reason': f'over the {MAX_POSES} poses of one game: not asked'})
+            _role(art, role, kind, reason=f'over the {MAX_POSES} poses of one game: not asked')
+            continue
         if kind == 'hero' and art.hero:
             art.decided.add(role)
             _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
@@ -525,7 +549,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
 
     def reference_for(kind):
-        if mode != 'player' or kind == 'hero':
+        if kind == 'hero' or (mode != 'player' and kind != 'pose'):      # a pose is always asked with the hero as reference, whatever the mode says
             return None, False
         heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
         if heroes:
@@ -544,6 +568,8 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
                 return 'cap', over_cap, note, None
             ref, person = reference_for(kind)
             try:
+                if kind == 'pose' and ref is None:
+                    raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
                 data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio='1:1',
                                   prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
                                   consent=consent if person else None, shows_person=person, transparent=True, note=note, spend=art.spend, lock=art.lock)
@@ -581,7 +607,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
 
     heroes = [s for s in todo if s['kind'] == 'hero']
     rest = [s for s in todo if s['kind'] != 'hero']
-    for batch in ([heroes, rest] if mode == 'player' else [heroes + rest]):        # the hero first and alone when the others follow it
+    for batch in ([heroes, rest] if mode == 'player' or any(x['kind'] == 'pose' for x in rest) else [heroes + rest]):        # the hero first and alone when the others follow it
         if not batch:
             continue
         pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')

@@ -1,0 +1,41 @@
+"""The hero's pose series in a real Chromium (2D, owner's account): g.poseRole picks the picture of a state and g.drawSprite draws it. The walk alternates its two
+pictures over time, a jump shows the jump picture, and a pose that has no picture shows the standing hero (never nothing). Read from the kit's per-role counters
+as the probe reads them. Browser-only: runs in browser-python's `game-free` job. Mutations: tests/negative_controls/game_free_poses.json (browser)."""
+from __future__ import annotations
+
+import unittest
+
+from tests.test_game_free_browser import BROWSER_ONLY
+from tests.test_game_free_sprites_browser import game, page, pixels, sprite_png
+
+ROLES = ('hero', 'hero-walk-a', 'hero-walk-b', 'hero-jump')           # hero-action has no picture: it fell back
+FILES = {f'assets/148ai-sprite-{r}.png': sprite_png(color=(255, 0, 0, 255)) for r in ROLES}
+ART = {'sprites': {r: f'assets/148ai-sprite-{r}.png' for r in ROLES}}
+DRAW = ("var t = g.time; var fb = function (c) {}; "
+        "g.drawSprite(c, g.poseRole('hero', 'walk', t), g.W * 0.2, g.H * 0.7, g.H * 0.3, { shadow: false }, fb); "
+        "g.drawSprite(c, g.poseRole('hero', 'jump', t), g.W * 0.5, g.H * 0.7, g.H * 0.3, { shadow: false }, fb); "
+        "g.drawSprite(c, g.poseRole('hero', 'action', t), g.W * 0.8, g.H * 0.7, g.H * 0.3, { shadow: false }, fb);")
+
+
+@BROWSER_ONLY
+class ThePoseSeriesIsDrawn(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.counts, cls.stats = pixels(page(game(DRAW), art=ART), files=FILES)
+
+    def test_the_walk_alternates_its_two_pictures(self):
+        r = self.stats['roles']
+        self.assertGreater(r['hero-walk-a']['draws'], 0, r)
+        self.assertGreater(r['hero-walk-b']['draws'], 0, r)
+
+    def test_a_jump_shows_the_jump_picture(self):
+        self.assertGreater(self.stats['roles']['hero-jump']['draws'], 0, self.stats['roles'])
+
+    def test_a_pose_with_no_picture_shows_the_standing_hero_and_never_nothing(self):
+        r = self.stats['roles']
+        self.assertGreater(r['hero']['draws'], 0, r)                    # the action state drew the idle hero
+        self.assertNotIn('hero-action', r)                              # and never asked for a picture that does not exist
+        self.assertGreater(self.counts['right']['red'], 500, self.counts)
+
+    def test_every_picture_that_was_declared_was_drawn(self):
+        self.assertEqual((self.stats['declared'], self.stats['loaded'], self.stats['drawn']), (4, 4, 4), self.stats)
