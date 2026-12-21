@@ -3,7 +3,7 @@
  "path": "omni_prod/intake/families.py",
  "deleted_sha256": "57102e795a3683bb6c66a749cca47e8e3c446e720c2c0f1ddab6b10e2108891d",
  "reason": "the _PLAYS regex is split in place into _PLAY_WORDS and _GENRE_WORDS (same alternatives); the 'מרוצ' prefix is replaced by מירוץ so 'מרוצים' (satisfied) is no race; 'تبدو' is added to _APPEARANCE; tests/test_game_word_object.py and tests/negative_controls/game_word_object.json cover each",
- "pr": "pending",
+ "pr": "863",
  "author": "claude",
  "reviewer": "pending",
  "reviewed_at": "2026-12-21",
