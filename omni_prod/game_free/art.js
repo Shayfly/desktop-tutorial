@@ -146,89 +146,6 @@
     c.fillStyle = gr; c.fillRect(0, 0, g.W, g.H); }
   function lightRay(c, x, y, w, h, a) { var gr = c.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,255,' + (a || 0.12) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.5, y); c.lineTo(x + w, y + h); c.lineTo(x + w * 0.3, y + h); c.closePath(); c.fill(); }
 
-
-  // A football pitch seen FROM ABOVE (top-down sports: a pitch, a court, a field), drawn INTO the rectangle p = g.play {x, y, w, h}: mown grass in alternating stripes with light and shade, white lines with a
-  // shadow under them, a centre circle and spot, both penalty and goal areas with their spots and arcs, a goal with a net at each end, and an ink outline like the rest of this library. The long side of p
-  // is the length: a pitch laid out tall on a phone held upright has its goals at the top and the bottom, a wide one at the left and the right. A pitch is never longer than PITCH_MAX_RATIO times its width
-  // (a strip 5 times as long as it is wide is not a pitch): it is drawn in the middle of p and the rest of p stays as the painter left it. It is opaque inside its outline, so what was drawn behind it never shows
-  // through the grass. It is NOT for a side-view game (a player standing on a ground line in front of a painted stadium): that game keeps its own ground and does not call it. It is drawn once into an offscreen
-  // canvas and the picture is drawn after that (one entry, rebuilt when p, o or the pixel scale changes: pitch.builds counts the builds).
-  // o: {stripes (an integer 4-20, default 10), grass (#rrggbb), line (#rrggbb)}; anything else is an error. Returns {field: the inside of the touchlines, goals: [the two goal mouths], horizontal, depth,
-  // areas: [{pen, box, spot} at each end], circle: {x, y, r}, arcs: [{x, y, r, from, to}], rect: the pitch as drawn}, all in world units, so the game keeps its players and the ball inside field and scores in goals.
-  var PITCH_MAX_RATIO = 2.6, pitchCache = null;
-  function pitchFail(msg) { throw new Error('Studio.art.pitch(c, p, o): ' + msg); }
-  function pitch(c, p, o) {
-    if (!p || typeof p !== 'object' || ['x', 'y', 'w', 'h'].some(function (k) { return typeof p[k] !== 'number' || !isFinite(p[k]); }) || p.w < 16 || p.h < 16)
-      pitchFail('p is {x, y, w, h} of finite numbers, w and h at least 16 (g.play is ' + (p ? JSON.stringify(p) : String(p)) + (p ? '' : ': set it in init and in update') + ')');
-    o = o === undefined || o === null ? {} : o; if (typeof o !== 'object') pitchFail('o is an object {stripes, grass, line}');
-    Object.keys(o).forEach(function (k) { if (['stripes', 'grass', 'line'].indexOf(k) < 0) pitchFail('o has stripes, grass and line, not ' + k); });
-    if (o.stripes !== undefined && !(typeof o.stripes === 'number' && isFinite(o.stripes) && Math.round(o.stripes) === o.stripes && o.stripes >= 4 && o.stripes <= 20)) pitchFail('o.stripes is an integer from 4 to 20, not ' + JSON.stringify(o.stripes));
-    ['grass', 'line'].forEach(function (k) { if (o[k] !== undefined && !(typeof o[k] === 'string' && /^#[0-9a-f]{6}$/i.test(o[k]))) pitchFail('o.' + k + ' is a colour like #2f9a3f, not ' + JSON.stringify(o[k])); });
-    var horiz0 = p.w >= p.h, L0 = horiz0 ? p.w : p.h, S0 = horiz0 ? p.h : p.w, Lc = Math.min(L0, S0 * PITCH_MAX_RATIO), cut = (L0 - Lc) / 2;
-    var q = horiz0 ? { x: p.x + cut, y: p.y, w: Lc, h: p.h } : { x: p.x, y: p.y + cut, w: p.w, h: Lc };      // the pitch as drawn: capped in length, in the middle of p
-    var key = [q.w, q.h, o.stripes || 10, o.grass || '', o.line || ''].join('|'), k = 1, geo;
-    try { var m = c.getTransform(); k = Math.hypot(m.a, m.b) || 1; } catch (e) { k = 1; }
-    var cw = Math.ceil(q.w * k) + 2, ch = Math.ceil(q.h * k) + 2, canCache = typeof document !== 'undefined' && isFinite(k) && cw <= 4096 && ch <= 4096;
-    if (canCache && pitchCache && pitchCache.key === key && pitchCache.k === k) { geo = pitchCache.geo; }
-    else {
-      geo = null; var off = null, oc = c;
-      if (canCache) { off = document.createElement('canvas'); off.width = cw; off.height = ch; oc = off.getContext('2d'); oc.setTransform(k, 0, 0, k, 0, 0); }
-      geo = drawPitch(oc, canCache ? { x: 0, y: 0, w: q.w, h: q.h } : q, o);
-      pitch.builds += 1; if (canCache) pitchCache = { key: key, k: k, canvas: off, geo: geo };
-    }
-    var out = JSON.parse(JSON.stringify(geo)), dx = canCache ? q.x : 0, dy = canCache ? q.y : 0;
-    if (canCache) { c.drawImage(pitchCache.canvas, 0, 0, cw, ch, q.x, q.y, cw / k, ch / k); shiftGeo(out, dx, dy); }
-    return out;
-  }
-  pitch.builds = 0;
-  function shiftGeo(g, dx, dy) {
-    function mv(r) { if (r) { r.x += dx; r.y += dy; } }
-    mv(g.field); mv(g.circle); mv(g.rect); g.goals.forEach(mv); g.arcs.forEach(mv); g.areas.forEach(function (a) { mv(a.pen); mv(a.box); mv(a.spot); }); }
-  function drawPitch(c, p, o) {
-    var W = p.w, H = p.h, horiz = W >= H, L = horiz ? W : H, S = horiz ? H : W, n = o.stripes || 10, grass = o.grass || '#2f9a3f';
-    var depth = clamp(S * 0.075, 8, 70), m = S * 0.04, fx = depth, fy = m, fw = L - 2 * depth, fh = S - 2 * m, lw = clamp(S * 0.011, 2, 6), lineCol = o.line || '#ffffff';
-    var cr = Math.min(fh * 0.17, fw * 0.1), pa = fw * 0.15, pw = fh * 0.56, ga = fw * 0.055, gw = fh * 0.27, ps = fw * 0.105, ar = Math.min(fh * 0.13, fw * 0.08), cosA = clamp((pa - ps) / ar, -1, 1), ang = Math.acos(cosA);
-    var withArc = ang > 0.05;      // an arc of no length (a very long pitch) is not drawn, and no dot is left of it
-    c.save();
-    if (horiz) c.translate(p.x, p.y); else { c.translate(p.x + W, p.y); c.rotate(Math.PI / 2); }      // from here on: x runs along the length (0..L), y across it (0..S)
-    var rr = Math.min(S * 0.03, 16);
-    c.beginPath(); c.moveTo(rr, 0); c.arcTo(L, 0, L, S, rr); c.arcTo(L, S, 0, S, rr); c.arcTo(0, S, 0, 0, rr); c.arcTo(0, 0, L, 0, rr); c.closePath(); c.save(); c.clip();
-    var i, bw = L / n;
-    for (i = 0; i < n; i++) { var base = i % 2 ? -0.1 : 0.07; c.fillStyle = lin(c, 0, S, shade(grass, base + 0.09), shade(grass, base - 0.12)); c.fillRect(i * bw, 0, bw + 0.8, S); }
-    var gl = c.createRadialGradient(L / 2, S * 0.42, S * 0.1, L / 2, S / 2, L * 0.62); gl.addColorStop(0, 'rgba(255,255,220,0.13)'); gl.addColorStop(1, 'rgba(0,30,0,0.2)'); c.fillStyle = gl; c.fillRect(0, 0, L, S);
-    function marks() {
-      c.beginPath(); c.rect(fx, fy, fw, fh); c.moveTo(fx + fw / 2, fy); c.lineTo(fx + fw / 2, fy + fh);
-      c.moveTo(fx + fw / 2 + cr, fy + fh / 2); c.arc(fx + fw / 2, fy + fh / 2, cr, 0, 7);
-      var k, sgn;
-      for (k = 0; k < 2; k++) { sgn = k ? -1 : 1; var ex = k ? fx + fw : fx;
-        c.rect(k ? ex - pa : ex, fy + (fh - pw) / 2, pa, pw); c.rect(k ? ex - ga : ex, fy + (fh - gw) / 2, ga, gw);
-        if (withArc) { var spx = ex + sgn * ps, spy = fy + fh / 2, a0 = sgn > 0 ? -ang : Math.PI - ang; c.moveTo(spx + Math.cos(a0) * ar, spy + Math.sin(a0) * ar); c.arc(spx, spy, ar, a0, a0 + 2 * ang); } }
-    }
-    c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = lw + 2.5; c.strokeStyle = 'rgba(4,40,10,0.38)'; c.save(); c.translate(0, lw * 0.5); marks(); c.stroke(); c.restore();
-    c.lineWidth = lw; c.strokeStyle = lineCol; marks(); c.stroke();
-    c.fillStyle = lineCol; var sp = [[fx + fw / 2, fy + fh / 2], [fx + ps, fy + fh / 2], [fx + fw - ps, fy + fh / 2]];
-    sp.forEach(function (q) { c.beginPath(); c.arc(q[0], q[1], lw * 0.95, 0, 7); c.fill(); });
-    c.restore();
-    c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = INK; c.beginPath(); c.moveTo(rr, 0); c.arcTo(L, 0, L, S, rr); c.arcTo(L, S, 0, S, rr); c.arcTo(0, S, 0, 0, rr); c.arcTo(0, 0, L, 0, rr); c.closePath(); c.stroke();
-    var gm = fh * 0.22, gy = fy + (fh - gm) / 2, gd = depth * 0.78, e;      // a goal at each end: a net behind the line, white posts and a bar with an ink outline
-    for (e = 0; e < 2; e++) { var gx = e ? fx + fw : fx - gd;
-      c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(gx, gy, gd, gm); c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
-      c.beginPath(); var q; for (q = 1; q < 6; q++) { c.moveTo(gx, gy + gm * q / 6); c.lineTo(gx + gd, gy + gm * q / 6); } for (q = 1; q < 4; q++) { c.moveTo(gx + gd * q / 4, gy); c.lineTo(gx + gd * q / 4, gy + gm); } c.stroke();
-      var back = e ? gx + gd : gx; c.lineCap = 'round'; c.lineJoin = 'round';
-      [[3.5, INK], [1.8, '#ffffff']].forEach(function (st) { c.lineWidth = lw * st[0] * 0.55 + (st[0] > 3 ? 2 : 0); c.strokeStyle = st[1]; c.beginPath(); c.moveTo(e ? gx : gx + gd, gy); c.lineTo(back, gy); c.lineTo(back, gy + gm); c.lineTo(e ? gx : gx + gd, gy + gm); c.stroke(); }); }
-    c.restore();
-    // the geometry in world units (the frame of p): a point of the long-axis frame (lx, ly) is (p.x + lx, p.y + ly) when horizontal and (p.x + W - ly, p.y + lx) when tall
-    function pt(lx, ly) { return horiz ? { x: p.x + lx, y: p.y + ly } : { x: p.x + W - ly, y: p.y + lx }; }
-    function rect(lx, ly, lw2, lh2) { var a = pt(lx, ly), b = pt(lx + lw2, ly + lh2); return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }; }
-    var areas = [], arcs = [], k2;
-    for (k2 = 0; k2 < 2; k2++) { var ex2 = k2 ? fx + fw : fx, sg = k2 ? -1 : 1, spp = pt(ex2 + sg * ps, fy + fh / 2);
-      areas.push({ pen: rect(k2 ? ex2 - pa : ex2, fy + (fh - pw) / 2, pa, pw), box: rect(k2 ? ex2 - ga : ex2, fy + (fh - gw) / 2, ga, gw), spot: { x: spp.x, y: spp.y, w: 0, h: 0 } });
-      if (withArc) { var tip = pt(ex2 + sg * (ps + ar), fy + fh / 2); arcs.push({ x: tip.x, y: tip.y, w: 0, h: 0, r: ar }); } }
-    var cc = pt(fx + fw / 2, fy + fh / 2);
-    function mouth(e2) { return rect(e2 ? fx + fw : fx - gd, gy, gd, gm); }
-    return { field: rect(fx, fy, fw, fh), goals: [mouth(0), mouth(1)], horizontal: horiz, depth: depth, areas: areas, circle: { x: cc.x, y: cc.y, w: 0, h: 0, r: cr }, arcs: arcs, rect: { x: p.x, y: p.y, w: W, h: H } };
-  }
-
   // a picture with a tight box (g.hero() has one) or a whole Image, standing at (x, y) = its feet (o.center: (x, y) is its centre), h units tall, keeping its proportions.
   // Returns true when it drew, false when there was no picture.
   function sprite(c, img, x, y, h, o) {
@@ -244,5 +161,5 @@
     c.drawImage(img, x0, y0, w, h); if (x0 + w < g.W) c.drawImage(img, x0 + w, y0, w, h); }
   window.StudioArt = {
     sprite: sprite, backdrop: backdrop, INK: INK, shade: shade, mix: mix, lin: lin, shadow: shadow, ball: ball, character: character, tree: tree, cloud: cloud, coin: coin, star: star, block: block, flag: flag, blob: blob,
-                       sky: sky, pitch: pitch, hills: hills, vignette: vignette, lightRay: lightRay, limb: limb, body: body };
+                       sky: sky, hills: hills, vignette: vignette, lightRay: lightRay, limb: limb, body: body };
 })();
