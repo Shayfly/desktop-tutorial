@@ -704,10 +704,13 @@ class CapabilityPlanner:
         self.registry = registry or CapabilityRegistry()
 
     def plan(self, *, prompt: str, unified_plan, creative_plan, semantic_decisions=(),
-             full_prompt: str | None = None) -> CapabilityPlan:
+             full_prompt: str | None = None, lines: str | None = None) -> CapabilityPlan:
         # `full_prompt`: the prompt WITH its approved brief (the default hero's subject is the brief's business line);
         # `prompt` stays the customer's own words, which every detector here reads.
         low = " ".join(prompt.lower().split())
+        # `lines`: the customer's request with its LINES kept (each negation-stripped alone, product_architect._compile).
+        # `prompt` is collapsed to one line by _compile before it gets here, and a list "Single player: no / Multiplayer: yes" then reads
+        # as "no ... multiplayer" (review round 3 of #849). Only the multiplayer rule reads it.
         requested: OrderedDict[str, tuple[str, bool]] = OrderedDict()
         # One ask per KIND of picture (icon, hero, gallery), each with its own purpose and requiredness. Before
         # (2026-11-30, bld_28fdcdc4) every image purpose was merged under the one capability key and kept the first
@@ -791,7 +794,8 @@ class CapabilityPlanner:
         if self._has_any(low, "realtime voice", "real-time voice", "live voice", "voice chat", "שיחה קולית", "קול בזמן אמת"):
             add("media.audio.realtime_voice", "real-time bidirectional voice")
 
-        if self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים"):
+        if (self._asks_multiplayer("\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n"))) if lines
+                else self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")):
             add("game.multiplayer", "multiplayer gameplay")
         if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
             add("game.matchmaking", "player matchmaking")
@@ -966,6 +970,79 @@ class CapabilityPlanner:
         )
         self.registry.validate_plan(result)
         return result
+
+    # 2026-12-20 (the owner's live game, "multiplayer gameplay" blocked a plan for a single-player football game): a
+    # mention of multiplayer that the customer EXCLUDES is not a request. `intake.contract.strip_negated` reads only
+    # "בלי/ללא/אין/without/no"; "לא משחק מרובה משתתפים", "not multiplayer", "single player" and "(not a multiplayer game)"
+    # passed it and added an unpriced external capability.
+    # Review rounds 1-2 of #849 (a window of characters, then a walk that stopped at the first negator, silenced real
+    # requests: "not only single player but multiplayer", "why not multiplayer?"): the rule is now NARROW and closed. A
+    # mention is an exclusion only in ONE shape: inside its own clause, a negator, then at most closed filler words
+    # ("any kind of online or offline"), then the term; before the negator only the clause's own subject words
+    # ("we do", "there will be", "the game is") may stand. Anything else -- another word between, a word before the
+    # negator ("why", "make", "that"), two negators in a row, a question mark, a negator in another clause -- is a
+    # request. A doubt is a request (the plan is blocked and shown), never a silent drop. "Team play" ("لعب جماعي")
+    # is not a term: it is football's own word (round 2). ARABIC is not read at all (round 3): main never read it, and
+    # an Arabic exclusion without a comma ("... ثنائية الأبعاد بدون متعدد اللاعبين") would be blocked by this closed rule;
+    # until Arabic has its own negation reader, an Arabic request for multiplayer is not detected (as on main).
+    _MULTI_TERMS = re.compile(
+        r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)",
+        re.I)
+    _MULTI_CLAUSE_END = re.compile(r"[.,;:!?()\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
+    _MULTI_SENTENCE_END = re.compile(r"[.!?;\n]")
+    _MULTI_NEGATORS = frozenset((
+        "no", "not", "non", "never", "without", "isn't", "aren't", "don't", "doesn't", "won't", "can't", "cannot",
+        "בלי", "ללא", "אין", "לא", "אל", "בלעדי"))
+    _MULTI_FILLER = frozenset((
+        "any", "kind", "kinds", "of", "type", "types", "sort", "sorts", "online", "offline", "local", "network", "or", "and", "a", "an",
+        "the", "game", "games", "mode", "modes", "play", "want", "wanted", "need", "include", "have", "support", "add", "make",
+        "build", "be", "to", "gameplay", "do",
+        "משחק", "מצב", "שום", "כל", "סוג", "של", "אונליין", "או", "צריך", "רוצה", "רוצים", "צריכים", "תוסיפו", "תכללו",
+        "תבנו", "תעשו", "לבנות", "להוסיף", "מסוג", "ברשת"))
+    _MULTI_SUBJECT = frozenset((
+        "we", "i", "you", "do", "does", "will", "there", "be", "is", "are", "this", "it", "the", "game", "please", "and", "also",
+        "אני", "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם"))
+
+    @classmethod
+    def _asks_multiplayer(cls, low: str) -> bool:
+        """True unless EVERY mention of multiplayer is excluded in the one closed shape of _MULTI_TERMS' comment."""
+        low = low.replace("\u2019", "'").replace("\u2018", "'")            # a phone keyboard's apostrophe: "don\u2019t"
+        for m in cls._MULTI_TERMS.finditer(low):
+            starts = [e.end() for e in cls._MULTI_CLAUSE_END.finditer(low, 0, m.start())]
+            clause = low[(starts[-1] if starts else 0):m.start()]
+            after = cls._MULTI_CLAUSE_END.search(low, m.end())
+            if after and after.group().strip() == "?":
+                return True                                                  # a question is a doubt: a request
+            words = [w for w in re.split(r"[\s\-\"\u201c\u201d]+", clause) if w]
+
+            def bare(w):                                                     # Hebrew "ו" (and): "ולא", "ובלי"
+                return w[1:] if w[0] == "\u05d5" and len(w) > 1 else w
+
+            i = len(words)
+            while i and words[i - 1] in cls._MULTI_FILLER:
+                i -= 1                                                       # the closed filler words next to the term
+            if not i or not (words[i - 1] in cls._MULTI_NEGATORS or bare(words[i - 1]) in cls._MULTI_NEGATORS):
+                return True                                                  # no negator reached: a request
+            before = words[:i - 1]
+            # A DOUBLE negation is a doubt (round 6: "I don't want a non-multiplayer game", "an offline, non-multiplayer",
+            # "לא משחק לא מרובה משתתפים"): any other negator earlier in the same SENTENCE (closed by . ! ? ; or a new line,
+            # not by a comma) makes the mention a request, unless the term's own negator is joined to it by a Hebrew "ו" or
+            # by and / or / nor ("לא אונליין ולא מרובה משתתפים").
+            sent_start = max((e.end() for e in cls._MULTI_SENTENCE_END.finditer(low, 0, m.start())), default=0)
+            sent = [w for w in re.split(r"[\s\-()\"\u201c\u201d]+", low[sent_start:m.start()]) if w]
+            gi = len(sent) - len(words) + i - 1                               # index of the term's own negator in the sentence
+            if gi < 0 or sent[len(sent) - len(words):] != words:
+                return True                                                  # the clause is not the sentence's tail: a doubt
+            joined = gi > 0 and sent[gi - 1].strip(",") in ("and", "or", "nor") or (
+                sent[gi][0] == "\u05d5" and sent[gi] not in cls._MULTI_NEGATORS)
+            # a token that is only commas ("game , not") is no word: skipped, not read (round 7: bare("") raised IndexError)
+            if not joined and any(w.strip(",") in cls._MULTI_NEGATORS or bare(w.strip(",")) in cls._MULTI_NEGATORS
+                                  for w in sent[:gi] if w.strip(",")):
+                return True
+            if any(not (w in cls._MULTI_SUBJECT or w in cls._MULTI_FILLER or w in cls._MULTI_NEGATORS
+                        or bare(w) in cls._MULTI_NEGATORS or bare(w) in cls._MULTI_FILLER) for w in before):
+                return True                                                  # "why not", "make ... that is not": a request
+        return False
 
     @staticmethod
     def _has_any(text: str, *terms: str) -> bool:

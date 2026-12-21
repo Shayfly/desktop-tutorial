@@ -182,6 +182,18 @@
     g.hero = function () { if (heroKeyed) return heroKeyed; if (!ready(heroImg)) return null; try { heroKeyed = keyOut(heroImg); } catch (e) { heroKeyed = null; } return heroKeyed; };
     g.stage = function (i) { var im = stageImgs[i]; return ready(im) ? im : null; };
     g.stageCount = stageImgs.length;
+    // every other generated picture (game_studio_art.draw_sprites): a transparent sprite per role the game named. g.drawSprite draws the picture, or calls the
+    // game's own code-drawn fallback ONLY when that role has no picture (it fell back, or it has not loaded); both are counted per role for the probe.
+    var spriteImgs = {}, spriteUse = {};
+    Object.keys(ART.sprites || {}).forEach(function (r) { var im = new Image(); im.__role = r; im.src = ART.sprites[r]; spriteImgs[r] = im; });
+    function use(r) { return spriteUse[r] || (spriteUse[r] = { draws: 0, fallback: 0, loading: 0 }); }
+    function pending(im) { return !!im && !im.complete; }      // declared and still loading: the fallback drawn meanwhile is counted apart
+    g.sprite = function (role) { var im = spriteImgs[role]; return ready(im) ? im : null; };
+    g.drawSprite = function (c, role, x, y, h, o, fallback) {
+      var im = g.sprite(role);
+      if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
+      if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
+      if (typeof fallback === 'function') fallback(c); return false; };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -194,7 +206,10 @@
       var cw = c2.canvas.width, ch = c2.canvas.height;
       var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
       return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
-    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } return rawDraw.apply(c2, arguments); };
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } return rawDraw.apply(c2, arguments); };
+    function spriteStats() { var roles = {}, names = Object.keys(spriteImgs).concat(Object.keys(spriteUse).filter(function (r) { return !spriteImgs[r]; })), drawn = 0;
+      names.forEach(function (r) { var u = use(r); roles[r] = { declared: !!spriteImgs[r], loaded: ready(spriteImgs[r]), draws: u.draws, fallback: u.fallback, loading: u.loading }; if (spriteImgs[r] && u.draws) drawn += 1; });
+      return { declared: Object.keys(spriteImgs).length, loaded: Object.keys(spriteImgs).filter(function (r) { return ready(spriteImgs[r]); }).length, drawn: drawn, roles: roles }; }
     var rawFillText = c2.fillText, rawStrokeText = c2.strokeText;
     // A drawn string with a counter AND a step word is kept for the probe (at most 60 different ones; one more sets counterOverflow, which the probe reports: it is never dropped silently).
     function textArgs(a) { var args = Array.prototype.slice.call(a); if (typeof args[0] === 'string') { args[0] = isolate(args[0]); if ((args[0].indexOf(LRI) >= 0 || WORD_COUNTER_RE.test(args[0])) && STEP_RE.test(args[0]) && !counterTexts[args[0]]) { if (Object.keys(counterTexts).length < 60) counterTexts[args[0]] = 1; else counterOverflow = true; } } return args; }
@@ -547,7 +562,7 @@
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
-                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws } }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
+                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
                                     hud: { box: hudBox, top: g.safe.top }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.

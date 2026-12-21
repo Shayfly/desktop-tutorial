@@ -25,8 +25,26 @@ SECRETS = {
     'anthropic': 'x-api-key: sk-ant-api03-' + 'abcdefghijklmnopqrstuvwx',
     'redis_url': 'connect rediss://default:' + 'S3cretPassw0rd' + '@eu1.upstash.io:6379',
 }
+SECRETS.update({
+    'stripe_live': 'charge failed sk_live_' + '51habcdefghijklmnopqrstuvwxyz',                  # invented, the Stripe shape
+    'stripe_restricted': 'using rk_live_' + '51habcdefghijklmnopqrstuvwxyz' + ' for refunds',
+    'slack_bot': 'post with xoxb-' + '123456789012-1234567890123-abcdefghijklmnopqrstuvwx',   # invented, the Slack shape
+    'slack_user': 'oauth xoxp-' + '123456789012-1234567890123-abcdefghijklmnopqrstuvwx',
+    'slack_other': 'xox' + 'a-2-123456789012-abcdefghijkl xox' + 'r-123456789012-abcdefghijkl xox' + 's-123456789012-abcdefghijkl',
+    'stripe_test': 'sandbox sk_test_' + '51habcdefghijklmnopqrstuvwxyz',
+    'stripe_restricted_test': 'rk_test_' + '51habcdefghijklmnopqrstuvwxyz',
+    'stripe_webhook': 'whsec_' + 'abcdefghijklmnopqrstuvwxyz012345',
+    'slack_config': 'xoxe-1-' + 'abcdefghijklmnopqrstuvwxyz0123',
+    'slack_app': 'xapp-' + '1-A0123456789-' + '1234567890123-abcdefghijklmnopqrstuvwx',
+})
 LEAKS = {'google': GOOGLE, 'github': 'a1B2c3D4e5F6g7H8i9J0', 'github_pat': 'abcdefghijklmnopqrstuvwxyz',
          'replicate': 'AbCdEfGhIjKlMnOpQrSt', 'anthropic': 'abcdefghijklmnopqrstuvwx', 'redis_url': 'S3cretPassw0rd'}
+
+LEAKS.update({'stripe_live': '51habcdefghijklmnopqrstuvwxyz', 'stripe_restricted': '51habcdefghijklmnopqrstuvwxyz',
+              'slack_bot': '1234567890123-abcdefghijklmnopqrstuvwx', 'slack_user': '1234567890123-abcdefghijklmnopqrstuvwx',
+              'slack_other': 'abcdefghijkl', 'stripe_test': '51habcdefghijklmnopqrstuvwxyz',
+              'stripe_restricted_test': '51habcdefghijklmnopqrstuvwxyz', 'stripe_webhook': 'abcdefghijklmnopqrstuvwxyz012345',
+              'slack_config': 'abcdefghijklmnopqrstuvwxyz0123', 'slack_app': '1234567890123-abcdefghijklmnopqrstuvwx'})
 
 
 class TheLayerKnowsTheProviders(unittest.TestCase):
@@ -38,6 +56,81 @@ class TheLayerKnowsTheProviders(unittest.TestCase):
         sha = 'f6152ea8c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8'
         text = f'deploy {sha} build bld_4f3b3514edd34776b096bf20fd66cc58 https://example.com/a?b=1'
         self.assertEqual(redact(text), text)
+
+
+class StripeAndSlackShapes(unittest.TestCase):
+    FAKE = 'sk_live_' + 'FAKEfakeFAKEfake0123456789'
+    FAKE_SLACK = 'xox' + 'b-123456789012-1234567890123-FAKEfakeFAKEfake01234567'      # built, never a literal
+    # text that only looks like a key: the log filter keeps it, and so does the publish gate
+    NOT_KEYS = ['task_live_value = 3', 'sk_live_short', 'pk_live_51habcdefghijklmnopqrstuvwxyz', 'the sk_live_ prefix of a Stripe key',
+                'xoxo-hugs-and-kisses-forever-friends', 'xoxb-short', 'box-123456789012-1234567890123',
+                'xoxz-123456789012-1234567890123-abcdefghijklmnop', 'whsec_short']
+    # words that END in a key prefix: the log filter has no left boundary and may redact them (an over-redacted log line
+    # does no harm), but the publish gate (scan_text) has one and must not block a site over them
+    WORDS = [w + '_abcdefghijklmnopqrstuvwxyz' for w in ('de' + 'sk_test', 'ri' + 'sk_live', 'mar' + 'k_live')]   # built, never a literal
+    # what a log can put in front of or behind a key; every one of them kept a key visible when a word boundary was used
+    AROUND = {'json_newline': 'boom\\n{k}', 'json_tab': 'a\\t{k}', 'json_formfeed': 'a\\f{k}', 'ansi': '\x1b[32m{k}\x1b[0m',
+              'ansi_two_codes': '\x1b[0;32m{k}', 'ansi_24bit': '\x1b[38;2;255;0;0m{k}', 'ansi_erase_line': '\x1b[K{k}',
+              'ansi_repr': '\\x1b[32m{k}', 'ansi_octal': '\\033[32m{k}', 'ansi_json': '\\u001b[32m{k}',
+              'json_lt': '\\u003c{k}', 'json_quote': '\\u0022{k}\\u0022', 'percent20': 'q=Bearer%20{k}',
+              'percent2520': 'q=Bearer%2520{k}', 'after_underscore': 'KEY_{k}', 'before_underscore': '{k}_old',
+              'before_accent': '{k}\u00e9', 'quoted': '"{k}"'}
+    # a template a customer may publish in a .env.example: the site gate must not block it
+    TEMPLATES = ['SLACK_BOT_TOKEN=xoxb-your-bot-token', 'xoxp-xxxxxxxxxxxx', 'paste your xoxb-token-from-the-app page',
+                 'STRIPE_SECRET=sk_test_' + 'X' * 24, 'def sk_test_paymentintentflow(): pass',
+                 'WEBHOOK=whsec_' + 'x' * 28, 'xoxb-' + '0' * 12 + '-' + '0' * 13 + '-' + 'a' * 24]
+
+    def test_each_shape_becomes_the_marker(self):
+        for name in ('stripe_live', 'stripe_restricted', 'slack_bot', 'slack_user', 'stripe_test', 'stripe_restricted_test',
+                     'stripe_webhook', 'slack_config', 'slack_app'):
+            self.assertIn('[REDACTED]', redact(SECRETS[name]), name)
+
+    def test_a_key_is_removed_wherever_the_log_puts_it(self):
+        from omni_prod.evidence_export import redact as export_redact
+        for kind, fake in (('stripe', self.FAKE), ('slack', self.FAKE_SLACK)):       # each kind alone: one boundary on Slack only must fail
+            for where, shape in self.AROUND.items():
+                text = shape.format(k=fake)
+                self.assertNotIn(fake, redact(text), (kind, where))
+                self.assertNotIn(fake, export_redact(text), (kind, where))
+
+    def test_text_that_only_looks_similar_is_untouched(self):
+        from omni_prod.evidence_export import redact as export_redact
+        for text in self.NOT_KEYS:
+            self.assertEqual(redact(text), text, text)
+            if len(text) < 48:                                    # the export has its own rule for 48+ characters of anything
+                self.assertEqual(export_redact(text), text, text)
+
+    def test_the_tree_scan_finds_a_key_and_lets_a_template_through(self):
+        from omni_prod import secret_scan
+        for name in ('stripe_live', 'stripe_test', 'stripe_restricted_test', 'stripe_webhook', 'slack_bot', 'slack_user',
+                     'slack_config', 'slack_app'):
+            self.assertTrue(secret_scan.scan_text(SECRETS[name], path='a.py'), name)
+        for text in self.NOT_KEYS + self.WORDS + self.TEMPLATES:
+            self.assertEqual(secret_scan.scan_text(text, path='a.py'), [], text)
+
+    def test_a_template_does_not_hide_a_real_key_on_the_same_line(self):
+        from omni_prod import secret_scan
+        template = 'sk_test_' + 'X' * 24
+        real = SECRETS['stripe_live']
+        slack_template, slack_real = 'xoxp-xxxxxxxxxxxx', SECRETS['slack_bot']
+        for line in (f'var a = "{template}", b = "{real}";', f'var a = "{real}", b = "{template}";',
+                     f'{slack_template} then {slack_real}'):
+            self.assertTrue(secret_scan.scan_text(line, path='a.js'), line)
+        self.assertEqual(secret_scan.scan_text(f'a = "{template}", b = "{template}"', path='a.js'), [])
+
+    def test_every_strict_scan_match_is_also_redacted(self):
+        from omni_prod import secret_scan
+        for name, text in SECRETS.items():
+            if secret_scan.scan_text(text, path='a.py'):
+                self.assertNotEqual(redact(text), text, name)
+
+    def test_the_copies_equal_the_source_pattern_and_flags(self):
+        from omni_prod import evidence_export as ex, secret_scan
+        for source, copy in ((secret_redaction.STRIPE_KEY, ex._STRIPE_KEY), (secret_redaction.SLACK_TOKEN, ex._SLACK_TOKEN)):
+            self.assertEqual((copy.pattern, copy.flags), (source.pattern, source.flags))
+        scan = dict(secret_scan._PATTERNS)
+        for kind in ('stripe_key', 'slack_token'):
+            self.assertEqual(scan[kind].flags, secret_redaction.STRIPE_KEY.flags, kind)      # no re.I: sk_LIVE_ is not a key
 
 
 class EveryLoggerGoesThroughIt(unittest.TestCase):

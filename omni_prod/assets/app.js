@@ -2073,7 +2073,10 @@ function renderPlan() {
     // Never imply that editing the request is the only remedy for a missing
     // provider quote. A configured-but-unpriced capability needs operator
     // pricing or an explicit, user-approved scope change.
-    if (p.blockers.some(b => b.code === 'cost_quote_unknown' || b.code === 'cost_quote_unavailable')) {
+    // 2026-12-20: with a cost_quote_unknown blocker its own title says the same sentence, so adding quoteUnverified showed two
+    // near-identical red lines (the owner's phone). The line is added only when no title already says it.
+    if (p.blockers.some(b => b.code === 'cost_quote_unknown' || b.code === 'cost_quote_unavailable')
+        && !titles.includes(t('b_cost_quote_unknown'))) {
       titles.push(t('quoteUnverified'));
     }
     kids.push(h('h3', {}, t('blockersTitle')), h('ul', { class: 'blockers' }, titles.map(x => h('li', {}, x))),

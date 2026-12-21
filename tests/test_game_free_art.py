@@ -263,13 +263,20 @@ def test_a_repair_round_reuses_the_art_and_makes_no_second_call():
         def submit(self, *a, **kw):
             self.submits += 1
             return self.inner.submit(*a, **kw)
+
+        def stored(self, *a, **kw):              # since #842 a stored picture is read without a submit: a second art pass is counted here too
+            self.lookups += 1
+            return self.inner.stored(*a, **kw)
     counting = Counting(provider(Transport()))
-    s, gw, _ = build(GA.ArtPlan(counting, lambda x: x, PHOTO, CONSENT))
-    calls = counting.submits
+    counting.lookups = 0
+    translations = []
+    s, gw, _ = build(GA.ArtPlan(counting, lambda x: translations.append(x) or x, PHOTO, CONSENT))
+    calls, lookups, translated = counting.submits, counting.lookups, len(translations)
     assert calls == 1 + GA.STAGES
     B.FreeRepairer(gw, s).repair(spec=None, repo_summary={}, failures=[{'acceptance_id': 'A', 'message': 'input_ignored'}])
     B.FreeGenerator(gw, s).generate(None)                  # a second generation of the same build (a retried attempt) as well
     assert counting.submits == calls
+    assert (counting.lookups, len(translations)) == (lookups, translated)          # the art was not made again at all: no lookup, no second translation
 
 
 def test_when_the_provider_is_down_the_game_is_built_without_art_and_says_so():
