@@ -53,6 +53,10 @@ import re
 import tempfile
 from pathlib import Path
 
+# The probe is shipped to the browser sandbox as ONE file (see probe_source below), so it imports nothing from the package: this table is a copy of
+# omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
+IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
+
 DESKTOP = {'width': 1280, 'height': 800}
 PHONE = {'width': 390, 'height': 844}
 PHONE_SIDEWAYS = {'width': 844, 'height': 390}
@@ -597,6 +601,8 @@ def serve_dir(directory: str):
     import threading
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
+        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **IMAGE_TYPES}     # as the game's own app.py serves them (omni_prod/game_serve.py)
+
         def log_message(self, *args):
             pass
 

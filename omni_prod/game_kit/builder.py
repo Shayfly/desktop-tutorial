@@ -23,6 +23,7 @@ import os
 import re
 
 from ..autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
+from ..game_serve import SERVER_APP
 from ..output_continuation import customer_text
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
@@ -103,10 +104,7 @@ if __name__ == '__main__':
 def _files(definition: dict, images: dict, report: ART.ArtReport, design: dict | None = None) -> dict[str, str]:
     from ..repository_assets import envelope
     html = build_html(definition)
-    server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
-              '    def log_message(self, *a):\n        pass\n\n\n'
-              'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
-              "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+    server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
                 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'],

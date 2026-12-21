@@ -42,13 +42,19 @@ padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-b
 .padside.right{margin-left:auto}      /* the buttons stay on the right when there is no left side (a joystick is its own element): space-between would put a lone side on the LEFT, on top of the joystick */
 @media (max-width:480px){.padside:not(.right)~.padside.right{flex-direction:column-reverse;align-items:flex-end}}      /* two action buttons beside direction buttons do not fit side by side on a phone held upright: stacked */
 .padside.dpad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:72px 72px;gap:6px}.d-up{grid-area:1/2}.d-left{grid-area:2/1}.d-down{grid-area:2/2}.d-right{grid-area:2/3}
-.tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,14,30,.4);color:#fff;font-size:28px;line-height:1;
-touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-.tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb{position:relative}
+.tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:1.5px solid rgba(255,255,255,.32);color:#fff;font-size:28px;line-height:1;
+background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 55%),rgba(10,14,30,.62);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 16px rgba(0,0,0,.28);
+touch-action:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.tb.act{width:88px;height:88px;background:linear-gradient(180deg,rgba(255,236,170,.3),rgba(255,209,102,.06) 60%),rgba(40,30,8,.62);border-color:rgba(255,214,120,.75);font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.55)}.tb{position:relative}
+.tb.dir{font-size:0;color:transparent}      /* an arrow is a drawn chevron, never a text glyph: the glyph is a different picture on every phone (the same reason as the icons) */
+.tb.dir::before{content:"";position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;background:#fff;
+clip-path:polygon(64% 14%,80% 30%,56% 50%,80% 70%,64% 86%,20% 50%)}
+/* by the button's own aria-label (a 'lr' pad has no d-left / d-right class, a dpad has both: the label is the one thing both lay out) */
+.tb.dir[aria-label=right]::before{transform:rotate(180deg)}.tb.dir[aria-label=up]::before{transform:rotate(90deg)}.tb.dir[aria-label=down]::before{transform:rotate(-90deg)}
 .tb .ring{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none;fill:none;stroke-width:6;stroke-linecap:round}
 .tb .ring .track{stroke:rgba(255,255,255,.18)}.tb .ring .fill{stroke:#ffd166}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
-.stick{position:fixed;width:112px;height:112px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);pointer-events:none}
-.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.5}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55)}
+.stick{position:fixed;width:112px;height:112px;border-radius:50%;border:1.5px solid rgba(255,255,255,.32);background:radial-gradient(circle at 50% 40%,rgba(30,36,56,.68),rgba(10,14,30,.76) 70%);box-shadow:inset 0 2px 10px rgba(0,0,0,.22);pointer-events:none}
+.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.9}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 32%,rgba(255,255,255,.85),rgba(255,255,255,.45));box-shadow:0 3px 10px rgba(0,0,0,.3)}
 """
 
 
