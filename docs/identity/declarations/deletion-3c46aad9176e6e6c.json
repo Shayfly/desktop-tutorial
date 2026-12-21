@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs_refresh.py",
+ "deleted_sha256": "2f791bbd9cfc57f717c4bfb01ef15336d7108562181b187a9e820a1228539145",
+ "reason": "--from-log rebuilds the table from job logs; the flag check and its message now know three flags; the usage text lists the new mode",
+ "pr": "866",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
+}

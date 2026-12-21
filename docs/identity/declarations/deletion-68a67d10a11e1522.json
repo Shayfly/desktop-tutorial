@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shard_cost_table.py",
+ "deleted_sha256": "1ae271477dad6a37b0a5b5e783554c98c5ec191cbf56f23f066b6370331a6e56",
+ "reason": "the balance measure uses only the files the table lists (a new file is covered by the toy tests), so NC4 no longer depends on how many files the table lacks; two tests are added",
+ "pr": "866",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
+}

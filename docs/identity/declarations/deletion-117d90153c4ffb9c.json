@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/ci_shard_costs.json",
+ "deleted_sha256": "0235861c490650264d684c332150eee24b49f64e966eb39725226cd011847eb1",
+ "reason": "NC4 expects only the two toy tests; NC12 to NC14 are added",
+ "pr": "866",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: awaiting the main session's separate reviewer and the owner's signature (task instruction 2026-12-20); reviewed_at is the date the record was prepared, because the loader refuses a record without a date: the signer replaces it"
+}
