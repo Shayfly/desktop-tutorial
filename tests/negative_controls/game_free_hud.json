@@ -558,6 +558,23 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "NCH29",
+   "what": "the probe asks for more of the whole screen than the prompt says (30% to 35%): the prompt and the probe disagree",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "MIN_SCREEN_SHARE = 0.30 ",
+     "new": "MIN_SCREEN_SHARE = 0.35 "
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_free"
+   ],
+   "expect_failed": [
+    "test_pair_game_free"
+   ]
   }
  ]
 }

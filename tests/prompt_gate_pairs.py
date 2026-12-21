@@ -965,6 +965,7 @@ def _must_name(text: str, names: tuple) -> None:
 # the playing area the prompt asks for is the one the probe measures (probe.MIN_PLAY_AREA), and a game written the way the prompt teaches (g.play, g.track) is accepted by the guard
 GAME_FREE = dataclasses.replace(GAME_FREE, checks=GAME_FREE.checks + (
     Number('SYSTEM', r'at least (\d+)% of the screen', lambda: round(_gf_probe().MIN_PLAY_AREA * 100), 'the share of the screen the declared playing area must cover'),
+    Number('SYSTEM', r'at least (\d+)% of the whole screen', lambda: round(_gf_probe().MIN_SCREEN_SHARE * 100), 'the share of the WHOLE screen the declared playing area must also cover (#839)'),
     Corpus((GAME_DECLARES,), game_code_problems, 'a game that declares g.play and g.track as the prompt teaches', prompt='SYSTEM'),
     Custom('SYSTEM', lambda text: _must_name(text, ('g.play = {x, y, w, h}', 'g.track(obj)', 'controls.move')), 'the prompt names the declarations the probe requires')))
 
