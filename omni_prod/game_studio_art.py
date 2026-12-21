@@ -142,12 +142,16 @@ _ISOLATED = ('isolated on a fully transparent background, nothing behind it: no 
              'no checkerboard pattern')
 
 
+# A pose is NOT asked as a transparent picture (reference + transparency is not documented by Google): it is drawn on a flat green like the hero and keyed out here (key_pose).
+_GREEN = 'on one flat, solid, bright green background (#00ff00): no ground, no shadow, no scenery, no frame, nothing else, and no green anywhere on the character'
+
+
 def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False) -> str:
     """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
     a transparent background, game_kit.art)."""
     lines = [style_anchor(english),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
-             f'around it, {_ISOLATED}.']
+             f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
     if kind == 'pose':
         if not reference:
             raise ValueError('a pose is always asked with the hero as its reference')
@@ -157,6 +161,56 @@ def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False
         lines.append('The attached image is the hero of this same game: match its art style, line, rendering and palette'
                      + ('.' if kind == 'hero' else '; draw this subject, not the hero.'))
     return '\n'.join(lines + [NEGATIVE])
+
+
+POSE_MIN_BORDER_KEYED = 0.90        # of the pixels on the picture's outer ring, the share the key must remove: less means the background is not the flat green
+POSE_MIN_CLEAR, POSE_MIN_FIGURE = 0.05, 0.02       # of all the pixels: at least this much is background (cleared) and at least this much is the character (kept)
+POSE_ASPECT_TOLERANCE = 0.15       # |pose width/height / hero width/height - 1|: a pose of another shape than its reference is not the same character at the same scale
+
+
+def key_pose(data: bytes, reference: bytes) -> bytes:
+    """The pose picture Google drew on flat green, as a transparent PNG: the same key as the hero's in the browser (studio.js keyOut: green dominance over the larger of red
+    and blue, a soft edge, the green spill taken off the edge), run here so every refusal is a number the build report can carry. Raises ArtError (fail closed, the pose is
+    drawn in code with the reason) when the picture is not the hero's shape, when its background was not the flat green (the ring of the picture is not cleared), when
+    nothing was cleared or nothing was kept."""
+    import io
+    from PIL import Image, UnidentifiedImageError
+    try:
+        im, ref = Image.open(io.BytesIO(data)), Image.open(io.BytesIO(reference))
+        im.load()
+        ref_w, ref_h = ref.size
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ArtError(f'the pose or its reference is not an image: {exc}') from exc
+    w, h = im.size
+    shape = (w / h) / (ref_w / ref_h)
+    if abs(shape - 1) > POSE_ASPECT_TOLERANCE:
+        raise ArtError(f'the pose is {w}x{h} and its reference {ref_w}x{ref_h}: not the same shape (off by {abs(shape - 1):.0%}, at most {POSE_ASPECT_TOLERANCE:.0%})')
+    if h > 720:
+        im = im.resize((max(1, round(w * 720 / h)), 720), Image.LANCZOS)
+        w, h = im.size
+    raw = im.convert('RGB').tobytes()
+    px = list(zip(raw[0::3], raw[1::3], raw[2::3]))
+    out, cleared, kept = [], 0, 0
+    for r, g, b in px:
+        dom, a = g - max(r, b), 255
+        if g > 90 and dom > 36:
+            a = round(255 * min(1.0, max(0.0, 1 - (dom - 36) / 70)))
+        if 0 < a < 255 or dom > 14:
+            g = min(g, max(r, b) + 8)
+        out.append((r, g, b, a))
+        cleared += a == 0
+        kept += a > 40
+    ring = [i for i in range(w * h) if i % w < 2 or i % w >= w - 2 or i // w < 2 or i // w >= h - 2]
+    share = sum(1 for i in ring if out[i][3] == 0) / max(1, len(ring))
+    if share < POSE_MIN_BORDER_KEYED:
+        raise ArtError(f'the pose has no flat green background: only {share:.0%} of its outer ring was cleared by the key (at least {POSE_MIN_BORDER_KEYED:.0%})')
+    if cleared / (w * h) < POSE_MIN_CLEAR or kept / (w * h) < POSE_MIN_FIGURE:
+        raise ArtError(f'after the key the pose is {cleared / (w * h):.0%} clear and {kept / (w * h):.0%} character: not a character on a green ground')
+    keyed = Image.new('RGBA', (w, h))
+    keyed.putdata(out)
+    buf = io.BytesIO()
+    keyed.save(buf, format='PNG')
+    return buf.getvalue()
 
 
 def parse_sprites(raw) -> tuple[list[dict], list[str]]:
@@ -572,9 +626,11 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
                     raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
                 data, mime = _ask(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio='1:1',
                                   prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
-                                  consent=consent if person else None, shows_person=person, transparent=True, note=note, spend=art.spend, lock=art.lock)
+                                  consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
             finally:
                 _settle_slot(art, f'sprite-{role}', note)
+            if kind == 'pose':                                    # drawn on green with the hero as reference: keyed here, closed on the three failures (key_pose)
+                data, mime = key_pose(data, ref[0]), 'image/png'
             if mime != 'image/png':
                 raise ArtError(f'a sprite must be a PNG with transparency, not {mime}')
             data, mime = _fit_png(data, role, sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)
@@ -622,8 +678,24 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
                     apply(futures[f], 'late', None, {'role': futures[f]['role']}, None)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
+    _whole_walks(art)
     _cost(art, provider, build_id)
     return art
+
+
+def _whole_walks(art: ArtResult) -> None:
+    """A walk is two pictures that alternate. When only one of <hero>-walk-a / <hero>-walk-b has a picture (the other fell back, was refused by key_pose, or was never named), the one that
+    exists is NOT drawn alone: the whole walk is drawn by the game's code, and the report says why (owner's coordinator, 2026-12-21). The paid request stays counted against the cap."""
+    rep = art.report
+    for role in sorted(art.sprites):
+        for mine, other in (('-walk-a', '-walk-b'), ('-walk-b', '-walk-a')):
+            if role.endswith(mine) and role[:-len(mine)] + other not in art.sprites:
+                reason = f'its walk partner {role[:-len(mine)] + other!r} has no picture, so the whole walk is drawn in code (a walk is two pictures that alternate)'
+                path = art.sprites.pop(role)
+                art.files.pop(path, None)
+                rep['images'][:] = [i for i in rep.get('images', []) if i['role'] != role]
+                rep['failed'].append({'role': role, 'reason': reason})
+                _role(art, role, 'pose', reason=reason)
 
 
 def public_report(report: dict) -> dict:

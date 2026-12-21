@@ -3,13 +3,46 @@
 its journal, the cap and the builder's note are the real code. No live call, no money: whether Google keeps the character consistent is NOT tested here
 (not tested live; the owner sees it in his own build). Mutations: tests/negative_controls/game_free_poses.json."""
 import base64
+import io
+import json
 import re
+
+from PIL import Image, ImageDraw
 
 import pytest
 
 from omni_prod import game_studio_art as GA
 from omni_prod.game_free import builder as B
 from tests.test_game_free_sprites import CONSENT, OWNER, PHOTO, Transport, art_for, provider
+
+def pose_png(size=(128, 128), ground=(0, 255, 0), figure=(200, 40, 40)) -> bytes:
+    """What Google is asked for: a character on one flat green ground."""
+    im = Image.new('RGB', size, ground)
+    ImageDraw.Draw(im).ellipse((size[0] // 4, size[1] // 6, size[0] * 3 // 4, size[1] * 5 // 6), fill=figure)
+    out = io.BytesIO()
+    im.save(out, format='PNG')
+    return out.getvalue()
+
+
+class PoseTransport(Transport):
+    """Transport that answers a pose request (opaque, with the hero as reference, on green) with `answer`; `fail_pose` is a substring of the pose prompt whose request raises."""
+
+    def __init__(self, answer=None, fail_pose=None, **kw):
+        super().__init__(**kw)
+        self.answer, self.fail_pose = answer or pose_png(), fail_pose
+
+    def __call__(self, req, **kwargs):
+        body = json.loads(req.data)
+        prompt = body['contents'][0]['parts'][0]['text']
+        if 'only the pose changes' not in prompt:
+            return super().__call__(req, **kwargs)
+        self.calls.append({'url': req.full_url, 'body': body})
+        if self.fail_pose and self.fail_pose in prompt:
+            raise OSError('boom')
+        answer = self.answer(prompt) if callable(self.answer) else self.answer
+        return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {
+            'mimeType': 'image/png', 'data': base64.b64encode(answer).decode()}}]}}]}).encode())
+
 
 HERO = {'role': 'pilot', 'kind': 'hero', 'look': 'a girl pilot in an orange suit'}
 
@@ -27,7 +60,7 @@ def text(call):
 
 
 def drawn(mode='off', sprites=None, t=None):
-    t = t or Transport()
+    t = t or PoseTransport()
     p = provider(t)                                                                # ONE provider (one journal) for the backgrounds and the sprites, as the worker has
     art = art_for(p)
     first = len(t.calls)
@@ -86,7 +119,7 @@ def test_a_pose_without_a_hero_picture_is_not_asked_and_the_report_says_why():
 
 
 def test_with_the_hero_cartoon_of_a_photo_the_poses_follow_that_hero_and_the_person_gate_stays_on():
-    t = Transport()
+    t = PoseTransport()
     p = provider(t)
     art = art_for(p, photo=PHOTO, consent=CONSENT)
     assert art.hero                                                                # the cartoon of the owner's photo (green) is the reference when no hero sprite exists
@@ -134,3 +167,43 @@ def test_a_build_without_an_art_plan_is_the_same_as_on_main_the_model_hears_noth
     assert 'sprite_art' not in out and 'pose' not in str(out)
     on = {'OMNI_GAME_FREE_ART': 'owner'}
     assert GA.art_enabled(OWNER, on) is True and GA.art_enabled('usr_someone_else', on) is False and GA.art_enabled(OWNER, {}) is False
+
+
+# ---- a pose is drawn on green and keyed here; every failure closes to the game's own code, with its reason (coordinator 2026-12-21) ------------------
+def reasons(art):
+    return {r['role']: r['reason'] for r in art.report['failed']}
+
+
+def test_a_pose_is_asked_on_flat_green_not_as_a_transparent_picture_and_lands_as_a_keyed_png():
+    t, art, asked = drawn(sprites=[HERO] + poses('jump'))
+    pose = asked[-1]
+    assert pose['body']['generationConfig']['imageConfig'].get('background') != 'TRANSPARENT' and '#00ff00' in text(pose)
+    data, mime = art.files[art.sprites['pilot-jump']]
+    im = Image.open(io.BytesIO(data)).convert('RGBA')
+    assert mime == 'image/png' and im.getpixel((0, 0))[3] == 0 and im.getpixel((im.width // 2, im.height // 2))[3] == 255     # the ground is cleared, the character is kept
+
+
+def test_a_pose_that_comes_back_with_no_green_ground_falls_back_to_the_code():
+    t, art, asked = drawn(sprites=[HERO] + poses('jump'), t=PoseTransport(answer=pose_png(ground=(255, 255, 255))))
+    assert 'pilot-jump' not in art.sprites and 'no flat green background' in reasons(art)['pilot-jump']
+
+
+def test_a_pose_of_another_shape_than_the_hero_falls_back_to_the_code():
+    t, art, asked = drawn(sprites=[HERO] + poses('jump'), t=PoseTransport(answer=pose_png(size=(160, 90))))
+    assert 'pilot-jump' not in art.sprites and 'not the same shape' in reasons(art)['pilot-jump']
+
+
+def test_a_pose_whose_request_fails_falls_back_to_the_code_and_the_build_goes_on():
+    t, art, asked = drawn(sprites=[HERO] + poses('jump', 'action'), t=PoseTransport(fail_pose='pose jump'))
+    assert 'pilot-jump' not in art.sprites and 'OSError' in reasons(art)['pilot-jump'] and 'pilot-action' in art.sprites
+
+
+def test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_the_other_poses_stay():
+    t, art, asked = drawn(t=PoseTransport(fail_pose='pose walk-b'))
+    assert 'pilot-walk-a' not in art.sprites and 'pilot-walk-b' not in art.sprites
+    assert 'walk partner' in reasons(art)['pilot-walk-a'] and 'OSError' in reasons(art)['pilot-walk-b']
+    assert {'pilot', 'pilot-jump', 'pilot-action'} <= set(art.sprites)
+    assert not any(i['role'] == 'pilot-walk-a' for i in art.report['images']) and not any('walk-a' in p for p in art.files)
+    rows = {r['role']: r for r in art.report['roles']}
+    assert rows['pilot-walk-a']['source'] == 'fallback'
+    assert len([c for c in t.calls if 'pose walk' in text(c)]) == 2                                   # both were paid for; they still count against the cap

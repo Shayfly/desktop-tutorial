@@ -176,6 +176,91 @@
    ]
   },
   {
+   "id": "P11",
+   "what": "a pose with no flat green ground (the ring of the picture not cleared) is used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if share < POSE_MIN_BORDER_KEYED:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_that_comes_back_with_no_green_ground_falls_back_to_the_code"
+   ],
+   "expect_failed": [
+    "test_a_pose_that_comes_back_with_no_green_ground_falls_back_to_the_code"
+   ]
+  },
+  {
+   "id": "P12",
+   "what": "a pose of another shape than its reference is used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if abs(shape - 1) > POSE_ASPECT_TOLERANCE:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_of_another_shape_than_the_hero_falls_back_to_the_code"
+   ],
+   "expect_failed": [
+    "test_a_pose_of_another_shape_than_the_hero_falls_back_to_the_code"
+   ]
+  },
+  {
+   "id": "P13",
+   "what": "a failed pose request escapes instead of falling back to the code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the game draws this role in code",
+     "new": "        except ValueError as exc:                                  # noqa: BLE001"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_whose_request_fails_falls_back_to_the_code_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_pose_whose_request_fails_falls_back_to_the_code_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "P14",
+   "what": "one picture of a walk is drawn alone when its partner failed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    _whole_walks(art)\n    _cost(",
+     "new": "    _cost("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_the_other_poses_stay"
+   ],
+   "expect_failed": [
+    "test_when_one_picture_of_the_walk_fails_the_whole_walk_is_drawn_in_code_and_the_other_poses_stay"
+   ]
+  },
+  {
+   "id": "P15",
+   "what": "a pose is asked as a transparent picture instead of on green",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "transparent=kind != 'pose', note=note",
+     "new": "transparent=True, note=note"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_poses.py::test_a_pose_is_asked_on_flat_green_not_as_a_transparent_picture_and_lands_as_a_keyed_png"
+   ],
+   "expect_failed": [
+    "test_a_pose_is_asked_on_flat_green_not_as_a_transparent_picture_and_lands_as_a_keyed_png"
+   ]
+  },
+  {
    "id": "PB1",
    "what": "g.poseRole always gives the standing hero",
    "mutations": [
