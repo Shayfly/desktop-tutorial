@@ -1833,6 +1833,9 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
     excluded += [L('שמירת נתונים לאורך זמן — הנתונים בתצוגה המקדימה זמניים',
                    'Long-term data storage — preview data is temporary',
                    'حفظ البيانات على المدى الطويل — بيانات المعاينة مؤقتة')]
+    from .build_readiness import display_name       # what the customer removed with "I did not ask for this" (plain words, no warning)
+    from . import capability_dismissal as _CD
+    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]
     assumptions = [x for g in sections.values() for x in g if x['source'] in ('delegated', 'default')]
     # Plain-language semantic review before approval. Do not expose internal
     # capability keys, model diagnostics or provider pricing to the customer.

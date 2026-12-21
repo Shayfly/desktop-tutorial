@@ -39,7 +39,7 @@ const T = {
     dismissBtn:'לא ביקשתי את זה', dismissedTitle:'הסרתם מהתוכנית', dismissRestore:'החזר', dismissSaving:'מעדכנים את התוכנית…',
     dismissStillNeeded:'אי אפשר להסיר את זה: משהו אחר בתוכנית צריך את זה.', dismissFailed:'לא הצלחנו להסיר. נסו שוב.',
     dismissRemoved:n=>`הסרנו מהתוכנית: ${n}. המחיר עודכן.`, dismissRestored:n=>`החזרנו לתוכנית: ${n}. המחיר עודכן.`,
-    dismissApproveAgain:' כדי להתחיל לבנות צריך לאשר את התוכנית שוב: הכפתור למטה.', dismissReady:' אפשר להתחיל לבנות.',
+    dismissApproveAgain:' כדי להתחיל לבנות צריך לאשר את התוכנית שוב: הכפתור למטה.', dismissReady:' אפשר להתחיל לבנות.', dismissStillBlocked:' התוכנית עדיין חסומה: ',
     estimated:'הערכה', maximum:'מקסימום מאושר', questions:'שאלות לפני שמתחילים', blockersTitle:'מה חוסם כרגע',
     creditsRequired:'מחיר הבנייה (יורד מהיתרה שלכם)', creditsRemaining:'היתרה שלכם', quoteStatus:'המחיר',
     confirm:'לאשר ולהתחיל לבנות', editRequest:'עריכת הבקשה', costUnknown:'לא ניתן לחשב',
@@ -233,7 +233,7 @@ const T = {
     dismissBtn:'I did not ask for this', dismissedTitle:'You removed from the plan', dismissRestore:'Bring back', dismissSaving:'Updating the plan…',
     dismissStillNeeded:'This cannot be removed: something else in the plan needs it.', dismissFailed:'We could not remove it. Try again.',
     dismissRemoved:n=>`Removed from the plan: ${n}. The price is updated.`, dismissRestored:n=>`Brought back to the plan: ${n}. The price is updated.`,
-    dismissApproveAgain:' To start building, approve the plan again: the button below.', dismissReady:' You can start building.',
+    dismissApproveAgain:' To start building, approve the plan again: the button below.', dismissReady:' You can start building.', dismissStillBlocked:' The plan is still blocked: ',
     estimated:'Estimate', maximum:'Approved maximum', questions:'Questions before we start', blockersTitle:'What is blocking right now',
     creditsRequired:'Price of this build (taken from your balance)', creditsRemaining:'Your balance', quoteStatus:'The price',
     confirm:'Approve and start building', editRequest:'Edit request', costUnknown:'Cannot be calculated',
@@ -504,7 +504,7 @@ const T = {
     dismissBtn: "لم أطلب هذا", dismissedTitle: "أزلتم من الخطة", dismissRestore: "أعيدوه", dismissSaving: "نحدّث الخطة…",
     dismissStillNeeded: "لا يمكن إزالة هذا: شيء آخر في الخطة يحتاج إليه.", dismissFailed: "لم نتمكن من الإزالة. حاولوا مرة أخرى.",
     dismissRemoved: n => `أزلنا من الخطة: ${n}. تم تحديث السعر.`, dismissRestored: n => `أعدنا إلى الخطة: ${n}. تم تحديث السعر.`,
-    dismissApproveAgain: " لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.", dismissReady: " يمكنكم بدء البناء.",
+    dismissApproveAgain: " لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.", dismissReady: " يمكنكم بدء البناء.", dismissStillBlocked: " ما زالت الخطة محجوبة: ",
     infrastructure: "ما يحتاجه التطبيق",
     cost: "التكلفة",
     estimated: "تقدير",
@@ -1756,14 +1756,22 @@ async function dismissCapability(key, action) {
     const d = plan.dismissal || {};
     { const m = $('dismissMsg'); if (m) m.className = 'msg ok'; }       // what happened is good news, not an error
     const approveAgain = (plan.blockers || []).some(b => ['spec_not_approved', 'plan_not_verified', 'brief_stale'].includes(b.code));
-    say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '') + (approveAgain ? t('dismissApproveAgain') : plan.can_build ? t('dismissReady') : ''));
+    say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '') + (approveAgain ? t('dismissApproveAgain') : plan.can_build ? t('dismissReady')
+      : plan.blocked_reason && plan.blocked_reason.message ? t('dismissStillBlocked') + plan.blocked_reason.message : ''));
   } catch (e) {
     if (!stillOn(project)) return;
-    if (e instanceof ApiError && e.status === 409 && e.detail && e.detail.error === 'brief_stale') {
-      try { S.disc = await api(`${discPath()}?lang=${S.lang}`); } catch { /* keep the message */ }
-    }
-    renderPlan();
-    say(e instanceof ApiError && e.detail && e.detail.error === 'capability_still_needed' ? t('dismissStillNeeded') : t('dismissFailed'));
+    const code = e instanceof ApiError && e.detail ? e.detail.error : '';
+    let words = code === 'capability_still_needed' ? t('dismissStillNeeded') : t('dismissFailed');
+    if (e instanceof ApiError && e.detail && typeof e.detail.message === 'string' && e.detail.message && e.status === 409) words = e.detail.message;   // the server's words, in the customer's language
+    if (e instanceof ApiError && e.status === 409 && (code === 'brief_stale' || code === 'plan_refresh_failed')) {
+      // the request changed in the meantime (another tab, the chat): take the NEW revision and its plan, so the next tap carries it (review of #878, S2)
+      try {
+        S.disc = await api(`${discPath()}?lang=${S.lang}`);
+        S.plan = null; S.planRequest = null;
+        await requestBriefPlan(true);
+      } catch { renderPlan(); }
+    } else renderPlan();
+    say(words);
   }
 }
 async function requestBriefPlan(open = true) {

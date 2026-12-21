@@ -8,6 +8,7 @@ the plan has no matchmaking, no multiplayer and a price -- and stays so on the s
 rewritten in new words, and after a reload (a new read of the stored brief)."""
 import json
 import unittest
+from unittest.mock import patch
 
 from omni_prod import investor_app
 from tests.capability_dismissal_harness import Harness, HE_BRIEF, EN_BRIEF, blocker_codes, capability_keys
@@ -62,6 +63,20 @@ class DismissalOnTheRealPlan(unittest.TestCase):
                           'after': {'can_build': after['can_build'], 'build_authorization': after['build_authorization'],
                                     'capabilities': capability_keys(after), 'blockers': blocker_codes(after),
                                     'dismissed': after['dismissed_capabilities']}}, ensure_ascii=False))
+
+    def test_the_names_given_to_the_generator_never_say_lobby(self):
+        # the removed item's name goes into the brief the generator reads: "lobby" there would tell it to drop the hotel's lobby
+        from omni_prod.build_readiness import display_name
+        self._blocked(HE_BRIEF)
+        self.h.dismiss('game.matchmaking')
+        brief_text = d.build_prompt(self.h.repo.latest('prj_1').brief)[0]
+        for lang in ('he', 'en', 'ar'):
+            self.assertNotIn('lobby', display_name('game.matchmaking', lang).lower())
+            self.assertNotIn('לובי', display_name('game.matchmaking', lang))
+        removed_line = [l for l in brief_text.splitlines() if 'Removed by the customer' in l]
+        self.assertTrue(removed_line, brief_text[-400:])
+        self.assertNotIn('lobby', removed_line[0].lower())
+        self.assertNotIn('לובי', removed_line[0])
 
     def test_latin_lobby_place_is_blocked_then_one_tap_fixes_it(self):
         self._blocked(EN_BRIEF)
@@ -164,6 +179,59 @@ class DismissalOnTheRealPlan(unittest.TestCase):
             self.h.dismiss('game.multiplayer')
         self.assertEqual(ctx.exception.detail['error'], 'capability_still_needed')
         self.assertEqual(self.h.revision(), rev)
+
+    def _refused(self, key='game.matchmaking', action='dismiss'):
+        with self.assertRaises(investor_app.HTTPException) as nope:
+            self.h.dismiss(key, action)
+        return nope.exception
+
+    def test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise(self):
+        self._blocked(HE_BRIEF)
+        rev = self.h.revision()
+        with patch.object(investor_app, '_dismissal_plan_keys', side_effect=ValueError('boom')):
+            exc = self._refused()
+        self.assertEqual((exc.status_code, exc.detail['error']), (409, 'plan_refresh_failed'))
+        self.assertEqual(self.h.revision(), rev)
+        self.assertTrue(self.h.dismiss('game.matchmaking')['can_build'])          # the same tap, once the failure is gone
+
+    def test_a_failure_after_the_save_is_a_clean_409_the_screen_can_refresh_from(self):
+        self._blocked(HE_BRIEF)
+        rev = self.h.revision()
+        with patch.object(investor_app, 'v28_build_contract_preview', side_effect=ValueError('contract')):
+            exc = self._refused()
+        self.assertEqual((exc.status_code, exc.detail['error']), (409, 'plan_refresh_failed'))
+        self.assertEqual(exc.detail['revision'], rev + 1)                           # saved, and the answer says which revision
+        self.assertEqual(CD.dismissed_keys(self.h.repo.latest('prj_1').brief), ['game.matchmaking'])
+        self.assertTrue(self.h.plan()['can_build'])                                 # the next plan read is already the new one
+
+    def test_an_unfinished_brief_has_no_plan_and_the_revision_does_not_rise(self):
+        view = investor_app.v28_discovery_start('prj_9', investor_app.V28DiscoveryStart(prompt=HE_BRIEF, mode='recommend'), self.h.req)
+        self.assertFalse(view['complete'])
+        rev = self.h.repo.latest('prj_9').revision
+        with self.assertRaises(investor_app.HTTPException) as nope:
+            self.h.dismiss('game.matchmaking', project='prj_9', revision=rev)
+        self.assertEqual((nope.exception.status_code, nope.exception.detail['error']), (409, 'brief_incomplete'))
+        self.assertEqual(self.h.repo.latest('prj_9').revision, rev)
+
+    def test_every_refusal_speaks_the_customers_language(self):
+        self._blocked(HE_BRIEF)
+        words = {}
+        for lang in ('he', 'en', 'ar'):
+            self.h.req.query_params = {'lang': lang}
+            stale = self._refused_stale()
+            words[lang] = stale.detail['message']
+        self.assertTrue(len(set(words.values())) == 3, words)
+        self.assertRegex(words['he'], '[א-ת]')
+        self.assertRegex(words['ar'], '[\u0600-\u06ff]')
+        self.assertNotRegex(words['en'], '[א-ת\u0600-\u06ff]')
+        for code in CD.MESSAGES:                                                    # every code the endpoint can say has all three
+            self.assertEqual(len({CD.message(code, lg) for lg in ('he', 'en', 'ar')}), 3, code)
+
+    def _refused_stale(self):
+        with self.assertRaises(investor_app.HTTPException) as nope:
+            self.h.dismiss('game.matchmaking', revision=self.h.revision() - 1)
+        self.assertEqual(nope.exception.detail['error'], 'brief_stale')
+        return nope.exception
 
     def test_a_line_the_customer_typed_is_never_read_as_a_dismissal(self):
         typed = HE_BRIEF + '\n' + CD.DISMISSED_PREFIX + json.dumps(['game.matchmaking'])

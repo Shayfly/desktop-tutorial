@@ -21,11 +21,14 @@
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
+    "test_a_failure_after_the_save_is_a_clean_409_the_screen_can_refresh_from",
+    "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise",
     "test_a_mistaken_tap_is_never_a_trap_it_can_be_brought_back",
     "test_a_stale_tab_gets_409_and_removing_twice_writes_one_revision",
     "test_hebrew_hotel_lobby_is_blocked_then_one_tap_fixes_it",
     "test_it_stays_removed_on_the_same_words_an_edited_brief_and_a_reload",
     "test_latin_lobby_place_is_blocked_then_one_tap_fixes_it",
+    "test_the_names_given_to_the_generator_never_say_lobby",
     "test_what_the_build_uses_is_exactly_the_plan_that_was_shown"
    ]
   },
@@ -43,11 +46,14 @@
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
+    "test_a_failure_after_the_save_is_a_clean_409_the_screen_can_refresh_from",
+    "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise",
     "test_a_mistaken_tap_is_never_a_trap_it_can_be_brought_back",
     "test_a_stale_tab_gets_409_and_removing_twice_writes_one_revision",
     "test_hebrew_hotel_lobby_is_blocked_then_one_tap_fixes_it",
     "test_it_stays_removed_on_the_same_words_an_edited_brief_and_a_reload",
     "test_latin_lobby_place_is_blocked_then_one_tap_fixes_it",
+    "test_the_names_given_to_the_generator_never_say_lobby",
     "test_what_the_build_uses_is_exactly_the_plan_that_was_shown"
    ]
   },
@@ -187,7 +193,7 @@
     },
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        if req.key in _dismissal_plan_keys(BriefRowLike(current, candidate)):\n",
+     "old": "        if req.key in keys_of(BriefRowLike(current, candidate)):\n",
      "new": "        if False:  # NEGATIVE CONTROL\n"
     }
    ],
@@ -229,7 +235,8 @@
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
-    "test_a_stale_tab_gets_409_and_removing_twice_writes_one_revision"
+    "test_a_stale_tab_gets_409_and_removing_twice_writes_one_revision",
+    "test_every_refusal_speaks_the_customers_language"
    ]
   },
   {
@@ -246,6 +253,7 @@
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
+    "test_a_weak_cue_with_nothing_to_remove_is_not_answered_by_the_removal",
     "test_when_nothing_blocks_and_no_name_is_given_nothing_is_removed"
    ]
   },
@@ -255,8 +263,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        return Reading('remove', named)",
-     "new": "        return Reading('remove', removable)  # NEGATIVE CONTROL"
+     "old": "        return Reading('remove', named, left, still)",
+     "new": "        return Reading('remove', removable, left, still)  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -289,8 +297,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if self.admission is None or not row.complete:      # before",
-     "new": "if self.admission is None:      # NEGATIVE CONTROL before"
+     "old": "or not row.complete or not CR.candidate(message):",
+     "new": "or not CR.candidate(message):  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -320,8 +328,10 @@
     "test_chat_and_button_share_one_record_and_one_way_back",
     "test_chat_and_button_write_exactly_the_same_record",
     "test_the_same_in_english_and_latin_script",
+    "test_the_way_back_brings_back_only_what_was_named",
     "test_the_way_back_in_the_chat",
     "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
+    "test_what_was_removed_is_listed_among_what_is_not_built",
     "test_without_a_name_it_removes_exactly_what_blocks_now"
    ]
   },
@@ -342,6 +352,226 @@
     "test_build_without_it_removes_what_blocks_and_the_price_appears",
     "test_the_same_in_english_and_latin_script",
     "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the table and excludable() drift apart without anyone deciding (a protected key becomes dismissible)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_dismissal.py",
+     "old": "'integration.sms': (_P, 'outbound')",
+     "new": "'integration.sms': (_D, 'outbound')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal.py"
+   ],
+   "expect_failed": [
+    "tests.test_capability_dismissal"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a message with more in it after the name is swallowed as a removal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if rx.fullmatch(text):",
+     "new": "        if rx.match(text):  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_a_message_with_more_in_it_is_not_swallowed"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a weak cue (skip, remove) with nothing blocked is answered by the removal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "return Reading('nothing') if strong else None",
+     "new": "return Reading('nothing')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_a_weak_cue_with_nothing_to_remove_is_not_answered_by_the_removal"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a question is read as a removal (the guard on '?' in the reader, in the cheap check and in the patterns' trailing punctuation: all three taken out)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:\n        return None\n    registry",
+     "new": "    if not text or len(text) > MAX_CHARS:\n        return None\n    registry"
+    },
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    if not text or len(text) > MAX_CHARS or '?' in text or '؟' in text:\n        return False",
+     "new": "    if not text or len(text) > MAX_CHARS:\n        return False"
+    },
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "_YES + r'(?:(?P<b>' + _BUILD + r')\\s+)?(?:בלי|ללא|without)(?:\\s+(?P<o>' + _OBJECT + r'))?[,.!\\s]*'",
+     "new": "_YES + r'(?:(?P<b>' + _BUILD + r')\\s+)?(?:בלי|ללא|without)(?:\\s+(?P<o>' + _OBJECT + r'))?[,.!?\\s]*'"
+    },
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "_words(key) + r')[,.!\\s]*', re.I)",
+     "new": "_words(key) + r')[,.!?\\s]*', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_a_question_is_never_a_removal"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a plan is computed for every sentence, not only for ones that can be a removal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or not CR.candidate(message):",
+     "new": ":  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_message_computes_no_plan_for_the_removal_check"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the way back in the chat brings back everything that was removed",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "[k for k in have if k not in reading.keys]",
+     "new": "[]"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_the_way_back_brings_back_only_what_was_named"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the chat promises an approval button while a protected item still blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if not reading.left and not reading.still:",
+     "new": "        if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a failure after the brief was saved is a bare 500",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None",
+     "new": "raise  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_after_the_save_is_a_clean_409_the_screen_can_refresh_from"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a failure while compiling before the save is a bare 500",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            raise refuse(409, 'plan_refresh_failed') from None",
+     "new": "            raise  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_failure_before_the_save_is_a_clean_409_and_the_revision_does_not_rise"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "an unfinished brief gets a new revision",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not current.complete:                                # no summary yet",
+     "new": "    if False:                                # NEGATIVE CONTROL no summary yet"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_plan.py"
+   ],
+   "expect_failed": [
+    "test_an_unfinished_brief_has_no_plan_and_the_revision_does_not_rise"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "what the customer removed is not listed among what is not built",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]",
+     "new": "    pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_what_was_removed_is_listed_among_what_is_not_built"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the English name given to the generator says lobby again",
+   "mutations": [
+    {
+     "file": "omni_prod/build_readiness.py",
+     "old": "'game.matchmaking': ('שידוך שחקנים', 'player matchmaking'),",
+     "new": "'game.matchmaking': ('שידוך שחקנים', 'player matchmaking and a lobby'),  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_capability_dismissal_plan.py",
+    "tests/test_capability_dismissal_chat.py"
+   ],
+   "expect_failed": [
+    "test_the_names_given_to_the_generator_never_say_lobby"
    ]
   }
  ]

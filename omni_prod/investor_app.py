@@ -3746,47 +3746,65 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
         account, _ = _v28.resolve_project_key(token=token, project_id=project_id)      # the project is the caller's, or 403
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    lang = _lang(request)
+
+    def refuse(status: int, code: str, **detail):
+        return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
     try:
         CD.require_dismissible(req.key)
     except CD.DismissalError as exc:
-        raise HTTPException(422 if exc.code == 'unknown_capability' else 409,
-                            detail={'error': exc.code, 'message': str(exc), **exc.detail}) from exc
+        raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
     repo = _brief_repo()
     current = repo.latest(project_id)
     if current is None:
         raise HTTPException(404, detail={'error': 'no_discovery'})
     if current.revision != req.brief_revision:
-        raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
-                                         'message': 'The request changed; review the new summary.'})
+        raise refuse(409, 'brief_stale', revision=current.revision)
+    if not current.complete:                                # no summary yet, so no plan: the revision does not rise
+        raise refuse(409, 'brief_incomplete')
     dismissed = CD.dismissed_keys(current.brief)
     row = current
+
+    def keys_of(brief_row) -> list[str]:                    # the planner's answer, or a clean 409 (nothing is saved yet)
+        try:
+            return _dismissal_plan_keys(brief_row)
+        except HTTPException:
+            raise
+        except Exception:
+            logging.getLogger(__name__).warning('dismissal: the plan could not be compiled for %s', project_id, exc_info=True)
+            raise refuse(409, 'plan_refresh_failed') from None
     if req.action == 'restore':
         if req.key not in dismissed:
-            raise HTTPException(409, detail={'error': 'not_dismissed', 'message': 'This was not removed.'})
+            raise refuse(409, 'not_dismissed')
         candidate = CD.with_dismissed(current.brief, [k for k in dismissed if k != req.key])
+        keys_of(BriefRowLike(current, candidate))           # compiled BEFORE it is saved
     elif req.key in dismissed:
         candidate = None                                    # already removed: the same answer again, no new revision
     else:
         # Is it in the plan, and would removing it take it out? (the planner, not a list of ours, answers)
-        plan_now = _dismissal_plan_keys(current)
+        plan_now = keys_of(current)
         if req.key not in plan_now:
-            raise HTTPException(409, detail={'error': 'capability_not_in_plan', 'message': 'This is not in the plan.'})
+            raise refuse(409, 'capability_not_in_plan')
         needed_by = CD.dependents_in(CapabilityRegistry(), plan_now, req.key)
         if needed_by:
-            raise HTTPException(409, detail={'error': 'capability_still_needed', 'needed_by': needed_by,
-                                             'message': 'Something else in the plan needs this.'})
+            raise refuse(409, 'capability_still_needed', needed_by=needed_by)
         candidate = CD.with_dismissed(current.brief, dismissed + [req.key])
-        if req.key in _dismissal_plan_keys(BriefRowLike(current, candidate)):
-            raise HTTPException(409, detail={'error': 'capability_still_needed', 'needed_by': [],
-                                             'message': 'The plan still needs this.'})
+        if req.key in keys_of(BriefRowLike(current, candidate)):
+            raise refuse(409, 'capability_still_needed', needed_by=[])
     if candidate is not None:
         try:
             row = repo.save(project_id=project_id, account_id=account.id, brief=candidate, expected_revision=current.revision)
         except StaleBrief as exc:
-            raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    view = v28_build_contract_preview(project_id, V28PlanRequest(prompt=row.brief.prompt, brief_revision=row.revision), request)
+            raise refuse(409, 'brief_stale') from exc
+    try:
+        view = v28_build_contract_preview(project_id, V28PlanRequest(prompt=row.brief.prompt, brief_revision=row.revision), request)
+    except HTTPException:
+        raise
+    except Exception:       # saved, but the plan could not be recomputed: never a bare 500, the screen refreshes itself
+        logging.getLogger(__name__).warning('dismissal: the plan could not be recomputed for %s', project_id, exc_info=True)
+        raise refuse(409, 'plan_refresh_failed', revision=row.revision) from None
     from .build_readiness import display_name
-    view['dismissal'] = {'action': req.action, 'key': req.key, 'name': display_name(req.key, _lang(request))}   # what the screen says happened
+    view['dismissal'] = {'action': req.action, 'key': req.key, 'name': display_name(req.key, lang)}   # what the screen says happened
     return view
 
 

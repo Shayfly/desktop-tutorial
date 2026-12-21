@@ -32,7 +32,8 @@ async function run(browser, app, options = {}) {
   page.setDefaultTimeout(options.mutated ? SHORT_MS : LONG_MS);
   await page.addInitScript(() => { try { localStorage.setItem('148ai_lang', 'he'); } catch (e) { /* */ } });
   const state = { step: 'before', posts: [] };       // the server's memory: what the stored brief says
-  const bodies = () => ({ plan: FIX[state.step], disc: FIX['disc_' + state.step] });
+  const bump = x => { const c = JSON.parse(JSON.stringify(x)); if (c.brief_revision != null) c.brief_revision += 1; if (c.brief && c.brief.revision != null) c.brief.revision += 1; return c; };
+  const bodies = () => state.bumped ? { plan: bump(FIX[state.step]), disc: bump(FIX['disc_' + state.step]) } : { plan: FIX[state.step], disc: FIX['disc_' + state.step] };
   await page.route('**/*', async route => {
     const u = new URL(route.request().url()), p = u.pathname, j = (x, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(x) });
     if (p === '/fixture') return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'omni_prod/assets/index.html'), 'utf8') });
@@ -47,6 +48,10 @@ async function run(browser, app, options = {}) {
     if (/\/capability-dismissals$/.test(p)) {
       const body = JSON.parse(route.request().postData() || '{}');
       state.posts.push(body);
+      if (options.stale && !state.bumped) {      // the request changed in the meantime (another tab or the chat): the server says so, in Hebrew
+        state.bumped = true;
+        return j({ detail: { error: 'brief_stale', revision: body.brief_revision + 1, message: 'הבקשה השתנתה בינתיים. הסתכלו על התוכנית המעודכנת ולחצו שוב.' } }, 409);
+      }
       if (body.action === 'dismiss' && body.key === 'game.matchmaking') state.step = 'after';
       else if (body.action === 'restore' && body.key === 'game.matchmaking') state.step = 'restored';
       else return j({ detail: { error: 'unexpected' } }, 409);
@@ -73,11 +78,26 @@ async function run(browser, app, options = {}) {
   const btn = page.locator('li[data-cap="game.matchmaking"] button.dismissBtn');
   if (await btn.count() !== 1) bad('the false capability has no "לא ביקשתי את זה" button');
   else if ((await btn.textContent()).trim() !== 'לא ביקשתי את זה') bad('the button does not say "לא ביקשתי את זה"');
-  if (!out.beforeText.includes('שידוך שחקנים ולובי')) bad('the capability is not named in the customer\'s words');
+  if (!out.beforeText.includes('שידוך שחקנים')) bad('the capability is not named in the customer\'s words');
   { const m = out.beforeText.match(/.{0,30}(matchmaking|game\.).{0,30}/i); if (m) bad('a planner word is on the screen: ' + m[0]); }
   if (out.beforeText.includes(FIX.before.blocked_reason.message) === false) bad('the blocked reason is not on the screen before the tap');
   if (await page.locator('li[data-cap="software.plan"], li[data-cap="target.web"] button.dismissBtn').count()) bad('a capability the server did not mark has a button');
   if (SHOT && !options.mutated) await page.screenshot({ path: path.join(SHOT, 'before.png'), fullPage: true });
+
+  if (options.staleOnly) {
+    await btn.click();
+    try { await page.waitForFunction(() => /הבקשה השתנתה בינתיים/.test(document.getElementById('dismissMsg').textContent)); }
+    catch (e) { bad('the screen does not say, in Hebrew, that the request changed'); }
+    try { await page.waitForFunction(rev => S.plan && S.plan.brief_revision === rev, FIX.before.brief_revision + 1); }
+    catch (e) { bad('the plan on the screen is still the old revision after a stale refusal'); }
+    const again = page.locator('li[data-cap="game.matchmaking"] button.dismissBtn');
+    try { await again.click(); await page.waitForFunction(() => !document.querySelector('li[data-cap="game.matchmaking"]')); }
+    catch (e) { bad('the second tap did not remove it'); }
+    if (state.posts.length !== 2) bad(`${state.posts.length} requests were sent, 2 expected`);
+    else if (state.posts[1].brief_revision !== FIX.before.brief_revision + 1) bad('the second tap carries revision ' + state.posts[1].brief_revision + ', not the new one');
+    await page.close();
+    return out;
+  }
 
   // 2. the tap
   if (await btn.count() === 1) await btn.click();
@@ -96,7 +116,7 @@ async function run(browser, app, options = {}) {
   }
   if (out.afterText.includes(FIX.before.blocked_reason.message)) bad('the blocked line is still on the screen');
   if (/game\.multiplayer|משחק מרובה משתתפים/.test(out.afterKeys.join(' ') + (await page.locator('li[data-cap]').allTextContents()).join(' '))) bad('the dependency of the removed capability is still listed');
-  if (!/שידוך שחקנים ולובי/.test(out.msg)) bad('the message does not name what was removed');
+  if (!/שידוך שחקנים/.test(out.msg)) bad('the message does not name what was removed');
   if (!/המחיר עודכן/.test(out.msg)) bad('the message does not say the price was updated');
   if (!/אפשר להתחיל לבנות|לאשר את התוכנית שוב/.test(out.msg)) bad('the message does not say what to do next');
   if (await page.locator('li[data-dismissed="game.matchmaking"] button.restoreBtn').count() !== 1) bad('there is no way back ("החזר") for what was removed');
@@ -114,11 +134,19 @@ async function run(browser, app, options = {}) {
   if (await back.count() === 1) {
     await back.click();
     try { await page.waitForFunction(() => !!document.querySelector('li[data-cap="game.matchmaking"]')); } catch (e) { bad('"החזר" did not bring the capability back'); }
+    try { await page.waitForFunction(() => /התוכנית עדיין חסומה: /.test(document.getElementById('dismissMsg').textContent)); }
+    catch (e) { bad('after "bring back" the plan is blocked again and the message does not say so, with the reason'); }
     if (state.posts.length !== 2 || state.posts[1].action !== 'restore') bad('the way back sent the wrong request: ' + JSON.stringify(state.posts));
   } else bad('no "החזר" button after a reload');
   out.over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (out.over > 1) bad(`the page scrolls sideways by ${out.over}px on a phone`);
   await page.close();
+  return out;
+}
+
+// a stale tab: the first tap is refused with 409, the screen says so in Hebrew and takes the new revision, the second tap carries it
+async function runStale(browser, app, mutated) {
+  const out = await run(browser, app, { stale: true, mutated, staleOnly: true });
   return out;
 }
 
@@ -130,6 +158,9 @@ const MUTATIONS = [
   ['the screen does not say what happened', "say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '')", "say(''+(d.name||'')"],
   ['the way back is not drawn', "const dismissedRows = (p.dismissed_capabilities || []).map(", "const dismissedRows = ([]).map("],
   ['the planner name is shown instead of the customer\'s words', "c.can_dismiss && c.name ? c.name : (c.purpose || c.key)", "(c.purpose || c.key)"],
+  ['a blocked plan is not said to be blocked', "plan.blocked_reason && plan.blocked_reason.message ? t('dismissStillBlocked') + plan.blocked_reason.message : ''", "''"],
+  ['stale: the plan is not refreshed after a stale refusal', "S.plan = null; S.planRequest = null;\n        await requestBriefPlan(true);", "S.planRequest = null;"],
+  ['stale: the server\'s words are not shown', "words = e.detail.message;", "words = t('dismissFailed');"],
 ];
 
 (async () => {
@@ -138,10 +169,12 @@ const MUTATIONS = [
   try {
     const real = await run(browser, APP);
     if (real.problems.length) { failed++; console.error('REAL app.js:', real.problems); } else console.log('real app.js: ok');
+    const stale = await runStale(browser, APP, false);
+    if (stale.problems.length) { failed++; console.error('REAL app.js, stale tab:', stale.problems); } else console.log('real app.js, stale tab: ok');
     for (const [name, from, to] of MUTATIONS) {
       if (APP.split(from).length !== 2) { failed++; console.error(`mutation "${name}" does not apply exactly once`); continue; }
       let r;
-      try { r = await run(browser, APP.replace(from, to), { mutated: true }); } catch (e) { r = { problems: ['threw: ' + String(e.message).slice(0, 80)] }; }
+      try { r = await (name.startsWith('stale:') ? runStale(browser, APP.replace(from, to), true) : run(browser, APP.replace(from, to), { mutated: true })); } catch (e) { r = { problems: ['threw: ' + String(e.message).slice(0, 80)] }; }
       if (!r.problems.length) { failed++; console.error(`mutation "${name}" was NOT caught`); } else console.log(`mutation caught: ${name} (${r.problems[0].slice(0, 70)})`);
     }
   } finally { await browser.close(); }

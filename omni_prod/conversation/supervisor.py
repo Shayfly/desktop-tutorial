@@ -3246,7 +3246,7 @@ class ConversationSupervisor:
         screen's button (capability_dismissal.with_dismissed); a model is never called."""
         from . import chat_removal as CR
         from .. import capability_dismissal as CD
-        if self.admission is None or not row.complete:      # before the summary there is no plan to remove anything from
+        if self.admission is None or not row.complete or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
             return None
         try:
             preview = self.admission(project_id, row, lang) or {}

@@ -43,6 +43,24 @@ class TheTable(unittest.TestCase):
         missing = [k for k, (ok, _) in CD.DECISIONS.items() if ok and k not in NAMES]
         self.assertEqual(missing, [], 'the plan screen would say "an extra capability"')
 
+class TwoRulesAreLockedUntilTheOwnerDecides(unittest.TestCase):
+    """Law 9, escalated (review of #878): build_readiness.excludable() asks "may we build WITHOUT this because it cannot be priced?" and
+    DECISIONS asks "may the customer say 'I did not ask for this'?". They differ on these keys, on purpose for now. This test locks the
+    list: changing either rule changes it, and the change must be a decision (update the list in the same change), never an accident."""
+    EXCLUDABLE_BUT_PROTECTED = {'ai.agent.tools', 'integration.database', 'integration.email', 'integration.messaging',
+                                'integration.oauth', 'integration.payment', 'integration.sms', 'integration.storage', 'target.agent',
+                                'target.automation', 'target.game.2d', 'target.game.3d'}
+    DISMISSIBLE_BUT_NOT_EXCLUDABLE = {'ai.embedding', 'ai.rag.ingest', 'ai.rag.retrieve', 'ecosystem.comment', 'ecosystem.creator_profile',
+                                      'ecosystem.discover', 'ecosystem.follow', 'ecosystem.like', 'ecosystem.remix', 'game.matchmaking',
+                                      'game.multiplayer'}
+
+    def test_the_differences_are_exactly_these(self):
+        from omni_prod import build_readiness as R
+        a = {k for k, (d, _) in CD.DECISIONS.items() if R.excludable(k) and not d}
+        b = {k for k, (d, _) in CD.DECISIONS.items() if d and not R.excludable(k)}
+        self.assertEqual(a, self.EXCLUDABLE_BUT_PROTECTED)
+        self.assertEqual(b, self.DISMISSIBLE_BUT_NOT_EXCLUDABLE)
+
 
 if __name__ == '__main__':
     unittest.main()

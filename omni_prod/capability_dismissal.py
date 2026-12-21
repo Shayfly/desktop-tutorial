@@ -81,6 +81,37 @@ class DismissalError(ValueError):
         self.code, self.detail = code, detail
 
 
+# What the API says when it refuses, in the customer's language (he, en, ar): the screen shows it as it is.
+MESSAGES = {
+    'brief_stale': ('הבקשה השתנתה בינתיים. הסתכלו על התוכנית המעודכנת ולחצו שוב.',
+                    'The request changed in the meantime. Look at the updated plan and tap again.',
+                    'تغيّر الطلب في هذه الأثناء. راجعوا الخطة المحدّثة واضغطوا مرة أخرى.'),
+    'brief_incomplete': ('עוד לא סיימנו לענות על השאלות, ולכן אין עדיין תוכנית להסיר ממנה.',
+                         'The questions are not finished yet, so there is no plan to remove anything from.',
+                         'لم تنتهِ الأسئلة بعد، لذلك لا توجد خطة يمكن الإزالة منها.'),
+    'not_dismissed': ('את זה לא הסרתם, אז אין מה להחזיר.', 'This was not removed, so there is nothing to bring back.',
+                      'لم تتم إزالة هذا، لذلك لا يوجد ما يمكن إعادته.'),
+    'capability_not_in_plan': ('זה כבר לא בתוכנית.', 'This is no longer in the plan.', 'هذا لم يعد في الخطة.'),
+    'capability_still_needed': ('אי אפשר להסיר את זה: משהו אחר בתוכנית צריך את זה.',
+                                'This cannot be removed: something else in the plan needs it.',
+                                'لا يمكن إزالة هذا: شيء آخر في الخطة يحتاج إليه.'),
+    'capability_not_dismissible': ('את זה אי אפשר להסיר: זה חייב להישאר בתוכנית.',
+                                   'This cannot be removed: it has to stay in the plan.',
+                                   'لا يمكن إزالة هذا: يجب أن يبقى في الخطة.'),
+    'unknown_capability': ('לא מצאנו את זה בתוכנית.', 'We could not find this in the plan.', 'لم نجد هذا في الخطة.'),
+    'plan_refresh_failed': ('לא הצלחנו לחשב את התוכנית מחדש. רעננו את המסך ונסו שוב.',
+                            'We could not recalculate the plan. Refresh the screen and try again.',
+                            'تعذّر إعادة حساب الخطة. حدّثوا الشاشة وحاولوا مرة أخرى.'),
+}
+
+
+def message(code: str, lang: str = 'en') -> str:
+    row = MESSAGES.get(code)
+    if row is None:
+        raise DismissalError('unknown_message', f'no words for {code}')
+    return row[{'he': 0, 'en': 1, 'ar': 2}.get(lang, 1)]
+
+
 def unclassified(registry_keys) -> list[str]:
     """Registry keys with no decision here (a test fails on any), and decisions for keys the registry does not have."""
     keys = set(registry_keys)

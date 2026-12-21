@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/assets/app.js",
  "deleted_sha256": "8cdb397003897bb1a842b59eca1a40e5b3d349f9171759df7703c242068d01a2",
- "reason": "one line of this file is rewritten to carry the customer's removal of a capability (the line is kept in its new form in the same place): the plan-screen button 'לא ביקשתי את זה' (owner approval 2026-12-21)",
+ "reason": "TWO lines of this file are rewritten (the capability row of the plan list, now carrying data-cap, the customer-language name and the 'לא ביקשתי את זה' button): the plan-screen button (owner approval 2026-12-21). Both lines are kept in their new form in the same place",
  "pr": "pending",
  "author": "claude-code",
  "reviewer": "pending",

@@ -109,7 +109,7 @@ NAMES: dict[str, tuple[str, str]] = {
     'ecosystem.follow': ('מעקב אחרי יוצרים', 'following creators'),
     'ecosystem.remix': ('גרסאות של אחרים על היצירה', 'remixes'),
     'game.multiplayer': ('משחק מרובה משתתפים', 'multiplayer play'),
-    'game.matchmaking': ('שידוך שחקנים ולובי', 'player matchmaking and a lobby'),
+    'game.matchmaking': ('שידוך שחקנים', 'player matchmaking'),
     'media.video.generate': ('יצירת וידאו', 'video generation'),
     'media.audio.tts': ('הקראה קולית', 'text to speech'),
     'media.audio.stt': ('זיהוי דיבור', 'speech recognition'),

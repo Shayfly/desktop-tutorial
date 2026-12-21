@@ -50,7 +50,7 @@ class ChatRemoval(unittest.TestCase):
         turn = self.say('תבנה בלי')
         self.assertEqual(self.dismissed(), ['game.matchmaking'])
         self.assertGreater(self.h.revision(), rev)
-        self.assertIn('הסרתי מהתוכנית: שידוך שחקנים ולובי', turn.reply)
+        self.assertIn('הסרתי מהתוכנית: שידוך שחקנים', turn.reply)
         self.assertIn('המחיר עודכן', turn.reply)
         self.assertIn('צריך לאשר את התוכנית שוב', turn.reply)
         self.assertIn('approve_spec', [a['type'] for a in turn.actions], 'a one-tap approval follows the sentence')
@@ -68,7 +68,7 @@ class ChatRemoval(unittest.TestCase):
         self.start(WEB_EN, 'en')
         turn = self.say('build without it', 'en')
         self.assertEqual(self.dismissed(), ['game.matchmaking'])
-        self.assertIn('I removed from the plan: player matchmaking and a lobby', turn.reply)
+        self.assertIn('I removed from the plan: player matchmaking', turn.reply)
         self.h.complete()
         self.assertTrue(self.h.plan()['can_build'])
 
@@ -106,6 +106,8 @@ class ChatRemoval(unittest.TestCase):
         self.assertNotIn('integration.payment', self.dismissed())
         self.assertEqual(self.dismissed(), ['game.matchmaking'])            # what could go, went
         self.assertIn('תשלום באתר לא הסרתי', turn.reply.replace('את ', ''))   # and the payment is named as staying
+        self.assertIn('עדיין חסומה', turn.reply)                            # the plan is still blocked, and the chat says so ...
+        self.assertNotIn('לאשר את התוכנית שוב', turn.reply)                 # ... without promising an approval button (review S5)
         turn2 = self.say('בלי תשלום')                                       # a name of something that must stay never removes it here
         self.assertNotIn('integration.payment', self.dismissed())
 
@@ -115,6 +117,54 @@ class ChatRemoval(unittest.TestCase):
         self.assertFalse(row.complete)
         self.say('תבנה בלי')
         self.assertEqual(self.dismissed(), [])
+
+    def test_a_message_with_more_in_it_is_not_swallowed(self):
+        self.start(WEB_HE)
+        for text in ('תבנה בלי ותוסיף גלריה', 'בלי לובי ותוסיף גלריה', 'תבנה בלי, ואחר כך נוסיף כפתור הזמנה'):
+            self.say(text)
+            self.assertEqual(self.dismissed(), [], text)          # it goes the normal way, as one more line of the request
+
+    def test_a_weak_cue_with_nothing_to_remove_is_not_answered_by_the_removal(self):
+        self.start(WEB_HE)
+        self.h.dismiss('game.matchmaking')                          # nothing blocks any more
+        self.h.complete()
+        for text in ('לא צריך', 'skip', 'remove', 'תוריד את זה', 'no need for it'):
+            turn = self.say(text)
+            self.assertNotIn('אין כרגע מה להסיר', turn.reply, text)
+            self.assertNotIn('nothing to remove', turn.reply, text)
+            self.assertEqual(self.dismissed(), ['game.matchmaking'], text)
+
+    def test_a_question_is_never_a_removal(self):
+        self.start(WEB_HE)
+        for text in ('בלי לובי, נכון?', 'תבנה בלי?', 'without the lobby, right?'):
+            self.say(text)
+            self.assertEqual(self.dismissed(), [], text)
+
+    def test_the_way_back_brings_back_only_what_was_named(self):
+        self.start(WITH_MAP)
+        self.say('תבנו בלי')
+        self.assertEqual(sorted(self.dismissed()), ['game.matchmaking', 'integration.maps'])
+        self.say('תחזיר את המפה')
+        self.assertEqual(self.dismissed(), ['game.matchmaking'])      # the lobby stays removed
+
+    def test_an_ordinary_message_computes_no_plan_for_the_removal_check(self):
+        self.start(WEB_HE)
+        sup = self._sup()
+        row = self.h.repo.latest('prj_1')
+        calls = []
+        real = sup.admission
+        sup.admission = lambda *a, **k: calls.append(a) or real(*a, **k)
+        for text in ('תוסיפו גלריית תמונות של החדרים', 'שנו את הצבע לירוק', 'מה המחיר', 'כן'):
+            self.assertIsNone(sup._chat_removal('prj_1', 'usr_1', row, text, 'he'), text)
+        self.assertEqual(calls, [], 'a plan was computed for a sentence that cannot be a removal')
+        self.assertIsNotNone(sup._chat_removal('prj_1', 'usr_1', row, 'תבנה בלי', 'he'))
+        self.assertEqual(len(calls), 1)
+
+    def test_what_was_removed_is_listed_among_what_is_not_built(self):
+        self.start(WEB_HE)
+        self.say('תבנה בלי')
+        excluded = d.summary(self.h.repo.latest('prj_1').brief, 'he')['excluded']
+        self.assertIn('שידוך שחקנים', excluded)
 
     def test_a_message_about_something_else_is_not_a_removal(self):
         self.start(WEB_HE)
@@ -129,7 +179,7 @@ class ChatRemoval(unittest.TestCase):
         for text in ('תוסיפו גם גלריית תמונות של החדרים', 'שנו את הצבע לירוק'):       # edits of the request, in the real chat
             turn = self.say(text)
             self.assertEqual(self.dismissed(), ['game.matchmaking'], text)
-        self.assertIn('שידוך שחקנים ולובי הסרתם מהתוכנית', turn.reply)           # the summary the customer approves says what is not built
+        self.assertIn('שידוך שחקנים הסרתם מהתוכנית', turn.reply)           # the summary the customer approves says what is not built
 
     def test_the_way_back_in_the_chat(self):
         self.start(WEB_HE)
