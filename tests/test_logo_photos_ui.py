@@ -93,7 +93,12 @@ class TheCardsAreBounded(unittest.TestCase):
         # the only calls of the two cards are on a button, on a keypress of the search box, or the one read of the stored options
         src = block('photoSlot') + block('photoSearch') + block('logoCard') + block('logoLoad')
         self.assertEqual(len(re.findall(r"api\(", src)), 2)                     # the search, and the read of the stored options
-        self.assertIn('if (!st.grid && !st.loading) logoLoad();', src)
+        # the read runs once per state of the card: after a failure it is not asked again on the next render (2026-12-20: it
+        # was, a request every few milliseconds); only "try again" asks once more
+        self.assertIn('if (!st.grid && !st.loading && !failed) logoLoad();', src)
+        self.assertIn("st.failedFor = S.disc && S.disc.logo ? logoLoadKey(S.disc.logo) : '';", block('logoLoad'))
+        self.assertNotIn('if (!st.grid && !st.loading) logoLoad();', src)
+        self.assertIn("st.grid = out; st.svg = out.logo_svg || st.svg;\n    st.msg = '';", block('logoLoad'))   # no stale failure line
         self.assertIn('if (st.loading || st.grid) return;', block('logoLoad'))
 
     def test_a_second_tap_while_a_call_runs_is_ignored(self):

@@ -29,6 +29,27 @@
     outBounce: function (t) { var n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75;
       if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; } };
 
+  // The kit's own icons (sound on, sound off, pause) are drawn line art in the colour of the text, never emoji: an emoji glyph is a different picture on every phone, in its own colours,
+  // and looks pasted onto the game (the owner's game, 2026-12-20: a loudspeaker and a pause sign drawn by the phone's emoji font).
+  var SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+  var ICONS = { sound: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.4a8 8 0 0 1 0 11.2"/></svg>',
+                muted: SVG + '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+                pause: SVG + '<rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>' };
+  // A keyboard line belongs in texts.keys (shown only where there is no touch); the prompt says so and the model does it. On a device with touch the kit removes, as a narrow
+  // backup, only what is plainly keyboard and never game text: (a) a bracketed alternative that names a key, "(או החצים)", "(or the arrows)", "(أو الأسهم)"; (b) a sentence that
+  // begins with a keyboard marker, "במקלדת: ...", "On a keyboard, ...", "With the keyboard ...", "بلوحة المفاتيح ...". Nothing else: "the golden key", "dodge the arrows" and
+  // "(5 magic keys)" stay, and so may a hint written another way ("הקש רווח כדי לקפוץ"), the accepted cost. If nothing is left, the text is shown as written.
+  var NL = '[^\\w\\u05d0-\\u05ea\\u0600-\\u06ff]';
+  var KEY = new RegExp('(?:^|' + NL + ')(?:space\\s*bar|spacebar|space|enter|arrow\\s*keys?|arrows?|wasd|keys?|shift|esc|[ובלהמשכ]{0,3}(?:חצים|חיצים|חץ|מקשים|מקשי|מקש|רווח|אנטר)|(?:[وفبل]?(?:ال)?)(?:أسهم|مسافة|مفتاح|مفاتيح))(?=$|' + NL + ')', 'i');
+  var ALTERNATIVE = new RegExp('^[\\s(\\[]*(?:or|או|أو)' + NL);
+  var KEYBOARD_START = /^\s*(?:[ו]?במקלדת\s*[:,\-\u2013]|(?:on|with|using)\s+(?:a|the)\s+keyboard\b|(?:[وف]?(?:ب|على\s*))لوحة\s+المفاتيح\s*[:,\-\u2013\u060c])/i;      // a whole marker: "במקלדתו של המלך" and "במקלדת הקסומה" are a story
+  function withoutKeyHints(text) {
+    var src = String(text || '');
+    var out = src.replace(/\s*[(\[][^()\[\]]*[)\]]/g, function (m) { return ALTERNATIVE.test(m) && KEY.test(m) ? '' : m; });
+    var parts = out.match(/[^.!?\u061f\u06d4]+[.!?\u061f\u06d4]*/g) || [];
+    out = parts.filter(function (sn) { return !KEYBOARD_START.test(sn); }).join('').replace(/\s+([.,!?\u061f])/g, '$1').trim();
+    return out || src.trim(); }
+
   function fail(msg) { throw new Error('Studio: ' + msg); }
   function rng(seed) { var s = (seed >>> 0) || 1;
     return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -121,6 +142,7 @@
     ['title', 'lang', 'texts', 'init', 'update', 'draw'].forEach(function (k) { if (def[k] === undefined) fail('missing ' + k); });
     var L = WORDS[def.lang] || fail('lang must be he, ar or en');
     var T = def.texts; ['start', 'win', 'lose'].forEach(function (k) { if (typeof T[k] !== 'string' || !T[k].trim()) fail('texts.' + k + ' must be text'); });
+    if (T.keys !== undefined && typeof T.keys !== 'string') fail('texts.keys must be text (the keyboard line, shown only where there is no touch)');
     var rtl = def.lang !== 'en', theme = Object.assign({ bg: '#0b1020', text: '#ffffff', accent: '#ffd166' }, def.theme || {});
     // "n / m" under right-to-left text: the spaced slash is neutral, so the bidi algorithm shows the two numbers in the REVERSE order ("2 / 3" reads as "3 / 2": an owner's wave
     // counter looked like 5/1). Every counter the page or the canvas shows is wrapped in a left-to-right isolate (U+2066 .. U+2069), whoever wrote the string.
@@ -321,12 +343,12 @@
     }
     canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
 
-    var pad = document.getElementById('touch'), stickEl = null, knobEl = null;
+    var pad = document.getElementById('touch'), stickEl = null, knobEl = null, btnEls = {};
     function showStick() { if (!stickEl) return; stickEl.classList.remove('rest'); stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - 56) + 'px'; stickEl.hidden = false; moveKnob(); }
     function hideStick() { if (stickEl) { stickEl.classList.add('rest'); stickEl.style.left = ''; stickEl.style.top = ''; stickEl.hidden = false; moveKnob(); } }
     function moveKnob() { if (knobEl) knobEl.style.transform = 'translate(' + (stick.x * 40) + 'px,' + (stick.y * 40) + 'px)'; }
     function button(label, aria, name, cls) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'tb ' + (cls || ''); b.textContent = label; b.setAttribute('aria-label', aria || name);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'tb ' + (cls || ''); b.textContent = label; b.setAttribute('aria-label', aria || name); btnEls[name] = b;
       var on = function (e) { e.preventDefault(); g.sound.unlock(); if (!held[name]) edge[name] = true; held[name] = true; b.classList.add('on'); };
       var off = function (e) { e.preventDefault(); held[name] = false; b.classList.remove('on'); };
       b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
@@ -347,15 +369,18 @@
       pad.hidden = !(left.children.length || right.children.length); padOn = !pad.hidden; fit();
     }
     var screenEl = document.getElementById('screen'), sTitle = document.getElementById('screen-title'), sText = document.getElementById('screen-text'),
-        sStats = document.getElementById('screen-stats'), sBtn = document.getElementById('screen-btn'), muteBtn = document.getElementById('mute'), pauseBtn = document.getElementById('pausebtn');
-    muteBtn.setAttribute('aria-label', L.mute); pauseBtn.setAttribute('aria-label', L.pause);
-    muteBtn.addEventListener('click', function () { g.sound.setMuted(!g.sound.muted()); muteBtn.textContent = g.sound.muted() ? '🔇' : '🔊'; });
+        sStats = document.getElementById('screen-stats'), sBtn = document.getElementById('screen-btn'), sProgress = document.getElementById('screen-progress'), muteBtn = document.getElementById('mute'), pauseBtn = document.getElementById('pausebtn');
+    muteBtn.setAttribute('aria-label', L.mute); pauseBtn.setAttribute('aria-label', L.pause); muteBtn.innerHTML = ICONS.sound; pauseBtn.innerHTML = ICONS.pause;
+    muteBtn.addEventListener('click', function () { g.sound.setMuted(!g.sound.muted()); muteBtn.innerHTML = g.sound.muted() ? ICONS.muted : ICONS.sound; muteBtn.setAttribute('aria-pressed', String(g.sound.muted())); });
     pauseBtn.addEventListener('click', function () { togglePause(); });
     function show(title, text, btn, stats) {
       sTitle.textContent = isolate(title); sText.textContent = isolate(text || ''); sBtn.textContent = btn; sStats.innerHTML = '';
       (stats || []).forEach(function (s) { var d = document.createElement('div'); d.className = 'stat'; var a = document.createElement('span'), b = document.createElement('b'); a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1])); d.appendChild(a); d.appendChild(b); sStats.appendChild(d); });
-      screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
+      sProgress.hidden = true; screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
     }
+    // The start screen: how to play (a keyboard hint only where there is no touch), and the player's saved progress when there is some (g.progress). Never in play.
+    function startText() { return touchCapable ? withoutKeyHints(T.start) : T.start + (T.keys ? ' ' + T.keys : ''); }
+    function showProgress() { var on = g.status === 'title' && !!progressText && S.stats().hits > 0; sProgress.textContent = on ? isolate(progressText) : ''; sProgress.hidden = !on; }
     sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else begin(); });
 
     // ---- score, lives, end
@@ -366,6 +391,27 @@
     Object.defineProperties(g, { saveOk: { get: function () { return S.state.ok; }, enumerable: true },          // false when the browser keeps nothing (private mode): say so (g.saveNote)
                                  saveError: { get: function () { return S.state.error; }, enumerable: true } });
     g.saveNote = L.notsaved || ''; g.saveCap = S.cap; g.save = S.save; g.load = S.load;
+    // g.progress('stage 3, 12 stars'): the player's saved progress in a short line. The kit shows it on the start screen only, and only when something saved was really loaded on this
+    // device (a first visit shows nothing: no "stage 0"); a play never shows it (the owner's game drew "saved progress: stage 0 | stars: 5" under its title all through the play).
+    var progressText = '';
+    g.progress = function (text) { if (text !== null && text !== undefined && typeof text !== 'string') fail('g.progress(text): text is a short line of text'); progressText = (text || '').trim().slice(0, 120); };
+    // g.goal(0..1, 'label'): how far the player is to the goal (the station, the finish, the boss). The kit draws it in the HUD, a bar WITH its label; a game draws no bar of its own.
+    // g.meter('action2', 0..1): a charge, a cooldown, a turbo tank. On a phone it is a ring on that button; without touch it is a labelled bar in the HUD. A game draws no meter of its own.
+    var goal = null, meters = {};
+    g.goal = function (v, label) { if (typeof v !== 'number' || !isFinite(v)) fail('g.goal(value 0..1, label): value is a number'); if (typeof label !== 'string' || !label.trim()) fail('g.goal(value, label): the label says what the goal is');
+      goal = { v: clamp(v, 0, 1), label: label.trim().slice(0, 24) }; };
+    g.meter = function (name, v) { if (['action', 'action2'].indexOf(name) < 0) fail('g.meter(name, 0..1): name is action or action2'); if (typeof v !== 'number' || !isFinite(v)) fail('g.meter(name, value): value is a number 0..1');
+      var b = (ctl.buttons || []).filter(function (x) { return x.name === name; })[0] || {};
+      meters[name] = { v: clamp(v, 0, 1), label: String(b.aria || b.label || name).slice(0, 16) }; ring(name); };
+    function clearMeters() {          // a new play starts with no meter: what the last play set is not shown until this one sets it again
+      Object.keys(meters).forEach(function (k) { var el = btnEls[k], r = el && el.querySelector('svg.ring'); if (r) r.parentNode.removeChild(r); if (el) el.removeAttribute('data-meter'); });
+      meters = {}; }
+    function ring(name) {
+      var el = btnEls[name], m = meters[name]; if (!el || !m) return;
+      var svg = el.querySelector('svg.ring');
+      if (!svg) { el.insertAdjacentHTML('beforeend', '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="46" pathLength="100"/><circle class="fill" cx="50" cy="50" r="46" pathLength="100"/></svg>');
+        svg = el.querySelector('svg.ring'); }
+      svg.lastChild.setAttribute('stroke-dasharray', (m.v * 100).toFixed(1) + ' 100'); el.setAttribute('data-meter', m.v.toFixed(2)); }
     g.addScore = function (n, x, y) { g.score += n; if (x !== undefined) g.floatText(x, y, '+' + n); };
     g.stat = function (label, value) { for (var i = 0; i < extraStats.length; i++) if (extraStats[i][0] === label) { extraStats[i][1] = String(value); return; } extraStats.push([label, String(value)]); };   // one line per label: set it as often as you like
     g.hurt = function () { if (g.lives > 0) { g.lives -= 1; g.shake(0.5); g.flash('#ff2d55', 0.25); g.sound.play('hurt'); if (g.lives <= 0) g.lose(); } };
@@ -388,10 +434,10 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
-      tracked = []; g.play = null;
+      tracked = []; g.play = null; goal = null; clearMeters();
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
-      screenEl.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
+      screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
     }
     function togglePause() {
       if (g.status === 'playing') { g.status = 'paused'; show(L.paused, '', L.resume); }
@@ -420,15 +466,69 @@
       shakeT = Math.max(0, shakeT - STEP * 1.8); flashes = flashes.map(function (f) { return { c: f.c, a: f.a - STEP * 1.6 }; }).filter(function (f) { return f.a > 0; });
       input.pointer.justDown = false; input.pointer.justUp = false; input.pointer.dx = 0; input.pointer.dy = 0; input.swipe = null; edge = {};
     }
+    // ---- the HUD: its own top layer. It is drawn after everything the game draws (draw, the effects, drawUI), on a dark rounded backdrop, so a sprite that flies through the top of
+    // the screen passes UNDER it and the words stay readable on any background (the owner's game: a star behind "best 50", an asteroid under the pause button). The band it takes,
+    // with the pause and sound buttons, is g.safe.top: a game keeps what matters below it, as it keeps it above g.safe.bottom.
+    var hudBox = null, hudCache = { key: null, lay: null }, CHIPS_PX = 136;      // the sound and pause buttons, from the screen's edge: max(10 px, inset) + 48 + 10 + 48, and a 20 px gap
+    function hudParts() { var out = [L.score + ' ' + g.score];
+      if (def.lives !== undefined) out.push('♥'.repeat(Math.max(0, g.lives)));
+      if (def.timeLimit) out.push(L.time + ' ' + Math.max(0, Math.ceil(def.timeLimit - g.time)));
+      if (g.best) out.push(L.best + ' ' + g.best);
+      return out; }
+    function hudExtras() { var r = [];
+      if (goal) r.push(goal);
+      if (!padOn) Object.keys(meters).forEach(function (k) { r.push(meters[k]); });
+      return r; }
+    // The HUD's lines in the width the sound and pause buttons leave (a long line wraps, it never runs under them), then a row of labelled bars (g.goal, and g.meter without touch).
+    function hudLayout() {
+      var size = Math.max(22, 17 / view.s), pad = size * 0.7, parts = hudParts(), extras = hudExtras(), bar = size * 4.5, sep = '   ·   ';
+      var key = [view.s, g.W, topInset, parts.join('|'), extras.map(function (r) { return r.label; }).join('|')].join('#');
+      if (hudCache.key === key) return hudCache.lay;
+      var avail = Math.max(size * 6, g.W - CHIPS_PX / view.s - pad * 2), lines = [], cur = '', xrows = [], row = [], rw = 0;
+      c2.save(); c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; c2.direction = rtl ? 'rtl' : 'ltr';
+      parts.forEach(function (p) { var t = cur ? cur + sep + p : p; if (cur && c2.measureText(isolate(t)).width > avail) { lines.push(cur); cur = p; } else cur = t; });
+      lines.push(cur); lines = lines.map(function (l) { return { t: isolate(l), w: c2.measureText(isolate(l)).width }; });
+      c2.font = '700 ' + size * 0.8 + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+      extras.forEach(function (r) { var w = c2.measureText(r.label).width + size * 0.4 + bar;
+        if (row.length && rw + size * 0.9 + w > avail) { xrows.push({ items: row, w: rw }); row = []; rw = 0; }
+        row.push({ r: r, lw: w - size * 0.4 - bar }); rw += (row.length > 1 ? size * 0.9 : 0) + w; });
+      if (row.length) xrows.push({ items: row, w: rw });
+      c2.restore();
+      var n = lines.length + xrows.length, width = Math.max.apply(null, lines.map(function (l) { return l.w; }).concat(xrows.map(function (x) { return x.w; })));
+      hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85) } };
+      return hudCache.lay; }
+    var topProbe = document.createElement('div'); topProbe.setAttribute('aria-hidden', 'true');
+    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)'; document.body.appendChild(topProbe);
+    var topInset = 0;
+    function readTopInset() { topInset = parseFloat(getComputedStyle(topProbe).paddingTop) || 0; }
+    readTopInset();
+    function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
+      return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
+    // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
+    // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
+    var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
+    Object.defineProperty(g, 'safe', { enumerable: true, get: function () { safeRaw.top = hudTop(); return safeRaw; },
+      set: function (v) { safeRaw = v || { top: 0, bottom: 0, left: 0, right: 0 }; if (kitFitting) { kitBottom = +safeRaw.bottom || 0; kitFitting = false; } } });     // one-shot: only the layout's own first assignment; g.onResize, called inside fit after it, is the game's
+    fit = (function (layout) { return function () { kitFitting = true; try { layout(); } finally { kitFitting = false; } }; })(fit);
+    function kitBands() { return { top: hudTop(), bottom: kitBottom }; }
     function drawHUD(c) {
-      var phys = 17, size = Math.max(22, phys / view.s), pad8 = size * 0.7, parts2 = [L.score + ' ' + g.score];
-      if (def.lives !== undefined) parts2.push('♥'.repeat(Math.max(0, g.lives)));
-      if (def.timeLimit) parts2.push(L.time + ' ' + Math.max(0, Math.ceil(def.timeLimit - g.time)));
-      if (g.best) parts2.push(L.best + ' ' + g.best);
-      var line = parts2.join('   ·   '); gfx.text(c, line, rtl ? g.W - pad8 : pad8, pad8 + size * 0.5, { size: size, align: rtl ? 'right' : 'left', color: theme.text });
+      var hl = hudLayout(), size = hl.size, pad8 = hl.pad, x0 = rtl ? g.W - pad8 : pad8, dir = rtl ? -1 : 1, bar = hl.bar;
+      var bw = hl.width + pad8 * 1.4, bx = rtl ? x0 + pad8 * 0.7 - bw : x0 - pad8 * 0.7, by = size * 0.3, bh = hl.bottom - by;
+      c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();
+      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore();
+      hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
+      hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });
+      hl.xrows.forEach(function (xr, j) {
+        var y = size * (1.2 + 1.4 * (hl.lines.length + j)), x = x0;
+        xr.items.forEach(function (it) { var r = it.r;
+          gfx.text(c, r.label, x, y, { size: size * 0.8, align: rtl ? 'right' : 'left', color: theme.text });
+          x += dir * (it.lw + size * 0.4); var bl = rtl ? x - bar : x, bt = y - size * 0.24;
+          c.save(); c.fillStyle = 'rgba(255,255,255,0.18)'; gfx.rrect(c, bl, bt, bar, size * 0.48, size * 0.24); c.fill();
+          if (r.v > 0) { c.fillStyle = theme.accent; gfx.rrect(c, rtl ? bl + bar * (1 - r.v) : bl, bt, Math.max(size * 0.48, bar * r.v), size * 0.48, size * 0.24); c.fill(); }
+          c.restore(); x += dir * (bar + size * 0.9); }); });
     }
     function render() {
-      drawnArcs = []; drawnTexts = [];
+      drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
       c.save(); c.beginPath(); c.rect(0, 0, g.W, g.H); c.clip();
@@ -462,14 +562,17 @@
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
-                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s }; },
+                                    art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
+                                    hud: { box: hudBox, top: g.safe.top }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
       run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
         for (var s = 0; s < n && g.status === 'playing'; s++, at++) { while (i < sc.length && sc[i][0] <= at) { var e = sc[i++]; if (e[1] === 'pointer') { var P = input.pointer; P.x = e[2]; P.y = e[3]; P.down = !!e[4]; P.justDown = !!e[4]; P.justUp = !e[4]; }
               else { if (e[2] && !held[e[1]]) edge[e[1]] = true; held[e[1]] = !!e[2]; } } step(); }
         Object.keys(held).forEach(function (k) { held[k] = false; }); render(); return g.status; },
-      hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; },
+      // the picture, and the saved progress the start screen shows (g.progress): a game that shows what it loaded only there still shows it
+      hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); }
+        for (i = 0; i < progressText.length; i++) { h ^= progressText.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; },
       freeze: function (on) { frozen = !!on; },
       // what the game declared (g.play, g.track) and what it draws that looks like a control, read now
       declared: function () { return declaredNow(); },
@@ -491,8 +594,9 @@
     window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { fit(); applyView(); });
     fit(); applyView(); buildPad();
-    document.title = def.title; show(def.title, T.start, L.start);
+    document.title = def.title; show(def.title, startText(), L.start);
     try { runInit(); } catch (e) { fail('init failed before the start screen: ' + e.message); }
+    showProgress();
     requestAnimationFrame(frame);
     return g;
   }

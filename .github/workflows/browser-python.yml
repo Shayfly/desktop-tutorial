@@ -366,7 +366,7 @@ jobs:
   # (tests/negative_controls/game_free.json, the NCB controls; tests/negative_controls/game_free_art.json, AB1-AB5). A job of its own, shaped like game-rider, so no other job's cap moves. A skip fails here.
   game-free:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
         with:
@@ -389,8 +389,8 @@ jobs:
           echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
           exit 1
       - name: Free game tests
-        timeout-minutes: 16
-        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_sprites_browser.py
+        timeout-minutes: 22
+        run: python -m pytest -q -rs -s --junitxml=free.xml tests/test_game_free_browser.py tests/test_game_free_art_browser.py tests/test_game_hero_preview_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -440,6 +440,17 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free_real_controls
+      # 2026-12-20 (the kit's HUD layer, the owner's "שליח הכוכבים"): tests/test_game_free_hud_browser.py, 20 tests in 118 s locally (4 cores, Chromium 1243), is in 'Free game tests'
+      # (the whole step measured on main with #832 merged in, 4 cores: 124 tests in 12:47 (768 s); at the worst ratio of a run to its plan on record, 1.645, 21:03, so 22); its 27 browser controls (tests/negative_controls/game_free_hud.json, NCH1-NCH28 without NCH24) run here,
+      # each a single test file of 3-50 s, about 6 minutes of work with 2 workers at that ratio, so 12. Job limit: 9 + 22 + 20 + 10 + 10 + 12 + 1 = 84, under 85.
+      - name: Negative controls (browser, HUD layer)
+        if: always()
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free_hud
 
   # Warehouse 148 (2026-11-28): the actions of a built page -- links, anchors, the menu button, buttons, forms, the phone,
   # WhatsApp and e-mail addresses -- are clicked in real Chromium on a working page, on a page full of faults, on long pages

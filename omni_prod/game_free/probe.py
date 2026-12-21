@@ -39,6 +39,8 @@ touch screen:
   art_unused         generated art exists and the game never draws it (the hero, a stage background, or not one of the generated sprites)
 
 It measures, and does NOT judge: whether the game reaches an end under a simple bot, its score, how many distinct pictures the bot saw.
+The declared playing area is measured against the screen between the kit's HUD band (g.safe.top) and its controls band (g.safe.bottom).
+It warns, and does NOT refuse, when on a phone the declared playing area runs under the on-screen controls (measures.layout_warnings, play_under_controls).
 Whether the game is the one the customer asked for and whether it looks good is for the visual reviewer (screenshots), not for a rule.
 
 This file imports nothing of omni_prod: sandbox_script() stages its source into the browser sandbox and runs it there.
@@ -68,6 +70,8 @@ MIN_MOVE_UNITS = 4           # a stick or a direction button must move a tracked
 RUN_STEPS = 150
 PROBE_FAILED = 'the probe itself failed: '      # a finding with this prefix is a bug of the probe or a browser that broke, never a fact about the game
 
+MIN_SCREEN_SHARE = 0.30            # and, whatever the bands take, the declared playing area is at least this share of the whole screen (a square board keeps its own SQUARE_MIN_AREA)
+UNDER_CONTROLS_SLACK = 0.02         # of g.H: a play area that ends this little under the controls' line is not warned about
 _NOT_BLANK = """() => { const c = document.getElementById('game'), x = c.getContext('2d'), seen = new Set();
   for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) { const d = x.getImageData(Math.floor(c.width * i / 16), Math.floor(c.height * j / 9), 1, 1).data;
     seen.add((d[0] >> 2) + ',' + (d[1] >> 2) + ',' + (d[2] >> 2)); } return seen.size; }"""
@@ -302,6 +306,12 @@ def _chromium():
     return sync_playwright
 
 
+def _spans_square_board(pl: dict, w: dict, cw: float, ch: float) -> bool:
+    """A board about as wide as it is tall that spans SPANS of the screen's width or height (a square puzzle on a phone): the absolute floor lets it keep SQUARE_MIN_AREA."""
+    ratio = pl['w'] / pl['h']
+    return BOARD_RATIO[0] <= ratio <= BOARD_RATIO[1] and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS
+
+
 def _launch(p):
     exe = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH')
     kw = {'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}
@@ -395,12 +405,20 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad_for_customer('play_not_declared', 'the game never set g.play = {x, y, w, h} (world units) to the area where the game is played (the pitch, the arena, the board)' + (f": g.play is a {decl['playRaw']}, not an object of four finite numbers" if decl['playRaw'] else '') + '; add it to update, for example: g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };', CUSTOMER['play_not_declared'])
         else:
             pl = decl['play']
-            share = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)
-            m['play'] = {'rect': pl, 'share': round(share, 3)}
+            # the share of the USABLE screen: the band of the HUD (g.safe.top) and the band of the on-screen controls (g.safe.bottom) are the kit's, so a game that keeps its playing
+            # area between them, as the prompt asks, is measured against what is left (a phone held sideways: a 102-unit HUD band of 390 px took a stick-and-turbo layout to 44.5%)
+            # the bands are the kit's own copy (stats().bands), never g.safe: a game can write g.safe (g.safe.bottom = g.H would make any strip "fill" what is left)
+            sf = st.get('bands') or {}
+            usable = max(0.01, (w['H'] - (sf.get('top') or 0) - (sf.get('bottom') or 0)) / w['H'])      # 0.01: only a guard against dividing by zero (the 30% floor below decides)
+            whole = (pl['w'] * pl['h'] * w['s'] * w['s']) / (cw * ch)
+            share = whole / usable
+            m['play'] = {'rect': pl, 'share': round(share, 3), 'usable': round(usable, 3), 'whole': round(whole, 3)}
             if pl['w'] <= 0 or pl['h'] <= 0 or pl['x'] < -1 or pl['y'] < -1 or pl['x'] + pl['w'] > w['W'] + 1 or pl['y'] + pl['h'] > w['H'] + 1:
                 bad_for_customer('play_area_small', f"g.play {pl} is empty or sticks out of the canvas ({w['W']:.0f} x {w['H']:.0f} units)", CUSTOMER['play_area_small'])
             elif share < MIN_PLAY_AREA and not (share >= SQUARE_MIN_AREA and BOARD_RATIO[0] <= pl['w'] / pl['h'] <= BOARD_RATIO[1] and max(pl['w'] * w['s'] / cw, pl['h'] * w['s'] / ch) >= SPANS):
-                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen; at least {MIN_PLAY_AREA:.0%} (or {SQUARE_MIN_AREA:.0%} for a square board that spans the screen's width or height): lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
+                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {share:.0%} of the screen between the HUD and the controls; at least {MIN_PLAY_AREA:.0%} (or {SQUARE_MIN_AREA:.0%} of the whole screen for a square board that spans the screen's width or height): lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
+            elif whole < MIN_SCREEN_SHARE and share >= MIN_PLAY_AREA and not (whole >= SQUARE_MIN_AREA and _spans_square_board(pl, w, cw, ch)):      # the floor; a square board keeps its SQUARE_MIN_AREA
+                bad_for_customer('play_area_small', f"the declared playing area (g.play) is {whole:.0%} of the whole screen; at least {MIN_SCREEN_SHARE:.0%} of it, whatever the HUD and the controls take: lay it out from g.W and g.H so it fills the screen", CUSTOMER['play_area_small'])
         if st['hudPx'] < MIN_HUD_PX - 0.01:
             bad('hud_unreadable', f"the HUD's words are {st['hudPx']:.1f} px; at least {MIN_HUD_PX}")
         if phone:
@@ -414,6 +432,12 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 if min(b['w'], b['h']) < MIN_TARGET_PX or not b['inside']:
                     bad('no_touch_controls', f"a control is {min(b['w'], b['h']):.0f} px or outside the screen; at least {MIN_TARGET_PX} px and inside")
                     break
+            # the on-screen controls cover the bottom band (g.safe.bottom): a playing area that runs under them puts what the player must see under a thumb (the owner's game, 2026-12-20:
+            # asteroids under the joystick). A WARNING in measures.layout_warnings, never a refusal: a platformer's ground may lie under the buttons on purpose.
+            sb, pl = (st.get('bands') or {}).get('bottom') or 0, decl.get('play')
+            if sb > 0 and pl and pl['y'] + pl['h'] > w['H'] - sb + UNDER_CONTROLS_SLACK * w['H']:
+                m['layout_warnings'] = [f"play_under_controls: g.play reaches {pl['y'] + pl['h']:.0f} of {w['H']:.0f} units, and the on-screen controls cover everything below {w['H'] - sb:.0f} (g.H - g.safe.bottom): "
+                                        "keep the playing area, and what moves in it, above g.H - g.safe.bottom"]
         # determinism and input effect: the same seed, scripted input, the picture compared
         W, H = w['W'], w['H']
 
