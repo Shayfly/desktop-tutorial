@@ -57,12 +57,12 @@
   },
   {
    "id": "MN4",
-   "what": "a double negation is read as an exclusion",
+   "what": "a double negation with words between the two negated is read as an exclusion (\"I don't want a non-multiplayer game\", \"an offline, non-multiplayer\", \"לא משחק לא מרובה\")",
    "mutations": [
     {
      "file": "omni_prod/capability_planner.py",
-     "old": "            if before and (before[-1] in cls._MULTI_NEGATORS",
-     "new": "            if False and before and (before[-1] in cls._MULTI_NEGATORS"
+     "old": "            if not joined and any(w.strip(\",\") in cls._MULTI_NEGATORS",
+     "new": "            if False and any(w.strip(\",\") in cls._MULTI_NEGATORS"
     }
    ],
    "targets": [

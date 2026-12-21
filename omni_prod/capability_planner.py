@@ -986,6 +986,7 @@ class CapabilityPlanner:
         r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)",
         re.I)
     _MULTI_CLAUSE_END = re.compile(r"[.,;:!?()\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
+    _MULTI_SENTENCE_END = re.compile(r"[.!?;\n]")
     _MULTI_NEGATORS = frozenset((
         "no", "not", "non", "never", "without", "isn't", "aren't", "don't", "doesn't", "won't", "can't", "cannot",
         "בלי", "ללא", "אין", "לא", "אל", "בלעדי"))
@@ -1020,8 +1021,20 @@ class CapabilityPlanner:
             if not i or not (words[i - 1] in cls._MULTI_NEGATORS or bare(words[i - 1]) in cls._MULTI_NEGATORS):
                 return True                                                  # no negator reached: a request
             before = words[:i - 1]
-            if before and (before[-1] in cls._MULTI_NEGATORS or bare(before[-1]) in cls._MULTI_NEGATORS):
-                return True                                                  # a double negation is a doubt
+            # A DOUBLE negation is a doubt (round 6: "I don't want a non-multiplayer game", "an offline, non-multiplayer",
+            # "לא משחק לא מרובה משתתפים"): any other negator earlier in the same SENTENCE (closed by . ! ? ; or a new line,
+            # not by a comma) makes the mention a request, unless the term's own negator is joined to it by a Hebrew "ו" or
+            # by and / or / nor ("לא אונליין ולא מרובה משתתפים").
+            sent_start = max((e.end() for e in cls._MULTI_SENTENCE_END.finditer(low, 0, m.start())), default=0)
+            sent = [w for w in re.split(r"[\s\-()\"\u201c\u201d]+", low[sent_start:m.start()]) if w]
+            gi = len(sent) - len(words) + i - 1                               # index of the term's own negator in the sentence
+            if gi < 0 or sent[len(sent) - len(words):] != words:
+                return True                                                  # the clause is not the sentence's tail: a doubt
+            joined = gi > 0 and sent[gi - 1].strip(",") in ("and", "or", "nor") or (
+                sent[gi][0] == "\u05d5" and sent[gi] not in cls._MULTI_NEGATORS)
+            if not joined and any(w.strip(",") in cls._MULTI_NEGATORS or bare(w.strip(",")) in cls._MULTI_NEGATORS
+                                  for w in sent[:gi]):
+                return True
             if any(not (w in cls._MULTI_SUBJECT or w in cls._MULTI_FILLER or w in cls._MULTI_NEGATORS
                         or bare(w) in cls._MULTI_NEGATORS or bare(w) in cls._MULTI_FILLER) for w in before):
                 return True                                                  # "why not", "make ... that is not": a request
