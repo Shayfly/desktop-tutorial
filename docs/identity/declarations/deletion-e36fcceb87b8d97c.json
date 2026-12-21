@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_serve.py",
+ "deleted_sha256": "d0ad675003bcf34b58e1987c123e81da107f8b3255f92bdd6f10d8d4abc0dd59",
+ "reason": "review nits of #865 and #873: lines of the test bootstrap and of the in-process probe test rewritten in place (the bootstrap now empties knownfiles; the test runs the shared bootstrap and restores every mimetypes global); no behaviour of the product changes",
+ "pr": "873",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "unsigned: prepared by Claude Code, awaiting the signature of the coordinator or the owner (CLAUDE.md section 8)"
+}
