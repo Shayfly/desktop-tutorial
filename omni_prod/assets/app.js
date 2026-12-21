@@ -1144,6 +1144,10 @@ function explain(err) {
   const limited = err.detail && ['rate_limited', 'rate_limit_unavailable'].includes(err.detail.error) && err.detail.messages;
   if (limited && typeof limited[S.lang] === 'string') return limited[S.lang];
   if (err.status === 429) return t('err429');
+  // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
+  // the screen shows its sentence in the screen's language, never the English one.
+  const unavailable = err.status === 503 && err.detail && err.detail.messages;
+  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
   if (err.status === 402 && err.detail && err.detail.error === 'build_allowance_exhausted') return t('errAllowanceExhausted');
   // A 401 on the sign-in screen means wrong credentials, not an expired session.
@@ -3553,18 +3557,24 @@ function photoCard() {
 
 /* -- logo -- */
 const svgSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+// One automatic load per state of the card (2026-12-20): a failed GET used to be asked again on every render, a request
+// every few milliseconds for as long as the page stayed open. After a failure the card says why and offers "try again".
+const logoLoadKey = lg => `${lg.state}:${(lg.chosen && lg.chosen.sketch_id) || ''}`;
 async function logoLoad() {
   const st = pickState('logo');
   if (st.loading || st.grid) return;
   const project = S.projectId;
   st.loading = true;
+  st.failedFor = null;
   try {
     const out = await api(`/api/v28/projects/${pid()}/logo`);
     if (!stillOn(project)) return;
     st.grid = out; st.svg = out.logo_svg || st.svg;
+    st.msg = '';                                  // a read that worked after "try again" leaves no failure line behind
   } catch (e) {
     if (!stillOn(project)) return;
     st.msg = explain(e);
+    st.failedFor = S.disc && S.disc.logo ? logoLoadKey(S.disc.logo) : '';
   }
   st.loading = false;
   renderChat();
@@ -3592,7 +3602,8 @@ function logoCard() {
       lg.configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-reopen', disabled: st.busy ? true : null,
         onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoReopen')) : null, status);
   } else {
-    if (!st.grid && !st.loading) logoLoad();
+    const failed = !st.grid && st.failedFor != null && st.failedFor === logoLoadKey(lg);
+    if (!st.grid && !st.loading && !failed) logoLoad();
     const g = st.grid;
     const chosen = lg.state === 'chosen' ? lg.chosen : null;
     if (chosen && st.svg) {
@@ -3603,7 +3614,9 @@ function logoCard() {
           h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-another', disabled: st.busy ? true : null,
             onclick: () => { st.again = !st.again; st.fk = 'logo-another'; renderChat(); } }, st.again ? t('pkLogoKeep') : t('pkLogoAnother')))));
     }
-    if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
+    if (!g && failed) kids.push(                                   // the reason is in the card's status line (st.msg)
+      h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-retry', onclick: () => { st.failedFor = null; st.fk = 'logo-retry'; logoLoad(); } }, t('tryAgain')));
+    else if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
     if (g && (lg.state === 'offered' || st.again)) {
       const left = g.remaining ? g.remaining.revisions : 0;
       kids.push(

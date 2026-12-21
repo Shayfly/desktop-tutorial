@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "54081bfa24defceb11ce448427704b7e5178f41b3f07659f3b8cf3176f717cfe",
+ "reason": "follow-up of #837 (coordinator's review, 2026-12-20): exact_cap/catalog-floor tests, missing brand_logo library on offer and GET, explain() in he/en/ar, ArithmeticError caught in both translations, corrected comment; the logo browser test waits for the GET /logo after the choice (root cause of its 1-in-3 failure); the logo card reads once per state instead of on every render after a failure. Changed lines are replaced by stronger ones; no test, control or check is removed.",
+ "pr": "translate-followup-gaps",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head fe24b180 (2026-12-20)."
+}

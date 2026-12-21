@@ -1,0 +1,114 @@
+{
+ "pr": "validate-shards",
+ "sha256": [
+  "tests/test_validate_shards.py",
+  "scripts/unittest_shard.py",
+  ".github/workflows/v11-overlay-ci.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a file is dropped from its shard (its tests run in no shard)",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    return [t for t in tests if shard_of[key_of(t)] == i]\n",
+     "new": "    return [t for t in tests if shard_of[key_of(t)] == i and key_of(t) != min(shard_of)]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_union_of_the_shards_is_the_whole_suite_without_duplicates",
+    "test_every_file_is_in_exactly_one_shard_and_no_shard_is_empty"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a file runs in two shards",
+   "mutations": [
+    {
+     "file": "scripts/unittest_shard.py",
+     "old": "    return [t for t in tests if shard_of[key_of(t)] == i]\n",
+     "new": "    return [t for t in tests if shard_of[key_of(t)] == i or key_of(t) == min(shard_of)]  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_union_of_the_shards_is_the_whole_suite_without_duplicates",
+    "test_every_file_is_in_exactly_one_shard_and_no_shard_is_empty"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "validate passes when a shard failed",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "          if [ \"$CHECKS_RESULT\" != \"success\" ] || [ \"$SHARDS_RESULT\" != \"success\" ]; then\n",
+     "new": "          if [ \"$CHECKS_RESULT\" != \"success\" ]; then  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_validate_waits_for_every_job_and_runs_even_when_one_failed"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "validate is skipped when a job failed (a skipped required check reads as passing)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "    needs: [validate-checks, validate-shard]\n    if: always()\n",
+     "new": "    needs: [validate-checks, validate-shard]  # NEGATIVE CONTROL: no always()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_validate_waits_for_every_job_and_runs_even_when_one_failed"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the shard command splits into a different number of shards than the matrix runs",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "python -m scripts.unittest_shard ${{ matrix.shard }}/4\n",
+     "new": "python -m scripts.unittest_shard ${{ matrix.shard }}/5  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_shard_command_matches_the_matrix"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the time limit of a shard is raised",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "  validate-shard:\n    runs-on: ubuntu-latest\n    timeout-minutes: 25\n",
+     "new": "  validate-shard:\n    runs-on: ubuntu-latest\n    timeout-minutes: 40  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_validate_shards.py"
+   ],
+   "expect_failed": [
+    "test_the_time_limit_is_unchanged_and_nothing_swallows_a_failure"
+   ]
+  }
+ ]
+}

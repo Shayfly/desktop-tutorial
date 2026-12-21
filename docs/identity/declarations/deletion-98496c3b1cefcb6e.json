@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/photo_picker.py",
+ "deleted_sha256": "88da3ec39b11e2f611483df77468130c2e28368849df997bf4cfc67359682244",
+ "reason": "translation on the API through the model gateway only: _photo_translate no longer calls the live-build builder (_model_gateway_and_executor, which raises without OMNI_ENABLE_LIVE_BUILD on Vercel); gateway_translate takes exact_cap; the 503s of the logo and photo cards carry a sentence in he/en/ar (_unavailable); ModuleNotFoundError of a logo library is a named 503. No cap, ledger entry, rate limit or provider is removed.",
+ "pr": "translate-without-live-build",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 917d2f3d (2026-12-20)."
+}

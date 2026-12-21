@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 
 from .. import discovery as d
 from ..secret_redaction import redact
@@ -213,3 +215,130 @@ def digest(snap: dict, *, max_chars: int = 4000) -> dict:
     text = '\n'.join(lines)
     return {'text': text, 'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'chars': len(text),
             'sections': sections, 'missing': missing}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# M2 (docs/design/project-memory.md section 4 and 6): the flag, the record in evidence, and fix_marks.
+# ---------------------------------------------------------------------------------------------------------------------
+MEMORY_MODES = ('off', 'record', 'inject')
+
+
+def project_memory_mode(env=None) -> str:
+    """OMNI_PROJECT_MEMORY = off | record | inject. Unset or empty is off; any other value raises (CLAUDE.md section 3).
+    `inject` parses but, until M3/M4 are built, behaves exactly like `record`: nothing reaches a generator."""
+    raw = (os.environ if env is None else env).get('OMNI_PROJECT_MEMORY', '')
+    value = raw.strip().lower()
+    if value == '':
+        return 'off'
+    if value not in MEMORY_MODES:
+        raise ValueError(f'OMNI_PROJECT_MEMORY={raw!r} is not one of {"|".join(MEMORY_MODES)}')
+    return value
+
+
+def _is_owner(account_id) -> bool:
+    from ..pricing import owner_account
+    return owner_account(account_id)
+
+
+def effective_project_memory_mode(account_id, env=None) -> str:
+    """The mode for THIS account: the owner's account only (coordinator's decision on #836, as OMNI_OUTPUT_<TYPE>=owner:
+    pricing.owner_account, hard-coded, no exemption list). Any other account is `off` (no read, no write). A wrong value
+    still raises for every account (project_memory_mode)."""
+    mode = project_memory_mode(env)
+    return mode if mode != 'off' and _is_owner(account_id) else 'off'
+
+
+def record_evidence(pool, *, internal_key: str, public_id: str | None, contract_id: str | None) -> dict:
+    """What a build or a change stores under evidence_json['project_memory']: the sha256, the length, the per-section
+    counts and the missing sections of the digest -- NEVER its text. The key pair must be the one on the request row:
+    an unbound request (no public id, or no contract to read the approved brief from) reads nothing and says so in
+    `missing`; a key is never guessed. Never raises: a failure is {'error': <class name>, 'missing': [...]}."""
+    try:
+        absent = [name for name, v in (('no_public_project', public_id), ('no_build_contract', contract_id)) if not v]
+        if absent:
+            text = ''
+            return {'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'chars': 0, 'sections': {},
+                    'missing': absent}
+        if pool is None:
+            raise LookupError('no database pool')
+        snap = {'modifications': modifications(pool, internal_key), 'failures': failures(pool, internal_key),
+                'brand': approved_brand(pool, public_id, contract_id=contract_id)}
+        out = digest(snap)
+        return {'sha256': out['sha256'], 'chars': out['chars'], 'sections': out['sections'], 'missing': out['missing']}
+    except Exception as exc:
+        return {'error': type(exc).__name__, 'missing': list(MEMORY_SECTIONS)}
+
+
+_FIX_SOURCE_SUFFIXES = ('.html', '.css', '.js', '.ts', '.tsx', '.jsx', '.md')      # preferred: the customer's own source
+_FIX_DATA_SUFFIXES = ('.json',)                                                    # only after every source file
+FIX_MARKS_MAX, FIX_MARK_MIN_CHARS, FIX_MARK_MAX_CHARS = 8, 16, 200
+FIX_CRITERIA_MAX = 8                      # criteria texts kept with the marks, each cut at FIX_MARK_MAX_CHARS
+_FIX_LOCKFILES = ('package-lock.json', 'yarn.lock', 'pnpm-lock.yaml')
+_IMPORT_LINE = re.compile(r"^(@?import\b|export\b.*\bfrom\b|(const|let|var)\b.*=\s*require\()")
+_COMMENT_LINE = re.compile(r'^(//|/\*|\*|<!--)')
+_DATA_URL = re.compile(r'data:[a-z]+/[a-z0-9.+-]+[;,]', re.I)
+_BASE64_RUN = re.compile(r'[A-Za-z0-9+/]{40,}={0,2}')
+
+
+def _is_data_blob(text: str, raw: str) -> bool:
+    """A real data URL (`data:<type>/<subtype>;` or `,`), or a whitespace-separated token that is nothing but a base64 run
+    (40+ characters of A-Za-z0-9+/ and up to two `=`, case as the customer wrote it in `raw`; surrounding quotes and
+    brackets are ignored). A token with `:`, `.`, `?`, `-` or `_` in it is a link or a name, never a blob; the word "data:" in
+    prose or code is not a data URL."""
+    if _DATA_URL.search(text):
+        return True
+    return any(_BASE64_RUN.fullmatch(t.strip('"\'`(),;')) for t in raw.split(' '))
+
+
+def _fix_mark_candidate(text: str, raw: str) -> bool:
+    """16..200 characters (a longer line is skipped, never cut), some letter or digit, and not a pure import, comment or
+    data blob."""
+    return (FIX_MARK_MIN_CHARS <= len(text) <= FIX_MARK_MAX_CHARS and any(c.isalnum() for c in text)
+            and not _IMPORT_LINE.match(text) and not _COMMENT_LINE.match(text) and not _is_data_blob(text, raw))
+
+
+def _fix_mark_tier(path: str) -> int | None:
+    """0 source file, 1 json, None not a file whose lines are marks: not text, a lockfile, or minified."""
+    base = path.lower().rsplit('/', 1)[-1]
+    if base in _FIX_LOCKFILES or base.endswith('.lock') or '.min.' in base:
+        return None
+    if base.endswith(_FIX_SOURCE_SUFFIXES):
+        return 0
+    return 1 if base.endswith(_FIX_DATA_SUFFIXES) else None
+
+
+def fix_marks(source: dict, candidate: dict) -> list[str]:
+    """At most 8 lines a change ADDED, each 16..200 characters: present in the candidate and absent from the SAME file of
+    the source (line-set difference per file), whitespace-collapsed and lower-cased, from text files only, and not a pure
+    import, bracket/punctuation, comment or data (data: / base64) line. Lockfiles (package-lock.json, yarn.lock,
+    pnpm-lock.yaml, *.lock) and minified files (`.min.` in the name) give none. Source files (.html .css .js .ts .tsx .jsx
+    .md) fill the list first, .json only after them; within a group the files, in path order, take turns (round-robin) so one
+    large file cannot fill every slot, each giving its longest line first, then by text: the same input gives the same list
+    whatever the dict order. (Decision on #834, replacing the design's "longest first": a real probe
+    stored a 540 KB line and dropped the real fix.) Pure; the text is customer code and goes only into the change's own
+    evidence, whose size this bounds at 8 x 200 characters."""
+    per_file: dict[int, dict[str, list[tuple[int, str]]]] = {0: {}, 1: {}}
+    for path, content in candidate.items():
+        tier = _fix_mark_tier(str(path))
+        if tier is None or not isinstance(content, str):
+            continue
+        before = source.get(path)
+        had = {' '.join(line.split()).lower() for line in before.splitlines()} if isinstance(before, str) else set()
+        for line in content.splitlines():
+            if len(line) > 20 * FIX_MARK_MAX_CHARS:        # a minified or generated line: do not even normalise it
+                continue
+            raw = ' '.join(line.split())
+            text = raw.lower()
+            if text in had or not _fix_mark_candidate(text, raw):
+                continue
+            # #836 re-review B2: redact the ORIGINAL case first (AIza..., AKIA..., eyJ... are case-sensitive), then lower-case
+            stored = redact(raw).lower()
+            per_file[tier].setdefault(str(path), []).append((-len(stored), stored))
+    marks: list[str] = []
+    for tier in (0, 1):
+        files = [sorted(set(lines)) for _path, lines in sorted(per_file[tier].items())]     # path order; longest, then text
+        for rank in range(max((len(f) for f in files), default=0)):                         # round-robin across the files
+            for lines in files:
+                if rank < len(lines) and lines[rank][1] not in marks and len(marks) < FIX_MARKS_MAX:
+                    marks.append(lines[rank][1])
+    return marks

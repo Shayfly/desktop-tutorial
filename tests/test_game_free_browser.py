@@ -257,7 +257,9 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         self.assertEqual(self.real(r), [])
 
     def test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area(self):
-        board = 'var side = Math.min(g.W, g.H) * 0.92; g.play = { x: (g.W - side) / 2, y: (g.H - side) / 2, w: side, h: side };'
+        # 0.8 of the short side (2026-12-20, #839): measured between the kit's bands a board of 0.92 meets the 45% on its own; 0.8 needs the square-board rule (38% of a computer's
+        # screen, 30% of a phone's upright, 30% of a phone's sideways, where it needs the floor's own square-board rule)
+        board = 'var side = Math.min(g.W, g.H) * 0.8; g.play = { x: (g.W - side) / 2, y: (g.H - side) / 2, w: side, h: side };'
         r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=board), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
         self.assertEqual(self.real(r), [])
 

@@ -73,7 +73,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Apply repository migrations (plan-governed execution needs agent_tasks, 034+)
         timeout-minutes: 3
@@ -136,6 +141,7 @@ jobs:
             tests/test_preview_build_queue_pg.py \
             tests/test_creator_profiles_pg.py \
             tests/test_project_memory_pg.py \
+            tests/test_project_memory_m2_pg.py \
             tests/test_maintenance_live_postgres.py \
             tests/test_subscription_rollover_race_pg.py \
             tests/test_cycle_ahead_alert_pg.py \

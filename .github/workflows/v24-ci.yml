@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Runner size (measurement only, CI performance 2026-12-21)
+        run: |
+          echo "::notice title=runner size::vcpu=$(nproc) mem_mb=$(free -m | awk '/^Mem:/{print $2}') disk_avail_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)"
       - name: Classify changed files (unknown diffs run heavy checks)
         id: scope
         env:
@@ -48,7 +51,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Fast suite (tests/fast_suite.txt)
         run: scripts/test_fast.sh
@@ -117,7 +125,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml
         env:
@@ -166,7 +179,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - run: python -m compileall -q omni_prod tests
       - uses: actions/download-artifact@v7
@@ -209,6 +227,7 @@ jobs:
   # the follow-up the comment on `test` asked for: the controls run in their own job, beside the tests. Every spec
   # still runs on every push; nothing is skipped.
   negative-controls:
+    # 2026-12-21 (PR #843, the orchestrator's own decision, reported to the owner the same day: his words of 2026-12-20 covered the 30th shard): THIRTY-ONE shards. The merged tree of PR #843 (main 6a5c20dd plus the new spec site_google_art, 52 controls) plans 283.64 s at 30, 0.36 s under the 284 s cap, which leaves nc_shards NC10's mutant over it; 31 plan 274.59 s with it (272.08 s without). Cap and timeout unchanged.
     # 2026-12-20 (PR #821, the orchestrator relaying the owner's standing approval of the same day: "אל תשאל אותי, מאשר לך כבר עכשיו" a 30th shard if the 29-shard plan has no room): THIRTY shards. Main 21cb3af plans 282.00 s at 29 and the new spec crew_design_skills (14 controls) 282.93 s, which leaves nc_shards NC10's mutant over the 284 s cap; 30 plan 273.40 s with it (272.77 s without). Cap and timeout unchanged.
     # 2026-12-17 (PR #790, the model-led conversation's cut-answer fix and the owner's led bounds; the owner approved a 29th shard in chat the same day: "לגבי המקטע תעשה 1." = the choice of 29 shards): TWENTY-NINE shards. The controls of #790 (led_output_cut.json 18, led_owner_no_caps.json 7 and the later ones) leave 28 shards over the 284 s cap with NC10's mutant: main alone has 0.42 s of headroom (282.72 s; its mutant adds 0.86 s), so NC10 of nc_shards trips. 29 plan 274.0 s (275.29 s with the mutant). Cap and timeout unchanged.
     # 2026-12-16 (owner-approved the same day: he answered "1" to the orchestrator's choice between a 28th shard and trimming controls): TWENTY-EIGHT shards. PR #776 (lead readers, 40 controls) merged with main 690f04b9 (#775, 54 controls) plans 283.94 s at 27, 0.06 s under the 284 s cap and without the ~1.6 s headroom NC10 of nc_shards needs. Cap and timeout unchanged.
@@ -256,20 +275,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Negative controls (one SPEC ::notice per spec; per-control NC-EVIDENCE log lines; ::error on FAIL)
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/30"
+          NC_SHARD: "${{ matrix.shard }}/31"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot
@@ -410,7 +434,11 @@ jobs:
       # (tests/customer_flow_409_fixture.py imports omni_prod.investor_app), so this job needs the app's Python deps
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-production.txt
+            requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
       - name: Parse-check browser scripts before downloading Chromium
         run: |

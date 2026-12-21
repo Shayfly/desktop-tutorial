@@ -94,6 +94,9 @@ def main():
     build_incidents_config()                      # warehouse 156: a wrong OMNI_BUILD_INCIDENTS stops the worker, loudly
     from .visual_qa import motion_mode
     motion_mode()                                 # visual_qa.motion: a wrong OMNI_VISUAL_MOTION stops the worker, loudly
+    from .conversation.memory import project_memory_mode
+    project_memory_mode()                         # project memory (M2): a wrong OMNI_PROJECT_MEMORY stops the worker at
+                                                  # deploy time, so no customer build fails on a typo (the job re-checks)
     from redis import Redis
     from rq import Queue, Worker
 

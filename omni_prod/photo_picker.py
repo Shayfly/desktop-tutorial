@@ -89,11 +89,14 @@ def is_english(text: str) -> bool:
     return not _NON_LATIN.search(str(text or ''))
 
 
-def gateway_translate(gateway):
-    """One short call through the platform's model gateway (its budget, kill switches and ledger apply)."""
+def gateway_translate(gateway, *, exact_cap: bool = False):
+    """One short call through the platform's model gateway (its budget, kill switches and ledger apply). `exact_cap` asks
+    the routed gateway for EXACTLY 30 output tokens (without it a catalog route may ask for the model's own maximum)."""
+    extra = {'exact_cap': True} if exact_cap else {}
+
     def translate(text: str) -> str:
         try:
-            return gateway.complete(system=SYSTEM, user=text, temperature=0.0, max_tokens=30, task='general')
+            return gateway.complete(system=SYSTEM, user=text, temperature=0.0, max_tokens=30, task='general', **extra)
         except Exception as exc:
             raise PickerError('translation_failed', f'the search words could not be translated ({type(exc).__name__})') from None
     return translate
