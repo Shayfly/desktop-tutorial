@@ -36,6 +36,10 @@ const T = {
     propTitle:'ההצעה שלכם', propLooks:'ככה זה ייראה', propGeneric:'הצעה כללית', propEstimate:'הערכה', propPrice:'מחיר לבנייה', propIncluded:'כלול', propExcluded:'לא כלול', propFacts:'הפרטים שלכם, כמו שכתבתם', propApprove:'לאשר ולהתחיל לבנות', propChange:'שנה משהו', propEdit:'שנה', propUp:'הזז למעלה', propDown:'הזז למטה', propRemove:'הסר', propSave:'שמור', propUndo:'בטל את השינוי האחרון', propApproving:'מאשרים ומתחילים לבנות…', propNotYet:'ההצעה עוד לא מוכנה: נשלים את הפרטים בשיחה.',
     planTitle:'התוכנית', understood:'מה הבנו', roles:'משתמשים', data:'נתונים', integrations:'חיבורים',
     capabilities:'יכולות שהבנייה צריכה', infrastructure:'מה שהאפליקציה צריכה', cost:'עלות',
+    dismissBtn:'לא ביקשתי את זה', dismissedTitle:'הסרתם מהתוכנית', dismissRestore:'החזר', dismissSaving:'מעדכנים את התוכנית…',
+    dismissStillNeeded:'אי אפשר להסיר את זה: משהו אחר בתוכנית צריך את זה.', dismissFailed:'לא הצלחנו להסיר. נסו שוב.',
+    dismissRemoved:n=>`הסרנו מהתוכנית: ${n}. המחיר עודכן.`, dismissRestored:n=>`החזרנו לתוכנית: ${n}. המחיר עודכן.`,
+    dismissApproveAgain:' כדי להתחיל לבנות צריך לאשר את התוכנית שוב: הכפתור למטה.', dismissReady:' אפשר להתחיל לבנות.', dismissStillBlocked:' התוכנית עדיין חסומה: ',
     estimated:'הערכה', maximum:'מקסימום מאושר', questions:'שאלות לפני שמתחילים', blockersTitle:'מה חוסם כרגע',
     creditsRequired:'מחיר הבנייה (יורד מהיתרה שלכם)', creditsRemaining:'היתרה שלכם', quoteStatus:'המחיר',
     confirm:'לאשר ולהתחיל לבנות', editRequest:'עריכת הבקשה', costUnknown:'לא ניתן לחשב',
@@ -226,6 +230,10 @@ const T = {
     propTitle:'Your proposal', propLooks:'This is how it will look', propGeneric:'General suggestion', propEstimate:'estimate', propPrice:'Build price', propIncluded:'Included', propExcluded:'Not included', propFacts:'Your details, as you wrote them', propApprove:'Approve and start building', propChange:'Change something', propEdit:'Change', propUp:'Move up', propDown:'Move down', propRemove:'Remove', propSave:'Save', propUndo:'Undo the last change', propApproving:'Approving and starting the build…', propNotYet:'The proposal is not ready yet: we will complete the details in the conversation.',
     planTitle:'The plan', understood:'What we understood', roles:'Users', data:'Data', integrations:'Integrations',
     capabilities:'Capabilities the build needs', infrastructure:'App infrastructure', cost:'Cost',
+    dismissBtn:'I did not ask for this', dismissedTitle:'You removed from the plan', dismissRestore:'Bring back', dismissSaving:'Updating the plan…',
+    dismissStillNeeded:'This cannot be removed: something else in the plan needs it.', dismissFailed:'We could not remove it. Try again.',
+    dismissRemoved:n=>`Removed from the plan: ${n}. The price is updated.`, dismissRestored:n=>`Brought back to the plan: ${n}. The price is updated.`,
+    dismissApproveAgain:' To start building, approve the plan again: the button below.', dismissReady:' You can start building.', dismissStillBlocked:' The plan is still blocked: ',
     estimated:'Estimate', maximum:'Approved maximum', questions:'Questions before we start', blockersTitle:'What is blocking right now',
     creditsRequired:'Price of this build (taken from your balance)', creditsRemaining:'Your balance', quoteStatus:'The price',
     confirm:'Approve and start building', editRequest:'Edit request', costUnknown:'Cannot be calculated',
@@ -493,6 +501,10 @@ const T = {
     data: "البيانات",
     integrations: "الربط",
     capabilities: "القدرات التي يحتاجها البناء",
+    dismissBtn: "لم أطلب هذا", dismissedTitle: "أزلتم من الخطة", dismissRestore: "أعيدوه", dismissSaving: "نحدّث الخطة…",
+    dismissStillNeeded: "لا يمكن إزالة هذا: شيء آخر في الخطة يحتاج إليه.", dismissFailed: "لم نتمكن من الإزالة. حاولوا مرة أخرى.",
+    dismissRemoved: n => `أزلنا من الخطة: ${n}. تم تحديث السعر.`, dismissRestored: n => `أعدنا إلى الخطة: ${n}. تم تحديث السعر.`,
+    dismissApproveAgain: " لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.", dismissReady: " يمكنكم بدء البناء.", dismissStillBlocked: " ما زالت الخطة محجوبة: ",
     infrastructure: "ما يحتاجه التطبيق",
     cost: "التكلفة",
     estimated: "تقدير",
@@ -1721,6 +1733,47 @@ function beginBriefEdit() {
   S.editQ = null;
   renderDiscovery(); openTab('req');
 }
+// "I did not ask for this" / "bring back" (owner approval 2026-12-21). The server records it in the brief (the next revision) and
+// answers with the plan recomputed by the same code as the plan request, so the price and the blocks are the server's. The
+// brief is read again so the next edit, answer or approval carries the new revision.
+async function dismissCapability(key, action) {
+  const project = S.projectId, p = S.plan;
+  if (!p || !p.brief_revision || !S.disc) return;
+  const say = text => { const m = $('dismissMsg'); if (m) m.textContent = text; };
+  say(t('dismissSaving'));
+  document.querySelectorAll('.dismissBtn, .restoreBtn').forEach(b => { b.disabled = true; });
+  try {
+    const plan = await api(`/api/v28/projects/${pid()}/capability-dismissals?lang=${S.lang}`, { method: 'POST',
+      body: { brief_revision: p.brief_revision, key, action } });
+    if (!stillOn(project)) return;
+    S.disc = await api(`${discPath()}?lang=${S.lang}`);
+    if (!stillOn(project)) return;
+    S.plan = plan; S.planRequest = null;
+    await loadProposal();
+    if (!stillOn(project)) return;
+    renderDiscovery(); renderPlan(); renderTrack();
+    // what happened and what to do, in plain words (owner approval 2026-12-21): the price changed, and a spec that was approved needs its one tap again
+    const d = plan.dismissal || {};
+    { const m = $('dismissMsg'); if (m) m.className = 'msg ok'; }       // what happened is good news, not an error
+    const approveAgain = (plan.blockers || []).some(b => ['spec_not_approved', 'plan_not_verified', 'brief_stale'].includes(b.code));
+    say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '') + (approveAgain ? t('dismissApproveAgain') : plan.can_build ? t('dismissReady')
+      : plan.blocked_reason && plan.blocked_reason.message ? t('dismissStillBlocked') + plan.blocked_reason.message : ''));
+  } catch (e) {
+    if (!stillOn(project)) return;
+    const code = e instanceof ApiError && e.detail ? e.detail.error : '';
+    let words = code === 'capability_still_needed' ? t('dismissStillNeeded') : t('dismissFailed');
+    if (e instanceof ApiError && e.detail && typeof e.detail.message === 'string' && e.detail.message && e.status === 409) words = e.detail.message;   // the server's words, in the customer's language
+    if (e instanceof ApiError && e.status === 409 && (code === 'brief_stale' || code === 'plan_refresh_failed')) {
+      // the request changed in the meantime (another tab, the chat): take the NEW revision and its plan, so the next tap carries it (review of #878, S2)
+      try {
+        S.disc = await api(`${discPath()}?lang=${S.lang}`);
+        S.plan = null; S.planRequest = null;
+        await requestBriefPlan(true);
+      } catch { renderPlan(); }
+    } else renderPlan();
+    say(words);
+  }
+}
 async function requestBriefPlan(open = true) {
   if (!S.disc || !S.disc.complete) return;
   const request = {};
@@ -2005,9 +2058,15 @@ function renderPlan() {
   const caps = [];
   if (lifecycle.length) caps.push(h('li', {}, h('span', {}, t('lifecycle')), h('span', { class: 'pill muted' }, t('byPipeline'))));
   for (const c of required.filter(c => !c.key.startsWith('software.'))) {
-    caps.push(h('li', {}, h('span', {}, c.purpose || c.key),
-      h('span', { class: 'pill muted' }, c.executed_by === 'external provider' ? t('byProvider') : t('byPipeline'))));
+    // "I did not ask for this" (owner approval 2026-12-21): only a row the server marked can_dismiss; it shows its name in the
+    // customer's words, never the planner's English purpose, and the button removes it from the plan for good (server-side).
+    caps.push(h('li', { 'data-cap': c.key }, h('span', {}, c.can_dismiss && c.name ? c.name : (c.purpose || c.key)),
+      h('span', { class: 'pill muted' }, c.executed_by === 'external provider' ? t('byProvider') : t('byPipeline')),
+      c.can_dismiss ? h('button', { type: 'button', class: 'ghost dismissBtn', 'data-dismiss': c.key,
+                                    onclick: () => dismissCapability(c.key, 'dismiss') }, t('dismissBtn')) : null));
   }
+  const dismissedRows = (p.dismissed_capabilities || []).map(x => h('li', { 'data-dismissed': x.key }, h('span', {}, x.name || x.key),
+    h('button', { type: 'button', class: 'ghost restoreBtn', 'data-restore': x.key, onclick: () => dismissCapability(x.key, 'restore') }, t('dismissRestore'))));
   const infra = p.infrastructure.map(i => h('li', {}, h('span', {}, t(`k_${i.kind}`) || i.purpose), pill(i.readiness)));
   const sum = (p.brief_revision && S.disc && S.disc.summary) ? S.disc.summary : null;
   const briefKids = sum ? [
@@ -2039,6 +2098,8 @@ function renderPlan() {
     ...facts(t('roles'), p.product.user_roles), ...facts(t('data'), p.product.data_requirements),
     ...facts(t('integrations'), p.product.required_integrations),
     h('h3', {}, t('capabilities')), h('ul', { class: 'checklist' }, caps),
+    ...(dismissedRows.length ? [h('h3', {}, t('dismissedTitle')), h('ul', { class: 'checklist dismissedList' }, dismissedRows)] : []),
+    h('p', { class: 'msg', id: 'dismissMsg', role: 'alert' }),
     h('h3', {}, t('infrastructure')), h('ul', { class: 'checklist' }, infra),
     h('h3', {}, t('cost')),
     h('div', { class: 'cost' },

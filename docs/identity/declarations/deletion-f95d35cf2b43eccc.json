@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/semantic_capabilities.py",
+ "deleted_sha256": "26764c484cdc90f371880444e2de76e0fa3e24717f31be2e1fcfa68d3d958f31",
+ "reason": "one line of this file is rewritten to carry the customer's removal of a capability (the line is kept in its new form in the same place): the plan-screen button 'לא ביקשתי את זה' (owner approval 2026-12-21)",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0a44181a (2026-12-22)."
+}
