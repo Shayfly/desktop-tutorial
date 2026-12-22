@@ -404,3 +404,16 @@ class TestThePage:
         poster = {'src': 'assets/p.jpg', 'width': 100, 'height': 50}
         bg, _ = HV.markup({'src': 'assets/148ai-video-1.mp4'}, poster, 'he', str)
         assert 'data-hero-video-phones' not in bg
+
+
+@needs_ffmpeg
+def test_every_picture_slot_and_both_clips_together_never_pass_the_cap_of_the_build():
+    """The worst build: the hero, then every other picture slot used at the quoted price, plus the clips the install bought before them. Whatever
+    MAX_SITE_IMAGES is (30 on one branch, 40 on another), the sum stays within the one cap."""
+    price = Decimal('0.0336')
+    sp = spend(earlier=Decimal('0.134'), price=price, quoted=price, calls=1)
+    make = Make(make_mp4(bar_scene(0)))
+    core, files = run_install(make, spend_=sp)
+    assert len(files) == len(SV.CLIP['ratios']), 'the clips of the default parameter all fit next to a full set of pictures'
+    worst = sp['earlier'] + sp['quoted'] + price * (SA.MAX_SITE_IMAGES - 1)
+    assert worst <= SA.MAX_BUILD_USD, (worst, SA.MAX_SITE_IMAGES)

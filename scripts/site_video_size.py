@@ -1,7 +1,7 @@
 """How heavy is the hero video the platform carries (warehouse 137/153)? Measured, not guessed: synthetic 1280x720 24 fps clips that stand in for what Google returns go
 through the PRODUCTION path (site_video.closed_loop, game_motion.platform_mp4, hero_video.check) and the byte count of the file the page would load is printed.
 
-    python3 scripts/site_video_size.py [seconds ...]       # default 5 8
+    python3 scripts/site_video_size.py [--portrait] [seconds ...]       # default 5 8
 
 "calm": slow waves of light over a smooth sky-and-sea gradient (the easy case). "busy": the same plus fresh film grain on every frame (the hard case: grain cannot be
 predicted, so it is an upper bound for a real, textured clip). Neither is Google's real output, which was NOT measured (no live call), so a real clip lands between them
@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 
-W, H, FPS = 1280, 720, 24
+W, H, FPS = 1280, 720, 24        # --portrait: 720 x 1280, the 9:16 clip a phone held upright plays
 
 
 def frames(seconds: int, grain: float):
@@ -50,6 +50,10 @@ def google_like(seconds: int, grain: float) -> bytes:
 
 
 def main(argv) -> None:
+    global W, H
+    if '--portrait' in argv:
+        W, H = 720, 1280
+        argv = [a for a in argv if a != '--portrait']
     from omni_prod import site_video as SV
     from omni_prod.section_library import hero_video as HV
     rows = []
@@ -60,7 +64,7 @@ def main(argv) -> None:
             from omni_prod import game_motion as M
             try:
                 mp4 = M.platform_mp4(looped, seconds=seconds, label='measure')
-                rows.append({'seconds': seconds, 'scene': name, 'google_like_bytes': len(raw), 'platform_bytes': len(mp4), 'fits_2MB': len(mp4) <= HV.MAX_BYTES, 'loop': note})
+                rows.append({'ratio': f'{W}x{H}', 'seconds': seconds, 'scene': name, 'google_like_bytes': len(raw), 'platform_bytes': len(mp4), 'fits_2MB': len(mp4) <= HV.MAX_BYTES, 'loop': note})
             except Exception as exc:  # noqa: BLE001 -- a clip over the limit is a result, not a crash
                 rows.append({'seconds': seconds, 'scene': name, 'google_like_bytes': len(raw), 'platform_bytes': None, 'refused': str(exc)[:200], 'loop': note})
     print(json.dumps(rows, indent=1))

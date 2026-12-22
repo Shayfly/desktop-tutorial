@@ -27,6 +27,7 @@ The length and the ratios are one parameter, CLIP, in one place; tests do not de
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import logging
@@ -36,6 +37,7 @@ import tempfile
 from decimal import Decimal
 
 _LOG = logging.getLogger('omni.site_video')
+_NO_LOCK = contextlib.nullcontext()
 
 MODES = ('off', 'owner')
 # THE one place for what a clip is. `ratios`: '16:9' (every screen), '9:16' (a phone held upright; asking for it costs a second clip, and
@@ -250,7 +252,8 @@ def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_u
             continue
         files[made['path']] = (made['mp4'], 'video/mp4')
         report['clips'].append({**made['report'], 'path': made['path']})
-        spend['quoted'] = Decimal(spend['quoted']) + Decimal(made['report']['quoted_usd'])
+        with getattr(site_art, 'SPEND_LOCK', _NO_LOCK):          # the one lock of the build's picture counts (site_art, PR #910); main has none: nothing else runs here yet
+            spend['quoted'] = Decimal(spend['quoted']) + Decimal(made['report']['quoted_usd'])
         if ratio == '16:9':
             core.site_video_content = made['content']
         else:
