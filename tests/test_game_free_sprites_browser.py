@@ -94,8 +94,8 @@ class GoogleDrawsTheSprites(unittest.TestCase):
         self.assertGreater(bat['draws'], 0, bat)
         self.assertEqual(bat['fallback'], 0, bat)
 
-    def test_the_code_drawn_fallback_appears_only_for_the_role_that_fell_back(self):
-        self.assertGreater(self.counts['right']['blue'], 500, self.counts)
+    def test_nothing_is_drawn_for_the_role_that_fell_back_while_generated_art_is_on(self):
+        self.assertEqual(self.counts['right']['blue'], 0, self.counts)          # the game's fallback (a blue square) is not run: generated art is on, no drawing in code (the owner 2026-12-21)
         self.assertEqual(self.counts['right']['red'], 0, self.counts)
         rock = self.stats['roles']['rock']
         self.assertFalse(rock['declared'])

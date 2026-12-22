@@ -25,6 +25,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertIn('tests/test_game_free_hud_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_free_controls_look_browser.py', STEPS['Free game tests']['run'].split())
         self.assertIn('tests/test_game_free_hud_line_browser.py', STEPS['Free game tests']['run'].split())
+        self.assertIn('tests/test_game_free_world_fit_browser.py', STEPS['Free game tests']['run'].split())          # #883: without this its 7 browser tests run in no job
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('free.xml')", guard['run'])
@@ -37,7 +38,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free.json')          # exactly this spec; the art specs have their own step and budget
         art = STEPS['Negative controls (browser, generated art)']
         self.assertEqual((art['env']['NC_ENV'], art['env']['NC_SCOPE']), ('browser', 'declared'))
-        self.assertEqual(art['run'].strip(), 'python scripts/run_negative_controls.py game_free_art game_free_rights game_free_sprites')
+        self.assertEqual(art['run'].strip(), 'python scripts/run_negative_controls.py game_free_art game_free_rights game_free_sprites game_free_world_fit')          # + game_free_world_fit (#883): its browser controls run here
         browser = [c['id'] for c in json.loads(SPEC.read_text(encoding='utf-8'))['controls'] if 'browser' in c.get('envs', ())]
         self.assertEqual(browser, ['NCB1', 'NCB2', 'NCB3', 'NCB4', 'NCB5', 'NCB6', 'NCB7', 'NCB8', 'NCB9', 'NCB10', 'NCB11', 'NCB12', 'NCB13', 'NCB14', 'NCB15', 'NCB16', 'NCB17', 'NCB18', 'NCB19', 'NCB20', 'NCB21', 'NCB22', 'NCB23', 'NCB24', 'NCB25', 'NCB26', 'NCB27', 'NCB28', 'NCB29', 'NCB30', 'NCB31', 'NCB32', 'NCB33', 'NCB34', 'NCB35', 'NCB36', 'NCB37', 'NCB38', 'NCB39', 'NCB40', 'NCB41', 'NCB42', 'NCB43', 'NCB44', 'NCB45', 'NCB46', 'NCB47'])
 
