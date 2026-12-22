@@ -1,5 +1,5 @@
-"""From an MP4 to what the game plays (omni_prod/game_video.py). Every MP4 here is made by ffmpeg from PIL frames: no provider, no Google call, no money. NOT tested here: what Google's
-video really looks like (the numbers are estimates until a real clip). Mutations: tests/negative_controls/game_video.json."""
+"""From an MP4 to what the game plays (omni_prod/game_motion.py). Every MP4 here is made by ffmpeg from PIL frames: no provider, no Google call, no money. NOT tested here: what Google's
+video really looks like (the numbers are estimates until a real clip). Mutations: tests/negative_controls/game_motion.json."""
 import io
 import os
 import subprocess
@@ -8,7 +8,7 @@ import tempfile
 import pytest
 from PIL import Image, ImageDraw
 
-from omni_prod import game_video as GV
+from omni_prod import game_motion as GM
 
 W = H = 256
 
@@ -44,14 +44,14 @@ def walking(n=24, drift=0):
 
 
 def test_the_mode_is_off_by_default_and_an_unknown_value_raises():
-    assert GV.video_mode({}) == 'off' and GV.video_mode({'OMNI_GAME_VIDEO': ' ON '}) == 'on'
+    assert GM.video_mode({}) == 'off' and GM.video_mode({'OMNI_GAME_VIDEO': ' ON '}) == 'on'
     with pytest.raises(ValueError, match='OMNI_GAME_VIDEO must be one of'):
-        GV.video_mode({'OMNI_GAME_VIDEO': 'yes'})
+        GM.video_mode({'OMNI_GAME_VIDEO': 'yes'})
 
 
 def test_a_walk_video_becomes_eight_frames_of_one_size_with_the_feet_on_one_line():
-    m = GV.make_motion(mp4_of(walking()), role='pilot', motion='walk')
-    assert m.frames == GV.MOTION_FRAMES == 8 and m.fh <= GV.FRAME_MAX_SIDE and m.fw > 0
+    m = GM.make_motion(mp4_of(walking()), role='pilot', motion='walk')
+    assert m.frames == GM.MOTION_FRAMES == 8 and m.fh <= GM.FRAME_MAX_SIDE and m.fw > 0
     strip = Image.open(io.BytesIO(m.strip))
     assert strip.size == (m.fw * 8, m.fh) and strip.mode == 'RGBA'
     feet = []
@@ -62,7 +62,7 @@ def test_a_walk_video_becomes_eight_frames_of_one_size_with_the_feet_on_one_line
 
 
 def test_the_body_of_an_in_place_motion_stays_on_one_middle_even_when_the_video_drifts():
-    m = GV.make_motion(mp4_of(walking(drift=3)), role='pilot', motion='walk')
+    m = GM.make_motion(mp4_of(walking(drift=3)), role='pilot', motion='walk')
     strip = Image.open(io.BytesIO(m.strip))
     mids = []
     for i in range(8):
@@ -73,42 +73,42 @@ def test_the_body_of_an_in_place_motion_stays_on_one_middle_even_when_the_video_
 
 
 def test_a_video_that_does_not_move_is_refused_with_the_reason():
-    with pytest.raises(GV.VideoError, match='same picture'):
-        GV.make_motion(mp4_of([frame()] * 24), role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match='same picture'):
+        GM.make_motion(mp4_of([frame()] * 24), role='pilot', motion='walk')
 
 
 def test_a_frame_with_no_character_rejects_the_whole_motion():
     frames = walking()
     for i in range(10, 14):
         frames[i] = frame(box=None)
-    with pytest.raises(GV.VideoError, match=r'pilot walk frame \d of 8'):
-        GV.make_motion(mp4_of(frames), role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match=r'pilot walk frame \d of 8'):
+        GM.make_motion(mp4_of(frames), role='pilot', motion='walk')
 
 
 def test_a_character_cut_off_at_the_edge_rejects_the_motion():
     frames = walking()
     for i in range(10, 14):
         frames[i] = frame(box=(1, 60, 57, 200))
-    with pytest.raises(GV.VideoError, match='touches the edge|no flat green background'):
-        GV.make_motion(mp4_of(frames), role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match='touches the edge|no flat green background'):
+        GM.make_motion(mp4_of(frames), role='pilot', motion='walk')
 
 
 def test_a_video_on_a_ground_that_is_not_green_is_refused():
     frames = [frame(sky=(120, 120, 200)) for _ in range(24)]
-    with pytest.raises(GV.VideoError, match='pilot walk frame'):
-        GV.make_motion(mp4_of(frames), role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match='pilot walk frame'):
+        GM.make_motion(mp4_of(frames), role='pilot', motion='walk')
 
 
 def test_a_missing_or_empty_video_is_a_loud_error():
-    with pytest.raises(GV.VideoError, match='empty'):
-        GV.make_motion(b'', role='pilot', motion='walk')
-    with pytest.raises(GV.VideoError, match='refused the video'):
-        GV.make_motion(b'not a video at all', role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match='empty'):
+        GM.make_motion(b'', role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match='refused the video'):
+        GM.make_motion(b'not a video at all', role='pilot', motion='walk')
 
 
 def test_a_clip_with_fewer_frames_than_asked_is_refused():
-    with pytest.raises(GV.VideoError, match='frames, 8 are needed'):
-        GV.make_motion(mp4_of(walking(n=5)), role='pilot', motion='walk')
+    with pytest.raises(GM.VideoError, match='frames, 8 are needed'):
+        GM.make_motion(mp4_of(walking(n=5)), role='pilot', motion='walk')
 
 
 # ---- live backgrounds -----------------------------------------------------------------------------------------------------------------------------------
@@ -126,8 +126,8 @@ def scene(t, n):
 def test_a_background_that_loops_keeps_its_video_a_poster_and_its_measure_and_loses_its_sound():
     n = 24
     mp4 = mp4_of([scene(i, n) for i in range(n)] + [scene(0, n)])
-    live = GV.make_live_background(mp4, stage=2)
-    assert live.mp4[4:8] == b'ftyp' and 0 < live.seconds <= GV.BG_MAX_SECONDS and live.loop_diff <= GV.LOOP_MAX_DIFF
+    live = GM.make_live_background(mp4, stage=2)
+    assert live.mp4[4:8] == b'ftyp' and 0 < live.seconds <= GM.BG_MAX_SECONDS and live.loop_diff <= GM.LOOP_MAX_DIFF
     assert Image.open(io.BytesIO(live.poster)).size == (W, H) and live.report['stage'] == 2
     probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '-i', '/dev/stdin'], input=live.mp4, capture_output=True)
     assert probe.stdout.strip() == b''
@@ -136,14 +136,14 @@ def test_a_background_that_loops_keeps_its_video_a_poster_and_its_measure_and_lo
 def test_a_background_whose_last_frame_does_not_meet_the_first_is_refused():
     n = 24
     frames = [scene(i, n) for i in range(n)] + [Image.new('RGB', (W, H), (250, 250, 20))]
-    with pytest.raises(GV.VideoError, match='does not meet the first'):
-        GV.make_live_background(mp4_of(frames), stage=0)
+    with pytest.raises(GM.VideoError, match='does not meet the first'):
+        GM.make_live_background(mp4_of(frames), stage=0)
 
 
 def test_a_background_longer_than_the_limit_is_refused():
     frames = [scene(i, 24) for i in range(24)] * 6
-    with pytest.raises(GV.VideoError, match='at most 10 s'):
-        GV.make_live_background(mp4_of(frames, fps=5), stage=0)
+    with pytest.raises(GM.VideoError, match='at most 10 s'):
+        GM.make_live_background(mp4_of(frames, fps=5), stage=0)
 
 
 # ---- draw_videos: what is asked and what is kept ---------------------------------------------------------------------------------------------------------
@@ -170,11 +170,11 @@ class FakeVideo:
         for sub, how in self.bad.items():
             if sub in key:
                 if how == 'cap':
-                    raise GV.VideoCapError('the cap of 20 USD for pictures and video is spent')
+                    raise GM.VideoCapError('the cap of 20 USD for pictures and video is spent')
                 if how == 'error':
-                    raise GV.VideoError('the provider ended the clip as FAILED')
-                return GV.VideoClip(mp4_of([frame()] * 24), seconds, self.price, key)
-        return GV.VideoClip(self._loop if 'stage' in key else self._walk, seconds, self.price, key)
+                    raise GM.VideoError('the provider ended the clip as FAILED')
+                return GM.VideoClip(mp4_of([frame()] * 24), seconds, self.price, key)
+        return GM.VideoClip(self._loop if 'stage' in key else self._walk, seconds, self.price, key)
 
 
 def art_of(*roles, stages=2):
@@ -195,8 +195,8 @@ FULL = (('pilot', 'hero'), ('bat', 'enemy'), ('dragon', 'boss'))
 
 def test_a_hero_an_enemy_and_a_boss_get_their_own_motions_and_every_stage_a_loop():
     art, p = art_of(*FULL, stages=2), FakeVideo()
-    GV.draw_videos(p, art, build_id='b1', looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
-    assert sorted(art.motions['pilot']) == sorted(GV.MOTIONS['hero']) and sorted(art.motions['bat']) == sorted(GV.MOTIONS['enemy']) and sorted(art.motions['dragon']) == sorted(GV.MOTIONS['boss'])
+    GM.draw_videos(p, art, build_id='b1', looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
+    assert sorted(art.motions['pilot']) == sorted(GM.MOTIONS['hero']) and sorted(art.motions['bat']) == sorted(GM.MOTIONS['enemy']) and sorted(art.motions['dragon']) == sorted(GM.MOTIONS['boss'])
     assert sorted(art.live) == [0, 1] and art.report['motions_failed'] == [] and art.report['live_failed'] == []
     assert len(p.calls) == 7 + 3 + 5 + 2 and art.report['video']['clips'] == 17 and art.report['video']['price_usd'] == str(Decimal('0.4') * 17)
     assert all(art.files[m['path']][1] == 'image/png' for by in art.motions.values() for m in by.values()) and art.files['assets/148ai-live-0.mp4'][1] == 'video/mp4'
@@ -204,28 +204,28 @@ def test_a_hero_an_enemy_and_a_boss_get_their_own_motions_and_every_stage_a_loop
 
 def test_two_heroes_both_get_the_hero_motions():
     art, p = art_of(('pilot', 'hero'), ('rival', 'hero'), stages=0), FakeVideo()
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
     assert len(art.motions['pilot']) == len(art.motions['rival']) == 7
 
 
 def test_in_a_sport_game_the_strikes_are_a_kick_and_a_throw():
-    assert GV.genre_of('a football game with a striker') == 'sport' and GV.genre_of('משחק כדורגל') == 'sport' and GV.genre_of('a space shooter') == 'action'
+    assert GM.genre_of('a football game with a striker') == 'sport' and GM.genre_of('משחק כדורגל') == 'sport' and GM.genre_of('a space shooter') == 'action'
     art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo()
-    GV.draw_videos(p, art, build_id='b1', looks=LOOKS, genre='sport', backgrounds=[])
+    GM.draw_videos(p, art, build_id='b1', looks=LOOKS, genre='sport', backgrounds=[])
     prompts = {c['key'].split(':')[-1]: c['prompt'] for c in p.calls}
     assert 'kicks the ball' in prompts['strike-a'] and 'throws or hits the ball' in prompts['strike-b'] and 'kicks' not in prompts['walk']
 
 
 def test_a_background_is_asked_with_the_same_picture_first_and_last_and_what_moves_in_it():
     art, p = art_of(stages=1), FakeVideo()
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=['the traffic light changes and people cross'])
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=['the traffic light changes and people cross'])
     c = p.calls[0]
     assert c['last'] is True and 'traffic light' in c['prompt'] and 'also the last frame' in c['prompt'] and c['ratio'] == '16:9'
 
 
 def test_a_motion_that_fails_the_check_is_reported_with_its_reason_and_nothing_replaces_it():
     art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo(bad={'walk': 'still'})
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
     assert 'walk' not in art.motions['pilot'] and len(art.motions['pilot']) == 6
     f = art.report['motions_failed']
     assert [x['motion'] for x in f] == ['walk'] and 'same picture' in f[0]['reason'] and f[0]['asked'] is True
@@ -234,13 +234,13 @@ def test_a_motion_that_fails_the_check_is_reported_with_its_reason_and_nothing_r
 
 def test_a_provider_error_is_reported_loudly_and_the_other_motions_go_on():
     art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo(bad={'jump': 'error'})
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
     assert [x['motion'] for x in art.report['motions_failed']] == ['jump'] and 'FAILED' in art.report['motions_failed'][0]['reason'] and len(art.motions['pilot']) == 6
 
 
 def test_when_the_cap_is_spent_no_later_clip_is_asked():
     art, p = art_of(('pilot', 'hero'), stages=0), FakeVideo(bad={'strike-b': 'cap'})
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[], parallel=1)
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[], parallel=1)
     asked = [c['key'].split(':')[-1] for c in p.calls]
     assert asked == ['idle', 'walk', 'strike-a', 'strike-b'] and len(art.report['motions_failed']) == 4        # strike-b refused, jump, hit and win never asked
     assert [x['asked'] for x in art.report['motions_failed']] == [True, False, False, False]
@@ -249,11 +249,11 @@ def test_when_the_cap_is_spent_no_later_clip_is_asked():
 def test_a_character_without_a_picture_gets_no_video():
     art, p = art_of(stages=0), FakeVideo()
     art.report['roles'].append({'role': 'ghost', 'kind': 'hero', 'source': 'fallback'})
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
     assert p.calls == [] and art.motions == {}
 
 
 def test_other_kinds_get_no_video_in_this_step():
     art, p = art_of(('rock', 'obstacle'), ('coin', 'collectible'), stages=0), FakeVideo()
-    GV.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
+    GM.draw_videos(p, art, build_id='b1', looks={}, backgrounds=[])
     assert p.calls == []

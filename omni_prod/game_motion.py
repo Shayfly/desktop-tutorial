@@ -8,7 +8,7 @@ description into an MP4 and says what it cost; here an MP4 becomes
 - a LIVE BACKGROUND: the MP4 as it is (audio taken off), a poster of its first frame, and a measure of how well its last frame meets its first (a loop with a jump is rejected).
 OMNI_GAME_VIDEO=off (default) | on. An unknown value raises. Off: nothing here runs and the build is the one main makes.
 ffmpeg decodes (it is on the worker image only when the image says so: a missing ffmpeg is a loud VideoError, not a silent skip).
-Tests: tests/test_game_video.py (the MP4s are made by ffmpeg from PIL frames: no provider, no money)."""
+Tests: tests/test_game_motion.py (the MP4s are made by ffmpeg from PIL frames: no provider, no money)."""
 from __future__ import annotations
 
 import io

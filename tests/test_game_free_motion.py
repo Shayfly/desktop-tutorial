@@ -1,15 +1,15 @@
 """Google's videos through the real builder (OMNI_GAME_VIDEO): the flag, what a build carries into the repository and the page, what an edit and a repair round do not buy again, and what a refused
-motion leaves. The provider is a fake that returns MP4s made by ffmpeg (tests/test_game_video.py): no Google call, no money. NOT tested here: real Google videos. The page itself is played
-in tests/test_game_free_video_browser.py. Mutations: tests/negative_controls/game_free_video.json."""
+motion leaves. The provider is a fake that returns MP4s made by ffmpeg (tests/test_game_motion.py): no Google call, no money. NOT tested here: real Google videos. The page itself is played
+in tests/test_game_free_video_browser.py. Mutations: tests/negative_controls/game_free_motion.json."""
 import json
 
 import pytest
 
 from omni_prod import game_studio_art as GA
-from omni_prod import game_video as GV
+from omni_prod import game_motion as GM
 from omni_prod.game_free import builder as B
 from tests.test_game_free_sprites import GAME, SPRITES, Gateway, Transport, answer, provider
-from tests.test_game_video import FakeVideo
+from tests.test_game_motion import FakeVideo
 
 
 def build(monkeypatch, mode='on', video=None, bg=('a flag waves', 'smoke rises'), transport=None, state_only=False):
@@ -53,16 +53,16 @@ def test_with_the_flag_on_and_no_video_provider_the_build_stops_loudly(monkeypat
 
 def test_with_the_flag_on_the_motions_and_the_loops_reach_the_repository_the_page_and_art_json(monkeypatch):
     s, gw, files, video = build(monkeypatch)
-    for motion in GV.MOTIONS['hero']:
+    for motion in GM.MOTIONS['hero']:
         assert f'assets/148ai-motion-pilot-{motion}.png' in files
     assert 'assets/148ai-live-0.mp4' in files and 'assets/148ai-live-1.mp4' in files and 'assets/148ai-live-2.mp4' not in files
     assert not any('motion-rock' in p for p in files)                                   # an obstacle has no video in this step
     art = json.loads(files['.omni/art.json'])
-    assert {m['motion'] for m in art['motions']} == set(GV.MOTIONS['hero']) and art['motions_failed'] == [] and [x['stage'] for x in art['live']] == [0, 1]
+    assert {m['motion'] for m in art['motions']} == set(GM.MOTIONS['hero']) and art['motions_failed'] == [] and [x['stage'] for x in art['live']] == [0, 1]
     assert art['video']['clips'] == 7 + 2 and art['video']['genre'] == 'action'
     page = files['index.html']
     blob = json.loads(page.split('window.__art = ')[1].split(';</script>')[0])
-    assert sorted(blob['motions']['pilot']) == sorted(GV.MOTIONS['hero']) and blob['live'] == ['assets/148ai-live-0.mp4', 'assets/148ai-live-1.mp4']
+    assert sorted(blob['motions']['pilot']) == sorted(GM.MOTIONS['hero']) and blob['live'] == ['assets/148ai-live-0.mp4', 'assets/148ai-live-1.mp4']
     assert "media-src 'self'" in page and "media-src 'none'" not in page
     assert len(video.calls) == 9
     note = json.dumps(gw.calls[0], default=str)
@@ -78,7 +78,7 @@ def test_the_page_is_rebuilt_from_the_repository_for_an_edit_with_the_same_art(m
     from omni_prod.game_free import assemble
     s, gw, files, _ = build(monkeypatch)
     paths = B.art_paths(files)
-    assert sorted(paths['motions']['pilot']) == sorted(GV.MOTIONS['hero']) and paths['live'] == ['assets/148ai-live-0.mp4', 'assets/148ai-live-1.mp4']
+    assert sorted(paths['motions']['pilot']) == sorted(GM.MOTIONS['hero']) and paths['live'] == ['assets/148ai-live-0.mp4', 'assets/148ai-live-1.mp4']
     notes = json.loads(files['.omni/design.json'])
     rebuilt = assemble.build_page(files['game.js'], title=notes['title'], lang=notes['lang'], art=paths)
     blob = lambda html: json.loads(html.split('window.__art = ')[1].split(';</script>')[0])                       # noqa: E731

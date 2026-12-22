@@ -1,6 +1,6 @@
 """Google's videos in a real Chromium: g.drawSprite plays the strip of the motion the GAME names (g.poseRole), draws a role with a motion by its frames only (no tilt, no bob, no scale from the
 code), holds the last frame of a motion that plays once, and a live background that cannot play leaves the stage picture. The frames are flat colours so the canvas shows which one is on.
-Browser-only (browser-python's `game-free` job). Mutations: tests/negative_controls/game_free_video.json (browser)."""
+Browser-only (browser-python's `game-free` job). Mutations: tests/negative_controls/game_free_motion.json (browser)."""
 from __future__ import annotations
 
 import functools
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from omni_prod import game_video as GV
+from omni_prod import game_motion as GM
 from omni_prod.game_free import assemble
 from omni_prod.game_free import probe as P
 from tests.test_game_free_browser import HAVE_BROWSER, declared
@@ -182,9 +182,9 @@ class ALiveBackgroundThatCannotPlayLeavesThePicture(unittest.TestCase):
 
 
 def _loop_mp4() -> bytes:
-    from tests.test_game_video import mp4_of
+    from tests.test_game_motion import mp4_of
     frames = [Image.new('RGB', (320, 180), (255, 0, 0)) for _ in range(48)]
-    return GV.platform_mp4(mp4_of(frames, 24), seconds=2.0, label='test')
+    return GM.platform_mp4(mp4_of(frames, 24), seconds=2.0, label='test')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

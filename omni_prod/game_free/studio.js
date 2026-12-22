@@ -203,7 +203,7 @@
     g.hero = function () { if (heroKeyed) return heroKeyed; if (!ready(heroImg)) return null; try { heroKeyed = keyOut(heroImg); } catch (e) { heroKeyed = null; } return heroKeyed; };
     g.stage = function (i) { var im = stageImgs[i]; return ready(im) ? im : null; };
     g.stageCount = stageImgs.length;
-    // Live backgrounds (game_video.make_live_background): ART.live[i] is a muted looping MP4 of stage i whose first frame is the stage picture. The game still gets the PICTURE from g.stage(i)
+    // Live backgrounds (game_motion.make_live_background): ART.live[i] is a muted looping MP4 of stage i whose first frame is the stage picture. The game still gets the PICTURE from g.stage(i)
     // (the same Image, the same size, the same ground line: g.groundY reads it); c2.drawImage swaps in the playing video when it draws that picture. A video that cannot play (a phone in battery
     // saver refuses autoplay until a touch, an error, a codec, another shape than the picture, a tab in the background) leaves the picture: nothing is lost, the stage is the drawn one.
     var liveVids = {}, liveFailed = {}, liveWanted = -1;
@@ -348,7 +348,7 @@
       var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       role = ready(spriteImgs[role]) ? role : base;
       return sheetImgs[base] ? base + '@' + state + '@' + role : role; };      // a role with sheets: the state goes with the answer, g.drawSprite plays the sheet of that state or draws the role it would have been
-    // Google's videos (game_video.py), played as frames. ART.motions[role][motion] = {path, frames, fw, fh, fps, loop, src_h}: a strip of transparent frames cut from the video of that motion.
+    // Google's videos (game_motion.py), played as frames. ART.motions[role][motion] = {path, frames, fw, fh, fps, loop, src_h}: a strip of transparent frames cut from the video of that motion.
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.

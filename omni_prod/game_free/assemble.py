@@ -76,7 +76,7 @@ LIVE_PATH = re.compile(r'^assets/148ai-live-[0-9]+\.mp4$')
 
 
 def _check_video_art(art: dict) -> None:
-    """art['motions'] is {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}} (the files of game_video.draw_videos) and art['live'] a list with a video path or None per stage."""
+    """art['motions'] is {role: {motion: {path, frames, fw, fh, fps, loop, src_h}}} (the files of game_motion.draw_videos) and art['live'] a list with a video path or None per stage."""
     motions, live = art.get('motions') or {}, art.get('live') or []
     if not isinstance(motions, dict) or not isinstance(live, list):
         raise ValueError('art motions are {role: {motion: {...}}} and art live is a list of video paths')
@@ -98,7 +98,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    video = {k: art[k] for k in ('motions', 'live') if k in art}          # Google's videos (game_video): checked by their own rules below, the rest of the art by the keys it always had
+    video = {k: art[k] for k in ('motions', 'live') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
