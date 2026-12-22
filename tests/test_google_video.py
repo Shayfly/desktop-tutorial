@@ -2,7 +2,6 @@
 local server that answers as Google's own sources say (the notebook Get_started_Omni.ipynb, google-genai 3.12.0). No live call, no spend.
 What this cannot prove: that the live service answers the same way."""
 import base64
-import hashlib
 import http.server
 import io
 import json
@@ -473,7 +472,7 @@ def test_no_environment_file_turns_it_on():
 # ---- the first sample -------------------------------------------------------------------------------------------------------------
 def sample_env(tmp_path, **over):
     from scripts import google_video_sample as S
-    return S, {**ENV, 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_TOKEN': 't', 'GITHUB_RUN_ID': '7', 'GOOGLE_VIDEO_SAMPLE_LOOK': 'arcade', 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
+    return S, {**ENV, 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_TOKEN': 't', 'GITHUB_RUN_ID': '7', 'GOOGLE_VIDEO_SAMPLE_LOOK': 'realistic-3d', 'GOOGLE_VIDEO_SAMPLE_CONFIRM': S.CONFIRM, 'GOOGLE_VIDEO_SAMPLE_DIR': str(tmp_path / 'out'), **over}
 
 
 def known_runs(*runs):
@@ -495,16 +494,26 @@ def sample(S, env, google, github=known_runs(), **kw):
                  **{'keyed': lambda source, target: target.write_bytes(source.read_bytes()), **kw})
 
 
-def test_the_sample_makes_the_fighter_and_the_background_under_three_dollars(google, tmp_path):
-    S, env = sample_env(tmp_path)
+@pytest.mark.parametrize('look,title', [('realistic-3d', 'תלת-ממד ריאליסטי'), ('arcade-90s', 'ארקייד שנות ה-90')], ids=['3d', '90s'])
+def test_the_sample_makes_two_fighters_and_a_street_in_the_chosen_look_under_three_dollars(google, tmp_path, look, title):
+    S, env = sample_env(tmp_path, GOOGLE_VIDEO_SAMPLE_LOOK=look)
     assert sample(S, env, google) == 0
     report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
-    moves = [x for m in ('stand', 'walk', 'punch', 'hit') for x in (f'fighter-{m}', f'fighter-{m}-no-green')]
-    assert [f['name'] for f in report['files']] == ['fighter', 'background', *moves, 'background-loop'] and report['resolution'] == '720p'
+    moves = [x for m in ('hero-stand', 'hero-walk', 'hero-combo', 'rival-stand', 'rival-fall') for x in (m, f'{m}-no-green')]
+    assert [f['name'] for f in report['files']] == ['hero', 'rival', 'street', *moves, 'street-loop']
+    assert (report['look'], report['resolution'], report['video_price_verified']) == (look, '720p', False)
     assert all(f['took_seconds'] >= 0 and f['quoted_usd'] for f in report['files'] if 'request_id' in f)
-    assert report['spent_quoted_usd'] == report['planned_usd'] == '1.9972' and S.CAP_USD == Decimal('3') and report['video_price_verified'] is False
-    assert len(google.paid()) == 5 and all((tmp_path / 'out' / f['file']).stat().st_size for f in report['files'])
-    assert '<video src="fighter-punch.mp4"' in (tmp_path / 'out/index.html').read_text(encoding='utf-8')
+    assert report['spent_quoted_usd'] == report['planned_usd'] == '2.0108' and S.CAP_USD == Decimal('3')          # 3 x 0.0336 + 23 s x 0.07 + 6 x 0.05
+    assert len(google.paid()) == 6 and all((tmp_path / 'out' / f['file']).stat().st_size for f in report['files'])
+    forms = [(p[2]['response_format']['duration'], p[2]['response_format']['aspect_ratio']) for p in google.paid()]
+    assert forms == [('3s', '16:9')] * 5 + [('8s', '16:9')]
+    frames = [sum(i['type'] == 'image' for i in p[2]['input']) for p in google.paid()]
+    assert frames == [2, 2, 2, 2, 1, 2]                                                      # the fall does not return to the stance
+    sent = [json.dumps(s[2]) for s in google.seen if s[0] == 'POST']                          # 3 drawings and 6 clips: each says its own look, never the other
+    other = next(k for k in S.LOOKS if k != look)
+    assert len(sent) == 9 and all(any(t in p for t in S.LOOKS[look][1:]) and not any(t in p for t in S.LOOKS[other][1:]) for p in sent)
+    page = (tmp_path / 'out/index.html').read_text(encoding='utf-8')
+    assert '<video src="hero-combo.mp4"' in page and title in page
     assert KEY not in ''.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'out').glob('*.[jh]*') if p.suffix in ('.json', '.html'))
 
 
@@ -513,12 +522,12 @@ def test_the_sample_goes_on_after_a_failed_clip_never_asks_it_again_and_ends_red
     google.posts = [(500, {'error': {'code': 500, 'message': 'internal'}})]
     assert sample(S, env, google) == 1
     report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
-    assert [f['name'] for f in report['failed']] == ['fighter-stand'] and len(google.paid()) == 5 and report['spent_quoted_usd'] == '1.9972'
+    assert [f['name'] for f in report['failed']] == ['hero-stand'] and len(google.paid()) == 6 and report['spent_quoted_usd'] == '2.0108'
 
 
 @pytest.mark.parametrize('over', [{'GOOGLE_VIDEO_SAMPLE_CONFIRM': 'yes'}, {'GITHUB_RUN_ATTEMPT': '2'}, {'GEMINI_API_KEY': ''}, {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': ''},
                                   {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.60'}, {'GITHUB_TOKEN': None},
-                                  {'GOOGLE_VIDEO_SAMPLE_LOOK': 'realistic'}, {'GOOGLE_VIDEO_SAMPLE_LOOK': ''}, {'GOOGLE_VIDEO_SAMPLE_LOOK': None}])
+                                  {'GOOGLE_VIDEO_SAMPLE_LOOK': 'arcade'}, {'GOOGLE_VIDEO_SAMPLE_LOOK': ''}, {'GOOGLE_VIDEO_SAMPLE_LOOK': None}])
 def test_the_sample_refuses_before_any_call(google, tmp_path, over):
     S, env = sample_env(tmp_path, **over)
     env = {k: v for k, v in env.items() if v is not None}
@@ -527,39 +536,16 @@ def test_the_sample_refuses_before_any_call(google, tmp_path, over):
     assert google.seen == []
 
 
-def test_the_realistic_sample_makes_two_fighters_and_a_street_under_three_dollars(google, tmp_path):
-    S, env = sample_env(tmp_path, GOOGLE_VIDEO_SAMPLE_LOOK='realistic-3d')
-    assert sample(S, env, google) == 0
-    report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
-    moves = [x for m in ('hero-stand', 'hero-walk', 'hero-combo', 'rival-stand', 'rival-fall') for x in (m, f'{m}-no-green')]
-    assert [f['name'] for f in report['files']] == ['hero', 'rival', 'street', *moves, 'street-loop'] and report['look'] == 'realistic-3d'
-    assert report['spent_quoted_usd'] == report['planned_usd'] == '2.0108' and S.CAP_USD == Decimal('3')          # 3 x 0.0336 + 23 s x 0.07 + 6 x 0.05
-    forms = [(p[2]['response_format']['duration'], p[2]['response_format']['aspect_ratio']) for p in google.paid()]
-    assert forms == [('3s', '16:9')] * 5 + [('8s', '16:9')]
-    frames = [sum(i['type'] == 'image' for i in p[2]['input']) for p in google.paid()]
-    assert frames == [2, 2, 2, 2, 1, 2]                                                      # the fall does not return to the stance
-    assert 'תלת-ממד ריאליסטי' in (tmp_path / 'out/index.html').read_text(encoding='utf-8')
-
-
-def test_the_realistic_texts_carry_what_the_first_sample_taught_and_name_no_game():
+def test_the_texts_carry_what_the_first_sample_taught_and_name_no_game():
     from scripts import google_video_sample as S
-    texts = {**{n: p for n, (_r, p) in S.REAL_PICTURES.items()}, **{c[0]: c[4] for c in S.REAL_CLIPS}}
+    texts = {**{n: p for n, (_r, p) in S.PICTURES.items()}, **{c[0]: c[4] for c in S.CLIPS}}
     on_green = {n: t for n, t in texts.items() if not n.startswith('street')}
     assert len(on_green) == 7 and all(w in t for t in on_green.values() for w in ('no other person', 'no blood', 'no ground line', 'no shadow'))
-    assert all('80 percent' in S.REAL_PICTURES[n][1] and 'wide empty margins' in S.REAL_PICTURES[n][1] for n in ('hero', 'rival'))
+    assert all('80 percent' in S.PICTURES[n][1] and 'wide empty margins' in S.PICTURES[n][1] for n in ('hero', 'rival'))
     assert 'less than half a second' in texts['hero-combo'] and 'never in slow motion' in texts['rival-fall']
-    assert all('camera is locked' in c[4] for c in S.REAL_CLIPS)
-    assert not any(name in t.lower() for t in texts.values() for name in ('tekken', 'street fighter', 'mortal kombat', 'namco', 'capcom', 'kazuya', 'jin '))
-
-
-def test_the_arcade_sample_asks_google_exactly_what_the_first_sample_asked(google, tmp_path):
-    """The digest was taken from the code of the first run (main c3463f24), without the bytes of the pictures."""
-    def bare(v):
-        return {k: bare(x) for k, x in v.items() if k != 'data'} if isinstance(v, dict) else [bare(x) for x in v] if isinstance(v, (list, tuple)) else v
-    S, env = sample_env(tmp_path)
-    assert sample(S, env, google) == 0
-    posts = bare([(s[1], s[2]) for s in google.seen if s[0] == 'POST'])
-    assert hashlib.sha256(json.dumps(posts, sort_keys=True).encode()).hexdigest() == 'deb21250986bd6a5666472f5423fdd54a3275ad029411eebcb5fbe5254955ab0'
+    assert all('camera is locked' in c[4] for c in S.CLIPS)
+    everything = ' '.join([*texts.values(), S.SEEN, *(t for look in S.LOOKS.values() for t in look[1:])]).lower()
+    assert not any(name in everything for name in ('tekken', 'street fighter', 'mortal kombat', 'king of fighters', 'namco', 'capcom', 'snk', 'ryu'))
 
 
 def test_a_second_sample_needs_its_own_text(google, tmp_path):
@@ -582,7 +568,7 @@ def test_the_sample_receives_a_paid_clip_again_free_when_the_download_failed(goo
     S, env = sample_env(tmp_path)
     google.download_codes = [503] * (S.FREE_TRIES - 1)
     assert sample(S, env, google) == 0
-    assert len(google.paid()) == 5 and (tmp_path / 'out/fighter-stand.mp4').read_bytes() == OK
+    assert len(google.paid()) == 6 and (tmp_path / 'out/hero-stand.mp4').read_bytes() == OK
 
 
 @pytest.mark.parametrize('came,file', [(OK[:30_000], 'unchecked.mp4'), (f'<html>{KEY}</html>'.encode(), 'unchecked.bin')], ids=['cut', 'html'])
@@ -592,17 +578,17 @@ def test_the_sample_keeps_the_bytes_and_the_id_of_a_clip_that_did_not_pass(googl
     assert sample(S, env, google) == 1
     report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
     kept = [f for f in report['files'] if f.get('checked') is False]
-    assert len(google.paid()) == len(kept) == len(report['failed']) == 5 and report['spent_quoted_usd'] == '1.9972'
-    assert [f['request_id'] for f in kept] == [f'int-{i}' for i in range(1, 6)] and all('DID NOT PASS' in f['note'] for f in kept)
-    assert (tmp_path / 'out' / f'fighter-stand-{file}').read_bytes() == came.replace(KEY.encode(), b'[KEY]')
-    assert len([s for s in google.seen if s[0] == 'GET' and ':download' in s[1]]) == 5 * S.FREE_TRIES          # bounded
+    assert len(google.paid()) == len(kept) == len(report['failed']) == 6 and report['spent_quoted_usd'] == '2.0108'
+    assert [f['request_id'] for f in kept] == [f'int-{i}' for i in range(1, 7)] and all('DID NOT PASS' in f['note'] for f in kept)
+    assert (tmp_path / 'out' / f'hero-stand-{file}').read_bytes() == came.replace(KEY.encode(), b'[KEY]')
+    assert len([s for s in google.seen if s[0] == 'GET' and ':download' in s[1]]) == 6 * S.FREE_TRIES          # bounded
 
 
 def test_the_sample_keeps_what_an_earlier_try_brought_when_the_last_one_brought_nothing(google, tmp_path):
     S, env = sample_env(tmp_path)
-    google.cut, google.download_codes = 30_000, ([200] * (S.FREE_TRIES - 1) + [503]) * 5
+    google.cut, google.download_codes = 30_000, ([200] * (S.FREE_TRIES - 1) + [503]) * 6
     assert sample(S, env, google) == 1
-    assert len(google.paid()) == 5 and google.download_codes == []
+    assert len(google.paid()) == 6 and google.download_codes == []
     assert all((tmp_path / 'out' / f'{role}-unchecked.mp4').read_bytes() == OK[:30_000] for role, *_ in S.CLIPS)
 
 
@@ -644,7 +630,7 @@ def test_a_copy_without_green_that_failed_is_said_and_the_paid_clip_is_kept(goog
         raise ValueError('the corner of the clip is not green')
     assert sample(S, env, google, keyed=broken) == 1
     report = json.loads((tmp_path / 'out/sample.json').read_text(encoding='utf-8'))
-    assert len(report['failed']) == 4 and len(google.paid()) == 5 and (tmp_path / 'out/fighter-hit.mp4').read_bytes() == OK
+    assert len(report['failed']) == 5 and len(google.paid()) == 6 and (tmp_path / 'out/rival-fall.mp4').read_bytes() == OK
 
 
 def test_the_sample_is_started_only_by_hand_on_main():
@@ -655,5 +641,5 @@ def test_the_sample_is_started_only_by_hand_on_main():
     assert text.count('secrets.') == 2 and "GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}" in text       # the key itself: the paid step only
     from scripts import google_video_sample as S
     look = yaml.safe_load(text)[True]['workflow_dispatch']['inputs']['look']
-    assert (look['type'], look['default'], look['options']) == ('choice', 'realistic-3d', list(S.SAMPLES)) and text.count('SAMPLE_LOOK: ${{ inputs.look }}') == 2
+    assert (look['type'], look['default'], look['options']) == ('choice', 'realistic-3d', list(S.LOOKS)) and text.count('SAMPLE_LOOK: ${{ inputs.look }}') == 2
     assert f"- name: '{S.PAID_STEP}'" in text and text.index('--check') < text.index(S.PAID_STEP)

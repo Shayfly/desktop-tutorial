@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""The samples of Google's video for games. `look` (GOOGLE_VIDEO_SAMPLE_LOOK) chooses which: `arcade` is the first one, below, unchanged;
-`realistic-3d` is the second (the owner 2026-12-22, after seeing the first: "תלת-ממד ריאליסטי כמו Tekken, תכין לי דוגמה"): a hero, a rival and a
-street at night. He starts it himself.
-
-The first sample of Google's video for games (the owner 2026-12-22: a first sample at about 3 USD): one fighter (stand, walk, punch,
-hit) and one looping live background, a night market street. Run by hand only, by .github/workflows/google-video-sample.yml.
+"""A sample of Google's video for games, in one of two looks (`look`, GOOGLE_VIDEO_SAMPLE_LOOK): `realistic-3d` or `arcade-90s`. The owner
+2026-12-22, after the first sample (a karate fighter, run 51154107627): "תלת-ממד ריאליסטי כמו Tekken, תכין לי דוגמה", and both looks must work, because
+the customer will choose. Both have the same content: a hero (stance, walk, combo), a rival (stance, a hit with a fall) and a street at night.
+One run makes one look. The owner starts each run himself, by .github/workflows/google-video-sample.yml.
 
 It runs the REAL code of a game build: the Google picture provider, omni_prod/game_video.make_clip, the video provider and the one-cap
 journal, here with a hard cap of 3 USD. Everything is quoted before the first call; over the cap means no call at all. A clip that
@@ -12,7 +10,7 @@ failed is reported and never asked again. The files, sample.json and index.html 
 GOOGLE_VIDEO_SAMPLE_DIR as soon as each exists. Exit 0 only when all were made.
 
 The journal lives in this process, so ONE start = at most 3 USD, and a second start is a new spend: a re-run is refused, and a second
-run needs its own text (`another_run`: PAY AGAIN), because the owner approved one sample. The video prices are not verified against Google (providers/google_video.PRICES): the cap is of quotes, not of the bill.
+run needs its own text (`another_run`: PAY AGAIN), because every sample needs the owner's approval. The video prices are not verified against Google (providers/google_video.PRICES): the cap is of quotes, not of the bill.
 """
 from __future__ import annotations
 
@@ -47,33 +45,23 @@ PAID_STEP = 'PAID: one fighter and one background through the real providers'   
 FREE_TRIES = 4                  # of receiving a clip that is already paid for; none of them sends a paid request
 FREE_PAUSE_SECONDS = 20         # times the number of the try
 FREE_UNTIL_SECONDS = 45 * 60    # no new try after this long: the other clips and the upload need the rest of the job
-LOOK = 'Polished hand-painted cartoon game art, clean shapes, rich light, an original design that copies no existing character or game.'
-PICTURES = {      # name: (ratio, prompt)
-    'fighter': ('9:16', f'{LOOK} One full-body karate fighter in a white karate uniform with a red belt, seen from the side facing right, in a relaxed '
-                        'fighting stance, feet on one ground line, the whole body inside the picture with room around it. Plain flat pure green (#00FF00) '
-                        'background, no shadow, nothing green on the fighter, no text.'),
-    'background': ('16:9', f'{LOOK} A side-view stage for a fighting game: a night market street with lit food stalls, steam rising from the pots, a cloth flag on '
-                           'a pole, a traffic light, and a few people walking far behind the stalls. An empty flat street floor along the whole bottom third, '
-                           'nobody in front, no readable text.'),
-}
-KEEP = ('The camera is locked and does not move. The fighter stays in the same place, at the same size, facing right, whole body visible. The background stays '
-        'plain flat pure green (#00FF00) with no shadow.')
-CLIPS = (         # role, picture (first and last frame), seconds, ratio, description
-    ('fighter-stand', 'fighter', 4, '9:16', f'The fighter breathes and sways lightly in the stance, the belt ends moving. {KEEP}'),
-    ('fighter-walk', 'fighter', 4, '9:16', f'The fighter walks forward on the spot with full natural steps, as on a treadmill. {KEEP}'),
-    ('fighter-punch', 'fighter', 3, '9:16', f'The fighter throws one fast, powerful straight punch and returns to the stance. {KEEP}'),
-    ('fighter-hit', 'fighter', 3, '9:16', f'The fighter is struck by an unseen blow, recoils with the head and chest, then recovers to the stance. {KEEP}'),
-    ('background-loop', 'background', 10, '16:9', 'The street is alive: the flag waves in the wind, the traffic light changes, people walk past in the back, steam '
-                                                  'rises from the stalls. The floor in front stays empty. The camera is locked and does not move.'),
-)
-
-# The second sample. No name of a game, a character or a company goes to Google: the look is described. What the first sample taught is in
-# the texts: the line under the feet of the drawing stayed in every clip, a fist left the picture, another person's hand and blood were added,
-# the blows were slow.
-REAL = ('Photorealistic real-time 3D render of a modern fighting game of the highest production quality: realistic skin with pores and sweat, real cloth with folds '
+# No name of a game, a character or a company goes to Google: the look is described. What the first sample taught is in the texts: the line under
+# the feet of the drawing stayed in every clip, a fist left the picture, another person's hand and blood were added, the blows were slow.
+LOOKS = {         # look: (title of the page, how it is drawn, how a clip keeps it)
+    'realistic-3d': (
+        'תלת-ממד ריאליסטי',
+        'Photorealistic real-time 3D render of a modern fighting game of the highest production quality: realistic skin with pores and sweat, real cloth with folds '
         'and seams, defined muscles, individual strands of hair, physically based materials. Cinematic night light: a warm street light from the side and a cold '
-        'light from behind that draws the edge of the body. Seen exactly from the side, camera at eye level. An original design that copies no existing '
-        'character, game or real person.')
+        'light from behind that draws the edges.',
+        'Keep the photorealistic 3D look of the first image in every frame.'),
+    'arcade-90s': (
+        'ארקייד שנות ה-90',
+        'Professional hand-drawn 2D art of a top 1990s arcade fighting game: rich hand painting, sharp dark outlines, cel shading in several clear steps, '
+        'saturated colors, a strong readable silhouette and a dramatic pose. Night light: a warm street light from the side and a cold light from behind that draws the edges.',
+        'Keep the hand-drawn 2D arcade look of the first image in every frame: sharp outlines, stepped shading, saturated colors, never a 3D render. Crisp '
+        'animation from one strong dramatic pose to the next.'),
+}
+SEEN = 'Seen exactly from the side, camera at eye level. An original design that copies no existing character, game or real person.'
 ALONE = ('Only this one character: no other person, no hand, arm or leg of anyone else coming into the picture, no blood, no text. The background is one flat, even, '
          'pure green (#00FF00) to all four edges: no floor, no ground line, no shadow and no reflection on the green, nothing green on the character.')
 FRAMED = 'The whole body is in the middle of the wide picture and fills about 80 percent of its height, with wide empty margins on the left and on the right.'
@@ -81,17 +69,17 @@ STILL = ('The camera is locked: no pan, no zoom, no cut. The character stays in 
          f'{ALONE}')
 FAST = ('Fast, sharp and heavy, at real fighting speed, never in slow motion: a very short wind-up, each blow lands in less than half a second with the weight of the '
         'whole body behind it, and an immediate return to the fighting stance.')
-REAL_PICTURES = {
-    'hero': ('16:9', f'{REAL} One adult man of about 30, athletic, short dark curly hair and a short beard, a worn dark blue sleeveless jacket over a bare chest, black '
+PICTURES = {      # name: (ratio, prompt after the look)
+    'hero': ('16:9', 'One adult man of about 30, athletic, short dark curly hair and a short beard, a worn dark blue sleeveless jacket over a bare chest, black '
                      'trousers with a copper stripe, hands wrapped in white cloth, black boots. He faces right in a tense fighting stance, both fists up, knees bent. '
                      f'{FRAMED} {ALONE}'),
-    'rival': ('16:9', f'{REAL} One adult man of about 45, very large and heavy, shaved head and a grey beard, a dark red leather vest, thick bare arms, grey work trousers, '
+    'rival': ('16:9', 'One adult man of about 45, very large and heavy, shaved head and a grey beard, a dark red leather vest, thick bare arms, grey work trousers, '
                       f'a wide belt, brown boots. He faces left in a low fighting stance, both fists up. {FRAMED} {ALONE}'),
-    'street': ('16:9', f'{REAL} The stage of a fight: a city street at night after rain, lit food stalls with steam rising, warm lamps on one side, cold light from '
+    'street': ('16:9', 'The stage of a fight: a city street at night after rain, lit food stalls with steam rising, warm lamps on one side, cold light from '
                        'the far end, a cloth flag, a traffic light, wet asphalt with reflections, a few people far behind the stalls. An empty flat floor along the whole '
                        'bottom third, nobody in front, no readable text.'),
 }
-REAL_CLIPS = (
+CLIPS = (         # role, picture (first and last frame), seconds, ratio, description before the look
     ('hero-stand', 'hero', 3, '16:9', f'The man holds his fighting stance, alive and ready: he breathes, the weight shifts from foot to foot, the fists move a little. {STILL}'),
     ('hero-walk', 'hero', 3, '16:9', f'The man advances in his fighting stance with quick, heavy steps on the spot, as on a treadmill, guard up. {STILL}'),
     ('hero-combo', 'hero', 3, '16:9', f'The man throws one straight punch and at once a spinning kick at head height, hitting only the air. {FAST} {STILL}'),
@@ -103,7 +91,6 @@ REAL_CLIPS = (
                                          'asphalt shimmer, people walk past far in the back. The floor in front stays empty. The camera is locked and does not move.'),
 )
 ENDS_ELSEWHERE = ('rival-fall',)         # no last frame: every other clip ends on the picture it began with
-SAMPLES = {'realistic-3d': (REAL_PICTURES, REAL_CLIPS), 'arcade': (PICTURES, CLIPS)}
 
 
 def earlier_runs(env, urlopen=request.urlopen) -> int:
@@ -141,25 +128,25 @@ def without_green(source: pathlib.Path, target: pathlib.Path) -> None:
            '[plain][figure]overlay=shortest=1,format=yuv420p', '-an', '-c:v', 'libx264', '-crf', '18', '-movflags', '+faststart', str(target))
 
 
-def picture_requirement(name, pictures):
-    ratio, prompt = pictures[name]
+def picture_requirement(name, look):
+    ratio, prompt = PICTURES[name]
     return CapabilityRequirement(f'sample-{name}', 'media.image.generate', 'the first video sample', True,
-                                 constraints={'prompt': prompt, 'aspect_ratio': ratio})
+                                 constraints={'prompt': f'{LOOKS[look][1]} {SEEN} {prompt}', 'aspect_ratio': ratio})
 
 
-def plan_usd(images, resolution, pictures, clips) -> Decimal:
+def plan_usd(images, resolution, look) -> Decimal:
     """The quotes of everything this run may ask, before any call. An unknown price stops the run here."""
     total = Decimal('0')
-    for name in pictures:
-        quote = images.quote(picture_requirement(name, pictures))
+    for name in PICTURES:
+        quote = images.quote(picture_requirement(name, look))
         if unpriced(quote.pricing_version):
             raise SystemExit('REFUSED: the picture price is not configured; no call was made')
         total += quote.maximum_cost_usd
-    return total + sum((PRICES[resolution].usd_per_second * seconds + OVERHEAD_USD for _r, _p, seconds, _a, _d in clips), Decimal('0'))
+    return total + sum((PRICES[resolution].usd_per_second * seconds + OVERHEAD_USD for _r, _p, seconds, _a, _d in CLIPS), Decimal('0'))
 
 
 def page(report) -> str:
-    title = 'דוגמת וידאו ראשונה' if report['look'] == 'arcade' else 'דוגמת וידאו: תלת-ממד ריאליסטי'
+    title = 'דוגמת וידאו: ' + LOOKS[report['look']][0]
     rows = ''.join(
         f'<figure><figcaption>{html.escape(r["name"])}: {html.escape(r.get("note", ""))}</figcaption>'
         + (f'<video src="{r["file"]}" autoplay loop muted controls playsinline></video>' if r['file'].endswith('.mp4') else
@@ -177,9 +164,8 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
     if env.get('GOOGLE_VIDEO_SAMPLE_CONFIRM') != CONFIRM:
         raise SystemExit(f'REFUSED: the confirmation text is {CONFIRM!r}; no call was made')
     look = env.get('GOOGLE_VIDEO_SAMPLE_LOOK')
-    if look not in SAMPLES:
-        raise SystemExit(f'REFUSED: the look must be one of {list(SAMPLES)}, not {look!r}; no call was made')
-    pictures, clips = SAMPLES[look]
+    if look not in LOOKS:
+        raise SystemExit(f'REFUSED: the look must be one of {list(LOOKS)}, not {look!r}; no call was made')
     if env.get('GITHUB_RUN_ATTEMPT', '1') != '1':
         raise SystemExit('REFUSED: a re-run would pay again; start a new run on purpose; no call was made')
     if not shutil.which('ffmpeg') and keyed is without_green:
@@ -193,15 +179,15 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
     cfg |= {'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}
     inner = MemorySubmissionJournal()
     inner.durable = True            # for this one process: nothing is resumed after it ends (see the module text)
-    journal = GV.budget_journal(inner, build_id=BUILD, env=cfg, picture_cap=len(pictures), cap_usd=CAP_USD)
+    journal = GV.budget_journal(inner, build_id=BUILD, env=cfg, picture_cap=len(PICTURES), cap_usd=CAP_USD)
     store = MemoryArtifactStore()
     wait = {'sleep': sleep} if sleep else {}
     images = build_image_provider(cfg, journal=journal, artifact_store=store, urlopen=urlopen)
     if images is None:
         raise SystemExit('REFUSED: the Google picture provider is not configured; no call was made')
     studio = GV.open_studio(BUILD, env=cfg, journal=journal, artifact_store=store, urlopen=urlopen, **wait)
-    planned = plan_usd(images, studio.resolution, pictures, clips)
-    out(f'planned ({look}): {len(pictures)} pictures and {len(clips)} clips, {planned} USD quoted, cap {CAP_USD} USD')
+    planned = plan_usd(images, studio.resolution, look)
+    out(f'planned ({look}): {len(PICTURES)} pictures and {len(CLIPS)} clips, {planned} USD quoted, cap {CAP_USD} USD')
     if planned > CAP_USD:
         raise SystemExit(f'REFUSED: {planned} USD is over the {CAP_USD} USD cap; no call was made')
     if check:
@@ -227,9 +213,9 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         save()
     save()
     drawn = {}
-    for name in pictures:
+    for name in PICTURES:
         try:
-            payload = images.collect(images.submit(picture_requirement(name, pictures), idempotency_key=art_prefix(BUILD) + name)).payloads[0]
+            payload = images.collect(images.submit(picture_requirement(name, look), idempotency_key=art_prefix(BUILD) + name)).payloads[0]
         except Exception as exc:        # noqa: BLE001 -- named in the report; the clips of this picture are not asked
             failed(name, f'{type(exc).__name__}: {exc}')
             continue
@@ -238,7 +224,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         (folder / file).write_bytes(payload.data)
         report['files'].append({'name': name, 'file': file, 'note': 'drawing'})
         save()
-    for role, picture, seconds, ratio, description in clips:
+    for role, picture, seconds, ratio, description in CLIPS:
         if picture not in drawn:
             failed(role, f'not asked: its picture {picture} was not made')
             continue
@@ -246,7 +232,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
         while clip is None:
             tries += 1
             try:
-                clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=None if role in ENDS_ELSEWHERE else drawn[picture], description=description,
+                clip = GV.make_clip(studio, role=role, first_frame=drawn[picture], last_frame=None if role in ENDS_ELSEWHERE else drawn[picture], description=f'{description} {LOOKS[look][2]}',
                                     seconds=seconds, aspect_ratio=ratio, shows_person=False)
             except GV.VideoError as exc:
                 row = journal.find(GV.video_prefix(BUILD) + role)
@@ -274,7 +260,7 @@ def run(env, *, urlopen=None, sleep=None, out=print, github=request.urlopen, key
                                 'sha256': clip.sha256, 'quoted_usd': str(clip.quoted_usd), 'took_seconds': took, 'problems': list(clip.problems)})
         out(f'::notice title=google-video-sample {role}::{note}')
         save()
-        if picture in ('fighter', 'hero', 'rival'):       # drawn on green
+        if picture != 'street':       # drawn on green
             file = f'{role}-no-green.mp4'
             try:
                 keyed(folder / f'{role}.mp4', folder / file)
