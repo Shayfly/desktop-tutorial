@@ -70,7 +70,7 @@ from .build_contract import BuildContractStatus
 from .build_contract_repository import MemoryBuildContractRepository, PostgresBuildContractRepository
 from .build_contract_repository import BuildContractNotFound
 from .idempotency import request_fingerprint, validate_key
-from .creator_plan import build_plan_preview
+from .creator_plan import PlanBusy, build_plan_preview
 from .browser_session import SessionTokenError, browser_session_readiness, cookie_settings, extract_session_token
 from .providers.managed_web_saas import managed_web_saas_readiness
 from .providers.image_provider import build_image_quote_resolver, image_provider_readiness
@@ -3604,6 +3604,9 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
     except ApprovalError as exc:
         raise HTTPException(409, detail={'error': exc.code, 'message': str(exc), **exc.details}) from exc
 
+_PLAN_BUSY_TEXT = {'he': 'התוכנית מתעדכנת ברגע זה, נסו שוב בעוד רגע',
+                   'en': 'The plan is being updated right now, please try again in a moment',
+                   'ar': 'يتم تحديث الخطة الآن، حاول مرة أخرى بعد قليل'}
 _PLAN_NOT_INCLUDED = 'This build is not included in your plan. Upgrade your plan to continue.'
 
 def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, repository, lang: str) -> tuple[dict, bool, object]:
@@ -3671,8 +3674,12 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
         prompt, brief_row = _brief_prompt(project_id, req.brief_revision)
     from .pricing import m5_build_terms
     build_credits = m5_build_terms(_v28.subscriptions.plan_for(account.id).code)[1]
-    preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
-                                                      _lang(request))
+    try:
+        preview, internal_qa, qa_policy = _plan_admission(account.id, project_id, prompt, brief_row, repository,
+                                                          _lang(request))
+    except PlanBusy as exc:
+        # 2026-12-21: two overlapping plan requests for one project -- the loser is told to retry, not given a 500
+        raise HTTPException(409, detail={'error': 'plan_busy', 'message': _PLAN_BUSY_TEXT[_lang(request)]}) from exc
     # Customer-facing cost terms only (decision 2026-10-07 #29): credits, never provider cost.
     preview['credits_required'] = build_credits
     preview['brief_revision'] = req.brief_revision
