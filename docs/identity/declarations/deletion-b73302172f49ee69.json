@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_intake_negation.py",
+ "deleted_sha256": "d92dd06c7d9e54e589316606b1421c8fce5e722b774b0adaa67f1660a51c2fb2",
+ "reason": "one assertion pinned that other accounts keep asking about payment after the customer excluded it; the owner approved ending that on 2026-12-22 (#753), so it now asserts the opposite, and a new assertion keeps a real payment request from being removed",
+ "pr": "753",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending"
+}
