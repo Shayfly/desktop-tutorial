@@ -181,6 +181,19 @@ _GENERIC_FILLER = frozenset({
     'simple', 'clean', 'modern', 'professional', 'classic', 'nice', 'colorful', 'colourful', 'good', 'great', 'fun',
     'ריצה', 'פאזל', 'לילדים', 'runner', 'puzzle', 'for',            # genre words of a game (not names): "משחק ריצה", "a puzzle game for kids"
 })
+# Descriptors added 2026-12-21 (the owner's brief said "הגרפיקה צריכה להיראות כמו משחק מסחרי מקצועי" and the build stopped at REVIEW: "מסחרי"
+# was the one word the list did not know). They narrow false positives only. Each word is an adjective of quality or manner that cannot be
+# the name of a work, a brand, a person or a character on its own; the all-words-generic rule and the "at least one category noun" rule
+# still decide, so "כמו משחק מריו מסחרי" and "like a commercial mario game" stay findings (the name is not generic). Left OUT on purpose,
+# because they can be (part of) a title or a name: "AAA", "retro", "arcade", "royal", "legend", "master", "ultimate", "supreme". "real" is
+# in only as the lower-case adjective: a capitalised word is a title and keeps the finding before this list is read.
+_GENERIC_DESCRIPTORS = frozenset({
+    'מסחרי', 'מסחרית', 'מסחריים', 'מסחריות', 'מושקע', 'מושקעת', 'מושקעים', 'מרשים', 'מרשימה', 'מרשימים', 'נחמד', 'נחמדה',
+    'חזק', 'חזקה', 'מצוין', 'מצוינת', 'איכותיים', 'איכותיות', 'אמיתי', 'אמיתית', 'מלוטש', 'מלוטשת', 'משוכלל', 'משוכללת',
+    'מקצועיים', 'מקצועיות', 'מודרניים', 'מודרניות',
+    'commercial', 'polished', 'premium', 'impressive', 'excellent', 'strong', 'real', 'realistic',
+})
+_GENERIC_FILLER = _GENERIC_FILLER | _GENERIC_DESCRIPTORS
 _CAP = 80                                     # the {2,80} of the style patterns
 _AFTER = 200                                  # how far after the subject the line is read (the work stays linear)
 # a quote mark of any kind; a straight or curly apostrophe counts only when it is not inside a word (children's)
