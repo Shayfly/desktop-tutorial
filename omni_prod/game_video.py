@@ -1,0 +1,217 @@
+"""Google video for a game: ONE function, `make_clip`, for whoever builds the game (the owner 2026-12-22: "מאשר לך תחבר את הוידאו של הגוגל").
+
+    from omni_prod.game_video import make_clip, VideoError
+    clip = make_clip(plan.video, role='player-punch', first_frame=(png, 'image/png'), last_frame=None, references=(),
+                     description='The fighter throws one fast punch and returns to the stance.', seconds=3)
+    clip.data, clip.seconds, clip.quoted_usd, clip.request_id        # or VideoError with .code and .reason
+
+`plan.video` (game_studio_art.ArtPlan) is None unless OMNI_GAME_VIDEO=owner and the build is the owner's own.
+
+What is promised:
+- the clip is the file Google returned, unchanged (its own sound included); what was measured in it is beside what was asked, and
+  every difference is in `clip.problems`, never silent;
+- a role of a build is paid for ONCE. Asking for the same role again, in a repair round or in a new attempt of the build, returns the
+  clip that was paid for, even when the description changed. Another picture of the same movement needs another role name;
+- nothing is sent without a price, with the spend switches off, or past the one cap of the build, pictures and video together
+  (`MAX_BUILD_USD`, kept in the durable journal: providers/image_provider.BuildBudgetJournal);
+- a failure is a VideoError. Nothing stands in for a clip that was not made.
+"""
+from __future__ import annotations
+
+import base64
+import os
+import re
+import time
+from dataclasses import dataclass
+from decimal import Decimal
+
+from .providers.google_video import DEFAULT_RESOLUTION, PRICES, RESOLUTIONS
+
+MODES = ('off', 'owner')
+MAX_BUILD_USD = Decimal('20')          # the owner 2026-12-22: at most 20 USD of pictures and video together in one game
+WAIT_SECONDS, POLL_SECONDS, STATUS_FAILURES = 900, 10.0, 5
+
+
+class VideoError(RuntimeError):
+    """`code`: input | consent | no_price | cap | spend_disabled | refused | rate_limited | unknown_outcome | failed | timeout | unusable.
+    Only after `refused` and `rate_limited` may the same role be asked again as a new request; `timeout` and `unusable` ask again
+    for the SAME paid clip; `unknown_outcome` and `failed` close the role.
+    `data`: the bytes of a clip that came and did not pass the check (cut, or not an MP4). They are never a result."""
+
+    def __init__(self, code: str, reason: str, *, data: bytes | None = None) -> None:
+        super().__init__(f'{code}: {reason}')
+        self.code, self.reason, self.data = code, reason, data
+
+
+@dataclass(frozen=True)
+class Clip:
+    role: str
+    data: bytes                 # video/mp4
+    seconds: float              # measured in the file
+    width: int
+    height: int
+    audio: bool
+    quoted_usd: Decimal         # what the request was quoted at; Google does not report the amount billed
+    price_verified: bool        # False: the price was not read on Google's own page
+    price_source: str
+    request_id: str             # Google's interaction id
+    sha256: str
+    reused: bool                # True: paid for by an earlier request of this build, nothing was sent now
+    problems: tuple[str, ...]   # asked against measured
+
+
+@dataclass(frozen=True)
+class Studio:
+    """What one build needs to ask for clips: the provider (its journal holds the build's cap) and the build."""
+    provider: object
+    build_id: str
+    resolution: str = DEFAULT_RESOLUTION        # of every clip that does not ask for another (video_resolution)
+    sleep: object = time.sleep
+    clock: object = time.monotonic
+
+
+def video_mode(env=None) -> str:
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_VIDEO') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_VIDEO must be one of {list(MODES)}, not {raw!r}')
+    return raw
+
+
+def video_resolution(env=None) -> str:
+    """The one resolution of the clips of a game: OMNI_GAME_VIDEO_RESOLUTION, or 720p (the owner 2026-12-22, providers/google_video.DEFAULT_RESOLUTION).
+    Only a resolution with a price; any other value raises."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_VIDEO_RESOLUTION') or DEFAULT_RESOLUTION).strip().lower()
+    if raw not in PRICES:
+        raise ValueError(f'OMNI_GAME_VIDEO_RESOLUTION must be one of {list(PRICES)}, not {raw!r}')
+    return raw
+
+
+def video_enabled(account_id, env=None) -> bool:
+    """Only the owner's own account, hard-coded (pricing.owner_account), and only with OMNI_GAME_VIDEO=owner."""
+    if video_mode(env) == 'off':
+        return False
+    from .pricing import owner_account
+    return owner_account(account_id)
+
+
+def video_prefix(build_id: str) -> str:
+    return f'{build_id}:game-video:'
+
+
+def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_before: int = 0, cap_usd: Decimal = MAX_BUILD_USD):
+    """The journal of one game build, holding the one cap of its pictures and its video. A picture counts at the highest configured Google
+    picture price, or at the most one picture may cost (game_studio_art.MAX_IMAGE_USD) when no price is configured."""
+    from .game_studio_art import MAX_IMAGE_USD, art_prefix
+    from .providers.google_image import price, transparent_price
+    from .providers.image_provider import BuildBudgetJournal
+    known = [p for p in (price(env), transparent_price(env)) if p is not None]
+    return BuildBudgetJournal(inner, build_prefix=f'{build_id}:', picture_prefix=art_prefix(build_id), picture_cap=picture_cap,
+                              picture_usd=max(known) if known else MAX_IMAGE_USD, video_prefix=video_prefix(build_id), cap_usd=cap_usd,
+                              pictures_before=pictures_before)
+
+
+def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sleep=time.sleep) -> Studio:
+    """The provider the deployment chose for video (OMNI_MEDIA_PROVIDER_VIDEO, intelligence/media_providers.resolve), or a loud error."""
+    from .intelligence.media_providers import media_registry, resolve
+    from .providers.google_video import GoogleVideoProvider
+    registry = media_registry([GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)])
+    return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep)
+
+
+def _picture(value, label):
+    if value is None:
+        return None
+    try:
+        data, mime = value
+        return {'mime': mime, 'data': base64.b64encode(data).decode('ascii')}
+    except (TypeError, ValueError):
+        raise VideoError('input', f'{label} is (bytes, mime)') from None
+
+
+def _named(exc) -> VideoError:
+    """An error of the provider under one of the names above; its text passes the redaction layer."""
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    from .model_policy import ModelPolicyViolation
+    from .providers.google_video import GoogleVideoRefused
+    from .providers.image_provider import AmbiguousSubmission, ProviderRateLimited, SubmissionCapReached
+    from .secret_redaction import redact
+    for kinds, code in ((PermissionError, 'consent'), (SubmissionCapReached, 'cap'), (ProviderRateLimited, 'rate_limited'),
+                        (ModelPolicyViolation, 'spend_disabled'), ((AmbiguousSubmission, CapabilityOutcomeUnknown), 'unknown_outcome'),
+                        (CapabilityProviderFailure, 'refused'), (GoogleVideoRefused, 'unusable'), ((ValueError, LookupError), 'input')):
+        if isinstance(exc, kinds):
+            return VideoError(code, redact(str(exc))[:400], data=getattr(exc, 'data', None))
+    return VideoError('unusable', redact(f'{type(exc).__name__}: {exc}')[:400])
+
+
+def _wait(studio: Studio, handle):
+    """Bounded: WAIT_SECONDS in all. A status that could not be read is asked again, at most STATUS_FAILURES times in a row."""
+    from .providers.google_video import GoogleVideoRefused
+    end, failures = studio.clock() + WAIT_SECONDS, 0
+    while True:
+        try:
+            state = studio.provider.poll(handle)
+            failures = 0
+        except GoogleVideoRefused as exc:
+            failures += 1
+            if failures >= STATUS_FAILURES:
+                raise VideoError('timeout', f'{exc}; ask for the same role again to receive it (nothing is paid again)') from None
+            state = None
+        if state is not None and state.status == 'SUCCEEDED':
+            return
+        if state is not None and state.terminal:
+            raise VideoError('failed', f'Google ended the clip as {state.error_code}: {state.error_message}')
+        if studio.clock() >= end:
+            raise VideoError('timeout', f'the clip was not ready after {WAIT_SECONDS} seconds; ask for the same role again to receive it (nothing is paid again)')
+        studio.sleep(POLL_SECONDS)
+
+
+def make_clip(studio: Studio, *, role: str, first_frame, description: str, seconds: int, last_frame=None, references=(),
+              resolution: str | None = None, aspect_ratio: str = '16:9', shows_person: bool, consent: str | None = None) -> Clip:
+    """One clip. `first_frame`, `last_frame` and each of `references` (at most 6) are (bytes, mime) of a PNG, JPEG or WebP.
+    3 to 15 whole seconds, or 3 to 10 with a last frame; the same picture first and last asks for a seamless loop.
+    `resolution` None is the one of the build (`studio.resolution`); 720p, 1080p and 4k have a price. 16:9 or 9:16.
+    Two threads may ask for different roles at the same time.
+    `shows_person` has no default: True when a picture shows a real person or was drawn from a photo of one, and then `consent` is required."""
+    from .capabilities import CapabilityRequirement
+    from .providers.google_video import CAPABILITY
+    if studio is None:
+        raise VideoError('input', 'video is not on for this build (OMNI_GAME_VIDEO)')
+    if not isinstance(role, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', role):
+        raise VideoError('input', f'a role is 1 to 64 lowercase letters, digits and dashes, not {role!r}')
+    resolution = studio.resolution if resolution is None else resolution
+    constraints = {'prompt': description, 'first_frame': _picture(first_frame, 'the first frame'), 'seconds': seconds, 'resolution': resolution,
+                   'aspect_ratio': aspect_ratio, 'references': [_picture(r, 'a reference image') for r in references],
+                   'shows_person': shows_person, 'consent': consent}
+    if last_frame is not None:
+        constraints['last_frame'] = _picture(last_frame, 'the last frame')
+    requirement = CapabilityRequirement(id=f'game-video-{role}', key=CAPABILITY, purpose='a moving picture of the game', required=False, constraints=constraints)
+    provider, key = studio.provider, video_prefix(studio.build_id) + role
+    try:
+        handle = provider.stored(key)
+        reused = handle is not None
+        if not reused:
+            try:
+                quoted = provider.quote(requirement).maximum_cost_usd
+            except RuntimeError as exc:         # GoogleVideoRefused: the price is unknown
+                raise VideoError('no_price', str(exc)) from None
+            handle = provider.submit(requirement, idempotency_key=key)
+        else:
+            quoted = provider.journal.priced_at(key)
+        _wait(studio, handle)
+        artifact = (result := provider.collect(handle)).artifacts[0]
+    except VideoError:
+        raise
+    except Exception as exc:        # noqa: BLE001 -- every failure of the provider leaves here under a name, never as a missing clip
+        raise _named(exc) from exc
+    facts, problems = artifact.metadata, []
+    w, h, asked = facts['width'], facts['height'], RESOLUTIONS.get(resolution)
+    if type(seconds) is int and abs(facts['seconds'] - seconds) > 0.5:
+        problems.append(f'{seconds} seconds were asked and the file has {facts["seconds"]}')
+    if asked and abs(min(w, h) - asked) > asked * 0.05:         # smaller or larger
+        problems.append(f'{resolution} was asked and the file is {w}x{h}')
+    if (w > h) != (aspect_ratio == '16:9'):
+        problems.append(f'{aspect_ratio} was asked and the file is {w}x{h}')
+    price = PRICES.get(resolution)
+    return Clip(role=role, data=result.payloads[0].data, seconds=facts['seconds'], width=w, height=h, audio=facts['audio'], quoted_usd=quoted,
+                price_verified=bool(price and price.verified), price_source=price.source if price else '', request_id=handle.provider_task_id,
+                sha256=artifact.sha256, reused=reused, problems=tuple(problems))

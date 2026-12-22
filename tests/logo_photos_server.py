@@ -12,6 +12,8 @@ conversation, the latest build), answered here from the same brief. No paid call
   python tests/logo_photos_server.py          prints one line `READY <port>` and serves until killed
   GET /_fixture/state                         what the fakes saw (counts, ASCII of every outbound body, the brief's record)
   POST /_fixture/reset                        a fresh project
+  POST /_fixture/logo_get_fails?on=1|0        GET .../logo answers the route's own named 503 (a brand_logo library missing
+                                              on the server, from investor_app._logo_error) until switched off
 """
 import json
 import os
@@ -90,9 +92,9 @@ http = TestClient(app.app, base_url='http://platform.test')
 def conversation(lang: str) -> dict:
     row = repo.latest(PROJECT)
     return {'turn': None, 'messages': [
-        {'id': 1, 'role': 'customer', 'content': TEXT, 'brief_revision': 1, 'intent': None, 'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok'},
+        {'id': 1, 'role': 'customer', 'content': TEXT, 'brief_revision': 1, 'intent': None, 'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok', 'led': False},
         {'id': 2, 'role': 'assistant', 'content': 'הבנתי. אפשר לבחור כאן תמונות ולוגו לאתר.', 'brief_revision': 1, 'intent': None,
-         'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok'}],
+         'actions': [], 'attachments': [], 'notices': [], 'ai_status': 'ok', 'led': False}],
         'history': {'has_older': False, 'before': None}, 'limits': {'message_chars': 20000},
         'discovery': app._discovery_view(row, lang), 'plan': None, 'plan_id': None, 'interpreter': 'deterministic'}
 
@@ -102,13 +104,17 @@ def state() -> dict:
     rec = repo.latest(PROJECT).brief.assets
     return {'revisions': len(repo.rows), 'unsplash_paths': fake_unsplash.paths(), 'replicate_posts': len(fake_replicate.posts),
             'replicate_ascii': all(x.isascii() for x in bodies), 'name_sent': any(NAME in x for x in bodies),
-            'ledger_events': len(ledger.events), 'photos': rec.get('photos'), 'logo': rec.get(LP.KEY),
+            'ledger_events': len(ledger.events), 'photos': rec.get('photos'), 'logo': rec.get(LP.KEY), 'logo_gets': LOGO_GET['count'],
             'prompt': d.build_prompt(repo.latest(PROJECT).brief)[0]}
+
+
+LOGO_GET = {'fails': False, 'count': 0}       # the switch of /_fixture/logo_get_fails and the GETs of the logo card
 
 
 def reset() -> dict:
     """A fresh project: the brief at revision 1, an empty bucket and ledger, no call seen by either fake."""
     global provider
+    LOGO_GET.update(fails=False, count=0)
     provider = new_provider()
     repo.rows.clear()
     raw_store.objs.clear()
@@ -146,6 +152,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {'Content-Type': 'application/json'}, json.dumps(LOCAL[path](lang), ensure_ascii=False).encode())
         if self.command == 'POST' and path == '/_fixture/reset':
             return self._send(200, {'Content-Type': 'application/json'}, json.dumps(reset()).encode())
+        if self.command == 'POST' and path == '/_fixture/logo_get_fails':
+            LOGO_GET['fails'] = 'on=1' in query
+            return self._send(200, {'Content-Type': 'application/json'}, json.dumps(LOGO_GET).encode())
+        if self.command == 'GET' and path == f'/api/v28/projects/{PROJECT}/logo':
+            LOGO_GET['count'] += 1
+            if LOGO_GET['fails']:                       # the route's own answer when PIL is missing on the server
+                detail = app._logo_error(ModuleNotFoundError("No module named 'PIL'", name='PIL')).detail
+                return self._send(503, {'Content-Type': 'application/json'}, json.dumps({'detail': detail}, ensure_ascii=False).encode())
         real = not path.startswith('/api/') or '/photos/' in path or path.endswith('/logo') or '/logo/' in path
         if not real:                                    # the rest of a signed-in session (history, usage, ...): empty, as the other browser tests
             return self._send(200, {'Content-Type': 'application/json'}, b'{}')

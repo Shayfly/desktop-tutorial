@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_led_conversation.py",
+ "deleted_sha256": "ad7b8cdaf923c2dd1373048333d57c3db0a56a8a44a09ad165235e08d8ea51ee",
+ "reason": "assertions of the old led bounds and of the old numbered failure wording rewritten to the owner's bounds and the three NO_ANSWER wordings; the test of a route without a quote bound is removed (the quote no longer refuses a led call) and the test of a quote above the bound is rewritten to its opposite",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה.\" and \"תמיד המודל צריך להיות פעיל\") lift the length and cost limits of his led conversation and remove its ready-made texts, which cut the model's JSON and told him \"AI is not active\" in production; the loop's bound stays."
+}

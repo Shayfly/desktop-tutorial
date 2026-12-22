@@ -457,6 +457,47 @@ def _item_name(item: str) -> str:
     return _ITEM_LEAD.sub("", item.strip(), count=1).strip(" -")
 
 
+# Production 2026-12-17 (the owner's game "קו לילה | NIGHTLINE"): the customer answered "what should the picture show?" with
+# a STYLE -- "איור דו-ממדי ברזולוציה גבוהה ובדמויות מספיק גדולות כדי לראות את התנועה וההבעה שלהן במסך טלפון" -- and that
+# sentence became what the main picture shows; the generator drew four people round a table, the judge refused it, the
+# retry repeated the same subject-less prompt and the build died. A reply that holds only style, format, size or
+# resolution words and names no thing is the picture's STYLE (constraints.style), never its subject. A STRONG word is
+# style by itself; a WEAK word ("characters", "movement", "a phone screen") is style only beside a strong one, so a lone
+# "דמויות" or "תנועה" stays an answer. A letter-run of three or more that is none of them is a thing: a mixed answer
+# ("איור דו-ממדי של כדורגלן בלילה") stays the subject.
+_HE_PRE = r"(?<![\wא-ת])[ובהלכמש]{0,3}"
+_HE_END = r"(?![\wא-ת])"
+_STYLE_STRONG = re.compile("|".join([
+    _HE_PRE + r"(?:איור\S*|ציור\S*|דו[\s\-]?ממד\S*|תלת[\s\-]?ממד\S*|רזולוציה|סגנון|סגנונות|קריקטור\S*|מצויר\S*|מצוירת|"
+    r"ריאליסטי\S*|פיקסל\S*|שטוח\S*|וקטור\S*|מינימליסט\S*|קומיקס|אנימצי\S*|פלט)" + _HE_END,
+    r"\b(?:illustrations?|illustrated|2[\s\-]?d|3[\s\-]?d|flat|pixel(?:[\s\-]?art)?|cartoons?|vector|realistic|photo[\s\-]?realistic|"
+    r"minimali\w+|resolution|high[\s\-]?res|hd|4k|style|stylized|stylised|drawn|hand[\s\-]?drawn|comic|anime)\b",
+    r"(?<![\w\u0621-\u064a])[وبلف]?(?:ال)?(?:رسم|رسوم|رسومات|ثنائي\s+الأبعاد|ثلاثي\s+الأبعاد|دقة|أسلوب|نمط|كرتون\S*|واقعي\S*)(?![\w\u0621-\u064a])",
+]), re.I)
+_STYLE_WEAK = re.compile("|".join([
+    _HE_PRE + r"(?:גבוה\S*|איכות|חד|חדה|חדים|צבעוני\S*|בהיר\S*|דמויות|דמות|גדול\S*|קטנ\S*|מספיק|כדי|לראות|שיראו|תנועה|הבעה|הבעות|"
+    r"פרטים|ברור\S*|גודל|מראה|עיצוב|צבעים|מאוד|ממש|יותר|שלהן|שלהם|שלו|שלה)" + _HE_END,
+    r"(?:ב|על\s+|ל)?מסך\s+(?:ה)?(?:טלפון|נייד|סלולרי|מובייל)\S*",
+    r"\b(?:high|quality|large|big|small|sharp|detailed|details|colou?rful|bright|dark|characters?|size|sized|enough|see|visible|"
+    r"movement|motion|expressions?|expressive|phone|mobile|screen|art|drawing|look|looking|clear|clean)\b",
+    r"(?<![\w\u0621-\u064a])[وبلف]?(?:ال)?(?:عالية|جودة|شخصيات|كبيرة|ملون\S*|حركة|تعبير\S*|شاشة|هاتف|كافية|واضح\S*)(?![\w\u0621-\u064a])",
+    r"\b\d+\s*[x×]\s*\d+\b|\b\d{3,4}\s*p\b",
+]), re.I)
+_STYLE_FILLER = re.compile(
+    _HE_PRE + r"(?:את|של|עם|על|או|גם|אני|רוצה|שיהיה|שתהיה|שיהיו|יהיה|תהיה|זה|זו|כל|כמו|ה|ו)" + _HE_END
+    + r"|\b(?:a|an|the|of|in|on|for|to|with|and|or|so|that|be|is|are|i|want|it|should|must|very|really|more|as|at)\b", re.I)
+
+
+def is_style_only(text: str) -> bool:
+    """True when the words say HOW a picture looks (style, format, size, resolution) and name nothing it shows: at least
+    one strong style word, and nothing left after every style, size and filler word is taken out."""
+    words = " ".join((text or "").split())
+    if not _STYLE_STRONG.search(words):
+        return False
+    rest = _STYLE_FILLER.sub(" ", _STYLE_WEAK.sub(" ", _STYLE_STRONG.sub(" ", words)))
+    return not re.search(r"[^\W\d_]{3,}", rest)
+
+
 def read_picture_answer(text: str, qid: str) -> tuple[str, object]:
     """How the customer's reply to a picture question of the contract reads (one reader for the supervisor, which
     records it, and the planner, which reads what was recorded):
@@ -576,8 +617,66 @@ def _brief_subject_answer(full_prompt: str) -> str | None:
     for line in _approved_lines(full_prompt):
         if line.startswith(PICTURE_SUBJECT_ANSWER):
             kind, words = read_picture_answer(line[len(PICTURE_SUBJECT_ANSWER):], 'image_subject')
+            return words if kind == 'answer' and not is_style_only(words) else None   # a style is no subject (_brief_style_answer)
+    return None
+
+
+MAX_STYLE_CHARS = 160             # the picture's style sentence: one line of the English prompt (image_prompt.MAX_CHARS)
+GAME_PLAY_LINE = "Game (what the player does; how they win and lose): "     # discovery.requirements_text writes it
+_GAME_NAME = re.compile(
+    r"(?:בשם|שנקרא|שמו|שמה|called|named|titled|باسم|اسمها|اسمه)\s*[:\-]?\s*"
+    r"(?:[\"“«״]([^\"”»״\n]{2,60})[\"”»״]|((?:[^\s.,;!?\n]+\s+){0,5}[^\s.,;!?\n]+))", re.I)
+_NAME_ENDS = frozenset({"שבו", "שבה", "שבא", "שבהם", "שאתה", "שהשחקן", "ש", "where", "in", "that", "which", "and", "with", "is",
+                        "ו", "עם", "בו", "בה", "הוא", "היא", "of"})
+
+
+def _brief_style_answer(full_prompt: str) -> str | None:
+    """The customer's recorded answer to the picture question when it says only HOW the picture looks (is_style_only):
+    the picture's style, bounded. None when there is no such answer."""
+    for line in _approved_lines(full_prompt):
+        if line.startswith(PICTURE_SUBJECT_ANSWER):
+            kind, words = read_picture_answer(line[len(PICTURE_SUBJECT_ANSWER):], 'image_subject')
+            if kind == 'answer' and is_style_only(words):
+                return words if len(words) <= MAX_STYLE_CHARS else words[:MAX_STYLE_CHARS].rsplit(" ", 1)[0]
+    return None
+
+
+def recorded_picture_answer(full_prompt: str) -> str | None:
+    """The customer's recorded answer to the picture question, whatever it says (a subject or a style), None when there is none
+    that reads as an answer."""
+    for line in _approved_lines(full_prompt):
+        if line.startswith(PICTURE_SUBJECT_ANSWER):
+            kind, words = read_picture_answer(line[len(PICTURE_SUBJECT_ANSWER):], 'image_subject')
             return words if kind == 'answer' else None
     return None
+
+
+def game_subject(full_prompt: str) -> str | None:
+    """What a GAME's main picture shows when the customer never said (or said only a style): the game's own name (the
+    customer's "בשם ..." / "called ..." in the request) and its play description (the approved brief's game line, else
+    its "Main action:" line). None for a brief that is not a game's, or that holds neither."""
+    from .intake.families import read_output_type
+    text = full_prompt or ""
+    play = next((" ".join(line[len(GAME_PLAY_LINE):].split()) for line in _approved_lines(text)
+                 if line.startswith(GAME_PLAY_LINE)), "")
+    if not play and read_output_type(text) != 'game':
+        return None
+    from .site_content.facts import request_text
+    found = _GAME_NAME.search(request_text(text))
+    name = ""
+    if found:
+        name = (found.group(1) or "").strip()
+        if not name:
+            words = []
+            for word in (found.group(2) or "").split():
+                if word in _NAME_ENDS:
+                    break
+                words.append(word)
+            name = " ".join(words)
+    play = play or _brief_business_line(text) or ""
+    if not name and not play:
+        return None
+    return (f"{name}: {play}" if name and play else name or play)[:MAX_SUBJECT_CHARS].strip() or None
 
 
 def asset_capability_status(plan) -> dict[str, str]:
@@ -605,10 +704,13 @@ class CapabilityPlanner:
         self.registry = registry or CapabilityRegistry()
 
     def plan(self, *, prompt: str, unified_plan, creative_plan, semantic_decisions=(),
-             full_prompt: str | None = None) -> CapabilityPlan:
+             full_prompt: str | None = None, lines: str | None = None) -> CapabilityPlan:
         # `full_prompt`: the prompt WITH its approved brief (the default hero's subject is the brief's business line);
         # `prompt` stays the customer's own words, which every detector here reads.
         low = " ".join(prompt.lower().split())
+        # `lines`: the customer's request with its LINES kept (each negation-stripped alone, product_architect._compile).
+        # `prompt` is collapsed to one line by _compile before it gets here, and a list "Single player: no / Multiplayer: yes" then reads
+        # as "no ... multiplayer" (review round 3 of #849). Only the multiplayer rule reads it.
         requested: OrderedDict[str, tuple[str, bool]] = OrderedDict()
         # One ask per KIND of picture (icon, hero, gallery), each with its own purpose and requiredness. Before
         # (2026-11-30, bld_28fdcdc4) every image purpose was merged under the one capability key and kept the first
@@ -643,6 +745,7 @@ class CapabilityPlanner:
         ):
             add(key, "minimum real-product build lifecycle")
 
+        from .intake.families import plans_3d
         explicit_2d = any(term in low for term in ("2d game", "2-d game", "משחק 2d", "משחק דו ממד"))
         for target in unified_plan.targets:
             if target == "web":
@@ -655,11 +758,13 @@ class CapabilityPlanner:
                 add("target.ios.source", "iOS source target")
                 if self._has_any(low, "publish", "release", "signed", "app store", "ipa", "פרסום", "חתום"):
                     add("target.ios.build", "iOS release/build target")
-            elif target == "game3d" and not explicit_2d:
+            elif target == "game3d" and not explicit_2d and plans_3d(prompt.split("--- Approved project brief")[0]):
+                # 2026-12-20 ("שליח הכוכבים"): every game was a "3D game target", so a 2D phone game was told a 3D game cannot be
+                # built. The unified plan's `game3d` means "a game"; the 3D target is planned only when the customer's words ask for 3D.
                 add("target.game.3d", "3D game target")
 
-        if explicit_2d:
-            add("target.game.2d", "2D game target")
+        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target. A game that SAYS "2D" was given the unpriced
+        # target.game.2d and told "a 2D game cannot be built" (the review of #840); it is planned exactly as any other game.
         if "saas" in low:
             add("target.saas", "SaaS product target")
         if self._has_any(low, "backend", "api", "rest api", "graphql", "שרת", "ממשק api"):
@@ -689,7 +794,8 @@ class CapabilityPlanner:
         if self._has_any(low, "realtime voice", "real-time voice", "live voice", "voice chat", "שיחה קולית", "קול בזמן אמת"):
             add("media.audio.realtime_voice", "real-time bidirectional voice")
 
-        if self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים"):
+        if (self._asks_multiplayer("\n".join(" ".join(ln.split()) for ln in lines.lower().split("\n"))) if lines
+                else self._has_any(low, "multiplayer", "multi-player", "online multiplayer", "רב משתתפים", "מרובה משתתפים")):
             add("game.multiplayer", "multiplayer gameplay")
         if self._has_any(low, "matchmaking", "match making", "lobby", "שידוך שחקנים", "לובי"):
             add("game.matchmaking", "player matchmaking")
@@ -838,7 +944,8 @@ class CapabilityPlanner:
                                            image_subjects[kind])
                                           for kind, (asked, asked_required) in image_asks.items()
                                           if kind in image_subjects), prompt, items=item_subjects,
-                                          details=item_details, lined=lined, left_out=dropped))
+                                          details=item_details, lined=lined, left_out=dropped,
+                                          picture_style=_brief_style_answer(full_prompt or "")))
                 left_out += tuple(dropped)
                 continue
             requirements.append(
@@ -848,7 +955,8 @@ class CapabilityPlanner:
                     purpose=purpose,
                     required=required_by_key.get(key, explicit_required),
                     quantity=self._picture_count(key, purpose, prompt)["count"],
-                    constraints=self._image_constraints(key, purpose, prompt),
+                    constraints=self._image_constraints(key, purpose, prompt,
+                                                        picture_style=_brief_style_answer(full_prompt or "")),
                     dependency_ids=tuple(id_by_key[dep] for dep in definition.dependency_keys),
                 )
             )
@@ -862,6 +970,79 @@ class CapabilityPlanner:
         )
         self.registry.validate_plan(result)
         return result
+
+    # 2026-12-20 (the owner's live game, "multiplayer gameplay" blocked a plan for a single-player football game): a
+    # mention of multiplayer that the customer EXCLUDES is not a request. `intake.contract.strip_negated` reads only
+    # "בלי/ללא/אין/without/no"; "לא משחק מרובה משתתפים", "not multiplayer", "single player" and "(not a multiplayer game)"
+    # passed it and added an unpriced external capability.
+    # Review rounds 1-2 of #849 (a window of characters, then a walk that stopped at the first negator, silenced real
+    # requests: "not only single player but multiplayer", "why not multiplayer?"): the rule is now NARROW and closed. A
+    # mention is an exclusion only in ONE shape: inside its own clause, a negator, then at most closed filler words
+    # ("any kind of online or offline"), then the term; before the negator only the clause's own subject words
+    # ("we do", "there will be", "the game is") may stand. Anything else -- another word between, a word before the
+    # negator ("why", "make", "that"), two negators in a row, a question mark, a negator in another clause -- is a
+    # request. A doubt is a request (the plan is blocked and shown), never a silent drop. "Team play" ("لعب جماعي")
+    # is not a term: it is football's own word (round 2). ARABIC is not read at all (round 3): main never read it, and
+    # an Arabic exclusion without a comma ("... ثنائية الأبعاد بدون متعدد اللاعبين") would be blocked by this closed rule;
+    # until Arabic has its own negation reader, an Arabic request for multiplayer is not detected (as on main).
+    _MULTI_TERMS = re.compile(
+        r"(?<![a-z0-9])multi[\s\-]*players?(?![a-z0-9])|רב[\s\-]?משתתפים|מרובה\s+משתתפים|מרובי\s+(?:משתתפים|שחקנים)",
+        re.I)
+    _MULTI_CLAUSE_END = re.compile(r"[.,;:!?()\n\u060c\u061b]|\s[-\u2013\u2014]+\s")
+    _MULTI_SENTENCE_END = re.compile(r"[.!?;\n]")
+    _MULTI_NEGATORS = frozenset((
+        "no", "not", "non", "never", "without", "isn't", "aren't", "don't", "doesn't", "won't", "can't", "cannot",
+        "בלי", "ללא", "אין", "לא", "אל", "בלעדי"))
+    _MULTI_FILLER = frozenset((
+        "any", "kind", "kinds", "of", "type", "types", "sort", "sorts", "online", "offline", "local", "network", "or", "and", "a", "an",
+        "the", "game", "games", "mode", "modes", "play", "want", "wanted", "need", "include", "have", "support", "add", "make",
+        "build", "be", "to", "gameplay", "do",
+        "משחק", "מצב", "שום", "כל", "סוג", "של", "אונליין", "או", "צריך", "רוצה", "רוצים", "צריכים", "תוסיפו", "תכללו",
+        "תבנו", "תעשו", "לבנות", "להוסיף", "מסוג", "ברשת"))
+    _MULTI_SUBJECT = frozenset((
+        "we", "i", "you", "do", "does", "will", "there", "be", "is", "are", "this", "it", "the", "game", "please", "and", "also",
+        "אני", "אנחנו", "אנו", "המשחק", "זה", "הוא", "יהיה", "גם"))
+
+    @classmethod
+    def _asks_multiplayer(cls, low: str) -> bool:
+        """True unless EVERY mention of multiplayer is excluded in the one closed shape of _MULTI_TERMS' comment."""
+        low = low.replace("\u2019", "'").replace("\u2018", "'")            # a phone keyboard's apostrophe: "don\u2019t"
+        for m in cls._MULTI_TERMS.finditer(low):
+            starts = [e.end() for e in cls._MULTI_CLAUSE_END.finditer(low, 0, m.start())]
+            clause = low[(starts[-1] if starts else 0):m.start()]
+            after = cls._MULTI_CLAUSE_END.search(low, m.end())
+            if after and after.group().strip() == "?":
+                return True                                                  # a question is a doubt: a request
+            words = [w for w in re.split(r"[\s\-\"\u201c\u201d]+", clause) if w]
+
+            def bare(w):                                                     # Hebrew "ו" (and): "ולא", "ובלי"
+                return w[1:] if w[0] == "\u05d5" and len(w) > 1 else w
+
+            i = len(words)
+            while i and words[i - 1] in cls._MULTI_FILLER:
+                i -= 1                                                       # the closed filler words next to the term
+            if not i or not (words[i - 1] in cls._MULTI_NEGATORS or bare(words[i - 1]) in cls._MULTI_NEGATORS):
+                return True                                                  # no negator reached: a request
+            before = words[:i - 1]
+            # A DOUBLE negation is a doubt (round 6: "I don't want a non-multiplayer game", "an offline, non-multiplayer",
+            # "לא משחק לא מרובה משתתפים"): any other negator earlier in the same SENTENCE (closed by . ! ? ; or a new line,
+            # not by a comma) makes the mention a request, unless the term's own negator is joined to it by a Hebrew "ו" or
+            # by and / or / nor ("לא אונליין ולא מרובה משתתפים").
+            sent_start = max((e.end() for e in cls._MULTI_SENTENCE_END.finditer(low, 0, m.start())), default=0)
+            sent = [w for w in re.split(r"[\s\-()\"\u201c\u201d]+", low[sent_start:m.start()]) if w]
+            gi = len(sent) - len(words) + i - 1                               # index of the term's own negator in the sentence
+            if gi < 0 or sent[len(sent) - len(words):] != words:
+                return True                                                  # the clause is not the sentence's tail: a doubt
+            joined = gi > 0 and sent[gi - 1].strip(",") in ("and", "or", "nor") or (
+                sent[gi][0] == "\u05d5" and sent[gi] not in cls._MULTI_NEGATORS)
+            # a token that is only commas ("game , not") is no word: skipped, not read (round 7: bare("") raised IndexError)
+            if not joined and any(w.strip(",") in cls._MULTI_NEGATORS or bare(w.strip(",")) in cls._MULTI_NEGATORS
+                                  for w in sent[:gi] if w.strip(",")):
+                return True
+            if any(not (w in cls._MULTI_SUBJECT or w in cls._MULTI_FILLER or w in cls._MULTI_NEGATORS
+                        or bare(w) in cls._MULTI_NEGATORS or bare(w) in cls._MULTI_FILLER) for w in before):
+                return True                                                  # "why not", "make ... that is not": a request
+        return False
 
     @staticmethod
     def _has_any(text: str, *terms: str) -> bool:
@@ -906,6 +1087,12 @@ class CapabilityPlanner:
         answered = _brief_subject_answer(text)
         if answered and not is_label(answered):    # the customer's answer to the picture question (recorded by the supervisor)
             return answered
+        if _brief_style_answer(text):
+            # the answer said how the picture looks and not what it shows (production 2026-12-17): the subject is the
+            # game's own name and play, else the business, never the style sentence; with neither, the sources below
+            own = game_subject(text) or business_subject(text)
+            if own:
+                return own
         if asked_without_subject(prompt, purpose):
             # asked, never said what it shows: the named business and its menu, else the slot keeps its label as on main
             return business_subject(text) or label_clause(prompt, purpose)
@@ -917,7 +1104,7 @@ class CapabilityPlanner:
 
     @staticmethod
     def _image_constraints(key: str, purpose: str, prompt: str, subject: str | None = None,
-                           detail: str | None = None) -> dict:
+                           detail: str | None = None, picture_style: str | None = None) -> dict:
         """#324 (Michael 2026-11-13): a generated image is made FROM THE BRIEF -- the same clause of the approved
         request that becomes its alt (generated_images.describe), and an aspect ratio for its purpose. Before, only
         the purpose reached the provider and FLUX drew a generic "hero/brand visual" whatever the request said."""
@@ -947,11 +1134,15 @@ class CapabilityPlanner:
             constraints["style"] = said_style
         if said_colours and "colours" not in constraints:
             constraints["colours"] = said_colours
+        from .generated_images import _kind
+        if picture_style and _kind(purpose) in ("hero", "icon"):
+            constraints["style"] = picture_style      # the customer's answer about how the main picture looks (not its subject)
         return constraints
 
     def _image_requirements(self, rid: str, asks: tuple[tuple[str, str, bool, str], ...], prompt: str, *,
                             items: tuple[str, ...], details: dict | None = None,
-                            lined: str | None = None, left_out: list | None = None) -> list[CapabilityRequirement]:
+                            lined: str | None = None, left_out: list | None = None,
+                            picture_style: str | None = None) -> list[CapabilityRequirement]:
         """One requirement per generated picture (the owner, 2026-11-26: every picture its own; the cap of 2026-12-13, MAX_IMAGES_PER_BUILD, covers every kind), per KIND of
         picture (2026-11-30): `asks` is (kind, purpose, required, subject) for the hero, the icon and the gallery, each
         with its own A4 count and its own subject. The hero keeps the plain capability id (the page's main picture);
@@ -986,8 +1177,8 @@ class CapabilityPlanner:
                     pid = rid if n == 1 else f"{rid}-{n}"
                 out.append(CapabilityRequirement(
                     id=pid, key=IMAGE_KEY, purpose=purpose, required=required, quantity=1,
-                    constraints=self._image_constraints(IMAGE_KEY, purpose, prompt,
-                                                        subject=slot)))
+                    constraints=self._image_constraints(IMAGE_KEY, purpose, prompt, subject=slot,
+                                                        picture_style=picture_style)))
         room = max(MAX_IMAGES_PER_BUILD - len(out), 0)
         if len(items) > room:
             # the owner's hard cap (MAX_IMAGES_PER_BUILD pictures in one build): the dishes past it are left out, said by name

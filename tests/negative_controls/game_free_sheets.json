@@ -1,0 +1,1002 @@
+{
+ "pr": "game-free-animation-sheets",
+ "sha256": [
+  "tests/test_game_free_sheets.py",
+  "tests/test_game_free_sheets_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "SH1",
+   "what": "the feet of the four frames may be anywhere",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:",
+     "new": "    if False and max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_feet_that_are_not_on_one_line_throw_the_sheet_away_with_the_tolerance_in_the_message"
+   ],
+   "expect_failed": [
+    "test_feet_that_are_not_on_one_line_throw_the_sheet_away_with_the_tolerance_in_the_message"
+   ]
+  },
+  {
+   "id": "SH2",
+   "what": "a character cut off at the edge of its cell is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "SHEET_EDGE = 1 ",
+     "new": "SHEET_EDGE = -1 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_character_cut_off_at_the_edge_of_its_cell_throws_the_sheet_away"
+   ],
+   "expect_failed": [
+    "test_a_character_cut_off_at_the_edge_of_its_cell_throws_the_sheet_away"
+   ]
+  },
+  {
+   "id": "SH3",
+   "what": "the cell that failed is not named: its error is not wrapped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        except ArtError as exc:\n            raise ArtError(f'sheet cell",
+     "new": "        except ZeroDivisionError as exc:\n            raise ArtError(f'sheet cell"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_one_empty_cell_throws_the_whole_sheet_away_and_names_the_cell"
+   ],
+   "expect_failed": [
+    "test_one_empty_cell_throws_the_whole_sheet_away_and_names_the_cell"
+   ]
+  },
+  {
+   "id": "SH4",
+   "what": "the frames keep the empty margin of the cell",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "im.crop((ux0, uy0, ux1, uy1)).save",
+     "new": "im.crop((0, 0, im.width, im.height)).save"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_good_sheet_is_cut_into_four_frames_of_one_size_with_the_feet_on_one_line"
+   ],
+   "expect_failed": [
+    "test_a_good_sheet_is_cut_into_four_frames_of_one_size_with_the_feet_on_one_line"
+   ]
+  },
+  {
+   "id": "SH5",
+   "what": "a sheet whose picture Google did not draw is not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "data, _mime = _ask_retry(provider, build_id=build_id, role=key,",
+     "new": "data, _mime = _ask(provider, build_id=build_id, role=key,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_an_image_google_drew_nothing_for_is_asked_exactly_one_more_time_and_then_dropped"
+   ],
+   "expect_failed": [
+    "test_an_image_google_drew_nothing_for_is_asked_exactly_one_more_time_and_then_dropped"
+   ]
+  },
+  {
+   "id": "SH6",
+   "what": "the cap does not stop a sheet",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if not _take_slot(art, provider, build_id, key):\n                return 'cap'",
+     "new": "            if False and not _take_slot(art, provider, build_id, key):\n                return 'cap'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice"
+   ],
+   "expect_failed": [
+    "test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice"
+   ]
+  },
+  {
+   "id": "SH7",
+   "what": "a sheet decided in a round is asked again in the next",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                art.decided.add(key)\n                if outcome != 'ok':",
+     "new": "                if outcome != 'ok':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_sheet_decided_in_an_earlier_round_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_a_sheet_decided_in_an_earlier_round_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "SH8",
+   "what": "the sheet prompt does not say no ball or gear",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        NO_GEAR,\n        NEGATIVE])",
+     "new": "        NEGATIVE])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_the_sheet_prompt_asks_four_frames_of_the_same_character_with_no_gear_and_the_fixed_frames"
+   ],
+   "expect_failed": [
+    "test_the_sheet_prompt_asks_four_frames_of_the_same_character_with_no_gear_and_the_fixed_frames"
+   ]
+  },
+  {
+   "id": "SH9",
+   "what": "the animation flag is on by default",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "get('OMNI_GAME_SHEETS') or 'off')",
+     "new": "get('OMNI_GAME_SHEETS') or 'on')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_the_flag_is_off_by_default_and_an_unknown_value_raises",
+    "tests/test_game_free_sheets.py::test_with_the_flag_off_no_sheet_is_asked"
+   ],
+   "expect_failed": [
+    "test_the_flag_is_off_by_default_and_an_unknown_value_raises",
+    "test_with_the_flag_off_no_sheet_is_asked"
+   ]
+  },
+  {
+   "id": "SH10",
+   "what": "a failed sheet is also a failed sprite, which stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})\n                    continue",
+     "new": "                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})\n                    rep['failed'].append({'role': role, 'kind': kind, 'asked': True, 'reason': value})\n                    continue"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_lost",
+    "tests/test_game_free_sheets.py::test_a_bad_sheet_does_not_stop_the_build_and_leaves_the_character_in_its_idle_picture"
+   ],
+   "expect_failed": [
+    "test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_lost",
+    "test_a_bad_sheet_does_not_stop_the_build_and_leaves_the_character_in_its_idle_picture"
+   ]
+  },
+  {
+   "id": "SH11",
+   "what": "the page does not carry the sheets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds'",
+     "new": "'sheets': {}, 'kinds'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "SH12",
+   "what": "the probe rebuilds a page with no sheets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'kinds': kinds, 'sheets': sheets}",
+     "new": "'kinds': kinds, 'sheets': {}}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "SH13",
+   "what": "art.json does not declare the tolerance it applied",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference'",
+     "new": "'foot_tolerance': 0, 'min_difference'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_on_the_sheets_reach_the_repository_the_page_and_art_json"
+   ]
+  },
+  {
+   "id": "SH14",
+   "what": "the engine does not play the frames of a role that moves",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "mode === 'walk' ? true : g.time - tr.moved < 0.2;",
+     "new": "mode === 'walk' ? true : false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheEnginePlaysTheFramesByItself::test_a_role_that_moves_shows_the_frames_of_its_walk_one_after_the_other"
+   ],
+   "expect_failed": [
+    "test_a_role_that_moves_shows_the_frames_of_its_walk_one_after_the_other"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH15",
+   "what": "the engine plays the frames of a role that stands still",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "mode === 'walk' ? true : g.time - tr.moved < 0.2;",
+     "new": "mode === 'walk' ? true : true;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheEnginePlaysTheFramesByItself::test_a_role_that_stands_still_shows_its_idle_picture_and_no_frame"
+   ],
+   "expect_failed": [
+    "test_a_role_that_stands_still_shows_its_idle_picture_and_no_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH16",
+   "what": "the probe does not name a sheet that never played",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "x.get('sheets') and x.get('draws') and not x.get('animated'))",
+     "new": "x.get('sheets') and x.get('draws') and False)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_walker_that_stood_still_all_the_play_is_listed_as_information_and_not_as_a_finding",
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_game_that_draws_the_picture_itself_is_listed_too"
+   ],
+   "expect_failed": [
+    "test_a_walker_that_stood_still_all_the_play_is_listed_as_information_and_not_as_a_finding",
+    "test_a_game_that_draws_the_picture_itself_is_listed_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH17",
+   "what": "a role without a sheet is turned to face the way it moved",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (im && sheetImgs[role]) {",
+     "new": "if (im) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheDirectionIsFollowedOnlyWhereThereIsASheet::test_a_role_without_a_sheet_is_never_turned_by_the_engine"
+   ],
+   "expect_failed": [
+    "test_a_role_without_a_sheet_is_never_turned_by_the_engine"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH18",
+   "what": "the way the role moved wins over the face the game passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, frames, at;",
+     "new": "var face = tr.face, frames, at;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheDirectionIsFollowedOnlyWhereThereIsASheet::test_the_game_may_still_say_which_way_it_faces"
+   ],
+   "expect_failed": [
+    "test_the_game_may_still_say_which_way_it_faces"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH19",
+   "what": "a role that walks left with a sheet keeps facing right",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "tr.face = dx < 0 ? -1 : 1; }",
+     "new": "tr.face = 1; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheDirectionIsFollowedOnlyWhereThereIsASheet::test_a_role_with_a_sheet_that_walks_left_is_turned_to_face_left"
+   ],
+   "expect_failed": [
+    "test_a_role_with_a_sheet_that_walks_left_is_turned_to_face_left"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH20",
+   "what": "the browser tests of the sheets are not listed in the game-free job",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": " tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py\n",
+     "new": " tests/test_game_free_world_fit_browser.py\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ],
+   "expect_failed": [
+    "test_the_job_runs_the_browser_tests_and_a_skip_fails_it"
+   ]
+  },
+  {
+   "id": "SH21",
+   "what": "the controls of the sheets are not run by the game-free job",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "game_free_world_fit game_free_sheets\n",
+     "new": "game_free_world_fit\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_in_ci.py::TheFreeGamesArePlayedInCI::test_the_browser_controls_run_there_and_only_the_declared_ones"
+   ],
+   "expect_failed": [
+    "test_the_browser_controls_run_there_and_only_the_declared_ones"
+   ]
+  },
+  {
+   "id": "SH22",
+   "what": "step 1 also asks the enemies and the boss for sheets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if kinds.get(r) == 'hero') for action in SHEET_ACTIONS]",
+     "new": "if kinds.get(r) in ('hero', 'enemy', 'boss')) for action in SHEET_ACTIONS]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy_nor_the_boss"
+   ],
+   "expect_failed": [
+    "test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy_nor_the_boss"
+   ]
+  },
+  {
+   "id": "SH23",
+   "what": "four copies of one picture pass as an animation",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    if most < SHEET_MIN_DIFFERENCE:",
+     "new": "    if False and most < SHEET_MIN_DIFFERENCE:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation"
+   ],
+   "expect_failed": [
+    "test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation"
+   ]
+  },
+  {
+   "id": "SH24",
+   "what": "an unknown flag value is logged as a failed sprite step and ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.art_plan is not None:\n        GA.sheets_mode()\n",
+     "new": "    if state.art_plan is not None:\n        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_an_unknown_flag_value_stops_the_build_it_is_not_logged_and_ignored"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_stops_the_build_it_is_not_logged_and_ignored"
+   ]
+  },
+  {
+   "id": "SH25",
+   "what": "a repair round does not read the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "no game was written in this build')\n        _check_flags(self.state)\n",
+     "new": "no game was written in this build')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_an_unknown_flag_value_stops_a_repair_round_too"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_value_stops_a_repair_round_too"
+   ]
+  },
+  {
+   "id": "SH26",
+   "what": "art.json carries the sheet keys even when no sheet was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_art_json_has_exactly_the_keys_main_writes"
+   ]
+  },
+  {
+   "id": "SH27",
+   "what": "the walk frame depends on the screen's refresh again (the call counter is cleared by g.frames, not at the start of each render)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "codeDrawing = false; callIdx = {};",
+     "new": "codeDrawing = false;"
+    },
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var k = role + '#' + (callIdx[role]",
+     "new": "if (window.__cf !== g.frames) { window.__cf = g.frames; callIdx = {}; } var k = role + '#' + (callIdx[role]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_replay_that_draws_more_than_once_still_shows_the_frames_of_the_walk"
+   ],
+   "expect_failed": [
+    "test_a_replay_that_draws_more_than_once_still_shows_the_frames_of_the_walk"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH28",
+   "what": "a new play does not clear the tracks of the last one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": " walkTrack = {}; callIdx = {};\n      parts = [];",
+     "new": "\n      parts = [];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_new_play_starts_from_clean_tracks"
+   ],
+   "expect_failed": [
+    "test_a_new_play_starts_from_clean_tracks"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH29",
+   "what": "the animation loop's draw while the probe has the game frozen writes the tracks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "passive = frozen; try",
+     "new": "passive = false; try"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_replay_gives_the_same_pictures_whether_or_not_the_animation_loop_drew_in_between"
+   ],
+   "expect_failed": [
+    "test_a_replay_gives_the_same_pictures_whether_or_not_the_animation_loop_drew_in_between"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH30",
+   "what": "a second draw in the same step counts as a move",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "else if (!passive && tr.step !== g.steps) {",
+     "new": "else if (!passive) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "expect_failed": [
+    "test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH31",
+   "what": "g.poseRole of a role with sheets does not carry the state, so the sheets never play for a hero drawn the way the model is told",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return sheetImgs[base] ? base + '@' + state + '@' + role : role;",
+     "new": "return role;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_walking_plays_the_walk_sheet_and_never_a_pose_picture"
+   ],
+   "expect_failed": [
+    "test_walking_plays_the_walk_sheet_and_never_a_pose_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH32",
+   "what": "a hero that stops keeps walking in place for 0.2 s",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var walking = mode === 'still' ? false : mode === 'walk' ? true :",
+     "new": "var walking = mode === 'walk' ? true :"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_stopping_shows_the_standing_picture_at_once"
+   ],
+   "expect_failed": [
+    "test_stopping_shows_the_standing_picture_at_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH33",
+   "what": "an action plays on from the game's clock and not from its own first frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.floor((g.time - at) * ACTION_FPS)",
+     "new": "Math.floor(g.time * ACTION_FPS)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_an_action_plays_its_sheet_from_the_first_frame"
+   ],
+   "expect_failed": [
+    "test_an_action_plays_its_sheet_from_the_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH34",
+   "what": "a jump with no jump picture walks in the air",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(pm[1] === 'idle' || pm[1] === 'jump') && pm[2] === pm[0]",
+     "new": "pm[1] === 'idle' && pm[2] === pm[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_a_jump_with_no_jump_picture_shows_the_standing_hero_and_not_a_walk_in_the_air"
+   ],
+   "expect_failed": [
+    "test_a_jump_with_no_jump_picture_shows_the_standing_hero_and_not_a_walk_in_the_air"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH35",
+   "what": "a sheet that did not load is played anyway (nothing is drawn, or the standing hero, instead of the pose picture)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "sheetReady(pm[0], pm[1]) && g.sprite(pm[0])",
+     "new": "g.sprite(pm[0])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheHeroOfThePosesPlaysItsSheets::test_a_sheet_whose_pictures_did_not_load_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_a_sheet_whose_pictures_did_not_load_changes_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH36",
+   "what": "an action not drawn for more than a dozen steps goes on from where it was instead of starting again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "g.steps - tr.aStep > ACTION_GAP",
+     "new": "g.steps - tr.aStep > 1000000"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_an_action_not_drawn_for_more_than_a_dozen_steps_starts_again"
+   ],
+   "expect_failed": [
+    "test_an_action_not_drawn_for_more_than_a_dozen_steps_starts_again"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH37",
+   "what": "the probe does not look at the walk while it moves (a hero that moves only on a key is named as never played)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        if changed:     # the replays above draw once",
+     "new": "        if False:     # the replays above draw once"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_hero_that_moves_only_on_a_key_is_not_listed_either"
+   ],
+   "expect_failed": [
+    "test_a_hero_that_moves_only_on_a_key_is_not_listed_either"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH38",
+   "what": "two characters of one role share one track",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var k = role + '#' + (callIdx[role] = (callIdx[role] || 0) + 1), tr = walkTrack[k];",
+     "new": "var k = role, tr = walkTrack[k];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TwoCharactersOfOneRoleKeepTheirOwnTrack::test_the_one_that_stands_stays_idle"
+   ],
+   "expect_failed": [
+    "test_the_one_that_stands_stays_idle"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH39",
+   "what": "the step of a track is never saved, so a second draw in a step later than the first counts as a move",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "tr.x = x; tr.y = y; tr.step = g.steps;",
+     "new": "tr.x = x; tr.y = y;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheWalkFollowsTheGameAndNotTheRefresh::test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "expect_failed": [
+    "test_a_draw_in_the_same_step_does_not_count_as_a_move"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH40",
+   "what": "a track is not marked as drawn in another state, so a new action after one step of standing goes on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (!passive) tr.aStep = undefined;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_a_new_action_after_one_step_of_something_else_starts_from_its_first_frame"
+   ],
+   "expect_failed": [
+    "test_a_new_action_after_one_step_of_something_else_starts_from_its_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH41",
+   "what": "any gap of more than one step between two draws of an action starts it again (a hero drawn every second step is stuck on the first frame)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "ACTION_GAP = 12,",
+     "new": "ACTION_GAP = 1,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_a_long_action_plays_all_its_frames_at_every_rate_of_draws"
+   ],
+   "expect_failed": [
+    "test_a_long_action_plays_all_its_frames_at_every_rate_of_draws"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH42",
+   "what": "a sheet's frames are drawn at the height of the standing picture's box and not at the height of the body",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "bd ? h * bd.k : h",
+     "new": "h"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
+   ],
+   "expect_failed": [
+    "test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH43",
+   "what": "the standing picture keeps its empty margin (the hero floats and is smaller standing than walking)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var b = bodyOf(role, 'walk') || bodyOf(role, 'action');",
+     "new": "var b = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_feet_are_on_the_same_row_in_all_four"
+   ],
+   "expect_failed": [
+    "test_the_feet_are_on_the_same_row_in_all_four"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH44",
+   "what": "the body is not measured: a sheet is scaled by its box only (a raised hand shrinks the body)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": " * Math.sqrt(mi.area / area)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
+   ],
+   "expect_failed": [
+    "test_the_body_is_as_tall_in_walk_idle_action_and_jump_within_three_percent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH45",
+   "what": "the action plays at the walk's eight frames a second (the strike shows at the eighth step)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "ACTION_FPS = 16,",
+     "new": "ACTION_FPS = 8,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_the_strike_shows_by_the_fourth_step_of_an_action"
+   ],
+   "expect_failed": [
+    "test_the_strike_shows_by_the_fourth_step_of_an_action"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH46",
+   "what": "g.poseRole does not take its own answer as a base role",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var pm = poseMark(base); if (pm) base = pm[0];",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_the_answer_of_poseRole_given_to_poseRole_again_still_plays_the_walk"
+   ],
+   "expect_failed": [
+    "test_the_answer_of_poseRole_given_to_poseRole_again_still_plays_the_walk"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH47",
+   "what": "the probe plays only the left key when the left key changed the picture (a hero at the left wall never walks)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "[n for n in ('right', 'left') if n in changed] or",
+     "new": "[n for n in ('left',) if n in changed] or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_hero_stuck_at_the_left_wall_whose_left_key_changes_the_picture_is_not_listed"
+   ],
+   "expect_failed": [
+    "test_a_hero_stuck_at_the_left_wall_whose_left_key_changes_the_picture_is_not_listed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH48",
+   "what": "the frames' box is the union of the figures, not widened both ways round the body's middle: a blade on one side slides the body",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "frames.forEach(function (f) { f.bbox = { x: c - hw, y: y0, w: 2 * hw, h: y1 - y0 }; });",
+     "new": "frames.forEach(function (f) { f.bbox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "expect_failed": [
+    "test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH49",
+   "what": "the jump picture is not measured: it keeps its margin and the hero is drawn 20% smaller in the air",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (m && mi) out = { k: (m.h / mi.h)",
+     "new": "if (false) out = { k: (m.h / mi.h)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_jump_picture_is_drawn_at_the_size_of_the_standing_one",
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_the_feet_are_on_the_same_row_in_all_four"
+   ],
+   "expect_failed": [
+    "test_the_jump_picture_is_drawn_at_the_size_of_the_standing_one",
+    "test_the_feet_are_on_the_same_row_in_all_four"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH50",
+   "what": "a pose picture with its own sheet's role does not leave the action track: an action after a jump goes on instead of starting",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);",
+     "new": "var pb = poseBody(pm[0], role);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_a_new_action_after_a_jump_with_its_own_picture_starts_from_its_first_frame"
+   ],
+   "expect_failed": [
+    "test_a_new_action_after_a_jump_with_its_own_picture_starts_from_its_first_frame"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH51",
+   "what": "the pictures are measured at the first strike, not when they are in (a hitch of 100 ms in the middle of the game)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "callIdx = {}; warmBodies();",
+     "new": "callIdx = {};"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheActionPlaysWhateverTheRateOfDraws::test_the_pictures_are_measured_when_they_are_in_and_not_in_the_middle_of_the_game"
+   ],
+   "expect_failed": [
+    "test_the_pictures_are_measured_when_they_are_in_and_not_in_the_middle_of_the_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SH52",
+   "what": "the standing picture's box is not widened both ways round its middle: its body sits off the others",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "idle: sym(mi) };",
+     "new": "idle: mi };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheBodyKeepsItsSizeFromOneStateToTheNext::test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "expect_failed": [
+    "test_a_blade_on_one_side_does_not_slide_the_body"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

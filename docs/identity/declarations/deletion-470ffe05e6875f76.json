@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/logo_photos_server.py",
+ "deleted_sha256": "18957be93d51faeafd088bd6e48fd5f3ef0d17a95d21d88116049719ccd69a05",
+ "reason": "two lines of the stub server rewritten in place to add the key 'led': False that the server's message shape now carries; nothing else changes",
+ "pr": "790",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: the owner's orders of 2026-12-17 (\"תמיד המודל צריך להיות פעיל\") make the server mark every message of his led conversation (led); the stub server of the logo-photos browser test mirrors the server's message shape and must carry the same key (review of 8c2f930c, N-3)."
+}

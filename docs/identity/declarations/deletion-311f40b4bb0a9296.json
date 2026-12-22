@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/shot_fix_pg_124.json",
+ "deleted_sha256": "6c646da94d56f835398e25a9b7fc605bbfa0706d1a11d9e8f7634de915b3c29c",
+ "reason": "NC1 and NC25 mutate the same two source lines as before; their 'old' text follows the lines that now read self.purpose and 'task not in IMAGE_TASKS' (tests/test_negative_controls_apply.py proves each text occurs once). The mutations and the expected failures are unchanged; the file keeps its final newline",
+ "pr": "803",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: owner's picture is read once behind an owner-only flag, a protected name in the description is refused, and a separate-agent review of ae105acd confirmed this declaration's claim matches the diff."
+}

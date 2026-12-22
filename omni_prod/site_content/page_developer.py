@@ -111,8 +111,11 @@ SYSTEM = (
     "- focus: restyle focus rings, never remove them (no outline none, 0, hidden or transparent on any rule, in any list of selectors). Text must keep its contrast against its background.\n"
     "Refuse the habits of a template: three equal cards, a centred hero over a gradient, a rounded-corner everything. Take the "
     "art director's idea and signature and build the look from them. The library's base layer already gives every section a "
-    "working, accessible structure; override it with selectors on the classes in the markup you are given. Keep the whole "
-    "stylesheet under the character limit you are given. Answer with ONE JSON object: {\"css\": \"<the stylesheet>\"}."
+    "working, accessible structure; override it with selectors on the classes in the markup you are given. Keep this "
+    "group's stylesheet under `character_limit`, and keep the stylesheets of all the groups together (the whole design layer of "
+    "the page, minified) under `whole_page_character_limit` (%d characters, the program's own constant): the groups share it, so "
+    "aim for `group_share` characters each. A stylesheet over either limit is refused. " % G.MAX_CHARS
+    + "Answer with ONE JSON object: {\"css\": \"<the stylesheet>\"}."
 )
 
 REVISE_SYSTEM = (
@@ -241,6 +244,7 @@ class PageDeveloper:
         self._allowance = (0, Decimal('0'))       # (calls, cost) on top of the ceilings: only a review return has any
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
         self.rounds: list[dict] = []              # every correction and revision, for the evidence
+        self.skill_loads: list[dict] = []         # the design skills each group's call loaded (skills_runtime.CREW_SKILLS), for the evidence
         self._payload: dict | None = None
         self._hooks: set[str] = set()
 
@@ -283,11 +287,18 @@ class PageDeveloper:
         brief = p['brief']
         goals = {s['key']: s['goal'] for s in brief.get('sections') or () if s['key'] in found[group]}
         body = {'group': group, 'job': GROUP_JOB[group], 'character_limit': G.GROUP_MAX_CHARS,
+                'whole_page_character_limit': G.MAX_CHARS, 'group_share': G.MAX_CHARS // max(1, sum(1 for g in GROUPS if found.get(g))),
                 'design_brief': {k: brief[k] for k in ('idea', 'quote', 'signature', 'palette', 'fonts', 'direction', 'layout',
                                                        'hero_art', 'placement', 'not') if k in brief},
                 'section_goals': goals, 'tokens': list(p['tokens']), 'markup': found[group],
                 'fact_carriers': sorted(self._hooks),
                 'shape': {'css': 'the stylesheet for this group, text'}}
+        # the design skills of this group (skills_runtime.Skill.kinds): data in the call, so SYSTEM stays one text for every call
+        from ..skills_runtime import ROLE_PAGE_DEVELOPER, crew_guidance
+        guidance, loaded = crew_guidance(ROLE_PAGE_DEVELOPER, group)
+        if loaded:
+            body['design_skills'] = guidance.strip()
+        self.skill_loads.append({'group': group, 'skills': [x['key'] for x in loaded]})
         if extra:
             body.update(extra)
         return json.dumps(body, ensure_ascii=False)

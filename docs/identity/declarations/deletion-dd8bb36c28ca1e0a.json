@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "0cf371c4c61b84d212d09d047536fdef4522570d9cd59859ebd44d7769632c6c",
+ "reason": "the game-free job's step 'Free game tests' timeout 8 -> 16 minutes and the job limit 50 -> 70: the real-controls probe (PR #817) plays every phone pass with a real touch on every control; measured 9:01 locally for the three test files against 5:08 for the whole step on main (run 50573356570), and the step timed out at 8 minutes on the head of #817 (run 50576147404); a new step runs the 18 browser controls of the probe",
+ "pr": "817",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b9b0fb73 (2026-12-20)."
+}

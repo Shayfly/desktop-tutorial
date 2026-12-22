@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_visual_qa.py",
+ "deleted_sha256": "7fd2a8ba58712147b0be87a23319cf0490ab436e61bced2dbe00ee2cf821b6a3",
+ "reason": "One line replaced, not removed: the test page that logged an error from a 2000 ms timer is replaced by a page that logs it when the server has seen a second visitor, so the check no longer depends on how long the scan took (PR 801)",
+ "pr": "801",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-17",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system; it removes a timing dependence that turned control FO34 red on main (the mutation went uncaught whenever the scan finished before a 2000 ms timer), and the test now catches the mutation at every speed tried (normal, slowed, fast, CPU-loaded) and passes without it; the reviewer agent verified this with 3/3 control runs and timing probes"
+}

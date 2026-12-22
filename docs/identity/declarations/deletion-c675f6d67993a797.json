@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_image_answer_loop.py",
+ "deleted_sha256": "6f3e1c6d67c65258649a48dfaf5bc6aa08b328351cf9f958d3fd26c77c5c5824",
+ "reason": "the node script goes in on stdin instead of one argv entry: app.js grew past the 128 KiB argv limit ('Argument list too long'); the same assertions run",
+ "pr": "805",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner sees the cartoon hero made from his photo before any build, and a separate-agent review of 1f6f46b8 confirmed this declaration matches the diff."
+}

@@ -34,6 +34,7 @@ import re
 from decimal import Decimal
 
 from . import page_developer as PD
+from ..skills_runtime import ROLE_PAGE_REVIEWER, crew_guidance, measure_crew
 from .agents import SiteContentInvalid, _complete, attempt_cost
 
 _LOG = logging.getLogger(__name__)
@@ -119,6 +120,12 @@ def build_payload(brief: dict, pages: dict[str, str], css: dict[str, str], disti
         'groups': list(groups), 'markup': markup,
         'stylesheet': {g: css.get(g, '') for g in groups},
         'distinctness': distinctness,
+        # what the design skills measured on this stylesheet (skills_runtime.measure_crew): facts for the reviewer to weigh and
+        # for the build evidence; they force no verdict until they are calibrated on real stylesheets.
+        'measured': measure_crew(PD.assemble(css), pages),
+        'measured_note': 'measured on the stylesheet by a program; NOT_MET is evidence to weigh against what the page looks like, '
+                         'not a verdict; NOT_MEASURABLE means the stylesheet does not decide it',
+        'design_skills': crew_guidance(ROLE_PAGE_REVIEWER, 'review')[0].strip(),
         'screenshots': 'none: the page is read as markup and stylesheet (no browser has opened it yet)',
         'shape': {'schema': SCHEMA, 'verdict': 'pass | fix', 'scores': {k: 'integer 0-10' for k in SCORES},
                   'fixes': [{'group': 'one of groups', 'problem': 'text', 'change': 'text'}]},
@@ -211,6 +218,8 @@ class PageReviewer:
     def __init__(self, gateway):
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'review')
         self.calls = 0
+        self.skills_loaded: list[str] = []        # the design skills the last look's instruction carried
+        self.measures_recorded: list[dict] = []   # what they measured on the last look: {key, status, detail}
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
 
     def spent(self) -> Decimal:
@@ -240,4 +249,7 @@ class PageReviewer:
         if problems:
             reason = 'contradicts_metric' if any(p['code'] == 'CONTRADICTS_METRIC' for p in problems) else 'schema'
             raise ReviewFailed(reason, '; '.join(f"{p['path']} {p['code']}" for p in problems[:6]), problems)
+        measured = payload.get('measured') or []
+        self.skills_loaded = [x['key'] for x in crew_guidance(ROLE_PAGE_REVIEWER, 'review')[1]]
+        self.measures_recorded = [{k: m[k] for k in ('key', 'status', 'detail')} for m in measured]
         return verdict

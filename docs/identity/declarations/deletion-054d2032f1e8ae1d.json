@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "7b78fe693d4086250e9cfecb920072f174e7648d22f6a8a2ae7859ffefa549cc",
+ "reason": "v28_attachment_upload: two lines of the old upload are rewritten, 'account, _ = _owner(...)' (now 'account, key', for the supervisor the reading needs) and the repo.create call that decoded the image inline (the image is decoded first, into data, which the reading also uses). The 'return public(row)' line stays. With the flag off and for every other account the response is the old one (tests/test_image_reading_upload.py, controls IR10-IR12)",
+ "pr": "803",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-18",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: owner's picture is read once behind an owner-only flag, a protected name in the description is refused, and a separate-agent review of ae105acd confirmed this declaration's claim matches the diff."
+}

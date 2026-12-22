@@ -17,17 +17,19 @@ builder runs exactly as before.
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 
 from ..autonomous_core import AutonomousProductEngine, AcceptanceFailure, ExecutionReport
+from ..game_serve import SERVER_APP
 from ..game_kit.builder import GAME_PROBE_FAILURE_ID, GameArchitect, GameProbeExecutor, GameState, _evidence, _probe_id
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import probe as P
 from .. import game_studio_art as GA
 from .assemble import build_page, core
-from .guard import check_code
+from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
@@ -35,7 +37,7 @@ BUILDER_FREE_GAME_V1 = 'free_game_v1'
 # verification_group.py: that file's sha256 is pinned by committed evidence (tests/test_t4_verification_boundaries.py).
 from ..verification_group import _LAYER_IDS
 _LAYER_IDS['FreeProbeExecutor'] = 'BEHAVIOR'
-PAGE_FILE, CODE_FILE, NOTES_FILE = 'index.html', 'game.js', '.omni/design.json'
+PAGE_FILE, CODE_FILE, NOTES_FILE, ART_FILE = 'index.html', 'game.js', '.omni/design.json', '.omni/art.json'
 LANGS = ('he', 'ar', 'en')
 
 
@@ -45,19 +47,62 @@ class InvalidFreeGame(ValueError):
         super().__init__('invalid free game: ' + '; '.join(problems))
 
 
+class GameArtFailed(RuntimeError):
+    """Generated art was on and Google could not draw a picture of the game after one retry (owner 2026-12-21: no drawing in code instead). The build stops loudly;
+    failure_code maps it to capability_gate_failed ("we could not prepare a part of it, so we did not deliver it") and the customer can try again."""
+    def __init__(self, roles: list[str], reasons: list[str]):
+        self.roles = roles
+        super().__init__('generated art failed, nothing was drawn in code instead: ' + '; '.join(f'{r}: {why}' for r, why in zip(roles, reasons))[:900])
+
+
+class GameCodeRejected(ValueError):
+    """The model's game code was refused by the checker in every round this build allowed. failure_code maps it to model_game_rejected, not worker_exception."""
+
+
+OUTPUT_TOKENS = 16000             # one answer is a whole game (a customer's build)
+OWNER_OUTPUT_TOKENS = 40000       # the owner's account: room for a 120,000-character game (about 30,000 tokens at the 4+ characters per token seen on 2026-12-17: 64,058 characters fitted in 16,000); the gateway clamps it to each model's own maximum (model_catalog.floored_output_tokens)
+REJECTED_ROUNDS = 3               # answers the checker may refuse, in a row, before the build stops with GameCodeRejected: each one goes back to the model as a repair round
+UNCHECKED_PAGE = ('<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="game"></canvas>'
+                  '<p>this game was refused by the checker and is not played</p></body></html>\n')
+
+
+def unchecked_page(code: str) -> str:
+    """The page of a game the checker refused. It is never served and never played (FreeProbeExecutor refuses it first), and it holds nothing that runs: the code
+    is only TEXT of a script of type text/plain. It carries the code so that the sandbox's own test of the files (test_game.py: the page carries the code it plays)
+    passes and the verification chain goes on to the stage that says WHY the checker refused (the production chain stops at its threshold otherwise: review of
+    #793, S-1). A code with a script-closing tag cannot be held inside a script element: that one gets the page without it."""
+    if re.search(r'</\s*script|<!--', code, re.I):
+        return UNCHECKED_PAGE
+    return ('<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="game"></canvas>'
+            '<p>this game was refused by the checker and is not played</p>\n<script type="text/plain" id="refused-game">\n' + code + '\n</script></body></html>\n')
+
+
+def limits_for(owner: bool) -> tuple[int, int]:
+    """(the most characters of game code, the output tokens of one answer). The owner's account only (pricing.owner_account) gets the larger pair;
+    every other account keeps 60,000 and 16,000, exactly as before."""
+    return (OWNER_MAX_CODE_CHARS, OWNER_OUTPUT_TOKENS) if owner else (MAX_CODE_CHARS, OUTPUT_TOKENS)
+
+
 class FreeState(GameState):
-    def __init__(self, *, build_id: str, photos: tuple = (), art_plan=None):
+    def __init__(self, *, build_id: str, photos: tuple = (), art_plan=None, owner: bool = False, rejected_rounds: int = 0):
         super().__init__(build_id=build_id)
+        self.owner = bool(owner)
+        self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
+        self.rejections = 0                            # refused answers in a row
+        self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
         self.photos = tuple((p[0], p[1], p[2]) for p in photos)          # the customer's own pictures: (bytes, mime, what it shows); the game sees them as g.photo(i)
         self.art_plan = art_plan             # game_studio_art.ArtPlan or None: generated hero and stage backgrounds (owner only, flagged)
         self.art = None                      # game_studio_art.ArtResult, made once at the first generation and reused by every repair round
+        self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
+        self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.code = ''
         self.title = ''
         self.lang = 'he'
         self.notes = ''
 
 
-def _parse(data) -> tuple[str, str, str, str]:
+def _parse(data, max_chars: int = MAX_CODE_CHARS, *, sprites_known: set | None = None, heroes=()) -> tuple[str, str, str, str]:
     """(title, lang, notes, code) from the model's answer, or InvalidFreeGame naming what is wrong. Nothing is repaired."""
     if not isinstance(data, dict):
         raise InvalidFreeGame(['the answer must be a JSON object {"title", "lang", "design_notes", "code"}'])
@@ -70,7 +115,15 @@ def _parse(data) -> tuple[str, str, str, str]:
         problems.append('code must be the game as one string')
     if problems:
         raise InvalidFreeGame(problems)
-    problems = check_code(code)
+    problems = check_code(code, max_chars)
+    if sprites_known is not None:
+        # only for a build with an art plan (the review of #842, S5): without one the answer is judged exactly as on main. `sprites_known` are the roles
+        # this build already decided (S6): a repair answer may draw them without naming them again
+        sprites, sprite_problems = GA.parse_sprites(data.get('sprites'), heroes)
+        problems += sprite_problems
+        undeclared = sorted(GA.sprite_roles_in(code) - {x['role'] for x in sprites} - set(sprites_known))
+        if undeclared:
+            problems.append(f'the code draws the sprite role(s) {undeclared[:10]} that the answer\'s "sprites" list does not name: name each role the code draws')
     m = re.search(r"\blang\s*:\s*['\"](he|ar|en)['\"]", code)
     if m and m.group(1) != lang:
         problems.append(f"the lang of the answer ({lang!r}) is not the lang in Studio.game ({m.group(1)!r})")
@@ -79,21 +132,86 @@ def _parse(data) -> tuple[str, str, str, str]:
     return title.strip(), lang, str(data.get('design_notes') or '')[:1200], code
 
 
+def shorten_note(code: str, max_chars: int) -> str:
+    """What the model is told when its game is over the limit: the real size, the target, how much to remove, and what to cut first. '' when the code fits."""
+    n = len(code)
+    if n <= max_chars:
+        return ''
+    target = int(max_chars * 0.85)          # 85% of THIS account's ceiling: 51,000 for a customer, 102,000 for the owner (his big game keeps its features; the prompt's 45,000 is the design target of a first answer, not what a repair cuts to)
+    return (f' SIZE: your game code is {n:,} characters and the checker refuses more than {max_chars:,}. Return it at about {target:,} characters or fewer, '
+            f'which means removing at least {n - target:,} characters ({(n - target) * 100 // n}%). First cut what the player never sees: dead and unused code, repeated blocks '
+            'folded into one shared helper, long comments, duplicated drawing code. Keep every feature, every stage and the look. It is ONE file: do not split it, shorten it.')
+
+
+def _lenient(data, state: FreeState):
+    """(title, lang, notes, code) of a refused answer that still holds code text, so the repository can carry it into a repair round; None when it has none."""
+    if not isinstance(data, dict) or not isinstance(data.get('code'), str) or not data['code'].strip():
+        return None
+    title = data.get('title') if isinstance(data.get('title'), str) and 1 <= len(data['title'].strip()) <= 60 else (state.title or 'game')
+    lang = data.get('lang') if data.get('lang') in LANGS else (state.lang or 'he')
+    return title.strip(), lang, str(data.get('design_notes') or '')[:1200], data['code']
+
+
+def _known(state: FreeState):
+    """None without an art plan (the answer is parsed as on main); else the sprite roles this build already decided."""
+    if state.art_plan is None:
+        return None
+    return set(state.art.decided) if state.art else set()
+
+
+def _known_heroes(state: FreeState) -> tuple:
+    """The hero roles this build already decided (a pose of a later round belongs to one of them)."""
+    return tuple(r['role'] for r in (state.art.report.get('roles', []) if state.art else []) if r.get('kind') == 'hero')
+
+
+def _take_sprites(state: FreeState, data) -> None:
+    """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
+    if state.art_plan is None:
+        state.sprites, state.dropped = [], []
+        return
+    named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
+    decided = set(state.art.decided) if state.art else set()
+    fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
+    used = GA.counted(state.art, state.art_plan.provider, state.build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
+    cut_fresh, cut = GA.prioritise(fresh, stages=len(state.art.stages) if state.art and state.art.stages else GA.STAGES, hero_given=bool(state.art and state.art.hero), used=used)
+    keep = {x['role'] for x in cut_fresh} | decided
+    state.sprites = [x for x in named if x['role'] in keep]
+    state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
-    """One call; code the guard refuses gets ONE corrective call naming every problem; a second refusal raises."""
+    """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
+    (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
+    and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
+    limit, tokens = limits_for(state.owner)
     state.model_calls += 1
-    data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=16000)
+    data = gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens)
     try:
-        return _parse(data)
+        got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
+        state.rejections, state.rejection = 0, None
+        _take_sprites(state, data)
+        return got
     except InvalidFreeGame as first:
         state.model_calls += 1
+        note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
-                   instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.')
-        data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=16000)
+                   instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
+        data = gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens)
         try:
-            return _parse(data)
+            got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state))
+            state.rejections, state.rejection = 0, None
+            _take_sprites(state, data)
+            return got
         except InvalidFreeGame as second:
-            raise ValueError(f'the model returned game code the checker refused twice: {second} (first: {first})') from second
+            message = f'the model returned game code the checker refused twice: {second} (first: {first})'
+            lenient = _lenient(data, state)
+            if state.rejected_rounds <= 0:
+                raise ValueError(message) from second
+            state.rejections += 1
+            if state.rejections > state.rejected_rounds or lenient is None:
+                raise GameCodeRejected(f'{message}; {state.rejections} refused answer(s) in a row') from second
+            state.rejection = list(second.problems)
+            return lenient
 
 
 _TEST = '''import re
@@ -122,11 +240,44 @@ if __name__ == '__main__':
 '''
 
 
+# The line the model is told to stand on a touch screen (the model writes its own i and yourLine). The floor decides: never above the far edge of the band, never below the near edge; between them the
+# line of the on-screen buttons (g.H - g.safe.bottom) when it is above the near edge. tests/test_game_free_rotate_zoom_browser.py runs THIS text in a browser.
+GROUND_FORMULA = 'Math.max(g.groundY(i, 0, yourLine), Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom))'
+
+
 def art_paths(repository: dict) -> dict:
-    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order]}."""
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json, 'sheets': {role: {action: [four paths]}}, 'walk': [the declared band of each stage, see stage_walk]}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
-    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))}
+    sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
+    try:
+        doc = json.loads(repository['.omni/art.json']) if '.omni/art.json' in repository else {}
+        rows = doc['roles'] if '.omni/art.json' in repository else []
+        if not isinstance(rows, list):
+            raise TypeError('roles is not a list')
+    except (ValueError, KeyError, TypeError) as exc:
+        # no silent default (CLAUDE.md section 3): empty kinds would turn every critical role into a warning. The page is not rebuilt; the probe step fails and says why.
+        raise ValueError(f'.omni/art.json is not readable ({type(exc).__name__}: {str(exc)[:120]}): the kind of every role is unknown') from exc
+    kinds = {r['role']: r['kind'] for r in rows if isinstance(r, dict) and r.get('role') and r.get('kind')}
+    sheets = {}
+    for p in sorted(repository):
+        m = re.fullmatch(r'assets/148ai-sheet-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(walk|action)-([0-3])\.png', p)
+        if m:
+            sheets.setdefault(m[1], {}).setdefault(m[2], []).append(p)
+    ordered = sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))
+    found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
+    found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
+    return found
+
+
+def stage_walk(stage_paths: list, entries) -> list:
+    """The band of each stage picture, as .omni/art.json declares it (stages: [{path, walk_top, walk_bottom, ...}]): one entry per path in order, None where the file declares nothing for that path; [] when it declares nothing
+    for any (a game without generated stages, or an older art file). The page carries it as window.__art.walk and the kit's g.groundY reads it. The band is declared by the request to Google, not measured (GA.WALK_BASIS)."""
+    if entries is not None and not isinstance(entries, list):
+        raise ValueError(f'.omni/art.json stages is a list of {{path, walk_top, walk_bottom, ...}}, not {type(entries).__name__}')
+    declared = {e['path']: e for e in (entries or []) if isinstance(e, dict) and isinstance(e.get('path'), str)}
+    walk = [({'walk_top': declared[p]['walk_top'], 'walk_bottom': declared[p]['walk_bottom']} if p in declared and 'walk_top' in declared[p] and 'walk_bottom' in declared[p] else None) for p in stage_paths]
+    return walk if any(walk) else []
 
 
 def _req(state: 'FreeState', text: str) -> str:
@@ -140,12 +291,48 @@ def _ensure_art(state: 'FreeState'):
     if state.art is not None or state.art_plan is None:
         return
     try:
-        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=_req(state, state.request))
+        state.art = GA.run_plan(state.art_plan, build_id=state.build_id, description=GA.art_description(_req(state, state.request)))
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
-        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
+        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
+
+
+def _ensure_sprites(state: 'FreeState'):
+    """Google draws every sprite the model's answer names that this build has not decided yet (game_studio_art.draw_sprites: transparent, one style, at most
+    MAX_IMAGES pictures in the game, idempotency key = build + role). Without an art plan nothing is asked; a role that fell back is drawn by the game's own code."""
+    if state.art_plan is None or not state.sprites:
+        return
+    if state.art is None:
+        _ensure_art(state)
+    try:
+        GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=state.sprites)
+    except Exception as exc:                  # noqa: BLE001 -- loud and recorded: every role not drawn is a fallback with this reason
+        logging.getLogger(__name__).warning('GAME_FREE_SPRITES_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
+        for x in state.sprites:
+            if x['role'] not in state.art.decided:
+                state.art.decided.add(x['role'])
+                GA._role(state.art, x['role'], x['kind'], reason=f'{type(exc).__name__}: {str(exc)[:200]}')
+                state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
+
+
+def _check_flags(state: 'FreeState') -> None:
+    """With generated art on, read the flags the art code reads, HERE, outside the broad `except` of _ensure_sprites: a value it does not know (OMNI_GAME_SHEETS=yes) stops the
+    build with the ValueError instead of being logged as a failed sprite step and ignored (review of #888, B2)."""
+    if state.art_plan is not None:
+        GA.sheets_mode()
+
+
+def _stop_on_art_failure(state: 'FreeState') -> None:
+    """With generated art on, a picture Google could not draw (after one retry) stops the build with GameArtFailed: nothing is drawn in code in its place. A pose is the one
+    exception: with no picture it shows the standing hero (g.poseRole), which is a picture, not a drawing in code. Not a failure: a role cut by the planner, a role over the cap,
+    a role still in flight or late (a later round reuses its picture)."""
+    if state.art_plan is None or state.art is None:
+        return
+    bad = [f for f in (state.art.report or {}).get('failed', []) if f.get('asked') and f.get('kind') != 'pose']
+    if bad:
+        raise GameArtFailed([str(f.get('role')) for f in bad], [str(f.get('reason'))[:200] for f in bad])
 
 
 def photo_paths(repository: dict) -> tuple[str, ...]:
@@ -170,17 +357,52 @@ def _files(state: FreeState) -> dict[str, str]:
         carried[asset_path('photo', i, mime)] = envelope(data, mime)
     if state.art:
         art_files = {path: envelope(data, mime) for path, (data, mime) in state.art.files.items()}
-    server = ('import http.server, os\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n'
-              '    def log_message(self, *a):\n        pass\n\n\n'
-              'os.chdir(os.path.dirname(os.path.abspath(__file__)))\n'
-              "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+    server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
-    art = {'hero': state.art.hero, 'stages': list(state.art.stages)} if state.art else None
-    return {**carried, **art_files, PAGE_FILE: build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
+    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
+    if art:
+        art['walk'] = stage_walk(list(state.art.stages), art_file(state)['stages'])
+    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
-                                    **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n'}
+                                    **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n',
+            **({ART_FILE: json.dumps(art_file(state), ensure_ascii=False, indent=1) + '\n'} if state.art else {})}
+
+
+def art_rows(state: FreeState) -> list[dict]:
+    """Every role of the game's art, one row each: the report's roles, and any role the CURRENT code draws that nobody decided (a fallback). The one
+    source of .omni/art.json and of the build evidence's art_roles / art_fallbacks, so the two always list the same roles."""
+    rows = [dict(r) for r in (state.art.report.get('roles', []) if state.art else [])]
+    for r in rows:      # a pose that failed or was refused does not stop the build (g.poseRole shows the standing hero): it is a role DROPPED, with its reason, never a code drawing
+        if r.get('kind') == 'pose' and r.get('source') == 'fallback':
+            r['source'], r['reason'] = 'dropped', 'role dropped: ' + str(r.get('reason') or 'no reason recorded')
+    named = {r['role'] for r in rows}
+    cut = {d['role']: d for d in state.dropped}
+    in_code = GA.sprite_roles_in(state.code)
+    for role in sorted(in_code - named):
+        why = ('dropped by the planner but the code still draws it: ' + cut[role]['reason']) if role in cut else 'not asked: no answer of this build named it in "sprites"'
+        rows.append({'role': role, 'kind': cut[role]['kind'] if role in cut else None, 'source': 'fallback', 'reason': why, 'quoted_usd': None, 'path': None})
+    for role, d in sorted(cut.items()):
+        if role not in in_code and role not in named:
+            rows.append({'role': role, 'kind': d['kind'], 'source': 'dropped', 'reason': d['reason'], 'quoted_usd': None, 'path': None})
+    return rows
+
+
+def art_file(state: FreeState) -> dict:
+    """.omni/art.json of a free game with generated art: per role, its source (google, or fallback = drawn by the game's code), the reason of a fallback and
+    the quote it was asked at; the cap and the quoted total. Public (served with the game): no account id, no photo digest. The roles the CURRENT code names
+    and nobody decided (no art plan for them) are listed as fallbacks too, so the file names every sprite the game draws."""
+    rep = GA.public_report(state.art.report)
+    rows = art_rows(state)
+    out = {'schema': '148ai.free-game-art/1', 'roles': rows, 'cap': rep.get('cap'), 'quoted_usd': (rep.get('cost') or {}).get('quoted_usd'),
+            'provider': rep.get('provider'), 'fallbacks': [r['role'] for r in rows if r['source'] == 'fallback'], 'dropped': [r['role'] for r in rows if r['source'] == 'dropped'],
+            'stages': [{'path': p, 'walk_top': GA.WALK_TOP, 'walk_bottom': GA.WALK_BOTTOM, 'walk_basis': GA.WALK_BASIS, 'stage_ratio': GA.STAGE_RATIO} for p in state.art.stages]}
+    if 'sheets' in state.art.report or 'sheets_failed' in state.art.report:       # only a build that ASKED for sheets (OMNI_GAME_SHEETS=on) says so: with the flag off the file is the one main writes, letter for letter
+        out['sheets'] = [{k: v for k, v in s.items() if k != 'sha256'} for s in (rep.get('sheets') or [])]
+        out['sheets_failed'] = list(rep.get('sheets_failed') or [])
+        out['sheet_numbers'] = {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference': GA.SHEET_MIN_DIFFERENCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS}
+    return out
 
 
 def _patch(state: FreeState, got: tuple[str, str, str, str]):
@@ -197,6 +419,8 @@ def _user(state: FreeState, base: dict) -> dict:
                                                 'g.stage(i) is the illustrated background of stage i (0-based, an Image or null): Studio.art.backdrop(c, g, g.stage(i), {parallax}) '
                                                 'draws it behind the world. Use each stage in its own level, in order. Keep the game playable while a picture has not loaded.'},
                     art_rule='The customer\'s own picture became the hero and the stages were illustrated for this game: use them prominently; do not draw a different hero.')
+    if state.art_plan is not None:
+        base = dict(base, sprite_art=_sprite_note(state))
     if not state.photos:
         return base
     kept = _kept_photos(state)
@@ -211,13 +435,63 @@ def _user(state: FreeState, base: dict) -> dict:
                 photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)
 
 
+def _sprite_note(state: FreeState) -> dict:
+    """What the model is told about the sprites Google draws for it (only with an art plan: the system prompt stays the same for every build)."""
+    used = GA.counted(state.art, state.art_plan.provider, state.build_id) if state.art else 0
+    left = max(0, GA.MAX_IMAGES - used)
+    made = [{'role': r['role'], 'kind': r.get('kind'), 'source': r['source']} for r in (state.art.report.get('roles', []) if state.art else [])
+            if r['role'] in (state.art.decided if state.art else ())]
+    note = {'answer': ('Add "sprites" to your JSON: [{"role": "bat", "kind": "enemy", "look": "a purple bat with big ears and tiny fangs"}, ...]. Name EVERY character, enemy, '
+                       'obstacle, collectible, power-up and prop the game shows, the hero too (kind "hero") unless g.hero() exists. role: lowercase letters and digits '
+                       f'joined by hyphens (at most {GA.MAX_ROLE_CHARS} characters); kind: one of {list(GA.SPRITE_KINDS)}; look: what the picture shows, one line '
+                       f'(at most {GA.MAX_LOOK_CHARS} characters). At most {left} NEW sprites' + (' beyond the roles in already_decided' if made else '') +
+                       ': Google draws each one as a transparent picture, all in one art style.'),
+            'use': ('Draw every one with g.drawSprite(c, role, x, feetY, height, {face: 1|-1, sx, sy, rot, center: true|false}, function (c) { ...the same thing drawn '
+                    'with code (Studio.art, paths) ... }): it draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
+                    '(x, feetY) is its centre), and calls the function ONLY when that picture is missing (it failed or has not loaded): always give that function. '
+                    'Animate a sprite with sx/sy squash, rot and a bob. g.sprite(role) is the Image or null. Every role the code draws must be named in "sprites".'),
+            'max_sprites': left,
+            'poses': (f'The hero may have a pose series, so it looks like a real game and not a still picture: name up to {GA.MAX_POSES} sprites of kind "pose" whose role is '
+                      f'<hero role>-<one of {list(GA.POSE_SUFFIXES)}>, where <hero role> is the role of your sprite of kind "hero" (or "hero" when g.hero() is the hero) (look: the same character mid-walk with the other foot forward / mid-jump, arms up / mid-action: a kick, '
+                      f'a swing or a throw that fits this game). Google draws them as the same character as the hero (it sees the hero picture). The hero picture is the standing '
+                      f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
+                      f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
+                      f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
+    if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
+        note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
+    note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
+                          f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
+                          'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
+                          'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
+    note['ground_rule'] = ('Stand every character on the drawn floor: its feet y is g.groundY(i, frac, yourLine), the world y of the walkway band of stage i (frac 0 = the far edge of the band, the top of the floor; frac 1 = the near edge, the bottom of it; '
+                           'a missing frac means 1; yourLine is the number your game uses until the picture has loaded or when that stage has no band). Call it in every update or draw and never store the value: the picture can arrive late and the screen can turn. '
+                           f'On a touch screen the near edge can lie under the on-screen buttons: stand on {GROUND_FORMULA} (the floor decides: on a small phone held sideways the feet can be inside the button area, never above the floor). '
+                           'It ignores the camera: keep g.cam.y at 0 and g.cam.zoom at 1 when standing on a stage picture. '
+                           'Never a fixed number for the ground: after the screen turns or at another size a fixed number floats in the air or sinks into the floor.')
+    note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
+                        f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')
+    if state.dropped:
+        note['dropped'] = [{'role': d['role'], 'kind': d['kind']} for d in state.dropped]
+        note['dropped_rule'] = 'These roles were cut by the planner: do not draw them in any way (no g.drawSprite, no code drawing of them).'
+    if made:
+        note['already_decided'] = made
+        note['keep'] = ('Keep these role names: their pictures are made once per build, and the code may draw them without naming them again in "sprites". '
+                        'Only a NEW role takes one of the remaining pictures.')
+    return note
+
+
 class FreeGenerator:
     def __init__(self, gateway, state: FreeState):
         self.gateway, self.state = gateway, state
 
     def generate(self, spec: ProductSpec) -> tuple:
+        _check_flags(self.state)
         _ensure_art(self.state)
-        return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)})))
+        _stop_on_art_failure(self.state)
+        got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
+        _ensure_sprites(self.state)
+        _stop_on_art_failure(self.state)
+        return _patch(self.state, got)
 
 
 class FreeRepairer:
@@ -227,10 +501,18 @@ class FreeRepairer:
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         if not self.state.code:
             raise ValueError('nothing to repair: no game was written in this build')
+        _check_flags(self.state)
         findings = [{'id': f.get('acceptance_id'), 'message': str(f.get('message', ''))[:700]} for f in failures[:14]]
-        return _patch(self.state, _model(self.gateway, self.state, _user(self.state, {
+        if self.state.rejection:
+            # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
+            # says why, and its failure is the same every round): the size, the handle, the line (review of #793, S-1)
+            findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
+        got = _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
-            'findings': findings, 'instruction': FIX})))
+            'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
+        _ensure_sprites(self.state)          # a role this build already decided is never asked again: a repair round pays only for a NEW role
+        _stop_on_art_failure(self.state)
+        return _patch(self.state, got)
 
 
 def _art_warning(state) -> str:
@@ -257,15 +539,15 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art)
-            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
+            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
-            return self._play_in_sandbox(page, {p: repository[p] for p in assets})
+            return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
         if probe is None:
             try:
                 probe = P.probe_html
@@ -277,13 +559,28 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..repository_assets import AssetCarryError, decode
             try:
                 files = {p: decode(p, repository[p]) for p in assets}
+                if ART_FILE in repository and self._art_for_playtest():
+                    files[ART_FILE] = repository[ART_FILE].encode('utf-8')            # the playtest reads it (probe._read_art); the page itself does not
             except AssetCarryError as exc:
                 return failed(f'a customer picture is not what it says: {exc}')
-            result = probe(page, files=files) if files else probe(page)
+            extra = {'play': True} if self._playtest_on() else {}          # OMNI_GAME_PLAYTEST: information only (probe.playtest)
+            result = probe(page, files=files, **extra) if files else probe(page, **extra)
         except Exception as exc:       # noqa: BLE001 -- a probe that could not run is a failed probe, never a pass
             self.last_probe = {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
             return failed(f'NOT_RUN: the game could not be played ({type(exc).__name__}): {str(exc)[:300]}')
         return self._report(result)
+
+    def _art_for_playtest(self) -> bool:
+        """The art file travels only when the playtest is on, so a build with the flag off sends exactly what it sent before. A bad flag value is not raised here: it raises where the pass is asked for."""
+        try:
+            return self._playtest_on()
+        except ValueError:
+            return False
+
+    def _playtest_on(self) -> bool:
+        """OMNI_GAME_PLAYTEST=owner and this build is the owner's (FreeState.owner). A bad value raises, here and now."""
+        from .flag import playtest_enabled
+        return playtest_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False)))
 
     def check(self, *, repository, spec, report):
         out = super().check(repository=repository, spec=spec, report=report)
@@ -293,14 +590,106 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(row, summary='free_probe played the game on a computer and a phone both ways: no page error, the same play twice gives the same '
                                                     'picture, input changes the picture, phone controls and HUD, end screen where the bot reached an end')
         warning = _art_warning(getattr(self, 'state', None))
+        art = getattr(getattr(self, 'state', None), 'art', None)
+        rows = art_rows(self.state) if art is not None else []
+        if self.last_behavior and rows:
+            # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
+            self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
+                                      art_fallbacks=GA.fallbacks({'roles': rows}))
         if self.last_behavior and warning:
             # a provider failure is in the build's evidence (the behaviour row), not only in a log line: the game shipped without that art (nothing is added without art)
             self.last_behavior = dict(self.last_behavior, art_warning=warning, summary=str(self.last_behavior.get('summary', '')) + ' ' + warning)
         return out
 
+    _kept_shots: dict | None = None        # {name: JPEG bytes} of the playtest's pictures (sandbox: parsed from stdout)
+
+    def _keep_shots(self, result: dict) -> None:
+        """The playtest's pictures go to the build's evidence through visual QA's own sink (worker_tasks.install_visual_sink: object storage, never a third party), and
+        only their keys stay in the measures. Evidence only: whatever goes wrong here is written in measures['playtest'] and never decides the build."""
+        try:
+            self._keep_shots_unsafe(result)
+        except Exception as exc:        # noqa: BLE001 -- evidence only: a shape that is not understood is written down, never raised into the build
+            from ..verification_verdict import reraise_control
+            reraise_control(exc)        # the owner's stop, the build's time limit and the job timeout are not a shape error (the review of #900, S2)
+            self._kept_shots = None
+            pt = (result.get('measures') or {}).get('playtest') if isinstance(result.get('measures'), dict) else None
+            if isinstance(pt, dict):
+                pt['shots_error'] = f'{type(exc).__name__}: {str(exc)[:120]}'
+
+    def _keep_shots_unsafe(self, result: dict) -> None:
+        import base64
+        import hashlib
+        pt = (result.get('measures') or {}).get('playtest')
+        local = pt.pop('shots', None) if isinstance(pt, dict) else None
+        if not isinstance(local, dict):
+            local = None
+        shots, self._kept_shots = dict(self._kept_shots or {}), None
+        for name, text in (local or {}).items():                  # the browser ran on this machine: the pictures came in the result itself
+            try:
+                shots.setdefault(name, base64.b64decode(text, validate=True))
+            except ValueError:
+                pass
+        if not isinstance(pt, dict) or not shots:
+            return
+        try:
+            from ..behavior_acceptance import find_in_chain
+            from ..visual_qa import VisualQAExecutor
+            chain = getattr(getattr(self, 'core', None), 'executor', None)
+            visual = find_in_chain(chain, VisualQAExecutor) if chain is not None else None
+            sink = getattr(visual, 'screenshot_sink', None)
+        except Exception as exc:        # noqa: BLE001
+            sink, pt['shots_error'] = None, f'{type(exc).__name__}: {str(exc)[:120]}'
+        rows = {}
+        for name in P.PLAYTEST_SHOTS:
+            data = shots.get(name)
+            if data is None:
+                continue
+            rows[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()[:16]}
+            if sink is None:
+                continue
+            try:
+                rows[name]['key'] = sink(f'playtest-{name}', data)
+            except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome
+                rows[name]['error'] = type(exc).__name__
+        pt['shots'] = rows
+        if sink is None:
+            pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
+        self._review_shots(pt, shots)
+
+    review_journal = None          # the durable journal of the call slots (playtest_review): None means the worker's own pool, taken when the review runs
+    review_gateway = None          # a gateway tagged game_playtest: set by free_game_engine for the owner's build ONLY (None: no picture is ever sent to a model)
+    _reviewer = None
+
+    def _review_shots(self, pt: dict, shots: dict) -> None:
+        """The owner, 2026-12-21: one vision look at the three pictures, information only (playtest_review). It runs only with the flag on AND a gateway that
+        free_game_engine gave the owner's build; whatever happens is written in pt['review'] and never reaches a finding, a failure or a repair round."""
+        if self.review_gateway is None or not self._playtest_on():
+            return
+        try:
+            from .flag import playtest_review_enabled
+            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):        # OMNI_GAME_PLAYTEST_REVIEW, its own flag, off by default (a bad value is NOT_RUN below)
+                return
+            from .playtest_review import PlaytestReviewer
+            if self._reviewer is None:
+                state = getattr(self, 'state', None)
+                request = getattr(state, 'request', '') or ''
+                if state is not None and hasattr(state, 'art_plan'):
+                    request = _req(state, request)           # the same text the model that wrote the game saw: the upload binding lines are a plain note, not the customer's file names
+                self._reviewer = PlaytestReviewer(self.review_gateway, request_text=request, journal=self.review_journal or _review_journal(),
+                                                  build_id=getattr(state, 'build_id', '') or '', time_left=getattr(self.review_gateway, 'time_left', None))
+            pt['review'] = self._reviewer.review(shots)
+        except Exception as exc:        # noqa: BLE001 -- the review never decides the build, but a stop of the owner or a time limit of the build is not the review's to swallow
+            from .playtest_review import reraise_control_but_budget
+            reraise_control_but_budget(exc)       # a refused model budget is "the review did not run", not a failed game (review of #900, F1)
+            from ..secret_redaction import redact
+            pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
+
     def _report(self, result: dict) -> ExecutionReport:
+        self._keep_shots(result)
         extra = P.missing_move_control(getattr(getattr(self, 'state', None), 'request', '') or '', result)      # the brief's own words against what a phone shows
         extra = extra + P.missing_save(getattr(getattr(self, 'state', None), 'request', '') or '', result)       # and against what the game saves
+        if getattr(getattr(self, 'state', None), 'edit', False):                                                   # a change after the build (edit.py): a role with no picture and no kind is invisible
+            extra = extra + P.unknown_art_roles(result)
         if extra:
             result = dict(result, ok=False, findings=[*result['findings'], *extra])
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}
@@ -317,7 +706,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
         try:
-            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script())
+            files, argv = staged_script({PAGE_FILE: page, **(assets or {})}, 'free_game_probe', P.sandbox_script(), *(('playtest',) if self._playtest_on() else ()))
             result, out, notes = {}, None, []
             for attempt in range(1, PROBE_ATTEMPTS + 1):
                 why = self._no_time_for_a_probe()
@@ -339,20 +728,48 @@ class FreeProbeExecutor(GameProbeExecutor):
         if out is None:
             self.last_probe = {'status': 'unavailable', 'reason': 'probe produced no result', 'attempts': PROBE_ATTEMPTS}
             return failed('NOT_RUN: the browser sandbox returned no result for the game (' + '; '.join(notes)[-700:] + ')')
-        if int(result.get('returncode', 0) or 0) != 0:
+        stdout, code = str(result.get('stdout', '')), int(result.get('returncode', 0) or 0)
+        playtest = self._playtest_on()
+        # With the pass on, the measurement's result line is printed before the pass starts (probe.sandbox_main): a process that was killed or died WHILE the pass ran
+        # (exit 124, exit 1, no pass line) hands over that result and the pass is NOT_RUN with the reason; a process that failed before the pass began fails the probe as it always did.
+        pass_ran_alone = playtest and code != 0 and P.playtest_started(stdout)
+        if code != 0 and not pass_ran_alone:
             self.last_probe = {'status': 'unavailable', 'reason': f"probe exited {result.get('returncode')}"}
             return failed(f"NOT_RUN: the game probe exited {result.get('returncode')} (a result line does not override a failed process)")
+        if playtest:
+            pt = P.parse_playtest(stdout)
+            if pt is None:
+                pt = {'status': 'NOT_RUN', 'info': [], 'measures': {},
+                      'reason': (f'the sandbox process ended ({describe_exit(code)}) while the pass was running' if pass_ran_alone
+                                 else 'the sandbox returned no result line for the pass')}
+            out.setdefault('measures', {})['playtest'] = pt
+        self._kept_shots = P.parse_shots(stdout) if playtest else {}
         return self._report(out)
 
 
+def _review_journal():
+    """The submission journal on the worker's pool (the one site_art's pictures use), or None when this process has no database pool: then the picture review makes no call."""
+    import sys
+    app = sys.modules.get('omni_prod.investor_app')
+    pool = getattr(app, '_v28_pool', None)
+    if pool is None:
+        return None
+    from ..providers.image_provider import PostgresSubmissionJournal
+    return PostgresSubmissionJournal(pool)
+
+
 def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repair_rounds: int = 3, probe=None, sandbox=None,
-                     verification=None, photos: tuple = (), art_plan=None) -> AutonomousProductEngine:
+                     verification=None, photos: tuple = (), art_plan=None, owner: bool = False, nightly: bool | None = None) -> AutonomousProductEngine:
     """The engine of a free-form game build; the same shape as game_kit.builder.game_engine. A game with a sandbox and no verification chain
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
-    state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan)
+    from ..intelligence.task_policy import GAME_PLAYTEST_TASK
+    state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))))
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)
+    if owner and nightly is False and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
+        executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)
     if verification is None and sandbox is not None:
         raise ValueError('a game build needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
     chain = verification(executor.attach) if verification is not None else executor

@@ -111,9 +111,9 @@ class Provider:
         system = kw['system']
         if system == AD.CODE_SYSTEM:
             role = 'art_director_correction' if 'instruction' in kw['user'] else 'art_director'
-        elif system == AA._ARCHITECT_SYSTEM:
+        elif system.startswith(AA._ARCHITECT_BASE):   # the prompt of a build is the base + the skills chosen for its kind (skill_selection)
             role = 'architect'
-        elif system == AA._GENERATOR_SYSTEM:
+        elif system.startswith(AA._GENERATOR_BASE):
             role = 'generator'
         else:
             raise AssertionError(f'an unexpected model call: {system[:80]!r}')

@@ -75,6 +75,11 @@ CHARS_PER_TOKEN_ESTIMATE = 2.5
 _REPO_CATALOG = __import__('pathlib').Path(__file__).resolve().parents[2] / 'infra' / 'worker-host' / 'model-catalog.json'
 
 
+def hero_art_of(route) -> str | None:
+    """The hero drawing the renderer is given: 'none' on the owner's site-art account (no line-art panel), else the brief's choice (None: the direction's)."""
+    return 'none' if getattr(route, 'no_line_art', False) else getattr(route, 'hero_art', None)
+
+
 def output_maximum(gateway) -> int:
     """The model's own documented output maximum to ask for: the largest max_output_tokens of the catalogue the
     gateway routes over (RoutedModelGateway.ranked -- each route is then clamped to ITS model's maximum by
@@ -619,11 +624,18 @@ def _site_kind(route) -> str | None:
     return getattr(route, 'site_kind', None)
 
 
+def _pack(route) -> dict:
+    """The motion pack's keyword for a render: {'motion_pack': True} on the owner's flagged build, {} for every other build (the render call is then
+    exactly the one main makes)."""
+    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+
+
 def _render_site(doc, sheet, route, design_css=None):
     return R.render_site(doc, sheet, route.contract, site_kind=_site_kind(route), expect_fp=route.contract_fp,
                          direction=route.direction, year=route.year, outline_titles=route.outline_titles,
                          legal=route.domain is not None, placement=route.placement, order=route.order,
-                         windows=route.windows, hero_art=getattr(route, 'hero_art', None), design_css=design_css)
+                         windows=route.windows, hero_art=hero_art_of(route), design_css=design_css,
+                         **_pack(route))
 
 
 def _developer(core):
@@ -883,6 +895,11 @@ class ContentSiteGenerator:
                           MAX_CORRECTIONS, len(block))
                 doc = self._brief_layout(self.agent.correct(payload, doc, block), brief)
                 continue
+            item_art = getattr(core, 'site_item_art', None)
+            if item_art is not None:
+                # the owner's account only (site_art.ItemArt): a picture for each step and service, from its real title, once the copy stands;
+                # it never raises, and an item without a picture is rendered without one
+                item_art(doc, sheet)
             site = self._render_site(doc, sheet, route)
             if self.developer is not None:
                 # the website crew: the developer reads the page the platform rendered and writes its design layer (once per
@@ -969,7 +986,7 @@ class ContentSiteGenerator:
     def _render(self, doc, sheet, route, design_css=None):
         return R.render(doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                         year=route.year, outline_titles=route.outline_titles, legal=route.domain is not None,
-                        placement=route.placement, hero_art=getattr(route, 'hero_art', None),
+                        placement=route.placement, hero_art=hero_art_of(route), **_pack(route),
                         order=route.order, windows=route.windows, design_css=design_css)
 
     def _render_site(self, doc, sheet, route, design_css=None):
@@ -992,9 +1009,11 @@ class ContentSiteGenerator:
         try:
             design = developer.style(self._design_payload(site, sheet, route, brief))
         except SiteContentInvalid as exc:
-            evidence.update(calls=developer.calls, rounds=developer.rounds, problems=exc.problems)
+            evidence.update(calls=developer.calls, rounds=developer.rounds, problems=exc.problems,
+                            skills_loaded=developer.skill_loads)
             raise
-        evidence.update(calls=developer.calls, rounds=developer.rounds, chars=len(PD.assemble(design['css'])))
+        evidence.update(calls=developer.calls, rounds=developer.rounds, chars=len(PD.assemble(design['css'])),
+                        skills_loaded=developer.skill_loads)
         self.core.site_design = design
         return design
 
@@ -1077,6 +1096,7 @@ class ContentSiteGenerator:
             try:
                 verdict = reviewer.review(PR.build_payload(brief, subject['site'].every, subject['design']['css'], metric, groups),
                                           groups=groups, distinctness=metric)
+                entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded}
             except PR.ReviewFailed as exc:
                 entry.update(failed=exc.reason, why=str(exc)[:300])
                 _LOG.error('SITE_CREW_REVIEW look=%s failed %s', look, exc)
@@ -1248,12 +1268,15 @@ class ContentSiteRepairer:
             problems = V.validate(doc, sheet, offered, route.outline_titles)
             if V.blocking(problems):
                 raise SiteContentInvalid('the repair rewrite made the document invalid', problems)
+            item_art = getattr(core, 'site_item_art', None)
+            if item_art is not None:
+                item_art.replace(doc, sheet)          # the owner's item pictures follow their titles into the rewritten copy; a repair asks for no picture
             design_css = self._design_css(design)
             site = (_render_site(doc, sheet, route, design_css) if _site_kind(route) is not None else R.Rendered(*R.render(
                 doc, sheet, route.contract, expect_fp=route.contract_fp, direction=route.direction,
                 year=route.year, outline_titles=route.outline_titles, order=route.order,
-                windows=route.windows, legal=route.domain is not None, placement=route.placement,
-                hero_art=getattr(route, 'hero_art', None), design_css=design_css)))
+                windows=route.windows, legal=route.domain is not None, placement=route.placement, **_pack(route),
+                hero_art=hero_art_of(route), design_css=design_css)))
             html = site.html
             before = getattr(core, 'site_rendered', None)
             # the pages the build was written with: this run's render, or (a build resumed after a crash holds none) the

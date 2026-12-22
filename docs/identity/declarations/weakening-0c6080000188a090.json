@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_plan_contract_race.py",
+ "line_sha256": "7765106d9b4fb13daff26c616885636c025ebc3a870cf750d200f76427309239",
+ "count": 1,
+ "reason": "the Postgres concurrency test skips without M4D2_DATABASE_URL, the established pattern; it runs in intake-budget-pg and was run here on a local PostgreSQL 16",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 60b87b54 (2026-12-21)."
+}

@@ -36,6 +36,10 @@ const T = {
     propTitle:'ההצעה שלכם', propLooks:'ככה זה ייראה', propGeneric:'הצעה כללית', propEstimate:'הערכה', propPrice:'מחיר לבנייה', propIncluded:'כלול', propExcluded:'לא כלול', propFacts:'הפרטים שלכם, כמו שכתבתם', propApprove:'לאשר ולהתחיל לבנות', propChange:'שנה משהו', propEdit:'שנה', propUp:'הזז למעלה', propDown:'הזז למטה', propRemove:'הסר', propSave:'שמור', propUndo:'בטל את השינוי האחרון', propApproving:'מאשרים ומתחילים לבנות…', propNotYet:'ההצעה עוד לא מוכנה: נשלים את הפרטים בשיחה.',
     planTitle:'התוכנית', understood:'מה הבנו', roles:'משתמשים', data:'נתונים', integrations:'חיבורים',
     capabilities:'יכולות שהבנייה צריכה', infrastructure:'מה שהאפליקציה צריכה', cost:'עלות',
+    dismissBtn:'לא ביקשתי את זה', dismissedTitle:'הסרתם מהתוכנית', dismissRestore:'החזר', dismissSaving:'מעדכנים את התוכנית…',
+    dismissStillNeeded:'אי אפשר להסיר את זה: משהו אחר בתוכנית צריך את זה.', dismissFailed:'לא הצלחנו להסיר. נסו שוב.',
+    dismissRemoved:n=>`הסרנו מהתוכנית: ${n}. המחיר עודכן.`, dismissRestored:n=>`החזרנו לתוכנית: ${n}. המחיר עודכן.`,
+    dismissApproveAgain:' כדי להתחיל לבנות צריך לאשר את התוכנית שוב: הכפתור למטה.', dismissReady:' אפשר להתחיל לבנות.', dismissStillBlocked:' התוכנית עדיין חסומה: ',
     estimated:'הערכה', maximum:'מקסימום מאושר', questions:'שאלות לפני שמתחילים', blockersTitle:'מה חוסם כרגע',
     creditsRequired:'מחיר הבנייה (יורד מהיתרה שלכם)', creditsRemaining:'היתרה שלכם', quoteStatus:'המחיר',
     confirm:'לאשר ולהתחיל לבנות', editRequest:'עריכת הבקשה', costUnknown:'לא ניתן לחשב',
@@ -73,6 +77,7 @@ const T = {
       site_content_invalid:'לא הצלחנו להכין תוכן תקין לאתר גם לאחר תיקון. הבנייה לא הושלמה, ואפשר לנסות שוב.',
       site_render_defect:'התוכן הוכן, אבל תקלה אצלנו מנעה הצגה תקינה של האתר. הוא לא סומן כמוכן. אפשר לנסות שוב.',
       model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט הדרוש לבנייה. עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש. אפשר לנסות שוב.',
+      model_game_rejected:'הבנייה נעצרה: המשחק שנכתב לא עמד בבדיקות שלנו גם אחרי כמה ניסיונות תיקון, ולכן לא מסרנו אותו. זו תקלה אצלנו. אפשר לנסות שוב.',
       model_output_exhausted:'התשובה נגמרה בלי תוכן: הגענו למגבלת האורך של התשובה לפני שנכתב משהו מהאתר. עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
       attempt_ledger_unavailable:'לא הצלחנו לרשום את עלויות הבנייה, ולכן עצרנו לפני שהתחלנו ליצור את האתר. אפשר לנסות שוב בעוד כמה דקות.',
       plan_violation:'הבנייה נעצרה: אחד השלבים חרג מהתוכנית שאושרה לבנייה הזאת. הפירוט בפרטים הטכניים.',
@@ -124,6 +129,7 @@ const T = {
       result_not_saved:'השינוי הוכן, אבל לא הצלחנו לשמור אותו.',
       model_unavailable:'יש עומס גדול אצלנו כרגע, והשינוי לא הושלם. כדאי לחכות כמה דקות.',
       model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט שדרוש כדי להכין את השינוי, ולכן עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
+      model_game_rejected:'השינוי נעצר: המשחק שנכתב לא עמד בבדיקות שלנו גם אחרי כמה ניסיונות תיקון, ולכן לא שינינו כלום. אפשר לנסות שוב.',
       model_output_exhausted:'התשובה נגמרה בלי תוכן: הגענו למגבלת האורך של התשובה לפני שנכתב משהו מהשינוי. עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש.',
       model_budget_exhausted:'השינוי גדול מדי בשביל פעם אחת, והטיפול בו נעצר לפני שהסתיים.',
       attempt_ledger_unavailable:'לא הצלחנו לתעד את עלות הטיפול בשינוי, ולכן עצרנו לפני שהתחלנו. אפשר לנסות שוב בעוד כמה דקות.',
@@ -180,7 +186,7 @@ const T = {
     tokensNotMeasured:'לא נמדד במלואו',
     iconFromUploadedLogo:'האייקון של האתר (לדפדפן ולאפליקציה) ייווצר מהלוגו שהעליתם.', iconFromBrandLogo:'האייקון של האתר ייווצר מהלוגו של העסק. הלוגו עוד לא מוכן, ולכן האייקון יחכה ללוגו.',
     logoLeftOutPre:'לא הצלחנו להכין לוגו שמתאים ל', logoLeftOutPost:', ולכן בנינו את האתר בלעדיו. אפשר לבקש אותו שוב בבקשת שינוי.',
-    imagesLeftOut:'תמונות שהושארו בחוץ', imageOverCapPre:'לא הוספנו תמונה ל', imageOverCapPost:' כי הגענו לתקרה של 50 תמונות באתר.', imageUnjudgeablePre:'לא יצרנו תמונה ל', imageUnjudgeablePost:' כי אי אפשר לוודא שהיא מתאימה לנושא; אפשר לנסח את הנושא בצורה ברורה יותר בבקשת שינוי.',
+    imagesLeftOut:'תמונות שהושארו בחוץ', imageGameArtPre:'לא הוספנו תמונה נפרדת ל', imageGameArtPost:' כי אמנות המשחק נוצרת בצנרת המשחק.', imageGameCodePost:' כי המשחק נצבע בקוד.', imageOverCapPre:'לא הוספנו תמונה ל', imageOverCapPost:' כי הגענו לתקרה של 50 תמונות באתר.', imageUnjudgeablePre:'לא יצרנו תמונה ל', imageUnjudgeablePost:' כי אי אפשר לוודא שהיא מתאימה לנושא; אפשר לנסח את הנושא בצורה ברורה יותר בבקשת שינוי.',
     imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
@@ -190,7 +196,7 @@ const T = {
     canonAck:'אני מאשר/ת בנייה בלי הפרטים החסרים שלמעלה (הם לא יומצאו, והחלק שתלוי בהם יושמט)', actConfirmMod:'שליחת השינוי לביצוע',
     delegateShort:'בחרו עבורי', convNotReady:'השיחה החכמה עוד לא זמינה כאן. השאלות המודרכות עובדות כרגיל.', fallbackNote:'השיחה החכמה עוד לא זמינה כאן, אז עברתי לשאלות המודרכות. הן מופיעות במסך "דרישות" ונשמרות.', archTitle:'תוכנית העבודה (מחלקות ומשימות)', feasibility:'היתכנות', layer:'שלב',
     f_FEASIBLE:'יש היתכנות טכנית', f_FEASIBLE_WITH_CONSTRAINTS:'היתכנות טכנית עם מגבלות', f_BLOCKED:'חסום כרגע', f_UNSUPPORTED:'לא נתמך עדיין', f_UNKNOWN:'לא ידוע',
-    constraints:'מגבלות', ifNeeded:'אם צריך', tasksTitle:'פרטים טכניים: מי עושה מה', buildRunning:'הבנייה רצה', interpreterNote:'הפירוש נעשה בכללים קבועים (ללא מודל AI)',
+    constraints:'מגבלות', ifNeeded:'אם צריך', tasksTitle:'פרטים טכניים: מי עושה מה', buildRunning:'הבנייה רצה', phaseQueued:'ממתינה בתור', phaseRecovering:'חוזרת לתור אחרי תקלה', phaseCancelled:'בוטלה', interpreterNote:'הפירוש נעשה בכללים קבועים (ללא מודל AI)',
     ts_SUCCEEDED:'הושלם', ts_RUNNING:'רץ', ts_PENDING:'ממתין', ts_READY:'מוכן', ts_FAILED:'נכשל', ts_BLOCKED:'חסום', ts_CANCELLED:'לא בוצע', ts_REPAIRING:'בתיקון', ts_NOT_RECORDED:'לא נרשם',
   },
   en: {
@@ -224,6 +230,10 @@ const T = {
     propTitle:'Your proposal', propLooks:'This is how it will look', propGeneric:'General suggestion', propEstimate:'estimate', propPrice:'Build price', propIncluded:'Included', propExcluded:'Not included', propFacts:'Your details, as you wrote them', propApprove:'Approve and start building', propChange:'Change something', propEdit:'Change', propUp:'Move up', propDown:'Move down', propRemove:'Remove', propSave:'Save', propUndo:'Undo the last change', propApproving:'Approving and starting the build…', propNotYet:'The proposal is not ready yet: we will complete the details in the conversation.',
     planTitle:'The plan', understood:'What we understood', roles:'Users', data:'Data', integrations:'Integrations',
     capabilities:'Capabilities the build needs', infrastructure:'App infrastructure', cost:'Cost',
+    dismissBtn:'I did not ask for this', dismissedTitle:'You removed from the plan', dismissRestore:'Bring back', dismissSaving:'Updating the plan…',
+    dismissStillNeeded:'This cannot be removed: something else in the plan needs it.', dismissFailed:'We could not remove it. Try again.',
+    dismissRemoved:n=>`Removed from the plan: ${n}. The price is updated.`, dismissRestored:n=>`Brought back to the plan: ${n}. The price is updated.`,
+    dismissApproveAgain:' To start building, approve the plan again: the button below.', dismissReady:' You can start building.', dismissStillBlocked:' The plan is still blocked: ',
     estimated:'Estimate', maximum:'Approved maximum', questions:'Questions before we start', blockersTitle:'What is blocking right now',
     creditsRequired:'Price of this build (taken from your balance)', creditsRemaining:'Your balance', quoteStatus:'The price',
     confirm:'Approve and start building', editRequest:'Edit request', costUnknown:'Cannot be calculated',
@@ -261,6 +271,7 @@ const T = {
       site_content_invalid:'We could not prepare valid site content even after correction. The build was not completed; you can try again.',
       site_render_defect:'The content was prepared, but a problem on our side prevented the site from displaying correctly. It was not marked ready; you can try again.',
       model_bad_output:'We received replies, but none was in the format needed to build the site. We stopped before the checks. This was not caused by high demand or a usage limit. You can try again.',
+      model_game_rejected:'The build stopped: the game code that was written did not pass our checks even after several repair attempts, so we did not deliver it. This is a problem on our side. You can try again.',
       model_output_exhausted:'The answer ran out of room without any content: we reached the length limit of its answer before anything of the site was written. We stopped before the checks. This was not caused by high demand or a usage limit.',
       attempt_ledger_unavailable:'We could not record the cost of the build, so we stopped before creating the site. Try again in a few minutes.',
       plan_violation:'The build stopped: a step went outside the plan approved for this build. See the technical details.',
@@ -305,6 +316,7 @@ const T = {
       result_not_saved:'The change was prepared, but we could not save it.',
       model_unavailable:'We are very busy right now, and the change was not finished. It is worth waiting a few minutes.',
       model_bad_output:'We received replies, but none was in the format needed to prepare the change. We stopped before the checks. This was not caused by high demand or a usage limit.',
+      model_game_rejected:'The change stopped: the game code that was written did not pass our checks even after several repair attempts, so nothing was changed. You can try again.',
       model_output_exhausted:'The answer ran out of room without any content: we reached the length limit of its answer before anything of the change was written. We stopped before the checks. This was not caused by high demand or a usage limit.',
       model_budget_exhausted:'The change is too big to do in one go, and we stopped before it finished.',
       attempt_ledger_unavailable:'We could not record the cost of working on the change, so we stopped before starting. Try again in a few minutes.',
@@ -361,7 +373,7 @@ const T = {
     tokensNotMeasured:'Not fully measured',
     iconFromUploadedLogo:'The icon of the site (for the browser and the app) will be made from the logo you uploaded.', iconFromBrandLogo:'The icon of the site will be made from the business logo. The logo is not ready yet, so the icon waits for the logo step.',
     logoLeftOutPre:'We could not make a logo that matches ', logoLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
-    imagesLeftOut:'Pictures left out', imageOverCapPre:'We did not add a picture for ', imageOverCapPost:' because the site reached its cap of 50 pictures.', imageUnjudgeablePre:'We did not make a picture for ', imageUnjudgeablePost:' because there is no way to check that it fits the subject; you can word the subject more clearly in a change request.',
+    imagesLeftOut:'Pictures left out', imageGameArtPre:'We did not add a separate picture for ', imageGameArtPost:' because the art of the game is made in the game\'s own pipeline.', imageGameCodePost:' because the game is painted in code.', imageOverCapPre:'We did not add a picture for ', imageOverCapPost:' because the site reached its cap of 50 pictures.', imageUnjudgeablePre:'We did not make a picture for ', imageUnjudgeablePost:' because there is no way to check that it fits the subject; you can word the subject more clearly in a change request.',
     imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
@@ -372,7 +384,7 @@ const T = {
     canonAck:'I confirm building without the missing details above (they are not invented; the part that needs them is left out)', actConfirmMod:'Send this change',
     delegateShort:'Choose for me', convNotReady:'The conversation is not installed on this server yet (database migration 036 pending). Guided questions still work.', fallbackNote:'The conversation is not installed on this server yet, so I switched to the guided questions. They are in the "Requirements" tab and are saved.', archTitle:'Work plan (departments and tasks)', feasibility:'Feasibility', layer:'Step',
     f_FEASIBLE:'Technically feasible', f_FEASIBLE_WITH_CONSTRAINTS:'Technically feasible with limitations', f_BLOCKED:'Blocked for now', f_UNSUPPORTED:'Not supported yet', f_UNKNOWN:'Unknown',
-    constraints:'Limitations', ifNeeded:'if needed', tasksTitle:'Technical details: who does what (from the server records)', buildRunning:'Build running', interpreterNote:'Interpreted with fixed rules (no AI model)',
+    constraints:'Limitations', ifNeeded:'if needed', tasksTitle:'Technical details: who does what (from the server records)', buildRunning:'Build running', phaseQueued:'waiting in the queue', phaseRecovering:'back in the queue after a fault', phaseCancelled:'cancelled', interpreterNote:'Interpreted with fixed rules (no AI model)',
     ts_SUCCEEDED:'done', ts_RUNNING:'running', ts_PENDING:'waiting', ts_READY:'ready', ts_FAILED:'failed', ts_BLOCKED:'blocked', ts_CANCELLED:'not run', ts_REPAIRING:'repairing', ts_NOT_RECORDED:'not recorded',
   },
   // Arabic (2026-11-22): translated from the Hebrew by three agents, each batch independently reviewed and corrected;
@@ -489,6 +501,10 @@ const T = {
     data: "البيانات",
     integrations: "الربط",
     capabilities: "القدرات التي يحتاجها البناء",
+    dismissBtn: "لم أطلب هذا", dismissedTitle: "أزلتم من الخطة", dismissRestore: "أعيدوه", dismissSaving: "نحدّث الخطة…",
+    dismissStillNeeded: "لا يمكن إزالة هذا: شيء آخر في الخطة يحتاج إليه.", dismissFailed: "لم نتمكن من الإزالة. حاولوا مرة أخرى.",
+    dismissRemoved: n => `أزلنا من الخطة: ${n}. تم تحديث السعر.`, dismissRestored: n => `أعدنا إلى الخطة: ${n}. تم تحديث السعر.`,
+    dismissApproveAgain: " لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.", dismissReady: " يمكنكم بدء البناء.", dismissStillBlocked: " ما زالت الخطة محجوبة: ",
     infrastructure: "ما يحتاجه التطبيق",
     cost: "التكلفة",
     estimated: "تقدير",
@@ -546,7 +562,7 @@ const T = {
     uiMissing: {"form":"استمارة","input":"حقول إدخال","button":"زر","table":"جدول","content":"محتوى"},
     uiMissingLead: "ينقصه",
     uiEmptyTail: "لذلك لم نسلّمه.",
-    errCodes: {"preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من الموقع. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
+    errCodes: {"preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","model_game_rejected":"توقف البناء: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نسلّمها. هذه مشكلة من جانبنا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من الموقع. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
     failUnknown: "لم ينجح البناء بسبب عطل لدينا.",
     failNotCharged: "لم يُخصم منكم أي مبلغ.",
     failNext: { edit: l=>`يمكنكم تغيير الطلب والمحاولة مرة أخرى: اضغطوا على "${l}".`, input: l=>`اكتبوا التفصيل الناقص في الطلب: اضغطوا على "${l}".`, retry: l=>`يمكنكم المحاولة مرة أخرى: اضغطوا على "${l}".` },
@@ -579,7 +595,7 @@ const T = {
     modFailUnknown: "لم ينجح التغيير بسبب عطل لدينا.",
     modNeedsClarity: l=>`لم نفهم بالضبط ما الذي يجب تغييره، لذلك لم نغيّر شيئًا. اكتبوا التغيير مرة أخرى مع تفصيل إضافي (ماذا نغيّر وأين) واضغطوا على "${l}".`,
     modConflict: l=>`تغيّر الموقع أثناء تجهيزنا لهذا التغيير، لذلك لم نطبّقه. اكتبوا التغيير مرة أخرى واضغطوا على "${l}".`,
-    modErrCodes: {"verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","result_not_saved":"جُهّز التغيير، لكننا لم نتمكن من حفظه.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من التغيير. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
+    modErrCodes: {"verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","result_not_saved":"جُهّز التغيير، لكننا لم نتمكن من حفظه.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_game_rejected":"توقف التغيير: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نغيّر شيئًا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من التغيير. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
     classification: "التصنيف",
     gateNames: {"verification":"التحقق","quality":"الجودة","security":"الأمان","rights":"الحقوق"},
     checksNotRun: "فحوصات لم تُجرَ",
@@ -685,7 +701,7 @@ const T = {
     tokensNotMeasured: "لم يُقَس بالكامل",
     iconFromUploadedLogo: "ستُصنع أيقونة الموقع (للمتصفح وللتطبيق) من الشعار الذي رفعتموه.", iconFromBrandLogo: "ستُصنع أيقونة الموقع من شعار النشاط. الشعار ليس جاهزًا بعد، لذلك ستنتظر الأيقونة مرحلة الشعار.",
     logoLeftOutPre: "لم ننجح في إنشاء شعار يطابق ", logoLeftOutPost: "، لذلك بنينا الموقع بدونه. يمكنكم طلبه مرة أخرى في طلب تغيير.",
-    imagesLeftOut: "صور تُركت خارج الموقع", imageOverCapPre: "لم نضف صورة لـ ", imageOverCapPost: " لأن الموقع وصل إلى حد 50 صورة.", imageUnjudgeablePre: "لم ننشئ صورة لـ ", imageUnjudgeablePost: " لأنه لا يمكن التحقق من أنها تناسب الموضوع؛ يمكنكم صياغة الموضوع بوضوح أكبر في طلب تغيير.",
+    imagesLeftOut: "صور تُركت خارج الموقع", imageGameArtPre: "لم نضف صورة منفصلة لـ ", imageGameArtPost: " لأن فن اللعبة يُنشأ في مسار اللعبة نفسه.", imageGameCodePost: " لأن اللعبة تُرسم بالكود.", imageOverCapPre: "لم نضف صورة لـ ", imageOverCapPost: " لأن الموقع وصل إلى حد 50 صورة.", imageUnjudgeablePre: "لم ننشئ صورة لـ ", imageUnjudgeablePost: " لأنه لا يمكن التحقق من أنها تناسب الموضوع؛ يمكنكم صياغة الموضوع بوضوح أكبر في طلب تغيير.",
     imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
     legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
@@ -723,6 +739,9 @@ const T = {
     ifNeeded: "عند الحاجة",
     tasksTitle: "تفاصيل تقنية: من يفعل ماذا",
     buildRunning: "البناء جارٍ",
+    phaseQueued: "في الانتظار",
+    phaseRecovering: "عاد إلى الانتظار بعد عطل",
+    phaseCancelled: "أُلغي",
     interpreterNote: "تم التفسير وفق قواعد ثابتة (بدون ذكاء اصطناعي)",
     ts_SUCCEEDED: "اكتمل",
     ts_RUNNING: "جارٍ",
@@ -822,6 +841,16 @@ Object.assign(T.ar, {
   pkDir_minimal: 'بسيط', pkDir_illustrated: 'مرسوم', pkDir_classic: 'كلاسيكي',
   pkOptionAlt: (dir, font, n, total) => `الاقتراح ${n} من ${total}: ${dir}، اسم النشاط بخط ${font}`,
 });
+
+Object.assign(T.he, { heroTitle:'הדמות שלך, לפני הבנייה', heroAsk:'הצג את הדמות המצוירת', heroWorking:'מצייר את הדמות…', heroCost:'עלות התמונה (מקסימום מצוטט)', heroApprove:'אשר את הדמות',
+  heroApproved:'הדמות אושרה. הבנייה תשתמש בה ולא תשלם עליה שוב.', heroReject:'לא מתאים, בלי דמות מהתמונה', heroRejected:'נדחתה. הבנייה לא תיצור דמות מהתמונה הזו.', heroReused:'התמונה כבר נשמרה, בלי עלות נוספת.',
+  heroAlt:'הדמות המצוירת שנוצרה מהתמונה', heroFail:'לא נוצרה דמות:' });
+Object.assign(T.en, { heroTitle:'Your character, before the build', heroAsk:'Show the cartoon character', heroWorking:'Drawing the character…', heroCost:'Picture cost (quoted maximum)', heroApprove:'Approve the character',
+  heroApproved:'Approved. The build uses it and does not pay for it again.', heroReject:'Not right, no character from this photo', heroRejected:'Rejected. The build will make no character from this photo.', heroReused:'Already kept for this photo, no extra cost.',
+  heroAlt:'The cartoon character made from the photo', heroFail:'No character was made:' });
+Object.assign(T.ar, { heroTitle:'شخصيتك قبل البناء', heroAsk:'اعرض الشخصية الكرتونية', heroWorking:'جارٍ رسم الشخصية…', heroCost:'تكلفة الصورة (الحد الأقصى المقتبس)', heroApprove:'اعتمد الشخصية',
+  heroApproved:'تم الاعتماد. سيستخدمها البناء ولن يدفع ثمنها مرة أخرى.', heroReject:'غير مناسبة، بدون شخصية من هذه الصورة', heroRejected:'رُفضت. لن يصنع البناء شخصية من هذه الصورة.', heroReused:'محفوظة مسبقًا لهذه الصورة، بدون تكلفة إضافية.',
+  heroAlt:'الشخصية الكرتونية المصنوعة من الصورة', heroFail:'لم تُنشأ شخصية:' });
 
 Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing:'כדי להמשיך חסר עוד', stillMissingNone:'כדי להמשיך חסרה עוד תשובה אחת בשיחה.', actDescribeInstead:'לתאר אתר או אפליקציה במקום', describeWebStart:'אני רוצה אתר ש', openRequirements:'לבחירה במסך "דרישות"', updateDraft:'עדכן את התוכנית', editAll:'עריכת הבקשה', minimizeContext:'סגירה',
   colourExample:'למשל: ורוד עדין עם שמנת וזהב', fontSample:'כך ייראה הטקסט באתר שלכם', fontUnavailable:'הדוגמה עדיין לא נטענה',
@@ -1130,6 +1159,13 @@ function explain(err) {
   const limited = err.detail && ['rate_limited', 'rate_limit_unavailable'].includes(err.detail.error) && err.detail.messages;
   if (limited && typeof limited[S.lang] === 'string') return limited[S.lang];
   if (err.status === 429) return t('err429');
+  // The hero card's translation step failed (2026-12-21): the server says it in the three languages, never the class name.
+  const heroSaid = err.status === 422 && err.detail && err.detail.error === 'hero_preview_failed' && err.detail.messages;
+  if (heroSaid && typeof heroSaid[S.lang] === 'string') return heroSaid[S.lang];
+  // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
+  // the screen shows its sentence in the screen's language, never the English one.
+  const unavailable = err.status === 503 && err.detail && err.detail.messages;
+  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
   if (err.status === 402 && err.detail && err.detail.error === 'build_allowance_exhausted') return t('errAllowanceExhausted');
   // A 401 on the sign-in screen means wrong credentials, not an expired session.
@@ -1697,6 +1733,47 @@ function beginBriefEdit() {
   S.editQ = null;
   renderDiscovery(); openTab('req');
 }
+// "I did not ask for this" / "bring back" (owner approval 2026-12-21). The server records it in the brief (the next revision) and
+// answers with the plan recomputed by the same code as the plan request, so the price and the blocks are the server's. The
+// brief is read again so the next edit, answer or approval carries the new revision.
+async function dismissCapability(key, action) {
+  const project = S.projectId, p = S.plan;
+  if (!p || !p.brief_revision || !S.disc) return;
+  const say = text => { const m = $('dismissMsg'); if (m) m.textContent = text; };
+  say(t('dismissSaving'));
+  document.querySelectorAll('.dismissBtn, .restoreBtn').forEach(b => { b.disabled = true; });
+  try {
+    const plan = await api(`/api/v28/projects/${pid()}/capability-dismissals?lang=${S.lang}`, { method: 'POST',
+      body: { brief_revision: p.brief_revision, key, action } });
+    if (!stillOn(project)) return;
+    S.disc = await api(`${discPath()}?lang=${S.lang}`);
+    if (!stillOn(project)) return;
+    S.plan = plan; S.planRequest = null;
+    await loadProposal();
+    if (!stillOn(project)) return;
+    renderDiscovery(); renderPlan(); renderTrack();
+    // what happened and what to do, in plain words (owner approval 2026-12-21): the price changed, and a spec that was approved needs its one tap again
+    const d = plan.dismissal || {};
+    { const m = $('dismissMsg'); if (m) m.className = 'msg ok'; }       // what happened is good news, not an error
+    const approveAgain = (plan.blockers || []).some(b => ['spec_not_approved', 'plan_not_verified', 'brief_stale'].includes(b.code));
+    say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '') + (approveAgain ? t('dismissApproveAgain') : plan.can_build ? t('dismissReady')
+      : plan.blocked_reason && plan.blocked_reason.message ? t('dismissStillBlocked') + plan.blocked_reason.message : ''));
+  } catch (e) {
+    if (!stillOn(project)) return;
+    const code = e instanceof ApiError && e.detail ? e.detail.error : '';
+    let words = code === 'capability_still_needed' ? t('dismissStillNeeded') : t('dismissFailed');
+    if (e instanceof ApiError && e.detail && typeof e.detail.message === 'string' && e.detail.message && e.status === 409) words = e.detail.message;   // the server's words, in the customer's language
+    if (e instanceof ApiError && e.status === 409 && (code === 'brief_stale' || code === 'plan_refresh_failed')) {
+      // the request changed in the meantime (another tab, the chat): take the NEW revision and its plan, so the next tap carries it (review of #878, S2)
+      try {
+        S.disc = await api(`${discPath()}?lang=${S.lang}`);
+        S.plan = null; S.planRequest = null;
+        await requestBriefPlan(true);
+      } catch { renderPlan(); }
+    } else renderPlan();
+    say(words);
+  }
+}
 async function requestBriefPlan(open = true) {
   if (!S.disc || !S.disc.complete) return;
   const request = {};
@@ -1981,9 +2058,15 @@ function renderPlan() {
   const caps = [];
   if (lifecycle.length) caps.push(h('li', {}, h('span', {}, t('lifecycle')), h('span', { class: 'pill muted' }, t('byPipeline'))));
   for (const c of required.filter(c => !c.key.startsWith('software.'))) {
-    caps.push(h('li', {}, h('span', {}, c.purpose || c.key),
-      h('span', { class: 'pill muted' }, c.executed_by === 'external provider' ? t('byProvider') : t('byPipeline'))));
+    // "I did not ask for this" (owner approval 2026-12-21): only a row the server marked can_dismiss; it shows its name in the
+    // customer's words, never the planner's English purpose, and the button removes it from the plan for good (server-side).
+    caps.push(h('li', { 'data-cap': c.key }, h('span', {}, c.can_dismiss && c.name ? c.name : (c.purpose || c.key)),
+      h('span', { class: 'pill muted' }, c.executed_by === 'external provider' ? t('byProvider') : t('byPipeline')),
+      c.can_dismiss ? h('button', { type: 'button', class: 'ghost dismissBtn', 'data-dismiss': c.key,
+                                    onclick: () => dismissCapability(c.key, 'dismiss') }, t('dismissBtn')) : null));
   }
+  const dismissedRows = (p.dismissed_capabilities || []).map(x => h('li', { 'data-dismissed': x.key }, h('span', {}, x.name || x.key),
+    h('button', { type: 'button', class: 'ghost restoreBtn', 'data-restore': x.key, onclick: () => dismissCapability(x.key, 'restore') }, t('dismissRestore'))));
   const infra = p.infrastructure.map(i => h('li', {}, h('span', {}, t(`k_${i.kind}`) || i.purpose), pill(i.readiness)));
   const sum = (p.brief_revision && S.disc && S.disc.summary) ? S.disc.summary : null;
   const briefKids = sum ? [
@@ -2015,6 +2098,8 @@ function renderPlan() {
     ...facts(t('roles'), p.product.user_roles), ...facts(t('data'), p.product.data_requirements),
     ...facts(t('integrations'), p.product.required_integrations),
     h('h3', {}, t('capabilities')), h('ul', { class: 'checklist' }, caps),
+    ...(dismissedRows.length ? [h('h3', {}, t('dismissedTitle')), h('ul', { class: 'checklist dismissedList' }, dismissedRows)] : []),
+    h('p', { class: 'msg', id: 'dismissMsg', role: 'alert' }),
     h('h3', {}, t('infrastructure')), h('ul', { class: 'checklist' }, infra),
     h('h3', {}, t('cost')),
     h('div', { class: 'cost' },
@@ -2052,7 +2137,10 @@ function renderPlan() {
     // Never imply that editing the request is the only remedy for a missing
     // provider quote. A configured-but-unpriced capability needs operator
     // pricing or an explicit, user-approved scope change.
-    if (p.blockers.some(b => b.code === 'cost_quote_unknown' || b.code === 'cost_quote_unavailable')) {
+    // 2026-12-20: with a cost_quote_unknown blocker its own title says the same sentence, so adding quoteUnverified showed two
+    // near-identical red lines (the owner's phone). The line is added only when no title already says it.
+    if (p.blockers.some(b => b.code === 'cost_quote_unknown' || b.code === 'cost_quote_unavailable')
+        && !titles.includes(t('b_cost_quote_unknown'))) {
       titles.push(t('quoteUnverified'));
     }
     kids.push(h('h3', {}, t('blockersTitle')), h('ul', { class: 'blockers' }, titles.map(x => h('li', {}, x))),
@@ -2219,6 +2307,17 @@ async function cancelBuild() {
   } catch (e) { b.cancelRequested = false; renderControls(); $('buildMsg').textContent = explain(e); }
 }
 const PHASE_ORDER = ['PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING'];
+// The owner's chat, 2026-12-20: the status line read "הבנייה רצה · GENERATING", the server's stage name shown to a customer. A phase is
+// said by the name of its step on the build track, in the customer's language; a phase this list does not know is logged and left out,
+// never shown raw.
+const PHASE_STEP = { QUEUED: 'phaseQueued', RECOVERING: 'phaseRecovering', PLANNING: 'stepPlanning', INFRASTRUCTURE: 'stepInfra', ASSETS: 'stepAssets',
+  GENERATING: 'stepGenerate', VERIFYING: 'stepGates', CANCELLED: 'phaseCancelled' };
+function phaseLabel(phase) {
+  if (!phase) return '';
+  const key = PHASE_STEP[String(phase).toUpperCase()];
+  if (!key) { console.error('unknown build phase, not shown:', phase); return ''; }
+  return t(key);
+}
 function renderTrack() {
   if (S.build?.status) rememberBuildState(S.build.status);
   if (S.build && buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card follows the build
@@ -2235,7 +2334,7 @@ function renderTrack() {
   // shown as skipped, never as done (a failed build once showed the quality
   // gates as passed although generation had failed before them).
   const FAIL_STEP = { infrastructure_not_configured: 1, capability_not_configured: 2, capability_gate_failed: 2, image_mismatch: 2,
-    worker_exception: 3, build_timeout: 3, provider_liability_unknown: 3, worker_lost: 3, checkpoint_unusable: 3, preview_not_ready: 3, model_budget_exhausted: 3, model_unavailable: 3, model_bad_output: 3, model_output_exhausted: 3, attempt_ledger_unavailable: 3, plan_violation: 3, provider_quota_exhausted: 3, model_policy_blocked: 3, verification_failed: 3, release_policy_failed: 4, release_policy_unavailable: 4, quality_gate_failed: 4, security_gate_failed: 4, rights_gate_not_clear: 4 };
+    worker_exception: 3, build_timeout: 3, provider_liability_unknown: 3, worker_lost: 3, checkpoint_unusable: 3, preview_not_ready: 3, model_budget_exhausted: 3, model_unavailable: 3, model_bad_output: 3, model_output_exhausted: 3, model_game_rejected: 3, attempt_ledger_unavailable: 3, plan_violation: 3, provider_quota_exhausted: 3, model_policy_blocked: 3, verification_failed: 3, release_policy_failed: 4, release_policy_unavailable: 4, quality_gate_failed: 4, security_gate_failed: 4, rights_gate_not_clear: 4 };
   const failedIdx = failedCode in FAIL_STEP ? FAIL_STEP[failedCode] : -1;
   const preview = S.preview;
   const steps = [];
@@ -2260,7 +2359,7 @@ function renderTrack() {
   backendStep('stepInfra', 1, ['infrastructure_not_configured'], infraEv === null && status === 'ready' ? t('none') : null);
   backendStep('stepAssets', 2, ['capability_not_configured', 'capability_gate_failed', 'image_mismatch'], null);
   const repairNote = b && b.repair_rounds !== undefined && b.repair_rounds !== null && isTerminal(b.status) ? t('repairs')(b.repair_rounds) : t('noteGenerate');
-  backendStep('stepGenerate', 3, ['worker_exception', 'checkpoint_unusable', 'preview_not_ready', 'model_budget_exhausted', 'model_unavailable', 'model_bad_output', 'model_output_exhausted', 'attempt_ledger_unavailable', 'plan_violation', 'provider_quota_exhausted', 'model_policy_blocked', 'verification_failed'], repairNote);
+  backendStep('stepGenerate', 3, ['worker_exception', 'checkpoint_unusable', 'preview_not_ready', 'model_budget_exhausted', 'model_unavailable', 'model_bad_output', 'model_game_rejected', 'model_output_exhausted', 'attempt_ledger_unavailable', 'plan_violation', 'provider_quota_exhausted', 'model_policy_blocked', 'verification_failed'], repairNote);
   backendStep('stepGates', 4, ['quality_gate_failed', 'security_gate_failed', 'rights_gate_not_clear'], null);
   let pState = (!preview && (status === 'cancelled' || status === 'failed')) ? 'skipped' : 'pending', pNote = null;
   if (preview) {
@@ -2408,7 +2507,7 @@ function renderSharing(p) {
 // died); a failed build whose report could not be generated, or a report stored before the list existed, says nothing
 // rather than guessing.
 function notRunLine(b) {
-  const NO_REPORT_BEFORE_CHECKS = ['worker_exception', 'model_budget_exhausted', 'model_unavailable', 'model_bad_output', 'model_output_exhausted', 'provider_quota_exhausted', 'model_policy_blocked', 'attempt_ledger_unavailable', 'plan_violation'];
+  const NO_REPORT_BEFORE_CHECKS = ['worker_exception', 'model_budget_exhausted', 'model_unavailable', 'model_bad_output', 'model_game_rejected', 'model_output_exhausted', 'provider_quota_exhausted', 'model_policy_blocked', 'attempt_ledger_unavailable', 'plan_violation'];
   const status = b ? String(b.status || '').toLowerCase() : '';
   if (status !== 'failed' && status !== 'ready') return '';
   const qr = b.evidence && b.evidence.quality_report;
@@ -2757,6 +2856,8 @@ function leftOutImageLines(ev) {
   return rows.filter(r => r && r.left_out === true && r.subject)
     .map(r => r.picture === 'logo' ? `${t('logoLeftOutPre')}"${r.subject}"${t('logoLeftOutPost')}`
       // the sentence says the real reason (law 6): a picture past the cap, or one nobody can check, is not "we could not make it"
+      : r.why === 'game-art' ? `${t('imageGameArtPre')}"${r.subject}"${t('imageGameArtPost')}`
+      : r.why === 'game-code' ? `${t('imageGameArtPre')}"${r.subject}"${t('imageGameCodePost')}`
       : r.why === 'over-cap' ? `${t('imageOverCapPre')}"${r.subject}"${t('imageOverCapPost')}`
       : r.why === 'unjudgeable' ? `${t('imageUnjudgeablePre')}"${r.subject}"${t('imageUnjudgeablePost')}`
       : `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
@@ -3169,6 +3270,60 @@ async function payForSketchWords(st, a) {
   updateSketchDom(st);
   scheduleSketchPoll(st);
 }
+// The owner's hero preview (owner 2026-12-18; omni_prod/game_hero_preview.py): under a message that carries ONE picture, only when the server says this account
+// gets it (OMNI_GAME_FREE_ART=owner, the owner's account); for everyone else nothing is drawn. One request, kept per photo: the build does not pay again.
+const heroState = {};
+// the hero comes on flat green (#00ff00); the game keys it out, so the card shows the figure the same way (a canvas copy, the stored picture is not touched)
+function keyOutGreen(ev) {
+  const img = ev.target;
+  if (img.dataset.keyed || !img.naturalWidth) return;
+  try {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 200 && px[i] < 90 && px[i + 2] < 90) px[i + 3] = 0;
+    g.putImageData(d, 0, 0);
+    img.dataset.keyed = '1'; img.src = c.toDataURL('image/png');
+  } catch (e) { /* the picture stays as it came: the preview is still shown */ }
+}
+function heroCard(a, said) {
+  const st = heroState[a.id] || (heroState[a.id] = { status: 'unknown' });
+  if (st.status === 'unknown') {
+    st.status = 'checking';
+    api(`/api/v28/projects/${pid()}/game-hero-preview`).then(r => { st.status = r && r.enabled ? 'idle' : 'off'; renderChat(); }).catch(() => { st.status = 'off'; });
+  }
+  if (['unknown', 'checking', 'off'].includes(st.status)) return null;
+  const kids = [h('strong', {}, t('heroTitle'))];
+  const run = async () => {
+    st.status = 'working'; st.error = null; renderChat();
+    try { st.data = await api(`/api/v28/projects/${pid()}/game-hero-preview`, { method: 'POST', body: { attachment_id: a.id, description: String(said || '').slice(0, 2000) } }); st.status = 'shown'; }
+    catch (e) { st.status = 'failed'; st.error = explain(e); }
+    renderChat();
+  };
+  if (st.status === 'idle') kids.push(h('button', { type: 'button', class: 'secondary', onclick: run }, t('heroAsk')));
+  if (st.status === 'working') kids.push(h('p', { role: 'status', class: 'hint' }, t('heroWorking')));
+  if (st.status === 'failed') kids.push(h('p', { role: 'alert', class: 'hint', dir: 'auto' }, `${t('heroFail')} ${st.error}`), h('button', { type: 'button', class: 'secondary', onclick: run }, t('tryAgain')));
+  if (['shown', 'approved', 'rejected'].includes(st.status) && st.data) {
+    kids.push(h('img', { class: 'heroPreview', alt: t('heroAlt'), width: 192, src: `data:image/png;base64,${st.data.image_base64}`, onload: keyOutGreen }));
+    kids.push(h('p', { class: 'hint' }, st.data.reused ? t('heroReused') : `${t('heroCost')}: ${st.data.quote_usd} USD`));
+    if (st.data.note) kids.push(h('p', { class: 'hint heroNote', dir: 'auto' }, st.data.note));
+  }
+  if (st.status === 'shown') kids.push(h('div', { class: 'actions' },
+    h('button', { type: 'button', onclick: async () => {
+      try { await api(`/api/v28/projects/${pid()}/game-hero-preview/approve`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256, hero_sha256: st.data.hero_sha256 } }); st.status = 'approved'; }
+      catch (e) { st.status = 'failed'; st.error = explain(e); }
+      renderChat();
+    } }, t('heroApprove')),
+    h('button', { type: 'button', class: 'secondary', onclick: async () => {
+      try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }); st.status = 'rejected'; }
+      catch (e) { st.status = 'failed'; st.error = explain(e); }
+      renderChat();
+    } }, t('heroReject'))));
+  if (st.status === 'approved') kids.push(h('p', { role: 'status' }, t('heroApproved')));
+  if (st.status === 'rejected') kids.push(h('p', { role: 'status', class: 'hint' }, t('heroRejected')));
+  return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, kids);
+}
+
 function sketchCard(a, current) {
   const st = sketchState(a.direction_fp);
   const v = st.view;
@@ -3480,18 +3635,24 @@ function photoCard() {
 
 /* -- logo -- */
 const svgSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+// One automatic load per state of the card (2026-12-20): a failed GET used to be asked again on every render, a request
+// every few milliseconds for as long as the page stayed open. After a failure the card says why and offers "try again".
+const logoLoadKey = lg => `${lg.state}:${(lg.chosen && lg.chosen.sketch_id) || ''}`;
 async function logoLoad() {
   const st = pickState('logo');
   if (st.loading || st.grid) return;
   const project = S.projectId;
   st.loading = true;
+  st.failedFor = null;
   try {
     const out = await api(`/api/v28/projects/${pid()}/logo`);
     if (!stillOn(project)) return;
     st.grid = out; st.svg = out.logo_svg || st.svg;
+    st.msg = '';                                  // a read that worked after "try again" leaves no failure line behind
   } catch (e) {
     if (!stillOn(project)) return;
     st.msg = explain(e);
+    st.failedFor = S.disc && S.disc.logo ? logoLoadKey(S.disc.logo) : '';
   }
   st.loading = false;
   renderChat();
@@ -3519,7 +3680,8 @@ function logoCard() {
       lg.configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-reopen', disabled: st.busy ? true : null,
         onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoReopen')) : null, status);
   } else {
-    if (!st.grid && !st.loading) logoLoad();
+    const failed = !st.grid && st.failedFor != null && st.failedFor === logoLoadKey(lg);
+    if (!st.grid && !st.loading && !failed) logoLoad();
     const g = st.grid;
     const chosen = lg.state === 'chosen' ? lg.chosen : null;
     if (chosen && st.svg) {
@@ -3530,7 +3692,9 @@ function logoCard() {
           h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-another', disabled: st.busy ? true : null,
             onclick: () => { st.again = !st.again; st.fk = 'logo-another'; renderChat(); } }, st.again ? t('pkLogoKeep') : t('pkLogoAnother')))));
     }
-    if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
+    if (!g && failed) kids.push(                                   // the reason is in the card's status line (st.msg)
+      h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-retry', onclick: () => { st.failedFor = null; st.fk = 'logo-retry'; logoLoad(); } }, t('tryAgain')));
+    else if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
     if (g && (lg.state === 'offered' || st.again)) {
       const left = g.remaining ? g.remaining.revisions : 0;
       kids.push(
@@ -3581,6 +3745,7 @@ function failureSuperseded(m, build) {
   const own = (m.actions || []).find(a => kinds.includes(a.type) && a.build_id);
   return Boolean(own && build && build.id && String(build.status).toLowerCase() === 'ready' && build.id !== own.build_id);
 }
+function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
@@ -3588,7 +3753,7 @@ function renderChat() {
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)
     kids.push(h('button', { type: 'button', class: 'secondary loadEarlier', id: 'loadEarlier', disabled: olderBusy, onclick: loadEarlier },
       olderBusy ? t('loadingEarlier') : t('loadEarlier')));
-  if(S.chat && S.chat.interpreter) kids.push(h('p',{class:'chatMode hint'},
+  if(S.chat && S.chat.interpreter && !ledChat()) kids.push(h('p',{class:'chatMode hint'},      // the owner's led conversation (a message with `led`) shows no mode label
     S.chat.interpreter==='model-via-worker'?t('aiMode'):t('guidedMode')));
   const welcome = !msgs.length;
   $('chatForm').classList.toggle('composerHero', welcome);   // the empty conversation: the input is the main thing on the screen
@@ -3623,6 +3788,7 @@ function renderChat() {
       bubble.append(h('p', { class: 'hint aiFallback' }, t('aiFallback')));
     if (m.attachments && m.attachments.length) bubble.append(h('div', { class: 'thumbs' }, m.attachments.map(a =>
       h('img', { src: `/api/v28/projects/${pid()}/attachments/${encodeURIComponent(a.id)}`, alt: t('attachedImage'), loading: 'lazy', width: 72, height: 72 }))));
+    if (m.role === 'customer' && m.attachments && m.attachments.length === 1) { const hc = heroCard(m.attachments[0], m.content); if (hc) bubble.append(hc); }
     for (const a of actionsOf(m, i).filter(x => x.type === 'direction_sketch')) {
       const current = a.direction_fp === currentSketch;
       bubble.append(sketchCard(a, current));
@@ -3651,7 +3817,7 @@ function renderChat() {
     const st = String(S.build.status).toLowerCase();
     const counts = (S.tasks && S.tasks.tasks || []).reduce((a, x) => { a[x.state] = (a[x.state] || 0) + 1; return a; }, {});
     const label = st === 'ready' ? t('buildReady') : st === 'failed' ? friendlyError(S.build) :
-      st === 'cancelled' ? t('buildCancelled') : `${t('buildRunning')}${S.build.phase ? ` · ${S.build.phase}` : ''}`;
+      st === 'cancelled' ? t('buildCancelled') : `${t('buildRunning')}${phaseLabel(S.build.phase) ? ` · ${phaseLabel(S.build.phase)}` : ''}`;
     kids.push(h('button', { type: 'button', class: `statusline ghost${st === 'failed' ? ' bad' : ''}`, onclick: () => openTab('build') }, label,
       counts.SUCCEEDED ? ` · ${counts.SUCCEEDED} ${t('ts_SUCCEEDED')}` : ''));
   }
@@ -3687,7 +3853,7 @@ function renderArch() {
         ownerView() ? h('details', {}, h('summary', {}, t('techDetails')),
           `${x.item}: ${x.reason}`, x.alternative ? ` — ${x.alternative}` : '') : null)))) : null,
     h('div', { class: 'layers' }, layers),
-    (S.chat && S.chat.interpreter === 'deterministic') ? h('p', { class: 'hint' }, t('interpreterNote')) : null);
+    (S.chat && S.chat.interpreter === 'deterministic' && !ledChat()) ? h('p', { class: 'hint' }, t('interpreterNote')) : null);
 }
 // 2026-11-14 (Michael b2): the plan refusal names the subscription's own reason (b.detail, the closed list of
 // build_readiness.PLAN_REASONS), never a generic line that contradicts it ('does not authorize variable cost').

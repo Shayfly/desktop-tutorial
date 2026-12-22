@@ -14,6 +14,7 @@ from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
 from .model_catalog import floored_output_tokens
+from .intelligence.task_policy import SINGLE_REQUEST_TASKS
 from .attempt_ledger import (AttemptLedgerUnavailable, AttemptRecord, AttemptRecorder, content_version, metered_cost,
                              new_call_id)
 import os
@@ -76,7 +77,7 @@ class _ContinuationLedger:
         return estimated_cost(self.option, input_tokens=size + 64 + 3000 * len(images or ()),
                               output_tokens=int(max_tokens))
 
-    def begin(self, n, *, system, user, so_far, max_tokens, images):
+    def begin(self, n, *, system, user, so_far, max_tokens, images, effort=None):
         from .model_policy import ModelPolicyViolation
         from .output_continuation import ContinuationRefused
         router, route = self.router, self.route
@@ -103,7 +104,8 @@ class _ContinuationLedger:
             prompt_version=content_version('prompt', system),
             price_catalog_version=router.price_catalog_version if self.option is not None else None,
             selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit'
-                             + _effort_note(route.endpoint),
+                             + (f'; effort={effort} (retry of an answer that was all thinking)' if effort
+                                else _effort_note(route.endpoint)),
             selected_candidate=route.endpoint.name, candidate_set=self.candidate_set, fallback_rank=self.rank,
             authorized_cost_usd=estimate, call_id=self.call_id)
         router.recorder.add(record)
@@ -549,6 +551,8 @@ class RoutedModelGateway:
             if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
                 # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
                 kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
+            if task in SINGLE_REQUEST_TASKS and hasattr(gateway, 'continuation_bound'):
+                gateway.continuation_bound = 0       # one call is one request: a cut answer is returned cut, never continued (task_policy.SINGLE_REQUEST_TASKS)
             if hasattr(gateway, 'continuation_ledger'):
                 # a cut answer is continued by the client; each continuation is authorized and written here
                 gateway.continuation_ledger = _ContinuationLedger(
@@ -1013,7 +1017,8 @@ class RoutedModelGateway:
                     self._record(RouteEvent(name, True, False, 0, f'skipped: {why_not}'[:300], call_id=call_id,
                                             **self._decision(route, method, 'circuit open')))
                     continue
-            for retry in range(self.transient_retries + 1):
+            retries = 0 if task in SINGLE_REQUEST_TASKS else self.transient_retries     # a single-request task is never repeated
+            for retry in range(retries + 1):
                 try:
                     result = self._attempt(route, method, call_kwargs,
                                            why if retry == 0 else f'{why}; transient retry #{retry}',
@@ -1083,7 +1088,7 @@ class RoutedModelGateway:
                         from .intelligence import states as HS
                         hs = self.health.classify(exc) if hasattr(self.health, 'classify') else None
                         if hs in (HS.CREDIT_EXHAUSTED, HS.AUTH_INVALID, HS.UNAVAILABLE) or quota_exhausted(exc) \
-                                or (hs == HS.RATE_LIMITED and retry == self.transient_retries):
+                                or (hs == HS.RATE_LIMITED and retry == retries and task not in SINGLE_REQUEST_TASKS):      # one 429 of the picture review must not close the model for 15 minutes for every build (review of #900, F2)
                             self.health.record_failure(name, exc)
                         if hs == HS.CREDIT_EXHAUSTED:
                             self._credit_alert(name, exc, call_id)
@@ -1095,7 +1100,7 @@ class RoutedModelGateway:
                         failure_kinds.append(type(exc))
                         break
                     transient = isinstance(exc, ModelHTTPError) and exc.transient
-                    if not transient or retry == self.transient_retries:
+                    if not transient or retry == retries:
                         failures.append(f'{route.endpoint.model}: {exc}')
                         failure_kinds.append(type(exc))
                         break
@@ -1103,6 +1108,8 @@ class RoutedModelGateway:
                     hint = exc.retry_after_seconds
                     delay = self.retry_delays[min(retry, len(self.retry_delays) - 1)]
                     self.sleep(min(self.max_retry_delay, hint if hint is not None else delay))
+            if task in SINGLE_REQUEST_TASKS and failures:
+                break                                 # and no second route: the one request was the call
         if budget_skips and all('remaining budget' in f or 'skipped' in f for f in failures):
             raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${self.policy.external_budget_usd}, '
                                        f'spent or reserved so far ${self.state.external_spend_usd}): ' + '; '.join(failures[-3:]))
@@ -1113,6 +1120,10 @@ class RoutedModelGateway:
         detail = '; '.join(failures[-4:]) if failures else str(last_error)
         error = ModelGatewayError(f'all model routes failed: {detail}')
         error.route_failures = tuple(failure_kinds)
+        # the answer of the route that failed on its FORMAT travels with the error (ModelJSONRejected.raw), so a caller that can use part of it
+        # (the intake reply cut at max_tokens, 2026-12-17) does not lose it to the aggregate message
+        error.last_raw = getattr(last_error, 'raw', None)
+        error.last_diagnostic = getattr(last_error, 'diagnostic', None)
         raise error
 
     def complete(self, *, system: str, user: str, temperature: float = 0.1, max_tokens: int = 4096,

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/image_provider.py",
+ "deleted_sha256": "21b7be204a4b08db73b962fcd3781d988f40757e7ade986f2cc70dd93138843f",
+ "reason": "One docstring line says the owner's pictures per build are game_studio_art.MAX_IMAGES (40 since 2026-12-21) instead of the number 20. Comment only.",
+ "pr": "876",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
+}

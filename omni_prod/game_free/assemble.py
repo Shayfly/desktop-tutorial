@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from .guard import check_code
+from .guard import MAX_CODE_CHARS, check_code
 
 KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
 STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
@@ -17,7 +17,8 @@ if '</script' in STUDIO.lower() or '<!--' in STUDIO:
 CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05070d;touch-action:none;-webkit-user-select:none;user-select:none;
 -webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#fff}
-#game{display:block;width:100vw;height:100vh}
+#game{display:block;width:100vw;height:100vh;touch-action:none}
+button,.chip,.tb{touch-action:none;-webkit-touch-callout:none}
 #screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;
 background:radial-gradient(ellipse at 50% 40%,rgba(10,14,30,.55),rgba(3,5,12,.88));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #screen[hidden]{display:none}
@@ -29,19 +30,33 @@ background:linear-gradient(180deg,#fff,#ffd166);-webkit-background-clip:text;bac
 .stat span{font-size:13px;opacity:.7}.stat b{font-size:26px}
 #screen-btn{font:inherit;font-size:22px;font-weight:800;min-width:200px;min-height:60px;border:0;border-radius:18px;padding:0 34px;cursor:pointer;color:#0b1020;
 background:linear-gradient(180deg,#fff,#ffd166);box-shadow:0 10px 30px rgba(255,209,102,.35),inset 0 -3px 0 rgba(0,0,0,.12);transition:transform .12s}
+#screen-fit{font:inherit;font-size:18px;font-weight:700;min-height:48px;border-radius:14px;padding:0 24px;cursor:pointer;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3)}#screen-fit[hidden]{display:none}
 #screen-btn:active{transform:scale(.96)}#screen-btn:focus-visible{outline:4px solid #fff;outline-offset:4px}
-.chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);
-color:#fff;font-size:20px;line-height:1;backdrop-filter:blur(4px);cursor:pointer}
+.chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(6,10,22,.72);
+color:#fff;line-height:0;display:grid;place-items:center;padding:0;backdrop-filter:blur(4px);cursor:pointer}.chip svg{display:block}
+#screen-progress{margin:0;font-size:clamp(15px,2.4vw,19px);font-weight:700;padding:6px 14px;border-radius:12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14)}
+#screen-progress[hidden]{display:none}
 html[dir=rtl] #mute{left:max(10px,env(safe-area-inset-left))}html[dir=rtl] #pausebtn{left:calc(max(10px,env(safe-area-inset-left)) + 58px)}
 html[dir=ltr] #mute{right:max(10px,env(safe-area-inset-right))}html[dir=ltr] #pausebtn{right:calc(max(10px,env(safe-area-inset-right)) + 58px)}
 #touch{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;direction:ltr;
 padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #touch[hidden]{display:none}.padside{display:flex;gap:14px}
-.tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,14,30,.4);color:#fff;font-size:28px;line-height:1;
-touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-.tb.act{width:88px;height:88px;background:rgba(255,209,102,.25);border-color:rgba(255,209,102,.8)}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
-.stick{position:fixed;width:112px;height:112px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);pointer-events:none}
-.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.5}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55)}
+.padside.right{margin-left:auto}      /* the buttons stay on the right when there is no left side (a joystick is its own element): space-between would put a lone side on the LEFT, on top of the joystick */
+@media (max-width:480px){.padside:not(.right)~.padside.right{flex-direction:column-reverse;align-items:flex-end}}      /* two action buttons beside direction buttons do not fit side by side on a phone held upright: stacked */
+.padside.dpad{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:72px 72px;gap:6px}.d-up{grid-area:1/2}.d-left{grid-area:2/1}.d-down{grid-area:2/2}.d-right{grid-area:2/3}
+.tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:1.5px solid rgba(255,255,255,.32);color:#fff;font-size:28px;line-height:1;
+background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 55%),rgba(10,14,30,.62);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 16px rgba(0,0,0,.28);
+touch-action:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.tb.act{width:88px;height:88px;background:linear-gradient(180deg,rgba(255,236,170,.3),rgba(255,209,102,.06) 60%),rgba(40,30,8,.62);border-color:rgba(255,214,120,.75);font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.55)}.tb{position:relative}
+.tb.dir{font-size:0;color:transparent}      /* an arrow is a drawn chevron, never a text glyph: the glyph is a different picture on every phone (the same reason as the icons) */
+.tb.dir::before{content:"";position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;background:#fff;
+clip-path:polygon(64% 14%,80% 30%,56% 50%,80% 70%,64% 86%,20% 50%)}
+/* by the button's own aria-label (a 'lr' pad has no d-left / d-right class, a dpad has both: the label is the one thing both lay out) */
+.tb.dir[aria-label=right]::before{transform:rotate(180deg)}.tb.dir[aria-label=up]::before{transform:rotate(90deg)}.tb.dir[aria-label=down]::before{transform:rotate(-90deg)}
+.tb .ring{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none;fill:none;stroke-width:6;stroke-linecap:round}
+.tb .ring .track{stroke:rgba(255,255,255,.18)}.tb .ring .fill{stroke:#ffd166}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
+.stick{position:fixed;width:112px;height:112px;border-radius:50%;border:1.5px solid rgba(255,255,255,.32);background:radial-gradient(circle at 50% 40%,rgba(30,36,56,.68),rgba(10,14,30,.76) 70%);box-shadow:inset 0 2px 10px rgba(0,0,0,.22);pointer-events:none}
+.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.9}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 32%,rgba(255,255,255,.85),rgba(255,255,255,.45));box-shadow:0 3px 10px rgba(0,0,0,.3)}
 """
 
 
@@ -53,23 +68,51 @@ PHOTO_PATH = re.compile(r'^assets/148ai-[a-z]+-?[0-9]*\.(png|jpg|webp)$')
 
 
 ART_PATH = re.compile(r'^assets/148ai-(hero|stage)-[0-9]+\.(png|jpg|webp)$')
+SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png')      # fullmatch: no trailing newline
 
 
-def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None) -> str:
+def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages'}:
-        raise ValueError(f'art has only hero and stages, not {sorted(set(art) - {"hero", "stages"})}')
+    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
+        raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
+    walk = [] if art.get('walk') is None else art['walk']
+    if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
+        raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')
+    for w in walk:
+        if w is not None and not (isinstance(w, dict) and set(w) == {'walk_top', 'walk_bottom'} and all(isinstance(w[k], (int, float)) and not isinstance(w[k], bool) for k in w)
+                                  and 0 <= w['walk_top'] < w['walk_bottom'] <= 1):
+            raise ValueError(f'art walk entries are null or {{walk_top, walk_bottom}} with 0 <= walk_top < walk_bottom <= 1, not {w!r}')
+    sheets = art.get('sheets') or {}
+    if not isinstance(sheets, dict):
+        raise ValueError('art sheets are {role: {action: [four paths]}}')
+    for role, by_action in sheets.items():
+        if not isinstance(by_action, dict):
+            raise ValueError('art sheets are {role: {action: [four paths]}}')
+        for action, paths in by_action.items():
+            want = [f'assets/148ai-sheet-{role}-{action}-{i}.png' for i in range(4)]
+            if action not in ('walk', 'action') or paths != want:
+                raise ValueError(f'a generated sheet is the four files assets/148ai-sheet-<role>-<walk|action>-<0..3>.png of its own role, not {role!r} {action!r}: {paths!r}')
+    kinds = art.get('kinds') or {}
+    if not isinstance(kinds, dict) or any(not isinstance(r, str) or not isinstance(k, str) for r, k in kinds.items()):
+        raise ValueError('art kinds are {role: kind}: the kind of every role the build decided, a picture or not')
     for p in ([art['hero']] if art.get('hero') else []) + list(art.get('stages') or ()):
         if not ART_PATH.match(p):
             raise ValueError(f'generated art is a file under assets/ named 148ai-hero-<n> or 148ai-stage-<n>, not {p!r}')
+    sprites = art.get('sprites') or {}
+    if not isinstance(sprites, dict):
+        raise ValueError('art sprites are {role: path}')
+    for role, p in sprites.items():
+        m = SPRITE_PATH.fullmatch(p if isinstance(p, str) else '')
+        if not m or m.group(1) != role:
+            raise ValueError(f'a generated sprite is the file assets/148ai-sprite-<role>.png of its own role, not {role!r}: {p!r}')
     for p in photos:
         if not PHOTO_PATH.match(p):
             raise ValueError(f'a photo is a file under assets/ named 148ai-<kind>-<n>.<png|jpg|webp>, not {p!r}')
     if lang not in ('he', 'ar', 'en'):
         raise ValueError(f'lang must be he, ar or en, not {lang!r}')
-    problems = check_code(code)
+    problems = check_code(code) if max_chars == MAX_CODE_CHARS else check_code(code, max_chars)      # the default ceiling is called as before (the browser tests replace check_code with a one-argument function)
     if problems:
         raise ValueError('the game code is refused: ' + '; '.join(problems))
     direction = 'ltr' if lang == 'en' else 'rtl'
@@ -78,12 +121,12 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
-        '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n'
         f'<title>{t}</title>\n<style>{CSS}</style>\n</head>\n<body>\n'
         f'<canvas id="game" role="img" aria-label="{t}"></canvas>\n<div id="ui"></div>\n'
-        '<div id="screen" role="dialog" aria-live="polite"><h1 id="screen-title"></h1><p id="screen-text"></p><div id="screen-stats"></div>'
+        '<div id="screen" role="dialog" aria-live="polite"><h1 id="screen-title"></h1><p id="screen-text"></p><p id="screen-progress" hidden></p><div id="screen-stats"></div>'
         '<button id="screen-btn" type="button"></button></div>\n'
-        '<button id="mute" class="chip" type="button">🔊</button><button id="pausebtn" class="chip" type="button">⏸</button>\n'
+        '<button id="mute" class="chip" type="button"></button><button id="pausebtn" class="chip" type="button"></button>\n'      # the kit draws their icons (studio.js ICONS): no emoji
         '<div id="touch" hidden></div>\n'
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
         + (f'<script>window.__art = {json.dumps({k: v for k, v in art.items() if v})};</script>\n' if any(art.values()) else '') +

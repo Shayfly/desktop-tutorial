@@ -1,0 +1,151 @@
+{
+ "pr": "led-reads-attachments",
+ "sha256": [
+  "omni_prod/conversation/supervisor.py",
+  "omni_prod/intake/model_led.py",
+  "tests/test_led_reads_attachments.py"
+ ],
+ "controls": [
+  {
+   "id": "LA1",
+   "what": "an attachment drops the led turn to the old owner path again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if answers or (not message and not alone):\n            if answers:",
+     "new": "        if answers or attachments or not message:\n            if answers or attachments:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_a_an_attachment_keeps_the_turn_led_and_the_reading_is_in_the_models_context",
+    "test_b_the_models_words_stand_and_the_platform_adds_only_the_note_of_the_save",
+    "test_e_each_reason_is_said_in_the_customers_words_after_the_models_reply",
+    "test_f_no_reading_at_all_and_a_reading_still_pending_are_not_a_look",
+    "test_g_every_language_has_its_sentence",
+    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not",
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so",
+    "test_m_a_picture_with_no_text_is_read_by_the_model_not_answered_with_the_fixed_text",
+    "test_n_a_picture_with_no_text_after_the_first_message_is_read_too",
+    "test_o_a_picture_alone_whose_reading_failed_says_so_in_the_platforms_words",
+    "test_p0_at_the_conversations_cost_cap_a_picture_alone_says_the_cap_and_calls_nothing",
+    "test_p1_a_closed_conversation_says_so_and_stores_the_limit",
+    "test_p2_a_daily_pause_is_said_and_stored_the_same_way"
+   ]
+  },
+  {
+   "id": "LA2",
+   "what": "the model is not given what the picture shows",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    led_ctx['attachments'] = ML.attachment_facts(attachments)",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_a_an_attachment_keeps_the_turn_led_and_the_reading_is_in_the_models_context",
+    "test_e_each_reason_is_said_in_the_customers_words_after_the_models_reply",
+    "test_f_no_reading_at_all_and_a_reading_still_pending_are_not_a_look",
+    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not",
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
+   ]
+  },
+  {
+   "id": "LA3",
+   "what": "a picture with no reading is not said to be unread",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if unread:                    # a picture with no reading",
+     "new": "            if False:                     # a picture with no reading"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_e_each_reason_is_said_in_the_customers_words_after_the_models_reply",
+    "test_f_no_reading_at_all_and_a_reading_still_pending_are_not_a_look",
+    "test_g_every_language_has_its_sentence",
+    "test_h_two_pictures_one_read_and_one_not_say_so_for_the_one_that_was_not",
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
+   ]
+  },
+  {
+   "id": "LA4",
+   "what": "a reading with no description counts as a look",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "        if IR.saw(reading):",
+     "new": "        if isinstance(reading, dict) and reading.get('status') == 'read':"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_j_a_forged_or_empty_reading_is_not_a_reading"
+   ]
+  },
+  {
+   "id": "LA5",
+   "what": "the pictures given to the model are not bounded",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "ATTACH_MAX = 3 ",
+     "new": "ATTACH_MAX = 30"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_i2_pictures_beyond_the_bound_are_listed_as_not_read_and_the_note_says_so"
+   ]
+  },
+  {
+   "id": "LA6",
+   "what": "the led rules do not tell the model about attachments",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "' 10. ATTACHMENTS:",
+     "new": "' 10. NOTHING:"
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py"
+   ],
+   "expect_failed": [
+    "test_c_the_instruction_to_the_model_is_rule_10"
+   ]
+  },
+  {
+   "id": "LA7",
+   "what": "the prompt version does not move with the rule",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "LED_PROMPT_VERSION = 'intake-prompt/9-led-c' ",
+     "new": "LED_PROMPT_VERSION = 'intake-prompt/9-led-b' "
+    }
+   ],
+   "targets": [
+    "tests/test_led_reads_attachments.py",
+    "tests/test_led_output_cut.py"
+   ],
+   "expect_failed": [
+    "test_c_the_instruction_to_the_model_is_rule_10",
+    "test_h_the_led_rules_state_the_output_budget_and_the_version_moved"
+   ]
+  }
+ ]
+}

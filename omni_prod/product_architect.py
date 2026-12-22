@@ -348,10 +348,12 @@ def _picture_lang(customer_text: str) -> str:
     return lang if lang in ('he', 'ar') else 'en'
 
 
-def _product_kind(target_keys) -> str:
-    """game | app | site: the product the customer asked for, from the plan's targets."""
+def _product_kind(target_keys, customer_text: str = '') -> str:
+    """game | app | site: the product the customer asked for, from the plan's targets -- and, since games are 2D only and carry no game target
+    (the owner, 2026-12-20), from the customer's own words when they ask for a game."""
     keys = tuple(target_keys or ())
-    if any(k.startswith('target.game') for k in keys):
+    from .intake.families import is_a_game
+    if any(k.startswith('target.game') for k in keys) or (customer_text and is_a_game(customer_text)):
         return 'game'
     if any(k.startswith(('target.android', 'target.ios', 'target.desktop')) for k in keys):
         return 'app'
@@ -433,9 +435,10 @@ class ProductArchitect:
         lined = _negated_by_line(detection_text(prompt), strip_negated) or intent
         from .semantic_capabilities import read_approved
         # #309 + 77: both read the prompt with its lines intact (`clean` collapses the newlines the marker needs)
-        semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt)
+        from .capability_dismissal import read_from_prompt as read_customer_dismissals
+        semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt) + read_customer_dismissals(prompt)
         # D5 reads the brief's content-site line, which `intent` (the customer's words only) does not carry
-        decision = self.brain.decide(intent, semantic_decisions=semantic_decisions, full_prompt=prompt)
+        decision = self.brain.decide(intent, lines=lined, semantic_decisions=semantic_decisions, full_prompt=prompt)
         capability_plan = decision.capabilities
         capability_fingerprint = sha256_fingerprint(capability_plan.to_dict())
         # Demand-driven infrastructure, bound into the immutable contract.
@@ -849,7 +852,7 @@ class ProductArchitect:
         English), naming the product they asked for (release review S1: a 3D game was asked about "the picture on the
         site"): a game, an app, else a site."""
         lang = _picture_lang(customer_text)
-        kind = _product_kind(target_keys)
+        kind = _product_kind(target_keys, customer_text)
         return ClarificationQuestion(
             "image_subject", PICTURE_SUBJECT_QUESTION[lang][kind],
             "a picture is planned, but nothing the customer said and nothing in the approved brief describes it "

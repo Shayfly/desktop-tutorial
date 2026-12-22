@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_crew_design_skills.py",
+ "deleted_sha256": "eac9e9777f18d00605f609acf6f62780016c447e7c9c0ff4c2189bdba5cd0777",
+ "reason": "Crew design skills part 1 (Micro Interactions, Color Theory, Visual Consistency), after the orchestrator's review: 9 lines of main's tests/test_crew_design_skills.py replaced: the CREW_SKILLS tuple (three skills appended), the measure_crew loop (a crashed measure is recorded NOT_RUN), the hierarchy ratio (compared before rounding), #821's own tests widened from two skills to five and the expected-failure lists of its controls widened; one limit moved, as the orchestrator decided: Visual Consistency allows 8 sizes of each kind, where an earlier unmerged head of this PR had 6, and its tests moved with it.",
+ "pr": "crew-design-skills-2a",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3c091434 (2026-12-20)."
+}

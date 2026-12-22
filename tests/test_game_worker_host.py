@@ -50,6 +50,97 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         code, out, dotenv = run(overrides='OMNI_GAME_FREE_ART=off')
         self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_ART'), ['off'])
 
+    def test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only(self):
+        # The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): OMNI_GAME_FREE_EDIT=owner; WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.game_free.flag import edit_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_EDIT'), ['owner'])
+        env = {'OMNI_GAME_FREE_EDIT': values(dotenv, 'OMNI_GAME_FREE_EDIT')[0]}
+        self.assertTrue(edit_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(edit_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_GAME_FREE_EDIT=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_EDIT'), ['off'])
+        self.assertNotIn('OMNI_GAME_FREE_EDIT', self.compose_worker_env())
+
+    def test_write_env_turns_the_playtest_on_for_the_owner_only(self):
+        # The owner 2026-12-22: OMNI_GAME_PLAYTEST=owner, after #895 (a pass that hangs cannot cost the build); WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.game_free.flag import playtest_mode
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST'), ['owner'])
+        self.assertEqual(playtest_mode({'OMNI_GAME_PLAYTEST': values(dotenv, 'OMNI_GAME_PLAYTEST')[0]}), 'owner')
+        code, out, dotenv = run(overrides='OMNI_GAME_PLAYTEST=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST'), ['off'])
+        self.assertNotIn('OMNI_GAME_PLAYTEST', self.compose_worker_env())
+
+    def test_write_env_turns_the_animation_sheets_on_where_the_art_is_the_owners(self):
+        # The owner 2026-12-22, after #896: OMNI_GAME_SHEETS=on; the sheets run only where the art runs, and the art is OMNI_GAME_FREE_ART=owner. WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_studio_art import art_enabled, sheets_mode
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_SHEETS'), ['on'])
+        env = {'OMNI_GAME_SHEETS': values(dotenv, 'OMNI_GAME_SHEETS')[0], 'OMNI_GAME_FREE_ART': 'owner'}       # the art's own value has its own test above
+        self.assertEqual(sheets_mode(env), 'on')
+        self.assertEqual((art_enabled('usr_GCWlMxENgr9vpwph', env), art_enabled('usr_someone_else', env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_GAME_SHEETS=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_SHEETS'), ['off'])
+        self.assertNotIn('OMNI_GAME_SHEETS', self.compose_worker_env())
+
+    def test_write_env_turns_the_picture_reviewer_on_for_the_owner_only(self):
+        # The owner 2026-12-21 (0.30 USD a build) and 2026-12-22, after #900: OMNI_GAME_PLAYTEST_REVIEW=owner; it needs the playtest too. WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_free.flag import playtest_review_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW'), ['owner'])
+        env = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW')[0]}       # the playtest's own value has its own test above
+        self.assertEqual((playtest_review_enabled(True, env), playtest_review_enabled(False, env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_GAME_PLAYTEST_REVIEW=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW'), ['off'])
+        self.assertNotIn('OMNI_GAME_PLAYTEST_REVIEW', self.compose_worker_env())
+
+    def test_write_env_turns_the_site_motion_pack_on_for_the_owner_only(self):
+        # The owner 2026-12-22: OMNI_SITE_MOTION=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.site_motion import site_motion_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['owner'])
+        env = {'OMNI_SITE_MOTION': values(dotenv, 'OMNI_SITE_MOTION')[0]}
+        self.assertTrue(site_motion_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(site_motion_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_SITE_MOTION=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['off'])
+        self.assertNotIn('OMNI_SITE_MOTION', self.compose_worker_env())
+
+    def test_write_env_turns_the_picture_reading_on_for_the_owner_only(self):
+        # The owner 2026-12-19: OMNI_IMAGE_READING=on (the code default is off); WORKER_ENV wins, `off` reverts.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_IMAGE_READING'), ['on'])
+        import os
+        from unittest import mock
+        from omni_prod.image_reading import allowed
+        with mock.patch.dict(os.environ, {'OMNI_IMAGE_READING': values(dotenv, 'OMNI_IMAGE_READING')[0]}):
+            self.assertTrue(allowed('usr_GCWlMxENgr9vpwph'))
+            self.assertFalse(allowed('usr_someone_else'))
+        code, out, dotenv = run(overrides='OMNI_IMAGE_READING=off')
+        self.assertEqual(values(dotenv, 'OMNI_IMAGE_READING'), ['off'])
+
+    def test_write_env_carries_every_name_the_hero_preview_path_reads_on_the_worker(self):
+        # The hero path (#805): the flags of the free studio and its art, and the Google image connector's own names; the key is a secret, not here.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        # (the three flags have their own tests above; this one is the connector's names)
+        for name, want in (('OMNI_GOOGLE_IMAGE_MODEL', 'gemini-nano-banana-2.1'), ('OMNI_GOOGLE_IMAGE_MAXIMUM_USD', '0.0336'),
+                           ('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', 'https://ai.google.dev/gemini-api/docs/pricing')):
+            self.assertEqual(values(dotenv, name), [want], name)
+        self.assertEqual(values(dotenv, 'GEMINI_API_KEY'), [])           # never defaulted: a secret
+
     def test_an_explicit_art_value_from_the_operator_is_kept(self):
         code, out, dotenv = run(overrides='OMNI_GAME_ART=procedural')
         self.assertEqual(code, 0, out)

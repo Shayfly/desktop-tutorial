@@ -354,6 +354,84 @@ _GAME_LEVELS = re.compile(r'\d+\s*(?:שלבים|רמות|levels?)|(?:שלב|רמ
 _GAME_CONTROLS = re.compile(r'שליטה|חצים|wasd|מקשים|מקלדת|מגע|עכבר|כפתורים על המסך|controls?|keyboard|touch|arrow keys', re.I)
 
 
+# The owner's game "שליח הכוכבים" (2026-12-20): the request was written as headings with bullets ("שליטה:" and under it "• ג׳ויסטיק ...").
+# Split on full stops and newlines only, the heading was a sentence of its own, so the summary quoted «שליטה:» with nothing after it, and a
+# bullet line was quoted with its marker («• כפתור להשתקת צלילים.»). A request is read as units: an item (a bullet, or a plain sentence)
+# with the heading it stands under; no bullet marker is part of an item.
+_BULLET_MARK = re.compile(r'\s*[•●▪◦‣]\s*')
+_LINE_ITEM = re.compile(r'^\s*(?:[-*–]|\d+[.)])\s+(?=\S)')
+
+
+_UNDER_HEADING_WORDS = 6
+
+
+def request_units(text: str) -> list[tuple[str | None, str]]:
+    """[(heading or None, item)] in the order written. A heading is a sentence that ends with a colon. What stands under it: the bullet items
+    after it, and (review of #840) the short plain LINES after it, up to a blank line, a longer line or the next heading; a plain sentence on the heading's own
+    line after a bullet ends the section. A heading with nothing under it is kept only when it says something itself ("השליטה בחצים ובמקש
+    רווח:"), as an item of its own; a bare label ("שליטה:") is no unit. Bounded by the text's length."""
+    units: list[tuple[str | None, str]] = []
+    state = {'heading': None, 'items': 0}
+
+    def close():
+        head = state['heading']
+        if head is not None and not state['items'] and len(head[:-1].split()) > 2:
+            units.append((None, head[:-1].rstrip() + '.'))       # a heading that carries its own content
+        state['heading'], state['items'] = None, 0
+
+    def add(item: list[str]):
+        if item:
+            units.append((state['heading'], ' '.join(item)))
+            state['items'] += 1 if state['heading'] is not None else 0
+
+    for line in (text or '').splitlines():
+        if not line.strip():
+            close()                                         # a blank line ends the section
+            continue
+        # a plain line right under a heading stands under it while it is short, as a list line is (second review of #840: a full sentence
+        # after the list is not a control); a bullet always does
+        continuing = state['heading'] is not None and len(line.split()) <= _UNDER_HEADING_WORDS
+        segments = _BULLET_MARK.split(line)
+        for n, segment in enumerate(segments):
+            bullet = n > 0 or bool(_LINE_ITEM.match(segment)) or continuing
+            segment = _LINE_ITEM.sub('', segment) if n == 0 else segment
+            item: list[str] = []
+            for sentence in (x.strip() for x in _SENTENCE.findall(segment)):
+                if not sentence:
+                    continue
+                if sentence.endswith(':'):
+                    add(item)
+                    item = []
+                    close()
+                    state['heading'] = sentence
+                    bullet = True                           # what follows a heading on its own line stands under it
+                elif bullet:
+                    item.append(sentence)
+                else:
+                    close()                                 # a plain sentence ends the section above it
+                    units.append((None, sentence))
+            add(item)
+    close()
+    return units
+
+
+def quote_units(units, *patterns) -> str:
+    """The customer's own words for what `patterns` find, in order: an item that matches, or a whole section whose heading matches (the
+    heading once, then its items). Each item keeps its own end mark; one without one gets a full stop, so items never run together."""
+    out: list[str] = []
+    shown: set[str] = set()
+    for head, item in units:
+        end = item if item[-1:] in '.!?' else item + '.'
+        if head and any(p.search(head) for p in patterns):
+            if head not in shown:
+                shown.add(head)
+                out.append(head)
+            out.append(end)
+        elif any(p.search(item) for p in patterns):
+            out.append(end)
+    return ' '.join(dict.fromkeys(out))
+
+
 def _game_facts(prompt: str) -> dict[str, dict]:
     """The three game answers a request already states, in the customer's own words (never paraphrased, never invented):
     what the player does and how they win AND lose, the levels, the controls. A part the text does not state is left out,
@@ -361,14 +439,14 @@ def _game_facts(prompt: str) -> dict[str, dict]:
     from .intake.families import classify_family
     if classify_family(prompt or '') != 'game':
         return {}
-    sentences = [x.strip() for x in _SENTENCE.findall(prompt or '') if x.strip()]
+    units = request_units(prompt)
 
     def said(*patterns) -> str:
-        return ' '.join(x for x in sentences if any(p.search(x) for p in patterns))[:600]
+        return quote_units(units, *patterns)[:600]
     out = {}
     win, lose = said(_GAME_WIN), said(_GAME_LOSE)
     if win and lose:                       # one without the other is half an answer: asked, with what was said kept
-        out['game_play'] = ' '.join(dict.fromkeys(x for x in sentences if _GAME_WIN.search(x) or _GAME_LOSE.search(x)))[:600]
+        out['game_play'] = said(_GAME_WIN, _GAME_LOSE)
     if _GAME_LEVELS.search(prompt or ''):
         out['game_levels'] = said(_GAME_LEVELS)
     if _GAME_CONTROLS.search(prompt or ''):
@@ -614,7 +692,10 @@ def _ctx(brief: 'Brief') -> dict:
     with _lead.for_brief(brief):
         v['_strong'] = bool(strong_cues(brief.prompt))           # R1/8.1, read by the persistence question
     v['_stale'] = brief.hints.get('persistence_stale') == 'yes'
-    v['_unpriced'] = unpriced_keys(brief)                     # 77, read by the "unavailable" question
+    # 77, read by the "unavailable" question: only what the customer has NOT declined yet. The owner's game (2026-12-20): the led path
+    # records a decline per item (hints['declined']) without the button's field, so the question stayed pending after every item was
+    # declined and said in the summary; "כן, זה נכון" on that summary got "עדיין אי אפשר לאשר: ... איך ממשיכים?" -- a second confirm round.
+    v['_unpriced'] = pending_unavailable(brief)
     v['_image'] = bool(brief.assets.get('image'))             # an uploaded image waits for its role
     v['_storage_conflict'] = brief.hints.get('storage_conflict') == 'yes'
     return v
@@ -806,12 +887,30 @@ def _website_screens(prompt: str) -> str:
     return ', '.join(screens) if screens else 'אזורים בהתאם לבקשת הלקוח; אין להוסיף מסכי ניהול או CRUD שלא התבקשו'
 
 
+_SCREENS_HEADING = re.compile(r'^(?:ה?מסכים|screens)\s*:$', re.I)
+
+
+def _game_screens(prompt: str, limit: int = 300) -> str:
+    """A game's screens in the customer's own words: the request's "מסכים:" section when it has one, else the request itself; never a bullet
+    marker, and cut at a word (2026-12-20, "שליח הכוכבים": the row read "מסכים: בנה לי משחק ... • בצד ימין ... • צ")."""
+    units = request_units(prompt)
+    section = [(None, item) for head, item in units if head and _SCREENS_HEADING.match(head)]     # the row has its own label
+    text = ' '.join(item if item[-1:] in '.!?' else item + '.' for _, item in (section or units))
+    text = ' '.join((text or prompt or '').split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(' ', 1)[0]
+    return cut + '…'
+
+
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
     if q.recommended == '__from_request__':
         if q.field == 'goal':                    # the first business sentence, never a pasted technical line
             from .intake.text_noise import first_sentence
             return (first_sentence(brief.prompt) or brief.prompt)[:300]
-        return _website_screens(brief.prompt) if q.field == 'screens' and is_website(brief) else brief.prompt[:300]
+        if q.field == 'screens' and is_website(brief):
+            return _website_screens(brief.prompt)
+        return _game_screens(brief.prompt) if q.field == 'screens' and is_game(brief) else brief.prompt[:300]
     if q.field == 'languages' and q.field not in hints:
         # owner 2026-12-06: an English writer is not decided for ("the site will be in Hebrew"); the site follows the language the
         # customer wrote. An Arabic site is not built yet (warehouse 129 is parked), so it stays Hebrew and the chat says so.
@@ -1604,7 +1703,10 @@ def requirements_text(brief: Brief) -> str:
     if excluded:   # 77: bound into the fingerprinted contract; product_architect reads only this generated line
         lines.append(CUSTOMER_EXCLUSIONS_PREFIX + json.dumps(sorted(excluded)))
     from .build_readiness import display_name
-    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief)))
+    from .capability_dismissal import dismissed_keys, prompt_line as _dismissed_line
+    if _dismissed_line(brief):      # 2026-12-21: what the customer removed with "I did not ask for this" on the plan screen
+        lines.append(_dismissed_line(brief))
+    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief)))
     if removed:     # the customer's own words above stay as they wrote them; this says what they took out of them
         lines.append('Removed by the customer (do not build, show or mention): ' + ', '.join(removed) + '.')
     later = list(dict.fromkeys(display_name(k, 'en') for k in deferred_items(brief)))
@@ -1731,6 +1833,9 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
     excluded += [L('שמירת נתונים לאורך זמן — הנתונים בתצוגה המקדימה זמניים',
                    'Long-term data storage — preview data is temporary',
                    'حفظ البيانات على المدى الطويل — بيانات المعاينة مؤقتة')]
+    from .build_readiness import display_name       # what the customer removed with "I did not ask for this" (plain words, no warning)
+    from . import capability_dismissal as _CD
+    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]
     assumptions = [x for g in sections.values() for x in g if x['source'] in ('delegated', 'default')]
     # Plain-language semantic review before approval. Do not expose internal
     # capability keys, model diagnostics or provider pricing to the customer.

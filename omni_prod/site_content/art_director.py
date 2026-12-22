@@ -65,6 +65,10 @@ SYSTEM = (
     "`direction` one of the four art directions: each chosen for a reason that comes from the idea, not the first option.\n"
     "- `signature` is the one distinctive element of this site. `voice` is the guide the copywriter reads: how this "
     "business speaks, in Hebrew. `not` lists what this site will not be.\n"
+    "- `limits` holds the bounds the program checks, in characters per field, the number of items in `not`, the most "
+    "sections, the contrast minimums and the one direction rule: write inside them (a field outside its bounds is "
+    "refused). The `not` in `shape` shows two items because the program wants "
+    f"{DB.NOT_ITEMS[0]} to {DB.NOT_ITEMS[1]}.\n"
     "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
     "Return only the JSON object."
 )
@@ -92,6 +96,9 @@ CODE_SYSTEM = (
     "- `direction` is one of the four art directions, chosen for a reason that comes from the idea, not the first option.\n"
     "- `signature` is the one distinctive element of this product. `voice` is how this business speaks, for whoever writes "
     "its copy. `not` lists what this product will not be.\n"
+    "- `limits` holds the bounds the program checks (characters per field, the number of items in `not`, the contrast "
+    "minimums): write inside them. The `not` in `shape` shows two items because the program wants "
+    f"{DB.NOT_ITEMS[0]} to {DB.NOT_ITEMS[1]}.\n"
     "- You never change what the product does: no feature, screen, field or rule is added or removed by the brief.\n"
     "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
     "Return only the JSON object."
@@ -152,6 +159,23 @@ def brief_shape_guard(data) -> None:
                                 diagnostic={'reason': 'brief_shape', 'keys': sorted(data)[:12] if isinstance(data, dict) else []})
 
 
+def brief_limits(*, library: bool) -> dict:
+    """The bounds the validator holds the brief to, read from design_brief's own constants (never copied): the director is
+    told the same numbers the program checks, so a brief is not refused for a bound nobody stated (2026-12-17: the shape
+    example showed `not` as ONE item while the validator wants 2 to 5)."""
+    from ..section_library import DIRECTIONS
+    need = DIRECTIONS['contract']['contrast']
+    out = {'characters': {'idea': list(DB.IDEA), 'quote': list(DB.QUOTE), 'section_goal': list(DB.GOAL),
+                          'signature': list(DB.SIGNATURE), 'voice': list(DB.VOICE), 'not_item': list(DB.NOT_TEXT)},
+           'not_items': list(DB.NOT_ITEMS),
+           'min_contrast': {'ink_on_background': need['ink_on_background'], 'primary_on_background': need['primary_on_background'],
+                            'accent_on_background': need['accent_on_background'], 'text_on_primary': need['text_on_primary']}}
+    if library:
+        out['max_sections'] = DB.MAX_SECTIONS
+        out['direction_rules'] = ['elegant needs layout.hero "split"']
+    return out
+
+
 def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: str) -> dict:
     """What the director reads: the customer's words (facts blanked, as the copywriter reads them), the table's starting
     point -- offered as a guess to leave, never as the answer --, the fonts it may choose, and the choices of the shape."""
@@ -163,7 +187,7 @@ def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: s
                                                                                      'body': t['--font-family']}}
     return {'request': sheet.for_model(), 'starting_point': start, 'locked_colours': dict(locked or {}),
             'sections_offered': dict(offered), 'sections_fixed_order': (list(route.order) if route.order else None),
-            'allowed_fonts': DB.allowed_fonts(script),
+            'allowed_fonts': DB.allowed_fonts(script), 'limits': brief_limits(library=True),
             'choices': {'direction': list(DIRECTIONS['directions']), 'layout': {k: list(v) for k, v in LAYOUTS.items()},
                         'hero_art': [*ARTS, 'none'], 'placement': list(PLACEMENTS)},
             'shape': {'schema': DB.SCHEMA, 'idea': 'one Hebrew sentence', 'quote': "the customer's words, verbatim",
@@ -174,7 +198,7 @@ def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: s
                       'layout': {a: 'one of choices.layout[axis]' for a in DB.LAYOUT_AXES},
                       'hero_art': 'one of choices.hero_art', 'placement': 'one of choices.placement',
                       'signature': 'one Hebrew sentence', 'voice': 'Hebrew, for the copywriter',
-                      'not': ['what this site will not be, Hebrew'] }}
+                      'not': ['what this site will not be, Hebrew', 'a second thing it will not be, Hebrew'] }}
 
 
 def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, screens: list[str] | None) -> dict:
@@ -183,7 +207,7 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
     from ..section_library import DIRECTIONS
     return {'request': sheet.for_model(), 'starting_point': dict(start), 'locked_colours': dict(locked or {}),
             'screens_fixed_order': (list(screens) if screens else None),
-            'allowed_fonts': DB.allowed_fonts(script),
+            'allowed_fonts': DB.allowed_fonts(script), 'limits': brief_limits(library=False),
             'choices': {'direction': list(DIRECTIONS['directions'])},
             'shape': {'schema': DB.SCHEMA, 'idea': 'one sentence', 'quote': "the customer's words, verbatim",
                       'direction': 'one of choices.direction',
@@ -191,7 +215,7 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
                       'fonts': {'display': 'family', 'body': 'family'},
                       'sections': [{'key': 'the screen name', 'goal': 'the one job of this screen'}],
                       'signature': 'one sentence', 'voice': 'how this business speaks',
-                      'not': ['what this product will not be']}}
+                      'not': ['what this product will not be', 'a second thing it will not be']}}
 
 
 def build_game_payload(customer: str, *, locked, colour_words: str | None, script: str) -> dict:
@@ -207,7 +231,8 @@ def build_game_payload(customer: str, *, locked, colour_words: str | None, scrip
                       'style_anchor': 'one English sentence: style, line and shading, light, camera, detail, palette use',
                       'art': {r: 'style_anchor verbatim, then this role\'s own subject' for r in ART_ROLES},
                       'voice': "how the texts speak, the customer's language", 'sound': 'true or false',
-                      'signature': 'one sentence', 'not': ['what this game will not be']}}
+                      'signature': 'one sentence',
+                      'not': ['what this game will not be', 'a second thing it will not be']}}
 
 
 _SYSTEMS = {DB.LIBRARY: SYSTEM, DB.CODE: CODE_SYSTEM, DB.GAME: GAME_SYSTEM}

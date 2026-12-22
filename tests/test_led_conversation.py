@@ -492,6 +492,7 @@ class F_Failures(unittest.TestCase):
         self.assertEqual([t.questions for t in turns], [[], []])
         self.assertEqual([FC.question_count(t.reply) for t in turns], [0, 0])
         self.assertNotEqual(turns[0].reply, turns[1].reply)
+        self.assertEqual([t.reply for t in turns], [ML.NO_ANSWER['he'][0], ML.NO_ANSWER['he'][1]])        # one true sentence, no summary, no mode label
         self.assertTrue(any('LED_MODEL_OFF' in x for x in logs.output), logs.output)
 
     def test_f_a_garbled_model_answer_is_a_plain_message_and_the_facts_that_validated_stand(self):
@@ -619,9 +620,9 @@ class H_TheMoney(unittest.TestCase):
         svc = LedService([reply('לא אמור להיקרא')])
         with T._env('owner_led', **ENV, **self.MODEL_ON):
             sup = self.supervisor(svc)
-            for n in range(2):                                           # 2 x 0.25 = the whole cap of the conversation
+            for n in range(2):                                           # 2 x half = the whole cap of the conversation (the owner's, 2026-12-17: 5.00)
                 sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
-                                      interpretation={'fc_call': {'cost': '0.25', 'state': 'made', 'mode': 'led'}})
+                                      interpretation={'fc_call': {'cost': str(ML.LED_CONVERSATION_CAP_USD / 2), 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR') as logs:
                 turn = self.turn(sup, SITE, 'rk-cap')
             self.assertEqual(svc.reserved, [])                           # no reservation, no call
@@ -633,24 +634,38 @@ class H_TheMoney(unittest.TestCase):
         svc = LedService([reply('לא אמור להיקרא')])
         with T._env('owner_led', **ENV, **self.MODEL_ON):
             sup = self.supervisor(svc)
-            for n in range(FC.WRITER_MAX_CALLS):
+            for n in range(ML.LED_MAX_CALLS):
                 sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
                                       interpretation={'fc_call': {'cost': '0', 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod.conversation.supervisor', 'ERROR'):
                 self.turn(sup, SITE, 'rk-calls')
             self.assertEqual(svc.reserved, [])
 
-    def test_h_a_quote_above_what_is_left_is_refused_before_anything_is_reserved(self):
-        svc = LedService([reply('לא אמור להיקרא')])
+    def test_h_a_quote_above_what_is_left_no_longer_refuses_the_owners_led_call(self):
+        # the owner, 2026-12-17: the quote before a led call neither refuses it nor sets its allowance; the conversation's own bound (calls, money spent) stays
+        svc = LedService([reply('הבנתי, מסעדה. איזה סגנון תרצו?')])
         with T._env('owner_led', **ENV, **self.MODEL_ON):
             sup = self.supervisor(svc)
             sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content='קודם',
-                                  interpretation={'fc_call': {'cost': '0.4999', 'state': 'made', 'mode': 'led'}})
-            with self.assertLogs('omni_prod', 'ERROR') as logs:
-                turn = self.turn(sup, SITE, 'rk-quote')
-            self.assertEqual(svc.reserved, [])
-            self.assertTrue(any('LED_QUOTE_ABOVE_BOUND' in x for x in logs.output), logs.output)
-            self.assertEqual(FC.question_count(turn.reply), 0)
+                                  interpretation={'fc_call': {'cost': str(ML.LED_CONVERSATION_CAP_USD - Decimal('0.0001')), 'state': 'made', 'mode': 'led'}})
+            turn = self.turn(sup, SITE, 'rk-quote')
+            self.assertEqual(len(svc.reserved), 1)                         # reserved and called: a quote above what is left refuses nothing
+            self.assertEqual(svc.reserved[0]['payload']['max_tokens'], ML.LED_MAX_TOKENS)
+            self.assertEqual(turn.reply, 'הבנתי, מסעדה. איזה סגנון תרצו?')
+
+    def test_h_a_quote_bound_given_to_the_route_still_refuses_before_anything_is_reserved(self):
+        # the mechanism of the route is unchanged for whoever sets a bound (the led conversation no longer does)
+        from omni_prod.intake.worker_route import ReservedWorkerInterpreter
+        svc = LedService([reply('לא אמור להיקרא')])
+        with T._env('owner_led', **ENV, **self.MODEL_ON):
+            with _Scope(OWNER_ACCOUNT_ID):
+                route = ReservedWorkerInterpreter(svc, lambda rid: None, account_id=OWNER_ACCOUNT_ID, project_id=PROJECT, request_key='rk-b',
+                                                  caps=B.Caps(Decimal('50')), max_quote_usd=Decimal('0.0001'))
+                with self.assertLogs('omni_prod', 'ERROR') as logs:
+                    out = route.interpret(SITE, None)
+        self.assertEqual(svc.reserved, [])
+        self.assertTrue(any('LED_QUOTE_ABOVE_BOUND' in x for x in logs.output), logs.output)
+        self.assertTrue(any('above the bound' in str(n) for n in out.dropped), out.dropped)
 
     def test_h_a_call_whose_cost_is_unknown_is_counted_at_its_worst_case(self):
         class Interp:
@@ -669,7 +684,7 @@ class H_TheMoney(unittest.TestCase):
                 brief = d.start(STARS, d.GUIDED)
                 user = I.contextual_user('א' * 2000, brief, [{'role': 'customer', 'content': 'ד' * 500}] * 4, {'builds_now': ['website']}, ctx)
                 quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation')
-        self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)
+        self.assertLess(quote.amount_usd, ML.LED_CALL_MAX_USD)
 
 
 class I_AFuzz(unittest.TestCase):
@@ -868,7 +883,7 @@ class N_TheQuoteOnTheOwnersProfile(unittest.TestCase):
                                                       'customer_excluded': [], 'summary': {'shown': False, 'current': False}}
                 user = I.contextual_user(STARS[:1500], brief, [{'role': 'customer', 'content': 'ד' * 300}] * 4, {'builds_now': ['website', 'game'], 'not_yet': ['x'] * 6}, ctx)
                 quote = B.quote(system=I.system_for(), user=user, max_tokens=ML.LED_MAX_TOKENS, task='conversation', venice_profile=profile)
-        self.assertLess(quote.amount_usd, FC.WRITER_CALL_MAX_USD)           # measured 0.0486 (0.0530 before the prompt was shortened)
+        self.assertLess(quote.amount_usd, ML.LED_CALL_MAX_USD)              # the owner's bound of 2026-12-17 (0.50); the quote is measured in test_led_owner_no_caps
 
 
 class O_Round3(unittest.TestCase):
@@ -914,7 +929,7 @@ class O_Round3(unittest.TestCase):
             first = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=SITE, lang='he', request_key='k1')
             for n in range(2):
                 sup.store.add_message(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, role='assistant', content=f'קודם {n}',
-                                      interpretation={'fc_call': {'cost': '0.25', 'state': 'made', 'mode': 'led'}})
+                                      interpretation={'fc_call': {'cost': str(ML.LED_CONVERSATION_CAP_USD / 2), 'state': 'made', 'mode': 'led'}})
             with self.assertLogs('omni_prod', 'ERROR'):
                 capped = sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message='כן', lang='he', request_key='k2')
         self.assertNotIn('העומס אצל ספק המודל', capped.reply)
@@ -953,20 +968,6 @@ class O_Round3(unittest.TestCase):
     def test_o_a_price_page_is_not_a_price_and_a_number_with_a_price_word_is(self):
         self.assertEqual(ML.drop_money_status('נוסיף עמוד מחירים לתפריט.')[0], 'נוסיף עמוד מחירים לתפריט.')
         self.assertEqual(ML.drop_money_status('המחיר הוא 30 ליום.')[0], '')
-
-    def test_o_a_paid_route_without_a_quote_bound_fails_loudly_and_makes_no_call(self):
-        svc = LedService([reply('לא אמור להיקרא')])
-        from omni_prod.conversation import supervisor as S
-        with T._env('owner_led', **ENV, **H_TheMoney.MODEL_ON):
-            base = R._Supervisor(H.ScriptedModel())
-
-            class Live(S.ConversationSupervisor):
-                def _interpreter(self, *a, **k):
-                    return type('NoBound', (), {'name': 'x', 'interpret': lambda s, m, b=None: (_ for _ in ()).throw(AssertionError('a call was made'))})()
-            sup = Live(briefs=base.briefs, store=base.store, reservations=svc, enqueue=lambda rid: None)
-            with self.assertLogs('omni_prod', 'ERROR') as logs:
-                sup.turn(project_id=PROJECT, account_id=OWNER_ACCOUNT_ID, message=SITE, lang='he', request_key='k')
-        self.assertTrue(any('LED_NO_QUOTE_BOUND' in x for x in logs.output), logs.output)
 
 
 GYM = 'אני רוצה אתר לחדר כושר שלי בשם "כוח". עם לוח שעות, טלפון 03-5551234, וטופס הרשמה לשיעורי ניסיון.'
@@ -1044,11 +1045,13 @@ class P_Round4(unittest.TestCase):
         turns, _s, metas, _x = drive([SITE, 'תוסיף גלריה'], script)
         self.assertTrue(metas[1]['led']['progress'])
 
-    def test_p_a_failure_never_says_the_same_text_twice_however_many_times(self):                              # S-4
+    def test_p_a_failure_never_says_the_same_text_twice_in_a_row_however_many_times(self):                      # S-4
         with self.assertLogs('omni_prod', 'ERROR'):
             turns, _s, _m, _x = drive([SITE, 'כן', 'כן', 'כן', 'כן', 'כן', 'כן', 'כן'], None, model=ModelOff())
         texts = [ML.normal(t.reply) for t in turns]
-        self.assertEqual(len(set(texts)), len(texts), texts)
+        self.assertTrue(all(a != b for a, b in zip(texts, texts[1:])), texts)
+        self.assertTrue(set(texts) <= {ML.normal(x) for x in ML.NO_ANSWER['he']}, texts)       # review of 8c2f930c S-1: only the failure wordings, never "no change was recognised", never numbered
+        self.assertEqual({ML.normal(x) for x in ML.NO_ANSWER['he']}, set(texts[:3]))            # the three wordings are used in turn
 
     def test_p_a_negation_with_words_in_the_middle_is_not_quoted_as_an_exclusion(self):
         for text in ('אין בעיה שתהיה התחברות', 'לא יהיה אתר בלי התחברות', 'אסור שיהיה אתר בלי התחברות', 'בלי התחברות זה לא יעבוד, צריך התחברות',

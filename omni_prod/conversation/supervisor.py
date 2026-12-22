@@ -232,6 +232,30 @@ _GAME_MULTI_NOTE = {
 }
 
 
+# The owner's game "שליח הכוכבים" (2026-12-20): "השיא נשמר בטלפון גם אחרי שסוגרים" asked for the ONE thing the kit saves (the best score, on the
+# device), yet its "נשמר" was read as a storing cue and the summary said saving a season or progress "is not built". A sentence that saves only the
+# best score is no such request; one that also names progress, a season or a level still is.
+_BEST_SCORE = re.compile(r'(?<![א-ת])[הבול]?שיא(?:\s+(?:ה)?אישי)?(?![א-ת])|\bhigh[\s-]?score|\bbest\s+score|أعلى\s+نتيجة', re.I)
+# Second review of #840: no list of devices or items (an iPad, a tablet, friends, skins are all "more"). A sentence saves ONLY the best score when,
+# after its best score, its saving verb, "on the phone / on the device" and "even after closing" are taken out, no word of its own is left.
+_BEST_ONLY_PARTS = re.compile(
+    r'(?<![א-ת\w])(?:'
+    r'[הבול]?שיא(?:\s+(?:ה)?אישי)?|high[\s-]?score|best\s+score|personal\s+best|record|أعلى\s+نتيجة|'      # the best score
+    r'נשמר|נשמרת|נשמרים|יישמר|ישמר|תישמר|נשמור|שומר|שומרת|שומרים|לשמור|נשאר|נשארת|is|are|gets?|stays?|saved|kept|stored|remembered|'
+    r'(?:ב|על\s+ה)?(?:טלפון|מכשיר|נייד)(?:\s+(?:שלי|שלו|שלך|של\s+השחקן))?|on\s+(?:the|this|my|your)\s+(?:phone|device)|locally|'
+    r'גם|אחרי|ש?סוגרים|סגירה|את|של|ו|even|after|closing|you|close|it|the|game|app|המשחק|האפליקציה|and|بعد|على|الجهاز|يحفظ|تُحفظ'
+    r')(?![א-ת\w])', re.I)
+_STORAGE_SENTENCE = re.compile(r'[^.!?\n•]+')
+
+
+def _beyond_best_score(text: str) -> str:
+    """`text` without its sentences that save only the best score on the device (which the kit does save: nothing to say about it). Any other
+    word left in such a sentence -- a cloud, an account, an iPad, friends, coins, skins -- keeps it, and the storage note is said."""
+    def best_only(sentence: str) -> bool:
+        return bool(_BEST_SCORE.search(sentence)) and not re.search(r'[א-ت\w]{2,}', _BEST_ONLY_PARTS.sub(' ', sentence).replace('-', ' '))
+    return ' '.join(x for x in _STORAGE_SENTENCE.findall(text or '') if not best_only(x))
+
+
 def _game_storage_note(brief, lang: str) -> list[str]:
     """Review of #783 (B-1, S-3, round 2 S-1): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
     game_free/studio.js; one player per page). A request for a saved season or progress, a shared table, a profile or play online, said with or
@@ -244,11 +268,28 @@ def _game_storage_note(brief, lang: str) -> list[str]:
     text = d.customer_text(brief)
     kept = strip_negated(text) or ''
     out = []
-    if strong_cues(text) or _GAME_ONLINE.search(kept):
+    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):
         out.append(_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en'])
     if _GAME_MULTI.search(kept):
         out.append(_GAME_MULTI_NOTE[lang if lang in _GAME_MULTI_NOTE else 'en'])
     return out
+
+
+# The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a game is built in 2D for now. When the customer's words ask for 3D (a 3D token not
+# negated and not said as a look, or first-person play: intake.families.asks_for_3d_game), the summary they approve says it in one line, and the
+# build goes on in 2D: never a refusal and never a "cannot be built" line.
+_GAME_3D_NOTE = {
+    'he': 'כרגע אנחנו בונים משחקים דו־ממדיים; המשחק ייבנה בדו־ממד.',
+    'en': 'For now we build 2D games; this game is built in 2D.',
+    'ar': 'نبني حاليًا ألعابًا ثنائية الأبعاد؛ ستُبنى هذه اللعبة بالأبعاد الثنائية.',
+}
+
+
+def _game_3d_note(brief, lang: str) -> list[str]:
+    if not d.is_game(brief):
+        return []
+    from ..intake.families import asks_for_3d_game
+    return [_GAME_3D_NOTE[lang if lang in _GAME_3D_NOTE else 'en']] if asks_for_3d_game(d.customer_text(brief)) else []
 
 
 def _picture_notes(brief, lang: str) -> list[str]:
@@ -1194,7 +1235,16 @@ class ConversationSupervisor:
             else:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
+        from .. import capability_dismissal as CD
+        for k in CD.dismissed_keys(row.brief):             # 2026-12-21: what the customer removed with "I did not ask for this" / "בלי": said in the spec they approve
+            name = R.display_name(k, lang)
+            if name not in said:
+                said.add(name)
+                excluded.append(f'أزلتم {name} من الخطة، لذلك لن يُبنى.' if lang == 'ar' else
+                                f'את {name} הסרתם מהתוכנית, ולכן זה לא ייבנה.' if lang == 'he' else
+                                f'You removed {name} from the plan, so it is not built.')
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
+        excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
@@ -1351,16 +1401,31 @@ class ConversationSupervisor:
             if items:
                 answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
                 intent = 'answer'
+        # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
+        # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
+        removal_said = None
+        if row and not answers and message and not attachments:
+            removed = self._chat_removal(project_id, account_id, row, message, lang)
+            if removed is not None:
+                row, removal_said = removed
+                answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
         if attachments and not message and not answers:
             intent = 'attachment'
-        if intent == 'attachment' and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
+        led_alone = intent == 'attachment' and self._led_typed(project_id, message, answers, attachments, alone=True)    # a picture alone, led
+        if intent == 'attachment' and not led_alone and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
             intent = 'requirements'   # an image alone, before anything was built, is part of the request: never dropped
         turn = Turn(intent, lang, '')
         if intent == 'attachment':
             turn.brief_row = row
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
+            if led_alone:
+                # a picture alone in a led conversation (the owner, 2026-12-19): the model reads it and answers; the fixed "no analysis yet" text is
+                # not said (it was false once the picture had a reading)
+                turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            if removal_said:
+                turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
             if proposal:
@@ -1420,6 +1485,9 @@ class ConversationSupervisor:
                                          and _bindable_images(attachments) else 'attached_kept']}
         if attachments and intent != 'attachment':
             turn.reply = (turn.reply + ' ' + T['attached_note'].format(n=T['images'](len(attachments)))).strip()
+            unread = ML.unread_note(attachments, lang) if getattr(turn, 'led', False) else ''
+            if unread:                    # a picture with no reading is said so by the platform, whatever the model wrote
+                turn.reply = (turn.reply + ' ' + unread).strip()
         if turn.blocked and turn.plan is None:              # blocked before gate 1: edit the spec (there is no plan)
             if not any(a['type'] in ('edit_requirements', 'open_requirements') for a in turn.actions):
                 turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
@@ -1870,6 +1938,12 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
             turn.interpretation = {**(turn.interpretation or {}), 'interpreter': interp.interpreter}
+            if getattr(interp, 'led_attempts', None) is not None:
+                # a led call (`_led_retry` ran): a question answered by the model, or a refused product type, ends the turn here, BEFORE `_led_reply` records
+                # the call, so the conversation's bound would never count it (review of 8c03e2ee, B-1)
+                record = ConversationSupervisor._led_call_record(interp, None)
+                if record:
+                    turn.interpretation = {**turn.interpretation, 'fc_call': record}
         return turn
 
     def _route_output(self, row, message, lang, account_id=None, model_family=None) -> Turn | None:
@@ -1951,7 +2025,7 @@ class ConversationSupervisor:
             # closing reply (D10 review). Decided before the lane and the quote.
             if led_typed and not closed:
                 try:       # the same bounds as the writer of #778 (estimates), checked BEFORE the call, failing closed
-                    led_bound = FC.writer_bound(led_messages)
+                    led_bound = ML.led_bound(led_messages)
                 except FC.CallBoundExceeded as exc:
                     logging.getLogger(__name__).error('LED_CALL_BOUND project=%s %s', project_id, exc)
             led_capped = led_typed and not closed and led_bound is None
@@ -1964,14 +2038,16 @@ class ConversationSupervisor:
             source.platform = _platform_truth(account_id)
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
+                if attachments:                           # what each attached picture shows (its one reading), or why it was not read
+                    led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
-                if hasattr(source, 'max_quote_usd'):
-                    source.max_quote_usd = led_bound      # a quote above what is left of the conversation's cap is refused before any call
-                elif self.reservations is not None and not isinstance(source, DeterministicInterpreter):
-                    logging.getLogger(__name__).error('LED_NO_QUOTE_BOUND project=%s: %s cannot be given the call bound; no call is made',
-                                                      project_id, type(source).__name__)
-                    source = _AtLimit('budget', 'a led call without a quote bound is refused', source='led_cap')
+                # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
+                # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
+                # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
+                # stay: they are accounting and the loop's limit, not a refusal of the owner's answer on a quote.
             interp = source.interpret(message, row.brief if row else None)
+            if led_typed and not closed and not led_capped:
+                interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2531,15 +2607,15 @@ class ConversationSupervisor:
     # ------------------------------------------------------------------------------ the model-led turn (OMNI_INTAKE_CONVERSATION=owner_led)
     # The model's reply STANDS; this layer checks it (the customer's quotes, the declared defaults, what the platform cannot build, the price, the
     # fingerprint, the approve action, the bounds of intake/model_led.py). Design: docs/design/model_led_intake_2026-12-16.md, slice 2.
-    def _led_typed(self, project_id, message, answers, attachments) -> bool:
-        """A led turn covers typed text before the first built version. A card answer, an attachment or a built version fall through to the
-        `owner` behaviour, loudly."""
+    def _led_typed(self, project_id, message, answers, attachments, alone=False) -> bool:
+        """A led turn covers typed text, and a picture with or without text (the model reads it: led.attachments), before the first built version.
+        A card answer or a built version fall through to the `owner` behaviour, loudly (LED_FALLTHROUGH)."""
         if not FC.led():
             return False
         log = logging.getLogger(__name__)
-        if answers or attachments or not message:
-            if answers or attachments:
-                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers' if answers else 'attachment')
+        if answers or (not message and not alone):
+            if answers:        # an attachment no longer falls through (the owner, 2026-12-19): the model reads it (led.attachments)
+                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers')
             return False
         try:
             has_version = bool((self.context(project_id) or {}).get('latest_version_id'))
@@ -2549,6 +2625,77 @@ class ConversationSupervisor:
             log.warning('LED_FALLTHROUGH project=%s reason=has_version', project_id)
             return False
         return True
+
+    def _bind_picture_alone(self, project_id, account_id, row, attachments):
+        """What `_requirements` does with a picture before anything was built (and what the old path did for a picture alone): bind it to the brief as its
+        image, its role to be decided, unless that image is already decided. No brief yet: nothing to bind to, and the picture stays in the conversation."""
+        images = _bindable_images(attachments)
+        if row is None or not images:
+            return row
+        decided = {img.get('sha256') for img in row.brief.assets.get('images') or ()}
+        fresh = [a for a in images if a['sha256'] not in decided]
+        if not fresh:
+            return row
+        a = fresh[-1]
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        if (brief.assets.get('image') or {}).get('sha256') != a['sha256']:
+            for f in d.IMAGE_FIELDS:
+                brief.fields.pop(f, None)
+            brief.hints.pop('image_change', None)
+            brief.assets['image'] = {k: a.get(k) for k in ('id', 'sha256', 'mime', 'size_bytes', 'width', 'height')}
+            return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+        return row
+
+    def _led_picture_alone(self, project_id, account_id, row, lang, T, attachments, request_key) -> Turn:
+        """A picture with no text, in a led conversation: ONE model call (the same bounds, key and cost record as a led turn), the model answers from the
+        reading of the picture, and the brief gets nothing but the picture bound to it (`_bind_picture_alone`, as the old path did). The limits are said
+        as a led turn says them: the conversation's cost cap by `_led_capped`, a closed or daily-paused conversation by `_closing_turn` (and the limit is
+        stored with the reply); a model that gave nothing usable is said as `_led_failed` says it, never as "there is no image analysis"."""
+        log = logging.getLogger(__name__)
+        turn = Turn('attachment', lang, '')
+        turn.led = True
+        row = self._bind_picture_alone(project_id, account_id, row, attachments)     # a picture alone is still part of the request, as before
+        turn.brief_row = row
+        messages = self._messages(project_id)
+        closed = self._closed(project_id)
+        try:
+            bound = None if closed else ML.led_bound(messages)
+        except FC.CallBoundExceeded as exc:
+            log.error('LED_CALL_BOUND project=%s %s', project_id, exc)
+            bound = None
+        capped = not closed and bound is None
+        source = (_AtLimit(closed, 'the conversation was closed at its limit', source='closed') if closed else
+                  _AtLimit('budget', 'the led conversation reached its call cap', source='led_cap') if capped else
+                  self._interpreter(project_id, account_id, request_key, task='conversation'))
+        source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
+                          if not (m.get('interpretation') or {}).get('system')][-4:]
+        source.platform = _platform_truth(account_id)
+        if not closed and not capped:
+            led_ctx = self._led_state(row, messages, lang, '')
+            led_ctx['attachments'] = ML.attachment_facts(attachments)
+            source.led = led_ctx
+        interp = source.interpret('', row.brief if row else None)
+        if not closed and not capped:
+            interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
+        record = self._led_call_record(interp, bound)
+        turn.interpretation = {'picture_alone': True, **({'fc_call': record} if record else {})}
+        turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+        turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
+        limit = self._turn_limit(project_id, interp, {})
+        if limit is not None and limit.get('kind') == 'budget':
+            # the limit is stored with the reply, as a text turn stores it: `_closed` reads it, and the next message finds the conversation closed
+            turn.interpretation = {**turn.interpretation, 'limit': {'kind': 'budget', 'source': limit.get('source', 'led_cap')}}
+            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap: said, with the summary when the request names one
+        if limit is not None:
+            return self._closing_turn(project_id, turn, row, limit, [], lang, T)      # closed or paused for the day: said, and the limit is stored
+        if str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip():
+            turn.reply = interp.reply.strip()
+            unread = ML.unread_note(attachments, lang)
+            if unread:                    # the same sentence as above: the platform says it, whatever the model wrote
+                turn.reply = (turn.reply + ' ' + unread).strip()
+        else:
+            turn.reply = T['model_refused'] if _provider_refused(interp) else ML.no_answer(lang, messages)
+        return turn
 
     def _led_unbuildable(self, row, lang) -> list:
         """[(token, name)] of what the feasibility gate finds blocked for this request AND the conversation may exclude (sign-in, integrations)."""
@@ -2574,27 +2721,59 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
+        """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
+        answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
+        allowance and a key of its own (a new reservation, a new settled cost). Every call is counted against the conversation's bound before it is made.
+        The returned interpretation is the LAST attempt's; the earlier ones are on `led_attempts` (their cost and number are recorded with the turn)."""
+        log = logging.getLogger(__name__)
+        tries = [interp]
+        for n, tokens in enumerate(ML.LED_RETRY_TOKENS, start=1):
+            if not ML.retry_wanted(tries[-1]) or _provider_refused(tries[-1]):
+                break
+            spent = ML.attempts_record(tries)
+            try:
+                ML.led_bound([*led_messages, {'role': 'assistant', 'interpretation': {'fc_call': spent}}] if spent else led_messages)
+            except FC.CallBoundExceeded as exc:
+                log.error('LED_RETRY_BOUND project=%s attempt=%s %s', project_id, n, exc)
+                break
+            again = self._interpreter(project_id, account_id, f'{request_key}:retry{n}' if request_key else None, task=(lane.get('task') or 'conversation'))
+            if again is source or not hasattr(again, 'led_max_tokens'):
+                break                                          # the same route object (no key of its own) or a route that cannot take an allowance
+            again.history, again.platform, again.led = source.history, source.platform, getattr(source, 'led', None)
+            again.led_max_tokens = tokens
+            kind, note = _model_failure(tries[-1])
+            log.warning('LED_RETRY project=%s attempt=%s after=%s max_tokens=%s note=%s', project_id, n, kind, tokens, note)
+            tries.append(again.interpret(message, brief))
+        final = tries[-1]
+        final.led_attempts = tries[:-1]
+        return final
+
     @staticmethod
     def _led_call_record(interp, bound) -> dict | None:
-        """The call this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
-        worst case (the bound it was told) when the cost is unknown or the call failed. None when no paid call was made."""
-        if interp is None or not (getattr(interp, 'reservation_id', None) or getattr(interp, 'cost_usd', None) is not None):
-            return None
+        """The call(s) this turn made, for the conversation's cap: `fc_call`, the same record the writer keeps, at its settled cost, or at the
+        worst case (the bound it was told) when the cost is unknown or the call failed; a turn that asked the model again records them all (`calls`).
+        None when no paid call was made."""
+        if getattr(interp, 'led_attempts', None):
+            return ML.attempts_record([*interp.led_attempts, interp])
+        if interp is None or not getattr(interp, 'reservation_id', None):
+            return None               # no reservation, no paid call (a turn closed at a limit, or read by the rules, is not counted as a call)
         try:
             cost = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             if cost is not None and (not cost.is_finite() or cost < 0):
                 cost = None
         except Exception:
             cost = None
-        record = {'cost': str(cost if cost is not None else (bound or FC.WRITER_CALL_MAX_USD)), 'mode': 'led',
+        record = {'cost': str(cost if cost is not None else (bound or ML.LED_CALL_MAX_USD)), 'mode': 'led',
                   'state': 'made' if cost is not None else 'attempted'}
         if getattr(interp, 'reservation_id', None):
             record['reservation_id'] = interp.reservation_id
         return record
 
     def _led_capped(self, project_id, account_id, row, lang, T, turn):
-        """The conversation's cost cap (or a message too long to quote under it): never "the model provider is busy". The platform says what happened in
-        one line and, when the request names what is wanted, closes with the summary, the price and the button, built from the brief with no model."""
+        """The conversation's own bound (its calls or its money, ML.led_bound) was reached: the platform says what happened in one line and, when the
+        request names what is wanted, closes with the summary, the price and the button, built from the brief with no model. This is the loop's limit
+        being said, never a ready-made text in place of a model answer (that case is `_led_failed`, after the model was asked again)."""
         log = logging.getLogger(__name__)
         log.error('LED_CAPPED project=%s', project_id)
         turn.questions, turn.asked_in_words = [], []
@@ -2611,21 +2790,20 @@ class ConversationSupervisor:
         return turn
 
     def _led_failed(self, project_id, turn, row, interp, lang, T):
-        """F1-F4: the model gave nothing usable. A plain message, no question, no default invented; the facts the reading half validated stand."""
+        """The model gave nothing usable even after it was asked again (`_led_retry`). The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל": no ready-made
+        answer, no summary built from rules in its place, no "the provider is busy" and no mode label; ONE true sentence, and the facts the reading half
+        validated stand. A refusal of the provider (no credit, a refused key) is said as it is."""
         log = logging.getLogger(__name__)
         refused = _provider_refused(interp)
         kind, note = _model_failure(interp)
-        turn.reply = T[dict(refused='model_refused', cut='model_cut', garbled='model_garbled').get(kind, 'model_unavailable')]
+        turn.reply = T['model_refused'] if refused else ML.no_answer(lang, self._messages(project_id))
         turn.questions, turn.asked_in_words = [], []
-        used = ML.previous_replies(self._messages(project_id))
-        if ML.normal(turn.reply) in used:          # the same failure again: never the same text twice, and never "nothing changed"
-            turn.reply = ML.failure_variant(lang, used) or turn.reply
         if os.getenv('OMNI_INTAKE_MODEL') != '1':
             log.error('LED_MODEL_OFF project=%s: the led conversation needs the model route (OMNI_INTAKE_MODEL=1)', project_id)
         if refused:
             log.error('INTAKE_PROVIDER_REFUSED project=%s reason=%s', project_id, refused)
-        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s note=%s', project_id, kind,
-                  getattr(interp, 'reservation_id', None), note)
+        log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s attempts=%s note=%s', project_id, kind,
+                  getattr(interp, 'reservation_id', None), 1 + len(getattr(interp, 'led_attempts', None) or ()), note)
         turn.interpretation = {**(turn.interpretation or {}), 'led': {'failed': kind, 'question': False, 'progress': False}}
         turn.brief_row = row
         return turn
@@ -3063,6 +3241,31 @@ class ConversationSupervisor:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
 
+    def _chat_removal(self, project_id, account_id, row, message, lang):
+        """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
+        screen's button (capability_dismissal.with_dismissed); a model is never called."""
+        from . import chat_removal as CR
+        from .. import capability_dismissal as CD
+        if self.admission is None or not row.complete or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
+            return None
+        try:
+            preview = self.admission(project_id, row, lang) or {}
+        except Exception:      # a bug here never silences the conversation
+            logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
+            return None
+        blocked = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
+                                     for k in b.get('capability_keys') or []))
+        plan_keys = [c['key'] for c in preview.get('capabilities') or [] if c.get('key')]
+        have = CD.dismissed_keys(row.brief)
+        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have)
+        if reading is None:
+            return None
+        if reading.keys:
+            keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),
+                                   expected_revision=row.revision)
+        return row, CR.say(reading, lang)
+
     def _led_unpriced(self, project_id, account_id, row, lang):
         """The capabilities the admission check finds unpriced and the conversation may exclude are declared excluded (the same exclusion the
         "build without it" button records), never asked. What cannot be excluded (infrastructure) stays for _unpriced_gate to say."""
@@ -3482,6 +3685,8 @@ class ConversationSupervisor:
         """The model's words for this reply, checked (free_conversation.compose_reply), or None when no writer is set. The call that was made
         is recorded on the reply (`fc_call`) whatever came of it, so the conversation's cap counts it."""
         writer = self._fc_writer(project_id, request_key) if read_ok else None
+        if writer is not None and FC.led():
+            writer = None      # a led turn: the model's own reply stands, no second model call words it (it doubled the calls of a question turn, review of 8c03e2ee B-1)
         if writer is None:
             return None
         brief = turn.brief_row.brief if turn.brief_row is not None else None

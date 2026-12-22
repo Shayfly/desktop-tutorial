@@ -17,27 +17,83 @@ about itself, so a model that under-reports cannot loop:
   LED_ASK_AT_MOST          an item is asked at most this many times; a further ask is stripped and the item gets its declared default
   LED_NO_PROGRESS_AT_MOST  this many consecutive replies that ask and changed nothing close the open items with declared defaults and
                            show the summary (the third reply, not a fourth)
-  the money                the same caps as the writer of #778/#783 (free_conversation.WRITER_CALL_MAX_USD, _CONVERSATION_CAP_USD,
-                           _MAX_CALLS: the author's ESTIMATES, not signed by the owner), checked BEFORE the call, failing closed, counted
-                           from the stored `fc_call` records
+  the money                the owner's own caps for HIS led conversation (LED_CALL_MAX_USD, LED_CONVERSATION_CAP_USD, LED_MAX_CALLS; the
+                           owner, 2026-12-17: "שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח. שתמיד המודל עונה."),
+                           checked BEFORE the call, failing closed, counted from the stored `fc_call` records. They are not limits on a
+                           sound conversation; they are the loop's bound (CLAUDE.md section 3) and the owner may remove them
 """
 from __future__ import annotations
 
 import logging
 import re
+from decimal import Decimal
 
 from . import free_conversation as FC
 
 LED_ASK_AT_MOST = 2
 LED_NO_PROGRESS_AT_MOST = 3
-LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn (the worst-case quote must fit WRITER_CALL_MAX_USD)
-LED_MAX_TOKENS = 700                 # what a led reply may use: short prose + a few proposals / changes (the summary card is the platform's)
-LED_PROMPT_VERSION = 'intake-prompt/9-led'
+LED_CONTEXT_CHARS = 4000             # the context the model reads in a led turn (the worst-case quote must fit LED_CALL_MAX_USD)
+# The owner, 2026-12-17 (chat, relayed by the orchestrating session): "שאין הגבלה של מילים ותווים וטוקנים ולא הגבלה של שום דבר. הכל פתוח.
+# שתמיד המודל עונה." A money decision for HIS account only: the led conversation runs on the owner's account alone (free_conversation.led()),
+# and the writer of #778/#783 keeps its own WRITER_* bounds. 700 tokens cut a Hebrew JSON in production (finish_reason=max_tokens, twice).
+LED_MAX_TOKENS = 4000                # what a led reply may use; the catalogue's claude-sonnet-5-5 allows 64000 (infra/worker-host/model-catalog.json)
+LED_CALL_MAX_USD = Decimal('0.10')   # what a call of unknown cost (a failed one, or one whose price could not be read) counts as against the cap: the worst-case quote of a 4000-token call, 0.0821, rounded up (review of 8c03e2ee, N-3: at 0.50 ten failed calls closed a conversation with nothing spent). It refuses nothing: the quote before a led call blocks nothing (the owner, 2026-12-17: "תבטל את זה"); was the quote bound 0.05
+LED_CONVERSATION_CAP_USD = Decimal('5.00')   # was 0.50
+LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the money says)
+# The owner, 2026-12-17 (relayed): "תמיד המודל צריך להיות פעיל, אין מצב כזה שלא!!!" When a led call fails or is cut, the MODEL is asked again, silently,
+# before anything else is said: at most this many more calls in one turn, each with a higher output allowance than the one before. Every attempt is a
+# call of its own (its own reservation, its own settled cost) and is counted against the conversation's bound like any other.
+LED_RETRY_TOKENS = (8000, 16000)
+LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
 LED_PROSE_CHARS = 700
 
 _LOG = logging.getLogger(__name__)
+
+
+def attempts_record(interps) -> dict | None:
+    """The `fc_call` record of ONE turn's model calls (the first call and every silent retry): the sum of what they cost (a call of unknown cost counts
+    at LED_CALL_MAX_USD, its worst case) and how many were made. None when no paid call was made."""
+    cost, calls, last, unknown = Decimal('0'), 0, None, False
+    for interp in interps:
+        if interp is None or not getattr(interp, 'reservation_id', None):
+            continue                  # no reservation, no paid call: a limit or a deterministic reading is not counted as a call
+        try:
+            one = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+            if one is not None and (not one.is_finite() or one < 0):
+                one = None
+        except Exception:
+            one = None
+        unknown = unknown or one is None
+        cost += LED_CALL_MAX_USD if one is None else one
+        calls += 1
+        last = getattr(interp, 'reservation_id', None) or last
+    if not calls:
+        return None
+    record = {'cost': str(cost), 'mode': 'led', 'state': 'attempted' if unknown else 'made'}
+    if calls > 1:
+        record['calls'] = calls
+    if last:
+        record['reservation_id'] = last
+    return record
+
+
+def retry_wanted(interp) -> bool:
+    """Did a led call end with nothing to use, so that the model should be asked again (silently, before any text is said)? A call that was made
+    (a reservation exists) and gave no usable reply, whose failure is not a refusal of the provider (no credit, a refused key: asking again
+    cannot help) and not a limit of the conversation (a budget, a turn cap, the call bound)."""
+    if interp is None or getattr(interp, 'limit', None) is not None or not getattr(interp, 'reservation_id', None):
+        return False
+    if str(getattr(interp, 'interpreter', '')).startswith('model') and str(getattr(interp, 'reply', '') or '').strip():
+        return False
+    notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
+    return not any('above the bound' in n for n in notes)
+
+
+def led_bound(messages) -> Decimal:
+    """The writer's fail-closed bound (free_conversation.writer_bound), with the led conversation's own three limits. It decides whether a call may be made (calls, money already spent); the quote of the call is NOT checked against it."""
+    return FC.writer_bound(messages, per_call=LED_CALL_MAX_USD, cap=LED_CONVERSATION_CAP_USD, max_calls=LED_MAX_CALLS)
 
 LED_SYSTEM = (
     ' LED MODE: you LEAD this conversation like a person who follows the customer\'s brief; the app only checks you. These rules win over the rules above. '
@@ -53,7 +109,77 @@ LED_SYSTEM = (
     '6. What is in context.led.cannot_build_here or context.platform.not_yet is not built here: never promise it; say once that it is not included and the rest '
     'goes on; it never holds the customer. '
     '7. A typed "yes" approves nothing: the button under the summary does; say so once. '
-    '8. context.led.not_recorded were refused for lack of the customer\'s words: do not state them as decided.')
+    '8. context.led.not_recorded were refused for lack of the customer\'s words: do not state them as decided. '
+    '9. OUTPUT: the whole JSON under 450 tokens (a cut answer is lost): "reply" at most 350 characters; proposals only for facts of the CURRENT message, '
+    '"evidence" at most 60 characters; "changes"/"asks" only when needed; no key twice.')
+
+
+# The owner, 2026-12-19: "הוא בכלל לא קורא את התמונה ומה יש בה ... פשוט שהמודל יקרא את זה, וזהו" -- open, not about a character. A picture the customer
+# attaches is given to the model as what the one vision reading (image_reading.py, #803) said it shows, or as "not read" with the reason. Rule 10.
+LED_SYSTEM = LED_SYSTEM + (
+    ' 10. ATTACHMENTS: context.led.attachments lists the pictures attached to THIS message. Each has "reading" (what the picture shows: subject, style, '
+    'colours, layout; made once by a vision model, and it is ALL you know of the picture) or "not_read" (the reason). With a reading, answer like a person who '
+    'looked: say what it shows, and use it when the customer points at it ("like this", "in this style"); never ask what is in a picture you have a reading of; '
+    'never claim to see more than the reading says. With "not_read", say plainly you could not read it and ask for a few words about it; never pretend.')
+LED_PROMPT_VERSION = 'intake-prompt/9-led-c'          # rule 10 (attachments) was added to the led text
+
+ATTACH_MAX = 3                       # pictures given to the model in one turn (the rest are listed as not_read: over_limit)
+ATTACH_LISTED = 20                   # = attachments.MAX_PER_MESSAGE: the most a message can carry
+ATTACH_FIELD_CHARS = 700             # the description of one picture, in all (its own bounds are image_reading.MAX_*)
+
+
+def attachment_facts(attachments) -> list[dict]:
+    """The `led.attachments` section of the context (data only): per picture, the stored reading or the reason it has none. A reading counts only when
+    image_reading.saw() says so; everything else is `not_read` with a reason (an image_reading code, `pending`, `no_reading` or `unknown`). Never an
+    empty reading, never a guess."""
+    import json
+    from .. import image_reading as IR
+    out = []
+    for i, a in enumerate(list(attachments or ())[:ATTACH_LISTED]):
+        if i >= ATTACH_MAX:          # beyond the bound: listed, never read, and the platform says so (over_limit)
+            out.append({'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12], 'not_read': 'over_limit'})
+            continue
+        reading = (a.get('annotation') or {}).get('reading') if isinstance(a, dict) else None
+        item = {'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12]}
+        if IR.saw(reading):
+            desc = reading['description']
+            whole = {k: desc.get(k) for k in ('subject', 'style', 'colours', 'layout')}
+            item['reading'] = whole if len(json.dumps(whole, ensure_ascii=False)) <= ATTACH_FIELD_CHARS else {'subject': str(desc.get('subject'))[:ATTACH_FIELD_CHARS]}
+        else:
+            code = reading.get('code') if isinstance(reading, dict) else None
+            status = reading.get('status') if isinstance(reading, dict) else None
+            item['not_read'] = code if code in IR.CODES else ('pending' if status == 'pending' else ('no_reading' if not reading else 'unknown'))
+        out.append(item)
+    return out
+
+
+UNREAD_NOTE = {
+    'he': 'לא הצלחתי לקרוא את התמונה ({why}), ולכן מה שאמרתי לא מבוסס עליה. תכתבו לי כמה מילים עליה ואמשיך משם.',
+    'en': 'I could not read the picture ({why}), so what I said is not based on it. Tell me a few words about it and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة الصورة ({why})، لذلك ما قلته لا يعتمد عليها. اكتبوا لي بضع كلمات عنها وسأتابع من هناك.'}
+UNREAD_NOTE_MANY = {            # more than one picture in the message: never "the picture"
+    'he': 'לא הצלחתי לקרוא את כל התמונות ({why}), ולכן מה שאמרתי לא מבוסס על כולן. תכתבו לי כמה מילים על מה שלא נקרא ואמשיך משם.',
+    'en': 'I could not read all of the pictures ({why}), so what I said is not based on all of them. Tell me a few words about the ones not read and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة كل الصور ({why})، لذلك ما قلته لا يعتمد عليها كلها. اكتبوا لي بضع كلمات عن التي لم تُقرأ وسأتابع من هناك.'}
+UNREAD_WHY = {
+    'he': {'no_reading': 'הקריאה לא פעילה', 'pending': 'היא עדיין נקראת', 'not_connected': 'הקריאה לא מחוברת כרגע', 'cap': 'הגעתי לתקרת הקריאות של הפרויקט',
+           'busy': 'הקריאה עסוקה כרגע', 'unreadable': 'היא לא ברורה לי', 'protected': 'היא כוללת שם מוגן שלא אתאר', 'unknown': 'היא לא נקראה', 'over_limit': 'קראתי רק את שלוש הראשונות'},
+    'en': {'no_reading': 'reading is not active', 'pending': 'it is still being read', 'not_connected': 'reading is not connected right now',
+           'cap': 'the reading cap of the project was reached', 'busy': 'reading is busy right now', 'unreadable': 'it is not clear to me',
+           'protected': 'it contains a protected name I will not describe', 'unknown': 'it was not read', 'over_limit': 'I read only the first three'},
+    'ar': {'no_reading': 'القراءة غير مفعّلة', 'pending': 'ما زالت قيد القراءة', 'not_connected': 'القراءة غير متصلة حالياً',
+           'cap': 'تم بلوغ سقف القراءة للمشروع', 'busy': 'القراءة مشغولة حالياً', 'unreadable': 'غير واضحة لي',
+           'protected': 'تحتوي على اسم محمي لن أصفه', 'unknown': 'لم تُقرأ', 'over_limit': 'قرأت الثلاث الأولى فقط'}}
+
+
+def unread_note(attachments, lang: str) -> str:
+    """The sentence the PLATFORM adds to a led reply when a picture of the turn has no reading, whatever the model said: deterministic, so a failed
+    reading is never passed off as a look (the model is also told, rule 10, but its words are not what this depends on). '' when every picture was read."""
+    lang = lang if lang in ('he', 'ar') else 'en'
+    facts = attachment_facts(attachments)
+    why = [f['not_read'] for f in facts if 'not_read' in f]
+    table = UNREAD_NOTE_MANY if len(facts) > 1 else UNREAD_NOTE
+    return table[lang].format(why='; '.join(UNREAD_WHY[lang][w] for w in dict.fromkeys(why))) if why else ''
 
 
 def system(base: str) -> str:
@@ -279,41 +405,6 @@ def point_at_button(lang: str, used: set) -> str | None:
     return None
 
 
-# The model gave nothing usable twice (or more) in a row: the platform's message never repeats word for word, and it never claims "nothing changed".
-FAILURE_AGAIN = {
-    'he': ('עדיין לא הצלחתי לענות. מה שכתבתם נשמר ושום דבר לא חויב. אפשר לשלוח שוב בעוד רגע.',
-           'ניסיתי שוב ועדיין לא הצלחתי. מה שכתבתם נשמר. נסו שוב מאוחר יותר, או כתבו את אותו דבר במילים אחרות.',
-           'גם הפעם לא הגעתי לתשובה. כל מה שכתבתם שמור, ואין חיוב. אפשר לחכות כמה דקות ולכתוב לי שוב.',
-           'המערכת עדיין לא מגיבה אליי. הבקשה שלכם שמורה כמו שהיא. נסו שוב קצת מאוחר יותר.',
-           'לא הצלחתי גם בניסיון הזה, והבקשה נשארת שמורה. כשתרצו, כתבו לי שוב ואמשיך מאותו מקום.'),
-    'en': ('I still could not answer. What you wrote is saved and nothing was charged. You can send it again in a moment.',
-           'I tried again and still could not. What you wrote is saved. Try again later, or write the same thing in other words.',
-           'Again no answer from me. All you wrote is kept and nothing is charged. Wait a few minutes and write to me again.',
-           'The system is still not answering me. Your request is kept as it is. Please try again a little later.',
-           'I could not this time either, and your request stays saved. Write to me again whenever you like and I go on from here.'),
-    'ar': ('ما زلت غير قادر على الرد. ما كتبتموه محفوظ ولم يُحتسب أي شيء. يمكنكم إرساله مرة أخرى بعد قليل.',
-           'حاولت مرة أخرى وما زلت غير قادر. ما كتبتموه محفوظ. جرّبوا لاحقاً، أو اكتبوا الشيء نفسه بكلمات أخرى.',
-           'لم أصل إلى إجابة هذه المرة أيضاً. كل ما كتبتموه محفوظ ولا يوجد أي خصم. انتظروا بضع دقائق واكتبوا لي مجدداً.',
-           'النظام ما زال لا يستجيب لي. طلبكم محفوظ كما هو. حاولوا مرة أخرى بعد قليل.',
-           'لم أنجح في هذه المحاولة أيضاً، وطلبكم يبقى محفوظاً. اكتبوا لي متى شئتم وسأتابع من هنا.')}
-_FAILURE_COUNT = {'he': 'ניסיון {n}: ', 'en': 'Attempt {n}: ', 'ar': 'المحاولة {n}: '}
-
-
-def failure_variant(lang: str, used: set) -> str:
-    """A failure text never said before in this conversation: the wordings in turn, then (the wordings used up) the last one with its attempt number --
-    never the same text twice, whatever the number of failures (review of #788, S-4)."""
-    key = lang if lang in ('he', 'ar') else 'en'
-    for text in FAILURE_AGAIN[key]:
-        if normal(text) not in used:
-            return text
-    n = len(used) + 1
-    while True:
-        text = _FAILURE_COUNT[key].format(n=n) + FAILURE_AGAIN[key][-1]
-        if normal(text) not in used:
-            return text
-        n += 1
-
-
 # What the customer's own words EXCLUDE ("אין התחברות", "בלי תשלומים", "אין איסוף מידע אישי"): the deterministic negation reader (free_conversation.excluded_topics)
 # decides, never the model. The decision is the customer's quote, shown in the summary as "from your request", and it is never asked.
 EXCLUDED_NAMES = {'login': 'התחברות', 'payment': 'תשלומים', 'personal': 'איסוף פרטים אישיים'}
@@ -480,3 +571,30 @@ def chosen_note(field: str, value, lang: str):
     said = {('access_scope', 'internal_link'): ACCESS_CHOSEN['internal_link'], ('access_scope', 'no_personal'): ACCESS_CHOSEN['no_personal'],
             ('personal_data', 'no'): PERSONAL_NO_CHOSEN}.get((field, value))
     return said['he' if lang == 'he' else 'en'] if said else None
+
+
+# 2026-12-17 (production, the owner's first led turns): the model's JSON was cut at its output allowance, and the owner, "תמיד המודל צריך להיות פעיל".
+# The model is asked again, silently (supervisor._led_retry); only when every attempt failed the customer hears ONE true sentence: no ready-made answer,
+# no summary built from rules in its place, no "the provider is busy", no mode label.
+NO_ANSWER = {'he': ('המודל לא ענה הפעם. שלחו שוב את ההודעה.',
+                    'גם הפעם המודל לא ענה. אפשר לשלוח את ההודעה שוב.',
+                    'שוב לא הגיעה תשובה מהמודל. נסו לשלוח את ההודעה עוד פעם.'),
+             'en': ('The model did not answer this time. Please send your message again.',
+                    'The model did not answer this time either. You can send your message again.',
+                    'Again no answer came from the model. Please try sending your message once more.'),
+             'ar': ('لم يردّ النموذج هذه المرة. أرسلوا رسالتكم مرة أخرى.',
+                    'لم يردّ النموذج هذه المرة أيضاً. يمكنكم إرسال رسالتكم مجدداً.',
+                    'لم تصل إجابة من النموذج مرة أخرى. جرّبوا إرسال رسالتكم مرة أخرى.')}
+
+
+def no_answer(lang: str, messages) -> str:
+    """The one sentence of a final failure: the first wording not said yet in this conversation; when all were said, the first wording that is not the
+    LAST reply (so a failure never repeats the reply before it, however many fail in a row; never numbered). Review of 8c2f930c, S-1: the old rule
+    came back to the first wording, `_not_repeated` then replaced it with "no change was recognised", which is false."""
+    table = NO_ANSWER[lang if lang in ('he', 'ar') else 'en']
+    used = previous_replies(messages)
+    unused = [text for text in table if normal(text) not in used]
+    if unused:
+        return unused[0]
+    last = next((normal(str(m.get('content') or '')) for m in reversed(list(messages)) if m.get('role') == 'assistant'), '')
+    return next((text for text in table if normal(text) != last), table[0])

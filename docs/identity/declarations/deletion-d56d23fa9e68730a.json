@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/google_image.py",
+ "deleted_sha256": "b6d52a7e54e7cdcc2ad9dfb287215f1bdc58d28f23aa260db4747c5113863111",
+ "reason": "one header line: the key is sent as api_key(env) returns it, cleaned and checked, instead of the raw setting, whose line end made the error print the key",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e6d002d6 (2026-12-22)."
+}

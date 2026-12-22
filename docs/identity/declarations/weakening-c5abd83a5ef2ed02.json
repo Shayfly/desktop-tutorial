@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_modification_failure_screen.py",
+ "line_sha256": "3f0f06a717b0c8fdb1a2f60e932f0a25c7de9c6ff78c0ebbe71302eb1966f86b",
+ "count": 1,
+ "reason": "the new class ThePlanScreenBlockers carries the file's existing browser-availability guard (the same unittest.skipUnless(HAVE_BROWSER, ...) as the class above it): it skips only on a machine with no Python playwright. In browser-python's modification-screen job a skip fails (tests/test_modification_failure_screen_in_ci.py), so it cannot be skipped where it matters; it skips no test in an environment that has a browser",
+ "pr": "849",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 81a5ffa7 (2026-12-20)."
+}

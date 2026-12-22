@@ -1,0 +1,59 @@
+{
+ "pr": "ci-pip-cache",
+ "sha256": [
+  "tests/test_ci_pip_cache.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the validate-checks job loses its pip cache: every run downloads the wheels again",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "          cache: pip\n          cache-dependency-path: |\n            requirements-production.txt\n            requirements-test.txt\n      - name: Install dependencies\n        run: python -m pip install -r requirements-production.txt -r requirements-test.txt\n      # C31",
+     "new": "          cache-dependency-path: |\n            requirements-production.txt\n            requirements-test.txt\n      - name: Install dependencies\n        run: python -m pip install -r requirements-production.txt -r requirements-test.txt\n      # C31"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_pip_cache.py"
+   ],
+   "expect_failed": [
+    "test_every_setup_python_before_the_requirements_install_restores_the_pip_cache"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the cache key stops covering the test requirements: a changed test dependency would restore a stale cache",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "            requirements-test.txt\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_pip_cache.py"
+   ],
+   "expect_failed": [
+    "test_every_setup_python_before_the_requirements_install_restores_the_pip_cache"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a validate-shard job loses its pip cache (#845 split validate; the shards install too)",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "          cache: pip\n          cache-dependency-path: |\n            requirements-production.txt\n            requirements-test.txt\n      - name: Install dependencies\n        run: python -m pip install -r requirements-production.txt -r requirements-test.txt\n      # C34",
+     "new": "          cache-dependency-path: |\n            requirements-production.txt\n            requirements-test.txt\n      - name: Install dependencies\n        run: python -m pip install -r requirements-production.txt -r requirements-test.txt\n      # C34"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_pip_cache.py"
+   ],
+   "expect_failed": [
+    "test_every_setup_python_before_the_requirements_install_restores_the_pip_cache"
+   ]
+  }
+ ]
+}

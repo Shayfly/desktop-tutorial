@@ -175,7 +175,7 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "        kind = _product_kind(target_keys)\n",
+     "old": "        kind = _product_kind(target_keys, customer_text)\n",
      "new": "        kind = 'site'  # NEGATIVE CONTROL\n"
     }
    ],

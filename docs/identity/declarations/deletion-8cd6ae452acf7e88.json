@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/media_provider_layer.json",
+ "deleted_sha256": "5818c61a21158181ed7e0ea7a9be988d87341fafe28a6198a626a27426c75a50",
+ "reason": "control NC3 follows the new production list and the renamed test; it still proves that a provider added without an owner decision is caught",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e6d002d6 (2026-12-22)."
+}

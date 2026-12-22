@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "fb0f9f03fbea708d4d983d039e052cbaa1eadf6837cddc8b493c222615240ac7",
+ "reason": "Crew design skills: 3 lines deleted in skills_runtime.py: the signature and the return of skills_for and the 'chosen = skills_for(role)' line of guidance_for. skills_for is re-written with an optional kind parameter whose default (None) returns exactly the same skills for every skill that has no kinds (all 20 of WEB_SKILLS); guidance_for keeps its signature and now delegates to guidance_for_kind(role, None), the same text.",
+ "pr": "821",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head c53378e9 (2026-12-20)."
+}

@@ -15,6 +15,15 @@ around it. At most 1 hero and STAGES backgrounds are asked: 6 calls.
 
 The hero is drawn on a flat chroma-key green (#00ff00) because the model returns no transparency: the kit keys the green out in the browser
 (studio.js `g.hero()`), so the picture needs no image editor on the worker.
+
+Every other visual (the owner 2026-12-20: "גוגל יצייר את הכול ... מסכים לו להוסיף עד 20 פריטים, אויבים רקעים ואת כל מה שצריך"): the game model names the
+sprites its game needs in its answer (`sprites`: role, kind, look; `parse_sprites`), and `draw_sprites` asks the provider for each one as a TRANSPARENT
+picture (the transparent model and check of omni_prod/game_kit/art.py, reused: `check_image`), in one style: every prompt of the game starts with the same
+`style_anchor`, and with OMNI_GAME_ART_REFERENCE=player (game_kit.art.reference_mode, default off) the hero is sent as a reference image. The game draws
+a sprite with g.drawSprite(c, role, x, y, h, opts, fallback): the generated picture when there is one, the code-drawn `fallback` only when that role fell
+back. At most MAX_IMAGES (40) pictures per game, the hero and the stage backgrounds included (`_take_slot`, in code): a role past the cap is drawn in code
+and the report says so. The idempotency key is the build and the role, so a repair round (the same ArtResult) and a resumed build (the provider's
+journal) pay nothing again. The report lists every role: its source (google or fallback), the reason of a fallback and its quoted_usd.
 """
 from __future__ import annotations
 
@@ -22,6 +31,9 @@ import base64
 import hashlib
 import os
 from dataclasses import dataclass, field
+import re
+import threading
+import time
 from decimal import Decimal
 
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
@@ -36,10 +48,34 @@ STAGE_MOODS = ('bright morning, the first easy area, fresh colours', 'busy midda
 MAX_PHOTO_SIDE = 1024
 MAX_IMAGE_BYTES = 360_000          # one picture as carried: six of them stay under the repository's size bound
 # Spend caps, checked BEFORE each request on the provider's own quote (fail closed: an unpriced quote is refused, so nothing is sent without a number).
-# Per image 0.20 USD and per build 1.00 USD: the build's own cap is 2 USD for a customer (pricing), so the art takes at most half of it; the owner's account
+# Per image 0.20 USD and per build 1.50 USD (1.00 until 2026-12-21): the build's own cap is 2 USD for a customer (pricing), but this module runs only for the owner's account; the owner's account
 # is exempt from that cap and keeps only the runaway bound (25 USD, 400 calls), so these two are this module's own, not a restatement of pricing.
-# 6 pictures at up to 0.20 would be 1.20: the sixth is refused once 1.00 is spent, and says so in the report.
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.00')
+# A picture over the cap is refused before any request once the quoted total would pass MAX_BUILD_USD, and the report says so.
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('1.50')
+# The owner 2026-12-20: at most 20 generated pictures per game, the hero and the stage backgrounds included; raised to 40 by the owner 2026-12-21 ("אם זה בעיה,
+# אז תגדיל את זה ל-40 ציורים"), owner's account only (this module runs only when OMNI_GAME_FREE_ART is on). At the worker's approved 0.0336 USD a picture
+# 40 of them quote 1.344 USD (an estimate), which MAX_BUILD_USD of 1.00 would have cut at the 30th picture (29 x 0.0336 = 0.9744, 30 x 0.0336 = 1.008). So MAX_BUILD_USD is 1.50:
+# the owner 2026-12-21: 40 pictures; 1.50 USD derives from that order (estimate: 1.344 USD at most, by the picture price in code). Not raised past 1.50; MAX_IMAGE_USD and pricing.FOUNDER_SAFETY_* are untouched.
+MAX_IMAGES = 40
+SPRITE_KINDS = ('hero', 'enemy', 'boss', 'obstacle', 'collectible', 'powerup', 'projectile', 'npc', 'prop', 'pose')
+# The pose series of the hero (owner's account only, like every picture here): the hero is the idle pose, and these four are the same character in other poses. Each is
+# a sprite of kind 'pose' whose role is `<hero role>-<suffix>`; it is ALWAYS sent the hero picture as its reference (whatever OMNI_GAME_ART_REFERENCE says), and they
+# count inside MAX_IMAGES. The floor below is checked at import: one hero, the stage backgrounds and the poses never take more than MAX_IMAGES - OTHER_FLOOR, so
+# enemies, obstacles and items keep OTHER_FLOOR pictures in a game with ONE hero (a constant, not a default: raising MAX_POSES past it raises at import). A pose series is
+# asked only for a game with one hero (_pose_refusal); a hero added after the poses were paid is under the ordinary cap of MAX_IMAGES, with no floor promise.
+POSE_SUFFIXES = ('walk-a', 'walk-b', 'jump', 'action')
+MAX_POSES = len(POSE_SUFFIXES)
+OTHER_FLOOR = 10
+if 1 + STAGES + MAX_POSES + OTHER_FLOOR > MAX_IMAGES:
+    raise ValueError(f'the hero, {STAGES} backgrounds and {MAX_POSES} poses leave fewer than {OTHER_FLOOR} of the {MAX_IMAGES} pictures for the rest of the game')
+SPRITE_PATH = 'assets/148ai-sprite-{role}.png'
+ROLE_RE = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*')      # fullmatch: '$' would let 'bat\n' through
+MAX_ROLE_CHARS, MAX_LOOK_CHARS = 24, 300
+MAX_SPRITE_BYTES = 160_000         # one sprite as carried: 5 stages, a hero and 14 sprites stay under 4.5 MB
+SPRITE_SIDES = (512, 384, 320, 256)
+# The coordinator's review of #842 (S7): the sprites of one round are asked at most ART_PARALLEL at a time and within ART_BUDGET_S seconds of wall
+# clock; a role not done by then is drawn in code (its reason says so) and the build goes on. A later round reuses a picture that landed late.
+ART_PARALLEL, ART_BUDGET_S = 4, 240.0
 
 
 @dataclass
@@ -51,6 +87,8 @@ class ArtPlan:
     photo: tuple | None = None
     consent: str | None = None
     photo_note: str | None = None        # why no photo was sent when the customer gave pictures (several, or none of them marked as the person)
+    video: object = None                 # game_video.Studio for game_video.make_clip; None unless OMNI_GAME_VIDEO=owner and the build is the owner's
+    ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
 
 
 class ArtError(RuntimeError):
@@ -61,6 +99,15 @@ def art_mode(env=None) -> str:
     raw = ((os.environ if env is None else env).get('OMNI_GAME_FREE_ART') or 'off').strip().lower()
     if raw not in ART_MODES:
         raise ValueError(f'OMNI_GAME_FREE_ART must be one of {list(ART_MODES)}, not {raw!r}')
+    return raw
+
+
+def sheets_mode(env=None) -> str:
+    """OMNI_GAME_SHEETS: 'off' (default) or 'on'. The animation sheets cost money (step 1: at most 2 pictures a game, the hero's, on top of the others, inside the same cap of MAX_IMAGES and MAX_BUILD_USD), so they
+    are asked only when the owner's environment says so, and only where the art itself is on (art_enabled). Any other value raises: a flag is never read as off by accident."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_SHEETS') or 'off').strip().lower()
+    if raw not in ('off', 'on'):
+        raise ValueError(f'OMNI_GAME_SHEETS must be one of [\'off\', \'on\'], not {raw!r}')
     return raw
 
 
@@ -75,19 +122,317 @@ def art_enabled(account_id, env=None) -> bool:
 
 def consent_text(account_id) -> str:
     """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
-    return f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero; sent once to the image provider'
+    # The provider connector keeps only the first 300 characters of this text beside each request that shows a person (providers/google_image.py: reference_consent[:300]), so the sentence
+    # about the reference and the pose series comes FIRST; the rest follows. tests/test_game_free_poses.py reads the real record.
+    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero. The cartoon (not the photo) may be sent to the image provider as the reference '
+            f'of the game\'s other pictures, including the pose series, up to {MAX_IMAGES} pictures per game. The photo itself is sent to make the cartoon hero: once in the preview (whether or not '
+            f'you approve the cartoon afterwards; retrying the same preview does not send it again unless the provider refused or rate-limited that attempt), and once more in every build that '
+            f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects')
+
+
+STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
+         'light from the top left, the same proportions and rendering in every picture')
+
+
+def style_anchor(english: str) -> str:
+    """The first line of EVERY picture's prompt in one game (the hero, the backgrounds, the sprites): the same words verbatim, so the pictures are asked as one set."""
+    return f'Art style for every picture of this game ({english.rstrip(".")}): {STYLE}.'
 
 
 def hero_prompt(english: str) -> str:
-    return ('Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
+    return (style_anchor(english) + '\n'
+            'Turn the person in the attached photo into a full-body 2D cartoon game character: keep the face, hair, skin tone and expression recognisable and friendly, '
             'thick clean outlines, soft cel shading, a big head, a simple outfit that fits this game: ' + english.rstrip('.') + '. '
-            'Standing, facing right, the whole body in view. The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
+            'Standing, facing right, the whole body in view. ' + NO_GEAR + ' The background is one flat, solid, bright green (#00ff00), with no ground, no shadow and nothing else. ' + NEGATIVE)
+
+
+# The walkway every stage background is ASKED to have (owner 2026-12-21, plan step 1): the band of the picture, as fractions of its height from the top, where the characters
+# stand. It is what the REQUEST to Google says, declared in .omni/art.json per stage (walk_top, walk_bottom) with WALK_BASIS; nobody measured the picture.
+WALK_TOP, WALK_BOTTOM = 0.67, 0.95
+WALK_BASIS = 'declared by the request to Google, not measured'
+# The aspect ratio every stage background is ASKED at (one picture per stage, whatever the screen). The kit draws it as a cover fit anchored to the BOTTOM (art.js backdrop), so the
+# walkway band stays visible on any screen; declared in .omni/art.json per stage (stage_ratio) and what the connector receives is checked against it.
+STAGE_RATIO = '16:9'
+# The note every picture of a character carries (hero, pose, friendly character), with NO exception (the owner's basketball build, 2026-12-21: a hero holding a ball in his picture and a moving ball
+# beside him are two balls): what the game moves separately is its own picture (a ball is an item of its own), never part of a character.
+NO_GEAR = ('The ball, the hoop or the goal, and any vehicle or weapon that the game moves separately are separate objects and are NEVER drawn in a character picture, '
+           'not even held in the hand or at the foot.')
+# The note every obstacle or prop carries: a big object (a goal, a gate) drawn from the side, flat, standing on the floor line and no bigger than OBJECT_MAX_RATIO heroes tall.
+OBJECT_MAX_RATIO = 2
+OBJECT_NOTE = (f'Seen straight from the side, flat (no three-quarter view, no perspective), standing on a flat ground line at the bottom of the picture, '
+               f'and at the scale it has next to the hero: at most {OBJECT_MAX_RATIO} times the height of the hero.')
 
 
 def stage_prompt(english: str, n: int, total: int) -> str:
     mood = STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]
-    return (f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
-            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground, a clear empty area at the bottom for characters to stand on), no characters, no UI. ' + NEGATIVE)
+    return (style_anchor(english) + '\n'
+            f'An illustrated side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
+            'Wide painterly cartoon scene with layered depth (far hills or skyline, middle ground), no characters, no UI. '
+            f'The ground the characters walk on is ONE continuous, flat, empty walkway that runs the whole width of the picture and fills the band from {WALK_TOP:.0%} to {WALK_BOTTOM:.0%} of the picture height '
+            'measured from the top (the lower third): a painted street, floor or path seen from the side with texture, markings and soft shadow, and NOTHING standing on it or crossing it: '
+            'no objects, no posts, no stalls, no people, no steps and no gaps. ' + NEGATIVE)
+
+
+_KIND_WORDS = {'hero': 'the hero (the character the player controls)', 'enemy': 'an enemy', 'boss': 'a boss enemy, bigger and more menacing',
+               'obstacle': 'an obstacle', 'collectible': 'a collectible item', 'powerup': 'a power-up item', 'projectile': 'a projectile',
+               'npc': 'a friendly character', 'prop': 'a prop of the world', 'pose': 'the hero (the same character the player controls) in another pose'}
+_ISOLATED = ('isolated on a fully transparent background, nothing behind it: no scenery, no backdrop, no floor, no shadow, no frame, no border, '
+             'no checkerboard pattern')
+
+
+# A pose is NOT asked as a transparent picture (reference + transparency is not documented by Google): it is drawn on a flat green like the hero and keyed out here (key_pose).
+_GREEN = 'on one flat, solid, bright green background (#00ff00): no ground, no shadow, no scenery, no frame, nothing else, and no green anywhere on the character'
+
+
+def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False) -> str:
+    """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
+    a transparent background, game_kit.art)."""
+    lines = [style_anchor(english),
+             f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
+             f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
+    if kind in ('hero', 'pose', 'npc'):
+        lines.append(NO_GEAR)
+    if kind in ('obstacle', 'prop'):
+        lines.append(OBJECT_NOTE)
+    if kind == 'pose':
+        if not reference:
+            raise ValueError('a pose is always asked with the hero as its reference')
+        lines.append('The attached image is the hero of this same game. Draw the SAME character: the same face, hair, outfit, colours, proportions, line and rendering; '
+                     'only the pose changes. Same side view facing right, the same scale, the feet on the same baseline.')
+    elif reference:
+        lines.append('The attached image is the hero of this same game: match its art style, line, rendering and palette'
+                     + ('.' if kind == 'hero' else '; draw this subject, not the hero.'))
+    return '\n'.join(lines + [NEGATIVE])
+
+
+POSE_MIN_BORDER_KEYED = 0.90        # of the pixels on the picture's outer ring, the share the key must remove: less means the background is not the flat green
+POSE_MIN_CLEAR, POSE_MIN_FIGURE = 0.05, 0.02       # of all the pixels: at least this much is background (cleared) and at least this much is the character (kept)
+POSE_ASPECT_TOLERANCE = 0.15
+POSE_RATIOS = {'1:1': 1.0, '2:3': 2 / 3, '3:4': 3 / 4, '4:5': 4 / 5, '9:16': 9 / 16, '3:2': 3 / 2, '4:3': 4 / 3, '5:4': 5 / 4, '16:9': 16 / 9}   # the ratios the Google connector accepts that fit a character
+POSE_MAX_SIDE = 720                # the keyed picture is at most this tall (the same bound as the hero's keyOut)
+
+
+def pose_ratio(reference: bytes) -> str:
+    """The aspect ratio to ask a pose at: the supported one closest to the shape of its reference, so the pose comes back the hero's shape (key_pose refuses a pose of another shape)."""
+    import io
+    import math
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(reference)).size
+    best = min(POSE_RATIOS, key=lambda r: abs(math.log((w / h) / POSE_RATIOS[r])))
+    off = abs((w / h) / POSE_RATIOS[best] - 1)
+    if off > POSE_ASPECT_TOLERANCE:          # asked BEFORE any request: a shape Google cannot draw would be paid for and then refused by key_pose
+        raise ArtError(f'the hero picture is {w}x{h}: no ratio Google draws is within {POSE_ASPECT_TOLERANCE:.0%} of its shape (nearest {best}, off by {off:.0%}), so no pose is asked')
+    return best       # |pose width/height / hero width/height - 1|: a pose of another shape than its reference is not the same character at the same scale
+
+
+def key_pose(data: bytes, reference: bytes) -> bytes:
+    """The pose picture Google drew on flat green, as a transparent PNG: the same key as the hero's in the browser (studio.js keyOut: green dominance over the larger of red
+    and blue, a soft edge, the green spill taken off the edge), run here so every refusal is a number the build report can carry. Raises ArtError (fail closed, the pose is
+    drawn in code with the reason) when the picture is not the hero's shape, when its background was not the flat green (the ring of the picture is not cleared), when
+    nothing was cleared or nothing was kept."""
+    import io
+    from PIL import Image, UnidentifiedImageError
+    try:
+        im, ref = Image.open(io.BytesIO(data)), Image.open(io.BytesIO(reference))
+        im.load()
+        ref_w, ref_h = ref.size
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ArtError(f'the pose or its reference is not an image: {exc}') from exc
+    w, h = im.size
+    shape = (w / h) / (ref_w / ref_h)
+    if abs(shape - 1) > POSE_ASPECT_TOLERANCE:
+        raise ArtError(f'the pose is {w}x{h} and its reference {ref_w}x{ref_h}: not the same shape (off by {abs(shape - 1):.0%}, at most {POSE_ASPECT_TOLERANCE:.0%})')
+    if h > POSE_MAX_SIDE:
+        im = im.resize((max(1, round(w * POSE_MAX_SIDE / h)), POSE_MAX_SIDE), Image.LANCZOS)
+        w, h = im.size
+    raw = im.convert('RGB').tobytes()
+    px = list(zip(raw[0::3], raw[1::3], raw[2::3]))
+    out, cleared, kept = [], 0, 0
+    for r, g, b in px:
+        dom, a = g - max(r, b), 255
+        if g > 90 and dom > 36:
+            a = round(255 * min(1.0, max(0.0, 1 - (dom - 36) / 70)))
+        if 0 < a < 255 or dom > 14:
+            g = min(g, max(r, b) + 8)
+        out.append((r, g, b, a))
+        cleared += a == 0
+        kept += a > 40
+    ring = [i for i in range(w * h) if i % w < 2 or i % w >= w - 2 or i // w < 2 or i // w >= h - 2]
+    share = sum(1 for i in ring if out[i][3] == 0) / max(1, len(ring))
+    if share < POSE_MIN_BORDER_KEYED:
+        raise ArtError(f'the pose has no flat green background: only {share:.0%} of its outer ring was cleared by the key (at least {POSE_MIN_BORDER_KEYED:.0%})')
+    if cleared / (w * h) < POSE_MIN_CLEAR or kept / (w * h) < POSE_MIN_FIGURE:
+        raise ArtError(f'after the key the pose is {cleared / (w * h):.0%} clear and {kept / (w * h):.0%} character: not a character on a green ground')
+    keyed = Image.new('RGBA', (w, h))
+    keyed.putdata(out)
+    buf = io.BytesIO()
+    keyed.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+# ---- the animation sheet (owner 2026-12-21, "real animation"; step 1, a sheet of frames from Google): ONE picture of a character in a 2x2 grid of four frames of one action, cut here
+# into four pictures. Drawn on flat green with the character's picture as the reference (like a pose) and keyed per cell with key_pose. The numbers below are ESTIMATES, not measured
+# on a real sheet: they are tuned after the first real sheet of the owner.
+SHEET_GRID = (2, 2)                                   # columns, rows: the cells in reading order
+SHEET_FRAMES = SHEET_GRID[0] * SHEET_GRID[1]
+SHEET_RATIO = '1:1'                                   # what the request to Google carries (a strip of 4x1 is not a ratio the connector accepts)
+SHEET_FOOT_TOLERANCE = 0.04                           # the feet (the bottom of the character) of the four cells may differ by this share of a cell's height
+SHEET_MIN_FIGURE = 0.05                               # of a cell's pixels, the least the character keeps after the key
+SHEET_EDGE = 1                                        # pixels from a cell's edge that the character must not reach
+SHEET_ACTIONS = {                                     # the frames asked, in reading order: fixed here, not chosen by the model
+    'walk': 'mid-stride with the left foot forward, the passing pose with the feet together, mid-stride with the right foot forward, the passing pose with the feet together',
+    'action': 'the wind-up, the strike at its peak, the follow-through, back to the standing pose',
+}
+SHEET_MIN_DIFFERENCE = 0.01                           # the two frames that differ most must differ in this share of the box's pixels (their silhouettes): four copies of one picture are not an animation
+SHEET_BASIS = 'estimate, not measured: tuned after the first real sheet'
+
+
+def sheet_prompt(english: str, action: str) -> str:
+    """The prompt of an animation sheet: the same character four times, in a 2x2 grid, one flat green ground. The attached image is the character."""
+    if action not in SHEET_ACTIONS:
+        raise ValueError(f'a sheet is one of {sorted(SHEET_ACTIONS)}, not {action!r}')
+    return '\n'.join([
+        style_anchor(english),
+        'A character animation sheet for this game. The attached image is the character of this same game. Draw the SAME character (the same face, hair, outfit, colours, '
+        'proportions, line and rendering) four times, in a 2 by 2 grid of four equal square cells, in reading order: ' + SHEET_ACTIONS[action] + '.',
+        'Each cell holds ONE whole character, the same size in all four cells, facing right, with the feet on the same horizontal line at the bottom of its cell and an empty margin '
+        'around it that touches no edge of the cell and no line between the cells. ' + _GREEN + '; no text, no numbers and no grid lines.',
+        NO_GEAR,
+        NEGATIVE])
+
+
+def key_sheet(data: bytes) -> list[bytes]:
+    """The four transparent PNGs of a sheet Google drew on flat green. Raises ArtError, naming the cell, when the picture is not an image or not square enough for the grid, when a cell
+    has no flat green ground or is empty (key_pose), when the character touches the edge of its cell (a frame cut off), or when the feet of the four cells are not on one line (within
+    SHEET_FOOT_TOLERANCE of a cell's height). One failing cell fails the whole sheet: the build never draws a frame in code and never swaps in another picture."""
+    import io
+    from PIL import Image, UnidentifiedImageError
+    try:
+        sheet = Image.open(io.BytesIO(data))
+        sheet.load()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ArtError(f'the sheet is not an image: {exc}') from exc
+    cols, rows = SHEET_GRID
+    w, h = sheet.size
+    if abs((w / h) - 1) > POSE_ASPECT_TOLERANCE:
+        raise ArtError(f'the sheet is {w}x{h}: not the square it was asked at (off by {abs(w / h - 1):.0%}, at most {POSE_ASPECT_TOLERANCE:.0%})')
+    cw, ch = w // cols, h // rows
+    frames, feet = [], []
+    for i in range(cols * rows):
+        x, y = (i % cols) * cw, (i // cols) * ch
+        buf = io.BytesIO()
+        sheet.crop((x, y, x + cw, y + ch)).convert('RGB').save(buf, format='PNG')
+        cell = buf.getvalue()
+        try:
+            keyed = key_pose(cell, cell)
+        except ArtError as exc:
+            raise ArtError(f'sheet cell {i + 1} of {cols * rows}: {exc}') from exc
+        im = Image.open(io.BytesIO(keyed))
+        alpha = im.getchannel('A').point(lambda a: 255 if a > 40 else 0)
+        box = alpha.getbbox()
+        if box is None or alpha.histogram()[255] / (im.width * im.height) < SHEET_MIN_FIGURE:
+            raise ArtError(f'sheet cell {i + 1} of {cols * rows} is empty: less than {SHEET_MIN_FIGURE:.0%} of it is the character')
+        if box[0] <= SHEET_EDGE or box[1] <= SHEET_EDGE or box[2] >= im.width - SHEET_EDGE or box[3] >= im.height - SHEET_EDGE:
+            raise ArtError(f'sheet cell {i + 1} of {cols * rows}: the character touches the edge of its cell (box {box} of {im.width}x{im.height}): a frame cut off')
+        frames.append((im, box))
+        feet.append(box[3] / im.height)
+    if max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:
+        raise ArtError(f'the feet of the {len(feet)} frames are not on one line: they differ by {max(feet) - min(feet):.1%} of a cell, at most {SHEET_FOOT_TOLERANCE:.0%} ({SHEET_BASIS})')
+    # every frame is cut to the SAME box (the union of the four characters): the cell's empty margin goes, the frames keep their place against each other (the feet stay on one line)
+    # and the picture is as tight as its frames: NOT as tight as the idle sprite (which keeps the margin Google drew), so studio.js measures the figure of each picture in the browser and draws
+    # the body of every state at one size with its feet on one line (g.drawSprite's height h is the height of the standing figure)
+    ux0, uy0 = min(b[0] for _, b in frames), min(b[1] for _, b in frames)
+    ux1, uy1 = max(b[2] for _, b in frames), max(b[3] for _, b in frames)
+    out = []
+    for im, _ in frames:
+        buf = io.BytesIO()
+        im.crop((ux0, uy0, ux1, uy1)).save(buf, format='PNG')
+        out.append(buf.getvalue())
+    # four copies of one picture pass every check above and would be paid for, shown as 'animated' and not move: the two frames that differ most must differ (silhouette)
+    from PIL import ImageChops
+    masks = [im.crop((ux0, uy0, ux1, uy1)).getchannel('A').point(lambda a: 255 if a > 40 else 0) for im, _ in frames]
+    area = masks[0].width * masks[0].height
+    most = max(ImageChops.difference(a, b).histogram()[255] / area for i, a in enumerate(masks) for b in masks[i + 1:])
+    if most < SHEET_MIN_DIFFERENCE:
+        raise ArtError(f'the {len(masks)} frames are the same picture: the two that differ most differ in {most:.2%} of the box, at least {SHEET_MIN_DIFFERENCE:.0%} ({SHEET_BASIS})')
+    return out
+
+
+# What the planner keeps first when the game's own plan names more pictures than MAX_IMAGES allows (owner 2026-12-21): the hero, the STAGES backgrounds, then enemies, bosses, items,
+# then the objects of the world, and only what is left goes to the hero's poses, at least MIN_POSES of them. The rest is DROPPED and reported, never drawn in code.
+PLAN_ORDER = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle', 'prop', 'npc', 'projectile')
+MIN_POSES = 2
+MAX_PLANNED = 3 * MAX_IMAGES        # a plan longer than this is not a plan: refused, as before, with the problem named
+
+
+def prioritise(sprites: list[dict], *, stages: int = STAGES, hero_given: bool = False, used: int | None = None) -> tuple[list[dict], list[dict]]:
+    """(kept, dropped) for the game's named sprites. The budget is MAX_IMAGES minus the stage backgrounds minus the cartoon hero of the customer's photo (`hero_given`).
+    World sprites keep the order PLAN_ORDER (then the order the game named them), poses keep walk-a, walk-b, jump, action. At least MIN_POSES poses (when named) are kept
+    before the world takes the rest. `dropped` rows are {'role', 'kind', 'reason'}: the report and the manifest say them, the game's code must not draw them."""
+    budget = MAX_IMAGES - stages - (1 if hero_given else 0)
+    if used is not None:        # a later round: `used` pictures (backgrounds, the hero, every sprite already asked) hold their slots for good; the room is what is left
+        budget = MAX_IMAGES - used
+    heroes = [x for x in sprites if x['kind'] == 'hero']
+    poses = sorted((x for x in sprites if x['kind'] == 'pose'), key=lambda x: next((i for i, suf in enumerate(POSE_SUFFIXES) if x['role'].endswith('-' + suf)), 99))
+    world = sorted((x for x in sprites if x['kind'] not in ('hero', 'pose')), key=lambda x: PLAN_ORDER.index(x['kind']))
+    left = max(0, budget - len(heroes))
+    reserve = min(len(poses), MIN_POSES, left)
+    kept_world = world[:max(0, left - reserve)]
+    kept_poses = poses[:min(len(poses), max(reserve, left - len(kept_world)))]
+    keep = {x['role'] for x in heroes + kept_world + kept_poses}
+    dropped = [{'role': x['role'], 'kind': x['kind'],
+                'reason': f'dropped by the planner: the game named more pictures than the {MAX_IMAGES} per game allow (the hero, {stages} backgrounds, then enemies, bosses, items, objects, then poses): not asked, not drawn in code'}
+               for x in sprites if x['role'] not in keep]
+    return [x for x in sprites if x['role'] in keep], dropped
+
+
+def parse_sprites(raw, heroes=(), *, plan: bool = False) -> tuple[list[dict], list[str]]:
+    """The `sprites` the game model named in its answer, as [{'role', 'kind', 'look'}], and the problems (nothing is repaired). Absent or null: no sprites.
+    More than MAX_IMAGES is a problem: the game must fit the owner's cap of pictures."""
+    if raw is None:
+        return [], []
+    if not isinstance(raw, list):
+        return [], ['sprites must be a list of {"role", "kind", "look"}']
+    out, problems, seen = [], [], set()
+    # a pose belongs to a hero: its role is <a hero role>-<suffix>. The hero roles are the kind 'hero' sprites of this answer and `heroes` (decided in an earlier round);
+    # with none at all the hero is the cartoon of the customer's photo (g.hero()), whose role name is 'hero'
+    hero_roles = {x.get('role') for x in raw if isinstance(x, dict) and x.get('kind') == 'hero'} | set(heroes) or {'hero'}
+    limit = MAX_PLANNED if plan else MAX_IMAGES            # plan=True: a plan over MAX_IMAGES is cut by prioritise(), not sent back to the model
+    if len(raw) > limit:
+        problems.append(f'sprites names {len(raw)} pictures; at most {limit} per game' + ('' if plan else ', the hero and the stage backgrounds included'))
+    if sum(1 for x in raw if isinstance(x, dict) and x.get('kind') == 'pose') > MAX_POSES:
+        problems.append(f'sprites names more than {MAX_POSES} poses of the hero; at most {MAX_POSES} (roles <hero>-{" / <hero>-".join(POSE_SUFFIXES)})')
+    for i, item in enumerate(raw[:limit + 1]):
+        if not isinstance(item, dict):
+            problems.append(f'sprites[{i}] must be an object {{"role", "kind", "look"}}')
+            continue
+        role, kind, look = item.get('role'), item.get('kind'), item.get('look')
+        if not isinstance(role, str) or len(role) > MAX_ROLE_CHARS or not ROLE_RE.fullmatch(role):
+            problems.append(f'sprites[{i}].role must be lowercase letters and digits joined by single hyphens, at most {MAX_ROLE_CHARS} characters, not {str(role)[:40]!r}')
+            continue
+        if role in seen:
+            problems.append(f'sprites names the role {role!r} twice')
+            continue
+        if kind not in SPRITE_KINDS:
+            problems.append(f'sprites[{i}].kind must be one of {list(SPRITE_KINDS)}, not {str(kind)[:40]!r}')
+            continue
+        if kind == 'pose' and not any(role == f'{h}-{x}' for h in hero_roles for x in POSE_SUFFIXES):
+            problems.append(f'sprites[{i}] is a pose: its role must be <hero role>-<one of {list(POSE_SUFFIXES)}> with the hero role one of {sorted(hero_roles)}, not {role!r}')
+            continue
+        if not isinstance(look, str) or not 3 <= len(look.strip()) <= MAX_LOOK_CHARS:
+            problems.append(f'sprites[{i}].look must be text of 3 to {MAX_LOOK_CHARS} characters (what the picture shows)')
+            continue
+        seen.add(role)
+        out.append({'role': role, 'kind': kind, 'look': look.strip()})
+    return out, problems
+
+
+SPRITE_CALL = re.compile(r"""\b(?:sprite|drawSprite)\s*\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?['"]([^'"]*)['"]""")
+
+
+def sprite_roles_in(code: str) -> set:
+    """The roles the game's code names literally in g.sprite('role') or g.drawSprite(c, 'role', ...)."""
+    return set(SPRITE_CALL.findall(code or ''))
 
 
 @dataclass
@@ -96,6 +441,15 @@ class ArtResult:
     hero: str | None = None
     stages: list = field(default_factory=list)
     report: dict = field(default_factory=dict)
+    sprites: dict = field(default_factory=dict)      # role -> repository path of a generated sprite (only the roles Google drew)
+    sheets: dict = field(default_factory=dict)       # role -> {action: [four repository paths]} of an animation sheet (only the sheets that passed key_sheet)
+    decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
+    english: str = ''                                # the game's description in English, translated once
+    extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
+    local: set = field(default_factory=set)          # roles whose request may have left in THIS process: the count when the provider keeps no journal
+    pending: set = field(default_factory=set)        # roles holding a slot right now (asked, not settled): parallel requests never overrun the cap
+    spend: dict = field(default_factory=lambda: {'quoted': Decimal('0')})
+    lock: object = field(default_factory=threading.Lock, repr=False, compare=False)
 
 
 def _fit(data: bytes, mime: str, *, label: str) -> tuple[bytes, str]:
@@ -107,9 +461,9 @@ def _fit(data: bytes, mime: str, *, label: str) -> tuple[bytes, str]:
     return r['data'], r['mime']
 
 
-def _fit_png(data: bytes, label: str) -> tuple[bytes, str]:
-    """The keyed hero as the page carries it: LOSSLESS PNG (a lossy WebP smears the green key into the figure's edge), at most MAX_IMAGE_BYTES, by stepping the long
-    side down 768, 640, 512, 384 px until it fits; none fits: ArtError."""
+def _fit_png(data: bytes, label: str, *, sides=(768, 640, 512, 384), max_bytes: int = MAX_IMAGE_BYTES) -> tuple[bytes, str]:
+    """The keyed hero (and every sprite) as the page carries it: LOSSLESS PNG (a lossy WebP smears the green key into the figure's edge, and a sprite keeps its
+    alpha), at most `max_bytes`, by stepping the long side down `sides` until it fits; none fits: ArtError."""
     import io
     from PIL import Image, UnidentifiedImageError
     try:
@@ -117,24 +471,89 @@ def _fit_png(data: bytes, label: str) -> tuple[bytes, str]:
             base = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise ArtError(f'{label} is not an image: {type(exc).__name__}') from exc
-    for side in (768, 640, 512, 384):
+    for side in sides:
         im = base.copy()
         im.thumbnail((side, side))
         out = io.BytesIO()
         im.save(out, format='PNG', optimize=True)
-        if out.tell() <= MAX_IMAGE_BYTES:
+        if out.tell() <= max_bytes:
             return out.getvalue(), 'image/png'
-    raise ArtError(f'{label} does not fit {MAX_IMAGE_BYTES} bytes as a lossless PNG even at 384 px')
+    raise ArtError(f'{label} does not fit {max_bytes} bytes as a lossless PNG even at {sides[-1]} px')
 
 
-def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict) -> tuple[bytes, str]:
+class _NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+_NO_LOCK = _NoLock()
+
+
+def art_prefix(build_id: str) -> str:
+    """The idempotency keys of one build's generated art all start with this; the journal's child keys add ':<index>'."""
+    return f'{build_id}:game-free-art:'
+
+
+# The only failures worth one more try: the provider ANSWERED and said it drew nothing. An outcome that is unknown (the request may have left and been paid for: the journal refuses a
+# second send, AmbiguousSubmission) and a refusal before any request (no price, a cap) would only repeat, so they are not retried; they stop the build loudly like any other failure.
+RETRYABLE = ('the image provider ended ', 'the image provider returned no picture')
+# What Google says when it DEFINITELY drew nothing and charged nothing (providers/google_image.py: GoogleImageRefused(definite=True) closes the journal entry, so the same key may be sent
+# again): a 4xx and a "returned no image" (NO_IMAGE, a safety block). submit raises it as a CapabilityProviderFailure. The unknown outcomes are CapabilityOutcomeUnknown (a subclass: never
+# retried) and a picture that is not transparent (GoogleImageNotTransparent: the image was made and may have been charged, its journal entry stays open, never asked again).
+GOOGLE_DEFINITE = ('Google refused the image request', 'Google returned no image')
+
+
+def _retry_worthwhile(exc: Exception) -> bool:
+    from .capability_executor import CapabilityOutcomeUnknown, CapabilityProviderFailure
+    if isinstance(exc, ArtError):
+        return str(exc).startswith(RETRYABLE)           # a poll that ended FAILED or a task with no picture (a connector that polls: the same task again may not draw anew)
+    return isinstance(exc, CapabilityProviderFailure) and not isinstance(exc, CapabilityOutcomeUnknown) and str(exc).startswith(GOOGLE_DEFINITE)
+
+
+def _ask_retry(provider, **kw) -> tuple[bytes, str]:
+    """_ask, and ONE more try with the same key (build + role) when the provider answered that it drew nothing (_retry_worthwhile: the connector's own definite refusal, or an ended-as-FAILED
+    poll). A second failure raises ArtError naming both. The second try counts its quote in the build's spend again (conservative: the cap is checked against more than was probably paid)."""
+    try:
+        return _ask(provider, **kw)
+    except Exception as first:                                   # noqa: BLE001
+        if not _retry_worthwhile(first):
+            raise
+        try:
+            return _ask(provider, **kw)
+        except Exception as second:                              # noqa: BLE001
+            raise ArtError(f'{type(second).__name__}: {str(second)[:160]} (after one retry; the first try: {str(first)[:100]})') from second
+
+
+def build_cap(provider) -> Decimal:
+    """The money cap of the pictures of one build: MAX_BUILD_USD, or, when the build also buys video, the one cap of both, which is kept in its journal
+    (the owner 2026-12-22, game_video.MAX_BUILD_USD; the durable count is BuildBudgetJournal's)."""
+    from .providers.image_provider import BuildBudgetJournal
+    journal = getattr(provider, 'journal', None)
+    return journal.cap_usd if isinstance(journal, BuildBudgetJournal) else MAX_BUILD_USD
+
+
+def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, photo=None, consent=None, note: dict, spend: dict,
+         shows_person: bool = True, transparent: bool = False, lock=None) -> tuple[bytes, str]:
     from .capabilities import CapabilityRequirement
+    stored = getattr(provider, 'stored', None)
+    handle = stored(art_prefix(build_id) + role) if callable(stored) else None
+    if handle is not None:
+        # the review of #842 (S2): an earlier attempt of this build already paid for this role. Its picture is used as it is, whatever request
+        # made it (a new translation or look would make submit refuse the key): nothing is sent, nothing is quoted again, the report says so
+        note['stored'] = True
+        return _collect(provider, handle, role)
     constraints = {'prompt': prompt, 'aspect_ratio': ratio}
+    if transparent:
+        constraints['background'] = 'transparent'               # the transparent model (game_kit.art's road): refused before any call when none is configured
     if photo is not None:
         # main's reference-image path (#751: one image, REFERENCE_MODELS, hashed into the idempotency key) plus the person gate of the connector
         constraints['reference_image'] = {'mime': photo[1], 'data': base64.b64encode(photo[0]).decode('ascii')}
-        constraints['reference_shows_person'] = True
-        constraints['reference_consent'] = consent
+        if shows_person:
+            constraints['reference_shows_person'] = True
+            constraints['reference_consent'] = consent
     req = CapabilityRequirement(id=f'game-free-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False, constraints=constraints)
     quote = provider.quote(req)                                  # read before the call, and the call is refused when it is unpriced or over a cap
     from .provider_contracts import unpriced as is_unpriced
@@ -152,12 +571,18 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
     note['quote'] = str(price)
     if price > MAX_IMAGE_USD:
         raise ArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
-    if spend['quoted'] + price > MAX_BUILD_USD:
-        raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {MAX_BUILD_USD} USD cap of the art of one build')
-    spend['quoted'] += price
+    with (lock or _NO_LOCK):                                       # parallel sprites: the check and the sum are one step
+        if spend['quoted'] + price > (cap := build_cap(provider)):
+            raise ArtError(f'{role} refused before any request: {spend["quoted"]} USD quoted so far plus {price} is over the {cap} USD cap of the art of one build')
+        spend['quoted'] += price
+    note['requested'] = True                                     # from here the request may reach the provider: it counts against MAX_IMAGES
     if photo is not None:
         note['photo_request_made'] = True                        # from here the picture may have left the platform, whatever happens next
-    handle = provider.submit(req, idempotency_key=f'{build_id}:game-free-art:{role}')
+    handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role)
+    return _collect(provider, handle, role)
+
+
+def _collect(provider, handle, role: str) -> tuple[bytes, str]:
     state = provider.poll(handle)
     if state.status != 'SUCCEEDED':
         raise ArtError(f'the image provider ended {role} as {state.status}')
@@ -186,18 +611,38 @@ def strip_photo(data: bytes, mime: str) -> tuple[bytes, str]:
     return out.getvalue(), 'image/png'
 
 
-def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None) -> ArtResult:
+MAX_DESCRIPTION_CHARS = 900       # what the translation is asked for: the English line is bounded (image_prompt.MAX_CHARS), so is its source
+
+
+def art_description(request: str, *, limit: int = MAX_DESCRIPTION_CHARS) -> str:
+    """What the game's art is made from: the game's name and play line and the customer's answer about the picture FIRST,
+    then the request as it came, the whole bounded to `limit` characters at a word. A long brief (the owner's run past 1,700
+    characters) put the subject at the end of the text and a bound cut it off; now the subject is what the bound keeps. A
+    request with neither is returned unchanged."""
+    from .capability_planner import game_subject, recorded_picture_answer
+    head = [part for part in (game_subject(request), recorded_picture_answer(request)) if part]
+    if not head:
+        return request
+    text = ' | '.join(dict.fromkeys(head)) + '\n\n' + request
+    return text if len(text) <= limit else text[:limit].rsplit(' ', 1)[0]
+
+
+def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
+             ready_hero: tuple | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
     english = english_for({'subject': description}, translate=translate, store=None, key='')
-    out = ArtResult()
-    rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [],
+    out = ArtResult(english=english)
+    rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
+                        'cap': {'max_images': MAX_IMAGES, 'counted': 0},
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
     if photo is None and photo_note:
         rep['photo']['reason'] = photo_note
+    if photo is not None and photo_note:
+        rep['photo']['note'] = photo_note        # a default taken for the photo (the only picture is the person): said in the report, not silent
     if photo is not None:
         photo = strip_photo(*photo)          # metadata (EXIF/GPS) never leaves; what is sent, and recorded, is this re-encoded picture
         rep['photo']['sha256'] = hashlib.sha256(photo[0]).hexdigest()
@@ -205,23 +650,52 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             rep['photo']['reason'] = 'no consent recorded: the photo was not sent to the provider and no hero was generated'
         else:
             rep['photo']['consent'] = consent
-    spend = {'quoted': Decimal('0')}
+    spend = out.spend
     jobs = []
+    if ready_hero is not None:
+        # the owner approved this very picture in the preview: it is the hero, nothing is sent again (the report says so, and it carries no quote)
+        data, mime = ready_hero
+        if mime not in EXT:
+            raise ArtError(f'the approved hero is of type {mime!r}, which cannot be carried')
+        path = HERO_PATH.format(n='1', ext=EXT[mime])
+        out.files[path], out.hero = (bytes(data), mime), path
+        rep['images'].append({'role': 'hero', 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'approved-preview'})
+        out.extra += 1                                       # a generated picture of this game (made in the preview): it counts against MAX_IMAGES
+        _role(out, 'hero', 'hero', source=_source(provider), path=path, note='approved in the preview: not asked again, no quote')
+        if photo is not None:
+            rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
     if photo is not None and (consent or '').strip():
         jobs.append(('hero', 'game hero character', hero_prompt(english), '3:4', photo))
+    if ready_hero is not None:
+        jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it
     for n in range(1, stages + 1):
-        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), '16:9', None))
+        jobs.append((f'stage-{n}', 'game stage background', stage_prompt(english, n, stages), STAGE_RATIO, None))
     for role, purpose, prompt, ratio, ph in jobs:
         note = {'role': role}
+        kind = 'hero' if role == 'hero' else 'background'
+        if not _take_slot(out, provider, build_id, role):
+            why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
+            rep['failed'].append({'role': role, 'reason': why})
+            _role(out, role, kind, reason=why)
+            continue
         try:
-            data, mime = _ask(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note, spend=spend)
+            try:
+                data, mime = _ask_retry(provider, build_id=build_id, role=role, purpose=purpose, prompt=prompt, ratio=ratio, photo=ph, consent=consent, note=note,
+                                  spend=spend, lock=out.lock)
+            finally:
+                _settle_slot(out, role, note)
             if ph is not None:
-                rep['photo']['sent'] = True
+                rep['photo']['sent'] = True                       # the photo left with this request, or with an earlier attempt's (stored: true, not false)
+                if note.get('stored'):
+                    rep['photo']['sent_by_earlier_attempt'] = True
             data, mime = _fit_png(data, role) if role == 'hero' else _fit(data, mime, label=role)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the picture is absent, nothing replaces it
             if ph is not None and note.get('photo_request_made'):
                 rep['photo']['sent'] = 'unknown'                  # the request went out and did not come back whole: say that, not "no"
-            rep['failed'].append({'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}', **({'quote': note['quote']} if 'quote' in note else {})})
+            why = f'{type(exc).__name__}: {str(exc)[:200]}'
+            rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
+            _role(out, role, kind, reason=why, quoted=note.get('quote'))
+            rep['failed'][-1]['asked'] = True                    # Google was asked and could not draw it: the build stops (builder._stop_on_art_failure)
             continue
         path = (HERO_PATH if role == 'hero' else STAGE_PATH).format(n=role.split('-')[-1], ext=EXT[mime])
         out.files[path] = (data, mime)
@@ -229,10 +703,271 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             out.hero = path
         else:
             out.stages.append(path)
-        rep['images'].append({**note, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
-    rep['cost'] = {'quoted_usd': str(spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(MAX_BUILD_USD),
-                   'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
+        rep['images'].append({**{k: v for k, v in note.items() if k not in ('requested', 'photo_request_made', 'stored')}, 'path': path, 'bytes': len(data),
+                              'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
+        _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+    _cost(out, provider, build_id)
     return out
+
+
+# ---- the cap, the per-role report ----------------------------------------------------------------------------------------------------------------------
+# The cap of MAX_IMAGES is per BUILD (the review of #842, S1): it is counted from the provider's durable journal (the idempotency keys of this build's
+# art: art_prefix), so a re-queued attempt or a zombie worker of the same build sees what the other one asked. A role already in the journal is reused,
+# never counted twice. A provider with no journal (a test double, another make) is counted in this process. The worker also wraps the journal in
+# image_provider.CappedJournal, which refuses the 21st key in the same database transaction that would write it (the race of two workers).
+STORED_NOTE = 'the picture an earlier attempt of this build paid for: reused, nothing asked or quoted again'
+
+
+def _journal(provider):
+    j = getattr(provider, 'journal', None)
+    return j if j is not None and callable(getattr(j, 'keys_with_prefix', None)) else None
+
+
+def _used(art: ArtResult, provider, build_id: str) -> set:
+    """The roles that count against the cap now (the caller holds art.lock): in the journal (or asked in this process) and those holding a slot."""
+    journal, prefix = _journal(provider), art_prefix(build_id)
+    if journal is not None:
+        roles = {k[len(prefix):].rsplit(':', 1)[0] for k in journal.keys_with_prefix(prefix)}
+    else:
+        roles = set(art.local)
+    return roles | art.pending
+
+
+def counted(art: ArtResult, provider, build_id: str) -> int:
+    with art.lock:
+        return len(_used(art, provider, build_id)) + art.extra
+
+
+def _take_slot(art: ArtResult, provider, build_id: str, role: str) -> bool:
+    """A slot for `role` (its key role: 'hero', 'stage-2', 'sprite-bat'), taken BEFORE anything is sent. True when the role already counts (reused,
+    not counted twice) or the cap has room; False: the role is NOT asked and the caller says why."""
+    with art.lock:
+        used = _used(art, provider, build_id)
+        if role not in used and len(used) + art.extra >= MAX_IMAGES:
+            return False
+        art.pending.add(role)
+        return True
+
+
+def _settle_slot(art: ArtResult, role: str, note: dict) -> None:
+    """The request of `role` ended. When it may have reached the provider it counts from now on (the journal holds it, or this process does); a
+    request refused before it left (no price, over a money cap, no transparent model) spent nothing and frees its slot."""
+    with art.lock:
+        art.pending.discard(role)
+        if note.get('requested'):
+            art.local.add(role)
+
+
+def _source(provider) -> str:
+    name = str(getattr(provider, 'name', type(provider).__name__))
+    return 'google' if name.startswith('gemini') or 'google' in name.lower() else name
+
+
+def _role(art: ArtResult, role: str, kind: str, *, source: str = 'fallback', reason: str | None = None, path: str | None = None,
+          quoted=None, note: str | None = None) -> None:
+    """One row of the report per role: where its picture came from (google, or fallback = drawn in code), why it fell back, and the quote it was asked at."""
+    row = {'role': role, 'kind': kind, 'source': source, 'reason': reason, 'quoted_usd': quoted if quoted not in ('unknown', 'unreadable') else None, 'path': path}
+    if note:
+        row['note'] = note
+    rows = art.report.setdefault('roles', [])
+    rows[:] = [r for r in rows if r['role'] != role] + [row]
+
+
+def _cost(art: ArtResult, provider, build_id: str) -> None:
+    art.report['cost'] = {'quoted_usd': str(art.spend['quoted']), 'image_cap_usd': str(MAX_IMAGE_USD), 'build_cap_usd': str(build_cap(provider)),
+                          'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
+    art.report.setdefault('cap', {}).update(max_images=MAX_IMAGES, counted=counted(art, provider, build_id))
+
+
+def fallbacks(report: dict) -> list[dict]:
+    """Every role that was drawn in code instead of by the provider, with its reason: what the build's evidence names."""
+    return [{'role': r['role'], 'kind': r.get('kind'), 'reason': r.get('reason')} for r in (report or {}).get('roles', []) if r.get('source') == 'fallback']
+
+
+def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None,
+                 parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
+    """Ask the provider for every sprite the game named (parse_sprites) that this build has not decided yet: a TRANSPARENT picture each, in the game's one
+    style, within MAX_IMAGES per build. At most `parallel` requests at a time, and within `budget_s` seconds of wall clock for this call: a role not done
+    by then is drawn in code with that reason and is NOT decided, so a later round gets its picture from the journal if it landed (no second spend).
+    A role decided earlier in this build (a repair round) is never asked again, whatever its new look. A failure, a picture that fails
+    game_kit.art.check_image, or the cap: that role is drawn in code (the game's fallback) and the report says why. Never raises for a picture.
+    `reference`: 'off' | 'player' (default OMNI_GAME_ART_REFERENCE, game_kit.art.reference_mode): with 'player' the hero (a generated hero sprite, else
+    the cartoon of the customer's photo) is sent as the reference image of every other sprite, so the hero is asked first, alone."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    from .game_kit.art import check_image, reference_mode
+    if parallel < 1 or not budget_s > 0:
+        raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
+    mode = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
+    rep = art.report
+    rep.setdefault('roles', []), rep.setdefault('failed', []), rep.setdefault('images', [])
+    english = art.english or 'a 2D game'
+    todo = []
+    for s in sprites:
+        role, kind = s['role'], s['kind']
+        if role in art.decided or any(t['role'] == role for t in todo):
+            continue
+        if kind == 'pose':
+            why = _pose_refusal(art, sprites, todo, s, provider, build_id)
+            if why:
+                art.decided.add(role)
+                rep['failed'].append({'role': role, 'reason': why})
+                _role(art, role, kind, reason=why)
+                continue
+        if kind == 'hero' and art.hero:
+            art.decided.add(role)
+            _role(art, role, kind, reason='the hero is the cartoon of the customer\'s photo (g.hero()): no second hero is asked')
+            continue
+        todo.append(s)
+    deadline = time.monotonic() + budget_s
+    over_cap = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
+
+    def reference_for(kind):
+        if kind == 'hero' or (mode != 'player' and kind != 'pose'):      # a pose is always asked with the hero as reference, whatever the mode says
+            return None, False
+        heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
+        if heroes:
+            return art.files[art.sprites[heroes[0]]], False
+        return (art.files[art.hero], True) if art.hero else (None, False)
+
+    def one(s):          # runs in a worker thread: it returns what happened and never touches the report or the files
+        role, kind, note = s['role'], s['kind'], {'role': s['role']}
+        if time.monotonic() >= deadline:
+            return 'late', None, note, None
+        with art.lock:
+            if f'sprite-{role}' in art.pending:          # its request of an earlier round is still in flight: never a second request for it
+                return 'inflight', None, note, None
+        try:
+            if not _take_slot(art, provider, build_id, f'sprite-{role}'):
+                return 'cap', over_cap, note, None
+            ref, person = reference_for(kind)
+            try:
+                if kind == 'pose' and ref is None:
+                    raise ArtError('no hero picture to match: a pose is not asked without the hero as its reference')
+                data, mime = _ask_retry(provider, build_id=build_id, role=f'sprite-{role}', purpose=f'game {kind} sprite', ratio=pose_ratio(ref[0]) if kind == 'pose' else '1:1',
+                                  prompt=sprite_prompt(english, kind, s['look'], reference=ref is not None), photo=ref,
+                                  consent=consent if person else None, shows_person=person, transparent=kind != 'pose', note=note, spend=art.spend, lock=art.lock)
+            finally:
+                _settle_slot(art, f'sprite-{role}', note)
+            if kind == 'pose':                                    # drawn on green with the hero as reference: keyed here, closed on the three failures (key_pose)
+                data, mime = key_pose(data, ref[0]), 'image/png'
+            if mime != 'image/png':
+                raise ArtError(f'a sprite must be a PNG with transparency, not {mime}')
+            data, mime = _fit_png(data, role, sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)
+            why = check_image('item', data, mime)            # the same check as the template path's transparent sprites: a PNG with alpha, its size, its sides
+            if why:
+                raise ArtError(why)
+        except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the game draws this role in code
+            return 'failed', f'{type(exc).__name__}: {str(exc)[:200]}', note, None
+        return 'ok', (data, mime), note, ref
+
+    def apply(s, outcome, value, note, ref):        # the calling thread only
+        role, kind = s['role'], s['kind']
+        if outcome == 'late':
+            _role(art, role, kind, reason=f'not done within the art budget of {budget_s:g} s of this round: drawn in code (a later round reuses its picture if it lands)')
+            return
+        if outcome == 'inflight':
+            _role(art, role, kind, reason='its request of an earlier round is still in flight: drawn in code this round, not asked again (a later round reuses its picture)')
+            return
+        art.decided.add(role)
+        if outcome in ('cap', 'failed'):
+            rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
+            if outcome == 'failed':
+                rep['failed'][-1].update(asked=True, kind=kind)
+            _role(art, role, kind, reason=value, quoted=note.get('quote'))
+            return
+        data, mime = value
+        path = SPRITE_PATH.format(role=role)
+        art.files[path], art.sprites[role] = (data, mime), path
+        rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
+                              **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
+        _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+
+    heroes = [s for s in todo if s['kind'] == 'hero']
+    rest = [s for s in todo if s['kind'] != 'hero']
+    for batch in ([heroes, rest] if mode == 'player' or any(x['kind'] == 'pose' for x in rest) else [heroes + rest]):        # the hero first and alone when the others follow it
+        if not batch:
+            continue
+        pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')
+        try:
+            futures = {pool.submit(one, s): s for s in batch}
+            done, late = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
+            for f in futures:                                         # in the order the game named them
+                if f in done:
+                    apply(futures[f], *f.result())
+                else:
+                    f.cancel()                                        # not started: it never takes a slot; started: its result is not used
+                    apply(futures[f], 'late', None, {'role': futures[f]['role']}, None)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+    _whole_walks(art)
+    _cost(art, provider, build_id)
+    return art
+
+
+def hero_roles(art: ArtResult, sprites: list[dict]) -> set:
+    """The heroes of this game: the sprites of kind 'hero' this call names, the ones an earlier round decided, and the cartoon of the customer's photo (g.hero()) when there is one."""
+    found = {x['role'] for x in sprites if x['kind'] == 'hero'} | {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'hero'}
+    return (found - {'hero'}) | {'g.hero()'} if art.hero else found          # the row 'hero' of the report IS the cartoon of the photo (generate), not a second hero
+
+
+def pose_budget() -> int:
+    """How many poses a game with ONE hero has room for: MAX_POSES, so that the hero, the STAGES backgrounds and the poses take at most MAX_IMAGES - OTHER_FLOOR and the
+    enemies, obstacles and items keep OTHER_FLOOR pictures. The promise holds only while the game has one hero (a pose series is asked for one hero only: _pose_refusal); a hero
+    added after the poses were paid is under the ordinary cap of MAX_IMAGES, with no floor."""
+    return MAX_POSES
+
+
+def _pose_refusal(art: ArtResult, sprites: list[dict], todo: list[dict], s: dict, provider=None, build_id: str = '') -> str | None:
+    """Why this pose is not asked (the reason goes to the report), or None. Counts only the poses already decided (a pose that was late or in flight is not decided: a
+    later round still asks it) and the ones accepted so far in this call. A walk is two pictures: it is taken whole or not at all."""
+    role = s['role']
+    heroes = hero_roles(art, sprites)
+    if len(heroes) > 1:           # a pose is checked against the hero reference of the game, and there is one: with two heroes the second one's pose would be drawn from the first one's picture
+        return f'the game names {len(heroes)} heroes {sorted(heroes)}: a pose series is asked only for a game with one hero, so no pose is asked'
+    budget = pose_budget()
+    decided = {r['role'] for r in art.report.get('roles', []) if r.get('kind') == 'pose' and r['role'] in art.decided and r['role'] != role}
+    taken = {t['role'] for t in todo if t['kind'] == 'pose'}
+    waiting = {x['role'] for x in sprites if x['kind'] == 'pose' and x['role'] not in art.decided and x['role'] != role}
+
+    def partner_of(r):
+        for a, b in (('walk-a', 'walk-b'), ('walk-b', 'walk-a')):
+            if r.endswith('-' + a):
+                return r[:-len(a)] + b
+        return None
+    reserved = sum(1 for t in taken if partner_of(t) and partner_of(t) not in taken and partner_of(t) not in art.sprites and partner_of(t) in waiting)
+    with art.lock:
+        asked = _used(art, provider, build_id)
+    paid = {r for r in decided if f'sprite-{r}' in asked}                  # a pose that was ASKED holds its slot of the 40 for good, whether it landed, fell back or was dropped with its walk
+    used = len(paid) + len(taken) + reserved
+    need, partner = 1, partner_of(role)
+    if partner:
+        if partner in art.sprites or partner in taken:
+            need = 1                                                  # its partner is drawn or asked: this one completes the walk (its slot was reserved)
+        elif partner in waiting:
+            need = 2                                                  # the partner comes in this call: keep room for both
+        else:
+            return f'its walk partner {partner!r} is not drawn, so the walk is drawn in code (a walk is two pictures that alternate)'
+    if used + need > budget:
+        return f'over the {budget} poses this game has room for (the hero, {STAGES} backgrounds and the poses leave {OTHER_FLOOR} pictures for the rest of a game with one hero): not asked'
+    return None
+
+
+def _whole_walks(art: ArtResult) -> None:
+    """A walk is two pictures that alternate. When only one of <hero>-walk-a / <hero>-walk-b has a picture (the other fell back, was refused by key_pose, or was never named), the one that
+    exists is NOT drawn alone: the whole walk is drawn by the game's code, and the report says why (owner's coordinator, 2026-12-21). The paid request stays counted against the cap."""
+    rep = art.report
+    poses_ = {r['role'] for r in rep.get('roles', []) if r.get('kind') == 'pose'}
+    for role in sorted(art.sprites):
+        if role not in poses_:
+            continue
+        for mine, other in (('-walk-a', '-walk-b'), ('-walk-b', '-walk-a')):
+            if role.endswith(mine) and role[:-len(mine)] + other not in art.sprites:
+                reason = f'its walk partner {role[:-len(mine)] + other!r} has no picture, so the whole walk is drawn in code (a walk is two pictures that alternate)'
+                path = art.sprites.pop(role)
+                art.files.pop(path, None)
+                rep['images'][:] = [i for i in rep.get('images', []) if i['role'] != role]
+                rep['failed'].append({'role': role, 'reason': reason})
+                _role(art, role, 'pose', reason=reason)
 
 
 def public_report(report: dict) -> dict:
@@ -240,7 +975,9 @@ def public_report(report: dict) -> dict:
     customer's photo. What was sent stays visible as true/false/unknown, with the quotes and the failures."""
     out = {k: v for k, v in (report or {}).items() if k != 'photo'}
     photo = (report or {}).get('photo') or {}
-    out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason', 'other_pictures')}
+    out['photo'] = {k: photo.get(k) for k in ('given', 'sent', 'reason', 'note', 'other_pictures')}
+    if photo.get('sent_by_earlier_attempt'):
+        out['photo']['sent_by_earlier_attempt'] = True
     return out
 
 
@@ -268,10 +1005,118 @@ def photos_from_request(request: dict, *, pool, store) -> list:
             if row['sha256'] != m[3]:
                 raise ArtError(f'uploaded picture {m[1]}: its digest changed since the brief')
             out.append((repo.read(row), row['mime'], m[7], m[6]))          # (bytes, mime, what it shows, the role the customer gave it: person|product|place|other)
+        except ArtError:
+            raise
         except KeyError as exc:
             raise ArtError(f'uploaded picture {m[1]} is not this customer\'s or this project\'s: {exc}') from exc
+        except Exception as exc:  # noqa: BLE001 -- the stored object is gone (R2 says ClientError NoSuchKey, not KeyError): the clear error, not a raw store exception
+            from .media_store import _absent
+            if _absent(exc):
+                raise ArtError(f'uploaded picture {m[1]} is no longer in storage ({type(exc).__name__})') from exc
+            raise
     return out
 
 
+def pick_person(photos) -> tuple[tuple | None, str | None, str | None]:
+    """The picture that becomes the hero, as (photo, why-none, defaulted). `photos` are (bytes, mime, shows, role) as `photos_from_request` returns them.
+    Exactly one marked `person` is the one. Owner's order 2026-12-18 (the coordinator approved it): when the owner's game brief carries ONE picture and its
+    role is not an explicit other one (`product`, `place`), it is the person, the report says it was a default, and the preview card lets the owner reject it.
+    Several pictures, or one the owner marked as a product or a place: none is sent (which one shows the person is not known)."""
+    persons = [p for p in photos if len(p) > 3 and p[3] == 'person']
+    if len(persons) == 1:
+        return (persons[0][0], persons[0][1]), None, None
+    if len(photos) == 1 and (photos[0][3] if len(photos[0]) > 3 else 'other') == 'other':
+        return (photos[0][0], photos[0][1]), None, "the only picture of the brief was taken as the person (its role is 'other', not a product or a place)"
+    if not photos:
+        return None, None, None
+    return None, (f'{len(photos)} picture(s) were given and {len(persons)} of them are marked as the person: '
+                  'which one shows the person is not known, so none was sent and no hero was made'), None
+
+
+SHEET_PATH = 'assets/148ai-sheet-{role}-{action}-{i}.png'
+
+
+def sheet_jobs(art: ArtResult) -> list[tuple[str, str, str]]:
+    """(role, kind, action) of the sheets this build may still ask: step 1 is the HERO only, two sheets (walk, action). Enemies and the boss keep their one picture until a real build
+    has shown what a sheet costs and how often the cells pass key_sheet (the reviewer's decision on #888). Only a role whose picture Google drew has a sheet (the sheet is asked with that
+    picture as the reference); the cartoon of the customer's photo has none in step 1 (its sheet would need the photo's consent). At most 2 pictures, taken after this round's roles
+    were decided, so a role the model names in a later repair round is still inside MAX_IMAGES (40) with 2 slots used."""
+    kinds = {r['role']: r['kind'] for r in art.report.get('roles', []) if r.get('kind')}
+    return [(role, 'hero', action) for role in sorted(r for r in art.sprites if kinds.get(r) == 'hero') for action in SHEET_ACTIONS]
+
+
+def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_PARALLEL, budget_s: float = ART_BUDGET_S) -> ArtResult:
+    """Ask for the animation sheets (SHEET_ACTIONS) of the characters that have a picture: ONE picture each, 2x2 frames, drawn on green with that character's picture as the reference,
+    cut by key_sheet. Inside the cap of MAX_IMAGES and MAX_BUILD_USD like every picture: the slot is taken once per sheet (its key is `sheet-<role>-<action>`; the one retry of _ask_retry
+    uses the same key, so it is never counted twice and never goes over the cap). A sheet that fails (the request, the key, a cell empty or cut, the feet not on one line) is thrown away whole:
+    the character stays in its idle picture, nothing is drawn in code and no other picture is put in its place; the report says the role, the action and the reason. Never raises for a picture."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    if parallel < 1 or not budget_s > 0:
+        raise ValueError('parallel is at least 1 and budget_s is a positive number of seconds')
+    rep = art.report
+    rep.setdefault('sheets', []), rep.setdefault('sheets_failed', [])
+    english = art.english or 'a 2D game'
+    deadline = time.monotonic() + budget_s
+    todo = [j for j in sheet_jobs(art) if f'sheet-{j[0]}-{j[2]}' not in art.decided]
+
+    def one(job):        # a worker thread: it returns what happened and never touches the report or the files
+        role, kind, action = job
+        key = f'sheet-{role}-{action}'
+        note = {'role': key}
+        if time.monotonic() >= deadline:
+            return 'late', None, note
+        with art.lock:
+            if key in art.pending:
+                return 'inflight', None, note
+        try:
+            if not _take_slot(art, provider, build_id, key):
+                return 'cap', f'over the cap of {MAX_IMAGES} generated pictures per game: the {action} sheet is not asked', note
+            ref = art.files[art.sprites[role]]
+            try:
+                data, _mime = _ask_retry(provider, build_id=build_id, role=key, purpose=f'game {kind} {action} sheet', ratio=SHEET_RATIO, prompt=sheet_prompt(english, action),
+                                         photo=ref, consent=None, shows_person=False, transparent=False, note=note, spend=art.spend, lock=art.lock)
+            finally:
+                _settle_slot(art, key, note)
+            frames = [_fit_png(f, f'{role} {action} frame {i + 1}', sides=SPRITE_SIDES, max_bytes=MAX_SPRITE_BYTES)[0] for i, f in enumerate(key_sheet(data))]
+        except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the sheet is dropped whole
+            return 'failed', f'{type(exc).__name__}: {str(exc)[:240]}', note
+        return 'ok', frames, note
+
+    if todo:
+        pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-sheet')
+        try:
+            futures = {pool.submit(one, j): j for j in todo}
+            done, _late = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
+            for f in futures:
+                role, kind, action = futures[f]
+                key = f'sheet-{role}-{action}'
+                outcome, value, note = f.result() if f in done else ('late', None, {'role': key})
+                if outcome in ('late', 'inflight'):
+                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': 'not done within the art budget of this round' if outcome == 'late' else 'its request of an earlier round is still in flight', 'asked': False})
+                    continue
+                art.decided.add(key)
+                if outcome != 'ok':
+                    rep['sheets_failed'].append({'role': role, 'action': action, 'reason': value, 'asked': outcome == 'failed'})
+                    continue
+                paths = []
+                for i, frame in enumerate(value):
+                    path = SHEET_PATH.format(role=role, action=action, i=i)
+                    art.files[path] = (frame, 'image/png')
+                    paths.append(path)
+                art.sheets.setdefault(role, {})[action] = paths
+                rep['sheets'].append({'role': role, 'action': action, 'frames': SHEET_FRAMES, 'grid': 'x'.join(str(n) for n in SHEET_GRID), 'paths': paths, 'foot_tolerance': SHEET_FOOT_TOLERANCE,
+                                      'min_figure': SHEET_MIN_FIGURE, 'basis': SHEET_BASIS, 'sha256': [hashlib.sha256(files).hexdigest() for files in (art.files[q][0] for q in paths)]})
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+    _cost(art, provider, build_id)
+    return art
+
+
+def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict]) -> ArtResult:
+    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent)
+    return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
+
+
 def run_plan(plan: ArtPlan, *, build_id: str, description: str) -> ArtResult:
-    return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note)
+    return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
+                    ready_hero=plan.ready_hero)

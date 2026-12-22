@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_sheets.json",
+ "deleted_sha256": "524539125401a417c69cf2d8731c881d83b606461751c080a4c08c17b23d7718",
+ "reason": "SH14, SH15 and SH18 mutate lines of walkFrame that changed (the walking decision became `walking` set from the mode, and the face line gained the walk/action return fields); their old text is the line they now mutate. The controls still prove the same defects. (Only these three lines of the file are deleted against main; the other controls of this change are additions.)",
+ "pr": "game-sheets-deterministic-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7b08ff81 (2026-12-22)."
+}

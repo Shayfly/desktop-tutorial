@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_request.json",
+ "deleted_sha256": "2d7970465c106039a98736dae49bc53a9b2989d13f328a68e6d8a6375ad919c1",
+ "reason": "NC3, NC4 and NC5 no longer list test_the_contract_the_worker_reads_says_game: it failed under them only through the required-icon picture question, which a 2D game no longer has; each control still fails three or four other tests (7/7 PASS)",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

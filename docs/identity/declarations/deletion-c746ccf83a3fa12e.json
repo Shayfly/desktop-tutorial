@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "3ed5d19a52b9c46b45b504d3e23115396b1c3bf1d4e2d29553bcd4c4b75747c3",
+ "reason": "the not example (one item to two) in the library, code and game shapes, and the allowed_fonts payload lines gain limits",
+ "pr": "794",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
+}

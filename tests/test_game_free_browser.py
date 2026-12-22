@@ -39,6 +39,24 @@ def raw(code):
         return assemble.build_page(code, title='t', lang='en')
 
 
+DECLARES = ("g.play = { x: 0, y: 0, w: g.W, h: g.H }; if (g.state && typeof g.state.x === 'number') g.track(g.state, ['x']); ")
+
+
+def declared(code):
+    """Test scaffolding: most fixture games below are about something else (the clock, the save, the end screen), so they declare the whole canvas as their playing area and `g.state.x` as
+    what moves, as a game written for the prompt does (omni_prod/game_free/prompt.py THE PLAYING AREA). A fixture that declares its own g.play is left as it is."""
+    if 'g.play' in code or 'update: function (g, dt, input) {' not in code:
+        return code
+    return code.replace('update: function (g, dt, input) {', 'update: function (g, dt, input) { ' + DECLARES, 1)
+
+
+_raw_undeclared = raw
+
+
+def raw(code, declare=True):          # noqa: F811  -- the same page, with the declarations of the scaffolding above unless declare=False
+    return _raw_undeclared(declared(code) if declare else code)
+
+
 def kinds(result):
     broken = [f for f in result['findings'] if f['message'].startswith(P.PROBE_FAILED)]
     assert not broken, f'the probe itself failed, which proves nothing about the game: {broken}'
@@ -84,6 +102,295 @@ class TheReferenceGamesPassTheProbe(unittest.TestCase):
                 ended += 1
                 self.assertTrue(bot['end_screen'], n)
         self.assertGreaterEqual(ended, 2, 'the ski and the penalty games end under the bot')
+
+
+def pitch_game(*, controls, update, play='g.play = { x: 0, y: 0, w: g.W, h: g.H };', track='g.track(g.state.p);', draw_ui='', draw_extra=''):
+    """A game for the real-controls checks: one player (g.state.p) that `update` moves, a playing area, controls. Nothing is declared unless the arguments say so."""
+    return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#123456', text: '#ffffff', accent: '#ffcc00' }, "
+            "controls: " + controls + ", init: function (g) { g.state.p = { x: 100, y: 100 }; " + track + " }, "
+            "update: function (g, dt, input) { " + play + " var p = g.state.p; " + update + " }, "
+            "draw: function (g, c) { c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); c.fillStyle = '#ffcc00'; c.fillRect(g.state.p.x - 20, g.state.p.y - 20, 40, 40); " + draw_extra + " }, "
+            "drawUI: function (g, c) { " + draw_ui + " } });")
+
+
+MOVES = 'p.x += input.x * 3; p.y += input.y * 3;'
+STICK = "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }"
+DPAD = "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }"
+UPRIGHT_AND_SIDEWAYS = ('phone', 'phone_sideways')
+REAL_KINDS = {'play_not_declared', 'play_area_small', 'player_not_tracked', 'controls_dead', 'controls_overlap', 'fake_controls'}
+
+
+BROWSER_ONLY = unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')        # the same condition as the classes above, named once for this class
+
+
+@BROWSER_ONLY
+class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
+    """The owner built a football game and got a pitch a sixth of the screen wide and a joystick that did nothing, after "all checks passed": the probe checked the kit, not what the
+    model drew. The playing area is DECLARED (g.play) and measured; a real finger touches the stick, every button and the game, and what the game declared it moves (g.track) must move."""
+
+    def probe(self, code, passes=UPRIGHT_AND_SIDEWAYS):
+        r = P.probe_html(raw(code, declare=False), passes=passes, bot=False)
+        kinds(r)
+        return r
+
+    def real(self, r):
+        return [f for f in r['findings'] if f['kind'] in REAL_KINDS]
+
+    def test_a_game_whose_stick_and_button_move_what_it_declared_passes_with_a_real_finger(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+        touched = {row['control'] for row in r['measures']['phone']['real_touch']}
+        self.assertEqual(touched, {'stick', 'button jump'}, 'the stick and the button were both touched')
+        self.assertTrue(all(row['moved'] for row in r['measures']['phone']['real_touch']))
+
+    def test_the_action_button_is_not_on_top_of_the_joystick(self):
+        # found by the real touch: with a stick and a button the button used to sit at the LEFT, on the joystick, and a thumb on the stick pressed it ("the joystick does nothing")
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;'), passes=UPRIGHT_AND_SIDEWAYS)
+        self.assertNotIn('controls_overlap', kinds(r))
+        page = raw(pitch_game(controls=STICK, update=MOVES), declare=False)
+        covered = page.replace('.padside.right{margin-left:auto}', '')
+        self.assertNotEqual(page, covered, 'the rule being removed exists')
+        bad = [f for f in P.probe_html(covered, passes=('phone',), bot=False)['findings'] if f['kind'] == 'controls_overlap']
+        self.assertTrue(bad)
+        self.assertIn('הג\'ויסטיק', bad[0]['customer'])
+
+    def test_a_modifier_button_is_judged_held_together_with_a_move(self):
+        update = MOVES.replace('* 3', '* (input.action2 ? 6 : 3)')
+        r = self.probe(pitch_game(controls="{ move: 'lr', buttons: [{ name: 'action2', label: 'R', aria: 'run' }] }", update=update))
+        self.assertEqual(self.real(r), [])
+
+    def test_a_stick_that_moves_nothing_is_controls_dead_and_the_customer_is_told_plainly(self):
+        r = self.probe(pitch_game(controls=STICK, update='p.x += 0.5;'))
+        dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
+        self.assertTrue(dead)
+        self.assertIn('stick', dead[0]['message'])
+        self.assertIn('המשחק לא מגיב לשליטה', dead[0]['customer'])
+        self.assertNotRegex(dead[0]['customer'], r'[A-Za-z]', 'plain Hebrew, no jargon')
+
+    def test_direction_buttons_that_are_not_read_are_controls_dead(self):
+        r = self.probe(pitch_game(controls="{ move: 'dpad' }", update=''), passes=('phone',))
+        self.assertIn('controls_dead', kinds(r))
+        self.assertIn('direction buttons left', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
+
+    def test_an_action_button_with_no_reaction_at_the_start_is_a_warning_not_a_refusal(self):
+        # the coordinator's rule (review 3 of #817): a kick that works only near the ball is a working button; the evidence carries the warning, the build is not refused
+        r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
+        self.assertEqual(self.real(r), [])
+        self.assertIn('button jump', r['measures']['phone']['control_warnings'][0])
+
+    def test_a_game_that_declares_nothing_it_moves_is_player_not_tracked(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES, track=''), passes=('phone',))
+        self.assertIn('player_not_tracked', kinds(r))
+        self.assertNotIn('controls_dead', kinds(r), 'no judgement of a control the probe cannot see the effect of')
+
+    def test_a_pitch_a_third_of_the_size_is_play_area_small_on_every_screen(self):
+        small = 'g.play = { x: 10, y: 10, w: 160, h: 100 };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=small), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        where = {f['where'] for f in r['findings'] if f['kind'] == 'play_area_small'}
+        self.assertEqual(where, {'computer', 'phone', 'phone_sideways'})
+        self.assertIn('המגרש', [f for f in r['findings'] if f['kind'] == 'play_area_small'][0]['customer'])
+
+    def test_a_pitch_that_fills_the_screen_from_g_w_and_g_h_passes_on_every_screen(self):
+        pitch = 'g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=pitch), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+        for where, m in r['measures'].items():
+            self.assertGreaterEqual(m['play']['share'], P.MIN_PLAY_AREA, where)
+
+    def test_a_pitch_that_sticks_out_of_the_canvas_does_not_count(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play='g.play = { x: -g.W, y: 0, w: g.W * 3, h: g.H };'), passes=('computer',))
+        self.assertIn('play_area_small', kinds(r))
+
+    def test_a_game_that_never_declares_the_playing_area_is_play_not_declared(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=''), passes=('computer',))
+        self.assertIn('play_not_declared', kinds(r))
+
+    def test_the_model_is_told_what_to_add_with_an_example_through_the_real_repair_path(self):
+        # the real probe's finding, through the executor's own report and the repairer's own message to the model: the declarations are required, so a model that forgot them must be told exactly what to write
+        from omni_prod.game_free import builder as B
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play='', track=''), passes=('phone',))
+        report = B.FreeProbeExecutor._report(object.__new__(B.FreeProbeExecutor), dict(r, ok=False))
+        by_kind = {f.message.split(' ')[0]: f.message for f in report.failures}
+        self.assertIn('g.play = { x: 0, y: 0, w: g.W, h: g.H - g.safe.bottom };', by_kind['play_not_declared'])
+        self.assertIn('g.track(g.state.player);', by_kind['player_not_tracked'])
+        for message in by_kind.values():
+            self.assertLess(len(message), 700, 'the repairer cuts a message at 700 characters: the example must survive')
+
+    # ---- the second review of #817: the same game must get the same verdict every time, a strip is not a board, a board under the HUD is
+    SHOOTER = ('var B = g.state.bul = g.state.bul || []; ' + MOVES + ' if (input.pressed("action")) B.push({ x: p.x, y: p.y }); B.forEach(function (b) { b.y -= 40; }); '
+               'g.state.bul = B.filter(function (b) { return b.y > -20; });')
+    SHOTS = 'c.fillStyle = "#f00"; (g.state.bul || []).forEach(function (b) { c.fillRect(b.x, b.y, 6, 16); });'
+
+    def test_a_shot_that_has_left_the_screen_by_the_end_still_counts_and_the_verdict_is_the_same_six_times(self):
+        # the review found a shooter refused in 4 runs of 6 sideways: the shot was gone before the end of the hold, and the end was all that was compared
+        code = pitch_game(controls="{ move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'fire' }] }", update=self.SHOOTER, draw_extra=self.SHOTS)
+        for n in range(6):
+            r = self.probe(code, passes=('phone_sideways',))
+            self.assertEqual(self.real(r), [], f'run {n + 1}')
+            self.assertNotIn('control_warnings', r['measures']['phone_sideways'], f'run {n + 1}: the shot was seen, so the button is not even warned about')
+
+    def test_a_button_with_no_reaction_is_warned_about_every_time_and_never_refused(self):
+        for n in range(6):
+            r = self.probe(pitch_game(controls=STICK, update=MOVES), passes=('phone',))
+            self.assertEqual(self.real(r), [], f'run {n + 1}')
+            self.assertIn('button jump', r['measures']['phone']['control_warnings'][0], f'run {n + 1}')
+
+    def test_a_strip_across_the_screen_is_not_a_board(self):
+        strip = 'g.play = { x: 0, y: g.H * 0.5, w: g.W, h: g.H * 0.26 };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=strip), passes=('phone',))
+        self.assertIn('play_area_small', kinds(r))
+
+    def test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused(self):
+        board = 'var side = Math.min(g.W * 0.92, g.H * 0.8); g.play = { x: (g.W - side) / 2, y: g.H * 0.15, w: side, h: side };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=board), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+
+    # ---- what a game that works must never be refused for (the review of #817 found five of six good games refused)
+    def test_an_action_that_changes_only_what_nobody_tracks_is_alive_because_the_picture_changed(self):
+        shots = pitch_game(controls=STICK, update=MOVES + ' if (input.action) g.state.n = (g.state.n || 0) + 1;', draw_extra='c.fillStyle = "#f00"; c.fillRect(10, 10, 4 * (g.state.n || 0), 20);')
+        r = self.probe(shots, passes=('phone',))
+        self.assertEqual(self.real(r), [])
+        self.assertNotIn('control_warnings', r['measures']['phone'], 'the picture changed: not even a warning')
+
+    def test_a_platformer_whose_down_button_does_nothing_is_not_refused_for_it(self):
+        r = self.probe(pitch_game(controls="{ move: 'dpad' }", update='p.x += input.x * 3; if (input.up) p.y -= 3;'), passes=('phone',))
+        self.assertEqual(self.real(r), [])
+
+    def test_a_square_board_that_spans_the_screen_is_not_refused_for_its_area(self):
+        # 0.8 of the short side (2026-12-20, #839): measured between the kit's bands a board of 0.92 meets the 45% on its own; 0.8 needs the square-board rule (38% of a computer's
+        # screen, 30% of a phone's upright, 30% of a phone's sideways, where it needs the floor's own square-board rule)
+        board = 'var side = Math.min(g.W, g.H) * 0.8; g.play = { x: (g.W - side) / 2, y: (g.H - side) / 2, w: side, h: side };'
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=board), passes=('computer',) + UPRIGHT_AND_SIDEWAYS)
+        self.assertEqual(self.real(r), [])
+
+    def test_two_circles_that_move_are_a_wheel_not_a_joystick(self):
+        wheel = "var x = 60 + (g.steps % 50); c.strokeStyle = '#fff'; c.beginPath(); c.arc(x, g.H - 150, 50, 0, 7); c.stroke(); c.beginPath(); c.arc(x, g.H - 150, 22, 0, 7); c.stroke();"
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='if (input.pointer.justDown && input.pointer.y < g.H * 0.5) p.x += 2;', draw_ui=wheel), passes=('phone',))
+        self.assertEqual(self.real(r), [])
+
+    def test_a_game_that_starts_after_a_countdown_is_given_the_time_before_a_control_is_called_dead(self):
+        update = 'if (g.time > 1.5) { ' + MOVES + ' if (input.action) p.y -= 2; }'
+        self.assertEqual(self.real(self.probe(pitch_game(controls=STICK, update=update), passes=('phone',))), [])
+
+    def test_a_stick_that_moves_the_player_by_a_hair_is_still_controls_dead(self):
+        r = self.probe(pitch_game(controls=STICK, update='p.x += input.x * 0.01; p.y += input.y * 0.01; if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertIn('stick', [f for f in r['findings'] if f['kind'] == 'controls_dead'][0]['message'])
+
+    def test_a_fake_control_is_named_with_its_place_on_the_screen(self):
+        arrows = "var t = g.gfx.text; t(c, '◀', 60, g.H - 130, { size: 40 });"
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=arrows), passes=('phone',))
+        self.assertRegex([f for f in r['findings'] if f['kind'] == 'fake_controls'][0]['message'], r'at \(\d+, \d+\) px')
+
+    def test_a_joystick_drawn_on_the_canvas_with_no_controls_move_is_fake_controls(self):
+        stick = "c.strokeStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 52, 0, 7); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 22, 0, 7); c.fill();"
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=stick), passes=('phone',))
+        fake = [f for f in r['findings'] if f['kind'] == 'fake_controls']
+        self.assertTrue(fake)
+        self.assertIn('drawn stick', fake[0]['message'])
+        self.assertIn('מצוירים', fake[0]['customer'])
+
+    def test_arrows_drawn_on_the_canvas_that_nothing_reads_are_fake_controls(self):
+        arrows = "gfx_t = g.gfx.text; gfx_t(c, '◀', 60, g.H - 130, { size: 40 }); gfx_t(c, '▶', 160, g.H - 130, { size: 40 });".replace('gfx_t = ', 'var gfx_t = ')
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='', draw_ui=arrows), passes=('phone',))
+        self.assertIn('fake_controls', kinds(r))
+
+    def test_a_joystick_drawn_and_read_through_the_pointer_is_a_real_control(self):
+        stick = "c.strokeStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 52, 0, 7); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(90, g.H - 160, 22, 0, 7); c.fill();"
+        own = 'if (input.pointer.down) { p.x += (input.pointer.x - 90) * 0.05; p.y += (input.pointer.y - (g.H - 160)) * 0.05; }'
+        r = self.probe(pitch_game(controls="{ pointer: 'drag' }", update=own, draw_ui=stick), passes=('phone',))
+        self.assertEqual(self.real(r), [])
+
+    # ---- two fingers at once: the thumb that steers and the one that presses (controls_not_simultaneous, a warning only) -------------------------------------------------------------------
+    def simultaneous(self, r, where='phone'):
+        return [w for w in r['measures'][where].get('control_warnings', []) if w.startswith('controls_not_simultaneous')]
+
+    def test_a_press_that_does_not_stop_the_steering_is_not_warned_about(self):
+        r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertEqual(self.real(r), [])
+        held = r['measures']['phone'].get('simultaneous')
+        self.assertTrue(held and held[0]['moved'] >= held[0]['needs'], held)
+
+    def test_a_press_that_stops_the_steering_is_a_warning_and_never_a_refusal(self):
+        r = self.probe(pitch_game(controls=STICK, update='if (!input.action) { ' + MOVES + ' } else { p.y -= 0.0001; }'), passes=('phone',))
+        warned = self.simultaneous(r)
+        self.assertEqual(len(warned), 1, warned)
+        self.assertIn('button jump', warned[0])
+        self.assertIn('stopped the movement', warned[0])
+        self.assertEqual(self.real(r), [], 'a warning only: no finding of the real-controls kinds, so no refusal and no repair round')
+        self.assertNotIn('controls_not_simultaneous', kinds(r), 'never a finding of its own: a warning is evidence, not a refusal')
+
+    # ---- direction buttons with an action button: the d-pad's thumb and the one that presses -------------------------------------------------------------------------------------------
+    def test_a_dpad_and_an_action_button_both_fit_on_a_phone_held_upright(self):
+        # found by #823: the kit laid the d-pad as a row of four 72 px buttons, and the action button after it ended at 434 px on a 390 px phone (no_touch_controls: outside the screen)
+        r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=UPRIGHT_AND_SIDEWAYS)
+        self.assertNotIn('no_touch_controls', kinds(r), r['findings'])
+        self.assertEqual(self.real(r), [])
+
+    def test_a_dpad_game_whose_button_jumps_while_moving_is_not_warned_about(self):
+        r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertEqual(self.real(r), [])
+        held = r['measures']['phone'].get('simultaneous')
+        self.assertTrue(held and held[0]['control'].startswith('direction button ') and held[0]['moved'] >= held[0]['needs'], held)
+        self.assertNotIn('simultaneous_skipped', r['measures']['phone'])
+
+    def test_a_dpad_game_whose_button_stops_the_movement_is_a_warning_and_never_a_refusal(self):
+        r = self.probe(pitch_game(controls=DPAD, update='if (!input.action) { ' + MOVES + ' } else { p.y -= 0.0001; }'), passes=('phone',))
+        warned = self.simultaneous(r)
+        self.assertEqual(len(warned), 1, warned)
+        self.assertIn('button jump together with direction button', warned[0])
+        self.assertIn('stopped the movement', warned[0])
+        self.assertEqual(self.real(r), [], 'a warning only: no finding of the real-controls kinds, so no refusal and no repair round')
+        self.assertNotIn('controls_not_simultaneous', kinds(r), 'never a finding of its own: a warning is evidence, not a refusal')
+
+    def test_a_dead_dpad_is_controls_dead_and_is_not_also_blamed_on_the_button(self):
+        r = self.probe(pitch_game(controls=DPAD, update='p.x += 0.5; if (input.action) p.y -= 2;'), passes=('phone',))
+        dead = [f for f in r['findings'] if f['kind'] == 'controls_dead']
+        self.assertEqual(len(dead), 1, r['findings'])
+        self.assertIn('direction buttons', dead[0]['message'])
+        self.assertNotIn('button jump', dead[0]['message'], 'the action button works: only the d-pad is dead')
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertIn('direction button', r['measures']['phone']['simultaneous_skipped'])
+        self.assertIn('under twice the threshold', r['measures']['phone']['simultaneous_skipped'])
+
+    def test_the_direction_button_held_is_the_one_that_moved_not_the_first(self):
+        # only "down" moves the player: the finger that steers must be the button that moved the most, not the first of the row (left)
+        r = self.probe(pitch_game(controls=DPAD, update='p.y += Math.max(0, input.y) * 3; if (input.action) p.x -= 2;'), passes=('phone',))
+        held = r['measures']['phone'].get('simultaneous')
+        self.assertTrue(held, r['measures']['phone'].get('simultaneous_skipped'))
+        self.assertTrue(held[0]['control'].startswith('direction button down with button jump'), held)
+
+    def test_a_game_played_by_pointer_only_is_not_tried_with_two_fingers(self):
+        r = self.probe(pitch_game(controls="{ pointer: 'drag', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }", update='if (input.pointer && input.pointer.down) { p.x = input.pointer.x; p.y = input.pointer.y; } if (input.action) p.y -= 2;'), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertIn('no stick and no direction button', r['measures']['phone']['simultaneous_skipped'])
+
+    # ---- the safe line: the kit promises g.safe.bottom, whatever the game keeps above it is not under an on-screen control. Found by the review of #832: the d-pad's cross rose 168 px
+    # while g.safe.bottom was a fixed 124 px; now it is measured from the controls' own top edges. Every layout, upright and sideways, keeps every control on the screen and under the line.
+    def test_every_control_is_on_the_screen_and_under_the_safe_line(self):
+        for name, controls in LAYOUTS.items():
+            for w, h in SCREENS:
+                with self.subTest(layout=name, screen=f'{w}x{h}'):
+                    code = pitch_game(controls=controls, update=MOVES)
+                    with phone_page(w, h, code) as page:
+                        got = page.evaluate(_UNDER_SAFE)
+                    self.assertTrue(got['controls'], 'no control was shown')
+                    for c in got['controls']:
+                        self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
+                        self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
+
+    def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
+        r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertNotIn('simultaneous', r['measures']['phone'])
+        self.assertIn('no action button', r['measures']['phone']['simultaneous_skipped'])
+
+    def test_a_stick_that_moves_nothing_is_not_also_blamed_on_the_button(self):
+        r = self.probe(pitch_game(controls=STICK, update='p.x += 0.5;'), passes=('phone',))
+        self.assertIn('controls_dead', kinds(r))
+        self.assertEqual(self.simultaneous(r), [])
+        self.assertIn('under twice the threshold', r['measures']['phone']['simultaneous_skipped'])
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
@@ -661,6 +968,19 @@ class TheSavedProgressSurvivesAReload(unittest.TestCase):
             page.reload(wait_until='load')
             page.wait_for_function('() => window.__studio')
             self.assertEqual(page.evaluate('() => window.__g.state.season.round'), 1)
+
+
+LAYOUTS = {      # every kind of on-screen control the kit lays out, with one or two action buttons
+    'dpad, one button': "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
+    'dpad, two buttons': "{ move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
+    'left-right, two buttons': "{ move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
+    'stick, one button': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
+    'stick, two buttons': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
+}
+SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360)]
+_UNDER_SAFE = """() => { const st = window.__studio.stats(), s = st.scale, ch = innerHeight, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
+  const els = [...document.querySelectorAll('#touch .tb'), ...document.querySelectorAll('.stick.rest')];
+  return { line, controls: els.map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
 
 
 if __name__ == '__main__':
