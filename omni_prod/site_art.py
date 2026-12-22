@@ -721,6 +721,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
         try:
             price = quoted_price(provider, CapabilityRequirement(id='site-art-price', key=IMAGE_CAPABILITY, purpose='price check', required=False,
                                                                  constraints={'prompt': 'price check', 'aspect_ratio': '1:1'}), role='price', note={})
+            spend['price'] = price                                    # the quote the second pass looks at before it pays for a translation
             # The build cap is one cap for the whole build: what the capability planner's pictures of this build already cost counts in it.
             # The picture COUNT of the planner is only reported (a site of 31 to 50 gallery pictures is allowed by the owner's own cap of 50;
             # subtracting it from 30 would stop the hero of such a site).
@@ -822,20 +823,85 @@ def item_list(doc: dict) -> list:
     return out
 
 
+ITEM_PLACES = tuple(f'step{n}' for n in range(1, 4)) + tuple(f'service{n}' for n in range(1, 5))
+MAX_ITEM_TITLE = 80                # characters of an item title that reach the prompt
+TITLE_REQUIREMENT = 'site-art-title'
+
+
+def _clean_title(text) -> str:
+    """No control character, one space between words, at most MAX_ITEM_TITLE characters: what is asked of the translator and the model."""
+    t = ' '.join(''.join(c if c.isprintable() else ' ' for c in str(text or '')).split())
+    return t[:MAX_ITEM_TITLE].rstrip()
+
+
+def item_titles(raw, sheet) -> tuple[str, str]:
+    """(the title as the page shows it, the title the prompt is made from). A @price:N reference is the customer's own price span in the first
+    (the alt of the picture) and is left out of the second (a price is never asked of the model or the translator)."""
+    from .site_content.render import _REF
+
+    def span(m):
+        try:
+            price = sheet.price(m.group(0))
+            return str(price['span']) if price else ''
+        except Exception:  # noqa: BLE001 -- an unreadable reference is left out of the alt
+            return ''
+    text = str(raw or '')
+    return _clean_title(_REF.sub(span, text)), _clean_title(_REF.sub('', text))
+
+
+def title_digest(place: str, raw) -> str:
+    """The identity of an item's title, per kind (steps and services): the cleaned text as written in the document."""
+    kind = 'step' if str(place).startswith('step') else 'service'
+    return hashlib.sha256((kind + '\0' + _clean_title(raw)).encode('utf-8')).hexdigest()
+
+
+def title_key(project_id, build_id: str, role: str) -> str:
+    from .artifact_keys import build_capability_artifact_key
+    return build_capability_artifact_key(project_id=str(project_id or 'none'), build_id=build_id, requirement_id=f'{TITLE_REQUIREMENT}-{role}',
+                                         filename=PRICE_FILENAME)
+
+
+def record_title(store, project_id, build_id: str, role: str, digest: str) -> None:
+    """Write-once: the title this role is paid for. The same digest again is the same record; another digest for the role refuses (fail closed)."""
+    key = title_key(project_id, build_id, role)
+    try:
+        store.put_bytes(key, digest.encode('ascii'))
+    except KeyError:
+        kept = recorded_title(store, project_id, build_id, role)
+        if kept != digest:
+            raise SiteArtError(f'{role} refused before any request: it is already bound to another title') from None
+
+
+def recorded_title(store, project_id, build_id: str, role: str):
+    """The digest kept for this role, or None. An unreadable record raises: the role is then not free and not matched."""
+    if store is None:
+        return None
+    from .image_prompt import _cached
+    text = _cached(store, title_key(project_id, build_id, role))
+    return text.strip() if text else None
+
+
 class ItemArt:
     """The second pass (PR3b): after the content document is written, one picture per process step and per service card, from the item's own
     title, asked through the same seam, the same `<build>:site-art:<role>` keys, the same caps and the same price record as the first pass.
-    Called by the site content engine (core.site_item_art) with the document and the fact sheet; it puts each picture in the sheet
-    (sheet.images['step2'], ['service1'], ...) and binds it like the hero (add_generated). It never raises: an item that gets no picture stays
-    without one -- nothing is drawn in its place -- and the reason is in the build evidence (report failed / fallbacks, and a warning in the log).
-    Only the hero fails a build."""
+    A picture belongs to its TITLE, not to its place: before a role is paid its title digest is kept (write-once), and every later run places a
+    picture only on the item whose title has that digest (wherever the model put it), with the alt of the current title; a title that matches no
+    picture takes a role that is free, or has none. Nothing a former run put in the sheet stays: each run places again. At most one role per
+    item place is ever paid (7 item pictures a build). The prompt is made from the cleaned title (no control characters, at most MAX_ITEM_TITLE
+    characters, no price reference). Called by the site content engine (core.site_item_art) with the document and the fact sheet, before the copy
+    is judged and rendered; a copy the check then rejects is written again and the pass is run again on the new titles. It puts each picture in
+    the sheet (sheet.images['step2'], ['service1'], ...) and binds it like the hero (add_generated). It never raises: an item that gets no
+    picture stays without one -- nothing is drawn in its place -- and the reason is in the build evidence (report failed / fallbacks, and a
+    warning in the log). Only the hero fails a build. The item pictures are made after the asset plan's page-fit figure (core.image_fit) was
+    computed and are NOT counted in it: each is one checked picture (see checked()), at most seven a build."""
 
     def __init__(self, engine, provider, *, build_id: str, translate, store, project_id, state: dict, report: dict, prompt: str,
                  clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS):
         self.engine, self.provider, self.build_id, self.translate = engine, provider, build_id, translate
         self.store, self.project_id, self.state, self.report, self.prompt = store, project_id, state, report, prompt
         self.clock, self.budget = clock, budget
-        self.done: dict = {}                      # role -> (place, image dict): a role made once is reused if the document is written again
+        self.made: dict = {}                      # title digest -> the picture made for that title in this process (placed again, by its title, when the document is written again)
+        self.local_titles: dict = {}              # role -> title digest, kept when there is no store
 
     def __call__(self, doc: dict, sheet) -> None:
         try:
@@ -852,6 +918,18 @@ class ItemArt:
         rep.setdefault('fallbacks', []).append({'role': role, 'kept': FALLBACK[role], 'reason': reason})
         _LOG.warning('SITE_ART_ITEM_FAILED build=%s role=%s %s', self.build_id, role, reason)
 
+    def _title_of(self, role: str):
+        """The digest of the title this role was asked for (kept before the request), or None. A role with a digest is bound to that title for good."""
+        if role in self.local_titles:
+            return self.local_titles[role]
+        return recorded_title(self.store, self.project_id, self.build_id, role)
+
+    def _bind_title(self, role: str, digest: str) -> None:
+        """Keep, before the request is sent, which title this role is paid for (write-once). Without a store the process keeps it."""
+        if self.store is not None:
+            record_title(self.store, self.project_id, self.build_id, role, digest)
+        self.local_titles[role] = digest
+
     def _run(self, doc: dict, sheet) -> None:
         from .capability_executor import CapabilityOutcomeUnknown
         from .generated_images import GeneratedImage, add_generated, alt_text
@@ -860,11 +938,43 @@ class ItemArt:
         st, started = self.state, self.clock()
         spend = st['spend']
         spend['record'] = price_recorder(self.store, self.project_id, self.build_id)
-        for role, place, title in item_list(doc):
-            if role in self.done:
-                sheet.images[self.done[role][0]] = dict(self.done[role][1])
+        for place in ITEM_PLACES:
+            sheet.images.pop(place, None)               # nothing a run before this one put in the sheet stays: a picture is placed again, by its title, or not at all
+        items = []                                      # (place, kind roles, digest, the title the page shows, the title the prompt uses)
+        for role, place, raw in item_list(doc):
+            shown, prompt_title = item_titles(raw, sheet)
+            if prompt_title:
+                items.append((place, STEP_ROLES if role in STEP_ROLES else FEATURE_ROLES, title_digest(place, raw), shown, prompt_title))
+        chosen, used = {}, set()
+        for n, (place, roles, digest, _shown, _title) in enumerate(items):      # first: a picture already bound to this very title goes to its item, wherever the order put it
+            for r in roles:
+                if r not in used and self._title_of(r) == digest:
+                    chosen[n] = r
+                    used.add(r)
+                    break
+        for n, (place, roles, digest, _shown, _title) in enumerate(items):      # then: a title with no picture takes a role that is free (no title kept, nothing paid)
+            if n in chosen:
+                continue
+            first = roles[int(place[len(place.rstrip('0123456789')):]) - 1]
+            for r in (first,) + tuple(x for x in roles if x != first):
+                try:
+                    free = r not in used and self._title_of(r) is None and not already_spent(self.provider, idempotency_key(self.build_id, r))
+                except Exception:  # noqa: BLE001 -- the store cannot be read: this role is not free (fail closed)
+                    free = False
+                if free:
+                    chosen[n] = r
+                    used.add(r)
+                    break
+        for n, (place, roles, digest, shown, prompt_title) in enumerate(items):
+            role = chosen.get(n)
+            if role is None:
+                self._fail(roles[0], 'no picture is free for this title: every role of its kind is bound to another title, or was paid for another; the item stays without one')
+                continue
+            if digest in self.made:
+                sheet.images[place] = {**self.made[digest], 'alt': alt_text(self.prompt, SERVICE_PURPOSE if role in FEATURE_ROLES else STEP_PURPOSE, subject=shown)}
                 continue
             note = {'role': role}
+            bound = self._title_of(role) == digest
             try:
                 paid = st['unavailable'] is None and stored_handle(self.provider, idempotency_key(self.build_id, role)) is not None
             except Exception as exc:  # noqa: BLE001 -- the store cannot be read: nothing is asked for this item
@@ -879,18 +989,25 @@ class ItemArt:
                 if st['kind'] == 'generic':
                     self._fail(role, NO_TYPE)
                     continue
+                price = spend.get('price')                   # the caps are looked at BEFORE the translation is paid for (ask() checks them again with the quote)
+                if spend['calls'] >= MAX_SITE_IMAGES or (role not in spend.get('earlier_roles', ()) and price is not None
+                                                         and not build_cap_allows(spend['earlier'], spend['quoted'], price)):
+                    self._fail(role, 'refused before any request: this picture would pass a cap of the build (the count, or the 3 USD of the build with the planner pictures)')
+                    continue
             try:
                 key = build_capability_artifact_key(project_id=str(self.project_id or 'none'), build_id=self.build_id,
-                                                    requirement_id=f'{ITEM_SUBJECT_REQUIREMENT}-{role}', filename=FILENAME)
-                english = english_for({'subject': title}, translate=self.translate, store=self.store, key=key)
+                                                    requirement_id=f'{ITEM_SUBJECT_REQUIREMENT}-{role}-{digest[:12]}', filename=FILENAME)
+                english = english_for({'subject': prompt_title}, translate=self.translate, store=self.store, key=key)
                 purpose = STEP_PURPOSE if role in STEP_ROLES else SERVICE_PURPOSE
+                if not bound:
+                    self._bind_title(role, digest)             # this role is paid for this title from here on, kept before the request is sent
                 data, mime = ask_retrying(self.provider, build_id=self.build_id, role=role, purpose=purpose,
                                           prompt=item_prompt(st['english'], english), ratio='4:3', spend=spend, note=note)
                 data, mime, w, h = checked(data, mime, role=role, place='story')
                 index = 1 + max((getattr(i, 'index', 0) for i in getattr(getattr(self.engine, 'core', self.engine), 'generated_images', None) or ()),
                                 default=0)
                 image = GeneratedImage(index=index, requirement_id=f'site-art-{role}', purpose=purpose, mime=mime, width=w, height=h,
-                                       sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(self.prompt, purpose, subject=title), data=data)
+                                       sha256=hashlib.sha256(data).hexdigest(), alt=alt_text(self.prompt, purpose, subject=shown), data=data)
                 add_generated(self.engine, [image], self.prompt)
             except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the item stays without a picture and the build goes on
                 if isinstance(exc, CapabilityOutcomeUnknown):
@@ -898,7 +1015,7 @@ class ItemArt:
                 self._fail(role, f'{type(exc).__name__}: {str(exc)[:200]}', note)
                 continue
             entry = {'src': image.marker, 'alt': image.alt, **({'width': w} if w else {}), **({'height': h} if h else {})}
-            self.done[role] = (place, entry)
+            self.made[digest] = entry
             sheet.images[place] = dict(entry)
             self.report.setdefault('images', []).append({**note, 'place': place, 'sha256': image.sha256, 'bytes': len(data)})
             self.report.setdefault('items', []).append({'role': role, 'place': place, 'marker': image.marker, 'file': image.uri})
@@ -908,7 +1025,6 @@ class ItemArt:
         self.report['cost'] = {**(self.report.get('cost') or {}), 'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0',
                                'calls': spend['calls'],
                                'build_upper_bound_usd': ((str(spend_now) if spend_now else '0') if known else 'unknown')}
-
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
             clock=time.monotonic, classify=None) -> str:

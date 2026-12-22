@@ -30,7 +30,7 @@ SEVEN = ['step1', 'step2', 'step3', 'feature1', 'feature2', 'feature3', 'feature
 
 
 def sheet():
-    return SimpleNamespace(images={})
+    return SimpleNamespace(images={}, price=lambda ref: {'span': '50 NIS'} if ref == '@price:1' else None)
 
 
 def run(*, t=None, store=None, journal=None, env=REAL, doc=DOC, eng=None, build='b1', story_open=True, prompt=PROMPT, translate=lambda s: s):
@@ -414,3 +414,130 @@ def test_eleven_pictures_in_a_row_add_a_measured_time_and_the_second_pass_is_bou
             assert second <= SA.STEP_BUDGET_SECONDS + seconds                               # never past the step budget plus the call under way
             assert len(sh.images) < 7 and eng.core.site_art['fallbacks']                    # the items the budget cut stay without a picture, said so
             assert any('budget' in f['reason'] for f in eng.core.site_art['fallbacks'])
+
+
+# ---- the picture belongs to its title, not to its place (the money reviewer of 6a42e511, B1 / S1 / S2 / N3 / N4) ----------------------------------
+SERVICES = [{'title': t} for t in ('Sourdough bread', 'Birthday cakes', 'Pastries', 'Catering')]
+
+
+def with_services(titles, steps=None):
+    return {'sections': {'process': DOC['sections']['process'], 'services': {'items': [{'title': t} for t in titles]}}}
+
+
+def role_of(rep, place):
+    return next(i['role'] for i in rep['items'] if i['place'] == place)
+
+
+def test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title():
+    first = run()
+    roles = {t['title']: role_of(first.rep, f'service{n + 1}') for n, t in enumerate(SERVICES)}
+    titles = ['Catering', 'Pastries', 'Birthday cakes', 'Sourdough bread']                    # the same four, in the reverse order
+    again = run(t=first.t, store=first.store, journal=first.journal, eng=engine(story_open=True), doc=with_services(titles))
+    assert len(again.t.bodies) == len(first.t.bodies)                                         # nothing new was asked
+    for n, title in enumerate(titles):
+        assert role_of(again.rep, f'service{n + 1}') == roles[title]                          # the picture made for this title
+        assert again.sheet.images[f'service{n + 1}']['alt'] == title
+
+
+def test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title_and_the_others_keep_theirs():
+    r = run()
+    old_asked = len(r.t.bodies)
+    sh = sheet()
+    r.eng.core.site_item_art(DOC, sh)                                                          # the same sheet the engine keeps between its rounds
+    assert 'service1' in sh.images
+    r.eng.core.site_item_art(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), sh)      # the first service was rewritten
+    assert 'service1' not in sh.images                                                         # not the picture of 'Sourdough bread'
+    assert sorted(sh.images) == ['service2', 'service3', 'service4', 'step1', 'step2', 'step3']
+    assert [sh.images[f'service{n}']['alt'] for n in (2, 3, 4)] == ['Birthday cakes', 'Pastries', 'Catering']
+    assert len(r.t.bodies) == old_asked                                                        # and nothing more was paid: at most seven item pictures a build
+
+
+def test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one():
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':feature1'):
+            raise CapabilityProviderFailure('HTTP 503')
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    eng = engine(story_open=True)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    first = sheet()
+    eng.core.site_item_art(DOC, first)
+    assert 'service1' not in first.images
+    sh = sheet()
+    eng.core.site_item_art(with_services(['Wedding cakes', 'Birthday cakes', 'Pastries', 'Catering']), sh)
+    assert 'service1' not in sh.images                                                         # the role stays bound to the first title: no picture, no request
+    assert seen.count('b1:site-art:feature1') == 2
+    assert 'Wedding cakes' not in json.dumps(t.bodies)
+
+
+def test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator():
+    asked = []
+    doc = with_services(['Birthday cake @price:1', 'Pastries'])
+    r = run(doc=doc, translate=lambda s: asked.append(s) or s)
+    assert r.sheet.images['service1']['alt'] == 'Birthday cake 50 NIS'
+    assert '@price' not in json.dumps(r.t.bodies) and all('@price' not in a for a in asked)
+
+
+def test_a_title_with_control_characters_or_too_long_reaches_the_prompt_clean_and_short():
+    doc = with_services(['Cake\x07\x00 with\n  candles ' + 'x' * 400])
+    r = run(doc=doc)
+    sent = json.dumps(r.t.bodies[-1])
+    assert '\\u0007' not in sent and '\\u0000' not in sent and 'x' * (SA.MAX_ITEM_TITLE + 1) not in sent
+    assert SA.item_titles('A\x07  B', sheet())[1] == 'A B' and len(SA.item_titles('y' * 400, sheet())[1]) == SA.MAX_ITEM_TITLE
+
+
+def test_an_item_the_build_cap_refuses_is_not_translated_first():
+    sources = []
+    hebrew = ['לחם מחמצת', 'עוגות יום הולדת', 'מאפים', 'קייטרינג']
+    t = Transport()
+    eng, store, journal = engine(story_open=True), MemoryArtifactStore(), Durable()
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: sources.append(s) or 'a plain English line',
+               planner_spend=planner_of('2.30'), provider_factory=lambda: make_provider(t, env=ENV, store=store, journal=journal), env=ON, store=store)
+    before = len(sources)
+    sh = sheet()
+    eng.core.site_item_art({'sections': {'process': {'steps': [{'title': 'שלב ראשון'}]}, 'services': {'items': [{'title': h} for h in hebrew]}}}, sh)
+    refused = [f for f in eng.core.site_art['fallbacks'] if 'a cap of the build' in f['reason']]
+    asked = eng.core.site_art.get('items', [])
+    assert refused and asked and len(sources) - before == len(asked)   # a title is translated only for a picture that is asked
+
+
+def test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order():
+    from omni_prod import section_library as L
+    from omni_prod.site_content.render import _item_images
+    pics = {f'service{n}': {'src': f'148ai-image-{n}', 'alt': f'alt {n}'} for n in (1, 3)}
+    sh = SimpleNamespace(images=pics)
+    assert _item_images(sh, 'service', 4) == {'item_images': [pics['service1'], None, pics['service3'], None]}
+    content = {'name': 'n', 'phone': '050-1234567', 'hero': {'title': 't', 'lead': 'l', 'cta': 'c'},
+               'services': {'title': 's', 'nav': 'sv', 'items': [('a', 'x'), ('b', 'y'), ('c', 'z'), ('d', 'w')], **_item_images(sh, 'service', 4)},
+               'process': {'title': 'p', 'nav': 'pr', 'steps': [('one', 'x')]}}
+    html = L.services(content, 'plain')
+    import re
+    cards = re.findall(r'<article class="card">(.*?)</article>', html, re.S)
+    assert len(cards) == 4
+    assert 'src="148ai-image-1"' in cards[0] and '<h3>a</h3>' in cards[0]
+    assert 'item-img' not in cards[1] and 'src="148ai-image-3"' in cards[2] and '<h3>c</h3>' in cards[2] and 'item-img' not in cards[3]
+
+
+def test_an_unknown_outcome_in_the_first_pass_stops_the_second_pass_too():
+    from omni_prod.capability_executor import CapabilityOutcomeUnknown
+    t = Transport()
+    p = make_provider(t, env=REAL)
+    real, seen = p.submit, []
+
+    def submit(req, idempotency_key):
+        seen.append(idempotency_key)
+        if idempotency_key.endswith(':symbol'):
+            raise CapabilityOutcomeUnknown('the answer was lost')
+        return real(req, idempotency_key=idempotency_key)
+    p.submit = submit
+    eng = engine(story_open=True)
+    sa_install(eng, request={'user_id': OWNER, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s, provider_factory=lambda: p, env=ON)
+    sh = sheet()
+    eng.core.site_item_art(DOC, sh)
+    assert sh.images == {} and not [k for k in seen if ':step' in k or ':feature' in k]

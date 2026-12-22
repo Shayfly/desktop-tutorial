@@ -2177,6 +2177,161 @@
    "expect_failed": [
     "test_a_menu_with_the_ask_gets_one_google_picture_per_dish_each_placed_next_to_its_dish"
    ]
+  },
+  {
+   "id": "S121",
+   "what": "a picture goes to any free item, not the item whose title it was made for",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if r not in used and self._title_of(r) == digest:",
+     "new": "if r not in used and self._title_of(r) is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title"
+   ]
+  },
+  {
+   "id": "S122",
+   "what": "the sheet keeps the pictures a former run placed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            sheet.images.pop(place, None)               # nothing",
+     "new": "            pass               # nothing"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title_and_the_others_keep_theirs"
+   ],
+   "expect_failed": [
+    "test_a_title_the_model_rewrote_gets_no_picture_that_belongs_to_another_title_and_the_others_keep_theirs"
+   ]
+  },
+  {
+   "id": "S123",
+   "what": "the title a role is paid for is not kept before the request",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                    self._bind_title(role, digest)             # this role",
+     "new": "                    pass             # this role"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title",
+    "tests/test_site_art_items.py::test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_whose_model_wrote_the_services_in_another_order_puts_each_picture_next_to_its_own_title",
+    "test_a_service_that_was_refused_and_then_rewritten_never_asks_the_old_title_under_the_new_one"
+   ]
+  },
+  {
+   "id": "S124",
+   "what": "a price reference reaches the prompt and the translator",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "return _clean_title(_REF.sub(span, text)), _clean_title(_REF.sub('', text))",
+     "new": "return _clean_title(_REF.sub(span, text)), _clean_title(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator"
+   ],
+   "expect_failed": [
+    "test_a_price_reference_in_a_title_is_the_span_in_the_alt_and_never_reaches_the_prompt_or_the_translator"
+   ]
+  },
+  {
+   "id": "S125",
+   "what": "a title is not cut to its length",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return t[:MAX_ITEM_TITLE].rstrip()",
+     "new": "    return t"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_a_title_with_control_characters_or_too_long_reaches_the_prompt_clean_and_short"
+   ],
+   "expect_failed": [
+    "test_a_title_with_control_characters_or_too_long_reaches_the_prompt_clean_and_short"
+   ]
+  },
+  {
+   "id": "S126",
+   "what": "a title is translated before the build cap is looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "if spend['calls'] >= MAX_SITE_IMAGES or (role not in spend.get('earlier_roles', ())",
+     "new": "if False and (role not in spend.get('earlier_roles', ())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_item_the_build_cap_refuses_is_not_translated_first"
+   ],
+   "expect_failed": [
+    "test_an_item_the_build_cap_refuses_is_not_translated_first"
+   ]
+  },
+  {
+   "id": "S127",
+   "what": "the second pass is not stopped by an unknown outcome of the first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'spend': spend, 'stop': stop, 'unavailable': unavailable}",
+     "new": "'spend': spend, 'stop': None, 'unavailable': unavailable}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_an_unknown_outcome_in_the_first_pass_stops_the_second_pass_too"
+   ],
+   "expect_failed": [
+    "test_an_unknown_outcome_in_the_first_pass_stops_the_second_pass_too"
+   ]
+  },
+  {
+   "id": "S128",
+   "what": "the render reverses the item pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)]",
+     "new": "    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)][::-1]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ],
+   "expect_failed": [
+    "test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ]
+  },
+  {
+   "id": "S129",
+   "what": "the render drops an item without a picture and the next ones move up",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)]",
+     "new": "    pics = [p for p in (sheet.images.get(f'{prefix}{n + 1}') for n in range(count)) if p]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py::test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ],
+   "expect_failed": [
+    "test_the_item_pictures_sit_next_to_their_own_title_on_the_page_with_a_hole_in_the_middle_and_the_render_keeps_the_order"
+   ]
   }
  ]
 }
