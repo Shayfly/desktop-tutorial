@@ -314,8 +314,8 @@
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": " tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py\n",
-     "new": " tests/test_game_free_rotate_zoom_browser.py\n"
+     "old": " tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py\n",
+     "new": " tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_sheets_browser.py\n"
     }
    ],
    "targets": [
@@ -454,8 +454,8 @@
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": "game_free_rights game_free_sprites game_free_world_fit\n",
-     "new": "game_free_rights game_free_sprites\n"
+     "old": "game_free_sprites game_free_world_fit game_free_sheets\n",
+     "new": "game_free_sprites game_free_sheets\n"
     }
    ],
    "targets": [

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_world_fit.json",
+ "deleted_sha256": "f9b24ec3e20861fc8203ccf07dfd68d886d6c168491b3c70da07c8d75d35fd1b",
+ "reason": "Control WF15's mutation anchor follows the new art dict ('sheets': sheets is part of the line); the mutation is the same (kinds becomes empty) and still fails the same test. The anchors of the two controls that remove the world-fit file and spec from browser-python.yml's lists follow the lines that now also carry the sheets file and spec; their mutations are the same.",
+ "pr": "888",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

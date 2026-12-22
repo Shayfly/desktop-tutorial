@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "09c18e2e0dc08ce60d559ab43d5072ae4d53c3951d057c846b3e1e1ae5a85446",
+ "reason": "The engine loads the sheets and plays them inside g.drawSprite for a role that has one (the face from the x movement unless the game passes o.face); the sprite stats carry animated and sheets per role. A role with no sheet behaves as before.",
+ "pr": "888",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}

@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_sheets_browser.py",
+ "line_sha256": "4136628699e220ed0229c626bb9194364ae3f99bc62aaba0275f479f1bf84f5c",
+ "count": 3,
+ "reason": "The new browser test file uses the skipUnless(HAVE_BROWSER) guard (3 classes) as every browser test file of the free-game kit. It is listed in the 'Free game tests' step of browser-python.yml's game-free job (added in this PR), whose 'No test may be skipped' step fails the job when any test is skipped; v24-ci has no browser and skips it, so that job is what runs it.",
+ "pr": "888",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+}
