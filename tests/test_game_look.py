@@ -342,7 +342,9 @@ def test_a_description_that_asks_for_no_realistic_look_reaches_the_persons_reque
 
 @pytest.mark.parametrize('look', [None, *GL.LOOKS])
 def test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_is_none(look):
-    note = B._sprite_note(B.FreeState(build_id='b9', art_plan=GA.ArtPlan(object(), lambda x: x, look=look)))
+    state = B.FreeState(build_id='b9', art_plan=GA.ArtPlan(SP.provider(SP.Transport()), lambda x: x, look=look))
+    state.art = GA.ArtResult(english='a game', look=look)
+    note = B._sprite_note(state)
     assert ('look_rule' in note) == (look is not None)
     if look:
         assert GL.LOOKS[look]['style'] in note['look_rule'] and 'no style word' in note['look_rule'] and list(note).index('look_rule') > 0

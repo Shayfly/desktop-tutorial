@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "bf648d077828b834ea5e5b5d0f5884339899c74fd283c6c81dfad0e6fcb0970a"
+  "tests/test_game_look.py": "2b4ff0c20a106243c51cdb0913cb20dd59bd111b1ac2e2611ca5e7d3f234f990"
  },
  "controls": [
   {
@@ -857,7 +857,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "    if state.art_plan.look is not None:  ",
+     "old": "    if state.art and state.art.look is not None:  ",
      "new": "    if False:  "
     }
    ],

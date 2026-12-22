@@ -682,8 +682,8 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         _role(out, 'hero', 'hero', source=_source(provider), path=path, note='approved in the preview: not asked again, no quote')
         if photo is not None:
             rep['photo']['reason'] = 'the hero is the picture the owner approved in the preview: the photo was not sent again'
+    cartoon_only, (about,) = for_a_person(look, english)          # the description may not bring in the look that was refused for the photo
     if photo is not None and (consent or '').strip():
-        cartoon_only, (about,) = for_a_person(look, english)          # the description may not bring in the look that was refused for the photo
         jobs.append(('hero', 'game hero character', hero_prompt(about, hero_look, cartoon_only=cartoon_only), '3:4', photo))
     if ready_hero is not None:
         jobs = [j for j in jobs if j[0] != 'hero']          # the approved picture is the hero: nothing is asked for it

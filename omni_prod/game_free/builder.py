@@ -473,9 +473,9 @@ def _sprite_note(state: FreeState) -> dict:
     if state.dropped:
         note['dropped'] = [{'role': d['role'], 'kind': d['kind']} for d in state.dropped]
         note['dropped_rule'] = 'These roles were cut by the planner: do not draw them in any way (no g.drawSprite, no code drawing of them).'
-    if state.art_plan.look is not None:          # only a build whose customer asked for a look is told this: with none the note is the one main writes, letter for letter
+    if state.art and state.art.look is not None:          # only a build whose customer asked for a look is told this: with none the note is the one main writes, letter for letter
         from ..game_look import LOOKS
-        note['look_rule'] = (f'The customer asked for this look: {LOOKS[state.art_plan.look]["style"]} The studio adds it to every picture by itself, so "look" says only WHAT the thing is (its shape, clothes and colours): '
+        note['look_rule'] = (f'The customer asked for this look: {LOOKS[state.art.look]["style"]} The studio adds it to every picture by itself, so "look" says only WHAT the thing is (its shape, clothes and colours): '
                              'no style word in it (cartoon, cute, realistic, 3D, pixel art), and what you write on the screen never calls the pictures by another style.')
     if made:
         note['already_decided'] = made
