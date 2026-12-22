@@ -21,12 +21,12 @@ STEPS = {}
 for _job in JOBS.values():
     for _s in _job['steps']:
         STEPS.setdefault(_s.get('name'), _s)
-# the lists of the old single job (main 0f6181a3), pinned: the split may move them between parts, never drop one
+# the lists of the old single job (main 0f6181a3) plus the poses file and its spec (2026-12-22: they ran in no job), pinned: the split may move them between parts, never drop one
 OLD_TEST_FILES = ['tests/test_game_free_browser.py', 'tests/test_game_free_art_browser.py', 'tests/test_game_hero_preview_browser.py', 'tests/test_game_free_hud_browser.py',
-                  'tests/test_game_free_sprites_browser.py', 'tests/test_game_free_controls_look_browser.py', 'tests/test_game_free_hud_line_browser.py',
+                  'tests/test_game_free_sprites_browser.py', 'tests/test_game_free_controls_look_browser.py', 'tests/test_game_free_hud_line_browser.py', 'tests/test_game_free_poses_browser.py',
                   'tests/test_game_free_rotate_zoom_browser.py', 'tests/test_game_free_world_fit_browser.py', 'tests/test_game_free_sheets_browser.py']
 OLD_CONTROL_RUNS = ['game_free.json', 'game_free_art game_free_rights game_free_sprites game_free_world_fit game_free_sheets', 'game_free_real_controls',
-                    'game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom']
+                    'game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses']
 SPEC = ROOT / 'tests' / 'negative_controls' / 'game_free.json'
 
 
@@ -77,6 +77,27 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertEqual(len({t.split('=', 1)[1] for name in TEST_PARTS for step in JOBS[name]['steps'] for t in step.get('run', '').split()
                               if t.startswith('--junitxml=')}), 2)
 
+    def test_the_summary_script_exits_1_for_every_result_but_four_successes(self):
+        """The text of the summary step is not the proof: its bash is run here with the results GitHub would give it."""
+        import subprocess
+        run = next(s['run'] for s in WORKFLOW['jobs']['game-free']['steps'] if 'RESULTS' in s.get('env', {}))
+
+        def code(results):
+            return subprocess.run(['bash', '-c', run], env={'RESULTS': results, 'PATH': '/usr/bin:/bin'}, capture_output=True, text=True).returncode
+        self.assertEqual(code('success success success success'), 0)
+        for bad in ('failure success success success', 'success cancelled success success', 'success success skipped success',
+                    'success success success', '', 'success success success success success', 'success success success success failure',
+                    'success success success ', 'cancelled cancelled cancelled cancelled', 'Success success success success'):
+            with self.subTest(results=bad):
+                self.assertEqual(code(bad), 1)
+
+    def test_the_poses_browser_tests_and_controls_run_in_a_job(self):
+        # 2026-12-22: tests/test_game_free_poses_browser.py and its four browser controls (PB1-PB4) ran in no job since #861
+        self.assertIn('tests/test_game_free_poses_browser.py', FREE_TESTS)
+        self.assertIn('game_free_poses', [t for name in PARTS for r in _control_runs(JOBS[name]) for t in r.split()])
+        spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_poses.json').read_text(encoding='utf-8'))
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['PB1', 'PB2', 'PB3', 'PB4'])
+
     def test_the_job_of_the_old_name_is_red_unless_every_part_succeeded(self):
         job = WORKFLOW['jobs']['game-free']
         self.assertEqual(job['if'], 'always()')                                 # it runs when a part failed, so it can say so
@@ -117,7 +138,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
     def test_the_hud_layer_controls_run_in_their_own_step(self):
         step = STEPS['Negative controls (browser, HUD layer)']
         self.assertEqual((step['env']['NC_ENV'], step['env']['NC_SCOPE'], step['if']), ('browser', 'declared', 'always()'))
-        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom')
+        self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses')
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_hud.json').read_text(encoding='utf-8'))
         self.assertEqual([c['id'] for c in spec['controls'] if c.get('envs') == ['browser']], [f'NCH{i}' for i in range(1, 29) if i != 24] + ['NCH30', 'NCH31', 'NCH32', 'NCH33', 'NCH34', 'NCH35', 'NCH36', 'NCH37', 'NCH38', 'NCH39', 'NCH40', 'NCH41'])      # NCH24 removed in the third review: MIN_USABLE changed no verdict
 

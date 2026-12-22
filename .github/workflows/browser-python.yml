@@ -461,7 +461,7 @@ jobs:
       # the old step ran all 233 tests in 1163 s on CI (main run 51154060206); this part has 134 of them (about 669 s by count, an estimate), and keeps the old step's limit of 22 minutes.
       - name: Free game tests
         timeout-minutes: 22
-        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -557,7 +557,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom
+        run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses
 
   # The old job's name, kept: it is red unless the four parts above all succeeded (a failed, a cancelled and a skipped part each fail it). It runs even when a part failed (`if: always()`).
   game-free:
