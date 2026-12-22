@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "87595b13ce4d0071bfcf26e4656c9ce77a5ba75c18b4a16eabe9f05a1330808f",
+ "reason": "One table row of the T4 evidence report changes: the sha256 of omni_prod/visual_qa.py, because this PR edits two selectors in that file. The same hash is in smoke/t4-verification-boundaries.json; tests/test_t4_verification_boundaries.py reads both. No line number, case or other row changes.",
+ "pr": "#886",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}
