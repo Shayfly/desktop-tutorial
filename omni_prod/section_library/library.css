@@ -171,7 +171,10 @@ bdi, .hours-seg { white-space: nowrap; }
 /* a dish with a picture: the picture beside the name and the price (the picture keeps its 4:3 box, so the row never jumps while it loads) */
 .items li:has(.item-img) { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); column-gap: var(--space-16); align-items: start; }
 .items li:has(.item-img) .item-img { grid-row: 1 / span 2; margin: 0; }
-.items li:has(.item-img) .item-head { grid-column: 2; }
+.items li:has(.item-img) .item-head { grid-column: 2; flex-wrap: wrap; row-gap: var(--space-4); min-width: 0; }
+.items li:has(.item-img) .item-head::after { display: none; }
+.items li:has(.item-img) .item-head .price { margin-inline-start: auto; }
+.items li:has(.item-img) .item-head h4 { min-width: 0; overflow-wrap: anywhere; }
 .items li:has(.item-img) p { grid-column: 2; }
 
 /* ---------- gallery ---------- */

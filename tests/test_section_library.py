@@ -497,22 +497,24 @@ class ItemMaxima(unittest.TestCase):
                 rows = sum(len(g['items']) for g in c['pricelist']['groups'])
                 if doc.count('class="item-img"') < rows:
                     problems[f'{direction} figures'] = doc.count('class="item-img"')
-                pg.set_content(offline(doc))
-                for w in (320, 390, 768, 1024, 1440):
-                    pg.set_viewport_size({'width': w, 'height': 800})
-                    pg.wait_for_timeout(100)
-                    found = {k: v for k, v in pg.evaluate(READABLE).items() if v}
-                    outside = pg.evaluate("""() => [...document.querySelectorAll('.price-group .item-img img')].filter(i => {
-                        const f = i.closest('.item-img'), a = i.getBoundingClientRect(), r = f.getBoundingClientRect();
-                        return a.height < 1 || a.left < r.left - 1 || a.right > r.right + 1; }).length""")
-                    if outside:
-                        found['pictures outside their row'] = outside
-                    squeezed = pg.evaluate("""() => [...document.querySelectorAll('.price-group li:has(.item-img) .item-head')]
-                        .filter(h => h.getBoundingClientRect().width < Math.min(120, innerWidth / 3)).length""")
-                    if squeezed:
-                        found['names squeezed'] = squeezed
-                    if found:
-                        problems[f'{direction}/{w}'] = found
+                for font in ('', 'DejaVu Sans'):         # the CI machine has no web font and its fallback is wider than the local one (#910: 1 px over at 320)
+                    css = f'<style>*{{font-family:"{font}",sans-serif !important}}</style></head>' if font else '</head>'
+                    pg.set_content(offline(doc).replace('</head>', css))
+                    for w in (320, 390, 768, 1024, 1440):
+                        pg.set_viewport_size({'width': w, 'height': 800})
+                        pg.wait_for_timeout(100)
+                        found = {k: v for k, v in pg.evaluate(READABLE).items() if v}
+                        outside = pg.evaluate("""() => [...document.querySelectorAll('.price-group .item-img img')].filter(i => {
+                            const f = i.closest('.item-img'), a = i.getBoundingClientRect(), r = f.getBoundingClientRect();
+                            return a.height < 1 || a.left < r.left - 1 || a.right > r.right + 1; }).length""")
+                        if outside:
+                            found['pictures outside their row'] = outside
+                        squeezed = pg.evaluate("""() => [...document.querySelectorAll('.price-group li:has(.item-img) .item-head')]
+                            .filter(h => h.getBoundingClientRect().width < Math.min(120, innerWidth / 3)).length""")
+                        if squeezed:
+                            found['names squeezed'] = squeezed
+                        if found:
+                            problems[f'{direction}/{w}/{font or "default"}'] = found
             b.close()
         self.assertEqual(problems, {})
 
