@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "91f7239678e8ca3428a132ab552342361b09a9cb1a5183dd35e0a0c224fde527",
+ "reason": "the test follows the split of game-free into four parts: the single JOB and STEPS lookups become the lookups over the four parts, the skip-guard assertion reads free-a.xml or free-b.xml instead of free.xml, the cap assertions are per part, and the 85-minute cap of the old job becomes a cap of 40 for every part; every old assertion about test files and control commands is kept, now over the union of the parts, with new assertions that each runs in exactly one",
+ "pr": "908",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "unsigned: awaiting a separate reviewer and the coordinator's signature"
+}
