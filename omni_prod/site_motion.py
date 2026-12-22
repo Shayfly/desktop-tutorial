@@ -13,10 +13,13 @@ What it adds, and the rules each part keeps:
                  section at once. Like motion.js: nothing is hidden until the visitor first scrolls, a section already on the screen is left alone, no
                  script and no scroll means everything shows.
   counters       only a number the sheet already holds and the library already prints in the numbers strip: ONE plain number, optionally with a trailing
-                 % or +. The final text is in the HTML the server sends (no script, search engines, reduced motion all read it); while counting, that
-                 text stays in the page (transparent, still in the accessibility tree) under an aria-hidden ticker, and the page's own text is written
-                 back untouched at the end, or at once when the tab is hidden. A year, a number with a unit or a word, a range, a phone-like or
-                 zero-led run, a zero: never counted (`count_attr`). The ticker only ever shows numbers from 0 up to the real one.
+                 % or +. The final text is in the HTML the server sends and is NEVER replaced: while counting it stays in the page (transparent) and the
+                 running number is a pseudo-element (data-tick), so a reader of the DOM (a fact check, a crawler, visual_qa's audit) sees the final number
+                 at every moment. Each number carries data-count-state: "done" at once for a number on the first screen, under reduced motion and without
+                 IntersectionObserver; "idle" then "counting" then "done" for one below the first screen, which counts only after the visitor's first
+                 scroll brings it into view. So a screenshot without a scroll (visual_qa's two-viewport check) always shows the final numbers. The page's own
+                 text is written back untouched at the end, or at once when the tab is hidden. A year, a number with a unit or a word, a range, a
+                 phone-like or zero-led run, a zero: never counted (`count_attr`). The ticker only ever shows numbers from 0 up to the real one.
   Ken Burns      a slow `scale` on the hero picture the page has (never added: no picture, no rule), through the `scale` property so it composes with the
                  GSAP parallax's `transform` on the same element. Paused while the page is hidden.
   reduced motion every rule is inside prefers-reduced-motion: no-preference and the script returns at once under reduce.
@@ -96,32 +99,34 @@ def css(*, hero_picture: bool) -> str:
             '[data-mp-in] [data-mp-i]{transition:opacity var(--motion-base) var(--motion-ease),transform var(--motion-base) var(--motion-ease)}'
             '.mp-counting{position:relative}'
             '.mp-final{opacity:0}'
-            '.mp-tick{position:absolute;inset:0;font-variant-numeric:tabular-nums}'
+            '.mp-counting::after{content:attr(data-tick);content:attr(data-tick) / "";position:absolute;inset:0;font-variant-numeric:tabular-nums}'
             f'{kb}}}')
 
 
 SCRIPT = (
-    '<script>(function(){var d=document,w=window,r=d.documentElement,A=Array.prototype.forEach;'
-    'if(w.matchMedia&&w.matchMedia("(prefers-reduced-motion: reduce)").matches)return;'
+    '<script>(function(){var d=document,w=window,r=d.documentElement,A=Array.prototype.forEach,cs=d.querySelectorAll("[data-count]");'
+    # every number is "done" (its final text is in the page and stays) unless it is below the first screen and the visitor scrolls to it
+    'function st(el,v){el.setAttribute("data-count-state",v)}'
+    'function seen(el){var b=el.getBoundingClientRect();return b.bottom>0&&b.top<w.innerHeight}'
+    'if(w.matchMedia&&w.matchMedia("(prefers-reduced-motion: reduce)").matches||!("IntersectionObserver" in w)){A.call(cs,function(el){st(el,"done")});return}'
     'function v(){d.hidden?r.setAttribute("data-mp-hidden",""):r.removeAttribute("data-mp-hidden")}'
     'd.addEventListener("visibilitychange",v);v();'
-    'if(!("IntersectionObserver" in w))return;'
-    # counters: the real text stays in the element (.mp-final) while an aria-hidden ticker shows 0 up to it; the original text is written back
-    'A.call(d.querySelectorAll("[data-count]"),function(el){'
-    'var end=Number(el.getAttribute("data-count")),sfx=el.getAttribute("data-suffix")||"",txt=el.textContent,grp=txt.indexOf(",")>-1;'
-    'if(!isFinite(end)||end<1)return;'
+    # counters: only after the first scroll, only for a number still below the screen then; the page text (.mp-final) is never replaced while counting,
+    # the ticker is a pseudo-element (data-tick), and data-count-state is "done" at the end
+    'var todo=[];A.call(cs,function(el){if(seen(el))st(el,"done");else{st(el,"idle");todo.push(el)}});'
+    'function count(el){var end=Number(el.getAttribute("data-count")),sfx=el.getAttribute("data-suffix")||"",txt=el.textContent,grp=txt.indexOf(",")>-1;'
+    'if(!isFinite(end)||end<1){st(el,"done");return}'
     'function f(n){return(grp?n.toLocaleString("en-US"):String(n))+sfx}'
     'var io=new IntersectionObserver(function(es){es.forEach(function(x){if(!x.isIntersecting)return;io.disconnect();go()})},{threshold:.4});io.observe(el);'
-    'function go(){if(d.hidden)return;var fin=d.createElement("span"),t=d.createElement("span"),t0=null,over=0;'
-    'fin.className="mp-final";fin.textContent=txt;t.className="mp-tick";t.setAttribute("aria-hidden","true");t.textContent=f(0);'
-    'el.textContent="";el.appendChild(fin);el.appendChild(t);el.classList.add("mp-counting");'
-    'function done(){if(over)return;over=1;el.classList.remove("mp-counting");el.textContent=txt}'
+    'function go(){if(d.hidden){st(el,"done");return}var fin=d.createElement("span"),t0=null,over=0;'
+    'fin.className="mp-final";fin.textContent=txt;el.textContent="";el.appendChild(fin);el.setAttribute("data-tick",f(0));el.classList.add("mp-counting");st(el,"counting");'
+    'function done(){if(over)return;over=1;el.classList.remove("mp-counting");el.removeAttribute("data-tick");el.textContent=txt;st(el,"done")}'
     'w.addEventListener("pagehide",done);setTimeout(done,1800);'
     'function s(n){if(over)return;if(d.hidden){done();return}if(t0===null)t0=n;var p=Math.min(1,(n-t0)/1100);'
-    'if(p>=1){done();return}t.textContent=f(Math.floor(end*(1-Math.pow(1-p,3))));w.requestAnimationFrame(s)}'
-    'w.requestAnimationFrame(s)}});'
+    'if(p>=1){done();return}el.setAttribute("data-tick",f(Math.floor(end*(1-Math.pow(1-p,3)))));w.requestAnimationFrame(s)}'
+    'w.requestAnimationFrame(s)}}'
     # stagger: armed on the first scroll, a section already on the screen is left alone
-    'var on=0;function arm(){if(on)return;on=1;A.call(d.querySelectorAll("[data-stagger]"),function(sec){'
+    'var on=0;function arm(){if(on)return;on=1;todo.forEach(count);A.call(d.querySelectorAll("[data-stagger]"),function(sec){'
     f'var its=sec.querySelectorAll("{ITEM_SELECTOR}");'
     'if(!its.length||sec.getBoundingClientRect().top<w.innerHeight)return;'
     'A.call(its,function(it,i){it.setAttribute("data-mp-i",i)});sec.setAttribute("data-mp-armed","");'

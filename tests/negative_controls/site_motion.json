@@ -92,7 +92,7 @@
   },
   {
    "id": "NC5",
-   "what": "the counter counts what is not one plain number (a year, a number followed by words or a range) and leaves the ticker's last number in the page instead of writing the page's own text back (each alone caught one by one: NC6, NC7, NC16 of the first draft)",
+   "what": "the counter counts what is not one plain number (a year, a number followed by words or a range) and leaves the ticker's last number in the page instead of writing the page's own text back (each alone caught one by one: NC6, NC7, NC16 of the first draft) (and a number on the first screen counts like the others instead of being done at once)",
    "mutations": [
     {
      "file": "omni_prod/site_motion.py",
@@ -106,8 +106,13 @@
     },
     {
      "file": "omni_prod/site_motion.py",
-     "old": "el.classList.remove(\"mp-counting\");el.textContent=txt}",
-     "new": "el.classList.remove(\"mp-counting\")}"
+     "old": "el.removeAttribute(\"data-tick\");el.textContent=txt;st(el,\"done\")}",
+     "new": "el.removeAttribute(\"data-tick\");st(el,\"done\")}"
+    },
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": "if(seen(el))st(el,\"done\");else{",
+     "new": "if(false)st(el,\"done\");else{"
     }
    ],
    "targets": [
@@ -116,7 +121,7 @@
    "expect_failed": [
     "test_a_counter_marks_only_the_numbers_of_the_sheet_the_strip_prints_and_keeps_their_text",
     "test_everything_else_stays_still",
-    "test_the_script_names_no_number_the_page_could_be_read_as_claiming"
+    "test_the_script_never_replaces_the_pages_text_while_counting_and_marks_the_state"
    ]
   },
   {
@@ -130,15 +135,16 @@
     },
     {
      "file": "omni_prod/site_motion.py",
-     "old": "'if(w.matchMedia&&w.matchMedia(\"(prefers-reduced-motion: reduce)\").matches)return;'",
-     "new": "''"
+     "old": "'if(w.matchMedia&&w.matchMedia(\"(prefers-reduced-motion: reduce)\").matches||!(\"IntersectionObserver\" in w)){A.call(cs,function(el){st(el,\"done\")});return}'",
+     "new": "'if(!(\"IntersectionObserver\" in w)){A.call(cs,function(el){st(el,\"done\")});return}'"
     }
    ],
    "targets": [
     "tests/test_site_motion.py"
    ],
    "expect_failed": [
-    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only"
+    "test_the_script_and_the_rules_are_written_once_and_the_rules_are_reduced_motion_only",
+    "test_the_script_never_replaces_the_pages_text_while_counting_and_marks_the_state"
    ]
   },
   {

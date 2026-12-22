@@ -15,7 +15,8 @@ const near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 const mat = (s) => (s === 'none' ? [1, 0, 0, 1, 0, 0] : s.replace(/matrix\(|\)/g, '').split(',').map(Number));
 
 const INIT = () => {
-  window.__mp = { cls: 0, log: [] };
+  window.__mp = { cls: 0, log: [], lcp: null };
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__mp.lcp = { t: Math.round(e.startTime), size: e.size, el: e.element ? e.element.tagName + '.' + e.element.className : null }; }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch (e) { /* none */ }
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__mp.cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch (e) { /* no layout-shift entries */ }
   document.addEventListener('DOMContentLoaded', () => {
     const els = [...document.querySelectorAll('[data-count]')];
@@ -24,11 +25,11 @@ const INIT = () => {
     (function loop() {
       const now = performance.now();
       els.forEach((el, i) => {
-        const tick = el.querySelector('.mp-tick'), fin = el.querySelector('.mp-final');
-        const s = { t: Math.round(now - t0), text: el.textContent, tick: tick ? tick.textContent : null, fin: fin ? fin.textContent : null,
-                    tickHidden: tick ? tick.getAttribute('aria-hidden') : null, counting: el.classList.contains('mp-counting') };
+        const fin = el.querySelector('.mp-final');
+        const s = { t: Math.round(now - t0), text: el.textContent, tick: el.getAttribute('data-tick'), fin: fin ? fin.textContent : null,
+                    state: el.getAttribute('data-count-state'), counting: el.classList.contains('mp-counting') };
         const log = window.__mp.log[i], last = log[log.length - 1];
-        if (!last || last.tick !== s.tick || last.counting !== s.counting || last.text !== s.text) log.push(s);
+        if (!last || last.tick !== s.tick || last.counting !== s.counting || last.text !== s.text || last.state !== s.state) log.push(s);
       });
       if (now - t0 < 20000) requestAnimationFrame(loop);
     })();
@@ -151,11 +152,11 @@ async function main() {
     A.counters = log.map((l, i) => ({ final: wanted[i].text, snapshots: l.length, firstText: l[0].text, countingTicks: l.filter((s) => s.counting).map((s) => s.tick),
       finalTexts: [...new Set(l.filter((s) => s.counting).map((s) => s.fin))], lastText: l[l.length - 1].text, lastCounting: l[l.length - 1].counting }));
     log.forEach((l, i) => {
-      const w = wanted[i], nums = l.filter((s) => s.counting).map((s) => Number(String(s.tick).replace(/[^\d]/g, '')));
-      check(`counter ${w.text}: the HTML text is the final number at t=0 (before any script step)`, l[0].text === w.text && !l[0].counting, l[0]);
+      const w = wanted[i], counting = l.filter((s) => s.counting), nums = counting.map((s) => Number(String(s.tick).replace(/[^\d]/g, '')));
+      check(`counter ${w.text}: the DOM text is the final number in EVERY sample, before, during and after the count (${l.length} samples)`, l.every((s) => s.text === w.text), l.filter((s) => s.text !== w.text).slice(0, 2));
+      check(`counter ${w.text}: data-count-state goes idle -> counting -> done and ends done, with no ticker left`, l[0].state === 'idle' && counting.every((s) => s.state === 'counting') && l[l.length - 1].state === 'done' && l[l.length - 1].tick === null && !l[l.length - 1].counting, l.map((s) => s.state).filter((x, k, a) => a.indexOf(x) === k));
       check(`counter ${w.text}: counts up from 0 and never passes the real number`, nums.length >= Math.min(5, w.end) && nums[0] === 0 && nums.every((n, k) => k === 0 || n >= nums[k - 1]) && nums.every((n) => n <= w.end), nums);
-      check(`counter ${w.text}: while counting the real text stays in the page (.mp-final) and the ticker is aria-hidden`, l.filter((s) => s.counting).every((s) => s.fin === w.text && s.tickHidden === 'true'), l.filter((s) => s.counting).length);
-      check(`counter ${w.text}: at the end the page's own text is back, untouched, with no extra element`, l[l.length - 1].text === w.text && !l[l.length - 1].counting, l[l.length - 1]);
+      check(`counter ${w.text}: the real text stays in .mp-final while counting`, counting.length > 0 && counting.every((s) => s.fin === w.text), counting.length);
     });
     const years = await p3.page.evaluate(() => [...document.querySelectorAll('.stat dd:not([data-count])')].map((e) => e.textContent));
     check('a year (2008) is not counted', years.includes('2008'), years);
@@ -185,6 +186,38 @@ async function main() {
     out.layoutShift = { pack: await pack2.page.evaluate(() => window.__mp.cls), plain: P.cls };
     check('no layout shift from the pack (CLS 0 and not above the control)', out.layoutShift.pack <= out.layoutShift.plain + 0.001 && out.layoutShift.pack < 0.01, out.layoutShift);
     await pack2.ctx.close();
+  }
+
+  // ---- A2. a number on the first screen is done at once and never counts; visual_qa's own audit sees the same page as without the pack ----
+  {
+    const auditSrc = fs.readFileSync(path.join(DIR, 'audit.js'), 'utf8');
+    const runAudit = async (url, tall) => {
+      const { ctx, page, errors } = await open(browser, url, tall ? { viewport: { width: 1280, height: 1500 } } : {});
+      await page.waitForTimeout(1200);                                  // visual_qa's own wait before it audits and photographs
+      const audit = await page.evaluate(`(${auditSrc.trim()})(false)`);
+      const log = await page.evaluate(() => window.__mp.log);
+      const states = await page.evaluate(() => [...document.querySelectorAll('[data-count]')].map((e) => e.getAttribute('data-count-state')));
+      const text = await page.evaluate(() => [...document.querySelectorAll('.stat dd')].map((e) => e.textContent));
+      const lcp = await page.evaluate(() => window.__mp.lcp);
+      await ctx.close();
+      return { findings: (audit.findings || []).map((f) => f.kind + ':' + f.at), keys: Object.keys(audit), log, states, text, lcp, errors };
+    };
+    const tallPack = await runAudit(base + 'pack.html', true);
+    out.firstScreen = { states: tallPack.states, text: tallPack.text, countingSamples: tallPack.log.reduce((n, l) => n + l.filter((s) => s.counting).length, 0) };
+    check('a number on the first screen (no scroll) is state done at once, never counts, and its text is final', tallPack.states.length === 4 || tallPack.states.length === 3 ? tallPack.states.every((x) => x === 'done') && out.firstScreen.countingSamples === 0 && tallPack.text.join('|') === '1,500|3|98%|2008' : false, out.firstScreen);
+    const audPack = await runAudit(base + 'pack.html', false), audPlain = await runAudit(base + 'plain.html', false);
+    out.visualQaAudit = { pack: audPack.findings, plain: audPlain.findings, packText: audPack.text, packStates: audPack.states };
+    check('visual_qa audit at its own moment (load + 1200 ms, no scroll): the pack page reports the same findings as the page without it', JSON.stringify(audPack.findings) === JSON.stringify(audPlain.findings), out.visualQaAudit);
+    check('visual_qa audit moment: every number is read as its final text', audPack.text.join('|') === '1,500|3|98%|2008', audPack.text);
+    out.lcp = { pack: audPack.lcp, plain: audPlain.lcp };
+    check('LCP: the same element and size with and without the pack (the zoom does not change what is painted largest)', audPack.lcp && audPlain.lcp && audPack.lcp.el === audPlain.lcp.el && audPack.lcp.size === audPlain.lcp.size, out.lcp);
+    // the zoom stays inside its clipping box: the box never moves or resizes, and it clips (overflow hidden + clip-path)
+    const { ctx, page } = await open(browser, base + 'pack.html');
+    const box = () => page.evaluate(() => { const i = document.querySelector('.hero-bg .hero-img'), b = i.parentElement, r = b.getBoundingClientRect(), c = getComputedStyle(b); return { x: r.x, y: r.y, w: r.width, h: r.height, overflow: c.overflow, clip: c.clipPath, scale: getComputedStyle(i).scale }; });
+    const b0 = await box(); await page.waitForTimeout(9000); const b1 = await box();
+    out.zoomBox = { b0, b1 };
+    check('Ken Burns stays inside its box: the box has overflow hidden and a clip-path, and does not move or resize while the picture zooms', b0.overflow === 'hidden' && /inset/.test(b0.clip) && b0.x === b1.x && b0.y === b1.y && b0.w === b1.w && b0.h === b1.h && parseFloat(b1.scale) > parseFloat(b0.scale), out.zoomBox);
+    await ctx.close();
   }
 
   // ---- B. reduced motion ----

@@ -196,7 +196,7 @@ class ThePackPage(unittest.TestCase):
         self.assertEqual(self.pack.count(css) if 'mp-kb' in self.pack else self.pack.count(SM.css(hero_picture=False)), 1)
         self.assertTrue(css.startswith('@media (prefers-reduced-motion:no-preference){'))
         self.assertEqual(css.count('@media (prefers-reduced-motion:no-preference)'), 1)
-        self.assertIn('matchMedia("(prefers-reduced-motion: reduce)").matches)return;', SM.SCRIPT)
+        self.assertIn('matchMedia("(prefers-reduced-motion: reduce)").matches||', SM.SCRIPT)
 
     def test_a_section_of_cards_arrives_item_by_item_and_the_others_fade_in_whole(self):
         self.assertIn('<section data-stagger class="section', self.pack)
@@ -249,7 +249,7 @@ class ThePackPage(unittest.TestCase):
         body = ' '.join(re.findall(r'\{([^{}]*)\}', SM.css(hero_picture=True)))
         used = {d.split(':')[0].strip() for d in body.split(';') if ':' in d}
         self.assertEqual(used - {'transform', 'opacity', 'transition', 'animation', 'scale', 'animation-play-state', 'position', 'inset',
-                                 'font-variant-numeric'}, set())
+                                 'font-variant-numeric', 'content'}, set())
         self.assertNotIn('!important', SM.css(hero_picture=True))
         self.assertIsNone(re.search(r'\b(width|height|margin|padding|top|left|right|bottom|box-shadow|filter)\s*:', body))
         del props
@@ -278,15 +278,23 @@ class ThePackPage(unittest.TestCase):
         for hide in ('display:none', 'visibility:hidden', 'height:0', 'clip'):
             self.assertNotIn(hide, css)
 
-    def test_the_script_names_no_number_the_page_could_be_read_as_claiming(self):
+    def test_the_script_never_replaces_the_pages_text_while_counting_and_marks_the_state(self):
+        js = SM.SCRIPT
         text = visible(self.pack)
         self.assertNotIn('1100', text)
         self.assertNotIn('function', text)
-        # the ticker is aria-hidden and the script writes the page's own text back; never a literal number of a customer
-        self.assertIn('t.setAttribute("aria-hidden","true")', SM.SCRIPT)
-        self.assertIn('el.textContent=txt', SM.SCRIPT)
-        self.assertIn('d.hidden', SM.SCRIPT)
-        self.assertIn('pagehide', SM.SCRIPT)
+        self.assertEqual(js.count('el.textContent='), 2)                       # cleared once, written back once: nothing else touches the text
+        self.assertIn('el.setAttribute("data-tick",f(0))', js)                   # the running number is an attribute shown by a pseudo-element
+        self.assertNotIn('mp-tick', js)
+        self.assertIn('el.removeAttribute("data-tick");el.textContent=txt;st(el,"done")', js)
+        for state in ('"idle"', '"counting"', '"done"'):
+            self.assertIn('st(el,' + state + ')', js)
+        self.assertIn('if(seen(el))st(el,"done");else{st(el,"idle");todo.push(el)}', js)     # a number on the first screen is done at once
+        self.assertIn('arm(){if(on)return;on=1;todo.forEach(count)', js)          # the others count only after the first scroll
+        self.assertIn('matchMedia("(prefers-reduced-motion: reduce)").matches||!("IntersectionObserver" in w)){A.call(cs,function(el){st(el,"done")});return}', js)
+        self.assertIn('d.hidden', js)
+        self.assertIn('pagehide', js)
+        self.assertIn('.mp-counting::after{content:attr(data-tick);content:attr(data-tick) / ""', SM.css(hero_picture=False))
 
 
 if __name__ == '__main__':

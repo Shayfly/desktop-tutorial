@@ -41,6 +41,9 @@ def main(out: Path) -> None:
         (out / name).write_text(html, encoding='utf-8')
         for path, text in OR.site_files(html).items():
             (out / path.replace('public/', '', 1)).write_text(text, encoding='utf-8')
+    from omni_prod import visual_qa as V
+    import re
+    (out / 'audit.js').write_text(re.search(r'AUDIT = r"""(.*?)"""', V.SCRIPT, re.S).group(1), encoding='utf-8')   # visual_qa's own page audit, as the sandbox runs it
     im = Image.linear_gradient('L').resize((1600, 900)).convert('RGB')
     buf = io.BytesIO()
     im.save(buf, 'JPEG', quality=70)
