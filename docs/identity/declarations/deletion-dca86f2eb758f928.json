@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/media_provider_layer.json",
+ "deleted_sha256": "57885e6f99723ba23c7c5bb0159c434ba5bbbec468f20dbdbb2c09ade335adaf",
+ "reason": "NC3 mutates the production list, which now also holds google_music; the expected failure is the same",
+ "pr": "game-music-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
