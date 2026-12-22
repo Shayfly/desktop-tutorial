@@ -2248,7 +2248,11 @@ def game_engine_for(jobs, build_id: str, engine, gateway):
             look_notes = [asked.note]
             if ready is not None:
                 from .game_hero_preview import other_look_note
-                look_notes.append(other_look_note(store, project_id=_pid, photo_sha=_sha, look=asked.look))
+                try:
+                    look_notes.append(other_look_note(store, project_id=_pid, photo_sha=_sha, look=asked.look))
+                except Exception:  # noqa: BLE001 -- only a line of the report: the approved hero itself was read above, and the build goes on with it
+                    logging.getLogger(__name__).exception('HERO_LOOK_UNREAD build=%s: the report cannot say in which look the approved hero was drawn', build_id)
+                    look_notes.append('the look of the approved hero could not be read')
             from .image_prompt import gateway_translator
             from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider
             # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused

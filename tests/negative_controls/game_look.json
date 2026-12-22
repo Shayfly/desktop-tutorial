@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "95d5d89a638e3061007937376e0253a4bfab9dda0a7f4a40c5134e7e6a8bc8f8"
+  "tests/test_game_look.py": "397af5bb07c61ba8b236cbe17000a8f50bf6cd5ab6d75e28f73c32d98074ddc8"
  },
  "controls": [
   {
@@ -333,6 +333,7 @@
    "targets": [
     "tests/test_game_look.py::test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[arcade]",
     "tests/test_game_look.py::test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[realistic]",
+    "tests/test_game_look.py::test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build",
     "tests/test_game_look.py::test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[arcade]",
     "tests/test_game_look.py::test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[realistic]",
     "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures",
@@ -341,6 +342,7 @@
    "expect_failed": [
     "test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[arcade]",
     "test_a_look_asked_later_in_the_conversation_reaches_the_pictures_too[realistic]",
+    "test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build",
     "test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[arcade]",
     "test_the_words_of_the_first_message_reach_the_pictures_through_the_real_conversation[realistic]",
     "test_the_worker_passes_the_look_of_the_request_to_the_pictures",
@@ -358,10 +360,12 @@
     }
    ],
    "targets": [
+    "tests/test_game_look.py::test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build",
     "tests/test_game_look.py::test_the_worker_passes_the_look_of_the_request_to_the_pictures",
     "tests/test_game_look.py::test_the_worker_says_that_an_approved_hero_is_in_another_look"
    ],
    "expect_failed": [
+    "test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build",
     "test_the_worker_passes_the_look_of_the_request_to_the_pictures",
     "test_the_worker_says_that_an_approved_hero_is_in_another_look"
    ]
@@ -620,6 +624,23 @@
    ],
    "expect_failed": [
     "test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why"
+   ]
+  },
+  {
+   "id": "GL33",
+   "what": "a look of the approved hero that cannot be read stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                except Exception:  # noqa: BLE001 -- only a line of the report:",
+     "new": "                except KeyError:  # only a line of the report:"
+    }
+   ],
+   "expect_failed": [
+    "test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build"
+   ],
+   "targets": [
+    "tests/test_game_look.py::test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build"
    ]
   }
  ]

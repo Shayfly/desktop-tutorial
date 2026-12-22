@@ -291,6 +291,16 @@ def test_the_worker_says_that_an_approved_hero_is_in_another_look(monkeypatch):
     assert plan.ready_hero[0] == out['hero_png'] and plan.look == 'arcade-90s' and 'already drawn in the look usual' in plan.look_note
 
 
+def test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build(monkeypatch, caplog):
+    from omni_prod import investor_app
+    monkeypatch.setattr(HP, 'is_rejected', lambda *a, **k: False)
+    monkeypatch.setattr(HP, 'approved_hero', lambda *a, **k: (b'png', 'image/png'))
+    monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=object()))), raising=False)
+    plan = plan_of(monkeypatch, 'משחק קרב בציור ארקייד של שנות ה-90 ' + FA.binding())
+    assert plan.ready_hero[0] == b'png' and plan.look == 'arcade-90s' and plan.look_note == 'the look of the approved hero could not be read'
+    assert 'HERO_LOOK_UNREAD' in caplog.text
+
+
 def test_the_preview_route_reads_the_look_from_the_whole_request_not_only_from_the_photos_message(monkeypatch):
     from omni_prod import investor_app as IA
     from tests.test_game_hero_preview import BODY, URL, _client
