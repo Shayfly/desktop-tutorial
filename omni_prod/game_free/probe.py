@@ -596,6 +596,11 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             minor = sorted(set(gone) - set(critical))
             if minor:
                 m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
+            # a role that has an animation sheet and was drawn in the probe's play without the engine ever playing a frame of it: the game draws it some other way (a drawImage of its own), or it
+            # never moved. INFO only in step 1 (m['art_info'], never a refusal): the count is what the engine saw, so a role that stood still all the play is listed too
+            unplayed = sorted(r for r, x in (spr.get('roles') or {}).items() if x.get('sheets') and x.get('draws') and not x.get('animated'))
+            if unplayed:
+                m['art_info'] = [f'sheet_not_played: {", ".join(unplayed[:8])} {"has" if len(unplayed) == 1 else "have"} an animation sheet and the probe saw the role drawn but never a frame of its walk: it stood still, or the game draws it without g.drawSprite']
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
