@@ -76,11 +76,32 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST'), ['off'])
         self.assertNotIn('OMNI_GAME_PLAYTEST', self.compose_worker_env())
 
-    def test_write_env_leaves_the_animation_sheets_off(self):
-        # Off on purpose until the paid walk sheet plays while the hero walks and the picture is the same in every replay (reviews of 2026-12-22).
+    def test_write_env_turns_the_animation_sheets_on_where_the_art_is_the_owners(self):
+        # The owner 2026-12-22, after #896: OMNI_GAME_SHEETS=on; the sheets run only where the art runs, and the art is OMNI_GAME_FREE_ART=owner. WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_studio_art import art_enabled, sheets_mode
         code, out, dotenv = run()
         self.assertEqual(code, 0, out)
-        self.assertEqual(values(dotenv, 'OMNI_GAME_SHEETS'), [])
+        self.assertEqual(values(dotenv, 'OMNI_GAME_SHEETS'), ['on'])
+        env = {'OMNI_GAME_SHEETS': values(dotenv, 'OMNI_GAME_SHEETS')[0], 'OMNI_GAME_FREE_ART': 'owner'}       # the art's own value has its own test above
+        self.assertEqual(sheets_mode(env), 'on')
+        self.assertEqual((art_enabled('usr_GCWlMxENgr9vpwph', env), art_enabled('usr_someone_else', env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_GAME_SHEETS=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_SHEETS'), ['off'])
+        self.assertNotIn('OMNI_GAME_SHEETS', self.compose_worker_env())
+
+    def test_write_env_turns_the_picture_reviewer_on_for_the_owner_only(self):
+        # The owner 2026-12-21 (0.30 USD a build) and 2026-12-22, after #900: OMNI_GAME_PLAYTEST_REVIEW=owner; it needs the playtest too. WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_free.flag import playtest_review_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW'), ['owner'])
+        env = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW')[0]}       # the playtest's own value has its own test above
+        self.assertEqual((playtest_review_enabled(True, env), playtest_review_enabled(False, env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_GAME_PLAYTEST_REVIEW=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW'), ['off'])
+        self.assertNotIn('OMNI_GAME_PLAYTEST_REVIEW', self.compose_worker_env())
 
     def test_write_env_turns_the_site_motion_pack_on_for_the_owner_only(self):
         # The owner 2026-12-22: OMNI_SITE_MOTION=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.
