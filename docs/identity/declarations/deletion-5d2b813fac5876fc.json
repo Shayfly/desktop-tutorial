@@ -5,7 +5,7 @@
  "reason": "PB1, PB2 and PB4 mutate the same poseRole return line, which is now two lines (the role is chosen, then the state is attached); their old text is the line they now mutate.",
  "pr": "game-sheets-deterministic-1",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-22",
- "signature_note": "pending: a separate reviewer confirms, then the owner signs; Claude Code does not sign (CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7b08ff81 (2026-12-22)."
 }
