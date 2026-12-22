@@ -138,7 +138,9 @@
    ],
    "expect_failed": [
     "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
     "test_every_plain_answer_ends_the_question_for_good",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted",
     "test_no_emails_is_an_answer_and_not_a_crash",
     "test_the_button_ends_it_too"
    ]
@@ -176,7 +178,10 @@
    "expect_failed": [
     "test_a_change_of_mind_brings_the_payment_back",
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
     "test_every_plain_answer_ends_the_question_for_good",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted",
     "test_no_emails_is_an_answer_and_not_a_crash",
     "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
    ]
@@ -196,6 +201,7 @@
    ],
    "expect_failed": [
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
     "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
    ]
   },
@@ -215,14 +221,19 @@
    "expect_failed": [
     "test_a_change_of_mind_brings_the_payment_back",
     "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
+    "test_a_newsletter_goes_with_the_mail",
+    "test_a_plain_no_to_the_map_still_ends_the_question",
     "test_a_yes_counts_only_right_after_the_sentence_that_asked",
+    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
     "test_every_plain_answer_ends_the_question_for_good",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted",
+    "test_insisting_on_a_map_or_on_mail_never_drops_it",
     "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay",
     "test_the_button_ends_it_too",
     "test_wanting_the_payment_is_not_an_answer_to_build_without_it",
-    "test_a_named_refusal_leaves_out_only_what_it_names",
-    "test_build_without_it_leaves_out_everything_that_blocks_at_once",
-    "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
+    "test_what_follows_build_without_it_can_take_it_back"
    ]
   },
   {
@@ -324,6 +335,7 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_newsletter_goes_with_the_mail",
     "test_giving_up_the_mail_does_not_give_up_another_way_of_sending",
     "test_sending_that_the_customer_gave_up_does_not_come_back_as_a_service_that_must_stay"
    ]
@@ -478,7 +490,8 @@
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal"
+    "test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal",
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted"
    ]
   }
  ]
