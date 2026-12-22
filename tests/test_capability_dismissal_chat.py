@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from omni_prod import investor_app
-from tests.capability_dismissal_harness import Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
+from tests.capability_dismissal_harness import CHAT_ANSWERS, GAME_ANSWERS, Harness, WEB_HE, WEB_EN, blocker_codes, capability_keys
 
 from omni_prod import capability_dismissal as CD
 from omni_prod import discovery as d
@@ -128,6 +128,17 @@ class ChatRemoval(unittest.TestCase):
         self.assertEqual(turn.questions, [])
         self.h.complete()
         self.assertTrue(self.h.plan()['can_build'])
+
+    def test_the_plan_never_offers_its_removal_button_for_a_payment(self):
+        investor_app.v28_discovery_start('prj_2', investor_app.V28DiscoveryStart(prompt=WITH_PAYMENT, mode='recommend'), self.h.req)      # no chat: the payment is a row of the plan
+        for _ in range(6):
+            row = self.h.repo.latest('prj_2')
+            if row.complete:
+                break
+            said = {q['id']: {**CHAT_ANSWERS, **GAME_ANSWERS}.get(q['id'], d.DELEGATE) for q in d.missing(row.brief)['pending']}
+            investor_app.v28_discovery_answer('prj_2', investor_app.V28DiscoveryAnswers(revision=row.revision, answers=said), self.h.req)
+        rows = {c['key']: c['can_dismiss'] for c in self.h.plan('prj_2')['capabilities']}
+        self.assertEqual((rows['integration.payment'], rows['game.matchmaking']), (False, True))
 
     def test_before_the_summary_exists_there_is_no_plan_so_nothing_is_removed(self):
         self.say(WEB_HE)                                # the first message only: the chat still asks its questions

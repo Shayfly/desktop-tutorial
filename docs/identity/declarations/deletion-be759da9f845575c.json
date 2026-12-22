@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/plan_dismiss_capability.json",
  "deleted_sha256": "247af730637840bf2adf14a885669934098ec17d5f41a0b1aa150aa0511ff7bf",
- "reason": "NC16's anchor follows the changed condition of _chat_removal (row.complete or an open 'build without it?' question, #753), the same mutation; NC14, NC17, NC18 and NC25 are caught by more tests and lose none; NC15 and NC24 name new tests of the same behaviour (a protected part is never removed; restoring one of two leaves the other), because since #753 their former tests reach it through the answer to the question and no longer catch the mutation; the former tests stay",
+ "reason": "NC16's anchor follows the changed condition of _chat_removal (row.complete or an open 'build without it?' question, #753), the same mutation; NC14, NC17, NC18 and NC25 are caught by more tests and lose none; NC15 and NC24 name new tests of the same behaviour (a protected part is never removed; restoring one of two leaves the other), because their former tests no longer catch the mutation: NC24's reaches it through the answer to the question, and NC15's now uses the newsletter's sending, which is no capability and never reaches the protection table; both former tests stay by name, with their examples changed",
  "pr": "753",
  "author": "claude-code",
  "reviewer": "pending",

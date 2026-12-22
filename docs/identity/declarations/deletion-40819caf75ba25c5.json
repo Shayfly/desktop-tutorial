@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/conversation/supervisor.py",
  "deleted_sha256": "dfa229a585918f033d61931a4a032976f3d6e1d45c67e115e03c2cbbe9fa341f",
- "reason": "the reply to 'this is not available yet; build without it?' is now read by the removal too: the removal takes the answer already given (decided), reads the plan as it will be after it, and does not promise an approval while something is open; the summary branch follows the new question about what blocks; the word lists of a refusal (_CUE, _TAIL, _FOLLOW, _WHOLE) keep every word they had and also read Arabic, 'no problem' and 'go on', and _WHOLE names its tail so that what follows the refusal can be checked; each replaced line has its successor in the same place (#753)",
+ "reason": "the reply to 'this is not available yet; build without it?' is now read by the removal too: the removal takes the answer already given (decided), reads the plan as it will be after it, and does not promise an approval while something is open; the summary branch follows the new question about what blocks; the word lists of a refusal (_CUE, _TAIL, _FOLLOW, _WHOLE) keep every word they had and also read Arabic, 'no problem' and 'go on', and _WHOLE names its tail so that what follows the refusal can be checked; each replaced line has its successor in the same place, and two blank lines before _chat_declines went (#753)",
  "pr": "753",
  "author": "claude-code",
  "reviewer": "pending",
