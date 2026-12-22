@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/probe.py",
  "deleted_sha256": "6dd1335bf4a6b0efa5ea4f5194afa8b13d205141338d8c6e3f70b470fe4ceb70",
- "reason": "playtest (OMNI_GAME_PLAYTEST): lines rewritten in place so the probe takes play=True / an art argument and the sandbox script takes the word playtest and .omni/art.json; every replaced call keeps its old behaviour with the flag off (tests/test_game_free_playtest.py TheWiring, ThePlaytestPass)",
+ "reason": "playtest (OMNI_GAME_PLAYTEST): lines rewritten in place so the probe is asked for the playtest (play=True), probe_dir hands the pass the art file, and the sandbox script takes the word playtest and .omni/art.json; each replaced call keeps its old behaviour with the flag off (tests/test_game_free_playtest.py TheWiring, ThePlaytestPass)",
  "pr": "884",
  "author": "claude",
  "reviewer": "pending",
