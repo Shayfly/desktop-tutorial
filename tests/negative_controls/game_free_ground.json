@@ -196,6 +196,147 @@
    "expect_failed": [
     "test_the_change_road_keeps_the_band_in_the_page_it_rebuilds"
    ]
+  },
+  {
+   "id": "GR12",
+   "what": "the rule no longer says what a missing frac means",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "a missing frac means 1;",
+     "new": "a missing frac is fine;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ],
+   "expect_failed": [
+    "test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ]
+  },
+  {
+   "id": "GR13",
+   "what": "the rule lets the model store the value",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "every update or draw and never store the value",
+     "new": "the start"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ],
+   "expect_failed": [
+    "test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ]
+  },
+  {
+   "id": "GR14",
+   "what": "the rule does not warn that the camera is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "It ignores the camera: keep g.cam.y at 0 and g.cam.zoom at 1 when standing on a stage picture. ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ],
+   "expect_failed": [
+    "test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ]
+  },
+  {
+   "id": "GR15",
+   "what": "the rule swaps the two ends of the band",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "frac 0 = the far edge of the band, the top of the floor; frac 1 = the near edge",
+     "new": "frac 1 = the far edge of the band, the top of the floor; frac 0 = the near edge"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ],
+   "expect_failed": [
+    "test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ]
+  },
+  {
+   "id": "GR16",
+   "what": "the rule does not mention the buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "start from frac 0 on a touch screen, or take",
+     "new": "or take"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ],
+   "expect_failed": [
+    "test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera"
+   ]
+  },
+  {
+   "id": "GR17",
+   "what": "the change road does not tell the model that g.groundY exists",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "g.groundY(i, frac, fallback) is the y of the drawn floor of stage i:",
+     "new": "the floor of stage i:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ],
+   "expect_failed": [
+    "test_the_change_road_tells_the_model_that_g_groundY_exists"
+   ]
+  },
+  {
+   "id": "GR18",
+   "what": "a stages entry that is not a list is no longer refused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if entries is not None and not isinstance(entries, list):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly"
+   ],
+   "expect_failed": [
+    "test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly[5]",
+    "test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly[x]",
+    "test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly[stages2]",
+    "test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly[0]"
+   ]
+  },
+  {
+   "id": "GR19",
+   "what": "a falsy walk (0, empty string, false) is taken as no walk",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "walk = [] if art.get('walk') is None else art['walk']",
+     "new": "walk = art.get('walk') or []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_walk_the_page_cannot_use_is_refused_loudly"
+   ],
+   "expect_failed": [
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[0]",
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[]",
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[False]"
+   ]
   }
  ]
 }

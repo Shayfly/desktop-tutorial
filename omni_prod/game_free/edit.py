@@ -52,7 +52,8 @@ def is_free_game(repository) -> bool:
 def _existing_art(repository: dict) -> dict:
     art = B.art_paths(repository)
     return {'hero': bool(art['hero']), 'stages': len(art['stages']), 'sprite_roles': sorted(art['sprites']), 'customer_photos': len(B.photo_paths(repository)),
-            'use': 'g.hero(), g.stage(i), g.drawSprite(c, role, x, feetY, height, opts, fallbackFn) and g.photo(i) draw them, as current_code already does'}
+            'use': 'g.hero(), g.stage(i), g.drawSprite(c, role, x, feetY, height, opts, fallbackFn) and g.photo(i) draw them, as current_code already does; '
+                       'g.groundY(i, frac, fallback) is the y of the drawn floor of stage i: a character that floats or sinks stands on it instead of on a fixed number (call it in every update or draw, never store it; keep g.cam at 0 and zoom 1)'}
 
 
 def _files(state: B.FreeState, base: dict) -> dict[str, str]:

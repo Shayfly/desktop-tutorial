@@ -257,11 +257,37 @@ class TurningThePhone(unittest.TestCase):
             self.assertEqual(page.evaluate("() => window.__probeG.groundY(0, NaN, 7)"), 7)
             self.assertEqual(page.evaluate("() => window.__probeG.groundY(3, 1, 7)"), 7)
 
+    def test_every_stage_has_its_own_band(self):
+        art = {'stages': ['assets/148ai-stage-1.png', 'assets/148ai-stage-2.png'], 'walk': [{'walk_top': 0.5, 'walk_bottom': 0.9}, {'walk_top': 0.2, 'walk_bottom': 0.4}]}
+        with with_stage(art, PHONE) as page:
+            r = page.evaluate("""() => { const g = window.__probeG, h = 100 * Math.max(g.H / 100, g.W / 200);
+              return { a: g.groundY(0, 0, 7), b: g.groundY(1, 0, 7), wantA: g.H - h + h * 0.5, wantB: g.H - h + h * 0.2, b1: g.groundY(1, 1, 7), wantB1: g.H - h + h * 0.4 }; }""")
+            self.assertAlmostEqual(r['a'], r['wantA'], places=3)
+            self.assertAlmostEqual(r['b'], r['wantB'], places=3)
+            self.assertAlmostEqual(r['b1'], r['wantB1'], places=3)
+
+    def test_a_missing_frac_means_the_near_edge(self):
+        with with_stage(GROUND_ART, PHONE) as page:
+            self.assertAlmostEqual(page.evaluate("() => window.__probeG.groundY(0, undefined, 7)"), page.evaluate("() => window.__probeG.groundY(0, 1, 7)"), places=3)
+            self.assertNotEqual(page.evaluate("() => window.__probeG.groundY(0, undefined, 7)"), page.evaluate("() => window.__probeG.groundY(0, 0, 7)"))
+
+    def test_a_number_in_a_string_and_a_fallback_that_is_not_a_number_are_not_taken(self):
+        with with_stage(GROUND_ART, PHONE) as page:
+            self.assertEqual(page.evaluate("() => window.__probeG.groundY(0, '0.5', 7)"), 7)
+            self.assertIsNone(page.evaluate("() => window.__probeG.groundY(3, 1, 'x')"))
+            self.assertIsNone(page.evaluate("() => window.__probeG.groundY(3, 1)"))
+
+    def test_the_kit_does_not_trust_a_band_the_page_was_not_built_with(self):
+        with with_stage(GROUND_ART, PHONE) as page:
+            for bad in ({'walk_top': 0.9, 'walk_bottom': 0.5}, {'walk_top': -1, 'walk_bottom': 0.5}, {'walk_top': 0.1, 'walk_bottom': 2}, {'walk_top': '0.1', 'walk_bottom': 0.5}):
+                page.evaluate('(w) => { window.__art.walk[0] = w; }', bad)
+                self.assertEqual(page.evaluate("() => window.__probeG.groundY(0, 1, 7)"), 7, bad)
+
     def test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing(self):
-        art = {'stages': ['assets/148ai-stage-1.png', 'assets/148ai-stage-2.png'], 'walk': [{'walk_top': 0.5, 'walk_bottom': 0.9}, {'walk_top': 0.5, 'walk_bottom': 0.9}]}
-        with with_stage(art, PHONE) as page:                    # stage 2 is declared but its file is not served: it never loads
-            self.assertIsNone(page.evaluate("() => window.__probeG.stage(1)"))
-            self.assertEqual(page.evaluate("() => window.__probeG.groundY(1, 1, 7)"), 7)
+        art = {'stages': ['assets/148ai-stage-1.png', 'assets/148ai-stage-2.png', 'assets/148ai-stage-3.png'], 'walk': [GROUND_ART['walk'][0]] * 3}
+        with with_stage(art, PHONE) as page:                    # stage 3 is declared but its file is not served: it never loads
+            self.assertIsNone(page.evaluate("() => window.__probeG.stage(2)"))
+            self.assertEqual(page.evaluate("() => window.__probeG.groundY(2, 1, 7)"), 7)
             self.assertIsNotNone(page.evaluate("() => window.__probeG.groundY(0, 1, 7)"))
 
 
@@ -342,7 +368,8 @@ def with_stage(art, size):
     from pathlib import Path
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         (Path(d) / 'assets').mkdir()
-        (Path(d) / 'assets' / '148ai-stage-1.png').write_bytes(_png(200, 100))
+        for n in (1, 2):                                        # stage 3 and up are declared by some tests and never served: they never load
+            (Path(d) / 'assets' / f'148ai-stage-{n}.png').write_bytes(_png(200, 100))
         with mock.patch.object(assemble, 'check_code', lambda c: []):
             (Path(d) / 'index.html').write_text(assemble.build_page(game().replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }"), title='t', lang='en', art=art), encoding='utf-8')
         server, url = P.serve_dir(d)

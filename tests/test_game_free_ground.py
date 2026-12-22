@@ -1,6 +1,6 @@
 """The ground of a stage picture reaches the page (the follow-up of the owner's report of 2026-12-21: the characters stand in the air).
 The art file declares, per stage, walk_top and walk_bottom (declared by the request to Google, never measured: GA.WALK_BASIS); the page carries them as window.__art.walk and the kit's g.groundY reads them
-(the browser half: tests/test_game_free_rotate_zoom_browser.py, class TheGroundIsTheDrawnFloor). Same real road as test_game_free_sprites.py (only the HTTP transport is a fake). No live call.
+(the browser half: tests/test_game_free_rotate_zoom_browser.py, class TurningThePhone). Same real road as test_game_free_sprites.py (only the HTTP transport is a fake). No live call.
 Not tested here (no live Google): that Google draws the floor inside the band it is asked for. Mutations: tests/negative_controls/game_free_ground.json."""
 import json
 
@@ -47,7 +47,7 @@ def test_the_band_is_matched_to_its_stage_by_path_and_not_by_position():
 
 @pytest.mark.parametrize('walk', [[{'walk_top': 0.9, 'walk_bottom': 0.5}], [{'walk_top': 0.5, 'walk_bottom': 0.5}], [{'walk_top': 0.1}], [{'walk_top': -0.1, 'walk_bottom': 0.5}],
                                   [{'walk_top': 0, 'walk_bottom': 2}], [{'walk_top': False, 'walk_bottom': 0.5}], [{'walk_top': '0.5', 'walk_bottom': 0.9}], [{'walk_top': 0.1, 'walk_bottom': 0.9, 'x': 1}],
-                                  'x', {'walk_top': 0.1, 'walk_bottom': 0.9}, [None, None], [BAND, BAND]])
+                                  'x', {'walk_top': 0.1, 'walk_bottom': 0.9}, [None, None], [BAND, BAND], 0, '', False])
 def test_a_walk_the_page_cannot_use_is_refused_loudly(walk):
     with pytest.raises(ValueError, match='art walk'):
         assemble.build_page(CODE, title='t', lang='en', art={'stages': ['assets/148ai-stage-1.png'], 'walk': walk})
@@ -72,3 +72,29 @@ def test_the_model_is_told_to_stand_every_character_on_g_groundY_and_never_on_a_
     _, gw, _ = built(Transport())
     rule = json.loads(gw.calls[0]['user'])['sprite_art']['ground_rule']
     assert 'g.groundY(i, frac, yourLine)' in rule and 'Never a fixed number for the ground' in rule
+
+
+def test_the_rule_names_both_ends_of_the_band_the_default_the_buttons_and_the_camera():
+    _, gw, _ = built(Transport())
+    rule = json.loads(gw.calls[0]['user'])['sprite_art']['ground_rule']
+    assert 'frac 0 = the far edge' in rule and 'frac 1 = the near edge' in rule                       # which end is which
+    assert 'a missing frac means 1' in rule                                                          # the default is told, not left to be found
+    assert 'every update or draw and never store the value' in rule                                  # the picture arrives late and the screen turns
+    assert 'g.H - g.safe.bottom' in rule and 'start from frac 0 on a touch screen' in rule           # the near edge can be under the buttons
+    assert 'keep g.cam.y at 0 and g.cam.zoom at 1' in rule                                            # the line ignores the camera
+
+
+def test_the_change_road_tells_the_model_that_g_groundY_exists():
+    from omni_prod.game_free import edit as GE
+    _, _, files = built(Transport())
+    use = GE._existing_art(files)['use']
+    assert 'g.groundY(i, frac, fallback)' in use and 'never store it' in use and 'g.hero()' in use
+
+
+@pytest.mark.parametrize('stages', [5, 'x', {'path': 'a'}, 0])
+def test_an_art_file_whose_stages_are_not_a_list_is_refused_loudly(stages):
+    _, _, files = built(Transport())
+    art = json.loads(files['.omni/art.json'])
+    art['stages'] = stages
+    with pytest.raises(ValueError, match='stages is a list'):
+        B.art_paths(dict(files, **{'.omni/art.json': json.dumps(art)}))

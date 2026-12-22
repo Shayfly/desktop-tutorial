@@ -77,7 +77,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     art = art or {}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
-    walk = art.get('walk') or []
+    walk = [] if art.get('walk') is None else art['walk']
     if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
         raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')
     for w in walk:

@@ -267,6 +267,8 @@ def art_paths(repository: dict) -> dict:
 def stage_walk(stage_paths: list, entries) -> list:
     """The band of each stage picture, as .omni/art.json declares it (stages: [{path, walk_top, walk_bottom, ...}]): one entry per path in order, None where the file declares nothing for that path; [] when it declares nothing
     for any (a game without generated stages, or an older art file). The page carries it as window.__art.walk and the kit's g.groundY reads it. The band is declared by the request to Google, not measured (GA.WALK_BASIS)."""
+    if entries is not None and not isinstance(entries, list):
+        raise ValueError(f'.omni/art.json stages is a list of {{path, walk_top, walk_bottom, ...}}, not {type(entries).__name__}')
     declared = {e['path']: e for e in (entries or []) if isinstance(e, dict) and isinstance(e.get('path'), str)}
     walk = [({'walk_top': declared[p]['walk_top'], 'walk_bottom': declared[p]['walk_bottom']} if p in declared and 'walk_top' in declared[p] and 'walk_bottom' in declared[p] else None) for p in stage_paths]
     return walk if any(walk) else []
@@ -453,8 +455,11 @@ def _sprite_note(state: FreeState) -> dict:
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
                           'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
-    note['ground_rule'] = ('Stand every character on the drawn floor: its feet y is g.groundY(i, frac, yourLine), the world y of the walkway band of stage i (frac 0 = the far edge of the band, 1 = the near edge; yourLine is the number your game '
-                           'uses until the picture has loaded). Never a fixed number for the ground: after the screen turns or at another size a fixed number floats in the air or sinks into the floor.')
+    note['ground_rule'] = ('Stand every character on the drawn floor: its feet y is g.groundY(i, frac, yourLine), the world y of the walkway band of stage i (frac 0 = the far edge of the band, the top of the floor; frac 1 = the near edge, the bottom of it; '
+                           'a missing frac means 1; yourLine is the number your game uses until the picture has loaded or when that stage has no band). Call it in every update or draw and never store the value: the picture can arrive late and the screen can turn. '
+                           'On a phone the near edge can lie under the on-screen buttons: start from frac 0 on a touch screen, or take Math.min(g.groundY(i, 1, yourLine), g.H - g.safe.bottom), so the feet stay above g.H - g.safe.bottom. '
+                           'It ignores the camera: keep g.cam.y at 0 and g.cam.zoom at 1 when standing on a stage picture. '
+                           'Never a fixed number for the ground: after the screen turns or at another size a fixed number floats in the air or sinks into the floor.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
                         f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')
     if state.dropped:

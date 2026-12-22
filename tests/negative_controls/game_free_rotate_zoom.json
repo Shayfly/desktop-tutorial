@@ -612,7 +612,7 @@
   },
   {
    "id": "NRZ31",
-   "what": "no declaration still answers a line (zero) instead of the games own",
+   "what": "no declaration: the kit throws instead of answering the games own line",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
@@ -665,6 +665,126 @@
    ],
    "expect_failed": [
     "test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ34",
+   "what": "every stage takes the band of the first one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(ART.walk || [])[i]",
+     "new": "(ART.walk || [])[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_every_stage_has_its_own_band"
+   ],
+   "expect_failed": [
+    "test_every_stage_has_its_own_band"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ35",
+   "what": "a missing frac means the far edge",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "f = frac === undefined ? 1 : frac",
+     "new": "f = frac === undefined ? 0 : frac"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_missing_frac_means_the_near_edge"
+   ],
+   "expect_failed": [
+    "test_a_missing_frac_means_the_near_edge"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ36",
+   "what": "a number in a string is taken for a number",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "|| typeof f !== 'number' || !isFinite(f)) return fb;",
+     "new": "|| !isFinite(f)) return fb;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_number_in_a_string_and_a_fallback_that_is_not_a_number_are_not_taken"
+   ],
+   "expect_failed": [
+    "test_a_number_in_a_string_and_a_fallback_that_is_not_a_number_are_not_taken"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ37",
+   "what": "the kit trusts any band it is given",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "!(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) ||",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_kit_does_not_trust_a_band_the_page_was_not_built_with"
+   ],
+   "expect_failed": [
+    "test_the_kit_does_not_trust_a_band_the_page_was_not_built_with"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ38",
+   "what": "a fallback that is not a number is passed on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "fb = typeof fallback === 'number' ? fallback : null",
+     "new": "fb = fallback"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_number_in_a_string_and_a_fallback_that_is_not_a_number_are_not_taken"
+   ],
+   "expect_failed": [
+    "test_a_number_in_a_string_and_a_fallback_that_is_not_a_number_are_not_taken"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NRZ39",
+   "what": "a band of strings is computed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' ||",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_kit_does_not_trust_a_band_the_page_was_not_built_with"
+   ],
+   "expect_failed": [
+    "test_the_kit_does_not_trust_a_band_the_page_was_not_built_with"
    ],
    "envs": [
     "browser"
