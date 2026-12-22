@@ -141,15 +141,25 @@ grep -q '^OMNI_WEBAPP_QUALITY=.' .env || echo "OMNI_WEBAPP_QUALITY=owner" >> .en
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. Not widened until S1 and S2 of #732 are fixed.
 grep -q '^OMNI_GAME_FREE=.' .env || echo "OMNI_GAME_FREE=owner" >> .env
 # The owner 2026-12-16 ("יש אישור לא צריך מפתח כבר יש"): real generated art for the free game studio (omni_prod/game_studio_art, #765) is on
-# for HIS account only (OMNI_GAME_FREE_ART=owner: pricing.owner_account, never a list; the code default is off). Caps stay in the code:
-# $0.20 an image, $1.00 a build, checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
+# for HIS account only (OMNI_GAME_FREE_ART=owner: pricing.owner_account, never a list; the code default is off). Caps stay in the code
+# (game_studio_art: MAX_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked before every submit, fail closed. A value from WORKER_ENV or a secret wins; `off` in
 # WORKER_ENV_OVERRIDES and a redeploy turns it off. The image provider is the Google block below (its key is already set).
 grep -q '^OMNI_GAME_FREE_ART=.' .env || echo "OMNI_GAME_FREE_ART=owner" >> .env
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): a free-form change to a game that was already built (game_free/edit.py, stage 1: no new
+# picture) is on for HIS account only (OMNI_GAME_FREE_EDIT=owner: pricing.owner_account; the code default is off and an unknown value raises). A value from
+# WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. NOT on yet, on purpose, after the review of 2026-12-22:
+#   OMNI_GAME_SHEETS    the walk frame depends on the browser's refresh, so the probe can call a good game nondeterministic and the build fails
+#   OMNI_GAME_PLAYTEST  a playtest that hangs takes the measured result with it, and the build fails
+grep -q '^OMNI_GAME_FREE_EDIT=.' .env || echo "OMNI_GAME_FREE_EDIT=owner" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
 # a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
-# never a list; the code default is off and an unknown value raises). Caps stay in the code: 3 pictures, $0.16 a picture, $0.50 a build, checked before every
-# submit; any failure keeps the code-drawn result. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+# never a list; the code default is off and an unknown value raises). Caps stay in the code (site_art: MAX_SITE_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked
+# before every submit; a hero that fails stops the build (#887). A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_SITE_ART=.' .env || echo "OMNI_SITE_ART=owner" >> .env
+# The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the motion pack of a site (omni_prod/site_motion, #886: sections and lists arrive one by one,
+# numbers count up, a slow zoom on the hero picture) is on for HIS account only (OMNI_SITE_MOTION=owner: pricing.owner_account, never a list; the code default is
+# off and an unknown value raises). No model call and no picture. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_MOTION=.' .env || echo "OMNI_SITE_MOTION=owner" >> .env
 # The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only
 # (OMNI_IMAGE_READING=on: the code checks pricing.owner_account too; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. It also needs the reservation service and the cap of
