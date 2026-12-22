@@ -50,6 +50,34 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         code, out, dotenv = run(overrides='OMNI_GAME_FREE_ART=off')
         self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_ART'), ['off'])
 
+    def test_write_env_turns_the_change_of_a_built_game_on_for_the_owner_only(self):
+        # The owner 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): OMNI_GAME_FREE_EDIT=owner; WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.game_free.flag import edit_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_EDIT'), ['owner'])
+        env = {'OMNI_GAME_FREE_EDIT': values(dotenv, 'OMNI_GAME_FREE_EDIT')[0]}
+        self.assertTrue(edit_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(edit_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_GAME_FREE_EDIT=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_FREE_EDIT'), ['off'])
+        self.assertNotIn('OMNI_GAME_FREE_EDIT', self.compose_worker_env())
+
+    def test_write_env_turns_the_site_motion_pack_on_for_the_owner_only(self):
+        # The owner 2026-12-22: OMNI_SITE_MOTION=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.site_motion import site_motion_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['owner'])
+        env = {'OMNI_SITE_MOTION': values(dotenv, 'OMNI_SITE_MOTION')[0]}
+        self.assertTrue(site_motion_enabled('usr_GCWlMxENgr9vpwph', env))
+        self.assertFalse(site_motion_enabled('usr_someone_else', env))
+        code, out, dotenv = run(overrides='OMNI_SITE_MOTION=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['off'])
+        self.assertNotIn('OMNI_SITE_MOTION', self.compose_worker_env())
+
     def test_write_env_turns_the_picture_reading_on_for_the_owner_only(self):
         # The owner 2026-12-19: OMNI_IMAGE_READING=on (the code default is off); WORKER_ENV wins, `off` reverts.
         code, out, dotenv = run()
