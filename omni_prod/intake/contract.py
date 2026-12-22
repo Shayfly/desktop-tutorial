@@ -226,7 +226,8 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
     not_built = set(d._csv(brief, 'led_not_built'))
     # the customer's own "build without it" (hints['declined'], per item) is final here too: the approved text already honours it
     # (product_architect.read_customer_exclusions), and a check that did not read it asked about payment for ever (#753)
-    left_out = set(d.customer_exclusions(brief))
+    from ..capability_dismissal import dismissed_keys
+    left_out = set(d.customer_exclusions(brief)) | set(dismissed_keys(brief))      # and what they removed on the plan screen
     integrations = [{'kind': k, 'detected_from': 'request text', 'status': 'requires capability check'}
                     for k, pat in _INTEGRATION_WORDS if re.search(pat, integ_text, re.I)
                     and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built]

@@ -4,13 +4,18 @@ The production brief said "payment at the studio; do not build payment on the
 site". Its validated not_required decision survived every brief revision, but
 the feasibility check still reported an unavailable payment integration.
 """
+import time
 import unittest
+from unittest.mock import patch
 
-from omni_prod import discovery
+from omni_prod import capability_dismissal, discovery, investor_app
+from omni_prod.capability_dismissal import with_dismissed
+from omni_prod.conversation import chat_removal
 from omni_prod.conversation.supervisor import ConversationSupervisor
 from omni_prod.intake.contract import build as build_requirements
 from omni_prod.planning.feasibility import assess
 from omni_prod.semantic_capabilities import overrides
+from tests.capability_dismissal_harness import CHAT_ANSWERS, Harness, WEB_HE
 from tests.test_conversation_os import MemoryBriefs, MemoryConversationStore
 from tests.test_unpriced_capability import BARBER
 
@@ -93,12 +98,28 @@ class PaymentExclusionLoop(unittest.TestCase):
 
     def test_a_refusal_with_more_to_it_is_never_a_dropped_payment(self):
         for sentence in ('תוריד את הסליקה לתחתית העמוד.', 'לא להוסיף תשלום באתר בעמוד הבית, רק בסל.', 'אל תבנה סליקה בעצמך, תחבר טרנזילה.',
-                         'אל תוסיף תשלום באתר, רק בעגלה.', 'אל תבנה סליקה, תחבר טרנזילה.',
+                         'אל תוסיף תשלום באתר, רק בעגלה.', 'אל תבנה סליקה, תחבר טרנזילה.', 'בלי תשלום באתר. רק בסל.',
                          "Don't build checkout yourself, use a ready one.", 'אל תבנה תשלום באתר דרך פייפאל אלא בביט.',
-                         'אני לא רוצה אתר בלי תשלום באתר.', 'אי-אפשר בלי תשלום באתר.', "I don't want a site without online payment."):
+                         'אני לא רוצה אתר בלי תשלום באתר.', 'אי-אפשר בלי תשלום באתר.', "I don't want a site without online payment.",
+                         'אסור שלא יהיה תשלום באתר.', 'לא הגיוני שאין תשלום באתר.', "It's not that I don't want online payment.",
+                         'תוריד את התשלום באתר, תעביר אותו לסוף הטופס.', 'אל תבנו סליקה, יש לנו כבר חשבון בטרנזילה, תתחברו אליו.',
+                         'בלי תשלום באתר אין לי עסק.', 'חבל שאין תשלום באתר.', 'בלי הרשמה ועם תשלום באתר.', 'no login, with online payment.',
+                         'אי אפשר, בלי תשלום באתר.', 'זה לא יעבוד, בלי תשלום באתר.', "It will not work, without online payment.",
+                         'אל תבנו סליקה. החשבון שלנו בטרנזילה.', 'האתר הקודם היה בלי תשלום באתר.', 'מה יקרה בלי תשלום באתר?'):
             with self.subTest(sentence=sentence):
                 brief = self._brief('אתר לסטודיו. ' + sentence, sentence)
                 self.assertEqual(overrides(brief.semantic_decisions, prompt=brief.prompt), {})
+
+    def test_the_guard_reads_a_very_long_request_quickly(self):
+        for text in ('בלי תשלום באתר, ' * 3500, 'לא צריך ' * 7000 + 'תשלום באתר', 'no online payment and ' * 2300):
+            start = time.monotonic()
+            overrides([{'key': 'integration.payment', 'decision': 'not_required'}], prompt=text)
+            self.assertLess(time.monotonic() - start, 2)
+
+    def test_what_the_plan_screen_removed_is_not_asked_about_again(self):
+        brief = discovery.start('אתר לסטודיו עם מפה אינטראקטיבית.')
+        self.assertIn('maps', {i['kind'] for i in build_requirements(brief).integrations})
+        self.assertNotIn('maps', {i['kind'] for i in build_requirements(with_dismissed(brief, ['integration.maps'])).integrations})
 
     def test_two_refusals_in_one_clause_are_two_refusals(self):
         for sentence in ('לא צריך הרשמה ולא צריך תשלום באתר.', 'בלי הרשמה ובלי תשלום באתר.', 'שלא יהיה תשלום באתר.', "I don't want online payment."):
@@ -115,74 +136,136 @@ class PaymentExclusionLoop(unittest.TestCase):
         self.assertNotIn('payments', contract.required_integrations)
 
 
+PAYMENT = 'integration.payment'
+
+
 class TheAnswerIsFinal(unittest.TestCase):
-    """The check says "payments are not available yet; write to me if you want it built without". Until #753 no answer to it was recorded."""
+    """The check says "payments are not available yet; build without them?". Until #753 no answer to it was recorded, and it came back for ever."""
 
     def setUp(self):
         self.briefs, self.store = MemoryBriefs(), MemoryConversationStore()
         self.sup = ConversationSupervisor(briefs=self.briefs, store=self.store, credits=10, context=lambda p: {}, admission=lambda *a: {'can_build': True})
 
-    def say(self, **turn):
-        return self.sup.turn(project_id='p1', account_id='a1', lang='he', **turn)
+    def say(self, message='', **turn):
+        return self.sup.turn(project_id='p1', account_id='a1', lang='he', message=message, **turn)
 
     def blocked_on_payment(self):
         self.setUp()
-        self.say(message=BARBER + ' צריך תשלום באשראי באתר.')
+        self.say(BARBER + ' צריך תשלום באשראי באתר.')
         self.say(answers={'personal_data': 'yes'})
         self.say(answers={'access_scope': 'internal_link'})
-        turn = self.say(message='תחליט אתה')
+        self.asked_with_buttons(self.say('תחליט אתה'))
+
+    def asked_with_buttons(self, turn):
         self.assertEqual(turn.blocked, ['integration: payments'])
+        self.assertEqual([q.id for q in turn.questions], ['unavailable'])
+        self.assertEqual([o.value for o in turn.questions[0].options], ['build_without', 'add_later'])
 
     def left_out(self):
         return discovery.customer_exclusions(self.briefs.latest('p1').brief)
 
     def test_every_plain_answer_ends_the_question_for_good(self):
-        for answer in ('תבנה בלי', 'כן', 'בלי זה', 'טוב, בלי זה', 'אני לא צריך תשלום באתר', 'כבר אמרתי, בלי תשלום באתר', 'without it'):
+        for answer in ('תבנה בלי', 'כן', 'בלי זה', 'טוב, בלי זה', 'אני לא צריך תשלום באתר', 'כבר אמרתי, בלי תשלום באתר', 'without it', 'בלי תשלום',
+                       'לא צריך תשלום באתר, תודה', 'אין צורך בתשלום באתר', 'בלי תשלום באתר ובלי הרשמה', "I don't need payments", 'אוקיי תמשיך'):
             with self.subTest(answer=answer):
                 self.blocked_on_payment()
-                turn = self.say(message=answer)
-                self.assertEqual(self.left_out(), ['integration.payment'])
-                self.assertFalse(getattr(turn, 'blocked', None))
+                turn = self.say(answer)
+                self.assertEqual(self.left_out(), [PAYMENT])
+                self.assertFalse(turn.blocked)
                 self.assertNotIn('תשלומים וסליקה עדיין לא זמין', turn.reply)
-                again = self.say(message='הצבע המרכזי כחול')
-                self.assertFalse(getattr(again, 'blocked', None))
+                self.assertFalse(self.say('הצבע המרכזי כחול').blocked)
+
+    def test_the_button_ends_it_too(self):
+        self.blocked_on_payment()
+        self.assertFalse(self.say(answers={'unavailable': 'build_without'}).blocked)
+        self.assertEqual(self.left_out(), [PAYMENT])
 
     def test_wanting_the_payment_is_not_an_answer_to_build_without_it(self):
         for message in ('אי אפשר בלי תשלום באתר', 'לא, אני חייב תשלום באתר', 'אל תוותר על התשלום', 'מה הצבע של האתר?', 'הצבע המרכזי כחול',
-                        'לא בלי תשלום', 'בלי תשלום במזומן, רק באשראי'):
+                        'לא בלי תשלום', 'בלי תשלום במזומן, רק באשראי', 'לא אני רוצה תשלום באתר', 'No I want payments', 'אל תשכח את התשלום',
+                        'אל תבטל את התשלום', 'אני לא מוותר על תשלום באתר', 'בלי הרשמה ועם תשלום באתר', 'תוריד את המפה ותשאיר תשלום',
+                        'אין לי תשלום באתר ואני רוצה', 'בלי תשלום אין לי עסק', 'לא רוצה תשלום במזומן, רוצה באשראי', 'אני לא בטוח שצריך תשלום',
+                        "don't forget payments", 'תבנה בלי ותוסיפו תשלום', 'בלי זה, נוסיף תשלום', 'כן, עם תשלום'):
             with self.subTest(message=message):
                 self.blocked_on_payment()
-                self.say(message=message)
+                self.say(message)
                 self.assertEqual(self.left_out(), [])
+
+    def test_a_doubt_is_asked_again_with_the_buttons_however_often(self):
+        """A question shown twice used to lose its buttons and send the customer to another tab: the loop, by another door."""
+        self.blocked_on_payment()
+        for message in ('הצבע המרכזי כחול', 'אל תשכח את התשלום', 'לא אני רוצה תשלום באתר', 'אי אפשר בלי תשלום באתר', 'אל תשכח את התשלום'):
+            self.asked_with_buttons(self.say(message))
+        self.say('בלי תשלום')
+        self.assertEqual(self.left_out(), [PAYMENT])
+
+    def test_a_change_of_mind_brings_the_payment_back(self):
+        for message in ('התחרטתי, אני כן רוצה תשלום באשראי באתר', 'אני חייב תשלום באתר', 'תחזיר את התשלום', 'I do want online payments', 'אי אפשר בלי תשלום באתר'):
+            with self.subTest(message=message):
+                self.blocked_on_payment()
+                self.say('בלי תשלום')
+                self.asked_with_buttons(self.say(message))
+                self.assertEqual(self.left_out(), [])
+        for message in ('לא צריך תשלום באתר', 'הצבע המרכזי כחול', 'למה אין תשלום?'):
+            with self.subTest(message=message):
+                self.blocked_on_payment()
+                self.say('בלי תשלום')
+                self.assertFalse(self.say(message).blocked)
+                self.assertEqual(self.left_out(), [PAYMENT])
 
     def test_a_yes_counts_only_right_after_the_sentence_that_asked(self):
         self.blocked_on_payment()
-        self.say(message='אי אפשר בלי תשלום באתר')
-        self.store.messages_for('p1', limit=6)[-1]['interpretation'].pop('blocked', None)
-        self.say(message='כן')
+        self.store.messages_for('p1', limit=6)[-1]['interpretation'].update(asked=['unavailable', 'color'])
+        self.say('כן')
         self.assertEqual(self.left_out(), [])
 
 
-    def test_with_the_apps_own_plan_the_older_removal_goes_first_and_the_payment_answer_ends_it(self):
-        """The real supervisor of the app with its real plan and price check (tests/capability_dismissal_harness.py): a game blocked by matchmaking
-        AND by payment. "build without" takes out what the plan screen may remove; "no payment", the next answer, ends the payment question too."""
-        from unittest.mock import patch
-        from omni_prod import capability_dismissal, investor_app
-        from tests.capability_dismissal_harness import Harness, WEB_HE
-        store = MemoryConversationStore()
-        with Harness() as h, patch.object(investor_app, '_conversation_store', return_value=store), \
+class WithTheAppsOwnPlan(unittest.TestCase):
+    """The real supervisor of the app with its real plan and price check: a site blocked by matchmaking (removed on the plan screen) AND by payment."""
+
+    def chat(self, h, wish, *answers):
+        with patch.object(investor_app, '_conversation_store', return_value=MemoryConversationStore()), \
                 patch.object(investor_app, '_project_context', return_value=lambda pid: {}):
-            sup = lambda: investor_app._supervisor('tenant', 'usr_1')
-            say = lambda text: sup().turn(project_id='prj_1', account_id='usr_1', message=text, lang='he')
-            h.chat_start(sup, WEB_HE + ' התשלום על ההזמנה באשראי.', 'he')
-            first = say('תבנה בלי')
-            self.assertEqual(capability_dismissal.dismissed_keys(h.repo.latest('prj_1').brief), ['game.matchmaking'])
-            self.assertIn('עדיין חסומה', first.reply)
-            second = say('בלי תשלום')
-            self.assertEqual(discovery.customer_exclusions(h.repo.latest('prj_1').brief), ['integration.payment'])
-            self.assertFalse(getattr(second, 'blocked', None))
-            h.complete()
-            self.assertTrue(h.plan()['can_build'])
+            say = lambda text='', **kw: investor_app._supervisor('tenant', 'usr_1').turn(project_id='prj_1', account_id='usr_1', message=text, lang='he', **kw)
+            turn = say(WEB_HE + ' ' + wish)
+            for _ in range(10):
+                if turn.blocked:
+                    break
+                turn = say(answers={q.id: CHAT_ANSWERS.get(q.id, discovery.DELEGATE) for q in turn.questions})
+            self.assertEqual([q.id for q in turn.questions], ['unavailable'])
+            for answer in answers:
+                turn = say(answer)
+                while turn.questions and turn.questions[0].id != 'unavailable':       # what the chat still asks about the site itself
+                    turn = say(answers={q.id: CHAT_ANSWERS.get(q.id, discovery.DELEGATE) for q in turn.questions})
+            return turn, h.repo.latest('prj_1').brief
+
+    def test_each_thing_is_named_and_left_out_by_its_own_answer(self):
+        """Payment is said first and matchmaking, blocked by its price, after it. Before #753 only the second could ever be answered."""
+        for first in ('תבנה בלי', 'אני לא צריך תשלום באתר'):
+            with self.subTest(first=first), Harness() as h:
+                _turn, brief = self.chat(h, 'התשלום על ההזמנה באשראי.', first)
+                self.assertEqual(discovery.customer_exclusions(brief), [PAYMENT])
+                self.assertEqual(capability_dismissal.dismissed_keys(brief), [])            # not named yet, so not removed
+            with self.subTest(first=first, then='תבנה בלי'), Harness() as h:
+                _turn, brief = self.chat(h, 'התשלום על ההזמנה באשראי.', first, 'תבנה בלי')
+                self.assertEqual(discovery.customer_exclusions(brief), [PAYMENT])
+                self.assertEqual(capability_dismissal.dismissed_keys(brief), ['game.matchmaking'])
+                h.complete()
+                self.assertTrue(h.plan()['can_build'])
+
+    def test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal(self):
+        """On main "no emails" ended the customer's turn with KeyError: unknown capability key: outbound."""
+        for message in ('לא צריך מיילים', 'בלי הודעות', 'תבנה בלי'):
+            with self.subTest(message=message):
+                reading = chat_removal.read(message, plan_keys=['game.matchmaking', 'integration.email'], blocked=['outbound'], dismissed=[])
+                if reading is not None:
+                    self.assertTrue(chat_removal.say(reading, 'he'))
+
+    def test_no_emails_is_an_answer_and_not_a_crash(self):
+        with Harness() as h:
+            turn, brief = self.chat(h, 'שליחת אימייל אוטומטי ללקוח אחרי ההזמנה.', 'לא צריך מיילים')
+            self.assertEqual(discovery.customer_exclusions(brief), ['integration.email'])
+            self.assertFalse(turn.blocked)
 
 
 if __name__ == '__main__':

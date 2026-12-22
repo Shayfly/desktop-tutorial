@@ -5,6 +5,7 @@
   "omni_prod/intake/contract.py",
   "omni_prod/conversation/supervisor.py",
   "omni_prod/product_architect.py",
+  "omni_prod/conversation/chat_removal.py",
   "tests/test_payment_exclusion_loop.py"
  ],
  "controls": [
@@ -14,7 +15,7 @@
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
+     "old": "if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
      "new": "if False:  # NEGATIVE CONTROL"
     }
    ],
@@ -36,7 +37,7 @@
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
+     "old": "if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
      "new": "if True:  # NEGATIVE CONTROL"
     }
    ],
@@ -55,31 +56,29 @@
   },
   {
    "id": "NC3",
-   "what": "A denied 'without payment' ('impossible without payment') is read as declining payment",
+   "what": "A sentence that names the payment and does not plainly refuse it ('impossible without payment') passes as a refusal when another clause refuses it",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "if refusal.group('bare') and _PAYMENT_NEGATION.search(earlier):",
-     "new": "if False:  # NEGATIVE CONTROL"
+     "old": "        elif named.search(clause):\n            return False\n",
+     "new": "        elif named.search(clause):\n            continue  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_denied_opt_out_is_a_payment_request",
-    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment",
-    "test_double_negation_keeps_the_payment_request"
+    "test_a_positive_request_after_a_negative_clause_still_counts"
    ]
   },
   {
    "id": "NC4",
-   "what": "What follows the payment phrase is not read: 'move the checkout to the bottom of the page' drops a wanted payment",
+   "what": "A clause that denies something counts as a harmless description: 'no way there is no payment' drops a wanted payment",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "if _PAYMENT_REFUSAL_END.match(after) is None:",
-     "new": "if False:  # NEGATIVE CONTROL"
+     "old": "and not found and not _DENIES.search(clause))",
+     "new": "and not found)"
     }
    ],
    "targets": [
@@ -91,12 +90,12 @@
   },
   {
    "id": "NC5",
-   "what": "'Not on the home page, only in the cart' is read as no payment at all",
+   "what": "The sentence after the refusal is not read: 'no payment. Only in the cart.' drops the payment",
    "mutations": [
     {
      "file": "omni_prod/semantic_capabilities.py",
-     "old": "return _PAYMENT_TURN.search(re.split(r'[.!?\\n]', after, maxsplit=1)[0]) is None",
-     "new": "return True  # NEGATIVE CONTROL"
+     "old": " and not _TAKES_BACK.match(rest)",
+     "new": ""
     }
    ],
    "targets": [
@@ -108,66 +107,179 @@
   },
   {
    "id": "NC6",
-   "what": "The check that blocks the build does not read the customer's own 'build without it' (the loop itself)",
+   "what": "A named payment processor no longer means that a payment is wanted",
    "mutations": [
     {
-     "file": "omni_prod/intake/contract.py",
-     "old": "    integrations = [i for i in integrations if _cap.get(i['kind']) not in left_out]",
-     "new": "    integrations = list(integrations)  # NEGATIVE CONTROL"
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):",
+     "new": "if all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_every_plain_answer_ends_the_question_for_good",
-    "test_with_the_apps_own_plan_the_older_removal_goes_first_and_the_payment_answer_ends_it"
+    "test_a_refusal_with_more_to_it_is_never_a_dropped_payment"
    ]
   },
   {
    "id": "NC7",
-   "what": "The answer to 'write to me if you want it built without' is not recorded",
+   "what": "The check that blocks the build does not read the customer's own 'build without it' (the loop itself)",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if items and not self._removal_owns(project_id, row, items, lang):\n",
-     "new": "            if False:  # NEGATIVE CONTROL\n"
+     "file": "omni_prod/intake/contract.py",
+     "old": "    left_out = set(d.customer_exclusions(brief)) | set(dismissed_keys(brief))",
+     "new": "    left_out = set(dismissed_keys(brief))"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back",
     "test_every_plain_answer_ends_the_question_for_good",
-    "test_with_the_apps_own_plan_the_older_removal_goes_first_and_the_payment_answer_ends_it"
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_the_button_ends_it_too"
    ]
   },
   {
    "id": "NC8",
-   "what": "A message that insists on the payment is recorded as declining it",
+   "what": "What the customer removed on the plan screen is asked about again",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "if re.search(r'(?<![א-ת])(?:אבל|אלא|רק|חובה|חייב|חייבים|אי אפשר|אי-אפשר)(?![א-ת])|\\b(?:but|only|must|cannot|can.t)\\b', text, re.I):",
-     "new": "if False:  # NEGATIVE CONTROL"
+     "file": "omni_prod/intake/contract.py",
+     "old": "    left_out = set(d.customer_exclusions(brief)) | set(dismissed_keys(brief))",
+     "new": "    left_out = set(d.customer_exclusions(brief))"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_a_yes_counts_only_right_after_the_sentence_that_asked",
-    "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
+    "test_what_the_plan_screen_removed_is_not_asked_about_again"
    ]
   },
   {
    "id": "NC9",
+   "what": "The answer to 'build without it?' is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                items, later = list(dict.fromkeys(items + more)), later or more_later\n",
+     "new": "                items, later = items, later  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_every_plain_answer_ends_the_question_for_good",
+    "test_no_emails_is_an_answer_and_not_a_crash"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "A reply that asks for the payment is recorded as declining it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                if _payment_in_doubt(message, items):\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "What is blocked is only said, with no question and no buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        waiting = self._waiting_without(row, known) if not res.conflicts and image_q is None else []\n",
+     "new": "        waiting = []  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back",
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often",
+    "test_a_yes_counts_only_right_after_the_sentence_that_asked",
+    "test_each_thing_is_named_and_left_out_by_its_own_answer",
+    "test_every_plain_answer_ends_the_question_for_good",
+    "test_no_emails_is_an_answer_and_not_a_crash",
+    "test_the_button_ends_it_too",
+    "test_wanting_the_payment_is_not_an_answer_to_build_without_it"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "A question asked twice loses its buttons and sends the customer to another tab",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if q.id == 'unavailable':\n            return ",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return "
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_doubt_is_asked_again_with_the_buttons_however_often"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "A customer who changes their mind cannot bring the payment back",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if back:           #",
+     "new": "            if False:          #"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_change_of_mind_brings_the_payment_back"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "A yes counts although something else was asked too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(alone and (_YES_WITHOUT",
+     "new": "(True and (_YES_WITHOUT"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_counts_only_right_after_the_sentence_that_asked"
+   ]
+  },
+  {
+   "id": "NC15",
    "what": "The approved contract reads our own note about the refusal as the customer's request",
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
      "old": "semantic_decisions, intent)     # the customer's words",
-     "new": "semantic_decisions, clean)     # NEGATIVE CONTROL"
+     "new": "semantic_decisions, clean)     # the customer's words"
     }
    ],
    "targets": [
@@ -178,20 +290,20 @@
    ]
   },
   {
-   "id": "NC10",
-   "what": "The new answer path takes 'build without it' away from the plan screen's removal: matchmaking stays blocked",
+   "id": "NC16",
+   "what": "'No emails' crashes the turn: an infrastructure need is looked up as a capability",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        return bool(priced) and (not priced <= set(items) or all(CD.is_dismissible(k) for k in items))\n",
-     "new": "        return False  # NEGATIVE CONTROL\n"
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    present = [k for k in present if registry.contains(k)]",
+     "new": "    present = [k for k in present if True]"
     }
    ],
    "targets": [
     "tests/test_payment_exclusion_loop.py"
    ],
    "expect_failed": [
-    "test_with_the_apps_own_plan_the_older_removal_goes_first_and_the_payment_answer_ends_it"
+    "test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal"
    ]
   }
  ]

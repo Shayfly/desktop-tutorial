@@ -134,43 +134,68 @@ def _asked(prompt: str) -> str:
     return strip_negated(prompt)
 
 
-# The explicit-payment guard must tell "אל תבנה תשלום באתר" from "צריך תשלום באתר". It reads only a plain refusal: an opt-out, the payment
-# phrase, and the end of the clause. Anything else ("תוריד את הסליקה לתחתית העמוד", "בלי תשלום באתר, רק בסל", "אי אפשר בלי תשלום") stays a
-# request: a doubt is asked about once and ended by the customer's answer (supervisor._blocked_declines), a payment is never dropped by a guess.
-_W = r'\w\u0590-\u05ff'
-_PAYMENT_OPT_OUT = re.compile(
-    rf'(?<![{_W}])(?:(?P<bare>[וש]{{0,2}}(?:בלי|ללא)|without|תוריד|תורידי|תורידו|תסיר|תסירי|תסירו|remove(?:\s+the)?)|'
-    r'[וש]{0,2}אין(?:\s+צורך)?|[וש]{0,2}אל\s+ת(?:בנה|בני|בנו|וסיף|וסיפי|וסיפו|חבר|חברי|חברו|שים|שימי|שימו|כלול|כללי|כללו)|'
-    r'[וש]{0,2}לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תבנו|תוסיף|'
-    r'תוסיפו|תחבר|תחברו|יכלול|תכלול|יהיה|תהיה)|'
-    r"no(?:\s+need\s+for)?|(?:do\s+not|don['\u2019]?t)\s+(?:build|add|include|want|need))"
-    r'\s+(?:שום\s+|any\s+|an?\s+)?(?:את\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:של\s+|ל|ב)?)?[הבל]?$', re.I)
-_PAYMENT_CLAUSE_BREAK = re.compile(rf'[.!?;,:\n]|(?<![{_W}])(?:אבל|אך|אלא|but|however)(?![{_W}])', re.I)
-_PAYMENT_NEGATION = re.compile(rf"(?<![{_W}])[וש]{{0,2}}(?:לא|אל|אי|בלתי)(?![{_W}])|\b(?:not|cannot|never|can['\u2019]?t|(?:do|does|wo|is)n['\u2019]?t)\b", re.I)
-_PAYMENT_REFUSAL_END = re.compile(r'\s*(?:(?:באתר|אונליין|מקוון|בכלל|כרגע|עכשיו|בינתיים|בשלב זה|באשראי|on the (?:site|website)|for now|at all|here|please|בבקשה|תודה)\s*)*'
-                                  r'(?:$|[.!;,\n])', re.I)
-# after the refusal, in the same sentence: words that turn it into "not that way, but this way"
-_PAYMENT_TURN = re.compile(rf'(?<![{_W}])ו?(?:רק|אלא|אבל|אך|חוץ|תחבר|תחברו|תשתמש|תשתמשו|דרך|only|just|except|but|instead|use|connect|via)(?![{_W}])', re.I)
-_PAYMENT_READ = 200          # characters read on each side of the phrase: bounded, so a long prompt stays fast
+# One reader of a plain refusal, for the first message (overrides, below) and for the reply to "this is not available yet; build without it?"
+# (conversation/supervisor.py). It accepts only a sentence that is a refusal from end to end: "לא צריך הרשמה ולא צריך תשלום באתר". Anything else
+# ("אל תשכח את התשלום", "בלי תשלום אין לי עסק", "תוריד את הסליקה לתחתית העמוד") is a doubt, and a doubt is asked with two buttons: a payment is
+# never dropped by a guess (the second review of #753 broke two looser readers with exactly such sentences).
+REFUSED_WORDS = {
+    'integration.payment': r'(?:online\s+|credit\s+card\s+)?payments?|checkout|תשלומים|תשלום|סליקת\s+אשראי|סליקה|כרטיסי?\s+אשראי|stripe|paypal',
+    'integration.maps': r'(?:interactive\s+)?maps?|מפות|מפה', 'integration.email': r'(?:שליחת\s+)?(?:אימיילים|אימייל|מיילים|מייל)|emails?',
+    'integration.messaging': r'(?:שליחת\s+)?הודעות(?:\s+sms)?|sms|ווטסאפ|וואטסאפ|whatsapp'}
+_SUBJECT = r'(?:(?:אני|אנחנו|אנו|האתר|באתר|the\s+site|i|we|פשוט|please|בבקשה)\s+)*'
+_REFUSE = (r'(?:ש?(?:בלי|ללא)|without|no(?:\s+need\s+for)?|ש?אין(?:\s+צורך)?|ש?לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|'
+           r'לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תבנו|תוסיף|תוסיפו|תחבר|תחברו|יכלול|תכלול|יהיה|תהיה|יהיו)|'
+           r'אל\s+ת(?:בנה|בני|בנו|וסיף|וסיפי|וסיפו|חבר|חברי|חברו|שים|שימי|שימו|כלול|כללי|כללו)|תוריד[יו]?|תסיר[יו]?|תוותר[יו]?\s+על|'
+           r"(?:do\s+not|don['\u2019]?t)\s+(?:build|add|include|want|need)|remove|skip|drop)")
+_THING = r'\s+(?:שום\s+|any\s+|an?\s+|the\s+)?(?:את\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:של\s+|ל|ב)?)?[הבל]?'
+_WHERE = (r'(?:\s+(?:באתר|אונליין|מקוונים|מקוון|באשראי|אינטראקטיביות|אינטראקטיבית|בכלל|כרגע|עכשיו|בינתיים|בשלב\s+זה|בבקשה|תודה|'
+          r'on\s+the\s+(?:site|website)|online|here|for\s+now|at\s+all|please|thanks))*')
+_POLITE = re.compile(r'(?:כן|לא|טוב|תודה|בבקשה|(?:כבר\s+)?אמרתי(?:\s+כבר)?|yes|no|ok|okay|thanks|please|(?:פשוט\s+)?(?:תבנה|תבנו|תמשיך|תמשיכו)|go\s+on|'
+                     r'ו?(?:נוסיף|תוסיף|תוסיפו)(?:\s+(?:את\s+זה|אותו|אותה))?\s+(?:אחר\s+כך|מאוחר\s+יותר|בהמשך)|maybe\s+later|later)', re.I)
+_OTHER_REFUSAL = re.compile(_SUBJECT + _REFUSE + _THING + r'(?!אי\b|לי\b|לנו\b)[^\s,.!?;:]+' + _WHERE, re.I)
+_SPLIT = re.compile(r"\s*[,;]\s*|\s+(?=ו(?:ש?בלי|ש?ללא|ש?לא|ש?אין|אל|תוריד|תסיר|תוותר|נוסיף)\S*(?:\s|$))|\s+and\s+(?=(?:no|without|don|do\s+not)\b)", re.I)
+_DENIES = re.compile(r"(?<![\w\u0590-\u05ff])[ושה]{0,2}(?:לא|אל|אי|אין|בלי|ללא|בלתי|אסור|חייב|חייבת|חייבים|חובה)(?![\w\u0590-\u05ff])|"
+                     r"\b(?:not|no|without|cannot|never|must|unless|(?:do|does|did|is|are|was|ca|wo|would|should|could)n['\u2019]?t)\b", re.I)
+
+
+def _clauses(sentence: str) -> list[str]:
+    return [re.sub(r'^ו(?=ש?(?:בלי|ללא|לא|אין)|אל\s|תוריד|תסיר|תוותר)', '', c.strip()) for c in _SPLIT.split(sentence) if c and c.strip()]
+
+
+def plain_refusal(sentence: str, key: str, *, after_a_description: bool = False) -> bool:
+    """True only when `sentence` is a refusal of `key` from end to end: every clause refuses something or is a courtesy, and one refuses `key`.
+    `after_a_description`: the request itself may come first ("אתר עם מחירון, בלי תשלום באתר"): a clause before the refusal that denies nothing and
+    does not name `key`."""
+    this = re.compile(_SUBJECT + _REFUSE + _THING + r'(?:' + REFUSED_WORDS[key] + r')' + _WHERE, re.I)
+    named = re.compile(r'(?:' + REFUSED_WORDS[key] + r')', re.I)
+    found = False
+    for clause in _clauses(sentence.strip().rstrip('.!')):
+        if this.fullmatch(clause):
+            found = True
+        elif named.search(clause):
+            return False
+        elif not (_POLITE.fullmatch(clause) or _OTHER_REFUSAL.fullmatch(clause)
+                  or (after_a_description and not found and not _DENIES.search(clause))):
+            return False
+    return found
+
+
+_PAYMENT_READ = 200          # characters read on each side of the phrase: bounded, so a long prompt stays fast; a longer sentence is a doubt
+# the sentence after the refusal can take it back ("בלי תשלום באתר. רק בסל."), and a named processor means a payment is wanted somewhere
+_TAKES_BACK = re.compile(r'[\s.!\n]*(?:רק|אלא|אבל|אך|תחבר|תחברו|תתחבר|תתחברו|תעביר|תעבירו|תשים|תשימו|only|just|but|instead|use|connect|move)(?![\w\u0590-\u05ff])', re.I)
+_PROCESSOR = re.compile(r'טרנזיל|קארדקום|משולם|פייבוקס|פיי ?פלוס|(?<![\u0590-\u05ff])ב?ביט(?![\u0590-\u05ff])|\b(?:tranzila|cardcom|meshulam|paybox|payplus|bit)\b', re.I)
 
 
 def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
-    """The payment phrase is what a plain refusal refuses. Every doubt answers False: the phrase stays a request."""
-    before = prompt[max(0, match.start() - _PAYMENT_READ):match.start()]
-    breaks = list(_PAYMENT_CLAUSE_BREAK.finditer(before))
-    clause = before[breaks[-1].end():] if breaks else before
-    refusal = _PAYMENT_OPT_OUT.search(clause)
-    if refusal is None:
+    """The payment phrase stands in a sentence that plainly refuses payment. Every doubt answers False: the phrase stays a request."""
+    start, end = max(0, match.start() - _PAYMENT_READ), min(len(prompt), match.end() + _PAYMENT_READ)
+    before, after = prompt[start:match.start()], prompt[match.end():end]
+    cut, stop = max(before.rfind(c) for c in '.!?\n:'), re.search(r'[.!?\n]', after)
+    if (cut < 0 and start > 0) or (stop is None and end < len(prompt)) or (stop is not None and stop.group() == '?'):
         return False
-    earlier = clause[:refusal.start()]
-    # "לא בלי תשלום", "אי אפשר בלי תשלום", "I don't want a site without payment": a bare "without" that is itself denied asks for the payment.
-    # "לא צריך הרשמה ולא צריך תשלום" is two refusals, not a double one.
-    if refusal.group('bare') and _PAYMENT_NEGATION.search(earlier):
-        return False
-    after = prompt[match.end():match.end() + _PAYMENT_READ]
-    if _PAYMENT_REFUSAL_END.match(after) is None:
-        return False
-    return _PAYMENT_TURN.search(re.split(r'[.!?\n]', after, maxsplit=1)[0]) is None
+    rest = after[stop.end():] if stop else ''
+    sentence = before[cut + 1:] + match.group() + (after[:stop.start()] if stop else after)
+    return plain_refusal(sentence, 'integration.payment', after_a_description=True) and not _TAKES_BACK.match(rest)
 
 
 def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
@@ -200,7 +225,7 @@ def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
             # an explicit payment request. The guard protects actual requests,
             # not matches inside a customer's exclusion.
             asked = _asked(prompt)
-            if not any(not _excluded_payment_match(asked, match) for match in rule.finditer(asked)):
+            if not _PROCESSOR.search(asked) and all(_excluded_payment_match(asked, match) for match in rule.finditer(asked)):
                 rule = None
         if status == "not_required" and rule and rule.search(_asked(prompt)):
             continue
