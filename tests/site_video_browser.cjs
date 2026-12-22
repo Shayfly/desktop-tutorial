@@ -67,7 +67,7 @@ async function runChecks(browser, base, label) {
   let { ctx, page } = await open(browser, base, 'phones.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.waitForFunction(() => { const v = document.querySelector('video[data-hero-video]'); return v && v.currentTime > 0.2; }, null, { timeout: 8000 }).catch(() => {});
   let s = await state(page);
-  add('phone 390 plays the video', s.has && s.src.endsWith('148ai-video-1.mp4') && s.t > 0.2 && !s.paused && requests.length >= 1, { ...s, mp4_requests: requests.length, ranges: requests.map((r) => r.range) });
+  add('phone 390 plays the video (the 9:16 file, held upright)', s.has && s.src.endsWith('148ai-video-2.mp4') && requests.every((r) => r.url.endsWith('148ai-video-2.mp4')) && s.t > 0.2 && !s.paused && requests.length >= 1, { ...s, mp4_requests: requests.length, ranges: requests.map((r) => r.range) });
   add('phone 390 shows the pause button', s.btnHidden === false, s.label);
   const press = () => page.click('.hero-video-toggle', { timeout: 3000 }).catch((e) => 'not clickable: ' + String(e.message).split('\n')[0]);
   const pressed = await press();
@@ -107,11 +107,17 @@ async function runChecks(browser, base, label) {
   s = await state(page);
   add('the video of #660 (no phone mark) still waits for 768 px', requests.length === 0 && s.src === '', { mp4_requests: requests.length });
   await ctx.close();
+  // a phone held on its side is wide: the 16:9 file
+  ({ ctx, page } = await open(browser, base, 'phones.html', { viewport: { width: 700, height: 390 }, isMobile: true, hasTouch: true }));
+  await page.waitForFunction(() => { const v = document.querySelector('video[data-hero-video]'); return v && v.currentTime > 0.2; }, null, { timeout: 8000 }).catch(() => {});
+  s = await state(page);
+  add('a phone on its side (700 x 390) plays the 16:9 file', s.t > 0.2 && s.src.endsWith('148ai-video-1.mp4'), s);
+  await ctx.close();
   // wide screen
   ({ ctx, page } = await open(browser, base, 'phones.html', { viewport: { width: 1440, height: 900 } }));
   await page.waitForFunction(() => { const v = document.querySelector('video[data-hero-video]'); return v && v.currentTime > 0.2; }, null, { timeout: 8000 }).catch(() => {});
   s = await state(page);
-  add('1440 plays too', s.t > 0.2 && !s.paused, s);
+  add('1440 plays too, with the 16:9 file', s.t > 0.2 && !s.paused && s.src.endsWith('148ai-video-1.mp4') && requests.every((r) => r.url.endsWith('148ai-video-1.mp4')), { ...s, mp4_requests: requests.map((r) => r.url) });
   await ctx.close();
   return out;
 }
@@ -119,7 +125,7 @@ async function runChecks(browser, base, label) {
 const MUTATIONS = [
   // [name of the fault, the text in the page's script, what it becomes, the check that must fail]
   ['the 768 px gate is back on the phone page', 'var m=function(q){return window.matchMedia(q).matches;},c=navigator.connection;if(',
-   'var m=function(q){return window.matchMedia(q).matches;},c=navigator.connection;if(!m("(min-width: 768px)")||', 'phone 390 plays the video'],
+   'var m=function(q){return window.matchMedia(q).matches;},c=navigator.connection;if(!m("(min-width: 768px)")||', 'phone 390 plays the video (the 9:16 file, held upright)'],
   ['the Save-Data condition is removed', '||(c&&c.saveData))return', ')return', 'Save-Data keeps the picture: no request, no source, no button'],
 ];
 

@@ -479,7 +479,7 @@ def _hero_video(c: dict, h: dict, copy: str, facts: str, figure: str) -> str:
     """The hero with the site's own short video behind the headline (warehouse 137, hero_video.py): the hero picture is
     the poster (all a phone, Save-Data or reduced motion ever gets), the words sit on a card of the page colour at the
     opacity `scrim` computed for this contract, and a pause/play button sits at the hero's inline end."""
-    bg, button = HV.markup(h['video'], h['image'], c['_lang'], ea, phones=bool(h.get('video_phones')))   # video_phones: site_video.py (OMNI_SITE_VIDEO=owner)
+    bg, button = HV.markup(h['video'], h['image'], c['_lang'], ea, phones=bool(h.get('video_phones')), portrait=h.get('video_portrait'))   # video_phones: site_video.py (OMNI_SITE_VIDEO=owner)
     scrim = f'<span class="hero-scrim" style="opacity:{int(c["_scrim"]) / 100:.2f}" aria-hidden="true"></span>'
     card = copy.replace('<div class="hero-copy">', '<div class="hero-copy">' + scrim, 1)
     if card == copy:
@@ -1050,6 +1050,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     video = None if inner else c['hero'].get('video')
     if video is not None:               # warehouse 137: a video outside the limits or not the site's own file raises here
         HV.page_video(video)
+        if c['hero'].get('video_portrait') is not None:
+            HV.page_video(c['hero']['video_portrait'])
         if not c['hero'].get('image'):
             raise ValueError('a hero video needs the hero picture: it is the poster a phone and reduced motion show')
         c = dict(c, _scrim=HV.scrim(contract['tokens']), _lang=LANG_OF_SCRIPT[page_fonts(contract)[0]])

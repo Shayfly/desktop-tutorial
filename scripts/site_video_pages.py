@@ -25,6 +25,7 @@ def content(phones: bool) -> dict:
     c['hero']['video'] = HV.carry((ROOT / 'tests' / 'fixtures' / 'hero_video' / 'ok.mp4').read_bytes(), 1)[1]
     if phones:
         c['hero']['video_phones'] = True
+        c['hero']['video_portrait'] = HV.carry((ROOT / 'tests' / 'fixtures' / 'hero_video' / 'ok.mp4').read_bytes(), 2)[1]
     return c
 
 
@@ -39,6 +40,7 @@ def main(out: Path) -> None:
     im = Image.linear_gradient('L').resize((1600, 900)).convert('RGB')
     buf = io.BytesIO()
     im.save(buf, 'JPEG', quality=70)
+    (out / 'assets' / '148ai-video-2.mp4').write_bytes((ROOT / 'tests' / 'fixtures' / 'hero_video' / 'ok.mp4').read_bytes())
     (out / 'assets' / 'hero.jpg').write_bytes(buf.getvalue())
     print(sorted(p.name for p in out.rglob('*') if p.is_file()))
 

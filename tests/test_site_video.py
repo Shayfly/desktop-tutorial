@@ -93,7 +93,7 @@ class Make:
         self.calls.append(kw)
         if self.error:
             raise self.error
-        return fake_clip(self.data)
+        return fake_clip(self.data, seconds=float(kw.get('seconds') or 5))
 
 
 # ---- the flag ------------------------------------------------------------------------------------------------------------------------------
@@ -225,10 +225,26 @@ def test_a_clip_is_carried_counted_and_recorded():
     make = Make(make_mp4(bar_scene(0)))
     sp = spend()
     core, files = run_install(make, spend_=sp)
-    assert list(files) == ['assets/148ai-video-1.mp4'] and files['assets/148ai-video-1.mp4'][1] == 'video/mp4'
-    assert core.site_video['failed'] == [] and core.site_video['clips'][0]['path'] == 'assets/148ai-video-1.mp4'
+    paths = [f'assets/148ai-video-{SV.PATH_INDEX[r]}.mp4' for r in SV.CLIP['ratios']]
+    assert list(files) == paths and all(f[1] == 'video/mp4' for f in files.values())
+    assert core.site_video['failed'] == [] and [c['path'] for c in core.site_video['clips']] == paths
     assert core.site_video_content['src'] == 'assets/148ai-video-1.mp4'
-    assert sp['quoted'] == Decimal('0.0336') + Decimal('0.40'), 'the clip is counted in the build\'s running total, so the item pictures after it see it'
+    assert hasattr(core, 'site_video_content_portrait') == ('9:16' in SV.CLIP['ratios'])
+    assert sp['quoted'] == Decimal('0.0336') + Decimal('0.40') * len(paths), 'every clip is counted in the build\'s running total, so the item pictures after it see it'
+
+
+@needs_ffmpeg
+def test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said():
+    ratios = ('16:9', '9:16')
+    one = SV.estimate_usd(ratios=ratios[:1])
+    both = SV.estimate_usd(ratios=ratios)
+    earlier = SA.MAX_BUILD_USD - (one + both) / 2 - Decimal('0.0336') * 40     # between one clip and two, after the pictures still to come
+    make = Make(make_mp4(bar_scene(0)))
+    with mock.patch.dict(SV.CLIP, {'ratios': ratios}):
+        core, files = run_install(make, spend_=spend(earlier=earlier, calls=0))
+    assert [k['aspect_ratio'] for k in make.calls] == ['16:9']
+    assert list(files) == ['assets/148ai-video-1.mp4'] and not hasattr(core, 'site_video_content_portrait')
+    assert any("only ['16:9'] is asked" in f['reason'] for f in core.site_video['failed'])
 
 
 def test_no_hero_picture_no_clip():
@@ -258,10 +274,10 @@ def test_a_clip_that_does_not_fit_the_cap_is_never_asked():
 
 
 def test_the_pictures_still_to_come_are_kept_inside_the_cap_too():
-    """2.4 USD spent, a 0.40 clip would fit alone (2.8), but seven more pictures are still to be asked: the clip waits for no one and is not asked."""
+    """2.0 USD spent, one clip would fit alone (2.64), but the pictures still to come (the rest of the picture slots) would not fit after it: it is not asked."""
     make = Make(b'')
-    core, files = run_install(make, spend_=spend(earlier=Decimal('2.4'), price=Decimal('0.0336')))
-    assert make.calls == [] and 'item pictures' in core.site_video['failed'][0]['reason']
+    core, files = run_install(make, spend_=spend(earlier=Decimal('2.0'), price=Decimal('0.0336')))
+    assert make.calls == [] and 'pictures still to come' in core.site_video['failed'][0]['reason']
 
 
 def test_a_provider_that_cannot_be_built_leaves_the_picture():
@@ -352,13 +368,31 @@ class TestThePage:
             assert cond in HV.SCRIPT_PHONES
         gate = HV.SCRIPT_PHONES.index('return;var s=')
         assert HV.SCRIPT_PHONES.index('c.saveData') < gate < HV.SCRIPT_PHONES.index('s.src=')
-        assert HV.SCRIPT.replace('!m("(min-width: 768px)")||', '') == HV.SCRIPT_PHONES
+        # only the width gate goes, and the one line that picks the file now picks the 9:16 one on a phone held upright
+        assert HV.SCRIPT.replace('!m("(min-width: 768px)")||', '').replace('s.src=s.getAttribute("data-src");', HV.SCRIPT_PHONES[HV.SCRIPT_PHONES.index('var q9='):HV.SCRIPT_PHONES.index('v.muted=true')]) == HV.SCRIPT_PHONES
 
     def test_without_a_clip_the_page_is_the_page_main_builds_byte_for_byte(self, parts):
         absent = self.render(parts, self.sheet(parts, set_attr=False))
         assert self.render(parts, self.sheet(parts, None)) == absent
         assert 'data-hero-video' not in absent
         assert HV.SCRIPT not in absent and HV.SCRIPT_PHONES not in absent
+
+    def test_a_portrait_clip_is_a_second_source_that_only_the_phone_script_picks(self, parts):
+        data = (__import__('pathlib').Path(__file__).resolve().parent / 'fixtures' / 'hero_video' / 'ok.mp4').read_bytes()
+        sh = self.sheet(parts, self.video())
+        sh.video_portrait = HV.carry(data, 2)[1]
+        html = self.render(parts, sh)
+        assert 'data-src="assets/148ai-video-1.mp4" data-src-portrait="assets/148ai-video-2.mp4"' in html
+        assert HV.SCRIPT_PHONES in html and 'data-src-portrait' in HV.SCRIPT_PHONES and 'data-src-portrait' not in HV.SCRIPT
+        assert '(orientation: portrait) and (max-width: 767px)' in HV.SCRIPT_PHONES
+        alone = self.render(parts, self.sheet(parts, self.video()))
+        assert 'data-src="assets/148ai-video-1.mp4" type=' in alone and 'video-2' not in alone     # no portrait source in the markup (the script only names the attribute)
+
+    def test_a_portrait_clip_that_is_not_the_sites_own_file_is_refused(self, parts):
+        sh = self.sheet(parts, self.video())
+        sh.video_portrait = dict(self.video(), src='https://example.com/x.mp4')
+        with pytest.raises(Exception):
+            self.render(parts, sh)
 
     def test_a_clip_without_a_hero_picture_is_not_shown(self, parts):
         sh = self.sheet(parts, self.video())

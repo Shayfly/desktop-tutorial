@@ -49,8 +49,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "    if not site_art.build_cap_allows(earlier + reserve, quoted, need):",
-     "new": "    if False:"
+     "old": "    while ratios and not site_art.build_cap_allows(earlier + reserve, quoted, estimate_usd(ratios=ratios)):",
+     "new": "    while False:"
     }
    ],
    "targets": [
@@ -58,7 +58,8 @@
    ],
    "expect_failed": [
     "test_a_clip_that_does_not_fit_the_cap_is_never_asked",
-    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too"
+    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too",
+    "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ]
   },
   {
@@ -67,7 +68,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_video.py",
-     "old": "        reserve = (spend.get('price') or site_art.MAX_IMAGE_USD) * len(site_art.ITEM_ROLES)",
+     "old": "        reserve = (spend.get('price') or site_art.MAX_IMAGE_USD) * slots",
      "new": "        reserve = 0"
     }
    ],
@@ -75,7 +76,8 @@
     "tests/test_site_video.py"
    ],
    "expect_failed": [
-    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too"
+    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too",
+    "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ]
   },
   {
@@ -246,8 +248,7 @@
     "tests/test_site_video.py"
    ],
    "expect_failed": [
-    "test_the_phone_script_drops_only_the_width_and_keeps_save_data_and_reduced_motion",
-    "test_with_a_clip_the_hero_has_the_video_and_the_phone_script"
+    "test_the_phone_script_drops_only_the_width_and_keeps_save_data_and_reduced_motion"
    ]
   },
   {
@@ -281,6 +282,7 @@
     "tests/test_site_video.py"
    ],
    "expect_failed": [
+    "test_a_portrait_clip_is_a_second_source_that_only_the_phone_script_picks",
     "test_with_a_clip_the_hero_has_the_video_and_the_phone_script"
    ]
   },
@@ -332,7 +334,8 @@
     "tests/test_site_video.py"
    ],
    "expect_failed": [
-    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio"
+    "test_the_estimate_is_seconds_times_the_price_plus_the_overhead_for_each_ratio",
+    "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ]
   },
   {
@@ -367,6 +370,59 @@
    ],
    "expect_failed": [
     "test_the_hero_videos_without_the_phone_mark_keep_main_script"
+   ]
+  },
+  {
+   "id": "SV22",
+   "what": "the phone script never picks the 9:16 file",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/hero_video.py",
+     "old": "s.src=(q9&&m(\"(orientation: portrait) and (max-width: 767px)\"))?q9:s.getAttribute(\"data-src\");",
+     "new": "s.src=s.getAttribute(\"data-src\");"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_portrait_clip_is_a_second_source_that_only_the_phone_script_picks"
+   ]
+  },
+  {
+   "id": "SV23",
+   "what": "a portrait file that is not the site's own is let through",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "            HV.page_video(c['hero']['video_portrait'])\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_portrait_clip_that_is_not_the_sites_own_file_is_refused"
+   ]
+  },
+  {
+   "id": "SV24",
+   "what": "when the cap fits one clip only, both are asked anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_video.py",
+     "old": "            ratios.pop()",
+     "new": "            break"
+    }
+   ],
+   "targets": [
+    "tests/test_site_video.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_does_not_fit_the_cap_is_never_asked",
+    "test_the_pictures_still_to_come_are_kept_inside_the_cap_too",
+    "test_when_the_cap_fits_only_one_clip_the_landscape_one_is_asked_and_the_other_is_said"
    ]
   }
  ]

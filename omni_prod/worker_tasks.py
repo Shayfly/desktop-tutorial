@@ -2470,10 +2470,10 @@ class BuildGates:
                 store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
                 # what the planner's own pictures of this build already cost counts in the build cap; read only, after the owner check above
                 planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),
-                classify=site_art.gateway_classifier(gateway),    # the business type when the catalogue names none (validated, bounded)
                 # OMNI_SITE_VIDEO=owner (site_video.py; the owner 2026-12-22): a live clip of the hero picture, inside the same cap. Built only when site_art.install
                 # decides the flag and the account allow it, so no provider exists for any other build.
-                video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app))
+                video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app),
+                classify=site_art.gateway_classifier(gateway))    # the business type when the catalogue names none (validated, bounded)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
         build_prompt = install_asset_plan(engine, prompt=build_prompt)

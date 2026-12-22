@@ -195,6 +195,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     video = getattr(sheet, 'video', None)
     if video and hero.get('image'):         # OMNI_SITE_VIDEO=owner: the hero picture is the poster, the clip plays on a phone too (section_library.hero_video)
         hero['video'], hero['video_phones'] = dict(video), True
+        if getattr(sheet, 'video_portrait', None):       # the 9:16 clip a phone held upright plays instead
+            hero['video_portrait'] = dict(sheet.video_portrait)
     if hero_art:
         hero['art'] = hero_art
     c['hero'] = hero

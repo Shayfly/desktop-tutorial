@@ -39,8 +39,8 @@ _LOG = logging.getLogger('omni.site_video')
 
 MODES = ('off', 'owner')
 # THE one place for what a clip is. `ratios`: '16:9' (every screen), '9:16' (a phone held upright; asking for it costs a second clip, and
-# the page does not choose between the two files yet: see WAREHOUSE.md). The owner decides both numbers; the code and its tests read them from here.
-CLIP = {'seconds': 5, 'ratios': ('16:9',), 'resolution': '720p'}
+# the page plays the 9:16 file on a phone held upright, the 16:9 file everywhere else). The owner decides both numbers; the code and its tests read them from here.
+CLIP = {'seconds': 8, 'ratios': ('16:9', '9:16'), 'resolution': '720p'}      # the owner, 2026-12-22 (through the coordinator): 8 s, 16:9 and 9:16, 720p
 ROLE = 'site-hero-{ratio}'
 PATH_INDEX = {'16:9': 1, '9:16': 2}                    # assets/148ai-video-<index>.mp4
 LOOP_FACTOR = 3.0            # the last frame may differ from the first by this many times the usual step between two neighbouring frames
@@ -222,19 +222,26 @@ def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_u
         return files
     try:
         earlier, quoted = Decimal(spend['earlier']), Decimal(spend['quoted'])
-        # the item pictures this build may still ask (service and step pictures, asked later in the build) stay inside the cap too, at the price quoted for a picture
-        reserve = (spend.get('price') or site_art.MAX_IMAGE_USD) * len(site_art.ITEM_ROLES)
-        need = estimate_usd()
-        if not site_art.build_cap_allows(earlier + reserve, quoted, need):
+        # The pictures this build may still ask (the item pictures come later, after this step) stay inside the cap too, at the price quoted for a picture: every
+        # picture slot not yet used is kept. The clips are bought NOW, before them, so the hero's clip is never left without budget. When both ratios do not fit,
+        # the 16:9 clip alone is tried; when not even that fits, no clip is asked.
+        slots = max(len(site_art.ITEM_ROLES), int(getattr(site_art, 'MAX_SITE_IMAGES', 0)) - int(spend.get('calls') or 0))
+        reserve = (spend.get('price') or site_art.MAX_IMAGE_USD) * slots
+        ratios = list(CLIP['ratios'])
+        while ratios and not site_art.build_cap_allows(earlier + reserve, quoted, estimate_usd(ratios=ratios)):
+            ratios.pop()
+        if not ratios:
             report['failed'].append({'reason': f'the cap of {site_art.MAX_BUILD_USD} USD of this build does not fit the clip: {earlier} spent before, {quoted} quoted now, '
-                                               f'{reserve} kept for the item pictures, {need} for the clip'})
+                                               f'{reserve} kept for the pictures still to come, {estimate_usd(ratios=CLIP["ratios"][:1])} for one clip'})
             return files
+        if len(ratios) < len(CLIP['ratios']):
+            report['failed'].append({'reason': f'the cap does not fit the clips for {CLIP["ratios"]}: only {ratios} is asked'})
         studio = studio_factory(Decimal(planner_usd))
     except Exception as exc:  # noqa: BLE001 -- anything that stops the price or the provider from being read leaves the picture
         report['failed'].append({'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
         _LOG.warning('SITE_VIDEO_FALLBACK build=%s %s', build_id, report['failed'][-1]['reason'])
         return files
-    for ratio in CLIP['ratios']:
+    for ratio in ratios:
         try:
             made = make_clip_file(studio, (hero[0], hero[1]), ratio=ratio, make=make)
         except Exception as exc:  # noqa: BLE001 -- recorded with its reason; the hero picture stays
@@ -246,4 +253,6 @@ def install(core, *, hero, spend: dict, studio_factory, build_id: str, planner_u
         spend['quoted'] = Decimal(spend['quoted']) + Decimal(made['report']['quoted_usd'])
         if ratio == '16:9':
             core.site_video_content = made['content']
+        else:
+            core.site_video_content_portrait = made['content']
     return files
