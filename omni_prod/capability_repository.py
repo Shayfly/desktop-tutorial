@@ -934,3 +934,37 @@ class PostgresCapabilityRepository:
                         ),
                     )
                     return cur.rowcount == 1
+
+
+# What the capability planner's pictures of one build already cost, for a cap that spans the whole build (site_art, the owner's account). Read only.
+IMAGE_CAPABILITY_KEY = 'media.image.generate'
+IMAGE_NOT_SENT = frozenset({'PLANNED', 'QUOTED', 'BLOCKED', 'SKIPPED', 'NOT_CONFIGURED'})
+
+
+def build_image_spend(repository, build_id: str, *, picture_cap: Decimal) -> tuple[int, Decimal]:
+    """(pictures, USD) of the image requirements of `build_id`. A requirement counts unless its status says nothing was sent (IMAGE_NOT_SENT), or
+    it is ONE picture that ended FAILED and marked degraded: provider_rate_limited (nothing was created or paid, capability_executor.DEGRADED_RATE_LIMITED;
+    of several pictures the first may have been paid before the refusal, so such a requirement counts whole); every
+    other failure counts, and an unknown status counts (conservative). Its cost is the actual cost when known, else the maximum, else
+    `picture_cap` per picture; a requirement with an unpriced pricing_version (its 0 placeholders are not a price) counts `picture_cap` per
+    picture: a picture is never counted as free. A retry is a row of its own, so it counts. Raises on a row it cannot read (the caller fails closed)."""
+    from .capability_executor import DEGRADED_RATE_LIMITED
+    from .provider_contracts import unpriced
+    images, usd = 0, Decimal('0')
+    for row in repository.requirements(build_id=build_id):
+        if row.get('capability_key') != IMAGE_CAPABILITY_KEY or row.get('status') in IMAGE_NOT_SENT:
+            continue
+        count = max(int(row.get('quantity') or 1), 1)
+        if count == 1 and row.get('status') == 'FAILED' and (row.get('verification') or {}).get('degraded') == DEGRADED_RATE_LIMITED:
+            continue
+        cost = None if unpriced(row.get('pricing_version')) else row.get('actual_cost_usd')
+        if cost is None and not unpriced(row.get('pricing_version')):
+            cost = row.get('maximum_cost_usd')
+        if cost is None:
+            cost = picture_cap * count
+        cost = Decimal(str(cost))
+        if not cost.is_finite() or cost < 0:
+            raise ValueError(f'requirement {row.get("requirement_id")!r} has an unusable cost {cost!r}')
+        images += count
+        usd += cost
+    return images, usd
