@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "526457cc7fddf8c95ff94cc1bdf8b82b92e8d3d0c0e13a69ac303e24872341f8",
+ "reason": "one comment line is removed: it said the playtest pass takes the measured result with it when it hangs, which is no longer true since #895 (the result is printed before the pass starts and the pass has its own clock); OMNI_GAME_PLAYTEST=owner is turned on below it with its own comment",
+ "pr": "899",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent named this line and its digest 526457cc7fdd at e825dbe3 and confirmed that the new comment is true once #895 is in main (2026-12-22)."
+}
