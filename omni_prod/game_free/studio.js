@@ -217,25 +217,102 @@
     Object.keys(ART.sprites || {}).forEach(function (r) { var im = new Image(); im.__role = r; im.src = ART.sprites[r]; spriteImgs[r] = im; });
     function use(r) { return spriteUse[r] || (spriteUse[r] = { draws: 0, fallback: 0, loading: 0, animated: 0 }); }
     function pending(im) { return !!im && !im.complete; }      // declared and still loading: the fallback drawn meanwhile is counted apart
-    g.sprite = function (role) { var im = spriteImgs[role]; return ready(im) ? im : null; };
+    function poseMark(role) { return typeof role === 'string' && role.indexOf('@') > 0 ? role.split('@') : null; }      // g.poseRole's answer for a role that has sheets: base@state@the-role-it-would-have-been
+    g.sprite = function (role) { var pm = poseMark(role), im = spriteImgs[pm ? pm[2] : role]; return ready(im) ? im : null; };
     // The animation sheets (game_studio_art.draw_sheets): per role, the frames of its walk (and its action) that Google drew, four pictures each. g.drawSprite plays them BY ITSELF, with
     // no call from the game: the same role drawn at a place that changes between frames is walking (the frames change at SHEET_FPS), drawn at the same place it stands (the idle picture).
     // The direction is the sign of its last x change unless the game passes o.face. No frame is ever drawn by the code; a role with no sheet draws exactly as before.
-    var SHEET_FPS = 8, sheetImgs = {}, walkTrack = {}, callIdx = {}, callFrame = -1;
+    var SHEET_FPS = 8, ACTION_FPS = 16, ACTION_GAP = 12, sheetImgs = {}, walkTrack = {}, callIdx = {}, passive = false;
     Object.keys(ART.sheets || {}).forEach(function (r) { sheetImgs[r] = {}; Object.keys(ART.sheets[r]).forEach(function (a) {
       sheetImgs[r][a] = ART.sheets[r][a].map(function (src) { var im = new Image(); im.__sheetRole = r; im.src = src; return im; }); }); });
     function sheetReady(r, a) { var f = sheetImgs[r] && sheetImgs[r][a]; return !!f && f.length > 0 && f.every(ready) ? f : null; }
-    function walkFrame(role, x, y, o) {
-      if (callFrame !== g.frames) { callFrame = g.frames; callIdx = {}; }
-      var k = role + '#' + (callIdx[role] = (callIdx[role] || 0) + 1), tr = walkTrack[k] || (walkTrack[k] = { x: x, y: y, moved: -9, face: 1 }), dx = x - tr.x, dy = y - tr.y;
-      if (Math.abs(dx) + Math.abs(dy) > 0.25) { tr.moved = g.time; if (Math.abs(dx) > 0.25) tr.face = dx < 0 ? -1 : 1; }
-      tr.x = x; tr.y = y;
-      var walking = g.time - tr.moved < 0.2, frames = walking ? sheetReady(role, 'walk') : null;
-      return { frames: frames, index: frames ? Math.floor(g.time * SHEET_FPS) % frames.length : 0, face: (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face }; }
+    function walkFrame(role, x, y, o, mode) {
+      // The frame and the direction are a function of the GAME's state only (its step count and where the role was drawn at each step), never of the screen's refresh. One track per draw of a role
+      // in a render pass (the key is the role and the order of the draw, callIdx, cleared at the start of every render()); a track is written at most once per step and never by the
+      // animation loop's own render while the probe has the game frozen (passive); begin() clears every track, so a replay from the same seed and input gives the same picture whatever the
+      // browser did in between. mode: undefined = the role walks if it moved in the last 0.2 s (a direct g.drawSprite); 'still' = the game says idle or jump: no frame, at once;
+      // 'walk' = the game says walk (g.poseRole): the walk frames; 'action' = the action frames, from the first one at each new action (a gap of more than one step restarts them).
+      var k = role + '#' + (callIdx[role] = (callIdx[role] || 0) + 1), tr = walkTrack[k];
+      if (!tr) { if (passive) tr = { x: x, y: y, moved: -9, face: 1, step: g.steps }; else tr = walkTrack[k] = { x: x, y: y, moved: -9, face: 1, step: g.steps }; }
+      else if (!passive && tr.step !== g.steps) {
+        var dx = x - tr.x, dy = y - tr.y;
+        if (Math.abs(dx) + Math.abs(dy) > 0.25) { tr.moved = g.time; if (Math.abs(dx) > 0.25) tr.face = dx < 0 ? -1 : 1; }
+        tr.x = x; tr.y = y; tr.step = g.steps;
+      }
+      var face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, frames, at;
+      if (mode === 'action') {
+        // an action starts from its first frame when it was not drawn as an action in the last ACTION_GAP steps (a hero drawn every second step, or every third by the probe's sample(), is
+        // still in the same action) and whenever the track was drawn in another state in between (a new action after one step of standing starts again)
+        if (!passive && tr.aStep !== g.steps) { if (tr.aStep === undefined || g.steps - tr.aStep > ACTION_GAP) tr.aAt = g.time; tr.aStep = g.steps; }
+        frames = sheetReady(role, 'action'); at = tr.aAt === undefined ? g.time : tr.aAt;
+        return { frames: frames, action: 'action', stand: !frames, index: frames ? Math.floor((g.time - at) * ACTION_FPS) % frames.length : 0, face: face };      // 16 a second: the strike (frame 2 of 4) shows by the 4th step
+      }
+      if (!passive) tr.aStep = undefined;
+      var walking = mode === 'still' ? false : mode === 'walk' ? true : g.time - tr.moved < 0.2;
+      frames = walking ? sheetReady(role, 'walk') : null;
+      return { frames: frames, action: 'walk', stand: !frames, index: frames ? Math.floor(g.time * SHEET_FPS) % frames.length : 0, face: face }; }
+    // The body, not the picture, keeps its size from one state to the next. Google draws the standing hero, the walk sheet and the action sheet each in its own box (an empty margin round the
+    // standing one; a sheet is cut to the union of its four frames, so a raised hand makes its box taller and the body in it smaller), and g.drawSprite's height h means the height of the box.
+    // With a role's sheets loaded, the pictures are therefore measured once (alpha above 40: the box of the figure and its area) and drawn so that the area of the figure on the screen is the
+    // same in every state (the area of a figure barely moves with an arm or a foot; its box does), the standing picture cut to its figure so that its feet are on y and the frames cut to the
+    // union of their figures. No picture is changed on disk, nothing is asked of Google, and a picture that cannot be measured (a tainted canvas) is drawn as before.
+    function measure(im) {
+      if (im.__m !== undefined) return im.__m;
+      var m = null;
+      try {
+        var w = im.naturalWidth, hh = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+        var cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); var d = cx.getImageData(0, 0, w, hh).data, x0 = w, y0 = hh, x1 = -1, y1 = -1, n = 0, sx = 0, X, Y;
+        for (Y = 0; Y < hh; Y++) for (X = 0; X < w; X++) if (d[(Y * w + X) * 4 + 3] > 40) { n++; sx += X; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+        if (n) m = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, area: n, cx: sx / n + 0.5 };
+      } catch (e) { m = null; }
+      im.__m = m; return m; }
+    function bodyOf(role, action) {      // { im: the frames' union box set on each of them, k: the draw height of this state over the standing one's } or null
+      var frames = sheetReady(role, action), idle = spriteImgs[role];
+      if (!frames || !ready(idle)) return null;
+      var key = '__b_' + action, cached = idle[key]; if (cached !== undefined) return cached;
+      var mi = measure(idle), ms = frames.map(measure), out = null;
+      if (mi && ms.every(function (m) { return !!m; })) {
+        var x0 = Math.min.apply(null, ms.map(function (m) { return m.x; })), y0 = Math.min.apply(null, ms.map(function (m) { return m.y; })),
+            x1 = Math.max.apply(null, ms.map(function (m) { return m.x + m.w; })), y1 = Math.max.apply(null, ms.map(function (m) { return m.y + m.h; })),
+            area = ms.reduce(function (a, m) { return a + m.area; }, 0) / ms.length;
+        var cs = ms.map(function (m) { return m.cx; }).sort(function (a, b) { return a - b; }), c = (cs[(cs.length - 1) >> 1] + cs[cs.length >> 1]) / 2,      // the body's middle: the median of the frames' centres of area
+            hw = Math.max.apply(null, ms.map(function (m) { return Math.max(c - m.x, m.x + m.w - c); }));
+        frames.forEach(function (f) { f.bbox = { x: c - hw, y: y0, w: 2 * hw, h: y1 - y0 }; });      // widened both ways round the centre: a kick or a sword on one side does not slide the body
+        out = { k: ((y1 - y0) / mi.h) * Math.sqrt(mi.area / area), idle: sym(mi) };
+      }
+      idle[key] = out; return out; }
+    function sym(m) { var hw = Math.max(m.cx - m.x, m.x + m.w - m.cx); return { x: m.cx - hw, y: m.y, w: 2 * hw, h: m.h }; }      // a picture's figure box, widened both ways round its centre of area
+    function poseBody(base, role) {      // a pose picture of a role with sheets (-walk-a, -walk-b, -jump, -action): the same body size and the same middle as the standing picture, or null
+      var im = spriteImgs[role], idle = spriteImgs[base];
+      if (!ready(im) || !ready(idle) || !(bodyOf(base, 'walk') || bodyOf(base, 'action'))) return null;
+      if (im.__pb !== undefined) return im.__pb;
+      var m = measure(im), mi = measure(idle), out = null;
+      if (m && mi) out = { k: (m.h / mi.h) * Math.sqrt(mi.area / m.area), box: sym(m) };
+      im.__pb = out; return out; }
+    function warmBodies() {      // measure the pictures once they are in, not in the middle of the first jump or strike (one picture is about 100 ms)
+      Object.keys(sheetImgs).forEach(function (r) {
+        if (!ready(spriteImgs[r]) || !sheetReady(r, 'walk') || !sheetReady(r, 'action') || spriteImgs[r].__warm) return;
+        bodyOf(r, 'walk'); bodyOf(r, 'action'); ['-walk-a', '-walk-b', '-jump', '-action'].forEach(function (s) { if (ready(spriteImgs[r + s])) poseBody(r, r + s); });
+        spriteImgs[r].__warm = true; }); }
+    function drawIdle(c, role, im, x, y, h, o) {      // the standing picture, cut to its figure when the role's sheets are in (so its feet are on y), as before otherwise
+      var b = bodyOf(role, 'walk') || bodyOf(role, 'action');
+      if (!b) return window.StudioArt.sprite(c, im, x, y, h, o);
+      im.bbox = b.idle;
+      try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
+      var pm = poseMark(role), mode;
+      if (pm) {          // g.poseRole of a role with sheets: the game said which state it is in
+        if ((pm[1] === 'walk' || pm[1] === 'action') && sheetReady(pm[0], pm[1]) && g.sprite(pm[0])) { role = pm[0]; mode = pm[1]; }     // the sheet of that state, which has loaded
+        else if ((pm[1] === 'idle' || pm[1] === 'jump') && pm[2] === pm[0]) { role = pm[0]; mode = 'still'; }                               // the standing picture at once: no walking frames
+        else role = pm[2];                                                                                                                  // exactly the role poseRole gave before the sheets
+      }
       var im = g.sprite(role);
-      if (im && sheetImgs[role]) { var w = walkFrame(role, x, y, o); o = Object.assign({}, o || {}, { face: w.face }); if (w.frames) { use(role).animated += 1; return window.StudioArt.sprite(c, w.frames[w.index], x, y, h, o); } }
+      if (im && sheetImgs[role]) { var w = walkFrame(role, x, y, o, mode); o = Object.assign({}, o || {}, { face: w.face }); if (w.frames) { use(role).animated += 1; var bd = bodyOf(role, w.action); return window.StudioArt.sprite(c, w.frames[w.index], x, y, bd ? h * bd.k : h, o); }
+        if (w.stand) return drawIdle(c, role, im, x, y, h, o); }
+      if (im && pm && role !== pm[0] && sheetImgs[pm[0]]) {      // a pose picture of a role with sheets: it also leaves the action track (a new action after a jump starts from its first frame), and has the standing body's size and middle
+        walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);
+        if (pb) { im.bbox = pb.box; try { return window.StudioArt.sprite(c, im, x, y, h * pb.k, o); } finally { delete im.bbox; } } }
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
       if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
@@ -244,9 +321,10 @@
     var POSE_STATES = { idle: 1, walk: 1, jump: 1, action: 1 };
     g.poseRole = function (base, state, t) {
       if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
-      if (state === 'idle') return base;
-      var role = state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
-      return ready(spriteImgs[role]) ? role : base; };
+      var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
+      var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
+      role = ready(spriteImgs[role]) ? role : base;
+      return sheetImgs[base] ? base + '@' + state + '@' + role : role; };      // a role with sheets: the state goes with the answer, g.drawSprite plays the sheet of that state or draws the role it would have been
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -537,7 +615,7 @@
     function begin() {
       lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
-      g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0;
+      g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
@@ -659,7 +737,7 @@
     }
     var drawHUDRaw = drawHUD; drawHUD = function (c) { kitText += 1; try { drawHUDRaw(c); } finally { kitText -= 1; } };      // the kit's own HUD words are not the game's: they are not measured as the game's text
     function render() {
-      codeDrawing = false;
+      codeDrawing = false; callIdx = {}; warmBodies();
       drawnArcs = []; drawnTexts = []; readTopInset();
       var c = c2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = theme.bg; c.fillRect(0, 0, canvas.width, canvas.height);
       applyView(); c.setTransform(view.s * view.dpr, 0, 0, view.s * view.dpr, vox * view.dpr, voy * view.dpr);
@@ -686,7 +764,7 @@
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
-      g.frames += 1; render(); requestAnimationFrame(frame);
+      g.frames += 1; passive = frozen; try { render(); } finally { passive = false; } requestAnimationFrame(frame);
     }
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)
@@ -700,10 +778,10 @@
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
                                     hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
-      // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end.
-      run: function (n, sc) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
+      // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).
+      run: function (n, sc, every) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
         for (var s = 0; s < n && g.status === 'playing'; s++, at++) { while (i < sc.length && sc[i][0] <= at) { var e = sc[i++]; if (e[1] === 'pointer') { var P = input.pointer; P.x = e[2]; P.y = e[3]; P.down = !!e[4]; P.justDown = !!e[4]; P.justUp = !e[4]; }
-              else { if (e[2] && !held[e[1]]) edge[e[1]] = true; held[e[1]] = !!e[2]; } } step(); }
+              else { if (e[2] && !held[e[1]]) edge[e[1]] = true; held[e[1]] = !!e[2]; } } step(); if (every && (s + 1) % every === 0) render(); }
         Object.keys(held).forEach(function (k) { held[k] = false; }); render(); return g.status; },
       // the picture, and the saved progress the start screen shows (g.progress): a game that shows what it loaded only there still shows it
       hash: function () { var d = c2.getImageData(0, 0, canvas.width, canvas.height).data, h = 0x811c9dc5; for (var i = 0; i < d.length; i += 97) { h ^= d[i]; h = Math.imul(h, 0x01000193); }

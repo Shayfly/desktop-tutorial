@@ -338,7 +338,8 @@ def key_sheet(data: bytes) -> list[bytes]:
     if max(feet) - min(feet) > SHEET_FOOT_TOLERANCE:
         raise ArtError(f'the feet of the {len(feet)} frames are not on one line: they differ by {max(feet) - min(feet):.1%} of a cell, at most {SHEET_FOOT_TOLERANCE:.0%} ({SHEET_BASIS})')
     # every frame is cut to the SAME box (the union of the four characters): the cell's empty margin goes, the frames keep their place against each other (the feet stay on one line)
-    # and the picture is as tight as the idle sprite, so g.drawSprite's height means the same for both
+    # and the picture is as tight as its frames: NOT as tight as the idle sprite (which keeps the margin Google drew), so studio.js measures the figure of each picture in the browser and draws
+    # the body of every state at one size with its feet on one line (g.drawSprite's height h is the height of the standing figure)
     ux0, uy0 = min(b[0] for _, b in frames), min(b[1] for _, b in frames)
     ux1, uy1 = max(b[2] for _, b in frames), max(b[3] for _, b in frames)
     out = []
