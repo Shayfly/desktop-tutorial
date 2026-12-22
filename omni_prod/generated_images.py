@@ -387,6 +387,31 @@ def without_free_game_pictures(plan, *, request: dict, prompt: str):
                                notes=tuple(plan.notes) + notes)
 
 
+def without_site_art_item_pictures(plan, *, engine, request: dict):
+    """The plan the WORKER builds from, with the capability planner's picture-per-item requirements (ITEM_PURPOSE) taken out when site_art draws
+    them (the owner, 2026-12-22): on the owner's account with OMNI_SITE_ART=owner and a build that took the content route (site_content.decide
+    set core.site_route), ItemArt draws a picture for each service and each dish of the price list from the customer's words, so the planner's
+    own picture of the same dish would be paid a second time (and placed in no row of the library's price list). Any other build -- another
+    account, the flag off, the legacy path -- gets its plan back unchanged, the same object. The account is checked FIRST (a typo in the flag
+    can fail only the owner's build). Said in a plan note, never silently; the planner's gallery and hero pictures are not touched."""
+    from . import site_art
+    from .a4 import ITEM_PURPOSE
+    images = [r for r in getattr(plan, 'requirements', ()) or () if r.key == IMAGE_CAPABILITY and r.purpose == ITEM_PURPOSE]
+    if not images or not site_art.site_art_enabled((request or {}).get('user_id')):
+        return plan
+    route = getattr(getattr(engine, 'core', engine), 'site_route', None)
+    if getattr(route, 'route', None) != 'section_library':
+        return plan
+    gone = {r.id for r in images}
+    needing = [r.id for r in plan.requirements if r.id not in gone and gone & set(r.dependency_ids or ())]
+    if needing:
+        raise ValueError(f'requirements {needing} depend on an item picture that site_art draws instead: refused, not guessed')
+    _LOG.warning('IMAGE_ITEMS_TO_SITE_ART count=%d: site_art draws a picture for each service and dish on the content route', len(images))
+    import dataclasses
+    return dataclasses.replace(plan, requirements=tuple(r for r in plan.requirements if r.id not in gone),
+                               notes=tuple(plan.notes) + (f'site-art-draws-item-pictures: {len(images)} planner item picture(s) not asked',))
+
+
 def rate_limited_rows(plan, evidence: dict | None) -> list[dict]:
     """One image_match-style row per image requirement the provider left out because it stayed rate limited through every
     bounded retry (capability_executor.DEGRADED_RATE_LIMITED; production 2026-12-02). The page is built without it -- the

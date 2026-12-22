@@ -115,6 +115,8 @@ tech technology therapist therapy tour tours toy toys training translation trave
 village wedding wellness wine winery workshop yoga
 bicycle bike book books bookshop bookstore car cars children cosmetic crm cycling dealer dealership erp escape grooming kids room rooms
 saas sushi teacher venue wash web website
+fish seafood kosher halal grill bbq steak steakhouse burger burgers italian asian mediterranean israeli indian thai chinese japanese mexican
+vegetarian dairy diner eatery hummus falafel shawarma ice-cream icecream dessert desserts juice smoothie
 '''.split())
 
 
