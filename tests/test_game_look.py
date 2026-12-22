@@ -136,8 +136,8 @@ REALISTIC = (
     'أريدها واقعية وليس كرتون',
 )
 NONE = (
-    'let me control the players realistically',
-    'the computer moves the enemies realistically',
+    'השחקנים משחקים באופן ריאליסטי',
+    'הגיבור מתקדם בצורה ריאליסטית',
     'אל תעשה לי את זה ריאליסטי',
     'תוריד את המראה הריאליסטי',
     'נמאס לי ממשחקים ריאליסטיים',
@@ -418,7 +418,7 @@ def test_realistic_about_anything_else_changes_no_look_and_the_report_says_it():
     assert wrong == []
 
 
-@pytest.mark.parametrize('base,look,texts', REVIEWED)
+@pytest.mark.parametrize('base,look,texts', REVIEWED, ids=[f'group{n}' for n in range(len(REVIEWED))])
 def test_the_reviews_sentences_are_read_beside_the_look_they_were_said_with(base, look, texts):
     wrong = [(t, GL.read(f'{base} {t}')) for t in ('', *texts) if (base or t) and GL.read(f'{base} {t}').look != look]
     assert wrong == []
