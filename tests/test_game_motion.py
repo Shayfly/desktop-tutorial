@@ -450,7 +450,8 @@ def test_a_figure_lying_across_the_picture_is_not_eaten_as_a_ground_line():
     strip = Image.open(io.BytesIO(m.strip)).convert('RGBA')
     bottom = strip.crop((0, strip.height - 6, m.fw, strip.height)).getchannel('A').getbbox()
     assert bottom is not None and (bottom[2] - bottom[0]) > m.fw * 0.6          # the body's lowest rows are still there
-    assert m.src_h >= 108, m.src_h          # and none of the figure's own rows (90 to 200 in the clip) were taken for a ground line
+    heights = [strip.crop((i * m.fw, 0, (i + 1) * m.fw, m.fh)).getchannel('A').getbbox() for i in range(m.frames)]
+    assert min(b[3] - b[1] for b in heights) >= 105, heights          # every frame keeps all of the figure's own rows (90 to 200 in the clip): none was taken for a ground line
 
 
 def test_the_hero_made_from_the_customers_photo_gets_its_motions_with_the_person_and_the_consent(monkeypatch):
