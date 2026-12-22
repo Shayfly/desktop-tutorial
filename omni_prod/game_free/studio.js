@@ -373,7 +373,7 @@
       var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       var m = motionOf(role, st); if (!m) return false;
-      var e = m.e, d = e.d, i = (d.loop || !m.own) ? Math.floor(g.time * d.fps) % d.frames : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
+      var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
       c.save(); c.translate(x, y + oy); c.scale(face, 1);
       try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }

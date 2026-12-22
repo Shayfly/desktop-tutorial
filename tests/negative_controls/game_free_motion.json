@@ -788,6 +788,77 @@
    "expect_failed": [
     "test_a_jump_stands_on_one_line_in_its_strip_the_game_lifts_the_character_not_the_strip"
    ]
+  },
+  {
+   "id": "GV58",
+   "what": "the frame is centred on the character again, whatever the body anchor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "-dw * (d.ax == null ? 0.5 : d.ax), -hh",
+     "new": "-dw / 2, -hh"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::TheBodyAnchorOfAMotionIsWhereTheCharacterStands::test_the_frame_is_drawn_with_its_body_point_at_the_characters_x"
+   ],
+   "expect_failed": [
+    "test_the_frame_is_drawn_with_its_body_point_at_the_characters_x"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV59",
+   "what": "a drifting clip counts as a cycle (no dip needed)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "or not (d < gaps[best - 2] and d < gaps[best + 2]):",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_clip_that_only_drifts_has_no_cycle_and_a_breath_with_no_short_cycle_is_played_forward_and_back"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_only_drifts_has_no_cycle_and_a_breath_with_no_short_cycle_is_played_forward_and_back"
+   ]
+  },
+  {
+   "id": "GV60",
+   "what": "a breath is not played forward and back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        usable, pingpong = decoded, True\n",
+     "new": "        usable, pingpong = decoded, False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_clip_that_only_drifts_has_no_cycle_and_a_breath_with_no_short_cycle_is_played_forward_and_back"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_only_drifts_has_no_cycle_and_a_breath_with_no_short_cycle_is_played_forward_and_back"
+   ]
+  },
+  {
+   "id": "GV61",
+   "what": "a cycle is played at the slow pace Google drew it at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "fps = fps or (CYCLE_PLAY_FPS if cycle else",
+     "new": "fps = fps or (max(1, round(frames / span)) if cycle else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion.py::test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ],
+   "expect_failed": [
+    "test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip"
+   ]
   }
  ]
 }

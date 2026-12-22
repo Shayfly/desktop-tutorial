@@ -40,6 +40,7 @@ class Motion:
     src_h: int              # the height in the video's own pixels of the box every frame was cut to: the game draws one motion against another by this (the same scale in every clip)
     report: dict
     ax: float = 0.5         # where the BODY stands in a frame, as a share of the frame's width (the first frame's legs): the game draws the frame with this point at the character's x, so the body does not jump sideways when the reach of a strike widens the frame
+    pp: bool = False        # the strip is played forward and then back (a breath taken end to end): no seam
     ref_h: int = 0          # the height of the standing figure in the clip's own pixels (the clip's first frame: the picture the clip was asked from): the game scales every motion by src_h / ref_h, so a motion no longer depends on another one being there
     hit: int | None = None  # a strike: the index (in this strip) of the first frame where the arm or leg is at 97.5% of its farthest reach (the frame the opponent reacts to); None for the others
 
@@ -56,10 +57,11 @@ class LiveBackground:
 # ---- limits (estimates, not measured on a real Google video: tuned after the first one) ----------------------------------------------------------------
 MOTION_MIN_FRAMES, MOTION_MAX_FRAMES = 8, 10     # frames kept of a motion's active part, evenly spread: about 8 a second of the clip, at least 8, at most 16
 MOTION_FRAMES_PER_SECOND = 8
-MOTION_CYCLE_FRAMES = 12               # frames taken from ONE cycle of a walk or an idle (about 0.6-1.3 s): 10-15 a second
-CYCLE_SECONDS = (0.6, 1.3)           # the cycle looked for, in seconds of the clip
+MOTION_CYCLE_FRAMES = 12               # frames taken from ONE cycle of a walk or an idle, spread over the whole cycle
+CYCLE_SECONDS = (0.6, 2.4)           # the cycle looked for, in seconds of the clip (Google draws a slow walk: one step cycle can take two seconds)
 CYCLE_MAX_DIFF = 0.03                # two frames one period apart differ by at most this (mean over the picture, 0-1)
-CYCLE_HALF_RATIO = 2.0               # and the frames half a period apart differ at least this many times as much: the figure really moves
+CYCLE_MEDIAN_SHARE = 0.7             # and it is a real dip: the difference at the period is at most this share of the median difference over every lag looked at (a half cycle of a walk looks nearly like the whole one: right foot against left)
+CYCLE_PLAY_FPS = 12                  # a cycle is played at the pace of the game (about a second), not at the slow pace Google drew it at
 STRIKE_MOTIONS = frozenset({'strike-a', 'strike-b', 'attack', 'special'})
 HIT_SHARE = 0.975                    # the frame of the hit: the first where the reach is this share of the farthest
 MOTION_FRAMES = MOTION_MIN_FRAMES    # kept for callers that ask for a fixed number
@@ -205,24 +207,25 @@ def _small(frame_png: bytes, side: int = 64):
 
 
 def find_cycle(frames: list, seconds: float):
-    """(start, length) in frames of ONE clear cycle of a looping motion (a walk step, a breath), or None. A period p (0.6-1.3 s of the clip) is clear when the frames p apart differ by at most
-    CYCLE_MAX_DIFF and the frames p/2 apart differ at least CYCLE_HALF_RATIO times as much (the figure moves; a still picture has no cycle). The best period is the one with the smallest
-    difference. No clear cycle: None, and the caller keeps the old way (the whole clip, which must close) and says so."""
+    """(start, length) in frames of ONE clear cycle of a looping motion (a walk step cycle, a breath), or None. A period p (CYCLE_SECONDS of the clip) is clear when it is a dip: the frames p
+    apart differ by at most CYCLE_MAX_DIFF and by at most CYCLE_MEDIAN_SHARE of the median difference over every period looked at, and p is not at either end of the range (a clip that only
+    drifts, a walk that turns into a run, a one-off movement, differs more the farther apart two frames are and has no dip). The deepest dip wins. None: the caller keeps the old way."""
     import numpy as np
     n = len(frames)
     if n < 8 or seconds <= 0:
         return None
     fps = n / seconds
-    lo, hi = max(4, int(np.ceil(CYCLE_SECONDS[0] * fps))), int(CYCLE_SECONDS[1] * fps)
-    if hi >= n - 1 or lo > hi:
+    lo, hi = max(4, int(np.ceil(CYCLE_SECONDS[0] * fps))), min(int(CYCLE_SECONDS[1] * fps), n - 1 - 4)
+    if hi - lo < 6:
         return None
     a = [_small(f) for f in frames]
 
     def gap(p):
         return float(np.mean([np.abs(a[i] - a[i + p]).mean() for i in range(n - p)]))
-    best = min(range(lo, hi + 1), key=gap)
-    d, half = gap(best), gap(best // 2)
-    if d > CYCLE_MAX_DIFF or half < CYCLE_HALF_RATIO * max(d, 1e-4):
+    gaps = {p: gap(p) for p in range(lo, hi + 1)}
+    best = min(range(lo + 2, hi - 1), key=gaps.get)
+    d = gaps[best]
+    if d > CYCLE_MAX_DIFF or d > CYCLE_MEDIAN_SHARE * float(np.median(list(gaps.values()))) or not (d < gaps[best - 2] and d < gaps[best + 2]):
         return None
     return 0, best
 
@@ -311,8 +314,11 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     seconds = probe_seconds(mp4)
     per = seconds / len(decoded)                       # the time of one decoded frame
     cycle = find_cycle(decoded, seconds) if loop else None
+    pingpong = False
     if cycle:                                          # ONE cycle of the walk or the breath, 12 frames of it: 10-15 a second, not 3
         usable = decoded[cycle[0]:cycle[0] + cycle[1]]
+    elif loop and motion == 'idle':                    # a breath with no short cycle: the whole clip, end to end, 8 frames, played forward and back (no seam to jump at)
+        usable, pingpong = decoded, True
     elif loop:                                         # no clear cycle: the old way, the whole clip, which must close (the clip was asked with the same picture first and last)
         gap = _mean_diff(decoded[0], decoded[-1])
         if gap > LOOP_MAX_DIFF:
@@ -325,8 +331,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
     span = per * len(usable)                           # seconds the picked frames cover: the motion plays at this speed, not faster
-    frames = min(frames or (MOTION_CYCLE_FRAMES if cycle else min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND)))), len(usable))
-    fps = fps or max(1, round(frames / span))
+    frames = min(frames or (MOTION_CYCLE_FRAMES if cycle else MOTION_MIN_FRAMES if pingpong else min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND)))), len(usable))
+    fps = fps or (CYCLE_PLAY_FPS if cycle else MOTION_MIN_FRAMES if pingpong else max(1, round(frames / span)))
     picked = _pick(usable, frames)
     keyed = []
     for i, f in enumerate(picked):
@@ -387,8 +393,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
     ref_h = _standing_height(decoded[0], keyed)
     hit = _hit_index(keyed) if motion in STRIKE_MOTIONS and not loop else None
-    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, hit=hit,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1]} if cycle else None), 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+    return Motion(strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, pp=pingpong, hit=hit,
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1], 'seconds': round(cycle[1] * per, 2)} if cycle else None), 'pingpong': pingpong, 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
 
 
 def _standing_height(first_png: bytes, keyed: list) -> int:
@@ -735,7 +741,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, MOTION_MIME)
-            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'hit': value.hit} if value.hit is not None else {})}
+            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'pp': True} if value.pp else {}), **({'hit': value.hit} if value.hit is not None else {})}
             rep['motions'].append({**value.report, 'path': path, **facts})
         else:
             path = LIVE_PATH.format(n=key)
@@ -777,7 +783,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json motions entries are {{role, motion, path, frames, fw, fh, fps, src_h}}, not {m!r}')
         if m['path'] not in repository:
             raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
-        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
+        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'pp': True} if m.get('pingpong') else {}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
     stages: dict = {}
     for x in doc.get('live') or []:
         if not isinstance(x, dict) or 'stage' not in x or 'path' not in x:

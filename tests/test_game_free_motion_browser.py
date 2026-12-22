@@ -68,7 +68,7 @@ _SAMPLE = """(colors) => new Promise(res => { const cv = document.getElementById
     if (++n >= 30) { clearInterval(t); res(seen); } }, 55); })"""
 
 
-def run(html, files, colors, seconds_before=0):
+def run(html, files, colors, seconds_before=0, js=None):
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -89,7 +89,9 @@ def run(html, files, colors, seconds_before=0):
             pg.click('#screen-btn')
             if seconds_before:
                 pg.wait_for_timeout(int(seconds_before * 1000))
-            seen = pg.evaluate(_SAMPLE, [list(c) for c in colors])
+            seen = pg.evaluate(js or _SAMPLE, [list(c) for c in colors])
+            if js:
+                return seen
             return {int(k): v for k, v in seen.items()}, pg.evaluate('() => window.__studio.stats().art.sprites.roles.hero'), errors
         finally:
             browser.close()
@@ -240,3 +242,23 @@ class AMovingLiveBackgroundDoesNotMakeTheProbeSeeAGameThatChangesByItself(unitte
         r = P.probe_html(assemble.build_page(code, title='t', lang='en', art=art), files=files, passes=('computer',), bot=False)
         kinds = {f['kind'] for f in r['findings']}
         self.assertFalse({'nondeterministic', 'input_ignored'} & kinds, r['findings'])
+
+
+_EXTENT = """(colors) => new Promise(res => { const cv = document.getElementById('game'), x = cv.getContext('2d'); setTimeout(() => {
+  const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data, q = colors[0]; let lo = w, hi = -1;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4; if (Math.abs(d[k] - q[0]) < 30 && Math.abs(d[k + 1] - q[1]) < 30 && Math.abs(d[k + 2] - q[2]) < 30 && d[k + 3] > 20) { if (i < lo) lo = i; if (i > hi) hi = i; } }
+  res({ lo: lo, hi: hi, w: w }); }, 400); })"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheBodyAnchorOfAMotionIsWhereTheCharacterStands(unittest.TestCase):
+    def test_the_frame_is_drawn_with_its_body_point_at_the_characters_x(self):
+        def at(ax):
+            e = dict(entry('hit', 2, False), **({'ax': ax} if ax is not None else {}))
+            art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': e}}}
+            r = run(page(game('hit'), art=art), FILES, [HIT[1]], seconds_before=0.6, js=_EXTENT)
+            return (r['lo'] + r['hi']) / 2 / r['w']
+        body_at_the_left, mid, body_at_the_right = at(0.0), at(None), at(1.0)          # the body at the left of the frame: the frame lies to the right of the character
+        self.assertGreater(body_at_the_left, mid + 0.02, (body_at_the_left, mid, body_at_the_right))
+        self.assertLess(body_at_the_right, mid - 0.02, (body_at_the_left, mid, body_at_the_right))
+        self.assertAlmostEqual(mid, 0.5, delta=0.06)           # without an anchor the frame is centred as before
