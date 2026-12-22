@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_sprites.json",
+ "deleted_sha256": "1c7a385a5ec6279f3b1515fe15b5f8a5182772993d02787172c7e822142a4344",
+ "reason": "The text control S8 replaces got the look argument; the mutation and the tests it must fail are the same.",
+ "pr": "game-look",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "7edb27f9304caf17b4741afeafcf39bc4c4e3e8d8f545f3818a2791823213a8d",
+ "reason": "The prompt builders of a game's pictures take the look the customer asked for. The replaced lines are their signatures, their calls and the fixed cartoon words of the hero and the backgrounds, which are still written when no look was asked: 28 prompts have the digest of main's.",
+ "pr": "game-look",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}

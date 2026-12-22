@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/google_video_sample.py",
+ "deleted_sha256": "553c12405a56f8e820e5c643cc492ad9b83442e02e6625a0b2575f35acee916e",
+ "reason": "The title, style and keep texts of the two looks moved to omni_prod/game_look.py, word for word: one source for the sample and the games.",
+ "pr": "game-look",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}

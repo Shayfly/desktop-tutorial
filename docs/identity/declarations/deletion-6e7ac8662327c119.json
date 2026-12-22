@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_world_fit.json",
+ "deleted_sha256": "24dd1bb20612c0d8d6f22c33fd0a0b7497efdad670ef45fd9c1e8f44c8fd77ca",
+ "reason": "The text control WF1 replaces got the look argument; the mutation and the tests it must fail are the same.",
+ "pr": "game-look",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "not signed: waits for the owner's signature"
+}
