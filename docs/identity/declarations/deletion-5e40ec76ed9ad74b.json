@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "53ed77134555335af2de014567871f4885609b8883b575e5834438153423ec31",
+ "reason": "Three lines replaced, none dropped: (1) the ask() call in the job loop becomes ask_retrying() (one more try for the hero only, same key, only after a failure before anything was paid); (2) the rep failed append in the except block is rewritten with one more key, charged (true when the hero was sent and counted and then failed or was refused), same role, reason and quote keys; (3) the final return prompt of install() becomes the hero-failed check (SiteArtHeroFailed on the owner account) plus return prompt + OWNER_RULE. Owner account only (OMNI_SITE_ART=owner).",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}

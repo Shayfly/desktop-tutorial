@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "d78fe1b2cb2a64e380577ce7410c52662e6c1743a22ec7385edf0cbaec95c215",
+ "reason": "Two lines are rewritten, nothing removed: the target and the expect_failed name of control S38 follow the rename of its test (test_a_store_that_cannot_be_read_is_a_named_fallback_not_a_failed_build became test_a_store_that_cannot_be_read_is_a_named_fallback_and_the_owner_build_stops, because the owner build now stops without a hero). Controls: 75 now (S70-S75 added in this change), 69 at the first head 19cddf1e, 61 on main.",
+ "pr": "887",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: not signed by the author; the owner signs after an independent reviewer approves the exact head"
+}
