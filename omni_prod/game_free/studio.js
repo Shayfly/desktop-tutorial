@@ -218,6 +218,7 @@
       v.src = src; liveVids[i] = v; if (document.body) document.body.appendChild(v); return v; }
     document.addEventListener('visibilitychange', function () { Object.keys(liveVids).forEach(function (i) { var v = liveVids[i]; if (document.hidden) v.pause(); else if (v.__go) v.__go(); }); });
     function liveFor(im) {
+      if (frozen) return null;      // the probe froze the game to replay it: the still picture is drawn, so two replays give one canvas (a playing video would give two different hashes: nondeterministic, input_ignored)
       var i = stageImgs.indexOf(im); if (i < 0 || !(ART.live || [])[i]) return null;
       if (liveWanted !== i) { Object.keys(liveVids).forEach(function (k) { if (+k !== i) liveVids[k].pause(); }); liveWanted = i; }       // one video plays at a time: the stage on the screen
       var v = liveVids[i] || liveStart(i); if (!v) return null;

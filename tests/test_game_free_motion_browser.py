@@ -214,3 +214,29 @@ class ALiveBackgroundThatPlaysIsDrawnInPlaceOfThePicture(unittest.TestCase):
         seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0)
         self.assertGreater(seen.get(1, 0), 10, seen)           # the red video is on the canvas
         self.assertEqual(errors, [])
+
+
+def _moving_loop_mp4() -> bytes:
+    from tests.test_game_motion import mp4_of
+    n = 48
+    frames = []
+    for i in range(n):
+        im = Image.new('RGB', (320, 180), (0, 60, 160))
+        ImageDraw.Draw(im).rectangle((int(260 * abs(((i / n) * 2) % 2 - 1)), 20, int(260 * abs(((i / n) * 2) % 2 - 1)) + 50, 90), fill=(250, 220, 0))
+        frames.append(im)
+    return GM.platform_mp4(mp4_of(frames + [frames[0]], 24), seconds=2.0, label='test')
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AMovingLiveBackgroundDoesNotMakeTheProbeSeeAGameThatChangesByItself(unittest.TestCase):
+    """The probe replays a play twice and compares the canvas (free_probe: nondeterministic, input_ignored); a playing background must not be in the compared canvas (review of #905, blocker 1)."""
+    def test_two_replays_of_a_game_with_a_moving_live_background_give_the_same_picture(self):
+        from tests import test_game_free_browser as FB
+        code = FB.declared(FB.game(update='g.state.x += input.x * 3;', extra='controls: { pointer: "drag", move: "lr" },',
+                                    draw="var im = g.stage(0); if (im) c.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, g.W, g.H); c.fillStyle = g.theme.accent; c.fillRect(g.state.x, 100, 80, 80);"))
+        live = [] if __import__('os').environ.get('GV_NOLIVE') else ['assets/148ai-live-0.mp4']
+        art = {'stages': ['assets/148ai-stage-1.png'], 'live': live} if live else {'stages': ['assets/148ai-stage-1.png']}
+        files = {'assets/148ai-stage-1.png': still((0, 60, 160), (320, 180)), 'assets/148ai-live-0.mp4': _moving_loop_mp4()}
+        r = P.probe_html(assemble.build_page(code, title='t', lang='en', art=art), files=files, passes=('computer',), bot=False)
+        kinds = {f['kind'] for f in r['findings']}
+        self.assertFalse({'nondeterministic', 'input_ignored'} & kinds, r['findings'])

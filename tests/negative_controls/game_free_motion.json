@@ -649,6 +649,26 @@
    "expect_failed": [
     "test_a_live_background_keeps_its_orientation_and_is_cut_to_1280_by_720_either_way"
    ]
+  },
+  {
+   "id": "GV50",
+   "what": "a playing live background is drawn while the probe has the game frozen: two replays differ",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (frozen) return null;      // the probe froze",
+     "new": "      if (false) return null;      // the probe froze"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AMovingLiveBackgroundDoesNotMakeTheProbeSeeAGameThatChangesByItself::test_two_replays_of_a_game_with_a_moving_live_background_give_the_same_picture"
+   ],
+   "expect_failed": [
+    "test_two_replays_of_a_game_with_a_moving_live_background_give_the_same_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
