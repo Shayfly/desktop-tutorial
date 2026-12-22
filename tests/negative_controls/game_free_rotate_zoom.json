@@ -517,8 +517,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_line_follows_the_picture_upright_and_sideways",
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_after_a_fit_to_screen_the_line_follows_the_new_shape"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_line_follows_the_picture_upright_and_sideways",
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_after_a_fit_to_screen_the_line_follows_the_new_shape"
    ],
    "expect_failed": [
     "test_the_line_follows_the_picture_upright_and_sideways",
@@ -539,7 +539,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_line_follows_the_picture_upright_and_sideways"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_line_follows_the_picture_upright_and_sideways"
    ],
    "expect_failed": [
     "test_the_line_follows_the_picture_upright_and_sideways"
@@ -559,7 +559,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_line_follows_the_picture_upright_and_sideways"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_line_follows_the_picture_upright_and_sideways"
    ],
    "expect_failed": [
     "test_the_line_follows_the_picture_upright_and_sideways"
@@ -579,8 +579,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it",
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_line_follows_the_picture_upright_and_sideways"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it",
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_line_follows_the_picture_upright_and_sideways"
    ],
    "expect_failed": [
     "test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it",
@@ -601,7 +601,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it"
    ],
    "expect_failed": [
     "test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it"
@@ -621,7 +621,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_without_the_declaration_the_games_own_line_stands"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_without_the_declaration_the_games_own_line_stands"
    ],
    "expect_failed": [
     "test_without_the_declaration_the_games_own_line_stands"
@@ -641,7 +641,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_a_frac_that_is_not_a_number_or_a_stage_that_is_not_there_gives_the_fallback"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_frac_that_is_not_a_number_or_a_stage_that_is_not_there_gives_the_fallback"
    ],
    "expect_failed": [
     "test_a_frac_that_is_not_a_number_or_a_stage_that_is_not_there_gives_the_fallback"
@@ -661,7 +661,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_rotate_zoom_browser.py::TheGroundIsTheDrawnFloor::test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing"
+    "tests/test_game_free_rotate_zoom_browser.py::TurningThePhone::test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing"
    ],
    "expect_failed": [
     "test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing"

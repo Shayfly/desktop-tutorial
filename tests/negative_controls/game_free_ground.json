@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "'walk': stage_walk(list(state.art.stages), art_file(state)['stages'])} if state.art else None",
-     "new": "} if state.art else None"
+     "old": "art['walk'] = stage_walk(list(state.art.stages), art_file(state)['stages'])",
+     "new": "art['walk'] = []"
     }
    ],
    "targets": [
@@ -27,8 +27,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "'walk': stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)}",
-     "new": "'walk': []}"
+     "old": "found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)",
+     "new": "found['walk'] = []"
     }
    ],
    "targets": [
