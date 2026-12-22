@@ -660,6 +660,9 @@ class FreeProbeExecutor(GameProbeExecutor):
         if self.review_gateway is None or not self._playtest_on():
             return
         try:
+            from .flag import playtest_review_enabled
+            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):        # OMNI_GAME_PLAYTEST_REVIEW, its own flag, off by default (a bad value is NOT_RUN below)
+                return
             from .playtest_review import PlaytestReviewer
             if self._reviewer is None:
                 self._reviewer = PlaytestReviewer(self.review_gateway, request_text=getattr(getattr(self, 'state', None), 'request', '') or '')

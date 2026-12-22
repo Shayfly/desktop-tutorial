@@ -47,12 +47,17 @@
   },
   {
    "id": "NCR3",
-   "what": "the review runs with the flag off or for another account",
+   "what": "the review runs with the flags off or for another account (both gates removed)",
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
      "old": "if self.review_gateway is None or not self._playtest_on():",
      "new": "if self.review_gateway is None:"
+    },
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):",
+     "new": "            if False:"
     }
    ],
    "targets": [
@@ -60,7 +65,9 @@
    ],
    "expect_failed": [
     "test_a_gateway_that_is_set_but_a_build_that_is_not_the_owners_makes_no_call",
-    "test_flag_off_no_call_and_no_review_in_the_evidence"
+    "test_flag_off_no_call_and_no_review_in_the_evidence",
+    "test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run",
+    "test_the_review_flag_alone_without_the_playtest_makes_no_call"
    ],
    "envs": [
     "browser"
@@ -261,7 +268,8 @@
     "tests/test_game_free_playtest_review.py::TheWiring"
    ],
    "expect_failed": [
-    "test_a_review_that_raises_changes_no_verdict"
+    "test_a_review_that_raises_changes_no_verdict",
+    "test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run"
    ],
    "envs": [
     "browser"
@@ -283,6 +291,26 @@
    "expect_failed": [
     "test_the_cap_holds_in_small_steps_too",
     "test_the_cap_is_checked_before_every_call_against_the_running_total_and_stops_only_the_review"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR15",
+   "what": "the picture review has no flag of its own: the playtest flag alone sends the pictures to a model",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run"
    ],
    "envs": [
     "browser"

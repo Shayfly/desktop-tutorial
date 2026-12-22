@@ -225,7 +225,7 @@ class TheWiring(unittest.TestCase):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
         stage.state = SimpleNamespace(owner=True, request='a fighting game')
-        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}):
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             report = stage._report(self.result())
         self.assertTrue(report.passed, 'a finding of the picture review never fails the game')
         self.assertEqual(len(gw.calls), 1)
@@ -234,11 +234,52 @@ class TheWiring(unittest.TestCase):
         self.assertEqual(stage.last_probe['findings'], [])
         self.assertEqual(report.failures, ())
 
+    def test_the_review_flag_is_off_by_default_owner_is_the_only_other_value_and_an_unknown_one_raises(self):
+        from omni_prod.game_free import flag as F
+        self.assertEqual(F.playtest_review_mode({}), 'off')
+        self.assertEqual(F.playtest_review_mode({'OMNI_GAME_PLAYTEST_REVIEW': ' Owner '}), 'owner')
+        for bad in ('on', 'true', '1', 'all'):
+            with self.assertRaises(ValueError, msg=bad):
+                F.playtest_review_mode({'OMNI_GAME_PLAYTEST_REVIEW': bad})
+        both = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}
+        self.assertTrue(F.playtest_review_enabled(True, both))
+        self.assertFalse(F.playtest_review_enabled(False, both))
+        self.assertFalse(F.playtest_review_enabled(True, {'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}))          # the pictures need the playtest
+        self.assertFalse(F.playtest_review_enabled(True, {'OMNI_GAME_PLAYTEST': 'owner'}))
+
+    def test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run(self):
+        """2026-12-22: the review has its own flag, off by default; OMNI_GAME_PLAYTEST=owner alone never sends a picture to a model."""
+        for env in ({'OMNI_GAME_PLAYTEST': 'owner'}, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'off'}):
+            gw = FakeModel(GOOD)
+            stage = self.stage_with(True, gw)
+            stage.state = SimpleNamespace(owner=True, request='x')
+            with mock.patch.dict(os.environ, env):
+                self.assertTrue(stage._report(self.result()).passed)
+            self.assertEqual(gw.calls, [], env)
+            self.assertNotIn('review', stage.last_probe['measures']['playtest'])
+        gw = FakeModel(GOOD)
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(owner=True, request='x')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'on'}):
+            self.assertTrue(stage._report(self.result()).passed)                    # the build goes on
+        self.assertEqual(gw.calls, [])
+        review = stage.last_probe['measures']['playtest']['review']
+        self.assertEqual(review['status'], 'NOT_RUN')
+        self.assertIn('OMNI_GAME_PLAYTEST_REVIEW', review['reason'])
+
+    def test_the_review_flag_alone_without_the_playtest_makes_no_call(self):
+        gw = FakeModel(GOOD)
+        stage = self.stage_with(True, gw)
+        stage.state = SimpleNamespace(owner=True, request='x')
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'off', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
+            stage._report(self.result())
+        self.assertEqual(gw.calls, [])
+
     def test_a_gateway_that_is_set_but_a_build_that_is_not_the_owners_makes_no_call(self):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
         stage.state = SimpleNamespace(owner=False, request='x')            # the account is not the owner's: the flag alone is not enough
-        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}):
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             stage._report(self.result())
         self.assertEqual(gw.calls, [])
 
@@ -246,7 +287,7 @@ class TheWiring(unittest.TestCase):
         gw = FakeModel(*[GOOD] * 20, tokens=(1_000_000, 0))                 # 0.75 USD a call: over the cap after the first
         stage = self.stage_with(True, gw)
         stage.state = SimpleNamespace(owner=True, request='x')
-        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}):
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}):
             for _ in range(3):                                                # three repair rounds of one build
                 stage._report(self.result())
         self.assertEqual(len(gw.calls), 1)
@@ -256,7 +297,7 @@ class TheWiring(unittest.TestCase):
         gw = FakeModel(GOOD)
         stage = self.stage_with(True, gw)
         stage.state = SimpleNamespace(owner=True, request='x')
-        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner'}), mock.patch.object(R.PlaytestReviewer, 'review', side_effect=ValueError('boom')):
+        with mock.patch.dict(os.environ, {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner'}), mock.patch.object(R.PlaytestReviewer, 'review', side_effect=ValueError('boom')):
             self.assertTrue(stage._report(self.result()).passed)
         self.assertEqual(stage.last_probe['measures']['playtest']['review']['status'], 'NOT_RUN')
 
