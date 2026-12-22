@@ -139,14 +139,14 @@ def _asked(prompt: str) -> str:
 # ("אל תשכח את התשלום", "בלי תשלום אין לי עסק", "תוריד את הסליקה לתחתית העמוד") is a doubt, and a doubt is asked with two buttons: a payment is
 # never dropped by a guess (the second review of #753 broke two looser readers with exactly such sentences).
 REFUSED_WORDS = {
-    'integration.payment': r'(?:online\s+|credit\s+card\s+)?payments?|checkout|תשלומים|תשלום|סליקת\s+אשראי|סליקה|כרטיסי?\s+אשראי|stripe|paypal',
-    'integration.maps': r'(?:interactive\s+)?maps?|מפות|מפה', 'integration.email': r'(?:שליחת\s+)?(?:אימיילים|אימייל|מיילים|מייל)|emails?',
-    'integration.messaging': r'(?:שליחת\s+)?הודעות(?:\s+sms)?|sms|ווטסאפ|וואטסאפ|whatsapp'}
+    'integration.payment': r'(?:online\s+|credit\s+card\s+)?payments?|checkout|תשלומים|תשלום|סליקת\s+אשראי|סליקה|כרטיסי?\s+אשראי|stripe|paypal|(?:ال)?دفع',
+    'integration.maps': r'(?:interactive\s+)?maps?|מפות|מפה|(?:ال)?خريطة', 'integration.email': r'(?:שליחת\s+)?(?:אימיילים|אימייל|מיילים|מייל)|emails?|(?:ال)?بريد',
+    'integration.messaging': r'(?:שליחת\s+)?הודעות(?:\s+sms)?|sms|ווטסאפ|וואטסאפ|whatsapp|(?:ال)?رسائل'}
 _SUBJECT = r'(?:(?:אני|אנחנו|אנו|האתר|באתר|the\s+site|i|we|פשוט|please|בבקשה)\s+)*'
 _REFUSE = (r'(?:ש?(?:בלי|ללא)|without|no(?:\s+need\s+for)?|ש?אין(?:\s+צורך)?|ש?לא\s+(?:צריך|צריכה|צריכים|צריכות|רוצה|רוצים|רוצות|מעוניין|מעוניינת|מעוניינים|'
            r'לבנות|להוסיף|לחבר|לשים|לכלול|תבנה|תבנו|תוסיף|תוסיפו|תחבר|תחברו|יכלול|תכלול|יהיה|תהיה|יהיו)|'
            r'אל\s+ת(?:בנה|בני|בנו|וסיף|וסיפי|וסיפו|חבר|חברי|חברו|שים|שימי|שימו|כלול|כללי|כללו)|תוריד[יו]?|תסיר[יו]?|תוותר[יו]?\s+על|'
-           r"(?:do\s+not|don['\u2019]?t)\s+(?:build|add|include|want|need)|remove|skip|drop)")
+           r"(?:do\s+not|don['\u2019]?t)\s+(?:build|add|include|want|need)|remove|skip|drop|بدون|من\s+دون|بلا|لا\s+(?:أريد|نريد|أحتاج|نحتاج))")
 _THING = r'\s+(?:שום\s+|any\s+|an?\s+|the\s+)?(?:את\s+)?(?:(?:חיבור|אפשרות|יכולת|מערכת|דף|צורך)\s+(?:של\s+|ל|ב)?)?[הבל]?'
 _WHERE = (r'(?:\s+(?:באתר|אונליין|מקוונים|מקוון|באשראי|אינטראקטיביות|אינטראקטיבית|בכלל|כרגע|עכשיו|בינתיים|בשלב\s+זה|בבקשה|תודה|'
           r'on\s+the\s+(?:site|website)|online|here|for\s+now|at\s+all|please|thanks))*')

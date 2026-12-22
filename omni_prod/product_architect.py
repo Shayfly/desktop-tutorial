@@ -251,8 +251,8 @@ def content_only_approved(prompt: str) -> bool:
 
 
 # What the customer said to build WITHOUT ("build without it" on sending mail, #753): their request still says "send a confirmation by mail", and read
-# again it brought the sending service back as a need nobody can remove. Only that channel's words go; another channel they still ask for stays.
-_DECLINED_CHANNEL = {'integration.email': re.compile(r"(?:e-?mails?|אימיילים|אימייל|מיילים|מייל|דוא[\"\u05f4]ל|דואל|דואר אלקטרוני)", re.I),
+# again it brought the sending service back as a need nobody can remove. Only that channel's words go (a newsletter is mail); another channel stays.
+_DECLINED_CHANNEL = {'integration.email': re.compile(r"(?:newsletters?|ניוזלטרים|ניוזלטר|e-?mails?|אימיילים|אימייל|מיילים|מייל|דוא[\"\u05f4]ל|דואל|דואר אלקטרוני)", re.I),
                      'integration.messaging': re.compile(r"(?:sms|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס)", re.I)}
 
 
@@ -261,6 +261,16 @@ def _without_declined_channels(text: str | None, declined) -> str | None:
         if text and key in _DECLINED_CHANNEL:
             text = _DECLINED_CHANNEL[key].sub(' ', text)
     return text
+
+
+_MESSAGE_CHANNEL = re.compile(r"\bsms\b|whatsapp|וואטסאפ|ווטסאפ|סמסים|סמס|הודע(?:ת|ות)\s+טקסט|\btext messages?\b", re.I)
+
+
+def still_sends_messages(text: str | None, declined) -> bool:
+    """They gave up mail, and the request also asks to send WhatsApp or text messages: without the mail words nothing else says "send", so it would be
+    built without that too and never said (the third review of #753). A WhatsApp link or button is no sending."""
+    return bool('integration.email' in declined and 'integration.messaging' not in declined and text and _requires_outbound_delivery(text)
+                and _MESSAGE_CHANNEL.search(strip_whatsapp_links(text)))
 
 
 def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = None, lined: str | None = None, declined=()) -> tuple[InfrastructureRequirement, ...]:
@@ -282,7 +292,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
         "scheduled_http": wants(_SCHEDULE_TERMS),
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
-                     or bool({"email", "webhook"} & integration_keys)),
+                     or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
     embedded = {r.kind: r for r in SELF_CONTAINED_WEB_V1.requirements}
     out = []

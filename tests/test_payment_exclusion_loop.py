@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from omni_prod import capability_dismissal, discovery, investor_app, product_architect
 from omni_prod.capability_dismissal import with_dismissed
-from omni_prod.conversation import chat_removal
+from omni_prod.conversation import chat_removal, supervisor
 from omni_prod.conversation.supervisor import ConversationSupervisor
 from omni_prod.intake.contract import build as build_requirements
 from omni_prod.planning.feasibility import assess
@@ -280,6 +280,68 @@ class WithTheAppsOwnPlan(unittest.TestCase):
         self.assertIn('outbound', kinds(()))
         self.assertIn('outbound', kinds(('integration.email',)))
         self.assertNotIn('outbound', kinds(('integration.email', 'integration.messaging')))
+
+    MAP, MAIL = 'integration.maps', 'integration.email'
+
+    def _after(self, wish, *said):
+        with Harness() as h:
+            turn, brief = self.chat(h, wish, *said)
+            return discovery.customer_exclusions(brief), list(turn.blocked or [])
+
+    def test_insisting_on_a_map_or_on_mail_never_drops_it(self):
+        """The third review of #753: "I cannot do without the map" left the map out, the opposite of what was written."""
+        for wish, item, said in (
+                *(('צריך מפה אינטראקטיבית.', 'integration: maps', s) for s in (
+                    'אי אפשר בלי המפה', 'בלי מפה, אין לי עסק', 'תוריד את המפה, תשים אותה בסוף', 'אין מצב בלי מפה', 'impossible without the map',
+                    'drop the map and use a bigger one', 'תבנה בלי ותוסיפו מפה', 'בלי זה, נוסיף מפה', 'אי אפשר בלי המפה, אחר כך נדבר')),
+                ('שליחת מייל אישור ללקוח.', 'integration: email', 'אי אפשר בלי שליחת מיילים')):
+            with self.subTest(said=said):
+                self.assertEqual(self._after(wish, said), ([], [item]))
+
+    def test_what_follows_build_without_it_can_take_it_back(self):
+        wish = 'צריך מפה אינטראקטיבית. התשלום על ההזמנה באשראי.'
+        for said in ('בלי זה תודה רבה אבל לא מתאים לי', 'without it now the site is useless'):
+            with self.subTest(said=said):
+                self.assertEqual(self._after(wish, said)[0], [])
+        for said in ('תבנה בלי', 'בלי זה, תודה רבה', 'תבנה בלי ותמשיך', 'תבנו בלי, ונוסיף אחר כך'):
+            with self.subTest(said=said):
+                self.assertEqual(set(self._after(wish, said)[0]), {self.MAP, PAYMENT})
+
+    def test_a_plain_no_to_the_map_still_ends_the_question(self):
+        for said in ('בלי מפה', 'בלי המפה, תודה', 'לא צריך מפה', 'without the map', 'תוריד את המפה', 'תבנו בלי המפה, ונוסיף אחר כך', 'כן'):
+            with self.subTest(said=said):
+                self.assertEqual(self._after('צריך מפה אינטראקטיבית.', said), ([self.MAP], []))
+
+    def test_giving_up_mail_asks_about_the_message_they_also_wanted(self):
+        """Without the mail words nothing said "send", so the WhatsApp message was built without and never mentioned."""
+        for other in ('לשלוח ללקוח גם הודעת וואטסאפ.', 'לשלוח ללקוח גם הודעת טקסט.'):
+            with self.subTest(other=other):
+                wish = 'שליחת מייל אישור ללקוח. ' + other
+                self.assertEqual(self._after(wish, 'בלי מיילים'), ([self.MAIL], ['integration: sms']))
+                self.assertEqual(self._after(wish, 'בלי מיילים', 'כן')[0], [self.MAIL, 'integration.messaging'])
+        self.assertEqual(self._after('שליחת מייל אישור ללקוח. כפתור וואטסאפ בתחתית העמוד.', 'בלי מיילים'), ([self.MAIL], []))     # a link sends nothing
+
+    def test_a_newsletter_goes_with_the_mail(self):
+        for said in ('בלי מיילים', 'תבנה בלי'):
+            with self.subTest(said=said), Harness() as h:
+                _turn, brief = self.chat(h, 'שליחת מייל אישור ללקוח וגם ניוזלטר שבועי.', said)
+                self.assertEqual(discovery.customer_exclusions(brief), [self.MAIL])
+                if not capability_dismissal.dismissed_keys(brief):
+                    h.dismiss('game.matchmaking')
+                h.complete()
+                self.assertTrue(h.plan()['can_build'], h.plan()['blockers'])
+
+    def test_the_arabic_words_we_ask_for_are_read(self):
+        for said in ('بدون هذا', 'نعم', 'بدون دفع', 'لا أريد دفع'):
+            with self.subTest(said=said):
+                self.assertEqual(supervisor._blocked_declines(said, [PAYMENT], alone=True), ([PAYMENT], False))
+        self.assertEqual(supervisor._blocked_declines('أريد الدفع', [PAYMENT], alone=True), ([], False))
+
+    def test_paying_at_the_studio_does_not_ask_for_online_payment_again(self):
+        for said, back in (('תוסיף משפט: התשלום במזומן בסטודיו', []), ('אני רוצה שהתשלום יהיה בסטודיו', []), ('בלי תשלום באתר', []),
+                           ('שיהיה תשלום באתר', [PAYMENT]), ('עם תשלום באתר', [PAYMENT]), ('we would like online payment', [PAYMENT])):
+            with self.subTest(said=said):
+                self.assertEqual(supervisor._asks_back(said, [PAYMENT]), back)
 
     def test_an_infrastructure_need_among_the_blocked_never_crashes_the_removal(self):
         """On main "no emails" ended the customer's turn with KeyError: unknown capability key: outbound."""

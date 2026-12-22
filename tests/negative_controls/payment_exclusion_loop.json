@@ -183,12 +183,12 @@
   },
   {
    "id": "NC10",
-   "what": "A reply that asks for the payment is recorded as declining it",
+   "what": "A reply that names an item and does not plainly refuse it drops it",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                if _payment_in_doubt(message, items):\n",
-     "new": "                if False:  # NEGATIVE CONTROL\n"
+     "old": "                items = [k for k in items if k not in doubt]\n",
+     "new": "                items = list(items)\n"
     }
    ],
    "targets": [
@@ -343,6 +343,125 @@
    ],
    "expect_failed": [
     "test_a_named_removal_removes_only_that_capability"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "Only a payment is protected from a doubt; \"I cannot do without the map\" leaves the map out",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    return {k for k in items if k in REFUSED_WORDS and",
+     "new": "    return {k for k in items if k == 'integration.payment' and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_insisting_on_a_map_or_on_mail_never_drops_it"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "Whatever follows \"without it\" is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "    return bool(_LATER_RX.search(follow + rest)) or not (",
+     "new": "    return True or not ("
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_what_follows_build_without_it_can_take_it_back"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "A WhatsApp message they also wanted disappears with the mail",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "    return bool('integration.email' in declined and",
+     "new": "    return bool(False and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_giving_up_mail_asks_about_the_message_they_also_wanted"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "A newsletter keeps the sending service after mail was given up",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "(?:newsletters?|ניוזלטרים|ניוזלטר|e-?mails?",
+     "new": "(?:e-?mails?"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_a_newsletter_goes_with_the_mail"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "The Arabic words we ask for are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "no need for|بدون|من دون|بلا)'",
+     "new": "no need for)'"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_the_arabic_words_we_ask_for_are_read"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "Paying at the studio asks for online payment again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "not (key == 'integration.payment' and _IN_PERSON.search(clause)) and",
+     "new": "True and"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_paying_at_the_studio_does_not_ask_for_online_payment_again"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "\"Later\" excuses \"I cannot do without the map\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "bool(_LATER_RX.search(message)) and not _CANNOT_WITHOUT.search(message)",
+     "new": "bool(_LATER_RX.search(message))"
+    }
+   ],
+   "targets": [
+    "tests/test_payment_exclusion_loop.py"
+   ],
+   "expect_failed": [
+    "test_insisting_on_a_map_or_on_mail_never_drops_it"
    ]
   },
   {
