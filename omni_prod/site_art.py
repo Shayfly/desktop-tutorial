@@ -43,22 +43,28 @@ from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
 _LOG = logging.getLogger(__name__)
 SITE_ART_MODES = ('off', 'owner')
 ROLES = ('hero', 'symbol', 'share', 'story')
-# The cap of this module, per build (named in the PR): one of each role. A site on main asks today, per build, one default hero on a content site
+# The cap of this module, per build: at most MAX_SITE_IMAGES pictures. A site on main asks today, per build, one default hero on a content site
 # (media_pipeline.DEFAULT_HERO_PROMPT), an icon only when a logo is asked, and the gallery or the items when the customer names them (all under
-# capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). This module adds at most 4.
-MAX_SITE_IMAGES = 4
-# Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner's account is exempt
-# from the 2 USD build cap and keeps only the runaway bound (pricing.FOUNDER_SAFETY_*), so these are this module's own: 0.125 a picture (0.16 until the story role made four roles), 0.50 a build.
-# The cap holds per BUILD by construction (fifth review of 383b5ce7): a role is paid at most once per build (the provider's journal refuses a
-# second request for the same key), there are MAX_SITE_IMAGES roles, and MAX_SITE_IMAGES x MAX_IMAGE_USD (0.50) is within MAX_BUILD_USD, whatever
-# the roles each attempt wants and whatever the price does between attempts. A quote over 0.125 is refused loudly, never trimmed. The worker's
-# configured price is 0.0336 a picture (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh); the tests use 0.15.
-MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.125'), Decimal('0.50')
+# capability_planner.MAX_IMAGES_PER_BUILD = 50), plus three logo sketches in the chat (brand_logo SketchCap). KNOWN LIMIT (not proven otherwise): this
+# module counts and prices ONLY its own pictures (the keys `<build>:site-art:<role>`); the planner's pictures are a separate count, so the two together
+# can pass 30 pictures / 3 USD. One counter per build in the provider's journal would join them; it is not built (it needs the planner's keys read
+# there, which no test here exercises).
+MAX_SITE_IMAGES = 30
+# Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner, 2026-12-21: up to 3 USD a
+# build and up to 0.35 USD a picture, his account only (this whole module is). They replace 0.50 / 0.125 (0.16 before the story role). Nothing here
+# assumes N x picture cap <= build cap any more (30 x 0.35 = 10.5): the build cap is a RUNNING TOTAL, `build_cap_allows`, checked before every
+# request that would be paid (what earlier attempts may have paid, at the picture cap, plus what this attempt quoted, plus this quote), so a role whose
+# request would cross it is refused before any request: the hero's refusal stops the build, another role's refusal is recorded as a fallback and the
+# build goes on. A quote over the picture cap is refused, never trimmed. The worker's configured price is 0.0336 a picture
+# (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh): this module asks at most ROLES (4) pictures, so 4 x 0.0336 = 0.1344 USD a build at most
+# (the worst case of this module; the 30 pictures and 3 USD are ceilings no real path reaches today); the tests use 0.12.
+MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')
 
 
-def caps_hold() -> bool:
-    """The invariant the build cap rests on: every role paid once, at the picture cap, stays within the build cap."""
-    return MAX_SITE_IMAGES * MAX_IMAGE_USD <= MAX_BUILD_USD
+def build_cap_allows(earlier: Decimal, quoted: Decimal, price: Decimal) -> bool:
+    """May one more paid request of this `price` be sent: the spend so far of this build (`earlier` attempts at the picture cap, `quoted` this
+    attempt) plus the price stays within MAX_BUILD_USD. The only thing the build cap rests on."""
+    return earlier + quoted + price <= MAX_BUILD_USD
 # A wall-clock budget for the whole step (review of 52651b99: three slow calls took about 588 s). No role is started once it is spent, and none after
 # the first call whose outcome is unknown; the worst case is the budget plus one call already under way.
 STEP_BUDGET_SECONDS = 180.0
@@ -285,7 +291,7 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     if price > MAX_IMAGE_USD:
         raise SiteArtError(f'{role} refused before any request: its quote {price} USD is over the {MAX_IMAGE_USD} USD cap of one picture')
     fresh = role not in spend.get('earlier_roles', ())  # a role an earlier attempt paid (or may have paid) is already in `earlier`
-    if fresh and spend['earlier'] + spend['quoted'] + price > MAX_BUILD_USD:
+    if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):
         raise SiteArtError(f'{role} refused before any request: {spend["earlier"] + spend["quoted"]} USD of this build so far (earlier attempts '
                            f'included) plus {price} is over the {MAX_BUILD_USD} USD cap of the site pictures of one build')
     note['source'] = 'provider'

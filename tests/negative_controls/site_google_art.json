@@ -27,7 +27,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    if fresh and spend['earlier'] + spend['quoted'] + price > MAX_BUILD_USD:",
+     "old": "    if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):",
      "new": "    if False:"
     }
    ],
@@ -831,23 +831,19 @@
   },
   {
    "id": "S47",
-   "what": "the picture cap is back at 0.20: four pictures can cross the build cap across attempts (p16, p17)",
+   "what": "the build cap is raised to 30 USD (the owner's cap is 3 USD)",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.125'), Decimal('0.50')",
-     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.20'), Decimal('0.50')"
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('30.00')"
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
-    "tests/test_site_art.py::test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
-    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused"
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
    ],
    "expect_failed": [
-    "test_the_picture_cap_times_the_roles_stays_within_the_build_cap",
-    "test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap",
-    "test_a_picture_quoted_over_the_image_cap_is_refused"
+    "test_the_build_cap_is_a_running_total_not_a_product"
    ]
   },
   {
@@ -1016,10 +1012,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art.py::test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four"
+    "tests/test_site_art.py::test_story_the_story_is_the_last_of_the_roles"
    ],
    "expect_failed": [
-    "test_story_the_story_is_the_last_of_the_roles_and_the_caps_hold_for_all_four"
+    "test_story_the_story_is_the_last_of_the_roles"
    ]
   },
   {
@@ -1351,6 +1347,82 @@
    "expect_failed": [
     "test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
     "test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
+   ]
+  },
+  {
+   "id": "S77",
+   "what": "the build cap refuses a request that lands exactly on it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return earlier + quoted + price < MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_is_a_running_total_not_a_product"
+   ]
+  },
+  {
+   "id": "S78",
+   "what": "the build cap forgets what earlier attempts may have paid",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return quoted + price <= MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_is_a_running_total_not_a_product"
+   ]
+  },
+  {
+   "id": "S79",
+   "what": "the build cap forgets what this attempt already quoted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return earlier + quoted + price <= MAX_BUILD_USD",
+     "new": "    return earlier + price <= MAX_BUILD_USD"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product",
+    "tests/test_site_art.py::test_the_build_stops_at_the_request_that_would_cross_the_cap_whatever_the_picture_count"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_is_a_running_total_not_a_product",
+    "test_the_build_stops_at_the_request_that_would_cross_the_cap_whatever_the_picture_count"
+   ]
+  },
+  {
+   "id": "S80",
+   "what": "the picture cap is raised to 0.70 USD (the owner's cap is 0.35)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')",
+     "new": "MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.70'), Decimal('3.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_a_picture_quoted_over_the_image_cap_is_refused",
+    "tests/test_site_art.py::test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "tests/test_site_art.py::test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again",
+    "tests/test_site_art.py::test_the_build_cap_is_a_running_total_not_a_product"
+   ],
+   "expect_failed": [
+    "test_a_picture_quoted_over_the_image_cap_is_refused",
+    "test_the_pictures_of_earlier_attempts_count_in_the_build_total",
+    "test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again",
+    "test_the_build_cap_is_a_running_total_not_a_product"
    ]
   }
  ]
