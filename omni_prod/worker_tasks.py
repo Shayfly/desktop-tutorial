@@ -2445,6 +2445,8 @@ class BuildGates:
                 provider_factory=lambda: _site_provider(os.environ, journal=_SiteJournal(getattr(_site_app, '_v28_pool', None)),
                                                         artifact_store=getattr(workspace, 'storage', None)),
                 store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
+                # what the planner's own pictures of this build already cost counts in the build cap; read only, after the owner check above
+                planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),
                 classify=site_art.gateway_classifier(gateway))    # the business type when the catalogue names none (validated, bounded)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
@@ -2473,6 +2475,13 @@ class BuildGates:
 
 
 install_build_gates = BuildGates.install
+
+
+def _site_planner_spend(app, build_id):
+    """(pictures, USD) the capability planner's image requirements of `build_id` already cost: site_art's build cap counts them. Read only."""
+    from . import site_art
+    from .capability_repository import PostgresCapabilityRepository, build_image_spend
+    return build_image_spend(PostgresCapabilityRepository(getattr(app, '_v28_pool', None)), build_id, picture_cap=site_art.MAX_IMAGE_USD)
 
 
 def _run_live_build_job_with_components(build_id: str, *, jobs, workspace, components_factory,

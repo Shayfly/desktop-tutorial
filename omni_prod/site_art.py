@@ -50,6 +50,7 @@ ROLES = ('hero', 'symbol', 'share', 'story')
 # can pass 30 pictures / 3 USD. One counter per build in the provider's journal would join them; it is not built (it needs the planner's keys read
 # there, which no test here exercises).
 MAX_SITE_IMAGES = 30
+PLANNER_SOURCE = 'capability_repository.requirements: image requirements of this build, any status but PLANNED/QUOTED/BLOCKED/SKIPPED/NOT_CONFIGURED; cost = actual, else maximum, else the picture cap'
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner, 2026-12-21: up to 3 USD a
 # build and up to 0.35 USD a picture, his account only (this whole module is). They replace 0.50 / 0.125 (0.16 before the story role). Nothing here
 # assumes N x picture cap <= build cap any more (30 x 0.35 = 10.5): the build cap is a RUNNING TOTAL, `build_cap_allows`, checked before every
@@ -599,7 +600,25 @@ def _png_of(data: bytes) -> bytes:
     return png.getvalue()
 
 
-def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, store=None, project_id=None,
+def read_planner_spend(planner_spend, build_id: str) -> tuple[int, Decimal]:
+    """What the capability planner's own pictures of this build already cost: (pictures, USD), from `planner_spend(build_id)`, which the worker
+    passes in (this module never reads the capability repository itself). Fail closed: a call that raises, or an answer that is not a pair of a
+    non-negative int and a finite non-negative Decimal, is a SiteArtError and nothing new is asked."""
+    try:
+        got = planner_spend(build_id)
+    except Exception as exc:  # noqa: BLE001 -- unreadable spend: nothing new is asked
+        raise SiteArtError(f'the planner spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}') from exc
+    if not (isinstance(got, tuple) and len(got) == 2):
+        raise SiteArtError(f'the planner spend of this build is not a (pictures, usd) pair: {type(got).__name__}')
+    images, usd = got
+    if isinstance(images, bool) or not isinstance(images, int) or images < 0:
+        raise SiteArtError(f'the planner spend of this build has an unusable picture count: {images!r}')
+    if not isinstance(usd, Decimal) or not usd.is_finite() or usd < 0:
+        raise SiteArtError(f'the planner spend of this build has an unusable amount: {usd!r}')
+    return images, usd
+
+
+def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, planner_spend, store=None, project_id=None,
              clock=time.monotonic, budget: float = STEP_BUDGET_SECONDS, unavailable: str | None = None, classify=None) -> dict:
     """The pictures this site needs, at most MAX_SITE_IMAGES. Returns {'hero': (bytes, mime, w, h) | None, 'files': {path: (bytes, mime)},
     'report': {...}}. Every failure is in report['failed'] and report['fallbacks'] with its reason; nothing replaces a missing picture."""
@@ -634,15 +653,21 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
         try:
             price = quoted_price(provider, CapabilityRequirement(id='site-art-price', key=IMAGE_CAPABILITY, purpose='price check', required=False,
                                                                  constraints={'prompt': 'price check', 'aspect_ratio': '1:1'}), role='price', note={})
-            if price * len(wanted) > MAX_BUILD_USD:
-                stop = (f'price x roles exceeds the build cap: {len(wanted)} pictures at up to {price} USD is over the {MAX_BUILD_USD} USD cap '
-                        'of the site pictures of one build')
+            # The build cap is one cap for the whole build: what the capability planner's pictures of this build already cost counts in it.
+            # The picture COUNT of the planner is only reported (a site of 31 to 50 gallery pictures is allowed by the owner's own cap of 50;
+            # subtracting it from 30 would stop the hero of such a site).
+            planner_images, planner_usd = read_planner_spend(planner_spend, build_id)
+            rep['planner'] = {'images': planner_images, 'usd': str(planner_usd), 'source': PLANNER_SOURCE}
+            if planner_usd + price * len(wanted) > MAX_BUILD_USD:
+                stop = (f'price x roles exceeds the build cap: {planner_usd} USD of the planner pictures plus {len(wanted)} pictures at up to {price} USD '
+                        f'is over the {MAX_BUILD_USD} USD cap of the pictures of one build')
             # every role an earlier attempt paid or may have paid, whatever THIS attempt wants, each at the picture cap: an upper bound of what
             # the build spent before this attempt (the price actually paid is not kept; MAX_IMAGE_USD is the most any one picture can cost)
             spend['earlier_roles'] = {r for r in ROLES if already_spent(provider, idempotency_key(build_id, r))}
-            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles'])
+            spend['earlier'] = MAX_IMAGE_USD * len(spend['earlier_roles']) + planner_usd   # the planner's pictures count as earlier spend
         except Exception as exc:  # noqa: BLE001 -- no price, or the store/journal cannot be read: nothing new is asked (fail closed)
             stop = f'the price or the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
+            rep.setdefault('planner', {'read': False, 'error': stop})
     jobs = {'hero': (HERO_PURPOSE, hero_prompt, '16:9', 'hero'), 'symbol': ('brand symbol', symbol_prompt, '1:1', 'icon'),
             'share': ('link preview scene', share_prompt, '16:9', 'hero'), 'story': (STORY_PURPOSE, story_prompt, '4:3', 'story')}
     from .capability_executor import CapabilityOutcomeUnknown
@@ -701,13 +726,13 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, s
     rep['seconds'] = round(clock() - started, 3)
     build = spend['earlier'] + spend['quoted']
     rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
-                   # the whole build: earlier attempts' pictures at the picture cap (an UPPER BOUND, the price paid is not kept) plus this attempt
+                   # the whole build: the planner's pictures (rep['planner']), earlier attempts' pictures at the picture cap (an UPPER BOUND, the price paid is not kept) plus this attempt
                    'build_upper_bound_usd': str(build) if build else '0',
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 
 
-def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, env=None, store=None,
+def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
             clock=time.monotonic, classify=None) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the
     hero's line when a hero was made). For any account but the owner's, or with the flag off, nothing happens and no provider is built."""
@@ -735,7 +760,7 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         except Exception as exc:  # noqa: BLE001 -- not configured: every needed role keeps the code-drawn result, said with the reason
             provider, unavailable = None, f'{type(exc).__name__}: {str(exc)[:200]}'
             _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, unavailable)
-    made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate, store=store,
+    made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate, planner_spend=planner_spend, store=store,
                     project_id=request.get('public_project_id'), clock=clock, unavailable=unavailable, classify=classify)
     core.site_art = made['report']
     if made['files']:

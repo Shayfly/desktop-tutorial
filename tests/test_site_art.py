@@ -21,6 +21,7 @@ ENV = {'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.12', 'OMNI_GOOGLE_IMAGE_PRICE_SOURCE'
        'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1'}
 ON = {'OMNI_SITE_ART': 'owner'}
 OWNER = 'usr_GCWlMxENgr9vpwph'
+NO_PLANNER = lambda build: (0, SA.Decimal('0'))          # the planner spent nothing on this build: what every test before the shared cap assumed
 CUSTOMER = 'usr_someone_else'
 PROMPT = ('A website for a family bakery in Haifa that sells sourdough bread and cakes. Phone 050-1234567.\n\n'
           '--- Approved project brief\nProduct kind: CONTENT-ONLY website\n')
@@ -75,6 +76,7 @@ def engine(*, story_open=False, **core):
 
 def install(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
     """SA.install, as it is: a hero that could not be made raises SiteArtHeroFailed here too (a test that expects the stop uses stopped())."""
+    kw.setdefault('planner_spend', NO_PLANNER)
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
                       provider_factory=factory, env=env, **kw)
 
@@ -87,6 +89,7 @@ def stopped(eng, factory, **kw):
 
 
 def install_strict(eng, factory, *, user=OWNER, prompt=PROMPT, env=ON, build='b1', **kw):
+    kw.setdefault('planner_spend', NO_PLANNER)
     return SA.install(eng, request={'user_id': user, 'prompt': prompt}, prompt=prompt, build_id=build, translate=lambda s: s,
                       provider_factory=factory, env=env, **kw)
 
@@ -279,7 +282,7 @@ def test_a_game_is_not_a_site():
     t = Transport()
     eng = engine()
     SA.install(eng, request={'user_id': OWNER, 'prompt': PROMPT, 'build_contract': {'output_family': 'game'}}, prompt=PROMPT, build_id='b1',
-               translate=lambda s: s, provider_factory=lambda: make_provider(t), env=ON)
+               translate=lambda s: s, provider_factory=lambda: make_provider(t), env=ON, planner_spend=NO_PLANNER)
     assert t.bodies == [] and eng.core.generated_images == []
 
 
@@ -371,12 +374,12 @@ def test_a_requeued_attempt_with_a_different_translation_pays_nothing_and_keeps_
     prompt = 'אתר למאפייה משפחתית בחיפה. טלפון 050-1234567.\n\n--- Approved project brief\nProduct kind: CONTENT-ONLY website\n'   # a Hebrew category: translated
     first = engine()
     SA.install(first, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id='b1', translate=lambda s: 'a family bakery',
-               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store)
+               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store, planner_spend=NO_PLANNER)
     assert len(t.bodies) == 3 and not first.core.site_art['fallbacks']
     second, asked = engine(), []                                   # attempt 2, a fresh provider; its translator would answer differently
     SA.install(second, request={'user_id': OWNER, 'prompt': prompt}, prompt=prompt, build_id='b1',
                translate=lambda s: asked.append(s) or 'an artisan bread shop',
-               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store)
+               provider_factory=lambda: make_provider(t, store=store, journal=journal), env=ON, store=store, planner_spend=NO_PLANNER)
     assert len(t.bodies) == 3 and not second.core.site_art['fallbacks']
     assert [i['source'] for i in second.core.site_art['images']] == ['stored', 'stored', 'stored']
     assert second.core.site_art['cost']['quoted_usd'] == '0' and second.core.site_art['cost']['calls'] == 0
@@ -1073,3 +1076,103 @@ def test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent
     install_strict(eng, lambda: p)
     hero = eng.core.site_art['images'][0]
     assert hero['role'] == 'hero' and hero.get('retried') == 1 and hero.get('sent') is not False
+
+
+# ---- PR4: one build cap across the planner's pictures and this module's (owner 2026-12-22: 3 USD a build, read only, no change to the planner) ----
+def planner(images, usd):
+    return lambda build: (images, SA.Decimal(str(usd)))
+
+
+def test_pr4_the_planner_pictures_of_the_build_count_in_the_build_cap_and_a_spent_cap_stops_the_hero():
+    t = Transport()
+    eng = engine()
+    rep = stopped(eng, lambda: make_provider(t), planner_spend=planner(40, '2.80'))     # 2.80 + three pictures at 0.12 = 3.16 > 3.00: nothing is asked
+    assert t.bodies == []
+    assert rep['planner']['images'] == 40 and rep['planner']['usd'] == '2.80'
+    assert 'planner pictures' in rep['fallbacks'][0]['reason'] and '3.00 USD' in rep['fallbacks'][0]['reason']
+
+
+def test_pr4_the_planner_spend_is_added_to_the_build_total_when_the_pictures_fit():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(12, '2.00'))           # 2.00 + 0.36 = 2.36: all three pictures are asked
+    rep = eng.core.site_art
+    assert len(t.bodies) == 3 and rep['planner'] == {'images': 12, 'usd': '2.00', 'source': SA.PLANNER_SOURCE}
+    assert rep['cost']['build_upper_bound_usd'] == '2.36' and not rep['fallbacks']
+
+
+def test_pr4_the_planner_picture_count_is_reported_and_not_subtracted_from_the_thirty():
+    t = Transport()
+    eng = engine()
+    install(eng, lambda: make_provider(t), planner_spend=planner(50, '1.68'))           # a gallery of 50 pictures, within the owner's own cap of 50
+    assert len(t.bodies) == 3 and eng.core.site_art['planner']['images'] == 50 and not eng.core.site_art['fallbacks']
+
+
+def test_pr4_a_planner_spend_that_cannot_be_read_stops_the_build_and_nothing_is_asked():
+    def broken(build):
+        raise RuntimeError('database is down')
+    t = Transport()
+    rep = stopped(engine(), lambda: make_provider(t), planner_spend=broken)
+    assert t.bodies == [] and rep['planner']['read'] is False and 'RuntimeError' in rep['planner']['error']
+    assert 'planner spend' in rep['fallbacks'][0]['reason']
+
+
+@pytest.mark.parametrize('answer', [(-1, SA.Decimal('0')), (0, SA.Decimal('-0.01')), (0, SA.Decimal('NaN')), (0, SA.Decimal('Infinity')), (0, 0.5), (0, '0.5'),
+                                     (True, SA.Decimal('0')), (1.0, SA.Decimal('0')), (None, SA.Decimal('0')), None, 5, (1,), (1, SA.Decimal('0'), 3), [0, SA.Decimal('0')]])
+def test_pr4_an_unusable_planner_answer_fails_closed(answer):
+    t = Transport()
+    rep = stopped(engine(), lambda: make_provider(t), planner_spend=lambda build: answer)
+    assert t.bodies == [] and 'planner spend' in rep['fallbacks'][0]['reason']
+
+
+def test_pr4_another_account_and_the_flag_off_never_read_the_planner_spend():
+    def forbidden(build):
+        raise AssertionError('the capability repository was read')
+    for user, env in ((CUSTOMER, ON), (OWNER, {}), (OWNER, {'OMNI_SITE_ART': 'off'})):
+        t, eng = Transport(), engine()
+        assert SA.install(eng, request={'user_id': user, 'prompt': PROMPT}, prompt=PROMPT, build_id='b1', translate=lambda s: s,
+                          provider_factory=lambda: make_provider(t), env=env, planner_spend=forbidden) == PROMPT
+        assert t.bodies == [] and not hasattr(eng.core, 'site_art')
+
+
+def test_pr4_a_re_run_of_the_same_build_counts_the_planner_once_and_its_own_pictures_once():
+    store, journal, t = MemoryArtifactStore(), Durable(), Transport()
+    for attempt in (1, 2):
+        eng = engine()
+        install(eng, lambda: make_provider(t, store=store, journal=journal), planner_spend=planner(10, '1.00'))
+        assert len(t.bodies) == 3                       # attempt 2 asks nothing new: the three pictures are stored
+        rep = eng.core.site_art
+    assert rep['planner']['usd'] == '1.00' and rep['cost']['build_upper_bound_usd'] == '2.05'   # 1.00 + three stored pictures at the 0.35 cap, not 1.00 twice
+
+
+def test_pr4_the_worker_passes_the_planner_spend_after_the_owner_check_and_site_art_never_imports_the_repository():
+    import inspect
+    from omni_prod import worker_tasks
+    src = inspect.getsource(worker_tasks.BuildGates.install)
+    call = src[src.index('site_art.install('):]
+    call = call[:call.index('# A4 (the owner')]
+    assert 'planner_spend=lambda _bid: _site_planner_spend(_site_app, _bid),' in call
+    assert 'if _site_build and site_art.site_art_enabled(' in src[:src.index('site_art.install(')][-400:]
+    mod = inspect.getsource(SA)
+    assert 'from .capability_repository' not in mod and 'import capability_repository' not in mod and 'PostgresCapabilityRepository' not in mod
+
+
+def test_pr4_the_image_spend_of_a_build_counts_what_was_sent_conservatively():
+    from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
+    from omni_prod.capability_repository import MemoryCapabilityRepository, build_image_spend
+    reqs = tuple(CapabilityRequirement(id=i, key=k, purpose='x', required=False) for i, k in
+                 (('a', 'media.image.generate'), ('b', 'media.image.generate'), ('c', 'media.image.generate'), ('d', 'media.image.generate'),
+                  ('e', 'media.image.generate'), ('f', 'media.video.generate')))
+    repo = MemoryCapabilityRepository()
+    repo.create_plan(build_id='b1', plan=CapabilityPlan(requirements=reqs, target_keys=()))
+    repo.transition(build_id='b1', requirement_id='b', expected='PLANNED', target='QUOTED')              # priced, never sent
+    repo.transition(build_id='b1', requirement_id='c', expected='PLANNED', target='QUOTED')
+    repo.transition(build_id='b1', requirement_id='c', expected='QUOTED', target='VERIFIED')              # made, cost known
+    repo.transition(build_id='b1', requirement_id='d', expected='PLANNED', target='FAILED')               # failed, no cost recorded: counted at the cap
+    repo.transition(build_id='b1', requirement_id='e', expected='PLANNED', target='SOMETHING_NEW')        # an unknown status counts
+    repo._requirements[('b1', 'c')]['actual_cost_usd'] = SA.Decimal('0.0336')
+    repo.create_plan(build_id='b2', plan=CapabilityPlan(requirements=(CapabilityRequirement(id='z', key='media.image.generate', purpose='x', required=False),), target_keys=()))
+    repo.transition(build_id='b2', requirement_id='z', expected='PLANNED', target='VERIFIED')
+    cap = SA.MAX_IMAGE_USD
+    assert build_image_spend(repo, 'b1', picture_cap=cap) == (3, SA.Decimal('0.0336') + cap + cap)       # c (actual), d and e (the cap); a, b not sent, f not an image
+    assert build_image_spend(repo, 'b2', picture_cap=cap) == (1, cap) and build_image_spend(repo, 'nobody', picture_cap=cap) == (0, SA.Decimal('0'))
