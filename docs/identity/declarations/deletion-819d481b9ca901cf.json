@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "f8339d7bcc01b00bb4b2ee12e2e4e3494b4d5209e0ae3bac972827e5b3483645",
+ "reason": "four comment lines above OMNI_GAME_FREE_ART and OMNI_SITE_ART are rewritten: they quoted old caps (1.00 USD a game build; 3 pictures, 0.16 USD a picture and 0.50 USD a site build) and said any failure keeps the code-drawn result; the caps are now named by their constants in game_studio_art.py and site_art.py, and a failed hero stops the build since #887. No command line is removed",
+ "pr": "release-owner-flags-1222",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: waits for a separate reviewer agent"
+}
