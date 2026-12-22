@@ -461,6 +461,31 @@ class TheSandboxMain(unittest.TestCase):
     def test_the_pass_gives_up_well_before_the_step_that_holds_the_measurement_is_killed(self):
         self.assertLessEqual(P.PLAYTEST_BUDGET_SECONDS, P.SANDBOX_STEP_SECONDS - 20)
 
+    def test_a_game_error_with_a_line_separator_in_it_does_not_cut_the_result_line_in_two(self):
+        """2026-12-22 (the independent reviewer): U+2028, U+2029 and U+0085 are line ends for str.splitlines(), which the reader uses; json.dumps(ensure_ascii=False)
+        leaves them as they are, so the result line was cut in the middle of the text and the whole result was lost."""
+        text = 'boom\u2028second\u2029third\u0085fourth'
+        result = {'ok': False, 'findings': [{'kind': 'js_error', 'where': 'phone', 'message': text}], 'measures': {}}
+
+        def probe(directory, play=False, on_measured=None):
+            if play:
+                on_measured(dict(result))
+                return dict(result, measures={'playtest': {'status': 'done', 'info': [{'kind': 'x', 'message': text}], 'measures': {}}})
+            return result
+        for play in (False, True):
+            lines = []
+            P.sandbox_main(play, probe=probe, emit=lines.append, exit_now=lambda code: None)
+            stdout = chr(10).join(lines)
+            for line in lines:
+                self.assertEqual(len(line.splitlines()), 1, repr(line))
+            got = P.parse_result(stdout)
+            self.assertIsNotNone(got, play)
+            self.assertEqual(got['findings'][0]['message'], text)            # the text reads back the same
+            if play:
+                self.assertEqual(P.parse_playtest(stdout)['info'][0]['message'], text)
+        self.assertEqual(json.loads(P.one_line({'t': 'é שלום'}))['t'], 'é שלום')          # other text is not escaped: a Hebrew message stays short
+        self.assertNotIn('\\u05e9', P.one_line({'t': 'ש'}))
+
     def test_without_the_word_there_is_one_result_line_as_before(self):
         lines = []
         P.sandbox_main(False, probe=self.fake(), emit=lines.append)

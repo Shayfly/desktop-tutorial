@@ -530,6 +530,12 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             if h != idle1:
                 changed.append(name)
         m['inputs_that_change_the_picture'] = changed
+        if changed:     # the replays above draw once, at the end of a play: a role that walks is seen walking only by a play that draws while it moves (here every 3rd step, after the comparisons)
+            by_name = dict(_scripts(W, H, ''))
+            # right and left both, when both moved the picture: a hero at the left wall is only seen walking by the right key and one at the right wall by the left; else the first that did
+            for nm in [n for n in ('right', 'left') if n in changed] or [next(n for n in by_name if n in changed)]:
+                page.evaluate('() => window.__studio.start()')
+                page.evaluate('([n, s]) => window.__studio.run(n, s, 3)', [RUN_STEPS, by_name[nm]])
         if not changed:
             bad('input_ignored', 'no ' + ('control a finger has (drag, tap, buttons, stick)' if phone else 'key, drag or tap') + ' changed the picture compared with a play that does nothing')
         if phone:
@@ -1215,6 +1221,18 @@ RESULT_PREFIX = 'OMNI_FREE_GAME_PROBE '
 _FUTURE = 'from __future__ import annotations\n'
 
 
+_LINE_BREAKS = (('\x85', '\\u0085'), ('\u2028', '\\u2028'), ('\u2029', '\\u2029'))      # what str.splitlines() splits on that json.dumps(ensure_ascii=False) leaves as it is
+
+
+def one_line(value) -> str:
+    """The JSON of a result on ONE line for ever: a game's error text with U+2028, U+2029 or U+0085 in it was cut in two by the reader's splitlines() and the result
+    was lost (2026-12-22, the independent reviewer). The three are written as their JSON escapes, so the text reads back the same."""
+    text = json.dumps(value, ensure_ascii=False)
+    for raw, escaped in _LINE_BREAKS:
+        text = text.replace(raw, escaped)
+    return text
+
+
 def sandbox_main(play: bool, *, started: float | None = None, budget: float = PLAYTEST_BUDGET_SECONDS, probe=None, emit=None, exit_now=None) -> None:
     """What the sandbox runs (the game is the working directory). Without the pass: one measurement and ONE result line, as before. With it (2026-12-22): the
     measurement's result line is printed and flushed the moment the measurement is complete, then PLAYTEST_START, then the pass runs under its own clock (the budget
@@ -1232,7 +1250,7 @@ def sandbox_main(play: bool, *, started: float | None = None, budget: float = PL
         with lock:
             (emit or (lambda text: print(text, flush=True)))(line)
     if not play:
-        out(RESULT_PREFIX + json.dumps(probe('.') if probe else probe_dir('.'), ensure_ascii=False))
+        out(RESULT_PREFIX + one_line(probe('.') if probe else probe_dir('.')))
         return
     timer: list = []
 
@@ -1244,7 +1262,7 @@ def sandbox_main(play: bool, *, started: float | None = None, budget: float = PL
             exit_now(0)
 
     def measured(first: dict) -> str | None:
-        out(RESULT_PREFIX + json.dumps(first, ensure_ascii=False))
+        out(RESULT_PREFIX + one_line(first))
         out(PLAYTEST_START)
         left = budget - (time.monotonic() - started)
         if left < PLAYTEST_MIN_SECONDS:
@@ -1264,8 +1282,8 @@ def sandbox_main(play: bool, *, started: float | None = None, budget: float = PL
     shots = (pt.pop('shots', None) if isinstance(pt, dict) else None) or {}
     for name, b64 in shots.items():          # one picture a line, BEFORE the lines that must come through whole
         out(SHOT_PREFIX + json.dumps({'name': name, 'b64': b64}))
-    out(PLAYTEST_PREFIX + json.dumps(pt if isinstance(pt, dict) else {'status': 'NOT_RUN', 'reason': 'the pass returned nothing', 'info': [], 'measures': {}}, ensure_ascii=False))
-    out(RESULT_PREFIX + json.dumps(result, ensure_ascii=False))
+    out(PLAYTEST_PREFIX + one_line(pt if isinstance(pt, dict) else {'status': 'NOT_RUN', 'reason': 'the pass returned nothing', 'info': [], 'measures': {}}))
+    out(RESULT_PREFIX + one_line(result))
 
 
 _MAIN = '''
