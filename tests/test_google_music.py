@@ -432,6 +432,8 @@ def test_a_full_disk_is_a_named_failure_that_carries_the_piece(google, monkeypat
     def full(*a, **k):
         raise OSError(28, 'No space left on device')
     monkeypatch.setattr(A.tempfile, 'TemporaryDirectory', full)
+    with pytest.raises(A.AudioError, match='could not be written'):
+        A.encode(tune(1))
     with pytest.raises(GV.VideoError, match='No space left') as e:
         piece(band(google))
     assert e.value.code == 'unusable' and e.value.data == TUNE
