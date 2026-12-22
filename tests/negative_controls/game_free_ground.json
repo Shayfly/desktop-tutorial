@@ -1,0 +1,201 @@
+{
+ "pr": "game-free-ground",
+ "sha256": [
+  "tests/test_game_free_ground.py"
+ ],
+ "controls": [
+  {
+   "id": "GR1",
+   "what": "the page of the first build carries no band: the probe rebuild differs from the built page",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'walk': stage_walk(list(state.art.stages), art_file(state)['stages'])} if state.art else None",
+     "new": "} if state.art else None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_built_game_carries_the_declared_band_of_every_stage_into_its_page"
+   ],
+   "expect_failed": [
+    "test_the_built_game_carries_the_declared_band_of_every_stage_into_its_page"
+   ]
+  },
+  {
+   "id": "GR2",
+   "what": "the art reader drops the band: a change and the probe rebuild the page without it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'walk': stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)}",
+     "new": "'walk': []}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_built_game_carries_the_declared_band_of_every_stage_into_its_page",
+    "tests/test_game_free_ground.py::test_the_change_road_keeps_the_band_in_the_page_it_rebuilds"
+   ],
+   "expect_failed": [
+    "test_the_built_game_carries_the_declared_band_of_every_stage_into_its_page",
+    "test_the_change_road_keeps_the_band_in_the_page_it_rebuilds"
+   ]
+  },
+  {
+   "id": "GR3",
+   "what": "the band is matched to a stage by position and not by path",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "declared = {e['path']: e for e in (entries or []) if isinstance(e, dict) and isinstance(e.get('path'), str)}\n    walk = [({'walk_top': declared[p]['walk_top'], 'walk_bottom': declared[p]['walk_bottom']} if p in declared and 'walk_top' in declared[p] and 'walk_bottom' in declared[p] else None) for p in stage_paths]",
+     "new": "entries = list(entries or [])\n    walk = [({'walk_top': entries[k]['walk_top'], 'walk_bottom': entries[k]['walk_bottom']} if k < len(entries) and 'walk_top' in entries[k] and 'walk_bottom' in entries[k] else None) for k, p in enumerate(stage_paths)]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_band_is_matched_to_its_stage_by_path_and_not_by_position"
+   ],
+   "expect_failed": [
+    "test_the_band_is_matched_to_its_stage_by_path_and_not_by_position"
+   ]
+  },
+  {
+   "id": "GR4",
+   "what": "a stage with half a declaration still gets a band",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if p in declared and 'walk_top' in declared[p] and 'walk_bottom' in declared[p] else None",
+     "new": "if p in declared else None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_stage_the_art_file_does_not_declare_has_no_band_and_a_game_without_any_has_none_at_all"
+   ],
+   "expect_failed": [
+    "test_a_stage_the_art_file_does_not_declare_has_no_band_and_a_game_without_any_has_none_at_all"
+   ]
+  },
+  {
+   "id": "GR5",
+   "what": "a game with no declared band carries a list of nulls",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "return walk if any(walk) else []",
+     "new": "return walk"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_stage_the_art_file_does_not_declare_has_no_band_and_a_game_without_any_has_none_at_all"
+   ],
+   "expect_failed": [
+    "test_a_stage_the_art_file_does_not_declare_has_no_band_and_a_game_without_any_has_none_at_all"
+   ]
+  },
+  {
+   "id": "GR6",
+   "what": "the page builder accepts a band that is not inside the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "and 0 <= w['walk_top'] < w['walk_bottom'] <= 1):",
+     "new": "and True):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_walk_the_page_cannot_use_is_refused_loudly"
+   ],
+   "expect_failed": [
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk0]",
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk1]",
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk3]",
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk4]"
+   ]
+  },
+  {
+   "id": "GR7",
+   "what": "the page builder accepts a true as a number",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "isinstance(w[k], (int, float)) and not isinstance(w[k], bool)",
+     "new": "isinstance(w[k], (int, float))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_walk_the_page_cannot_use_is_refused_loudly"
+   ],
+   "expect_failed": [
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk5]"
+   ]
+  },
+  {
+   "id": "GR8",
+   "what": "the page builder accepts more bands than stages",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "or len(walk) > len(art.get('stages') or ()):",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_walk_the_page_cannot_use_is_refused_loudly"
+   ],
+   "expect_failed": [
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk10]",
+    "test_a_walk_the_page_cannot_use_is_refused_loudly[walk11]"
+   ]
+  },
+  {
+   "id": "GR9",
+   "what": "the page builder does not allow the walk key: the band never reaches the page",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "{'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:\n        raise",
+     "new": "{'hero', 'stages', 'sprites', 'kinds', 'sheets'}:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_a_valid_walk_is_written_into_the_page_and_null_entries_are_allowed"
+   ],
+   "expect_failed": [
+    "test_a_valid_walk_is_written_into_the_page_and_null_entries_are_allowed"
+   ]
+  },
+  {
+   "id": "GR10",
+   "what": "the model is not told to stand on g.groundY",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "note['ground_rule'] = (",
+     "new": "note['ground_rule_x'] = ("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_model_is_told_to_stand_every_character_on_g_groundY_and_never_on_a_fixed_number"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_to_stand_every_character_on_g_groundY_and_never_on_a_fixed_number"
+   ]
+  },
+  {
+   "id": "GR11",
+   "what": "the change road rebuilds the page without the band",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "art=B.art_paths(base), max_chars",
+     "new": "art={k: v for k, v in B.art_paths(base).items() if k != 'walk'}, max_chars"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_ground.py::test_the_change_road_keeps_the_band_in_the_page_it_rebuilds"
+   ],
+   "expect_failed": [
+    "test_the_change_road_keeps_the_band_in_the_page_it_rebuilds"
+   ]
+  }
+ ]
+}

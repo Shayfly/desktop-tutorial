@@ -240,12 +240,13 @@ if __name__ == '__main__':
 
 
 def art_paths(repository: dict) -> dict:
-    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json, 'sheets': {role: {action: [four paths]}}}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
+    """The generated art a repository carries: {'hero': path or None, 'stages': [paths in order], 'sprites': {role: path}, 'kinds': {role: kind} read from .omni/art.json, 'sheets': {role: {action: [four paths]}}, 'walk': [the declared band of each stage, see stage_walk]}. Raises ValueError when that file exists and cannot be read (callers fail the step with it)."""
     hero = [p for p in repository if re.match(r'^assets/148ai-hero-1\.(png|jpg|webp)$', p)]
     stages = [p for p in repository if re.match(r'^assets/148ai-stage-[0-9]+\.(png|jpg|webp)$', p)]
     sprites = {m[1]: p for p in sorted(repository) if (m := re.fullmatch(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.png', p))}
     try:
-        rows = json.loads(repository['.omni/art.json'])['roles'] if '.omni/art.json' in repository else []
+        doc = json.loads(repository['.omni/art.json']) if '.omni/art.json' in repository else {}
+        rows = doc['roles'] if '.omni/art.json' in repository else []
         if not isinstance(rows, list):
             raise TypeError('roles is not a list')
     except (ValueError, KeyError, TypeError) as exc:
@@ -257,7 +258,16 @@ def art_paths(repository: dict) -> dict:
         m = re.fullmatch(r'assets/148ai-sheet-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(walk|action)-([0-3])\.png', p)
         if m:
             sheets.setdefault(m[1], {}).setdefault(m[2], []).append(p)
-    return {'hero': hero[0] if hero else None, 'stages': sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1))), 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
+    ordered = sorted(stages, key=lambda p: int(re.search(r'-([0-9]+)\.', p).group(1)))
+    return {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets, 'walk': stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)}
+
+
+def stage_walk(stage_paths: list, entries) -> list:
+    """The band of each stage picture, as .omni/art.json declares it (stages: [{path, walk_top, walk_bottom, ...}]): one entry per path in order, None where the file declares nothing for that path; [] when it declares nothing
+    for any (a game without generated stages, or an older art file). The page carries it as window.__art.walk and the kit's g.groundY reads it. The band is declared by the request to Google, not measured (GA.WALK_BASIS)."""
+    declared = {e['path']: e for e in (entries or []) if isinstance(e, dict) and isinstance(e.get('path'), str)}
+    walk = [({'walk_top': declared[p]['walk_top'], 'walk_bottom': declared[p]['walk_bottom']} if p in declared and 'walk_top' in declared[p] and 'walk_bottom' in declared[p] else None) for p in stage_paths]
+    return walk if any(walk) else []
 
 
 def _req(state: 'FreeState', text: str) -> str:
@@ -340,7 +350,7 @@ def _files(state: FreeState) -> dict[str, str]:
     server = SERVER_APP
     manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/', 'build': [],
                 'verify': [{'name': 'the game files agree', 'argv': ['python', '-m', 'unittest', 'test_game'], 'acceptance_ids': ['A1', 'A2']}]}
-    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}} if state.art else None
+    art = {'hero': state.art.hero, 'stages': list(state.art.stages), 'sprites': dict(state.art.sprites), 'sheets': {r: dict(a) for r, a in state.art.sheets.items()}, 'kinds': {r['role']: r['kind'] for r in art_rows(state) if r.get('kind')}, 'walk': stage_walk(list(state.art.stages), art_file(state)['stages'])} if state.art else None
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
@@ -439,6 +449,8 @@ def _sprite_note(state: FreeState) -> dict:
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
                           'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
+    note['ground_rule'] = ('Stand every character on the drawn floor: its feet y is g.groundY(i, frac, yourLine), the world y of the walkway band of stage i (frac 0 = the far edge of the band, 1 = the near edge; yourLine is the number your game '
+                           'uses until the picture has loaded). Never a fixed number for the ground: after the screen turns or at another size a fixed number floats in the air or sinks into the floor.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
                         f'what is left goes to the hero\'s poses (at least {GA.MIN_POSES}). A plan over that is cut in this order, and the cut roles are reported as dropped: they are not drawn at all.')
     if state.dropped:

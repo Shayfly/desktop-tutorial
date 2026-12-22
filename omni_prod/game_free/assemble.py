@@ -75,8 +75,15 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets'}:
-        raise ValueError(f'art has only hero, stages, sprites, kinds and sheets, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets"})}')
+    if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
+        raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
+    walk = art.get('walk') or []
+    if not isinstance(walk, list) or len(walk) > len(art.get('stages') or ()):
+        raise ValueError('art walk is a list with one entry per stage at most: null, or {walk_top, walk_bottom}')
+    for w in walk:
+        if w is not None and not (isinstance(w, dict) and set(w) == {'walk_top', 'walk_bottom'} and all(isinstance(w[k], (int, float)) and not isinstance(w[k], bool) for k in w)
+                                  and 0 <= w['walk_top'] < w['walk_bottom'] <= 1):
+            raise ValueError(f'art walk entries are null or {{walk_top, walk_bottom}} with 0 <= walk_top < walk_bottom <= 1, not {w!r}')
     sheets = art.get('sheets') or {}
     if not isinstance(sheets, dict):
         raise ValueError('art sheets are {role: {action: [four paths]}}')

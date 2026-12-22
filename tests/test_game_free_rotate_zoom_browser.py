@@ -282,3 +282,89 @@ class NoZoom(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ---- the ground: g.groundY follows the drawn floor (bottom-anchored cover fit, as Studio.art.backdrop draws it) --------------------------------------------------
+def _png(w, h):
+    import struct, zlib
+    raw = b''.join(b'\x00' + b'\x30\x60\x90' * w for _ in range(h))
+    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
+
+
+@contextlib.contextmanager
+def with_stage(art, size):
+    """The page over HTTP with one stage picture (200 x 100) and the given art manifest, started, in a phone of `size`."""
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+        (Path(d) / 'assets').mkdir()
+        (Path(d) / 'assets' / '148ai-stage-1.png').write_bytes(_png(200, 100))
+        with mock.patch.object(assemble, 'check_code', lambda c: []):
+            (Path(d) / 'index.html').write_text(assemble.build_page(game().replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }"), title='t', lang='en', art=art), encoding='utf-8')
+        server, url = P.serve_dir(d)
+        browser = P._launch(p)
+        try:
+            page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True).new_page()
+            page.goto(url, wait_until='load')
+            page.wait_for_function('() => window.__studio && window.__probeG')
+            page.wait_for_function("() => window.__probeG.stage(0) !== null")
+            page.evaluate('() => window.__studio.start()')
+            yield page
+        finally:
+            browser.close()
+            server.shutdown()
+            server.server_close()
+
+
+GROUND = """([i, frac, fb]) => { const g = window.__probeG, ih = 100, iw = 200, s = Math.max(g.H / ih, g.W / iw), h = ih * s, y0 = g.H - h;
+  return { got: g.groundY(i, frac, fb), want: y0 + h * (0.5 + frac * 0.4), H: g.H }; }"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class TheGroundIsTheDrawnFloor(unittest.TestCase):
+    ART = {'stages': ['assets/148ai-stage-1.png'], 'walk': [{'walk_top': 0.5, 'walk_bottom': 0.9}]}
+
+    def test_the_line_follows_the_picture_upright_and_sideways(self):
+        for size in (PHONE, SIDEWAYS):
+            with self.subTest(size=size), with_stage(self.ART, size) as page:
+                for frac in (0, 0.5, 1):
+                    r = page.evaluate(GROUND, [0, frac, 7])
+                    self.assertAlmostEqual(r['got'], r['want'], places=3)
+                    self.assertGreater(r['got'], 0)
+                self.assertNotEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
+
+    def test_after_a_fit_to_screen_the_line_follows_the_new_shape(self):
+        with with_stage(self.ART, PHONE) as page:
+            before = page.evaluate(GROUND, [0, 1, 7])['got']
+            turn(page, SIDEWAYS)
+            page.click('#screen-fit')
+            r = page.evaluate(GROUND, [0, 1, 7])
+            self.assertAlmostEqual(r['got'], r['want'], places=3)
+            self.assertNotAlmostEqual(r['got'], before, places=1, msg='another shape of the world, another line')
+
+    def test_the_far_edge_is_above_the_near_edge_and_a_frac_outside_the_band_is_held_on_it(self):
+        with with_stage(self.ART, PHONE) as page:
+            far, near = page.evaluate(GROUND, [0, 0, 7])['got'], page.evaluate(GROUND, [0, 1, 7])['got']
+            self.assertLess(far, near)
+            self.assertAlmostEqual(page.evaluate(GROUND, [0, 5, 7])['got'], near, places=3)
+            self.assertAlmostEqual(page.evaluate(GROUND, [0, -3, 7])['got'], far, places=3)
+
+    def test_without_the_declaration_the_games_own_line_stands(self):
+        for art in ({'stages': ['assets/148ai-stage-1.png']}, {'stages': ['assets/148ai-stage-1.png'], 'walk': [None]}):
+            with with_stage(art, PHONE) as page:
+                self.assertEqual(page.evaluate(GROUND, [0, 1, 7])['got'], 7)
+                self.assertIsNone(page.evaluate(GROUND, [0, 1, None])['got'])
+
+    def test_a_frac_that_is_not_a_number_or_a_stage_that_is_not_there_gives_the_fallback(self):
+        with with_stage(self.ART, PHONE) as page:
+            self.assertEqual(page.evaluate("() => window.__probeG.groundY(0, 'x', 7)"), 7)
+            self.assertEqual(page.evaluate("() => window.__probeG.groundY(0, NaN, 7)"), 7)
+            self.assertEqual(page.evaluate("() => window.__probeG.groundY(3, 1, 7)"), 7)
+
+    def test_a_picture_that_has_not_loaded_gives_the_fallback_and_not_a_line_from_nothing(self):
+        art = {'stages': ['assets/148ai-stage-1.png', 'assets/148ai-stage-2.png'], 'walk': [{'walk_top': 0.5, 'walk_bottom': 0.9}, {'walk_top': 0.5, 'walk_bottom': 0.9}]}
+        with with_stage(art, PHONE) as page:                    # stage 2 is declared but its file is not served: it never loads
+            self.assertIsNone(page.evaluate("() => window.__probeG.stage(1)"))
+            self.assertEqual(page.evaluate("() => window.__probeG.groundY(1, 1, 7)"), 7)
+            self.assertIsNotNone(page.evaluate("() => window.__probeG.groundY(0, 1, 7)"))
