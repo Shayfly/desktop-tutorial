@@ -1031,3 +1031,27 @@ def test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_
     json.dumps(evidence)                                                   # it is stored as JSON
     src = pathlib.Path(__file__).resolve().parent.parent.joinpath('omni_prod', 'worker_tasks.py').read_text(encoding='utf-8')
     assert len(re.findall(r"'site_art': _site_art_evidence\(engine\)", src)) == 1       # the failure path
+
+
+def test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged(monkeypatch):
+    # the review of dbdf2692 (its P6): the first try was given back (sent False) and the retry was sent and counted, but the report kept sent False
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    import omni_prod.game_kit.art as ART
+    monkeypatch.setattr(ART, 'check_image', lambda role, data, mime: 'refused for the test')
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    _fail_first_hero_with(p, lambda: CapabilityProviderFailure('the provider refused the request before it was sent'))
+    rep = stopped(eng, lambda: p)
+    assert rep['cost']['calls'] == 1 and rep['cost']['quoted_usd'] == '0.12' and len(t.bodies) == 1
+    assert rep['failed'][0]['role'] == 'hero' and rep['failed'][0].get('charged') is True
+
+
+def test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent():
+    # the review of dbdf2692 (its P2): the picture came back on the second try, yet its note said sent False with retried 1
+    from omni_prod.capability_executor import CapabilityProviderFailure
+    t, eng = Transport(), engine()
+    p = make_provider(t)
+    _fail_first_hero_with(p, lambda: CapabilityProviderFailure('the provider refused the request before it was sent'))
+    install_strict(eng, lambda: p)
+    hero = eng.core.site_art['images'][0]
+    assert hero['role'] == 'hero' and hero.get('retried') == 1 and hero.get('sent') is not False

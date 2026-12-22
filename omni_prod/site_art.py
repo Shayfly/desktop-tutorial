@@ -318,6 +318,7 @@ def ask_retrying(provider, *, role: str, **kw) -> tuple[bytes, str]:
         except Exception as exc:  # noqa: BLE001 -- retried once only for the closed case above, else raised to the caller
             if n + 1 < tries and exc.__class__ is CapabilityProviderFailure:
                 kw['note']['retried'] = n + 1
+                kw['note'].pop('sent', None)       # the first try was given back (sent False); the next one is sent and counted again: the report must not keep the old answer
                 continue
             raise
     raise AssertionError('unreachable')

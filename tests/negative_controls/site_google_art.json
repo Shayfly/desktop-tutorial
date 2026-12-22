@@ -1333,6 +1333,25 @@
    "expect_failed": [
     "test_pr2_a_build_the_hero_stopped_records_which_pictures_it_paid_for_in_its_evidence"
    ]
+  },
+  {
+   "id": "S76",
+   "what": "the retried hero's report keeps the first try's sent False (a charged picture reported as not sent)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                kw['note'].pop('sent', None)       # the first try was given back (sent False); the next one is sent and counted again: the report must not keep the old answer\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
+    "tests/test_site_art.py::test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
+   ],
+   "expect_failed": [
+    "test_pr2_a_hero_refused_before_sending_then_sent_and_refused_by_check_image_is_reported_charged",
+    "test_pr2_a_hero_refused_before_sending_then_made_is_not_reported_as_not_sent"
+   ]
   }
  ]
 }
